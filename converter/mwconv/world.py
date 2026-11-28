@@ -365,7 +365,7 @@ def cell_to_json(mc: MergedCell, world: World) -> dict:
             j["water_height_m"] = c.water * coords.SCALE
     else:
         j["has_water"] = True
-        j["water_height_m"] = 0.0  # poziom morza w świecie zewnętrznym
+        j["water_height_m"] = -1.0 * coords.SCALE  # poziom morza: −1 j. (MWWorld::Cell – mWaterHeight = −1 na zewnątrz)
     if not c.interior:
         j["origin_godot"] = coords.pos_to_godot((c.grid[0] * coords.CELL_SIZE, c.grid[1] * coords.CELL_SIZE, 0)).tolist()
         j["terrain"] = f"terrain/{c.grid[0]}_{c.grid[1]}.json" if tuple(c.grid) in world.lands else None

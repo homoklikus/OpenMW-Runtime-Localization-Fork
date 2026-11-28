@@ -913,6 +913,16 @@ obok sceny, przesunięta o +clipFudge w górę – OpenMW zachowuje w teksturze 
 kałuże z ostrymi krawędziami („od linijki”, zgłoszenie użytkownika) i została wycofana; shader załamania znów liczy
 głębokość z dna jak water.frag.
 
+**Kałuże – przyczyna znaleziona (porównanie z OpenMW użytkownika, ten sam widok):** w OpenMW w miejscu „kałuży”
+z komórki (-2,-10) jest suchy teren. MWWorld::Cell ustawia poziom wody komórek zewnętrznych na −1 j.
+(mWaterHeight = −1; GetWaterLevel zwraca 0 – „vanilla oddity” w cellextensions.cpp), a port i konwerter
+przyjmowały 0. Teren w tym miejscu ma wysokość dokładnie 0 (LAND, wysokość wg MCP openmw_land_point 0,44 j.,
+w danych portu wierzchołki 0 i 8 j.), więc w porcie leżał w płaszczyźnie wody (stąd migotanie, „kałuża od
+linijki”, znikanie z załamaniem), a w OpenMW – 1 j. nad wodą. Teraz woda zewnętrzna na −1 j. (płaszczyzna wody,
+pływanie gracza i aktorów, odbicia; MWCellBuilder.water_height_m), konwerter zapisuje −1 j. (dane bez ponownej
+konwersji – port nadpisuje 0 z danych). Wcześniejsze poprawki (przesunięcie głębokości wody, krawędzie kałuż)
+zostają – dotyczą terenu w płaszczyźnie wody, który teraz praktycznie nie występuje.
+
 **Woda – kolejne zgłoszenia:** (1) z głębokiej wody nie dało się wyjść: pod wodą pozycję po poślizgu po zboczu
 obcinano do poziomu pływania i nie było próby stopnia; MovementSolver OpenMW odrzuca tylko składową ruchu w górę,
 a zderzenie pod wodą też próbuje Stepper::step – tak pływak wchodzi na brzeg; teraz tak samo, a stworzenie tylko
@@ -1178,6 +1188,7 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10: animacje broni gracza jak updateWeaponState (dobycie, zamach, trafienie na kluczu, follow, schowanie) – roadmapa 1.4
 * Etap 10: animacje broni NPC w walce (AiCombat startAttackIfReady/updateAttack), diagnostyka --weapon-diag
 * Etap 10: model broni w dłoni (CarriedRight na Weapon Bone, showWeapons na equip attach / unequip detach)
+* Etap 10: woda w świecie zewnętrznym na −1 j. jak MWWorld::Cell (koniec „kałuż” w terenie na wysokości 0)
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty

@@ -27,6 +27,13 @@ const InventoryScript := preload("res://scripts/mw/mw_inventory.gd")
 const ActorScript := preload("res://scripts/mw/mw_actor.gd")
 const ActorVisual := preload("res://scripts/mw/mw_actor_visual.gd")
 
+## Poziom wody komórki (m): wnętrze – z rekordu (water_height_m); świat zewnętrzny – −1 j. jak MWWorld::Cell
+## (mWaterHeight = −1 dla komórek zewnętrznych), nie 0 – teren na wysokości 0 leży nad wodą (bez „kałuż”).
+static func water_height_m(c: Dictionary) -> float:
+	if not c.get("interior", false):
+		return -1.0 / MWCoords.UNITS_PER_METER
+	return float(c.get("water_height_m", 0.0))
+
 func _init(world_db: MWWorldDB, model_cache: MWModelCache) -> void:
 	actors = ActorVisual.new(world_db, model_cache)
 	db = world_db
@@ -54,7 +61,7 @@ func build_cell(key: String) -> Node3D:
 		elif c.has("origin_godot"):
 			var o: Array = c["origin_godot"]
 			var size := MWCoords.CELL_SIZE / MWCoords.UNITS_PER_METER
-			var w := MWEnvironment.water_plane(size, float(c.get("water_height_m", 0.0)))
+			var w := MWEnvironment.water_plane(size, water_height_m(c))
 			w.position = Vector3(o[0] + size / 2.0, w.position.y, o[2] - size / 2.0)
 			root.add_child(w)
 	var refs_node := Node3D.new()
@@ -70,7 +77,7 @@ func build_cell(key: String) -> Node3D:
 			if dn:
 				refs_node.add_child(dn)
 	# poziom wody komórki dla aktorów (pływanie NPC i stworzeń jak gracza; bez tego toną i chodzą po dnie)
-	var wl := float(c.get("water_height_m", 0.0)) if c.get("has_water", false) else -INF
+	var wl := water_height_m(c) if c.get("has_water", false) else -INF
 	if wov != null and c.get("has_water", false):
 		wl = float(wov) / MWCoords.UNITS_PER_METER
 	# World::getTerrainHeightAt pod każdym aktorem (adjustPosition przy pierwszej aktualizacji aktora)

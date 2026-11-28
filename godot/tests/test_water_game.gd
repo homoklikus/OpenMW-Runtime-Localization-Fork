@@ -144,6 +144,9 @@ func _run() -> void:
 	_finish()
 
 func _finish() -> void:
+	# MWWorld::Cell: woda komórek zewnętrznych na −1 j. (teren na wysokości 0 leży nad wodą – bez kałuż)
+	check(is_equal_approx(MWCellBuilder.water_height_m({"interior": false, "water_height_m": 0.0}), -1.0 / MWCoords.UNITS_PER_METER), "woda zewnętrzna na −1 j.")
+	check(is_equal_approx(MWCellBuilder.water_height_m({"interior": true, "water_height_m": 2.0}), 2.0), "woda wnętrza z rekordu")
 	print("RESULT ", JSON.stringify({"checks": checks, "failures": failures}))
 	for f in failures:
 		print("  - ", f)

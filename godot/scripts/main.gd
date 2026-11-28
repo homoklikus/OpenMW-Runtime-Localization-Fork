@@ -3240,7 +3240,7 @@ func cell_water_m(key: String) -> float:
 	var ov: Dictionary = state.player.get("cell_water", {})
 	if ov.has(key):
 		return float(ov[key]) / MWCoords.UNITS_PER_METER
-	return float(c.get("water_height_m", 0.0))
+	return MWCellBuilder.water_height_m(c)
 
 ## Nowy poziom wody wnętrza (jednostki MW): stan, płaszczyzna wody i poziom dla pływania gracza i aktorów.
 func set_cell_water(key: String, level_mw: float) -> void:
