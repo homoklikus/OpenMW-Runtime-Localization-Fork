@@ -2276,6 +2276,11 @@ func _capture_tick() -> void:
 		print("MWGODOT_SKY day=", envr.time_day(), " hour=", snappedf(envr.game_hour, 0.01), " moons=", JSON.stringify(envr.moon_states),
 			" moon_on=", envr.sky_mat.get_shader_parameter("moon_on"), " glare=", envr.wm.result.get("glare", 0.0),
 			" forward=", (-vc.global_transform.basis.z) if vc != null else Vector3.ZERO)
+		var pr = envr.precip
+		if pr != null:
+			print("MWGODOT_PRECIP rain=", pr.rain, " drops=", pr.pos.size(), " drawn=", pr._mm.multimesh.visible_instance_count,
+				" rate=", snappedf(pr.rate, 0.1), " alpha=", snappedf(pr.alpha, 0.01),
+				" effect=", pr.effect_node.name if pr.get("effect_node") != null else "")
 	DirAccess.make_dir_recursive_absolute(shot.get_base_dir())
 	var err := img.save_png(shot)
 	print("MWGODOT_SHOT ", shot, " ", img.get_width(), "x", img.get_height(), " err=", err,
