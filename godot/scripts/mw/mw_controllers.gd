@@ -339,6 +339,13 @@ static func _particles(n: Node, p: Dictionary, base_dir: String, by_name: Dictio
 	em["emit_start"] = float(p.get("emit_start", 0.0))
 	em["emit_stop"] = float(p.get("emit_stop", 0.0))
 	cp.set_meta("mw_emit", em)                # czas efektu (MWVfx): emisja w zakresie emit_start–emit_stop
+	# overrideFx węzła cząsteczek albo przodka (emiter może leżeć gdzie indziej – tekstura należy do cząsteczek)
+	var up: Node = n
+	while up != null:
+		if MWModelCache.extras_of(up).get("mw_override_fx", false):
+			cp.set_meta("mw_override_fx", true)
+			break
+		up = up.get_parent()
 	return true
 
 # --- biblioteka animacji z .kf -------------------------------------------------------------------

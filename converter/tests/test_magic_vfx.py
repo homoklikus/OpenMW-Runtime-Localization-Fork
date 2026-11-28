@@ -46,6 +46,13 @@ def test_vfx_converter_version_only_for_effect_meshes():
     assert converter_for("meshes/e/magic_cast_dst.nif", MODEL_CONVERTER) == VFX_CONVERTER
     assert converter_for("meshes/x/house.nif", MODEL_CONVERTER) == MODEL_CONVERTER
     assert converter_for("meshes/e/x.kf", MODEL_CONVERTER) == KF_CONVERTER
+    from mwconv import pipeline
+    pipeline.VFX_MODELS.add("meshes/w/magic_target_dst.nif")
+    try:
+        assert converter_for("meshes/w/magic_target_dst.nif", MODEL_CONVERTER) == VFX_CONVERTER
+        assert converter_for("meshes/w/w_dagger.nif", MODEL_CONVERTER) == MODEL_CONVERTER
+    finally:
+        pipeline.VFX_MODELS.clear()
 
 
 def test_magic_vfx_objects_and_particle_textures():

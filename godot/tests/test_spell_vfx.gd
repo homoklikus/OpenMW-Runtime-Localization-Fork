@@ -57,6 +57,13 @@ static func fake_model(stop := 2.0, cycle := "clamp", multiple := false) -> Node
 	q.material = StandardMaterial3D.new()
 	cp.mesh = q
 	root.add_child(cp)
+	var cp2 := CPUParticles3D.new()
+	cp2.name = "FxParticles"
+	cp2.set_meta("mw_override_fx", true)            # cząsteczki węzła overrideFx pod emiterem gdzie indziej
+	var q2 := QuadMesh.new()
+	q2.material = StandardMaterial3D.new()
+	cp2.mesh = q2
+	root.add_child(cp2)
 	var fxn := Node3D.new()
 	fxn.name = "FxNode"
 	fxn.set_meta("extras", {"mw_override_fx": true})
@@ -126,6 +133,8 @@ func _run() -> void:
 	check((keep.get_active_material(0) as StandardMaterial3D).albedo_texture == null, "węzeł bez overrideFx – własna tekstura")
 	check(om.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED, "efekt bez cieniowania sceny (białe otoczenie)")
 	check(((cp.mesh as PrimitiveMesh).material as StandardMaterial3D).albedo_texture == null, "emiter poza węzłem overrideFx bez podmiany")
+	var cpo: CPUParticles3D = fx.find_child("FxParticles", true, false)
+	check(((cpo.mesh as PrimitiveMesh).material as StandardMaterial3D).albedo_texture == tex, "cząsteczki z overrideFx: tekstura PTEX")
 	fx.advance(0.5)
 	check(fx.finished and not fx.visible, "efekt jednorazowy znika po najdłuższym kontrolerze")
 	var lp = Vfx.make(fake_model(2.0, "loop"), "14", true)

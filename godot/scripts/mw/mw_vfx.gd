@@ -73,6 +73,8 @@ func _setup(inst: Node, texture: Texture2D) -> void:
 		for n in nodes:
 			if MWModelCache.extras_of(n).get("mw_override_fx", false):
 				_override_texture(n, texture)
+			elif n is CPUParticles3D and n.has_meta("mw_override_fx"):
+				_override_texture(n, texture)            # cząsteczki pod emiterem spoza węzła overrideFx
 	for n in nodes:
 		_unshaded(n)
 	_apply()

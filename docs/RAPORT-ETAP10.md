@@ -953,7 +953,12 @@ burzy na zrzutach są losowe jak w OpenMW. Bez zatrzymywania grzmotów przy zmia
 i WEAP Bolt Visual z MGEF, VFX_Default*, VFX_Hands, VFX_Multiple<n>) trafiają do objects.json, choć nie stoją
 w komórkach (WORLD_EXPORT_VERSION 21), tekstury cząsteczek PTEX do konwersji, a w modelach węzły z pierwszym
 NiTexturingProperty korzenia dostają extras.mw_override_fx (nifloader – „overrideFx”); modele z meshes/e/ mają własną
-wersję konwertera (nif2gltf-0.1.4), więc zmiana nie wymusza konwersji wszystkich modeli. Gra (`mw_vfx.gd`,
+wersję konwertera (nif2gltf-0.1.4), więc zmiana nie wymusza konwersji wszystkich modeli; tę samą wersję dostają
+modele efektów spoza meshes/e/ (pociski VFX_*Bolt to WEAP w meshes/w/, np. magic_target_dst – korzeń i cząsteczki
+dzielą NiTexturingProperty), zapisane w export_state (vfx_models, WORLD_EXPORT_VERSION 22). Po konwersji danych
+użytkownika: 55 modeli z meshes/e/, magic_cast_dst i magic_hit_dst bez overrideFx (własne tekstury węzłów – jak
+w nifloader), hand01 (VFX_Hands) z overrideFx na cząsteczkach; cząsteczki dostają znacznik także, gdy emiter leży
+poza węzłem overrideFx. Gra (`mw_vfx.gd`,
 `mw_spell_vfx.gd`): Animation::addEffect / EffectManager::addEffect – kontrolery modelu efektu (animacje kontrolerów
 NIF i emitery cząsteczek) w czasie efektu (EffectAnimationTime, ControllerFunction: częstotliwość, faza, cykl),
 długość = największy „stop” kontrolerów, pętla od początku z resztą, efekt jednorazowy znika od razu; emisja
