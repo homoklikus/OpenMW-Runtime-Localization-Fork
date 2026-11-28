@@ -49,6 +49,10 @@ static func load_texture(data_root: String, name: String) -> Texture2D:
 	return t
 
 func _setup(inst: Node, texture: Texture2D) -> void:
+	# efekty nie kolidują (Mask_Effect – setIntersectionDisabledNodeMask, bez kształtów fizyki)
+	for b in inst.find_children("*", "CollisionObject3D", true, false):
+		b.get_parent().remove_child(b)
+		b.free()
 	var nodes: Array[Node] = []
 	_collect(inst, nodes)
 	for n in nodes:
@@ -77,7 +81,9 @@ func _setup(inst: Node, texture: Texture2D) -> void:
 				_override_texture(n, texture)            # cząsteczki pod emiterem spoza węzła overrideFx
 	for n in nodes:
 		_unshaded(n)
-	_apply()
+
+func _ready() -> void:
+	_apply()                                  # stan kontrolerów w chwili 0 (emitery wymagają drzewa sceny)
 
 static func _collect(n: Node, out: Array[Node]) -> void:
 	out.append(n)

@@ -461,6 +461,7 @@ func _spell_step(dt: float) -> void:
 		1:
 			if main.weapon_anim != null and main.weapon_anim.state == 2 and main.weapon_anim.weapon_type == -2 or e > 10.0:
 				_log(_s_state("ready"))
+				main.weapon_anim.on_cast = func(): main.player_cast(0, true)    # rzut bez porażki (k100 = 0)
 				var ok: bool = main._player_cast_animated()
 				if not ok:
 					main.player_cast()
