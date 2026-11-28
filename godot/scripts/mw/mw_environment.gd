@@ -59,6 +59,8 @@ uniform float moon_half[2];          // połowa boku kwadratu / odległość
 uniform vec4 moon_atmo[2];           // kolor nieba (liniowy), przezroczystość (atmosphereFade)
 uniform vec3 moon_blend[2];          // kolor księżyca (liniowy) × mieszanie cienia (moonBlend)
 uniform float moon_on[2];
+vec3 gam(vec3 x) { return pow(max(x, vec3(0.0)), vec3(1.0 / 2.2)); }
+vec3 lin(vec3 x) { return pow(max(x, vec3(0.0)), vec3(2.2)); }
 float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 void sky() {
 	vec3 d = normalize(EYEDIR);
@@ -89,10 +91,11 @@ void sky() {
 			continue;
 		vec4 ph = i == 0 ? texture(moon0_phase, uv) : texture(moon1_phase, uv);
 		vec4 mk = i == 0 ? texture(moon0_mask, uv) : texture(moon1_mask, uv);
-		// premultiplied: maska w kolorze nieba (alfa maski) + faza (dodawana), dst × (1 − alfa maski)
+		// premultiplied: maska w kolorze nieba (alfa maski) + faza (dodawana), dst × (1 − alfa maski) – w przestrzeni
+		// gamma jak OpenMW (bez framebuffera sRGB; port: wartość liniowa L wyświetlana jako L^(1/2,2))
 		float ma = mk.a * moon_atmo[i].a;
-		vec3 src = mk.rgb * moon_atmo[i].rgb * ma + ph.rgb * moon_blend[i] * ph.a * moon_atmo[i].a;
-		col = src + col * (1.0 - ma);
+		vec3 src = gam(mk.rgb) * gam(moon_atmo[i].rgb) * ma + gam(ph.rgb) * gam(moon_blend[i]) * ph.a * moon_atmo[i].a;
+		col = lin(src + gam(col) * (1.0 - ma));
 	}
 	if (h > 0.0) {
 		vec2 uv = d.xz / (h + 0.18) * 0.45 + cloud_offset;
@@ -100,7 +103,9 @@ void sky() {
 		vec4 cb = has_b > 0.5 ? texture(clouds_b, uv) : ca;
 		vec4 c = mix(ca, cb, cloud_blend);
 		float a = c.a * smoothstep(0.0, 0.15, h);
-		col = mix(col, c.rgb * min(fog_color + vec3(0.13), vec3(1.0)), a);   // OpenMW: emisja chmur = mgła + 0,13
+		// OpenMW: emisja chmur = mgła + 0,13 i mieszanie – w przestrzeni gamma (jak sky.frag bez framebuffera sRGB)
+		vec3 em = min(gam(fog_color) + vec3(0.13), vec3(1.0));
+		col = lin(mix(gam(col), clamp(gam(c.rgb) * em, 0.0, 1.0), a));
 	} else {
 		col = fog_color;
 	}

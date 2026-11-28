@@ -951,8 +951,13 @@ z wpisem „missing”, TurnMoonRed/White nic nie robiły). Teraz jak OpenMW 0.5
 * GetMasserPhase/GetSecundaPhase = Moon::getPhaseInt (0 nów … 4 pełnia); TurnMoonRed/White – Secunda
   w Moons_Script_Color albo biała; kolor nie jest zapisywany i wraca do białego po wczytaniu (RenderingManager::clear).
   Inwentaryzacja MWScript: brakujących funkcji 0.
-* Zostaje: porównanie obrazu z OpenMW przez MCP (silnik nie startuje z MCP – brak autoryzacji XWayland; poprawka
-  w module MCP czeka na restart serwera).
+* Porównanie z OpenMW przez MCP (po naprawie autoryzacji XWayland w MCP-openMW: serwer miał nieaktualne XAUTHORITY
+  z poprzedniej sesji – runner uzupełnia je plikiem bieżącej sesji): Masser w tym samym miejscu kadru i podobnej
+  wielkości (promień ok. 90 px przy 1080 p), kontrast tarczy do nieba zbliżony (OpenMW +0,08/+0,06/+0,06, port
+  +0,10/+0,04/+0,04), ale niebo nocne portu ok. 2 × jaśniejsze (0,13–0,16 wobec 0,06–0,08). Przyczyna: emisja chmur
+  „mgła + 0,13” i mieszanie liczone w porcie liniowo, a w OpenMW w przestrzeni gamma (sky.frag bez framebuffera
+  sRGB) – 0,13 dodane liniowo to ok. 0,4 po wyświetleniu. Poprawione: chmury i księżyce liczone w przestrzeni gamma
+  (L^(1/2,2), jak tablica gamma środowiska).
 
 Test `test_camera.gd` (45 sprawdzeń); test_player_controls (kolejność i domyślne klawisze nowych akcji),
 test_console_toggles (PCForce1st/3rdPerson) zaktualizowane do zachowania OpenMW.

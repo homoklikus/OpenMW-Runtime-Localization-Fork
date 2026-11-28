@@ -136,7 +136,11 @@ func _run() -> void:
 	cl = _px(img, int(lit.x), int(lit.y))
 	# premultiplied jak paintMoon: maska (kolor nieba) + faza × kolor (dodawana)
 	var rl := Color8(255, 20, 20).srgb_to_linear()
-	var ex := Color(minf(1.0, sky_l.r + rl.r), minf(1.0, sky_l.g + rl.g), minf(1.0, sky_l.b + rl.b)).linear_to_srgb()
+	# w przestrzeni gamma (L^(1/2,2)) jak OpenMW; test bez tablicy gamma – wynik liniowy kodowany sRGB
+	var gs := Vector3(pow(sky_l.r, 1 / 2.2), pow(sky_l.g, 1 / 2.2), pow(sky_l.b, 1 / 2.2))
+	var gr := Vector3(pow(rl.r, 1 / 2.2), pow(rl.g, 1 / 2.2), pow(rl.b, 1 / 2.2))
+	var eg := (gs + gr).clamp(Vector3.ZERO, Vector3.ONE)
+	var ex := Color(pow(eg.x, 2.2), pow(eg.y, 2.2), pow(eg.z, 2.2)).linear_to_srgb()
 	check(cl.r > 0.95 and absf(cl.g - ex.g) < 0.03 and absf(cl.b - ex.b) < 0.03, "faza w kolorze skryptu %s (oczekiwane %s)" % [cl.to_html(false), ex.to_html(false)])
 	report["checks"] = checks
 	print("RESULT ", JSON.stringify({"ok": failures.is_empty(), "failures": failures, "report": report}))
