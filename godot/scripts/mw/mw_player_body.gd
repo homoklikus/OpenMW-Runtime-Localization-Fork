@@ -9,6 +9,7 @@ extends Node
 ## klatka zostaje.
 
 const CellBuilder := preload("res://scripts/mw/mw_cell_builder.gd")
+const WeaponAnim := preload("res://scripts/mw/mw_weapon_anim.gd")
 
 var actor: CharacterBody3D
 var main = null
@@ -169,6 +170,10 @@ func _animate() -> void:
 		want = "idle" if ap.has_animation("idle") else ""
 	if want.is_empty():
 		return
+	# z dobytą bronią: grupa z krótką nazwą broni (idle1h, walkforward1h…) – fallbackShortWeaponGroup
+	var wa = main.get("weapon_anim")
+	if wa != null and int(wa.weapon_type) != -1:
+		want = WeaponAnim.movement_group(ap, want, int(wa.weapon_type))
 	if ap.current_animation != want:
 		ap.play(want, 0.2)
 		changes += 1

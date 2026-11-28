@@ -930,6 +930,22 @@ kończy śmierć sygnał końca animacji AnimationPlayer (bez animacji – od ra
 a wczytanie kończy przerwaną śmierć (pozycja leżąca od razu). test_death_anim (12): OnDeath dopiero po animacji,
 licznik +1; test_combat i test_magic bez zmian.
 
+**Animacje broni (roadmapa 1.4, część 1 – gracz):** konwerter zapisywał tylko grupy z kluczami „start” i „stop”,
+więc grup broni i czarów (WeaponOneHand, WeaponTwoHand, HandToHand, BowAndArrow, Crossbow, ThrowWeapon, SpellCast –
+klucze „Equip Start”, „Chop Start”…) w danych nie było. Teraz klip grupy bez start/stop obejmuje jej klucze od
+pierwszego do ostatniego (OpenMW odtwarza grupę od dowolnego klucza – Animation::reset); pliki .kf mają własną
+wersję konwertera (kf2anim-0.2.0), więc ponowna konwersja dotyczy tylko animacji, nie modeli. `mw_weapon_anim.gd`
+– CharacterController::updateWeaponState na warstwach: grupy i krótkie nazwy z weapontype.cpp z zastępczymi
+getWeaponAnimation (np. krótkie ostrze → weapononehand), dobycie equip start → equip stop („equip attach”),
+schowanie unequip start → unequip stop („unequip detach”), zamach „<typ> start” → „<typ> max attack” trzymany
+przyciskiem, puszczenie – prepareHit (siła = calculateWindUp, świst), odcinek „max attack” → „hit” z pominięciem
+części wg siły, trafienie na kluczu „chop/slash/thrust hit” (handleTextKey, mReadyToHit), potem small/medium/large
+follow; strzał – „shoot release”. Gracz: trafienie i strzał dopiero na kluczu animacji (wcześniej w chwili
+puszczenia przycisku, siła z czasu trzymania 0,6 s), ruch i bezczynność z krótką nazwą broni (idle1h,
+walkforward1h – fallbackShortWeaponGroup). Bez grup broni w szkielecie (dane sprzed ponownej konwersji) – dawne
+zachowanie. Testy: test_weapon_anim (21, syntetyczne), test_player_weapon_anim (10). Zostaje: NPC (AiCombat),
+modele broni w dłoni i na pochwie (showWeapons), czary (spellcast), pierwsza osoba (1.6).
+
 **Warstwy animacji (roadmapa 1.3) – `mw_anim_layers.gd`:** podstawa pod animacje broni, czarów i pierwszej
 osoby. Jak MWRender::Animation: cztery grupy kości z detectBlendMask (dolna część / korzeń, tułów od
 „Bip01 Spine1”, lewa i prawa ręka od obojczyków), stany grup z priorytetem na każdą grupę kości (MWMechanics::
@@ -1137,6 +1153,8 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10: chmury i księżyce w przestrzeni gamma (porównanie nieba nocnego z OpenMW)
 * Etap 10: powalenie i nokaut z animacjami knockdown/knockout (refreshHitRecoilAnims)
 * Etap 10: warstwy animacji aktorów jak MWRender::Animation (grupy kości, priorytety, klucze tekstowe) – roadmapa 1.3
+* Konwerter: grupy animacji bez kluczy start/stop (broń, czary) zachowane; kf2anim-0.2.0
+* Etap 10: animacje broni gracza jak updateWeaponState (dobycie, zamach, trafienie na kluczu, follow, schowanie) – roadmapa 1.4
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty

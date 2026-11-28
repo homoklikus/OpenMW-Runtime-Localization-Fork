@@ -160,6 +160,20 @@ func get_info(group: String) -> Dictionary:
 	return {"complete": 1.0 if span <= 0.0 else clampf((float(st.time) - float(st.start)) / span, 0.0, 1.0),
 		"loops": int(st.loops), "time": float(st.time)}
 
+## Animation::getTextKeyTime: czas klucza „grupa: klucz” (−1 – brak); getCurrentTime: czas stanu (−1 – brak).
+func key_time(group: String, key: String) -> float:
+	group = group.to_lower()
+	if ap == null or not ap.has_animation(group):
+		return -1.0
+	for k in ap.get_animation(group).get_meta("mw_text_keys", []):
+		if String(k[1]) == key:
+			return float(k[0])
+	return -1.0
+
+func current_time(group: String) -> float:
+	var st = states.get(group.to_lower())
+	return float(st.time) if st != null else -1.0
+
 func get_active_group(mask: int) -> String:
 	return active[mask]
 

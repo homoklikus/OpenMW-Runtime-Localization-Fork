@@ -793,6 +793,56 @@ var _attack_hold := -1.0          # czas przytrzymania ataku (−1 – brak atak
 var projectiles: Array = []       # [{"node", "vel", "att", "launcher", "ammo", "strength", "life"}]
 const ATTACK_WINDUP_SECONDS := 0.6  # pełny zamach (OpenMW: klucze „min/max attack” animacji × szybkość broni)
 
+const WeaponAnim := preload("res://scripts/mw/mw_weapon_anim.gd")
+var weapon_anim = null            # CharacterController::updateWeaponState postaci gracza (mw_weapon_anim.gd)
+
+## Typ broni gracza do animacji (ESM::Weapon::Type, wręcz −3, schowana −1).
+func player_weapon_type() -> int:
+	if not weapon_drawn:
+		return WeaponAnim.W_NONE
+	var w: Dictionary = combat.weapon(combat.player_fighter()) if combat != null else {}
+	return int(w.rec.get("weapon_type", WeaponAnim.W_HAND_TO_HAND)) if not w.is_empty() else WeaponAnim.W_HAND_TO_HAND
+
+## Animacje broni postaci gracza działają (szkielet ma grupy broni z kluczami – dane po kf2anim-0.2.0).
+func weapon_anim_active() -> bool:
+	return weapon_anim != null and weapon_anim.supported(player_weapon_type() if weapon_drawn else WeaponAnim.W_HAND_TO_HAND)
+
+func _update_weapon_anim() -> void:
+	var ap: AnimationPlayer = player_body.player() if player_body != null else null
+	if ap == null:
+		weapon_anim = null
+		return
+	if weapon_anim == null or weapon_anim.la.ap != ap:
+		weapon_anim = WeaponAnim.new(AnimLayers.of(ap))
+		weapon_anim.choose_attack = func(): return ["chop", "slash", "thrust"][_player_attack_type()]
+		weapon_anim.on_hit = func(st, t): player_attack(-1, st, t)
+		weapon_anim.on_release = func(st): player_attack(-1, st)
+		weapon_anim.on_prepare_hit = func(_st):
+			if audio != null:
+				audio.play("Weapon Swish")
+	var want := player_weapon_type()
+	if want != WeaponAnim.W_NONE and not weapon_anim.supported(want):
+		want = WeaponAnim.W_NONE
+	if bool(player_stats().get("knocked_down", false)) or game_state == "ended":
+		return                                       # powalenie / śmierć: bez zmian stanu broni
+	weapon_anim.update(want, _attack_hold >= 0.0, _player_weapon_speed())
+
+func _player_weapon_speed() -> float:
+	var w: Dictionary = combat.weapon(combat.player_fighter()) if combat != null else {}
+	return maxf(0.25, float(w.rec.get("speed", 1.0))) if not w.is_empty() else 1.0
+
+## Typ ataku gracza (getMovementBasedAttackType / [Game] best attack): 0 rąbanie, 1 cięcie, 2 pchnięcie.
+func _player_attack_type() -> int:
+	var w: Dictionary = combat.weapon(combat.player_fighter())
+	if bool(settings.get("best_attack", false)):
+		return best_attack_type(w) if not w.is_empty() else randi() % 3
+	var mv: Vector2 = player.move_input
+	if absf(mv.y) > absf(mv.x) + 0.2:
+		return 2
+	if absf(mv.x) > absf(mv.y) + 0.2:
+		return 1
+	return 0
+
 func player_ready_to_block() -> bool:
 	return weapon_drawn and _attack_hold < 0.0
 
@@ -970,8 +1020,9 @@ static func best_attack_type(w: Dictionary) -> int:
 	return 0
 
 ## Atak gracza po puszczeniu przycisku: broń biała/wręcz albo strzał (łuk, kusza, broń rzucana).
-func player_attack(roll := -1) -> Dictionary:
-	var strength := _attack_strength()
+## anim_strength/anim_type ≥ 0 – trafienie z animacji broni (klucz „hit”, siła z zamachu; świst już w prepareHit).
+func player_attack(roll := -1, anim_strength := -1.0, anim_type := -1) -> Dictionary:
+	var strength := _attack_strength() if anim_strength < 0.0 else anim_strength
 	_attack_hold = -1.0
 	if bool(player_stats().get("knocked_down", false)):
 		return {"success": false}                 # powalony gracz nie atakuje (CharacterController)
@@ -989,8 +1040,10 @@ func player_attack(roll := -1) -> Dictionary:
 		at = 2
 	elif absf(mv.x) > absf(mv.y) + 0.2:
 		at = 1
+	if anim_type >= 0:
+		at = anim_type
 	var target := melee_target(combat.reach(att, w))
-	if audio != null:
+	if audio != null and anim_strength < 0.0:
 		audio.play("Weapon Swish")
 	var r: Dictionary = combat.melee(att, target, at, strength, roll)
 	r["target"] = target.get("sid", "")
@@ -2126,6 +2179,8 @@ func _capture_tick() -> void:
 var _last_pos := Vector3.ZERO
 func _process(_d: float) -> void:
 	if not get_tree().paused:
+		if player_body != null:
+			_update_weapon_anim()
 		AnimLayers.update_all(_d)            # warstwy animacji aktorów (broń, czary – MWRender::Animation)
 	_frames += 1
 	if game_state == "nogame":
@@ -2505,7 +2560,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if e.is_action_released("attack") and _attack_hold >= 0.0:
-		player_attack()
+		if weapon_anim_active():
+			_attack_hold = -1.0                  # updateWeaponState: puszczenie → prepareHit, trafienie na kluczu „hit”
+		else:
+			player_attack()
 		get_viewport().set_input_as_handled()
 		return
 	if e.is_action_pressed("rest") and player and rest_window != null and not rest_window.visible and menu_allowed("rest"):

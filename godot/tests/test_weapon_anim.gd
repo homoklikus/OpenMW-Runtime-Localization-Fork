@@ -1,0 +1,135 @@
+extends SceneTree
+## Etap 10 (roadmapa 1.4): animacje broni jak CharacterController::updateWeaponState – dobycie z „equip attach”,
+## zamach do „max attack”, siła z zamachu (calculateWindUp), trafienie na kluczu „chop hit” z siłą, odcinek
+## follow wg siły, schowanie z „unequip detach”, grupy zastępcze i krótkie nazwy (weapontype.cpp, fallbackShortWeaponGroup).
+## Szkielet i animacje syntetyczne. godot --headless --path godot -s res://tests/test_weapon_anim.gd
+
+const L := preload("res://scripts/mw/mw_anim_layers.gd")
+const WA := preload("res://scripts/mw/mw_weapon_anim.gd")
+
+var failures: Array[String] = []
+var checks := 0
+
+func check(c: bool, m: String) -> void:
+	checks += 1
+	if not c:
+		failures.append(m)
+		printerr("FAIL: ", m)
+
+func _init() -> void:
+	_run.call_deferred()
+
+func _anim(length: float, keys: Array) -> Animation:
+	var a := Animation.new()
+	a.length = length
+	var ti := a.add_track(Animation.TYPE_ROTATION_3D)
+	a.track_set_path(ti, NodePath("Skeleton:Bip01 Spine1"))
+	a.rotation_track_insert_key(ti, 0.0, Quaternion.IDENTITY)
+	a.set_meta("mw_text_keys", keys)
+	return a
+
+func _run() -> void:
+	var holder := Node3D.new()
+	root.add_child(holder)
+	var sk := Skeleton3D.new()
+	sk.name = "Skeleton"
+	holder.add_child(sk)
+	sk.add_bone("Bip01")
+	sk.add_bone("Bip01 Spine1")
+	sk.set_bone_parent(1, 0)
+	var ap := AnimationPlayer.new()
+	holder.add_child(ap)
+	ap.root_node = NodePath("..")
+	var lib := AnimationLibrary.new()
+	var keys := [[0.0, "equip start"], [0.2, "equip attach"], [0.4, "equip stop"], [0.5, "chop start"],
+		[0.6, "chop min attack"], [1.0, "chop max attack"], [1.1, "chop min hit"], [1.2, "chop hit"],
+		[1.3, "chop small follow start"], [1.4, "chop small follow stop"], [1.5, "chop medium follow start"],
+		[1.6, "chop medium follow stop"], [1.7, "chop large follow start"], [1.8, "chop large follow stop"],
+		[1.9, "unequip start"], [2.0, "unequip detach"], [2.1, "unequip stop"]]
+	lib.add_animation("weapononehand", _anim(2.1, keys))
+	lib.add_animation("idle", _anim(1.0, [[0.0, "start"], [1.0, "stop"]]))
+	lib.add_animation("idle1h", _anim(1.0, [[0.0, "start"], [1.0, "stop"]]))
+	lib.add_animation("walkforward1h", _anim(1.0, [[0.0, "start"], [1.0, "stop"]]))
+	lib.add_animation("idle2c", _anim(1.0, [[0.0, "start"], [1.0, "stop"]]))
+	ap.add_animation_library("", lib)
+	ap.play("idle")
+	var la = L.new(ap, sk)
+	var wa = WA.new(la)
+	var shown := []
+	var hits := []
+	wa.on_show_weapons = func(on): shown.append(on)
+	wa.on_hit = func(s, t): hits.append([s, t])
+	# grupy
+	check(wa.long_group(0) == "weapononehand" and wa.long_group(7) == "weapononehand", "krótkie ostrze / topór jednoręczny – zastępcza weapononehand")
+	check(wa.long_group(1) == "weapononehand" and wa.long_group(-3) == "handtohand", "długie ostrze – weapononehand, wręcz – handtohand")
+	check(WA.movement_group(ap, "idle", 1) == "idle1h" and WA.movement_group(ap, "walkforward", 7) == "walkforward1h", "ruch z bronią: idle1h, walkforward1h (zastępcza 1h)")
+	check(WA.movement_group(ap, "idle", 2) == "idle2c" and WA.movement_group(ap, "idle", -1) == "idle", "dwuręczna – 2c; bez broni – grupa bazowa")
+	check(wa.supported(1) and wa.long_group(9) == "weapononehand", "obsługa: grupa z kluczem equip start; łuk bez grupy – zastępcza 1h")
+	# dobycie
+	wa.update(1, false)
+	check(wa.state == WA.EQUIPPING and la.get_active_group(L.TORSO) == "weapononehand", "dobycie: equip start → equip stop w tułowiu")
+	check(la.get_active_group(L.LOWER) == "", "dolna część – ruch (WeaponLowerBody < Movement)")
+	var frames := 0
+	while wa.state == WA.EQUIPPING and frames < 200:
+		la.update(0.02)
+		wa.update(1, false)
+		frames += 1
+	check(wa.state == WA.EQUIPPED and shown == [false, true], "po dobyciu: broń pokazana na „equip attach” (%s)" % str(shown))
+	check(frames >= 19 and frames <= 22, "dobycie trwa 0,4 s (%d klatek)" % frames)
+	# zamach – trzymanie do „max attack”
+	wa.choose_attack = func(): return "chop"
+	wa.update(1, true)
+	check(wa.state == WA.WINDUP, "atak: zamach")
+	for i in 15:                                    # 0,3 s zamachu: od 0,5 do 0,8
+		la.update(0.02)
+		wa.update(1, true)
+	var ws: float = wa.wind_up_strength()
+	check(absf(ws - 0.5) < 0.06, "siła zamachu 0,5 przy połowie min → max attack (%.2f)" % ws)
+	wa.update(1, false)
+	check(wa.state == WA.RELEASE and absf(wa.strength - 0.5) < 0.06, "puszczenie: prepareHit, siła z zamachu (%.2f)" % wa.strength)
+	frames = 0
+	while hits.is_empty() and frames < 200:
+		la.update(0.02)
+		wa.update(1, false)
+		frames += 1
+	check(hits.size() == 1 and int(hits[0][1]) == 0 and absf(float(hits[0][0]) - 0.5) < 0.06, "trafienie na „chop hit” z siłą i typem (%s)" % str(hits))
+	la.update(0.02)
+	wa.update(1, false)
+	check(wa.state == WA.ATTACK_END and la.key_time("weapononehand", "chop medium follow start") > 0.0 and absf(la.current_time("weapononehand") - 1.5) < 0.05,
+		"siła 0,5 – medium follow (%.2f)" % la.current_time("weapononehand"))
+	while wa.state == WA.ATTACK_END and frames < 400:
+		la.update(0.02)
+		wa.update(1, false)
+		frames += 1
+	check(wa.state == WA.EQUIPPED and hits.size() == 1, "po follow – broń w gotowości, jedno trafienie")
+	# pełny zamach – large follow
+	wa.update(1, true)
+	for i in 40:
+		la.update(0.02)
+		wa.update(1, true)
+	check(absf(wa.wind_up_strength() - 1.0) < 1e-3, "zamach trzymany – siła 1")
+	wa.update(1, false)
+	for i in 10:
+		la.update(0.02)
+		wa.update(1, false)
+	check(hits.size() == 2 and float(hits[1][0]) >= 0.99, "pełny zamach – trafienie z siłą 1")
+	la.update(0.02)
+	wa.update(1, false)
+	check(absf(la.current_time("weapononehand") - 1.7) < 0.05, "siła 1 – large follow (%.2f)" % la.current_time("weapononehand"))
+	while wa.state != WA.EQUIPPED and frames < 800:
+		la.update(0.02)
+		wa.update(1, false)
+		frames += 1
+	# schowanie
+	shown.clear()
+	wa.update(-1, false)
+	check(wa.state == WA.UNEQUIPPING, "schowanie: unequip start → unequip stop")
+	while wa.state == WA.UNEQUIPPING and frames < 1200:
+		la.update(0.02)
+		wa.update(-1, false)
+		frames += 1
+	check(wa.state == WA.NONE and wa.weapon_type == -1 and shown == [false], "po schowaniu: broń ukryta na „unequip detach” (%s)" % str(shown))
+	la.update(0.02)
+	check(not la.has_state("weapononehand"), "po schowaniu – brak stanu broni")
+	print("RESULT ", JSON.stringify({"test": "weapon_anim", "checks": checks, "failures": failures}))
+	quit(0 if failures.is_empty() else 1)
