@@ -92,5 +92,30 @@ func _run() -> void:
 	check(int(r1[1]) * 200 < int(r1[0]), "teren w płaszczyźnie wody: woda stabilna przy ruchu kamery o 1 cm (%d z %d px)" % [r1[1], r1[0]])
 	check(int(r1[0]) >= int(r0[0]), "teren w płaszczyźnie wody przykryty wodą (%d ≥ %d px)" % [r1[0], r0[0]])
 	mat.set_shader_parameter("debug_solid", false)
+	# załamanie: kałuża płytsza niż clipFudge (teren 2 cm pod wodą) – jak w OpenMW kolor wody, nie samo dno
+	tm.position.y = -0.02
+	Env.set_water_features(true, true, true)
+	for i in 4:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	var with_w: Image = root.get_viewport().get_texture().get_image()
+	wp.visible = false
+	for i in 3:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	var no_w: Image = root.get_viewport().get_texture().get_image()
+	wp.visible = true
+	var diff := 0.0
+	var n := 0
+	for y in range(with_w.get_height() / 2, with_w.get_height(), 4):
+		for x in range(0, with_w.get_width(), 4):
+			var a := with_w.get_pixel(x, y)
+			var b := no_w.get_pixel(x, y)
+			diff += absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b)
+			n += 1
+	diff /= maxf(n, 1)
+	print("refraction: średnia różnica z wodą i bez: %.3f" % diff)
+	check(diff > 0.25, "załamanie: płytka kałuża widoczna (kolor wody, różnica %.3f)" % diff)
+	Env.set_water_features(false, true, true)
 	print("RESULT ", JSON.stringify({"test": "water_coplanar", "checks": checks, "failures": failures}))
 	quit(0 if failures.is_empty() else 1)

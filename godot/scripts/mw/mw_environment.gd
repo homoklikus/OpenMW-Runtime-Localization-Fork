@@ -551,8 +551,18 @@ void fragment() {
 	float fresnel = clamp(fresnel_dielectric(view_dir, n, ior), 0.0, 1.0);
 	vec2 off = n.xy * REFL_BUMP;
 	float surf = -VERTEX.z * upm;
-	float real_depth = lin_depth(SCREEN_UV, INV_PROJECTION_MATRIX) - surf;
-	float ddist = max(lin_depth(SCREEN_UV - off, INV_PROJECTION_MATRIX) - surf, 0.0);
+	// Refraction (water.cpp): kamera załamania odcina wszystko powyżej płaszczyzny przesuniętej o clipFudge pod wodę
+	// (2,5 j. + |poziom − oko| · fov / 15000 – „przeciw przeciekaniu na brzegu”); teren tuż pod powierzchnią (płytkie
+	// kałuże) nie trafia do tekstury załamania – głębokość jak za wodą bez dna. Tu: punkt tła z bufora głębokości
+	// powyżej tej płaszczyzny traktowany jako odcięty.
+	float fov_deg = degrees(2.0 * atan(1.0 / PROJECTION_MATRIX[1][1]));
+	float clip_z = water_z - (2.5 + abs(water_z - cam.z) * fov_deg / 15000.0);
+	float bg0 = lin_depth(SCREEN_UV, INV_PROJECTION_MATRIX);
+	float bg1 = lin_depth(SCREEN_UV - off, INV_PROJECTION_MATRIX);
+	bool clip0 = above && cam.z + (p.z - cam.z) * (bg0 / max(surf, 0.001)) > clip_z;
+	bool clip1 = above && cam.z + (p.z - cam.z) * (bg1 / max(surf, 0.001)) > clip_z;
+	float real_depth = (clip0 ? 1.0e7 : bg0) - surf;
+	float ddist = max((clip1 ? 1.0e7 : bg1) - surf, 0.0);
 	if (refraction_on)
 		off *= clamp(real_depth / BUMP_SUPPRESS_DEPTH, 0.0, 1.0);
 	// odbicie: niebo w kierunku odbitym (mgła przy horyzoncie → kolor nieba)
@@ -573,9 +583,13 @@ void fragment() {
 	if (refraction_on) {
 		if (above && real_depth <= VISIBILITY_DEPTH && ddist > VISIBILITY_DEPTH)
 			off = vec2(0.0);
-		ddist = max(lin_depth(SCREEN_UV - off, INV_PROJECTION_MATRIX) - surf, 0.0);
+		float bg2 = lin_depth(SCREEN_UV - off, INV_PROJECTION_MATRIX);
+		bool clip2 = above && cam.z + (p.z - cam.z) * (bg2 / max(surf, 0.001)) > clip_z;
+		ddist = max((clip2 ? 1.0e7 : bg2) - surf, 0.0);
 		ddist = mix(ddist, real_depth, min(surf / REFR_FOG_DISTORT_DISTANCE, 1.0));
 		vec3 raw_refr = to_srgb(textureLod(screen_tex, SCREEN_UV - off, 0.0).rgb);
+		if (clip2)
+			raw_refr = water_color;       // w teksturze załamania nic (odcięte) – i tak zastąpione kolorem wody
 		vec3 refraction = raw_refr;
 		if (!above) {
 			refraction = clamp(refraction * 1.5, 0.0, 1.0);

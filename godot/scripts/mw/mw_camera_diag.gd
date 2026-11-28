@@ -252,23 +252,46 @@ func _gc_visible(on: bool) -> int:
 		g.visible = on
 	return gc.size()
 
+func _shot() -> Image:
+	for f in 6:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.resize(480, 270, Image.INTERPOLATE_BILINEAR)
+	return img
+
 func _flicker_run() -> void:
 	var Env = load("res://scripts/mw/mw_environment.gd")
-	var mat: ShaderMaterial = Env._water_material()
-	mat.set_shader_parameter("debug_solid", true)
 	var pl: CharacterBody3D = main.player
 	pl.set("fly", true)
-	_gc_visible(false)
-	for view in [[2.24, -0.15], [1.71, -0.15], [3.81, -0.15]]:
-		for bias in [0.0, 0.00001, 0.00005, 0.0002]:
-			mat.set_shader_parameter("depth_bias", bias)
-			var r: Dictionary = await _flicker_dir(float(view[0]), float(view[1]), 0.05, 0.01)
-			r["ev"] = "flicker_bias"
-			r["bias"] = bias
-			r.erase("cam_y")
-			_log(r)
-	_gc_visible(true)
-	mat.set_shader_parameter("depth_bias", 0.00005)
-	mat.set_shader_parameter("debug_solid", false)
+	var eye := pl.get_node("Camera3D") as Camera3D
+	# widoczność kałuży z załamaniem i bez: średnia różnica obrazu z wodą i bez (dolna połowa ekranu)
+	for refr in [false, true]:
+		Env.set_water_features(refr, true, true)
+		for view in [[2.24, -0.15], [1.71, -0.15], [1.71, -0.45], [3.81, -0.3]]:
+			pl.rotation.y = float(view[0])
+			eye.rotation.x = float(view[1])
+			var a: Image = await _shot()
+			for w in _waters():
+				w.visible = false
+			var b: Image = await _shot()
+			for w in _waters():
+				w.visible = true
+			var diff := 0.0
+			var strong := 0
+			for y in range(135, 270, 2):
+				for x in range(0, 480, 2):
+					var ca := a.get_pixel(x, y)
+					var cb := b.get_pixel(x, y)
+					var d := absf(ca.r - cb.r) + absf(ca.g - cb.g) + absf(ca.b - cb.b)
+					diff += d
+					if d > 0.1:
+						strong += 1
+			_log({"ev": "water_visibility", "refraction": refr, "yaw": view[0], "pitch": view[1],
+				"mean_diff": snappedf(diff / (68.0 * 240.0), 0.0001), "px_diff_gt_0_1": strong})
+	Env.set_water_features(bool(main.settings.get("water_refraction", false)), true, true)
 	_log({"ev": "flicker_done", "mode": main.player_camera().mode})
 	get_tree().quit()
+
+func _waters() -> Array:
+	return get_tree().root.find_children("Water", "MeshInstance3D", true, false).filter(func(w): return w.has_meta("mw_water"))
