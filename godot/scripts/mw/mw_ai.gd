@@ -1184,7 +1184,7 @@ func _anim_length(n: Node, group: String) -> float:
 ## albo idle (OpenMW CharacterController; ruch korzenia usunięty w bibliotece animacji).
 func _animate(n: CharacterBody3D, r: Dictionary) -> void:
 	var ap := _player_of(n)
-	if ap == null:
+	if ap == null or n.has_meta("mw_hit_anim"):            # powalenie (main._update_knockdown) ma pierwszeństwo
 		return
 	var want := "idle"
 	var speed := 1.0

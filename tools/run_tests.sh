@@ -180,6 +180,7 @@ run_gd test_alchemy.gd --data="$WORK/actors_out" --project="$WORK/project_alchem
 run_gd test_enchanting.gd --data="$WORK/actors_out" --project="$WORK/project_enchanting" --pos=2300,2400,900 --scripts=0
 run_gd test_combat.gd --data="$WORK/actors_out" --project="$WORK/project_combat" --pos=2300,2400,900 --scripts=0
 run_gd test_death_anim.gd --data="$WORK/actors_out" --project="$WORK/project_death_anim" --pos=2300,2400,900 --scripts=0
+run_gd test_knockdown.gd --data="$WORK/actors_out" --project="$WORK/project_knockdown" --pos=2300,2400,900 --scripts=0
 run_gd test_enemy_health.gd --data="$WORK/actors_out" --project="$WORK/project_enemy_health" --pos=2300,2400,900 --scripts=0
 run_gd test_cursor_drop.gd --data="$WORK/actors_out" --project="$WORK/project_cursor_drop" --pos=2300,2400,900 --scripts=0
 run_gd test_pickpocket.gd --data="$WORK/actors_out" --project="$WORK/project_pickpocket" --pos=2300,2400,900 --scripts=0

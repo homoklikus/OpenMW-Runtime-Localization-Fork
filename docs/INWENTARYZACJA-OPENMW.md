@@ -385,7 +385,7 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `loopgroup` | 5 | instrukcja | Zaimplementowane | — | — | — | nieporównane z OpenMW |
 | `move` | 5 | instrukcja | Zweryfikowane | — | zgodne: move_scale | fizyka, aktorzy na obiekcie | — |
 | `moveworld` | 5 | instrukcja | Zweryfikowane | test_mwscript_functions | zgodne: move_scale | fizyka, aktorzy na obiekcie | — |
-| `onknockout` | 5 | funkcja (wartość) | Częściowo zgodne | test_mwscript_functions | zgodne: events_death | kondycja, powalenie | powalenie bez animacji; od ciosu stałe 2 s (OpenMW – długość animacji knockdown) |
+| `onknockout` | 5 | funkcja (wartość) | Częściowo zgodne | test_mwscript_functions | zgodne: events_death | kondycja, powalenie | powalenie z animacją knockdown/knockout (etap 10); porównanie events_death sprzed zmiany – do powtórzenia |
 | `onmurder` | 5 | funkcja (wartość) | Zweryfikowane | test_mwscript_functions | zgodne: events_death | przestępstwa (morderstwo) | — |
 | `pcraiserank` | 5 | instrukcja | Zweryfikowane | — | zgodne: misc2 | — | — |
 | `playloopsound3d` | 5 | instrukcja | Zaimplementowane | — | — | — | nieporównane z OpenMW |

@@ -52,7 +52,7 @@ PROBE = set("say saydone getdistance aitravel aiescort aiwander getaipackagedone
 # częściowo zgodne: znana różnica
 PARTIAL = {
     "ondeath": "flaga po końcu animacji śmierci jak notifyDied (etap 10); porównanie events_death sprzed tej zmiany – do powtórzenia",
-    "onknockout": "powalenie bez animacji; od ciosu stałe 2 s (OpenMW – długość animacji knockdown)",
+    "onknockout": "powalenie z animacją knockdown/knockout (etap 10); porównanie events_death sprzed zmiany – do powtórzenia",
     "getlos": "linia wzroku na wysokości 1,5 m (OpenMW – wysokość oczu aktora z Bullet)",
     "getdetected": "jak getLOS; zasięg przetwarzania 7168 j. stały",
     "becomewerewolf": "statystyki, szata, wiedza świadków i grzywna jak OpenMW; brak modelu wilkołaka, nakładki ekranu, pazurów",

@@ -1230,6 +1230,8 @@ func apply_dead_pose(n: Node, instant := true) -> float:
 	if n.get_meta("mw_dead", false):
 		return 0.0
 	n.set_meta("mw_dead", true)
+	if n.has_meta("mw_hit_anim"):
+		n.remove_meta("mw_hit_anim")
 	var cap := n.get_node_or_null("Capsule") as CollisionShape3D
 	if cap != null:
 		cap.disabled = true
@@ -1314,7 +1316,7 @@ func _update_magic(dt: float) -> void:
 			if a is Dictionary and a.has("fatigue") and not bool(a.get("dead", false)):
 				_restore_actor_fatigue(combat.fighter_of(n), a, dt)
 			if a is Dictionary and not bool(a.get("dead", false)):
-				_update_knockdown(a, dt)
+				_update_knockdown(a, dt, n)
 			if a is Dictionary and "move_flags" in n:
 				n.move_flags = a.get("move_flags", {})
 	_recharge_acc += dt
@@ -1322,12 +1324,14 @@ func _update_magic(dt: float) -> void:
 		magic.recharge(player_stats(), _recharge_acc)
 		_recharge_acc = 0.0
 
-const KNOCKDOWN_TIME := 2.0     # czas powalenia (bez animacji knockdown – jak dotąd w AI walki)
+const KNOCKDOWN_TIME := 2.0     # czas powalenia bez grupy knockdown w szkielecie
 
 ## Powalenie (CharacterController::refreshHitRecoilAnims, Actors::update): kondycja < 0 – nieprzytomny (knockout,
-## trwa do odzyskania kondycji), powalenie od ciosu – KNOCKDOWN_TIME. OnKnockout: dokładnie jedna klatka po
-## powaleniu (knockedDownOneFrame → knockedDownOverOneFrame); wstanie kasuje oba.
-func _update_knockdown(a: Dictionary, dt: float) -> void:
+## trwa do odzyskania kondycji), powalenie od ciosu – do końca animacji knockdown (swimknockdown w wodzie); bez
+## animacji – KNOCKDOWN_TIME. Nokaut zapętla odcinek „loop start” → „loop stop” grupy knockout, dopóki kondycja
+## < 0, potem gra do końca (wstawanie). OnKnockout: dokładnie jedna klatka po powaleniu (knockedDownOneFrame →
+## knockedDownOverOneFrame); wstanie kasuje oba.
+func _update_knockdown(a: Dictionary, dt: float, n: Node = null) -> void:
 	var knockout := a.has("fatigue") and float(a.fatigue) < 0.0
 	if knockout and not bool(a.get("knocked_down", false)):
 		a["knocked_down"] = true
@@ -1339,9 +1343,39 @@ func _update_knockdown(a: Dictionary, dt: float) -> void:
 		a["knocked_over"] = true
 	elif not bool(a.get("knocked_one", false)) and not bool(a.get("knocked_over", false)):
 		a["knocked_one"] = true
-	if not knockout and float(a.knocked_down_t) >= KNOCKDOWN_TIME:
-		for k in ["knocked_down", "knocked_down_t", "knocked_one", "knocked_over"]:
+	var ap := _death_player(n) if n != null and is_instance_valid(n) else null
+	var group := String(a.get("knock_anim", ""))
+	if ap != null and (group.is_empty() or not ap.has_animation(group)):
+		var base := "knockout" if knockout else "knockdown"
+		group = "swim" + base if bool(n.get("swimming")) and ap.has_animation("swim" + base) else base
+		group = group if ap.has_animation(group) else ""
+		if not group.is_empty():
+			a["knock_anim"] = group
+	var done := false
+	if ap != null and not group.is_empty():
+		# meta węzła = animacja uruchomiona w tej sesji (po wczytaniu zapisu – od początku)
+		if String(n.get_meta("mw_hit_anim", "")) != group:
+			n.set_meta("mw_hit_anim", group)
+			ap.speed_scale = 1.0
+			ap.play(group, 0.1)
+		var playing := ap.is_playing() and ap.current_animation == group
+		var lp = ap.get_animation(group).get_meta("mw_loop", null)
+		if knockout and lp is Vector2:
+			if not playing or ap.current_animation_position >= (lp as Vector2).y:
+				if not playing:
+					ap.play(group, 0.0)
+				ap.seek((lp as Vector2).x, true)           # setLoopingEnabled(knockout): leży, dopóki kondycja < 0
+		elif knockout and not playing:
+			ap.play(group, 0.0)
+			ap.seek(maxf(ap.current_animation_length - 0.001, 0.0), true)   # bez znaczników – ostatnia poza
+		done = not knockout and not playing
+	else:
+		done = not knockout and float(a.knocked_down_t) >= KNOCKDOWN_TIME
+	if done:
+		for k in ["knocked_down", "knocked_down_t", "knocked_one", "knocked_over", "knock_anim"]:
 			a.erase(k)
+		if n != null and is_instance_valid(n):
+			n.remove_meta("mw_hit_anim")
 
 ## Odnawianie kondycji NPC/stworzeń we wczytanych komórkach (Actors::calculateRestoration, co klatkę):
 ## (fFatigueReturnBase + fFatigueReturnMult × wytrzymałość) × czas, tylko poniżej podstawy (wzmocnienie – bez zmian).

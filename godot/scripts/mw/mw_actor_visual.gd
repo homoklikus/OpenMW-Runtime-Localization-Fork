@@ -294,6 +294,12 @@ func anim_library(key: String, docs: Array, sk: Skeleton3D) -> AnimationLibrary:
 			if nm.begins_with("walk") or nm.begins_with("run") or nm.begins_with("swim") or nm.begins_with("sneak"):
 				strip_root_motion(a)
 				a.loop_mode = Animation.LOOP_LINEAR
+			# powalenie i nokaut (refreshHitRecoilAnims): raz od „start” do „stop”; nokaut zapętla odcinek
+			# „loop start” → „loop stop” tak długo, jak kondycja < 0 (setLoopingEnabled) – znaczniki w meta
+			if nm.begins_with("knock") or nm.begins_with("swimknock"):
+				a.loop_mode = Animation.LOOP_NONE
+				if c.get("loop_start") != null and c.get("loop_stop") != null and float(c["loop_stop"]) > float(c["loop_start"]):
+					a.set_meta("mw_loop", Vector2(float(c["loop_start"]) - t0, float(c["loop_stop"]) - t0))
 			if lib.has_animation(nm):
 				lib.remove_animation(nm)
 			lib.add_animation(nm, a)

@@ -930,6 +930,12 @@ kończy śmierć sygnał końca animacji AnimationPlayer (bez animacji – od ra
 a wczytanie kończy przerwaną śmierć (pozycja leżąca od razu). test_death_anim (12): OnDeath dopiero po animacji,
 licznik +1; test_combat i test_magic bez zmian.
 
+**Powalenie i nokaut (roadmapa 1.2):** jak CharacterController::refreshHitRecoilAnims – powalony aktor gra
+grupę knockdown (swimknockdown w wodzie) od „start” do „stop” i wstaje po jej końcu (wcześniej stałe 2 s, bez
+animacji); nokaut (kondycja < 0) gra knockout i zapętla odcinek „loop start” → „loop stop”, dopóki kondycja jest
+ujemna (setLoopingEnabled), potem dogrywa wstawanie. Animacje ruchu AI nie nadpisują powalenia. Bez grupy w
+szkielecie – dawne 2 s. test_knockdown (12).
+
 **Cz. 39 – księżyce Masser i Secunda.** Port nie miał księżyców (GetMasserPhase/GetSecundaPhase zwracały 0
 z wpisem „missing”, TurnMoonRed/White nic nie robiły). Teraz jak OpenMW 0.51:
 * `MoonModel` (weather.cpp) w `mw_weather.gd`: kąt od horyzontu (15° × prędkość na godzinę, minimalna prędkość
@@ -1111,6 +1117,9 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10: migotanie kałuż – woda wygrywa test głębokości z terenem w tej samej płaszczyźnie
 * Etap 10: OnDeath, czyszczenie czarów i licznik śmierci dopiero po końcu animacji śmierci (jak Actors::notifyDied)
 * Etap 10 cz. 39: księżyce Masser i Secunda jak OpenMW (MoonModel, Moon, paintMoon), GetMasserPhase/GetSecundaPhase, TurnMoonRed/White
+* Etap 10: MCP – autoryzacja XWayland dla silników, polecenia konsoli i ustawienia portu w ujęciach porównawczych
+* Etap 10: chmury i księżyce w przestrzeni gamma (porównanie nieba nocnego z OpenMW)
+* Etap 10: powalenie i nokaut z animacjami knockdown/knockout (refreshHitRecoilAnims)
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty

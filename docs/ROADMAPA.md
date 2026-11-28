@@ -18,7 +18,7 @@ Priorytety: **P1** – widoczne w każdej sesji gry, **P2** – częste, **P3** 
 | # | Zadanie | Źródło OpenMW | Weryfikacja | Prio |
 |---|---|---|---|---|
 | 1.1 | Animacja pływania w trzeciej osobie (zgłoszenie użytkownika – czeka na opis) | CharacterController (grupy swimwalk*, swimrun*, swimturn*) | RTX, MCP capture | P1 |
-| 1.2 | Powalenie za życia: grupy knockdown/knockout, OnKnockout po końcu animacji | CharacterController, CreatureStats | test jak test_death_anim, mechanics_compare | P2 |
+| 1.2 | ~~Powalenie za życia: grupy knockdown/knockout~~ – **zrobione** (test_knockdown); zostaje mechanics_compare | CharacterController, CreatureStats | test_knockdown, mechanics_compare | P2 |
 | 1.3 | Warstwy animacji górnej części ciała (AnimationTree z maskami kości) – podstawa pod 1.4–1.6 | Animation::play (blend masks, priorytety grup) | test_anim_*, RTX | P1 |
 | 1.4 | Animacje broni: dobycie/schowanie, ataki (chop/slash/thrust, łuk, kusza, rzut), blok | updateWeaponState, weapontype.hpp | test_combat + animacje, MCP capture | P1 |
 | 1.5 | Rzucanie czarów: spellcast (self/touch/target), AiCast dla NPC (Cast/ExplodeSpell z animacją) | CharacterController, AiCast | test_magic, mechanics_compare | P1 |
