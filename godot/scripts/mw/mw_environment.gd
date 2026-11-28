@@ -303,8 +303,31 @@ func apply() -> void:
 	sky_mat.set_shader_parameter("sun_disc", disc)
 	sky_mat.set_shader_parameter("night_fade", float(r.night_fade))
 	_apply_moons(r)
+	_apply_precip(r)
 	_update_water(r, to_sun)
 	_apply_underwater()
+
+## Opady (SkyManager::setWeather): deszcz i efekty cząsteczkowe przy kamerze; kierunek burzy popiołu/zarazy od
+## Czerwonej Góry (25000, 70000) do gracza (calculateStormDirection), inaczej (0, 1, 0).
+var precip = null
+func _apply_precip(r: Dictionary) -> void:
+	if precip == null:
+		precip = preload("res://scripts/mw/mw_precip.gd").new()
+		precip.name = "Precipitation"
+		precip.data_root = data_root
+		precip.models = main.models if main != null and main.get("models") != null else null
+		add_child(precip)
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	precip.camera = cam
+	var sd := Vector3(0, 1, 0)
+	if int(r.get("particle_effect", -1)) in [6, 7] and main != null and main.get("player") != null and main.player != null:
+		var pp := MWCoords.godot_to_mw(main.player.global_position)
+		sd = Vector3(pp.x - 25000.0, pp.y - 70000.0, 0.0).normalized()
+	var rr := r.duplicate()
+	rr["storm_dir"] = sd
+	var light: Color = (r.ambient as Color) + (r.sun as Color) * 0.5
+	precip.set_weather(rr, Color(minf(light.r, 1.0), minf(light.g, 1.0), minf(light.b, 1.0)))
+	precip.frozen = underwater
 
 ## Secunda w kolorze Moons_Script_Color (TurnMoonRed); niezapisywane – jak SkyManager::setMoonColour.
 var moon_red := false
@@ -493,6 +516,8 @@ static func interior_ambient(c: Color) -> Color:
 func set_interior(cell: Dictionary) -> void:
 	interior = not cell.is_empty() and cell.get("interior", false) and not cell.get("behave_like_exterior", false)
 	_interior_cell = cell
+	if interior and precip != null:
+		precip.set_weather({"rain": false, "particle_effect": -1}, Color.WHITE)      # wnętrze: bez opadów
 	if interior:
 		var a: Dictionary = cell.get("ambient", {})
 		var amb: Array = a.get("ambient_rgb", [60, 60, 60])

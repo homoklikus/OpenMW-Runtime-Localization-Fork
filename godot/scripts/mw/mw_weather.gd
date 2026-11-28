@@ -149,12 +149,22 @@ func _stars(hour: float, t: Dictionary, s: Array) -> float:
 	var mid2: float = t.day_end - pre_set + d2 / 2.0
 	return 0.0 if hour <= mid2 or d2 <= 0 else lerpf(0.0, 1.0, (hour - mid2) / d2 * 2.0)
 
+## Opady pogody (Weather: Using_Precip → deszcz, efekt cząsteczkowy 6–9, parametry deszczu z Fallback).
+func _precip(w: int) -> Dictionary:
+	var n: String = INI[w]
+	return {"rain": text("Weather_%s_Using_Precip" % n) == "1", "particle_effect": w if w >= 6 else -1,
+		"rain_max_raindrops": int(num("Weather_%s_Max_Raindrops" % n, 0)), "rain_diameter": num("Weather_%s_Rain_Diameter" % n, 600.0),
+		"rain_height_min": num("Weather_%s_Rain_Height_Min" % n, 200.0), "rain_height_max": num("Weather_%s_Rain_Height_Max" % n, 700.0),
+		"rain_entrance_speed": num("Weather_%s_Rain_Entrance_Speed" % n, 7.0), "rain_speed": num("Weather_Precip_Gravity", 575.0)}
+
 ## Wynik z uwzględnieniem przejścia (calculateTransitionResult).
 func compute(hour: float) -> Dictionary:
 	if next_w < 0:
 		result = calc(current, hour)
 		result.next_cloud_texture = ""
 		result.cloud_blend = 0.0
+		result.merge(_precip(current), true)
+		result.precip_alpha = 1.0
 		return result
 	var f := 1.0 - transition
 	var a := calc(current, hour)
@@ -166,6 +176,16 @@ func compute(hour: float) -> Dictionary:
 		result[k] = lerpf(a[k], b[k], f)
 	result.next_cloud_texture = b.cloud_texture
 	result.cloud_blend = clampf(f / maxf(num("Weather_%s_Clouds_Maximum_Percent" % INI[next_w], 1.0), 0.001), 0.0, 1.0)
+	# opady: do progu Rain_Threshold pogody docelowej – obecnej (gaśnie), potem docelowej (narasta)
+	var th := num("Weather_%s_Rain_Threshold" % INI[next_w], 0.5)
+	if th <= 0.0:
+		th = 0.5
+	if f < th:
+		result.merge(_precip(current), true)
+		result.precip_alpha = 1.0 - f / th
+	else:
+		result.merge(_precip(next_w), true)
+		result.precip_alpha = (f - th) / (1.0 - th)
 	return result
 
 ## Kierunek DO słońca w układzie MW (x wschód, y północ, z góra): pozycja światła = −(−400·orbita, 75, −100).

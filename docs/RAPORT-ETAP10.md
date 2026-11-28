@@ -928,6 +928,17 @@ y −0,16 / −0,22 / −0,27 m (bez obrotu szyi przesunięcie byłoby ok. 4 × 
 i czyszczenie głębi przed rękami (RenderBin_FirstPerson „DepthClear” – ręce mogą wchodzić w ściany), test
 automatyczny (dane testowe bez modeli 1st).
 
+**Opady (roadmapa 1.8):** jak SkyManager (sky.cpp) – deszcz przy pogodach z Weather_<pogoda>_Using_Precip=1:
+cząsteczki tx_raindrop_01 (rozmiar 5–15 j., pionowe, ściśnięte poziomo 0,1, życie 1 s) emitowane w prostopadłościanie
+Rain_Diameter × Rain_Diameter × średnia (Rain_Height_Min, Rain_Height_Max) wokół kamery, tempo Max_Raindrops /
+Rain_Entrance_Speed × 20 na sekundę (RainCounter, dt ≤ 0,2 s), prędkość z Weather_Precip_Gravity nachylona wiatrem
+(RainShooter: a = −atan(wiatr / 50)), zawijanie przy ruchu kamery (WrapAroundOperator), alfa = alfa opadów × 0,6,
+zamrożenie pod wodą. Przejście pogody: do progu Rain_Threshold pogody docelowej opady obecnej gasną, potem narastają
+opady docelowej (calculateTransitionResult). Burze popiołu/zarazy, śnieg i zamieć – modele ashcloud/blightcloud/
+snow/blizzard przy kamerze, obrócone w kierunku burzy. We wnętrzach brak opadów. Test test_precip (14 sprawdzeń:
+parametry z ini, tempo, zakres, prędkość z wiatrem, zawijanie, alfa, zamrożenie, efekty, wnętrze). Zostają
+błyskawice burzy (Thunder: błysk nieba i dźwięki) i porównanie na RTX.
+
 **Czary z animacją (roadmapa 1.5):** updateWeaponState dla Weapon::Spell – gotowa magia to „broń” spellcast
 (dobycie equip start → equip stop bez broni w dłoni), naciśnięcie przy gotowości gra „<zasięg> start” →
 „<zasięg> stop” wg zasięgu pierwszego efektu czaru (0 na siebie, 1 dotyk, 2 cel), a czar rzucany jest dopiero na
@@ -1215,6 +1226,7 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10: woda w świecie zewnętrznym na −1 j. jak MWWorld::Cell (koniec „kałuż” w terenie na wysokości 0)
 * Etap 10 (roadmapa 1.5): rzucanie czarów z animacją spellcast (gracz i NPC), rzut na kluczu „<zasięg> release”
 * Etap 10 (roadmapa 1.6): widok pierwszej osoby – ręce i broń (NpcAnimation VM_FirstPerson)
+* Etap 10 (roadmapa 1.8): opady jak SkyManager – deszcz, efekty pogody
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty

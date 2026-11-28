@@ -1,0 +1,87 @@
+extends SceneTree
+## Etap 10 (roadmapa 1.8): opady jak SkyManager – deszcz przy Using_Precip (Rain, Thunderstorm) z tempem
+## Max_Raindrops / Rain_Entrance_Speed × 20, życiem 1 s, w prostopadłościanie wokół kamery, prędkością z
+## Weather_Precip_Gravity i wiatru; alfa opadów przy przejściu (Rain_Threshold); efekt cząsteczkowy (Ashstorm…);
+## zamrożenie pod wodą; wnętrza bez opadów.
+## godot --headless --path godot -s res://tests/test_precip.gd -- --data=WYNIKI(aktorzy) --pos=2300,2400,900 --scripts=0
+
+const W := preload("res://scripts/mw/mw_weather.gd")
+
+var failures: Array[String] = []
+var checks := 0
+
+func check(c: bool, m: String) -> void:
+	checks += 1
+	if not c:
+		failures.append(m)
+		printerr("FAIL: ", m)
+
+func _init() -> void:
+	_run.call_deferred()
+
+func _frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+func _run() -> void:
+	var w = W.new()
+	w.load("")
+	w.force(4)
+	var r: Dictionary = w.compute(12.0)
+	check(bool(r.rain) and int(r.rain_max_raindrops) == 450 and is_equal_approx(float(r.rain_speed), 575.0), "Rain: Using_Precip, Max_Raindrops 450, Precip_Gravity 575")
+	w.force(0)
+	check(not bool(w.compute(12.0).rain), "Clear: bez deszczu")
+	w.force(6)
+	check(int(w.compute(12.0).particle_effect) == 6, "Ashstorm: efekt cząsteczkowy")
+	# przejście Clear → Rain: do progu 0,6 brak deszczu (obecna), potem deszcz z narastającą alfą
+	w.force(0)
+	w.add_transition(4)
+	w.transition = 1.0 - 0.3
+	r = w.compute(12.0)
+	check(not bool(r.rain) and absf(float(r.precip_alpha) - 0.5) < 1e-3, "przejście 30 %: jeszcze pogoda obecna, alfa 1 − 0,3/0,6")
+	w.transition = 1.0 - 0.8
+	r = w.compute(12.0)
+	check(bool(r.rain) and absf(float(r.precip_alpha) - 0.5) < 1e-3, "przejście 80 %: deszcz, alfa (0,8 − 0,6)/0,4")
+	# w grze
+	var main := (load("res://main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
+	await _frames(8)
+	var env = main.envr
+	env.time_running = false
+	env.forced_weather = "rain"
+	env.pick_weather()
+	env.wm.force(4)
+	env.apply()
+	var pr = env.precip
+	check(pr != null and pr.rain, "deszcz w świecie")
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 4000:
+		await process_frame
+	var n: int = pr.pos.size()
+	var expect := 450.0 / 7.0 * 20.0
+	check(n > 100 and n <= int(expect * 1.3), "liczba kropel ok. tempo × życie 1 s (%d, tempo %.0f/s)" % [n, expect])
+	var inside := true
+	for p in pr.pos:
+		inside = inside and absf(p.x) <= 300.01 and absf(p.y) <= 300.01 and absf(p.z) <= 225.01
+	check(inside, "krople w prostopadłościanie 600 × 600 × 450 wokół kamery (WrapAround)")
+	check(pr._mm.multimesh.visible_instance_count == mini(n, pr.MAX_DROPS) or absf(pr._mm.multimesh.visible_instance_count - n) < 200, "krople rysowane (%d)" % pr._mm.multimesh.visible_instance_count)
+	check(pr.velocity.z < -500.0, "spadanie z Weather_Precip_Gravity (%.0f)" % pr.velocity.z)
+	env.underwater = true                              # kamera pod wodą (main ustawia co klatkę z kamery widoku)
+	env._apply_precip(env.wm.result)
+	check(pr.frozen, "pod wodą: deszcz zamrożony (switchUnderwaterRain)")
+	var before: Array = Array(pr.pos).slice(0, 5)
+	pr._process(0.1)                                   # klatka z zamrożeniem – bez symulacji
+	check(Array(pr.pos).slice(0, 5) == before, "zamrożony deszcz – krople stoją")
+	env.underwater = false
+	env._apply_precip(env.wm.result)
+	env.forced_weather = "ashstorm"
+	env.pick_weather()
+	env.wm.force(6)
+	env.apply()
+	await _frames(2)
+	check(not pr.rain and pr.effect_index == 6, "burza popiołu: bez deszczu, efekt ashcloud")
+	env.set_interior({"interior": true, "ambient": {}})
+	await _frames(2)
+	check(not pr.rain and pr.effect_index == -1, "wnętrze: bez opadów")
+	print("RESULT ", JSON.stringify({"test": "precip", "checks": checks, "failures": failures}))
+	quit(0 if failures.is_empty() else 1)

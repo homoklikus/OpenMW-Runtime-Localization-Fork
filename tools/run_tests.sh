@@ -203,6 +203,7 @@ run_gd test_map.gd --data="$WORK/actors_out" --project="$WORK/project_map" --pos
 run_gd test_map_notes.gd --data="$WORK/actors_out" --project="$WORK/project_notes" --pos=2300,2400,900 --scripts=0
 run_gd test_weather.gd --data="$WORK/actors_out" --project="$WORK/project_weather" --pos=2300,2400,900 --scripts=0
 run_gd test_moons.gd --data="$WORK/actors_out" --project="$WORK/project_moons" --pos=2300,2400,900 --scripts=0
+run_gd test_precip.gd --data="$WORK/actors_out" --project="$WORK/project_precip" --pos=2300,2400,900 --scripts=0
 run_gd test_menu_mode.gd --data="$WORK/actors_out" --project="$WORK/project_menu_mode" --pos=2300,2400,900 --scripts=0
 run_gd test_ui_geometry.gd --data="$WORK/actors_out" --project="$WORK/project_ui_geometry" --pos=2300,2400,900 --scripts=0
 run_gd test_window_settings.gd --data="$WORK/actors_out" --project="$WORK/project_window_settings" --pos=2300,2400,900 --scripts=0 --window-settings="$WORK/window_settings_test.json"
