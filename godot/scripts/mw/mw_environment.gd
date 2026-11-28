@@ -458,6 +458,7 @@ uniform bool scattering_on = true;
 uniform bool wobbly_on = true;
 uniform sampler2D reflection_tex : filter_linear, repeat_disable;
 uniform bool reflection_on = false;
+uniform bool debug_solid = false;       // diagnostyka (--water-flicker): woda jednolita, bez przezroczystości
 varying vec3 wpos;
 const float VISIBILITY = 2500.0;
 const float VISIBILITY_DEPTH = VISIBILITY * 1.5;
@@ -599,6 +600,10 @@ void fragment() {
 	}
 	ALBEDO = to_linear(clamp(col, 0.0, 1.0));
 	ALPHA = alpha_out;
+	if (debug_solid) {
+		ALBEDO = vec3(1.0, 0.0, 1.0);
+		ALPHA = 1.0;
+	}
 }"
 
 const SIMPLE_WATER_SHADER := "shader_type spatial;

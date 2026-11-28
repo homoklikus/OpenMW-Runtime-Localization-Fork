@@ -7,6 +7,8 @@ extends Node
 var main
 var death := false
 var water := false                       # --water-diag: wysokości terenu wokół gracza względem poziomu wody
+var flicker := false                     # --water-flicker: gdzie woda przechodzi test głębokości (woda jednolita)
+var _busy := false
 var seconds := 0.0
 var _t := 0.0
 var _start := -1.0
@@ -56,6 +58,11 @@ func _process(dt: float) -> void:
 		_log(_state("loaded"))
 		if water:
 			_water_report()
+	if flicker:
+		if not _busy and _t - _start > 4.0:
+			_busy = true
+			_flicker_run()
+		return
 	var e := _t - _start
 	_tick += dt
 	if _tick >= (0.2 if _step == 7 else 1.0):
@@ -181,3 +188,70 @@ func _water_planes() -> Array:
 			out.append([snappedf(mi.global_position.x, 0.1), snappedf(mi.global_position.y, 0.001), snappedf(mi.global_position.z, 0.1),
 				(mi.mesh as PlaneMesh).size.x if mi.mesh is PlaneMesh else 0.0])
 	return out
+
+## Woda jednolita (debug_solid): liczba pikseli wody i pikseli zmieniających stan przy przesunięciach kamery o 1 cm –
+## migotanie z testu głębokości / sortowania, niezależne od przezroczystości fresnela.
+func _solid_mask() -> PackedByteArray:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.resize(480, 270, Image.INTERPOLATE_NEAREST)
+	var m := PackedByteArray()
+	m.resize(480 * 270)
+	for y in 270:
+		for x in 480:
+			var c := img.get_pixel(x, y)
+			m[y * 480 + x] = 1 if c.r > 0.8 and c.g < 0.25 and c.b > 0.8 else 0
+	return m
+
+func _flicker_dir(yaw: float, pitch: float, near: float) -> Dictionary:
+	var pl: CharacterBody3D = main.player
+	var p0 := pl.global_position
+	pl.rotation.y = yaw
+	var eye := pl.get_node("Camera3D") as Camera3D
+	eye.rotation.x = pitch
+	var n0 := eye.near
+	eye.near = near
+	var masks := []
+	for j in 4:
+		pl.global_position = p0 + Vector3(0.01 * j, 0, 0.007 * j)
+		pl.velocity = Vector3.ZERO
+		await get_tree().process_frame
+		masks.append(await _solid_mask())
+	pl.global_position = p0
+	eye.near = n0
+	var area := 0
+	var tog := 0
+	var bb := Rect2i()
+	for k in masks[0].size():
+		area += int(masks[0][k])
+		for j in 3:
+			if masks[j][k] != masks[j + 1][k]:
+				tog += 1
+				var pt := Vector2i(k % 480, k / 480)
+				bb = Rect2i(pt, Vector2i.ONE) if bb.size == Vector2i.ZERO else bb.expand(pt)
+				break
+	return {"ev": "flicker", "yaw": snappedf(yaw, 0.01), "pitch": pitch, "near": near, "water_px": area, "toggling_px": tog,
+		"bbox": [bb.position.x, bb.position.y, bb.size.x, bb.size.y]}
+
+func _flicker_run() -> void:
+	var Env = load("res://scripts/mw/mw_environment.gd")
+	var mat: ShaderMaterial = Env._water_material()
+	mat.set_shader_parameter("debug_solid", true)
+	var pl: CharacterBody3D = main.player
+	pl.set("fly", true)
+	var y0 := pl.rotation.y
+	var worst := {}
+	for i in 12:
+		for pitch in [-0.15, -0.45]:
+			var r: Dictionary = await _flicker_dir(y0 + i * TAU / 12.0, pitch, 0.05)
+			_log(r)
+			if worst.is_empty() or int(r.toggling_px) > int(worst.toggling_px):
+				worst = r
+	for near in [0.2, 1.0]:
+		var r2: Dictionary = await _flicker_dir(float(worst.yaw), float(worst.pitch), near)
+		r2["ev"] = "flicker_near"
+		_log(r2)
+	mat.set_shader_parameter("debug_solid", false)
+	_log({"ev": "flicker_done"})
+	get_tree().quit()
