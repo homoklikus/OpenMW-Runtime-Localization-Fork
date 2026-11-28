@@ -2030,6 +2030,7 @@ var _frames := 0
 ##                    (yaw 0 = północ/+Y, zgodnie z ruchem wskazówek; pitch > 0 = w dół)
 ##   --hour=12  --weather=clear  --fov=60 (pionowe, jak OpenMW)  --screenshot=PLIK.png  --shot-frames=120
 ##   --save=PLIK.mwsave (zapis gry w chwili zrzutu)   --load=PLIK.mwsave (także poza trybem zrzutu: wczytanie przy starcie)
+##   --console="twa;tcl" (polecenia konsoli przed zrzutem)
 ## Kamera stoi w miejscu (latanie), czas zatrzymany, pasek ukryty; po zrzucie gra kończy się (--quit=0: zostaje).
 func _apply_capture() -> void:
 	var c := arg("camera")
@@ -2059,6 +2060,11 @@ func _apply_capture() -> void:
 	if not w.is_empty():
 		envr.forced_weather = w
 		envr.pick_weather()
+	# polecenia konsoli przed zrzutem (porównania MCP, np. --console="twa" – woda wyłączona), rozdzielane „;”
+	var cc := arg("console")
+	if not cc.is_empty() and console != null:
+		for cmd in cc.split(";", false):
+			console.execute(cmd.strip_edges())
 	if not arg("screenshot").is_empty() and hud:
 		hud.visible = false
 		if mw_hud != null:
