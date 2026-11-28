@@ -51,6 +51,7 @@ class Shot:
     dump_enabled: Optional[bool] = None          # etap 5: stan włączenia obiektów ze skryptami (RLF_ENABLED)
     interior: Optional[str] = None               # etap 10: nazwa komórki wnętrza (kamera i gracz w jej układzie)
     console: Optional[str] = None                # tylko profil zewnętrzny (OpenMWGodot): polecenia konsoli przed zrzutem
+    port_settings: Optional[dict] = None         # tylko profil zewnętrzny: nadpisania ustawień portu dla ujęcia
 
 
 def repeat_shots(shots: list[Shot], repeat: int = 1) -> list[Shot]:
@@ -90,6 +91,7 @@ def scenario_lua(shots: list[Shot], timing: dict) -> str:
         d.pop("note", None)
         d.pop("visibility", None)
         d.pop("console", None)
+        d.pop("port_settings", None)
         for k in ("fov", "actors", "dump_enabled", "interior"):
             if d.get(k) is None:
                 d.pop(k, None)

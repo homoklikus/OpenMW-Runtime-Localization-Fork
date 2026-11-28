@@ -66,7 +66,11 @@ def main(argv=None) -> int:
         progress.write_text(json.dumps({"shot": shot["id"], "index": i, "total": len(shots)}), encoding="utf-8")
         dest = out / f"shot-{shot['id']}.png"
         dest.unlink(missing_ok=True)
-        cmd = godot_args(shot, a, settings, out)
+        shot_settings = settings
+        if shot.get("port_settings"):                  # nadpisania ustawień portu dla ujęcia (np. water_refraction)
+            shot_settings = out / f"settings-{shot['id']}.json"
+            shot_settings.write_text(json.dumps({**SETTINGS, **shot["port_settings"]}), encoding="utf-8")
+        cmd = godot_args(shot, a, shot_settings, out)
         log.write("$ " + " ".join(cmd) + "\n")
         log.flush()
         t0 = time.time()
