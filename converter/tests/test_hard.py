@@ -131,6 +131,13 @@ def test_kf_conversion_and_clips():
 def test_text_keys_multiline():
     clips, flat = parse_text_keys([(0.0, "Walk: Start\r\nSound: FootLeft"), (1.0, "Walk: Stop")])
     assert clips["walk"]["start"] == 0.0 and clips["walk"]["stop"] == 1.0 and len(flat) == 3
+    assert "sound" not in clips
+    # grupa broni bez „start”/„stop” (WeaponOneHand: Equip Start … Unequip Stop) – klip od pierwszego do ostatniego klucza
+    clips, _ = parse_text_keys([(1.0, "WeaponOneHand: Equip Start"), (1.5, "WeaponOneHand: Equip Stop"),
+                                (2.0, "WeaponOneHand: Chop Start"), (3.0, "WeaponOneHand: Unequip Stop"),
+                                (4.0, "Lonely: Hit")])
+    assert clips["weapononehand"] == {"start": 1.0, "stop": 3.0, "loop_start": None, "loop_stop": None}
+    assert "lonely" not in clips
 
 
 def test_scan_reports_groups(tmp_path):
@@ -176,3 +183,10 @@ def test_bounding_box_node_to_extras():
     doc2, _ = read_glb(glb2)
     assert node(doc2, "bounding box")["extras"]["mw_bounding_box"] is None
     assert any("Bounding Box" in x for x in rep2.lossy)
+
+
+def test_kf_has_own_converter_version():
+    from mwconv import pipeline
+    assert pipeline.converter_for("meshes/xbase_anim.kf", pipeline.MODEL_CONVERTER) == pipeline.KF_CONVERTER
+    assert pipeline.converter_for("meshes/base_anim.nif", pipeline.MODEL_CONVERTER) == pipeline.MODEL_CONVERTER
+    assert pipeline.converter_for("textures/a.dds", pipeline.TEXTURE_CONVERTER) == pipeline.TEXTURE_CONVERTER

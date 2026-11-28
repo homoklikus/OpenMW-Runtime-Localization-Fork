@@ -76,6 +76,12 @@ def _converter_ok(prev_conv: str, converter: str, vfs, key: str) -> bool:
     chk = COMPAT_CONVERTERS.get(prev_conv)
     return converter == MODEL_CONVERTER and chk is not None and chk(vfs, key)
 TEXTURE_CONVERTER = "tex2png-0.1.0"
+# Animacje .kf (rodzaj „model”) mają własną wersję – zmiana nie wymusza konwersji wszystkich modeli.
+KF_CONVERTER = "kf2anim-0.2.0"          # 0.2.0: grupy bez kluczy „start”/„stop” (broń, czary: Equip Start, Chop Start…)
+
+
+def converter_for(key: str, converter: str) -> str:
+    return KF_CONVERTER if converter == MODEL_CONVERTER and key.endswith(".kf") else converter
 WORLD_EXPORT_VERSION = 20         # 20: obiekty stawiane przez skrypty (PlaceAtPC/PlaceAtMe/PlaceItem/PlaceItemCell) w objects.json; 19: stworzenia przywołań (GMST sMagic…ID) w objects.json; 18: części ciała wszystkich grywalnych ras (okno rasy tworzenia postaci);
                                   # 17: filmy (video/*.ogv – lokalnie przez ffmpeg), ekrany ładowania (splash/), fallback Movies_*;
 # 16: tekstury interfejsu i ikony (icons/), FontColor; 15: tekstury wody (textures/water); 14: fallbacki pogody/wody/księżyców, tekstury nieba i słońca; 13: SNDG (generatory dźwięków stworzeń); 12: world/fallbacks.json (pytania o klasę, awans); 11: mapa świata (world/map/); 10: głosy (sound/vo), muzyka (music/), szanse dźwięków regionów (etap 10); 9: stworzenia z punktów LEVC i znaczniki (etap 8); 8: siatki ścieżek PGRD w komórkach (etap 8); 2: world/records/ (etap 1); 3: rekordy etapu 3, dźwięki (sound/); 4: SPEL (etap 4); 5: skrypty; 6: dialogi (etap 6); 7: MGEF, ENCH (etap 7)
@@ -274,7 +280,7 @@ def _run_jobs(fn, keys: list[str], cfg: InstallConfig, opts: Options, label: str
     def record(res):
         info = vfs.info(res["key"])
         cache.put(kind, res["key"], source=info.source, sha256=res["sha256"], size=info.size, mtime=info.mtime,
-                  converter=converter, status=res["status"], error=res["error"], outputs=res["outputs"],
+                  converter=converter_for(res["key"], converter), status=res["status"], error=res["error"], outputs=res["outputs"],
                   deps=res["deps"], report=res["report"], duration_ms=res["duration_ms"])
         results.append(res)
         if res["status"] != "ok":
@@ -372,10 +378,11 @@ def _plan(cache: Cache, kind: str, keys, vfs: Vfs, converter: str, opts: Options
     for k in sorted(keys):
         if k not in vfs.files:
             continue
-        if _in_base(_Base.cache, _Base.out, kind, k, vfs, converter):
+        conv = converter_for(k, converter)
+        if _in_base(_Base.cache, _Base.out, kind, k, vfs, conv):
             from_base += 1
             continue
-        if _needs(cache, kind, k, vfs, converter, opts.verify_hash, opts.out)[0]:
+        if _needs(cache, kind, k, vfs, conv, opts.verify_hash, opts.out)[0]:
             todo.append(k)
         else:
             skipped += 1

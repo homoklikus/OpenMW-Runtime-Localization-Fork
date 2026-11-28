@@ -33,7 +33,12 @@ def parse_text_keys(keys: list) -> tuple[dict, list]:
             if ":" not in line:
                 continue
             group, ev = (x.strip() for x in line.split(":", 1))
-            g = clips.setdefault(group.lower(), {"start": None, "stop": None, "loop_start": None, "loop_stop": None})
+            if group.lower() in ("sound", "soundgen"):        # zdarzenia dźwięku, nie grupy animacji
+                continue
+            g = clips.setdefault(group.lower(), {"start": None, "stop": None, "loop_start": None, "loop_stop": None,
+                                                  "first": float(t), "last": float(t)})
+            g["first"] = min(g["first"], float(t))
+            g["last"] = max(g["last"], float(t))
             ev = ev.lower()
             if ev == "start":
                 g["start"] = float(t)
@@ -43,8 +48,20 @@ def parse_text_keys(keys: list) -> tuple[dict, list]:
                 g["loop_start"] = float(t)
             elif ev == "loop stop":
                 g["loop_stop"] = float(t)
-    clips = {k: v for k, v in clips.items() if v["start"] is not None and v["stop"] is not None}
-    return clips, flat
+    # Grupy broni i czarów (WeaponOneHand, SpellCast, …) nie mają kluczy „start”/„stop”, tylko „Equip Start”,
+    # „Chop Start”… – OpenMW odtwarza je od dowolnego klucza (Animation::reset), więc klip obejmuje wszystkie klucze
+    # grupy (od pierwszego do ostatniego); „start”/„stop”, gdy są, wyznaczają klip jak dotąd.
+    out = {}
+    for k, v in clips.items():
+        first, last = v.pop("first"), v.pop("last")
+        if v["start"] is None and v["stop"] is None:
+            if last <= first:
+                continue
+            v["start"], v["stop"] = first, last
+        elif v["start"] is None or v["stop"] is None:
+            continue
+        out[k] = v
+    return out, flat
 
 
 def _resample_cubic(times: np.ndarray, out: np.ndarray, ncomp: int) -> np.ndarray:
