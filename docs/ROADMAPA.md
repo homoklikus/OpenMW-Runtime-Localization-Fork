@@ -1,0 +1,60 @@
+# Roadmapa portu OpenMWGodot (stan: 2026-11-28, po audycie etapu 10)
+
+Podstawa: `AUDYT-ETAP10.md`, `INWENTARYZACJA-OPENMW.md`. Zasada każdego kroku: przeniesienie z kodu OpenMW 0.51,
+test w `tools/run_tests.sh`, weryfikacja przez moduł MCP (OpenMW RLF) tam, gdzie da się porównać z OpenMW,
+na koniec sprawdzenie na RTX 5090 użytkownika. Mody i etap 11 – dopiero po zamknięciu etapu 10.
+
+Priorytety: **P1** – widoczne w każdej sesji gry, **P2** – częste, **P3** – rzadkie lub kosmetyczne.
+
+## 0. Odblokowanie weryfikacji (teraz)
+
+1. Restart serwera MCP openmw-rlf (poprawka `capture.x11_env()` – autoryzacja XWayland). *Użytkownik.*
+2. Ujęcia porównawcze OpenMW ↔ port: kałuża (-2,-10) z załamaniem i bez, księżyce (dzień 1, 23:00).
+3. Powtórzenie porównań mechaniki po zmianie czasu OnDeath (events_death) i faz księżyców (record_compare).
+4. Decyzja o kałuży na podstawie zrzutów: zostawić (zgodne z water.frag) albo poprawić shader.
+
+## 1. Etap 10 – domknięcie (P1/P2)
+
+| # | Zadanie | Źródło OpenMW | Weryfikacja | Prio |
+|---|---|---|---|---|
+| 1.1 | Animacja pływania w trzeciej osobie (zgłoszenie użytkownika – czeka na opis) | CharacterController (grupy swimwalk*, swimrun*, swimturn*) | RTX, MCP capture | P1 |
+| 1.2 | Powalenie za życia: grupy knockdown/knockout, OnKnockout po końcu animacji | CharacterController, CreatureStats | test jak test_death_anim, mechanics_compare | P2 |
+| 1.3 | Warstwy animacji górnej części ciała (AnimationTree z maskami kości) – podstawa pod 1.4–1.6 | Animation::play (blend masks, priorytety grup) | test_anim_*, RTX | P1 |
+| 1.4 | Animacje broni: dobycie/schowanie, ataki (chop/slash/thrust, łuk, kusza, rzut), blok | updateWeaponState, weapontype.hpp | test_combat + animacje, MCP capture | P1 |
+| 1.5 | Rzucanie czarów: spellcast (self/touch/target), AiCast dla NPC (Cast/ExplodeSpell z animacją) | CharacterController, AiCast | test_magic, mechanics_compare | P1 |
+| 1.6 | Widok pierwszej osoby z rękami i bronią (modele 1st, VM_FirstPerson) | NpcAnimation | RTX, MCP capture | P1 |
+| 1.7 | Efekty wizualne czarów: Casting/Hit/Area/Bolt Visual, poświata zaklęć broni i ubrań | MagicEffect, Animation::addEffect, enchantedGlow | MCP capture | P1 |
+| 1.8 | Opady: deszcz i śnieg (cząsteczki), burze popiołu/zarazy, błyskawice | SkyManager, Weather_*_Particle_Effect, Thunder | test_weather, MCP capture | P2 |
+
+## 2. Obraz – dopracowanie (P2/P3)
+
+| # | Zadanie | Źródło | Prio |
+|---|---|---|---|
+| 2.1 | Odblask i błysk słońca (sunglare, sun flash) z zasłanianiem | Sun::SunGlareCallback, SunFlashCallback | P3 |
+| 2.2 | Kręgi deszczu i od aktorów na wodzie, plusk; opcja Rain Ripple Detail | RipplesSurface, RippleSimulation | P3 |
+| 2.3 | Odbicia: odcinanie siatek statycznych pod wodą (discard jak teren), bez cieni w kamerze odbicia | ClipCullNode, Reflection | P3 |
+| 2.4 | Wygląd wilkołaka: model, nakładka ekranu, pazury | NpcAnimation (werewolf), WerewolfOverlay | P3 |
+| 2.5 | Daleki teren i obiekty na horyzoncie | QuadTreeWorld, ObjectPaging | P3 |
+
+## 3. Mechanika i interfejs (P2/P3)
+
+| # | Zadanie | Prio |
+|---|---|---|
+| 3.1 | Pozycja startowa AiWander względem adjustPosition (porównanie ai_compare) | P2 |
+| 3.2 | SetAngle w osiach X/Y | P3 |
+| 3.3 | GetLOS z wysokości oczu aktora, GetDetected z [Game] actors processing range | P3 |
+| 3.4 | Zakładka Scripts w opcjach: ustawienia omw/camera (view over shoulder, head bobbing, standing preview, move360) jako GDScript | P3 |
+| 3.5 | Menu kontrolera (controller menus) dla pada | P3 |
+| 3.6 | Wampiryzm (głowa wampira), wilkołactwo (rozmowy, ekwipunek, sen) – wspólnie z 2.4 | P3 |
+
+## 4. Zamknięcie etapu 10
+
+1. Pełny `tools/run_tests.sh` (chmura, Xvfb + lavapipe) i testy na RTX 5090 użytkownika.
+2. Porównania MCP dla wszystkich pozycji „Zaimplementowane” z punktów 1–3, które da się porównać.
+3. Aktualizacja `INWENTARYZACJA-OPENMW.md` i raportu etapu; dopiero potem decyzja o etapie 11 (mody).
+
+## Zrobione w tym audycie
+
+* OnDeath i skutki śmierci po końcu animacji (notifyDied).
+* Księżyce Masser i Secunda, GetMasserPhase/GetSecundaPhase, TurnMoonRed/White – MWScript bez brakujących funkcji.
+* Poprawka modułu MCP (autoryzacja XWayland) – czeka na restart serwera.

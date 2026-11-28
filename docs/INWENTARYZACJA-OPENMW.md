@@ -46,11 +46,11 @@ Sonda `godot/tests/probe_start.gd` na prawdziwych danych (12/12) i test `test_st
 | Zgodność wsteczna zapisów | Zweryfikowane | zapisy sprzed etapu (katalog główny, bez opisu) widoczne jako osobna postać, wczytywane z migracją; nowe zapisy tej postaci idą do katalogu postaci | – |
 | Uszkodzony plik zapisu | Zweryfikowane | pominięty na liście; wczytanie – stan wyczyszczony, menu główne i komunikat, plik nietknięty | – |
 | Menu pauzy = menu główne w grze (Esc) | Zweryfikowane | HUD widoczny pod menu (jak OpenMW) | – |
-| Śmierć gracza: stan „Ended”, po animacji pytanie o wczytanie ostatniego zapisu / menu | Częściowo zgodne | czas animacji śmierci stały (3 s) zamiast końca animacji gracza | P2 |
+| Śmierć gracza: stan „Ended”, po animacji pytanie o wczytanie ostatniego zapisu / menu | Zaimplementowane | etap 10 cz. 37: kamera śmierci (trzecia osoba) i pytanie po końcu animacji śmierci postaci gracza (losowa deathN, swimdeath, deathknockdown/out); 3 s tylko bez grupy śmierci w szkielecie | P2 |
 | `PlayBink`, `FadeIn`/`FadeOut`/`FadeTo` | Zaimplementowane | ScreenFader – kolejka i liniowe przejścia jak OpenMW; PlayBink zatrzymuje świat na czas filmu, ale reszta skryptu wykonuje się w tej samej klatce (w OpenMW po filmie) | – |
 | Nowa gra z menu: ekran ładowania, film Movies_New_Game, fadeScreenOut(0)+fadeScreenIn(1) | Zweryfikowane | statek po filmie, przejście z czerni w 1 s; HUD bez pasków/minimapy na starcie (wcześniej widoczny – naprawione) | – |
 | Autozapis przy odpoczynku ([Saves] autosave) | Zaimplementowane | etap 10 cz. 14: WaitDialog::startWaiting → quickSave("Autosave"), przełącznik w Prefs; test_settings | – |
-| `WakeUpPC`, `GetPCSleep` (sny wątku głównego) | Częściowo zgodne | od etapu MWScript: odpoczynek godzina po godzinie (TimeAdvancer), skrypty w trakcie, WakeUpPC przerywa; brak przerywania snu stworzeniami – punkt 4a | P2 |
+| `WakeUpPC`, `GetPCSleep` (sny wątku głównego) | Częściowo zgodne | od etapu MWScript: odpoczynek godzina po godzinie (TimeAdvancer), skrypty w trakcie, WakeUpPC przerywa; przerywanie snu stworzeniami (BNAM regionu, fSleepRandMod) – etap 9 cz. 7 | P2 |
 
 ## 2. Nowa gra (statek więzienny → urząd celny → Seyda Neen)
 
@@ -289,7 +289,7 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `menumode` | 289 | funkcja (wartość) | Zweryfikowane | test_scripts | — | — | sonda nowej gry (bez porównania funkcji osobno) |
 | `onactivate` | 258 | funkcja (wartość) | Zweryfikowane | test_scripts | — | — | sonda nowej gry (bez porównania funkcji osobno) |
 | `getdisabled` | 225 | funkcja (wartość) | Zweryfikowane | sonda nowej gry | — | — | sonda nowej gry (bez porównania funkcji osobno) |
-| `ondeath` | 221 | funkcja (wartość) | Częściowo zgodne | test_mwscript_functions | zgodne: events_death | śmierć aktora | flaga od razu po śmierci (OpenMW – po animacji śmierci; animacji brak); kasowanie odczytem zgodne |
+| `ondeath` | 221 | funkcja (wartość) | Częściowo zgodne | test_mwscript_functions | zgodne: events_death | śmierć aktora | flaga po końcu animacji śmierci jak notifyDied (etap 10); porównanie events_death sprzed tej zmiany – do powtórzenia |
 | `cellchanged` | 201 | funkcja (wartość) | Zaimplementowane | — | — | — | nieporównane z OpenMW |
 | `getdistance` | 194 | funkcja (wartość) | Zweryfikowane | sonda nowej gry | — | — | sonda nowej gry (bez porównania funkcji osobno) |
 | `messagebox` | 172 | — | Zweryfikowane | sonda nowej gry | — | — | sonda nowej gry (bez porównania funkcji osobno) |
@@ -352,7 +352,7 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `position` | 14 | instrukcja | Zweryfikowane | — | zgodne: stats_player | — | — |
 | `getstandingpc` | 13 | funkcja (wartość) | Częściowo zgodne | sonda nowej gry | — | — | jak GetStandingActor |
 | `modreputation` | 12 | instrukcja | Zweryfikowane | — | zgodne: misc2 | — | — |
-| `getpcsleep` | 11 | funkcja (wartość) | Częściowo zgodne | test_mwscript_functions | — | odpoczynek (okno) | sen co godzinę po 1/60 s jak TimeAdvancer; brak przerywania snu stworzeniami (fSleepRandMod) |
+| `getpcsleep` | 11 | funkcja (wartość) | Zaimplementowane | test_mwscript_functions | — | odpoczynek (okno) | nieporównane z OpenMW |
 | `getdetected` | 10 | funkcja (wartość) | Częściowo zgodne | — | — | AI (wykrywanie) | jak getLOS; zasięg przetwarzania 7168 j. stały |
 | `playbink` | 10 | instrukcja | Zweryfikowane | sonda nowej gry | — | — | sonda nowej gry (bez porównania funkcji osobno) |
 | `resurrect` | 10 | instrukcja | Zweryfikowane | test_mwscript_functions | zgodne: resurrect | stan aktora, koniec gry | — |
@@ -362,7 +362,7 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `modcurrenthealth` | 9 | instrukcja | Zweryfikowane | test_mwscript_functions | zgodne: stats_player, stats_npc | — | — |
 | `moddisposition` | 9 | instrukcja | Zweryfikowane | — | zgodne: misc2 | — | — |
 | `setpos` | 8 | instrukcja | Zweryfikowane | — | zgodne: misc3 | — | — |
-| `wakeuppc` | 8 | instrukcja | Częściowo zgodne | test_mwscript_functions | — | odpoczynek (okno) | jak GetPCSleep |
+| `wakeuppc` | 8 | instrukcja | Zaimplementowane | test_mwscript_functions | — | odpoczynek (okno) | nieporównane z OpenMW |
 | `fadein` | 7 | instrukcja | Zweryfikowane | sonda nowej gry | — | — | sonda nowej gry (bez porównania funkcji osobno) |
 | `fadeout` | 7 | instrukcja | Zweryfikowane | sonda nowej gry | — | — | sonda nowej gry (bez porównania funkcji osobno) |
 | `modrestoration` | 7 | instrukcja | Zweryfikowane | — | zgodne: misc2 | — | — |
@@ -421,12 +421,12 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `setmarksman` | 3 | instrukcja | Zweryfikowane | — | zgodne: misc2 | — | — |
 | `setwaterlevel` | 3 | instrukcja | Zweryfikowane | test_mwscript_functions | zgodne: water/water_ship/water_ext | woda komórki | — |
 | `setwerewolfacrobatics` | 3 | instrukcja | Zweryfikowane | — | zgodne: werewolf | statystyki | — |
-| `disablelevitation` | 2 | instrukcja | Częściowo zgodne | — | — | — | jak EnableLevitation |
-| `enablelevitation` | 2 | instrukcja | Częściowo zgodne | — | — | — | flaga zapisywana (LEVT); efekt Lewitacji nie jest jeszcze zaimplementowany |
+| `disablelevitation` | 2 | instrukcja | Zaimplementowane | — | — | — | nieporównane z OpenMW |
+| `enablelevitation` | 2 | instrukcja | Zaimplementowane | — | — | — | nieporównane z OpenMW |
 | `getcollidingpc` | 2 | funkcja (wartość) | Częściowo zgodne | — | — | — | zderzenie z ostatniego ruchu Godota (slide collisions) zamiast Bullet |
 | `getinterior` | 2 | funkcja (wartość) | Zweryfikowane | — | zgodne: misc2 | — | — |
 | `getlos` | 2 | funkcja (wartość) | Częściowo zgodne | — | — | fizyka (promień) | linia wzroku na wysokości 1,5 m (OpenMW – wysokość oczu aktora z Bullet) |
-| `getpcinjail` | 2 | funkcja (wartość) | Częściowo zgodne | — | — | więzienie | brak okna więzienia – prawda przez jedną klatkę skryptów po GoToJail |
+| `getpcinjail` | 2 | funkcja (wartość) | Zaimplementowane | — | — | więzienie | nieporównane z OpenMW |
 | `getpcsneaking` | 2 | funkcja (wartość) | Zaimplementowane | test_mwscript_functions | — | skradanie | nieporównane z OpenMW |
 | `getpctraveling` | 2 | funkcja (wartość) | Zaimplementowane | — | — | podróże | nieporównane z OpenMW |
 | `getsecurity` | 2 | funkcja (wartość) | Zaimplementowane | — | — | — | ta sama ścieżka kodu (rodzina statystyk) co funkcje zweryfikowane porównaniem |
@@ -491,7 +491,7 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `getstat` | 1 | funkcja (wartość) | Zweryfikowane | test_mwscript_functions | zgodne: misc_player | — | — |
 | `getweapontype` | 1 | funkcja (wartość) | Zweryfikowane | test_mwscript_functions | zgodne: misc_player | — | — |
 | `getwillpower` | 1 | funkcja (wartość) | Zweryfikowane | — | zgodne: stats_npc | — | — |
-| `gotojail` | 1 | instrukcja | Częściowo zgodne | — | — | — | brak okna więzienia (dni, umiejętności – od razu) |
+| `gotojail` | 1 | instrukcja | Zaimplementowane | — | — | — | nieporównane z OpenMW |
 | `modarmorer` | 1 | instrukcja | Zaimplementowane | — | — | — | ta sama ścieżka kodu (rodzina statystyk) co funkcje zweryfikowane porównaniem |
 | `modathletics` | 1 | instrukcja | Zaimplementowane | — | — | — | ta sama ścieżka kodu (rodzina statystyk) co funkcje zweryfikowane porównaniem |
 | `modaxe` | 1 | instrukcja | Zaimplementowane | — | — | — | ta sama ścieżka kodu (rodzina statystyk) co funkcje zweryfikowane porównaniem |
@@ -535,7 +535,7 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `turnmoonred` | 1 | instrukcja | Zaimplementowane | test_moons | — | — | nieporównane z OpenMW |
 | `turnmoonwhite` | 1 | instrukcja | Zaimplementowane | test_moons | — | — | nieporównane z OpenMW |
 
-Podsumowanie: Zweryfikowane 153, Częściowo zgodne 23, Zaimplementowane 75, Brakujące 0, Nie funkcja 1 (razem 252).
+Podsumowanie: Zweryfikowane 153, Częściowo zgodne 17, Zaimplementowane 81, Brakujące 0, Nie funkcja 1 (razem 252).
 
 ## 5. Magia (etap 2026-11-17: pełna mechanika efektów)
 
@@ -884,7 +884,7 @@ w OpenMW za błąd #9154) – świadoma różnica.
 | AiWander (bezczynność, punkty w promieniu, spacer) | Zaimplementowane | sonda Seyda Neen 60 s: 13/15 aktorów w ruchu, wszyscy w promieniu wędrówki, nikt nie spadł pod teren |
 | Przejścia między komórkami (Scene::changeToInteriorCell/changeToExteriorCell, ScreenFader, ekran ładowania) | Zweryfikowane | **naprawione w etapie 10 („glitche przy wyjściu ze statku”)**: fadeScreenOut/In(0,5), ScreenFader w warstwie FadeToBlack, ekran ładowania do gotowości pierwszej klatki (postawienie gracza, potoki shaderów); sonda klatek na prawdziwych danych 0 niekompletnych klatek, test_transition (43) | – |
 | Stworzenia wodne i latające (MovementSolver, World::isFlying/isSwimming, canActorMoveByZAxis) | Zweryfikowane | **naprawione w etapie 10 („latający Slaughterfish”)**: grawitacja dla Swims poza wodą, brak wypływania ponad poziom pływania (także po stoku), poziom pływania z wymiarów kapsuły, pochylenie AI, shortcutPath, wanderNearStart, ciała wypływają/spadają; test_water_creatures (22), test_water_game (20). W danych użytkownika 2 ze 131 umieszczeń stworzeń wyłącznie wodnych mają początek do 68,6 j. nad wodą – w OpenMW spadają do wody. Etap 10 (cd.): kształt aktora z węzła „Bounding Box” (36/37 modeli stworzeń) i World::adjustPosition przy pierwszej aktualizacji – porównanie z OpenMW na prawdziwych danych (Seyda Neen); otwarta kwestia: pozycja startowa AiWander względem adjustPosition | – |
-| Aresztowanie przez strażnika, grzywna, więzienie | Nieprzetestowane | do sondy | 
+| Aresztowanie przez strażnika, grzywna, więzienie | Zaimplementowane | etap 10 cz. 11: World::goToJail, JailScreen (dni, umiejętności, przedmioty), test w RAPORT-ETAP10 § 7.5; bez sondy porównawczej z OpenMW |
 | Czas świata a zmienne skryptów (GameHour, DaysPassed, Day/Month/Year – DateTimeManager) | Zweryfikowane | fx_corprus, fx_sun: GameHour i DaysPassed jak OpenMW; kalendarz o północy |
 | Zmiana postawy świadków i ofiary za przestępstwo (reportCrime: trwała / modyfikator do spłaty, getFightDispositionBias) | Zweryfikowane | napaść czarem: fx_npc_ai (grzywna 40, postawa −10 jak OpenMW) |
 | Wilkołactwo (Bloodmoon) | Częściowo zgodne | od etapu MWScript: statystyki z GMST, szata, świadkowie i grzywna, brak rozmów/ekwipunku/snu, agresja NPC – porównane z OpenMW; brak modelu, nakładki ekranu i pazurów (punkt 4a) |

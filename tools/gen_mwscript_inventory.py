@@ -51,18 +51,12 @@ PROBE = set("say saydone getdistance aitravel aiescort aiwander getaipackagedone
             "showmap menumode getsecondspassed getdisabled positioncell changeweather playbink fadein fadeout".split())
 # częściowo zgodne: znana różnica
 PARTIAL = {
-    "ondeath": "flaga od razu po śmierci (OpenMW – po animacji śmierci; animacji brak); kasowanie odczytem zgodne",
+    "ondeath": "flaga po końcu animacji śmierci jak notifyDied (etap 10); porównanie events_death sprzed tej zmiany – do powtórzenia",
     "onknockout": "powalenie bez animacji; od ciosu stałe 2 s (OpenMW – długość animacji knockdown)",
     "getlos": "linia wzroku na wysokości 1,5 m (OpenMW – wysokość oczu aktora z Bullet)",
     "getdetected": "jak getLOS; zasięg przetwarzania 7168 j. stały",
-    "getpcsleep": "sen co godzinę po 1/60 s jak TimeAdvancer; brak przerywania snu stworzeniami (fSleepRandMod)",
-    "wakeuppc": "jak GetPCSleep",
-    "getpcinjail": "brak okna więzienia – prawda przez jedną klatkę skryptów po GoToJail",
-    "gotojail": "brak okna więzienia (dni, umiejętności – od razu)",
     "becomewerewolf": "statystyki, szata, wiedza świadków i grzywna jak OpenMW; brak modelu wilkołaka, nakładki ekranu, pazurów",
     "undowerewolf": "jak BecomeWerewolf",
-    "enablelevitation": "flaga zapisywana (LEVT); efekt Lewitacji nie jest jeszcze zaimplementowany",
-    "disablelevitation": "jak EnableLevitation",
     "enableteleporting": "Znakowanie/Przywołanie respektują flagę; Boska/Almsivi interwencja nie istnieją (magia)",
     "disableteleporting": "jak EnableTeleporting",
     "setangle": "tylko oś Z; osie X/Y zgłaszane jako nieobsługiwane",

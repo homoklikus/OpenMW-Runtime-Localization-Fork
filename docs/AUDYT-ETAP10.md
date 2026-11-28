@@ -1,0 +1,101 @@
+# Audyt portu OpenMWGodot względem OpenMW 0.51 (etap 10, 2026-11-28)
+
+Zakres: wszystkie podsystemy z `INWENTARYZACJA-OPENMW.md`, przejrzane na kodzie portu (`godot/scripts`)
+i źródłach OpenMW 0.51 (`apps/openmw`, `files/shaders`, `files/data/scripts/omw`). Dla każdej luki: co
+przeniesiono od razu z kodu OpenMW, co czeka na weryfikację przez moduł MCP (OpenMW RLF), a co jest pracą na
+kolejne części. Bez modów, bez etapu 11.
+
+Statusy jak w inwentaryzacji: **Zweryfikowane** (porównanie z OpenMW), **Zaimplementowane** (wg kodu OpenMW,
+z testem, bez porównania), **Częściowo zgodne** (znane różnice), **Brakujące**.
+
+## 1. Przeniesione od razu (z kodu OpenMW, z testami)
+
+| Zmiana | Źródło OpenMW | Test | Commit |
+|---|---|---|---|
+| OnDeath, zdjęcie efektów magicznych, koniec przywołań i licznik śmierci (GetDeadCount) dopiero po końcu animacji śmierci; stan „w trakcie śmierci” w zapisie | Actors::update → notifyDied (isAnimPlaying) | test_death_anim (12), test_combat, test_magic | `Etap 10: OnDeath …` |
+| Księżyce Masser i Secunda: ruch, fazy, mieszanie cienia, alfa (arytmetyka float jak C++), rysowanie w niebie (maska w kolorze nieba, faza dodawana, alfa × Glare_View, pod chmurami) | MoonModel (weather.cpp), Moon/MoonUpdater (skyutil.cpp), paintMoon (sky.frag) | test_moons (19; tabela 2448 stanów z kodu OpenMW – 0 różnic), test_moons_render (5) | `Etap 10 cz. 39 …` |
+| GetMasserPhase, GetSecundaPhase, TurnMoonRed, TurnMoonWhite (ostatnie 4 funkcje MWScript z wpisem „missing”) | SkyManager::getMasserPhase → Moon::getPhaseInt, setMoonColour, RenderingManager::clear | test_moons | jw. |
+| Stan nieba w wydruku trybu zrzutu (dzień, księżyce, kierunek kamery) – do porównań ujęć z OpenMW | – | uruchomienie na RTX 5090 | `Etap 10: stan nieba …` |
+
+Sprawdzone na RTX 5090 (zapis użytkownika, kopia w `.mwgodot-diag`, obraz tylko lokalnie, analiza liczbowa):
+dzień 1, 23:00, Masser na wysokości 47° (mieszanie cienia 0,70, alfa 1), oba księżyce z teksturami. W tarczy
+brak gwiazd (zasłania je maska), kolor przesunięty ku czerwieni (R 0,23 wobec 0,15 nieba obok, G/B bez zmian) –
+zgodnie z ciemnoczerwoną teksturą `tx_masser_full`, dodawaną na maskę w kolorze nieba. Shader nieba kompiluje się
+na Vulkan (Forward+) bez błędów. Porównania obrazu z OpenMW jeszcze nie ma (punkt 2).
+
+Przy okazji poprawione nieaktualne wpisy inwentaryzacji: śmierć gracza (kamera śmierci i koniec animacji od
+cz. 37), więzienie (cz. 11), przerywanie snu (etap 9 cz. 7), Lewitacja (etap 6/10), odbicia wody (cz. 38),
+OnDeath; podsumowanie MWScript: 153 zweryfikowane, 17 częściowo, 81 zaimplementowanych, **0 brakujących**.
+
+## 2. Moduł MCP (OpenMW RLF) – stan i co czeka na weryfikację
+
+**Blokada:** `openmw_capture_start` i `openmw_record_compare_start` kończą się błędem OpenMW
+„Authorization required … x11 not available”. Serwer MCP startuje z sesji Wayland bez XAUTHORITY, a capture.py
+wymusza `SDL_VIDEODRIVER=x11` (XWayland). Poprawka w projekcie OpenMW RLF (za zgodą użytkownika, bez commita –
+w repozytorium są niezacommitowane zmiany launchera użytkownika): `capture.x11_env()` uzupełnia DISPLAY/XAUTHORITY
+plikiem autoryzacji sesji (`/run/user/UID/.mutter-Xwaylandauth.*`, `xauth_*`, `gdm/Xauthority`,
+`~/.Xauthority`; najnowszy) dla OpenMW i xdotool; nowy test `test_x11_env_finds_xwayland_auth`; cały zestaw
+pytest MCP zaliczony. **Wymaga restartu serwera MCP** (ponowne uruchomienie aplikacji Claude).
+
+Po restarcie, w tej kolejności:
+
+| Weryfikacja | Narzędzie MCP | Co rozstrzyga |
+|---|---|---|
+| Kałuża w komórce (-2,-10), poz. (-10733, -74352): załamanie włączone/wyłączone | `openmw_capture_start` (official-ref), te same ujęcia w porcie trybem zrzutu | czy kałuża „znika” z załamaniem i „kanciastość” brzegu są zgodne z OpenMW (water.frag, wobbly shores) |
+| Księżyce: dzień 1, 23:00, kierunek Massera | `openmw_capture_start` (hour=23) | wielkość, jasność i kolor tarczy, chmury na księżycu |
+| OnDeath po animacji śmierci | `openmw_mechanics_compare_start` / record_compare (events_death) | powtórzenie porównania sprzed zmiany czasu OnDeath |
+| GetMasserPhase/GetSecundaPhase w kolejnych dniach | record_compare (skrypt z fazami) | zgodność dnia (DaysPassed) i godziny zmiany fazy w grze |
+
+## 3. Luki według podsystemów (stan po audycie)
+
+### 3.1 Obraz i animacja
+
+| Luka | OpenMW | Port | Ocena przeniesienia |
+|---|---|---|---|
+| Widok pierwszej osoby z rękami i bronią | NpcAnimation (VM_FirstPerson, modele 1st), CharacterController | sama kamera | duża praca: osobny szkielet 1st, przełączanie modeli części ciała – P1 |
+| Animacje broni, ataku i rzucania czarów (górna część ciała) | CharacterController::updateWeaponState, grupy weapon*/spellcast, warstwy (blend masks) | brak (aktorzy i postać gracza – tylko ruch, śmierć) | duża praca: warstwy animacji Godota (AnimationTree, maski kości) – P1 |
+| Powalenie (knockdown/knockout) za życia, czas OnKnockout | CharacterController (grupy knockdown, knockout), CreatureStats::setKnockedDown | stan i skutki są, animacji brak; OnKnockout po stałych 2 s | małe, da się wprost z kodu (jak animacje śmierci) – P2 |
+| Efekty wizualne czarów (rzucanie, trafienie, pociski czarów, poświata zaklęć) | MagicEffect: Casting/Hit/Area/Bolt Visual, Animation::addEffect, enchantment glow | brak | średnia praca: modele VFX z NIF (cząsteczki już są – mw_controllers) – P1 |
+| Pociski (strzały, bełty, broń rzucana) | ProjectileManager | lot i trafienie są (main.gd), model pocisku – do sprawdzenia z OpenMW | weryfikacja MCP (capture) |
+| Opady: deszcz, śnieg (cząsteczki), burze popiołu/zarazy (modele), błyskawice | SkyManager (mRainNode, mParticleNode, Weather_*_Particle_Effect), WeatherManager::updateWeatherSounds | dźwięki są, cząsteczek brak | średnia praca, wprost z sky.cpp – P2 |
+| Odblask i błysk słońca (sunglare, sun flash, okluzja) | Sun::SunGlare/SunFlash callbacks (skyutil.cpp) | tarcza słońca bez odblasku | małe–średnie (zapytanie okluzji zastąpić próbkowaniem głębi) – P3 |
+| Kręgi deszczu na wodzie, plusk, kręgi od aktorów | RipplesSurface, RippleSimulation | brak; opcja Rain Ripple Detail pominięta | średnie – P3 |
+| Odbicia: odcinanie siatek statycznych pod wodą, cienie w odbiciu | ClipCullNode, wyłączone cienie w Reflection | teren odcinany, siatki GLB nie; cienie kierunkowe liczone | Godot bez płaszczyzn obcinania – shader siatek z discard jak teren – P3 |
+| Kałuże w płaszczyźnie terenu (załamanie, „wobbly shores”) | water.frag | wzór jak OpenMW, różnica wyglądu zgłoszona | czeka na MCP (punkt 2) |
+| Daleki teren i obiekty na horyzoncie | Terrain::QuadTreeWorld, ObjectPaging | brak (zasięg komórek) | duża praca – P3 |
+| Wygląd wilkołaka (model, nakładka ekranu, pazury) | NpcAnimation werewolf, WerewolfOverlay | mechanika jest, wyglądu brak | średnie – P3 (Bloodmoon) |
+
+### 3.2 Interfejs i ustawienia
+
+| Luka | Port | Ocena |
+|---|---|---|
+| Zakładka Scripts w oknie opcji (ustawienia skryptów Lua: kamera – view over shoulder, head bobbing, standing preview, move360) | brak (domyślne OpenMW) | port nie uruchamia Lua; ustawienia omw/camera da się przenieść jako GDScript – P3 |
+| Sterowanie z pada w menu (controller menus) | pad steruje oknami jak klawiatura | P3 (domyślnie wyłączone w OpenMW) |
+| Rain Ripple Detail | pominięte | razem z kręgami deszczu |
+
+### 3.3 Mechanika, AI, fizyka (częściowo zgodne)
+
+| Luka | Port | Ocena |
+|---|---|---|
+| Cast/ExplodeSpell NPC (AiCast) | efekty od razu, bez animacji | razem z animacjami czarów – P2 |
+| SetAngle w osiach X/Y | tylko Z | małe – P3 |
+| GetCollidingPC/Actor, GetStandingActor, Hurt*Actor | z kolizji Godota (Jolt) zamiast Bullet | świadoma różnica silnika fizyki |
+| GetLOS na wysokości 1,5 m | OpenMW – wysokość oczu z Bullet | małe – P3 |
+| GetDetected – stały zasięg 7168 j. | OpenMW – [Game] actors processing range z ustawień (domyślnie 7168) | małe – P3 |
+| Wampiryzm (głowa wampira), Wilkołactwo (rozmowy, ekwipunek, sen) | częściowo | Bloodmoon/etap mechaniki – P3 |
+| Pozycja startowa AiWander względem adjustPosition | otwarta kwestia | weryfikacja MCP (ai_compare) – P2 |
+
+### 3.4 Bez zmian w tym audycie (zgodne lub zweryfikowane wcześniej)
+
+Start gry i menu, kreator postaci, HUD i okna (porównania zrzutami etap 7–10), MWScript (0 brakujących),
+magia (137/143 efektów zweryfikowanych), dialogi, handel, rzemiosło, więzienie, odpoczynek, przejścia komórek,
+woda (pływanie, wyjście z wody, tonięcie tylko NPC), kamera trzeciej osoby, pogoda i niebo (bez opadów).
+
+## 4. Ograniczenia audytu
+
+* Porównanie obrazu z OpenMW – zablokowane do restartu serwera MCP; księżyce i kałuże sprawdzone liczbowo tylko
+  w porcie.
+* Wyniki Xvfb/lavapipe w chmurze nie są równoważne testowi na RTX 5090; na RTX sprawdzono kompilację shadera
+  nieba i obecność księżyca w ujęciu, nie pełną zgodność obrazu.
+* Inwentaryzacja ma jeszcze miejsca opisane ogólnie (np. „Rozmowa, handel … Częściowo zgodne”) – audyt nie
+  rozpisywał ich na nowo, tylko poprawił wpisy, których nieaktualność potwierdził kod portu.
