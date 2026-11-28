@@ -52,6 +52,14 @@ func _run() -> void:
 	var a: Dictionary = main.state.actors.get(String(n.get_meta("mw_sid")), {})
 	check(String(a.get("death_anim", "")) == g, "grupa śmierci w stanie aktora (%s)" % a.get("death_anim", ""))
 	check((n.get_node("Capsule") as CollisionShape3D).disabled, "ciało bez kolizji kapsuły")
+	var base := String(f.base)
+	var d0 := int(main.dialogue._ds().deaths.get(base, 0))
+	check(not bool(a.get("has_died", false)), "OnDeath dopiero po animacji śmierci (Result_DeathAnimJustFinished)")
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 60000 and not bool(a.get("has_died", false)):
+		await process_frame
+	check(bool(a.get("has_died", false)) and Time.get_ticks_msec() - t0 >= 1200, "OnDeath po końcu animacji (%d ms)" % (Time.get_ticks_msec() - t0))
+	check(int(main.dialogue._ds().deaths.get(base, 0)) == d0 + 1, "licznik zabitych po animacji (notifyDied)")
 	# po wczytaniu: ta sama grupa, od razu koniec
 	n.remove_meta("mw_dead")
 	ap.play("idle")

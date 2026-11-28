@@ -1186,33 +1186,55 @@ func on_actor_died(f: Dictionary, _att: Dictionary) -> void:
 		player_stats()["werewolf_kills"] = int(player_stats().get("werewolf_kills", 0)) + 1
 	var a: Dictionary = combat._actor_state(f)
 	a["dead"] = true
+	a["health"] = 0.0
+	# Actors::killDeadActors: Result_DeathAnimStarted – animacja śmierci; Result_DeathAnimJustFinished (koniec
+	# animacji) – notifyDied (licznik zabitych, OnDeath), ActiveSpells::clear, purgeSpellEffects
+	var t := 0.0
+	a["death_pending"] = true
+	if f.node != null and is_instance_valid(f.node):
+		t = apply_dead_pose(f.node, false)
+	var ap := _death_player(f.node) if t > 0.0 else null
+	if ap != null:
+		# CharacterController::kill: koniec, gdy animacja śmierci przestała grać (isAnimPlaying)
+		ap.animation_finished.connect(func(_name): _death_anim_finished(f), CONNECT_ONE_SHOT)
+	else:
+		_death_anim_finished(f)
+
+func _death_player(n) -> AnimationPlayer:
+	if n == null or not is_instance_valid(n):
+		return null
+	var ap := (n as Node).get_node_or_null("Model/MWAnimations") as AnimationPlayer
+	if ap == null:
+		var found := (n as Node).find_children("MWAnimations", "AnimationPlayer", true, false)
+		ap = found[0] if not found.is_empty() else null
+	return ap
+
+## Result_DeathAnimJustFinished (CreatureStats::setDeathAnimationFinished – zapisywane).
+func _death_anim_finished(f: Dictionary) -> void:
+	var a: Dictionary = combat._actor_state(f)
+	if not bool(a.get("dead", false)) or not bool(a.get("death_pending", false)):
+		return                             # wskrzeszony albo już zakończone
+	a.erase("death_pending")
 	if magic != null:
 		magic.clear_on_death(f)            # ActiveSpells::clear: przywołania znikają, efekty cofnięte
 		magic.purge_caster(String(f.sid))  # purgeSpellEffects: czary zmarłego na innych aktorach usunięte
-	a["health"] = 0.0
 	var ds: Dictionary = dialogue._ds()
-	ds.deaths[f.base] = int(ds.deaths.get(f.base, 0)) + 1
-	# notifyDied: OnDeath do odczytu przez skrypt (OpenMW – po animacji śmierci; tu bez animacji, od razu)
-	a["has_died"] = true
-	if f.node != null and is_instance_valid(f.node):
-		apply_dead_pose(f.node, false)
+	ds.deaths[f.base] = int(ds.deaths.get(f.base, 0)) + 1     # Actors::notifyDied: ++mDeathCount
+	a["has_died"] = true                   # CreatureStats::notifyDied – OnDeath
 
 ## Ciało: animacja śmierci jak CharacterController::playRandomDeath (swimdeath w wodzie, deathknockdown /
 ## deathknockout przy powaleniu, inaczej losowa deathN – chooseRandomGroup), ostatnia klatka zostaje; grupa
 ## zapisywana w stanie aktora (CreatureStats::mDeathAnimation), po wczytaniu od razu końcowa poza. Bez kolizji
 ## kapsuły. Bez grup śmierci w szkielecie – dawne położenie obrotem o 90°.
-func apply_dead_pose(n: Node, instant := true) -> void:
+func apply_dead_pose(n: Node, instant := true) -> float:
 	if n.get_meta("mw_dead", false):
-		return
+		return 0.0
 	n.set_meta("mw_dead", true)
 	var cap := n.get_node_or_null("Capsule") as CollisionShape3D
 	if cap != null:
 		cap.disabled = true
 	var a: Dictionary = state.actors.get(String(n.get_meta("mw_sid", "")), {}) if state.get("actors") is Dictionary else {}
-	var ap := n.get_node_or_null("Model/MWAnimations") as AnimationPlayer
-	if ap == null:
-		var found := n.find_children("MWAnimations", "AnimationPlayer", true, false)
-		ap = found[0] if not found.is_empty() else null
+	var ap := _death_player(n)
 	var group := String(a.get("death_anim", ""))
 	if ap != null and (group.is_empty() or not ap.has_animation(group)):
 		group = ""
@@ -1238,10 +1260,12 @@ func apply_dead_pose(n: Node, instant := true) -> void:
 		ap.play(group, 0.0 if instant else 0.15)
 		if instant:
 			ap.seek(anim.length, true)
-		return
+			return 0.0
+		return anim.length
 	var t := (n as Node3D).transform
 	t.basis = t.basis * Basis(Vector3.RIGHT, -PI / 2.0)
 	(n as Node3D).transform = t.translated_local(Vector3(0, 0.3, 0))
+	return 0.0
 
 func _apply_dead_poses() -> void:
 	if not state.get("actors") is Dictionary:
@@ -1251,8 +1275,11 @@ func _apply_dead_poses() -> void:
 		if refs == null:
 			continue
 		for n in refs.get_children():
-			if bool(state.actors.get(String(n.get_meta("mw_sid", "")), {}).get("dead", false)):
+			var da: Dictionary = state.actors.get(String(n.get_meta("mw_sid", "")), {})
+			if bool(da.get("dead", false)):
 				apply_dead_pose(n)
+				if bool(da.get("death_pending", false)):
+					_death_anim_finished(combat.fighter_of(n))   # po wczytaniu animacja już skończona
 
 # --- etap 7d: magia gracza -------------------------------------------------------------------------------
 
