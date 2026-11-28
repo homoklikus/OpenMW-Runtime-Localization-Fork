@@ -336,6 +336,7 @@ func _ready() -> void:
 		cd.weapon = flag("weapon-diag")
 		cd.weapon_equip = arg("diag-equip")
 		cd.weapon_fp = flag("diag-fp")
+		cd.spell = arg("spell-diag")
 		cd.seconds = float(arg("diag-seconds", "0"))
 		add_child(cd)
 	debug_render = preload("res://scripts/mw/mw_debug_render.gd").new()

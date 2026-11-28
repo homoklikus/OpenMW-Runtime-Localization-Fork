@@ -11,6 +11,8 @@ var flicker := false                     # --water-flicker: gdzie woda przechodz
 var weapon := false                      # --weapon-diag: dobycie, zamach, puszczenie, trafienie, schowanie (animacje broni)
 var weapon_equip := ""                   # --diag-equip=ID: przed dobyciem „player->Equip ID” (konsola)
 var weapon_fp := false                   # --diag-fp: animacje broni w pierwszej osobie (ręce 1st)
+var spell := ""                          # --spell-diag=ID: gotowa magia, rzut czaru (efekty rzucania, pocisk, wybuch)
+var _s_shot := false
 var _w_hits := []
 var _busy := false
 var _cam_log := []
@@ -65,6 +67,9 @@ func _process(dt: float) -> void:
 			_water_report()
 	if weapon:
 		_weapon_step(dt)
+		return
+	if not spell.is_empty():
+		_spell_step(dt)
 		return
 	if flicker:
 		main.player_camera().note_input()   # bez trybu vanity podczas pomiaru
@@ -397,3 +402,81 @@ func _weapon_step(dt: float) -> void:
 			if main.weapon_anim == null or main.weapon_anim.state == 0 or e > 32.0:
 				_log(_w_state("holstered"))
 				_step = 5
+
+# --- efekty czarów (--spell-diag=ID) ------------------------------------------------------------------------
+
+func _s_state(ev: String) -> Dictionary:
+	var row := {"ev": ev, "state": main.weapon_anim.state if main.weapon_anim != null else -1,
+		"group": main.weapon_anim.group if main.weapon_anim != null else "", "ready": main.magic_ready}
+	var fx := []
+	for n in get_tree().get_nodes_in_group("mw_vfx"):
+		if bool(n.get("finished")):
+			continue
+		var emit := 0
+		var parts := 0
+		for c in n.find_children("*", "CPUParticles3D", true, false):
+			parts += 1
+			if (c as CPUParticles3D).emitting:
+				emit += 1
+		var on := "world"
+		if main.player.is_ancestor_of(n):
+			on = "player"
+		fx.append({"id": n.effect_id, "bone": n.bone_name, "loop": n.loop, "t": snappedf(n.time, 0.01),
+			"len": snappedf(n.max_length, 0.01), "ctl": n._players.size(), "emit": emit, "parts": parts, "on": on,
+			"vis": n.is_visible_in_tree()})
+	row["fx"] = fx
+	var bolts := []
+	for p in main.projectiles:
+		if p.has("bolt") and is_instance_valid(p.node):
+			var nd: Node3D = p.node
+			bolts.append({"model": nd.find_child("MagicBoltModel", true, false) != null,
+				"light": nd.find_child("BoltLight", true, false) != null,
+				"sounds": nd.find_children("*", "AudioStreamPlayer3D", true, false).size(),
+				"d": snappedf(nd.global_position.distance_to(main.player.global_position), 0.1)})
+	row["bolts"] = bolts
+	return row
+
+func _spell_step(dt: float) -> void:
+	var e := _t - _start
+	main.player_camera().note_input()
+	_tick += dt
+	if _tick >= 0.1:
+		_tick = 0.0
+		_log(_s_state("s"))
+	match _step:
+		0:
+			if e > 2.0:
+				var st: Dictionary = main.player_stats()
+				var known: Array = st.get("spells", [])
+				if not spell.to_lower() in known:
+					known.append(spell.to_lower())
+					st["spells"] = known
+				main.select_magic("spell", spell)
+				var me: Dictionary = main.combat.player_fighter()
+				main.magic.set_magicka(me, main.magic.max_magicka(me))
+				if main.player_camera().is_first_person() and not weapon_fp:
+					main.player_camera().toggle_view_mode()
+				main.magic_ready = true
+				_step = 1
+		1:
+			if main.weapon_anim != null and main.weapon_anim.state == 2 and main.weapon_anim.weapon_type == -2 or e > 10.0:
+				_log(_s_state("ready"))
+				var ok: bool = main._player_cast_animated()
+				if not ok:
+					main.player_cast()
+				_log(_s_state("cast"))
+				_step = 2
+		2:
+			if not _s_shot and e > 3.0:
+				for n in get_tree().get_nodes_in_group("mw_vfx"):
+					if String(n.get("bone_name")) != "" and n.time > 0.3:
+						_s_shot = true
+						var img := get_viewport().get_texture().get_image()
+						var dir := ProjectSettings.globalize_path("res://").path_join("../.mwgodot-diag")
+						DirAccess.make_dir_recursive_absolute(dir)
+						img.save_png(dir.path_join("spell_cast.png"))
+						_log({"ev": "shot", "file": "spell_cast.png"})
+						break
+			if e > 20.0:
+				_log(_s_state("end"))
+				_step = 3
