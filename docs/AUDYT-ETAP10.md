@@ -19,7 +19,7 @@ z testem, bez porównania), **Częściowo zgodne** (znane różnice), **Brakują
 
 Sprawdzone na RTX 5090 (zapis użytkownika, kopia w `.mwgodot-diag`, obraz tylko lokalnie, analiza liczbowa):
 dzień 1, 23:00, Masser na wysokości 47° (mieszanie cienia 0,70, alfa 1), oba księżyce z teksturami. W tarczy
-brak gwiazd (zasłania je maska), kolor przesunięty ku czerwieni (R 0,23 wobec 0,15 nieba obok, G/B bez zmian) –
+brak gwiazd (zasłania je maska), kolor przesunięty ku czerwieni (R 0,23 wobec 0,15 nieba obok, G i B +0,02) –
 zgodnie z ciemnoczerwoną teksturą `tx_masser_full`, dodawaną na maskę w kolorze nieba. Shader nieba kompiluje się
 na Vulkan (Forward+) bez błędów. Porównania obrazu z OpenMW jeszcze nie ma (punkt 2).
 
