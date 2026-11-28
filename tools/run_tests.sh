@@ -197,6 +197,7 @@ run_gd test_books.gd --data="$WORK/actors_out" --project="$WORK/project_books" -
 run_gd test_map.gd --data="$WORK/actors_out" --project="$WORK/project_map" --pos=2300,2400,900 --scripts=0
 run_gd test_map_notes.gd --data="$WORK/actors_out" --project="$WORK/project_notes" --pos=2300,2400,900 --scripts=0
 run_gd test_weather.gd --data="$WORK/actors_out" --project="$WORK/project_weather" --pos=2300,2400,900 --scripts=0
+run_gd test_moons.gd --data="$WORK/actors_out" --project="$WORK/project_moons" --pos=2300,2400,900 --scripts=0
 run_gd test_menu_mode.gd --data="$WORK/actors_out" --project="$WORK/project_menu_mode" --pos=2300,2400,900 --scripts=0
 run_gd test_ui_geometry.gd --data="$WORK/actors_out" --project="$WORK/project_ui_geometry" --pos=2300,2400,900 --scripts=0
 run_gd test_window_settings.gd --data="$WORK/actors_out" --project="$WORK/project_window_settings" --pos=2300,2400,900 --scripts=0 --window-settings="$WORK/window_settings_test.json"
@@ -233,6 +234,10 @@ if [[ $RENDER == 1 ]]; then
     > "$WORK/water_coplanar.log" 2>&1 \
     || { grep -E "FAIL|ERROR" "$WORK/water_coplanar.log" | head; echo "test_water_coplanar: BŁĄD"; exit 1; }
   grep RESULT "$WORK/water_coplanar.log"; pass "test_water_coplanar.gd"
+  eval $XV "$GODOT" --path "$ROOT/godot" --resolution 400x400 -s res://tests/test_moons_render.gd \
+    > "$WORK/moons_render.log" 2>&1 \
+    || { grep -E "FAIL|ERROR" "$WORK/moons_render.log" | head; echo "test_moons_render: BŁĄD"; exit 1; }
+  grep RESULT "$WORK/moons_render.log"; pass "test_moons_render.gd"
   (cd "$ROOT/launcher" && QT_QPA_PLATFORM=offscreen $PY tools/screenshots.py "$WORK" >/dev/null 2>&1 && echo "SHOT launcher (Qt)") || true
 fi
 echo -e "\n\e[32mWSZYSTKIE TESTY ZALICZONE\e[0m  (wyniki: $WORK)"

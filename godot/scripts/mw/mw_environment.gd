@@ -47,6 +47,18 @@ uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
 uniform vec4 sun_disc = vec4(1.0);
 uniform float sun_radius = 0.045;
 uniform float night_fade = 0.0;
+// księżyce (Moon, sky.frag paintMoon): 0 = Masser, 1 = Secunda
+uniform sampler2D moon0_phase : source_color, filter_linear;
+uniform sampler2D moon0_mask : source_color, filter_linear;
+uniform sampler2D moon1_phase : source_color, filter_linear;
+uniform sampler2D moon1_mask : source_color, filter_linear;
+uniform vec3 moon_dir[2];
+uniform vec3 moon_u[2];
+uniform vec3 moon_v[2];
+uniform float moon_half[2];          // połowa boku kwadratu / odległość
+uniform vec4 moon_atmo[2];           // kolor nieba (liniowy), przezroczystość (atmosphereFade)
+uniform vec3 moon_blend[2];          // kolor księżyca (liniowy) × mieszanie cienia (moonBlend)
+uniform float moon_on[2];
 float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 void sky() {
 	vec3 d = normalize(EYEDIR);
@@ -66,6 +78,21 @@ void sky() {
 		vec4 st = has_sun_tex > 0.5 ? texture(sun_tex, uv) : vec4(1.0, 1.0, 1.0, 1.0 - smoothstep(0.35, 0.5, length(uv - 0.5)));
 		if (uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0)
 			col = mix(col, st.rgb * sun_disc.rgb, st.a * sun_disc.a);
+	}
+	for (int i = 0; i < 2; i++) {
+		float cm = dot(d, moon_dir[i]);
+		if (moon_on[i] < 0.5 || cm <= 0.0)
+			continue;
+		vec3 p = d / cm;
+		vec2 uv = vec2(dot(p, moon_u[i]), dot(p, moon_v[i])) / (2.0 * moon_half[i]) + 0.5;
+		if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
+			continue;
+		vec4 ph = i == 0 ? texture(moon0_phase, uv) : texture(moon1_phase, uv);
+		vec4 mk = i == 0 ? texture(moon0_mask, uv) : texture(moon1_mask, uv);
+		// premultiplied: maska w kolorze nieba (alfa maski) + faza (dodawana), dst × (1 − alfa maski)
+		float ma = mk.a * moon_atmo[i].a;
+		vec3 src = mk.rgb * moon_atmo[i].rgb * ma + ph.rgb * moon_blend[i] * ph.a * moon_atmo[i].a;
+		col = src + col * (1.0 - ma);
 	}
 	if (h > 0.0) {
 		vec2 uv = d.xz / (h + 0.18) * 0.45 + cloud_offset;
@@ -270,8 +297,71 @@ func apply() -> void:
 		disc.a = 0.0                     # sunDisable w nocy
 	sky_mat.set_shader_parameter("sun_disc", disc)
 	sky_mat.set_shader_parameter("night_fade", float(r.night_fade))
+	_apply_moons(r)
 	_update_water(r, to_sun)
 	_apply_underwater()
+
+## Secunda w kolorze Moons_Script_Color (TurnMoonRed); niezapisywane – jak SkyManager::setMoonColour.
+var moon_red := false
+var moon_states := [{}, {}]          # ostatni MoonState Massera i Secundy (fazy dla GetMasserPhase/GetSecundaPhase)
+
+## Dzień jak TimeStamp::getDay (DaysPassed).
+func time_day() -> int:
+	if main != null and main.get("scripts") != null and main.scripts.has_method("get_global"):
+		return int(main.scripts.get_global("dayspassed"))
+	return day + 1
+
+## Faza księżyca 0 (nów) … 4 (pełnia) – Moon::getPhaseInt.
+func moon_phase_int(i: int) -> int:
+	if (moon_states[i] as Dictionary).is_empty():
+		_moon_state_update()
+	return WeatherScript.MOON_PHASE_INT[int(moon_states[i].phase)]
+
+func _moon_state_update() -> void:
+	var ms: Array = wm.moons()
+	var dd := time_day()
+	for i in 2:
+		moon_states[i] = ms[i].state(dd, game_hour)
+
+## WeatherManager::update → setMasserState/setSecundaState, SkyManager::setWeather (kolor nieba, Glare_View).
+func _apply_moons(r: Dictionary) -> void:
+	_moon_state_update()
+	var ms: Array = wm.moons()
+	var dirs := []
+	var us := []
+	var vs := []
+	var halfs := []
+	var atmo := []
+	var blend := []
+	var on := []
+	var sky_c: Color = (r.sky as Color).srgb_to_linear()       # tablice uniformów bez source_color – kolor liniowy
+	for i in 2:
+		var st: Dictionary = moon_states[i]
+		var axes: Array = WeatherScript.MoonModel.direction_mw(st)
+		var name := "masser" if i == 0 else "secunda"
+		var ph := _tex("tx_%s_%s.dds" % [name, WeatherScript.MOON_PHASE_TEX[int(st.phase)]])
+		var mk := _tex("tx_mooncircle_full_%s.dds" % name.substr(0, 1))
+		dirs.append(_mw_to_godot(axes[0]))
+		us.append(_mw_to_godot(axes[1]))
+		vs.append(_mw_to_godot(axes[2]))
+		# CelestialBody: bok 450 × Size / 125 w odległości 1000
+		halfs.append(0.5 * 450.0 * ms[i].size / 125.0 / 1000.0)
+		atmo.append(Vector4(sky_c.r, sky_c.g, sky_c.b, float(st.alpha) * float(r.get("glare", 0.0))))
+		var mc := wm.colour("Moons_Script_Color").srgb_to_linear() if i == 1 and moon_red else Color.WHITE
+		blend.append(Vector3(mc.r, mc.g, mc.b) * float(st.shadow_blend))
+		on.append(1.0 if ph != null and mk != null else 0.0)
+		sky_mat.set_shader_parameter("moon%d_phase" % i, ph)
+		sky_mat.set_shader_parameter("moon%d_mask" % i, mk)
+	sky_mat.set_shader_parameter("moon_dir", PackedVector3Array(dirs))
+	sky_mat.set_shader_parameter("moon_u", PackedVector3Array(us))
+	sky_mat.set_shader_parameter("moon_v", PackedVector3Array(vs))
+	sky_mat.set_shader_parameter("moon_half", PackedFloat32Array(halfs))
+	sky_mat.set_shader_parameter("moon_atmo", PackedVector4Array(atmo))
+	sky_mat.set_shader_parameter("moon_blend", PackedVector3Array(blend))
+	sky_mat.set_shader_parameter("moon_on", PackedFloat32Array(on))
+
+static func _mw_to_godot(v: Vector3) -> Vector3:
+	return Vector3(v.x, v.z, -v.y)
 
 var underwater := false
 

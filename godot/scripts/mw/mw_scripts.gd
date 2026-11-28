@@ -1251,8 +1251,10 @@ func _state_function(fname: String, ref, args: Array, c: Ctx):
 				_console_report("Vanity Mode -> No")
 			return null
 		"getmasserphase", "getsecundaphase":
-			_missing(fname, "fazy księżyców ze stanu nieba (SkyManager::Moon) – Masser i Secunda nie są przeniesione")
-			return 0.0
+			# SkyManager::getMasserPhase/getSecundaPhase → Moon::getPhaseInt (0 nów … 4 pełnia)
+			if m.get("envr") == null:
+				return 0.0
+			return float(m.envr.moon_phase_int(0 if fname == "getmasserphase" else 1))
 		"getpcsneaking":
 			# MechanicsManager::isSneaking: postawa skradania (klawisz albo ForceSneak) poza wodą i lewitacją
 			var p = m.player
@@ -1485,7 +1487,10 @@ func _world_function(fname: String, ref, args: Array, c: Ctx):
 		"resurrect":
 			return _resurrect(_target(ref, c))
 		"turnmoonred", "turnmoonwhite":
-			_missing(fname, "brak księżyców na niebie (Masser/Secunda nie są renderowane)")
+			# World::setMoonColour → Secunda w Moons_Script_Color albo biała
+			if m.get("envr") != null:
+				m.envr.moon_red = fname == "turnmoonred"
+				m.envr.apply()
 			return null
 	return NONE_FN
 

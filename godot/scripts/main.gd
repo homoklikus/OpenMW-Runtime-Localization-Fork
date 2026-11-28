@@ -3252,6 +3252,7 @@ func _apply_state() -> void:
 	if character != null and (state.player.get("character", {}) as Dictionary).is_empty():
 		state.player["character"] = character.build(default_choice())     # zapis sprzed etapu 4
 	envr.day = int(state.time.get("day", 0))
+	envr.moon_red = false                 # RenderingManager::clear → setMoonColour(false)
 	envr.game_hour = float(state.time.get("hour", 9.0))
 	envr.apply()
 	var pl: Dictionary = state.player

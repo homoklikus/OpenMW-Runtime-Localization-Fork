@@ -22,6 +22,8 @@ var result := {}
 
 func load(data_root: String) -> void:
 	fb = {}
+	masser = null
+	secunda = null
 	for p in ["res://data/openmw_fallback_defaults.json", data_root.path_join("world/fallbacks.json")]:
 		var f := FileAccess.open(p, FileAccess.READ)
 		if f == null:
@@ -280,3 +282,150 @@ func advance_hours(hours: float) -> bool:
 		change_index += 1
 		return true
 	return false
+
+# --- księżyce (MoonModel, weather.cpp) ---------------------------------------------------------------
+
+## Fazy jak MWRender::MoonState::Phase (kolejność wyliczenia) i nazwy tekstur Moon::setPhase.
+const MOON_PHASE_TEX := ["full", "three_wan", "half_wan", "one_wan", "new", "one_wax", "half_wax", "three_wax"]
+## Moon::getPhaseInt: 0 nów … 4 pełnia.
+const MOON_PHASE_INT := [4, 3, 2, 1, 0, 1, 2, 3]
+
+class MoonModel:
+	var fade_in_start := 0.0
+	var fade_in_finish := 0.0
+	var fade_out_start := 0.0
+	var fade_out_finish := 0.0
+	var axis_offset := 0.0
+	var speed := 0.0
+	var daily_increment := 0.0
+	var fade_start_angle := 0.0
+	var fade_end_angle := 0.0
+	var early_fade_angle := 0.0
+	var size := 0.0
+
+	func _init(w, name: String) -> void:
+		var p := "Moons_%s_" % name
+		fade_in_start = w.num(p + "Fade_In_Start")
+		fade_in_finish = w.num(p + "Fade_In_Finish")
+		fade_out_start = w.num(p + "Fade_Out_Start")
+		fade_out_finish = w.num(p + "Fade_Out_Finish")
+		axis_offset = w.num(p + "Axis_Offset")
+		# minimalna prędkość: pełna półkula w 23 godziny (180 / 23 / 15)
+		speed = f32(maxf(f32(w.num(p + "Speed")), f32(180.0 / 23.0 / 15.0)))
+		daily_increment = f32(fmod(f32(w.num(p + "Daily_Increment")), 24.0))
+		fade_start_angle = w.num(p + "Fade_Start_Angle")
+		fade_end_angle = f32(w.num(p + "Fade_End_Angle"))
+		early_fade_angle = f32(w.num(p + "Moon_Shadow_Early_Fade_Angle"))
+		size = w.num(p + "Size")
+
+	## Arytmetyka pojedynczej precyzji jak w OpenMW (float): granica 180° (zachód) wypada tak samo.
+	static func f32(x: float) -> float:
+		return PackedFloat32Array([x])[0]
+
+	## 15° na godzinę × prędkość.
+	func rotation(hours: float) -> float:
+		return f32(f32(15.0 * speed) * f32(hours))
+
+	## Godzina wschodu w danym dniu (pętla 24-dniowa od 16 Last Seed).
+	func rise_hour(day: int) -> float:
+		if daily_increment == 0.0:
+			return 0.0
+		const START_DAY := 16
+		var inc_offset := f32(f32(24.0 - absf(f32(24.0 / daily_increment))) * floorf(f32((day + START_DAY) / 24.0)))
+		return f32(daily_increment + f32(fmod(f32(f32(f32(day - 1 + START_DAY) - inc_offset) * daily_increment), 24.0)))
+
+	## Kąt od horyzontu wschodu (0 … 180, po zachodzie 0).
+	func angle(day: int, hour: float) -> float:
+		hour = f32(hour)
+		var rise_today := rise_hour(day)
+		var a := 0.0
+		if hour < rise_today:
+			var rise_yesterday := f32(rise_today - daily_increment)
+			if rise_yesterday < 24.0:
+				var early1 := f32(fade_end_angle - early_fade_angle)
+				var time_to_visible := f32(early1 / rotation(1.0))
+				var cycle_offset := daily_increment if f32(rise_yesterday + time_to_visible) > 24.0 else 0.0
+				var a_yesterday := rotation(f32(24.0 - f32(rise_yesterday + cycle_offset)))
+				if a_yesterday < 180.0:
+					a = f32(rotation(hour) + a_yesterday)
+		else:
+			a = rotation(f32(hour - rise_today))
+		if a >= 180.0:
+			a = 0.0
+		return a
+
+	func hourly_alpha(hour: float) -> float:
+		var out_finish := fade_out_finish - 0.0167          # Morrowind gasi księżyc minutę wcześniej
+		if hour >= fade_out_start and hour < out_finish:
+			return (out_finish - hour) / (out_finish - fade_out_start)
+		if hour >= out_finish and hour < fade_in_start:
+			return 0.0
+		if hour >= fade_in_start and hour < fade_in_finish:
+			return (hour - fade_in_start) / (fade_in_finish - fade_in_start)
+		return 1.0
+
+	func early_shadow_alpha(a: float) -> float:
+		var e1 := fade_end_angle - early_fade_angle
+		var end2 := 180.0 - fade_end_angle
+		var e2 := end2 + early_fade_angle
+		if a >= e1 and a < fade_end_angle:
+			return (a - e1) / early_fade_angle
+		if a >= fade_end_angle and a < end2:
+			return 1.0
+		if a >= end2 and a < e2:
+			return (e2 - a) / early_fade_angle
+		return 0.0
+
+	## Udział tekstury fazy względem jednolitej tarczy w kolorze nieba (wschód/zachód).
+	func shadow_blend(a: float) -> float:
+		var fade := fade_start_angle - fade_end_angle
+		var end2 := 180.0 - fade_end_angle
+		var start2 := 180.0 - fade_start_angle
+		if a >= fade_end_angle and a < fade_start_angle:
+			return (a - fade_end_angle) / fade
+		if a >= fade_start_angle and a < start2:
+			return 1.0
+		if a >= start2 and a < end2:
+			return (end2 - a) / fade
+		return 0.0
+
+	func is_visible(day: int, hour: float) -> bool:
+		return hourly_alpha(hour) > 0.0 and early_shadow_alpha(angle(day, hour)) > 0.0
+
+	## Zmiana fazy dopiero, gdy księżyc jest niewidoczny (o północy albo po zejściu).
+	func phase_hour(day: int) -> float:
+		if not is_visible(day, 0.0):
+			return 0.0
+		var early2 := (180.0 - fade_end_angle) + early_fade_angle
+		return (early2 - angle(day, 0.0)) / rotation(1.0) + maxf(daily_increment, 0.0)
+
+	## Pełnia 16 Last Seed, potem cykl 3-dniowy (indeks MOON_PHASE_TEX).
+	func phase(day: int, hour: float) -> int:
+		if hour < phase_hour(day):
+			return (day / 3) % 8
+		return ((day + 1) / 3) % 8
+
+	## calculateState: kąt, przesunięcie osi, faza, mieszanie cienia, alfa.
+	func state(day: int, hour: float) -> Dictionary:
+		var a := angle(day, hour)
+		return {"angle": a, "axis": axis_offset, "phase": phase(day, hour), "shadow_blend": shadow_blend(a),
+			"alpha": early_shadow_alpha(a) * hourly_alpha(hour)}
+
+	## Moon::setState: kierunek rotX(kąt) · rotZ(oś) · (0, 1, 0) w układzie MW (x wschód, y północ, z góra)
+	## i osie kwadratu (u, v) – kwadrat zwrócony do kamery.
+	static func direction_mw(st: Dictionary) -> Array:
+		var ax := deg_to_rad(float(st.angle))
+		var az := deg_to_rad(float(st.axis))
+		var dir := Vector3(-sin(az) * cos(ax), cos(az) * cos(ax), sin(ax))
+		var u := Vector3(cos(az), sin(az), 0.0)
+		var v := Vector3(-sin(az) * sin(ax), cos(az) * sin(ax), -cos(ax))
+		return [dir, u, v]
+
+var masser: MoonModel = null
+var secunda: MoonModel = null
+
+func moons() -> Array:
+	if masser == null:
+		masser = MoonModel.new(self, "Masser")
+		secunda = MoonModel.new(self, "Secunda")
+	return [masser, secunda]

@@ -923,6 +923,37 @@ Right; tam, gdzie teren leży na wysokości wody lub wyżej (y ≥ 0), stopy nie
 tego pomiaru co chwilę grał dźwięk „drown”: port topił wszystkie istoty pod wodą (np. kraby błotne), a
 Actors::update wywołuje updateDrowning tylko dla NPC – poprawione.
 
+**Śmierć aktora – kolejność jak Actors::update/notifyDied:** OpenMW gra animację śmierci, a dopiero gdy się
+skończy (isAnimPlaying == false), wywołuje notifyDied: zdejmuje efekty magiczne, kończy przywołania aktora,
+zwiększa licznik śmierci (GetDeadCount) i ustawia OnDeath. Port robił to w chwili spadku zdrowia do zera. Teraz
+kończy śmierć sygnał końca animacji AnimationPlayer (bez animacji – od razu); stan „w trakcie śmierci” jest w zapisie,
+a wczytanie kończy przerwaną śmierć (pozycja leżąca od razu). test_death_anim (12): OnDeath dopiero po animacji,
+licznik +1; test_combat i test_magic bez zmian.
+
+**Cz. 39 – księżyce Masser i Secunda.** Port nie miał księżyców (GetMasserPhase/GetSecundaPhase zwracały 0
+z wpisem „missing”, TurnMoonRed/White nic nie robiły). Teraz jak OpenMW 0.51:
+* `MoonModel` (weather.cpp) w `mw_weather.gd`: kąt od horyzontu (15° × prędkość na godzinę, minimalna prędkość
+  180/23/15, wschód przesuwany co dzień o Daily_Increment w pętli 24-dniowej od 16 Last Seed), faza co 3 dni
+  (pełnia 16 Last Seed) ze zmianą dopiero, gdy księżyc jest niewidoczny (moonPhaseHour), mieszanie cienia
+  (Fade_Start/End_Angle), alfa = earlyMoonShadowAlpha × hourlyAlpha (Fade_In/Out, gaszenie minutę przed końcem).
+  Arytmetyka pojedynczej precyzji jak w C++ – w podwójnej precyzji 7 z 4896 stanów wypadało dokładnie na granicy
+  180° (zachód) inaczej. Dzień = DaysPassed (TimeStamp::getDay).
+* Odniesienie: `tools/moon_ref.cpp` – kod MoonModel z OpenMW skopiowany dosłownie (zaślepki TimeStamp/Fallback),
+  wartości Moons_* z domyślnych OpenMW; wynik `godot/tests/data/moon_ref.json` (dni 0–50 co pół godziny, oba
+  księżyce). test_moons: kąt, faza, mieszanie cienia i alfa – 0 różnic na 2448 wierszach.
+* Rysowanie jak Moon (skyutil.cpp) i paintMoon (sky.frag) w shaderze nieba: kierunek rotX(kąt)·rotZ(Axis_Offset)·
+  (0, 1, 0), kwadrat zwrócony do kamery o boku 450 × Size/125 w odległości 1000, tekstury
+  tx_{masser|secunda}_{faza}.dds i maska tx_mooncircle_full_{m|s}.dds; mieszanie premultiplied: maska w kolorze
+  nieba zasłania tło i gwiazdy, faza × kolor księżyca × mieszanie cienia dodawana; przezroczystość = alfa ×
+  Glare_View pogody (setState, potem adjustTransparency); chmury rysowane na księżycach. test_moons_render
+  (renderowanie: oświetlona połowa fazy, cień w kolorze nieba, gwiazdy zasłonięte, alfa 0 – niewidoczny, kolor
+  skryptu).
+* GetMasserPhase/GetSecundaPhase = Moon::getPhaseInt (0 nów … 4 pełnia); TurnMoonRed/White – Secunda
+  w Moons_Script_Color albo biała; kolor nie jest zapisywany i wraca do białego po wczytaniu (RenderingManager::clear).
+  Inwentaryzacja MWScript: brakujących funkcji 0.
+* Zostaje: porównanie obrazu z OpenMW przez MCP (silnik nie startuje z MCP – brak autoryzacji XWayland; poprawka
+  w module MCP czeka na restart serwera).
+
 Test `test_camera.gd` (45 sprawdzeń); test_player_controls (kolejność i domyślne klawisze nowych akcji),
 test_console_toggles (PCForce1st/3rdPerson) zaktualizowane do zachowania OpenMW.
 Różnice, które zostają: strona ustawień „Camera” skryptów Lua (view over shoulder, standing preview, move360,
@@ -1073,6 +1104,8 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10: pętle animacji ruchu loop start → loop stop, skok postaci tylko w powietrzu
 * Etap 10 cz. 38: odbicia wody jak OpenMW (kamera odbicia, reflection detail, rtt size)
 * Etap 10: migotanie kałuż – woda wygrywa test głębokości z terenem w tej samej płaszczyźnie
+* Etap 10: OnDeath, czyszczenie czarów i licznik śmierci dopiero po końcu animacji śmierci (jak Actors::notifyDied)
+* Etap 10 cz. 39: księżyce Masser i Secunda jak OpenMW (MoonModel, Moon, paintMoon), GetMasserPhase/GetSecundaPhase, TurnMoonRed/White
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty

@@ -75,10 +75,7 @@ PARTIAL = {
     "cast": "gracz: tylko wybór czaru (jak OpenMW); NPC: efekty od razu, bez AiCast/animacji",
     "explodespell": "gracz: tylko wybór czaru (jak OpenMW); NPC: efekty od razu, bez AiCast/animacji",
 }
-MISSING = {
-    "turnmoonred": "brak księżyców na niebie (Masser/Secunda nie są renderowane) – instrukcja zgłaszana jako brakująca",
-    "turnmoonwhite": "jak TurnMoonRed",
-}
+MISSING = {}
 NOT_FUNCTION = {
     "fakeiswere": "nie funkcja: `player->fakeiswere` – OpenMW pomija odniesienie („Stray explicit reference”) i czyta "
                   "zmienną lokalną; kompilator konwertera tak samo (od tego etapu)",
@@ -96,6 +93,7 @@ DEPS = {
     "drop": "ekwipunek, świat", "equip": "ekwipunek", "hitonme": "walka", "placeitemcell": "świat (komórki)",
 }
 TESTS = {
+    "test_moons": "turnmoonred turnmoonwhite",
     "test_mwscript_functions": "setstrength modstrength sethealth modcurrenthealth setresistfire getresistfire modcurrentfatigue "
         "onknockout getattacked ondeath onmurder resurrect moveworld setscale modscale getscale fall getwaterlevel "
         "setwaterlevel forcesneak getforcesneak getpcsneaking clearforcesneak drop equip hasitemequipped getweapontype "

@@ -213,7 +213,7 @@ do potwierdzenia przy wdrażaniu).
 | `HurtStandingActor`/`HurtCollidingActor`, `GetCollidingPC`/`GetCollidingActor`/`GetStandingActor` | 1–3 | – (pułapki, `explosion_pushout`) | fizyka |
 | `RaiseRank` | 1 | `mg_flowers`, `mg_stolenreport` | frakcje (Gildia Magów) |
 | `HasItemEquipped`, `GetWeaponType` | 2/1 | `co_5`, `co_12`, `co_12a` | ekwipunek |
-| `TurnMoonRed`/`TurnMoonWhite` | 1 | `bm_frostgiant1/2`, `bm_wildhunt` | niebo |
+| ~~`TurnMoonRed`/`TurnMoonWhite`~~ | 1 | `bm_frostgiant1/2`, `bm_wildhunt` | **zaimplementowane** (etap 10: księżyce) |
 | `RemoveSoulGem`, `OnPCSoulGemUse` | 2/1 | – (Gwiazda Azury) | dusze |
 | `Face`, `Fall`, `PlaceItemCell`, `PlaySoundVP`, `GetSquareRoot`, `GetStat`, `GetParalysis` | 1 | `tr_champion`, `ms_crimsonplague`, `ms_thief` | różne |
 
@@ -273,7 +273,7 @@ pozycje aktorów (AI wędrówki), bieżąca kondycja w długich przypadkach (cza
 
 **Nadal brakujące lub częściowe (zależności nie w zakresie etapu):** animacje śmierci i powalenia (czas `OnDeath`,
 `OnKnockout`), przerywanie snu stworzeniami, okno więzienia, model i nakładka wilkołaka, efekt Lewitacji
-i interwencje (flagi `Enable/Disable*` zapisywane), księżyce (`TurnMoonRed/White`), `SetAngle` w osiach X/Y,
+i interwencje (flagi `Enable/Disable*` zapisywane), `SetAngle` w osiach X/Y,
 fizyka zderzeń skryptowych bez Bullet (przybliżenie przez kolizje ruchu Godota). Funkcje z OpenMW nieużywane
 w skryptach gry nie są w tabeli (np. `ForceJump`, `ForceMoveJump`, `GetForceJump`, `HitAttemptOnMe` – zaimplementowane przy okazji).
 
@@ -532,10 +532,10 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `setmysticism` | 1 | instrukcja | Zaimplementowane | — | — | — | ta sama ścieżka kodu (rodzina statystyk) co funkcje zweryfikowane porównaniem |
 | `setspear` | 1 | instrukcja | Zaimplementowane | — | — | — | ta sama ścieżka kodu (rodzina statystyk) co funkcje zweryfikowane porównaniem |
 | `streammusic` | 1 | instrukcja | Zaimplementowane | — | — | — | nieporównane z OpenMW |
-| `turnmoonred` | 1 | instrukcja | Brakujące | — | — | — | brak księżyców na niebie (Masser/Secunda nie są renderowane) – instrukcja zgłaszana jako brakująca |
-| `turnmoonwhite` | 1 | instrukcja | Brakujące | — | — | — | jak TurnMoonRed |
+| `turnmoonred` | 1 | instrukcja | Zaimplementowane | test_moons | — | — | nieporównane z OpenMW |
+| `turnmoonwhite` | 1 | instrukcja | Zaimplementowane | test_moons | — | — | nieporównane z OpenMW |
 
-Podsumowanie: Zweryfikowane 153, Częściowo zgodne 23, Zaimplementowane 73, Brakujące 2, Nie funkcja 1 (razem 252).
+Podsumowanie: Zweryfikowane 153, Częściowo zgodne 23, Zaimplementowane 75, Brakujące 0, Nie funkcja 1 (razem 252).
 
 ## 5. Magia (etap 2026-11-17: pełna mechanika efektów)
 
@@ -861,11 +861,11 @@ w OpenMW za błąd #9154) – świadoma różnica.
 | Widok trzecioosobowy (Tab) | Częściowo zgodne | etap 10 cz. 37: MWRender::Camera + omw/camera (TogglePOV, podgląd, vanity, zoom 30–800, kolizja, obrót odroczony, zapis widoku, kamera śmierci), postać gracza z animacjami ruchu i śmierci; test_camera. Brak: ustawienia strony Camera skryptów Lua (domyślne OpenMW), animacje broni/czarów w trzeciej osobie | P2 |
 | Efekty wizualne czarów | Brakujące | | P1 |
 | Opady (deszcz, śnieg, popiół, zaraza), błyskawice | Częściowo zgodne | dźwięki są, cząsteczek brak | P2 |
-| Księżyce Masser i Secunda (fazy) | Brakujące | | P2 |
+| Księżyce Masser i Secunda (fazy) | Zaimplementowane | etap 10 cz. 39: MoonModel (kąt, wschód w pętli 24-dniowej, fazy co 3 dni z opóźnieniem zmiany, mieszanie cienia, alfa godzinowa) z arytmetyką float jak OpenMW – tabela 2448 stanów z kodu OpenMW 0 różnic (test_moons); Moon/paintMoon: kwadrat 450 × Size/125 w odległości 1000, maska w kolorze nieba, faza dodawana, alfa × Glare_View, pod chmurami (test_moons_render); GetMasserPhase/GetSecundaPhase, TurnMoonRed/White. Brak porównania obrazu z OpenMW (MCP) | P2 |
 | Kręgi i plusk na wodzie, ślady | Brakujące | | P3 |
 | Wierność oświetlenia (Godot liniowo + tonowanie, OpenMW w gamma) | Zaimplementowane | etap 8: tłumienie I^2,2 (gamma → liniowo), zasięg 1,75 r, słońce wnętrza, minimum 0,08, bez tonemappingu; zostaje obcięcie sumy przed teksturą i lambert liniowo; porównanie zrzutami czeka na VM | P1 |
 | Daleki teren i obiekty na horyzoncie | Brakujące | | P3 |
-| Odbicia wody (poziomy 0–5) | Częściowo zgodne | tylko niebo | P3 |
+| Odbicia wody (poziomy 0–5) | Częściowo zgodne | etap 10 cz. 38: kamera odbicia (Reflection z water.cpp), reflection detail, rtt size, odcięcie terenu pod wodą; brak odcinania siatek statycznych pod wodą i cienie kierunkowe w odbiciu; kałuże w płaszczyźnie terenu – czeka na porównanie zrzutem z OpenMW | P3 |
 
 ## 7. AI, fizyka i mechanika świata
 
@@ -987,10 +987,10 @@ na VM biblioteka GDExtension nie wczytuje się (glibc 2.38), sonda działa na ś
 
 ## Kolejność dalszych prac (roadmapa użytkownika)
 
-1. ~~Start gry~~ – wykonane 2026-11-17 (punkt 1); pozostało: autozapis, czas animacji śmierci.
+1. ~~Start gry~~ – wykonane 2026-11-17 (punkt 1); pozostało: autozapis (czas animacji śmierci – etap 10 cz. 39).
 2. ~~Pięć okien kreatora postaci jak w OpenMW~~ – wykonane 2026-11-17 (punkt 2a); pozostało: podpowiedzi z ikonami, tekstury pasków przewijania, pad.
 3. ~~MWScript – stałe zera i nieobsłużone~~ – wykonane 2026-11-17 (punkt 4a); pozostało: zależności z punktu 4a
-   (animacje śmierci/powalenia, sen przerywany stworzeniami, okno więzienia, wygląd wilkołaka, Lewitacja, księżyce).
+   (animacje powalenia, sen przerywany stworzeniami, okno więzienia, wygląd wilkołaka, Lewitacja; animacje śmierci i księżyce – etap 10).
 4. ~~Efekty magii z punktu 5~~ – etap 6 (2026-11-19): 137/143 zweryfikowanych porównaniem; pozostało porównanie obrazu
    (Wykrywanie – znaczniki mapy lokalnej, Światło, Widzenie w ciemności, głowa wampira).
 5. Interfejs z punktu 3 – etap 9 (`RAPORT-ETAP9.md`): okna rzemiosła, awansu, perswazji i komunikatów wykonane;
