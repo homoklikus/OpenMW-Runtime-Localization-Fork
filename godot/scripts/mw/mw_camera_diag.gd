@@ -9,6 +9,7 @@ var death := false
 var water := false                       # --water-diag: wysokości terenu wokół gracza względem poziomu wody
 var flicker := false                     # --water-flicker: gdzie woda przechodzi test głębokości (woda jednolita)
 var _busy := false
+var _cam_log := []
 var seconds := 0.0
 var _t := 0.0
 var _start := -1.0
@@ -213,11 +214,14 @@ func _flicker_dir(yaw: float, pitch: float, near: float, step := 0.01) -> Dictio
 	var n0 := eye.near
 	eye.near = near
 	var masks := []
+	_cam_log = []
 	for j in 4:
 		pl.global_position = p0 + Vector3(step * j, 0, step * 0.7 * j)
 		pl.velocity = Vector3.ZERO
-		await get_tree().process_frame
+		for f in 8:                       # stan ustalony po przesunięciu (bez stanów przejściowych)
+			await get_tree().process_frame
 		masks.append(await _solid_mask())
+		_cam_log.append([snappedf(main.view_camera().global_position.y, 0.0001), snappedf(pl.global_position.y, 0.0001)])
 	pl.global_position = p0
 	eye.near = n0
 	var area := 0
@@ -231,7 +235,14 @@ func _flicker_dir(yaw: float, pitch: float, near: float, step := 0.01) -> Dictio
 				var pt := Vector2i(k % 480, k / 480)
 				bb = Rect2i(pt, Vector2i.ONE) if bb.size == Vector2i.ZERO else bb.expand(pt)
 				break
+	var counts := []
+	for mm in masks:
+		var c := 0
+		for v in mm:
+			c += int(v)
+		counts.append(c)
 	return {"ev": "flicker", "yaw": snappedf(yaw, 0.01), "pitch": pitch, "near": near, "water_px": area, "toggling_px": tog,
+		"counts": counts, "cam_y": _cam_log,
 		"bbox": [bb.position.x, bb.position.y, bb.size.x, bb.size.y]}
 
 func _flicker_run() -> void:
