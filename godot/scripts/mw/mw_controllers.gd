@@ -58,7 +58,36 @@ static func _new_anim(c: Dictionary) -> Animation:
 	a.length = maxf(length, 0.001)
 	a.loop_mode = Animation.LOOP_NONE if c.get("cycle", "loop") == "clamp" else \
 		(Animation.LOOP_PINGPONG if c.get("cycle") == "reverse" else Animation.LOOP_LINEAR)
+	a.set_meta("mw_ctl", timing(c))           # czas efektu (MWVfx: EffectAnimationTime)
 	return a
+
+## Parametry czasu kontrolera NIF (ControllerFunction): częstotliwość, faza, start, stop, cykl.
+static func timing(c: Dictionary) -> Dictionary:
+	return {"frequency": float(c.get("frequency", 1.0)), "phase": float(c.get("phase", 0.0)),
+		"start": float(c.get("start", 0.0)), "stop": float(c.get("stop", 0.0)), "cycle": String(c.get("cycle", "loop"))}
+
+## ControllerFunction::calculate: czas kontrolera dla czasu wejścia (t × częstotliwość + faza, w zakresie
+## start–stop wg cyklu: clamp, loop, reverse).
+static func controller_time(c: Dictionary, value: float) -> float:
+	var f := float(c.get("frequency", 1.0))
+	var t := f * value + float(c.get("phase", 0.0))
+	var t0 := float(c.get("start", 0.0))
+	var t1 := float(c.get("stop", 0.0))
+	if t >= t0 and t <= t1:
+		return t
+	var d := t1 - t0
+	match String(c.get("cycle", "loop")):
+		"clamp":
+			return clampf(t, t0, t1)
+		"reverse":
+			if d <= 0.0:
+				return t0
+			var r := fposmod(t - t0, 2.0 * d)
+			return t0 + (r if r <= d else 2.0 * d - r)
+		_:
+			if d <= 0.0:
+				return t0
+			return t0 + fposmod(t - t0, d)
 
 ## czas klucza → czas animacji Godota (t_klucza = t · f + phase, liczony od start)
 static func _t(c: Dictionary, key_t: float) -> float:
@@ -306,6 +335,10 @@ static func _particles(n: Node, p: Dictionary, base_dir: String, by_name: Dictio
 	cp.mesh = quad
 	holder.add_child(cp)
 	cp.set_meta("mw_particles", true)
+	var em := timing(p)
+	em["emit_start"] = float(p.get("emit_start", 0.0))
+	em["emit_stop"] = float(p.get("emit_stop", 0.0))
+	cp.set_meta("mw_emit", em)                # czas efektu (MWVfx): emisja w zakresie emit_start–emit_stop
 	return true
 
 # --- biblioteka animacji z .kf -------------------------------------------------------------------

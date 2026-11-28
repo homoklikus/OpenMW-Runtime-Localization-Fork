@@ -190,6 +190,7 @@ run_gd test_cursor_drop.gd --data="$WORK/actors_out" --project="$WORK/project_cu
 run_gd test_pickpocket.gd --data="$WORK/actors_out" --project="$WORK/project_pickpocket" --pos=2300,2400,900 --scripts=0
 run_gd test_audio_ranges.gd --data="$WORK/actors_out" --project="$WORK/project_audio_ranges" --pos=2300,2400,900 --scripts=0
 run_gd test_magic.gd --data="$WORK/actors_out" --project="$WORK/project_magic" --pos=2300,2400,900 --scripts=0
+run_gd test_spell_vfx.gd --data="$WORK/actors_out" --project="$WORK/project_spell_vfx" --pos=2300,2400,900 --scripts=0
 run_gd test_ai.gd --data="$WORK/actors_out" --project="$WORK/project_ai" --pos=2300,2400,900 --scripts=0
 run_gd test_combat_ai.gd --data="$WORK/actors_out" --project="$WORK/project_cai" --pos=2300,2400,900 --scripts=0
 run_gd test_water_game.gd --data="$WORK/actors_out" --project="$WORK/project_water" --pos=2300,2400,900 --scripts=0

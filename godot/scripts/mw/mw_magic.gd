@@ -921,6 +921,10 @@ func _apply_effect(f: Dictionary, entry: Dictionary, e: Dictionary, dt: float) -
 	# dopiero w pierwszej klatce (Morrowind.exe nie stosuje efektów przy otwartym menu)
 	if dt == 0.0 and not bool(e.applied) and id in [FX_RECALL, FX_DIVINE, FX_ALMSIVI, FX_INVISIBILITY]:
 		return
+	# ActiveSpells::update → playEffects: pierwsze nałożenie efektu czaru tymczasowego – dźwięk i Hit Visual
+	if not bool(e.applied) and not bool(e.get("vfx_played", false)) and main != null and main.get("spell_vfx") != null:
+		e["vfx_played"] = true
+		main.spell_vfx.play_hit(f, mg, true)
 	if bool(e.applied):
 		if once:
 			e.time_left = float(e.time_left) - dt
@@ -1399,6 +1403,9 @@ func clear_on_death(f: Dictionary) -> void:
 		for x in sp.effects:
 			_remove_effect(f, x)
 	list.clear()
+	# CharacterController::updateContinuousVfx: po śmierci efekty wizualne czarów znikają
+	if main != null and main.get("spell_vfx") != null:
+		preload("res://scripts/mw/mw_vfx.gd").remove(main.spell_vfx.holder_of(f), "", true)
 
 ## Actors::purgeSpellEffects: czary rzucone przez aktora (zmarłego po animacji śmierci, usuniętego przywołania)
 ## znikają z działających czarów gracza i aktorów wczytanych komórek – z cofnięciem skutków (np. Pochłanianie
@@ -1631,16 +1638,27 @@ func _tick_entry(f: Dictionary, entry: Dictionary, dt: float) -> void:
 
 func _cleanup(f: Dictionary) -> void:
 	var list := active(f)
+	var removed := {}
 	for sp in list.duplicate():
 		var keep := []
 		for e in sp.effects:
 			if bool(e.get("applied", false)) and float(e.time_left) <= 0.0:
 				_remove_effect(f, e)
+				removed[int(e.effect)] = true
 			else:
 				keep.append(e)
 		sp.effects = keep
 		if keep.is_empty():
 			list.erase(sp)
+	# onMagicEffectRemoved: efekt wizualny znika, gdy wielkość efektu spadła do zera
+	if not removed.is_empty() and main != null and main.get("spell_vfx") != null:
+		var still := {}
+		for sp in list:
+			for e in sp.effects:
+				still[int(e.effect)] = true
+		for id in removed:
+			if not still.has(id):
+				main.spell_vfx.remove_effect(f, int(id))
 
 ## Co klatkę: działające czary, ciągłe efekty stałych źródeł (zdolności, zaklęcia przedmiotów) – np. regeneracja.
 func tick(f: Dictionary, dt: float) -> void:

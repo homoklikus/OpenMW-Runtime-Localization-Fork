@@ -949,6 +949,32 @@ vs 36,6. Poprawka trybu zrzutu: pogoda podana nazwą OpenMW (Thunderstorm, Ashst
 części kadru 0,0057 (OpenMW 0,0056); zrzut portu trafił w błysk (0,7 – kadr ok. 2× jaśniejszy), więc porównania
 burzy na zrzutach są losowe jak w OpenMW. Bez zatrzymywania grzmotów przy zmianie komórki (stopSounds) – grzmot to krótki dźwięk.
 
+**Efekty wizualne czarów (roadmapa 1.7):** jak OpenMW 0.51. Konwerter: modele efektów (STAT Casting/Hit/Area Visual
+i WEAP Bolt Visual z MGEF, VFX_Default*, VFX_Hands, VFX_Multiple<n>) trafiają do objects.json, choć nie stoją
+w komórkach (WORLD_EXPORT_VERSION 21), tekstury cząsteczek PTEX do konwersji, a w modelach węzły z pierwszym
+NiTexturingProperty korzenia dostają extras.mw_override_fx (nifloader – „overrideFx”); modele z meshes/e/ mają własną
+wersję konwertera (nif2gltf-0.1.4), więc zmiana nie wymusza konwersji wszystkich modeli. Gra (`mw_vfx.gd`,
+`mw_spell_vfx.gd`): Animation::addEffect / EffectManager::addEffect – kontrolery modelu efektu (animacje kontrolerów
+NIF i emitery cząsteczek) w czasie efektu (EffectAnimationTime, ControllerFunction: częstotliwość, faza, cykl),
+długość = największy „stop” kontrolerów, pętla od początku z resztą, efekt jednorazowy znika od razu; emisja
+cząsteczek w zakresie emit_start–emit_stop; tekstura PTEX na węzłach overrideFx (CLAMP); materiały bez cieniowania
+(białe otoczenie węzła efektów); stworzenia – skala i przesunięcie wg rozmiaru (autoTransform).
+playSpellCastingEffects na początku animacji rzucania (gracz i NPC, także przy braku magii; moc już użyta –
+komunikat bez animacji, jak startSpellCast): Casting Visual każdego efektu bez powtórzeń modelu i dźwięk rzucenia
+(Cast Sound albo „<szkoła> cast” – zamiast dawnego dźwięku przy udanym rzucie), przy udanym rzucaniu VFX_Hands na
+„Bip01 L/R Hand” z teksturą ostatniego efektu. playEffects przy pierwszym nałożeniu efektu czaru: dźwięk trafienia
+(Hit Sound albo „<szkoła> hit”) i Hit Visual, w pętli dla ContinuousVfx (bez dublowania), usuwany po wygaśnięciu,
+gdy żaden czar nie ma już tego efektu, i po śmierci. explodeSpell: Area Visual w świecie w skali obszar × 2
+i dźwięk obszaru (Area Sound albo „<szkoła> area”). Pociski: model Bolt Visual (kilka efektów na cel –
+VFX_Multiple<liczba efektów czaru> z modelami na Dummy01…), oś lotu modelu w kierunku lotu, obrót 2π rad/s
+(RotateCallback), światło w średnim kolorze efektów (promień 66 j.), tekstura cząsteczek pierwszego efektu tylko
+przy jednym pocisku, dźwięki lotu w pętli (Bolt Sound albo „<szkoła> bolt”); bez modelu – dawna kula. Test
+test_spell_vfx (36 sprawdzeń; modele z kontrolerami budowane w teście – dane testowe nie mają efektów), pytest
+test_magic_vfx. Różnice: magia odejmowana dopiero przy rzucie (OpenMW – startSpellCast na początku animacji);
+tłumienie światła pocisku przybliżone (OmniLight3D); zostają poświata zaklętych przedmiotów (enchantedGlow),
+addSpellCastGlow dla obiektów, VFX_Summon_start/end, odbicie (VFX_ReflectTarget) i sprawdzenie na RTX po
+ponownej konwersji danych.
+
 **Czary z animacją (roadmapa 1.5):** updateWeaponState dla Weapon::Spell – gotowa magia to „broń” spellcast
 (dobycie equip start → equip stop bez broni w dłoni), naciśnięcie przy gotowości gra „<zasięg> start” →
 „<zasięg> stop” wg zasięgu pierwszego efektu czaru (0 na siebie, 1 dotyk, 2 cel), a czar rzucany jest dopiero na
@@ -1239,6 +1265,7 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10 (roadmapa 1.8): opady jak SkyManager – deszcz, efekty pogody
 * Zrzut: stan opadów w MWGODOT_PRECIP (porównania MCP)
 * Etap 10 (roadmapa 1.8): błyskawice i grzmoty burzy (Weather::calculateThunder)
+* Etap 10 (roadmapa 1.7): efekty wizualne czarów (Casting/Hit/Area/Bolt Visual, VFX_Hands) i ich dźwięki
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty

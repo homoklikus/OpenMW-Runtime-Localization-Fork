@@ -80,9 +80,17 @@ TEXTURE_CONVERTER = "tex2png-0.1.0"
 KF_CONVERTER = "kf2anim-0.2.0"          # 0.2.0: grupy bez kluczy „start”/„stop” (broń, czary: Equip Start, Chop Start…)
 
 
+# Modele efektów magii (meshes/e/) mają własną wersję – zmiana nie wymusza konwersji wszystkich modeli.
+VFX_CONVERTER = "nif2gltf-0.1.4"        # 0.1.4: extras.mw_override_fx (tekstura cząsteczek efektu – overrideFirstRootTexture)
+
+
 def converter_for(key: str, converter: str) -> str:
-    return KF_CONVERTER if converter == MODEL_CONVERTER and key.endswith(".kf") else converter
-WORLD_EXPORT_VERSION = 20         # 20: obiekty stawiane przez skrypty (PlaceAtPC/PlaceAtMe/PlaceItem/PlaceItemCell) w objects.json; 19: stworzenia przywołań (GMST sMagic…ID) w objects.json; 18: części ciała wszystkich grywalnych ras (okno rasy tworzenia postaci);
+    if converter != MODEL_CONVERTER:
+        return converter
+    if key.endswith(".kf"):
+        return KF_CONVERTER
+    return VFX_CONVERTER if key.startswith("meshes/e/") else converter
+WORLD_EXPORT_VERSION = 21         # 21: modele efektów magii (STAT/WEAP z MGEF: Casting/Bolt/Hit/Area Visual, VFX_Default*, VFX_Multiple*, VFX_Hands) w objects.json, tekstury cząsteczek PTEX; 20: obiekty stawiane przez skrypty (PlaceAtPC/PlaceAtMe/PlaceItem/PlaceItemCell) w objects.json; 19: stworzenia przywołań (GMST sMagic…ID) w objects.json; 18: części ciała wszystkich grywalnych ras (okno rasy tworzenia postaci);
                                   # 17: filmy (video/*.ogv – lokalnie przez ffmpeg), ekrany ładowania (splash/), fallback Movies_*;
 # 16: tekstury interfejsu i ikony (icons/), FontColor; 15: tekstury wody (textures/water); 14: fallbacki pogody/wody/księżyców, tekstury nieba i słońca; 13: SNDG (generatory dźwięków stworzeń); 12: world/fallbacks.json (pytania o klasę, awans); 11: mapa świata (world/map/); 10: głosy (sound/vo), muzyka (music/), szanse dźwięków regionów (etap 10); 9: stworzenia z punktów LEVC i znaczniki (etap 8); 8: siatki ścieżek PGRD w komórkach (etap 8); 2: world/records/ (etap 1); 3: rekordy etapu 3, dźwięki (sound/); 4: SPEL (etap 4); 5: skrypty; 6: dialogi (etap 6); 7: MGEF, ENCH (etap 7)
 
@@ -606,6 +614,41 @@ def _script_placed(world) -> set:
     return out
 
 
+# Domyślne efekty i pociski magii (spellcasting.cpp, projectilemanager.cpp, character.cpp, spelleffects.cpp)
+VFX_DEFAULTS = ("vfx_defaultcast", "vfx_defaultbolt", "vfx_defaulthit", "vfx_defaultarea", "vfx_hands",
+                "vfx_summon_start", "vfx_summon_end", "vfx_soul_trap", "vfx_reflecttarget")
+
+
+def _magic_vfx(world) -> set:
+    """Modele efektów magii (STAT Casting/Hit/Area Visual i WEAP Bolt Visual z MGEF, VFX_Default*, VFX_Hands,
+    VFX_Multiple<n>) – OpenMW wczytuje je z rekordów w chwili rzucenia, więc nie występują w komórkach."""
+    out = set()
+    for e in world.records.get("MGEF", {}).values():
+        for k in ("cast_vfx", "bolt_vfx", "hit_vfx", "area_vfx"):
+            v = str(e.get(k) or "").lower()
+            if v and v in world.objects:
+                out.add(v)
+    for v in VFX_DEFAULTS:
+        if v in world.objects:
+            out.add(v)
+    for v in world.objects:
+        if v.startswith("vfx_multiple"):
+            out.add(v)
+    return out
+
+
+def _magic_particle_textures(world, vfs) -> set:
+    """Tekstury cząsteczek efektów (PTEX) – podmieniane w modelach efektów (overrideFirstRootTexture)."""
+    out = set()
+    for e in world.records.get("MGEF", {}).values():
+        t = str(e.get("particle") or "")
+        if t:
+            k = vfs.resolve_texture(t)
+            if k:
+                out.add(k)
+    return out
+
+
 # Przywołania (OpenMW summoning.cpp getSummonMap): GMST z identyfikatorami stworzeń efektów przywołania
 SUMMON_GMSTS = ("sMagicScampID", "sMagicClannfearID", "sMagicDaedrothID", "sMagicDremoraID", "sMagicAncestralGhostID",
                 "sMagicSkeletalMinionID", "sMagicLeastBonewalkerID", "sMagicGreaterBonewalkerID", "sMagicBonelordID",
@@ -982,7 +1025,7 @@ def _run(cfg: InstallConfig, opts: Options, log: Callable[[str], None] = print) 
                     needed_models.add(mk)
                 else:
                     missing_models.add(o["model"])
-    spawn_creatures = _leveled_creatures(world, keys) | _summon_creatures(world) | _script_placed(world)
+    spawn_creatures = _leveled_creatures(world, keys) | _summon_creatures(world) | _script_placed(world) | _magic_vfx(world)
     for cid in sorted(spawn_creatures):
         o = world.objects.get(cid)
         mk = vfs.resolve_mesh(o["model"]) if o and o.get("model") else None
@@ -1034,6 +1077,7 @@ def _run(cfg: InstallConfig, opts: Options, log: Callable[[str], None] = print) 
     if opts.all_textures:
         tex_needed |= {k for k in vfs.list("textures/") if k.endswith((".dds", ".tga", ".bmp"))}
     tex_needed |= ui_textures(vfs)
+    tex_needed |= _magic_particle_textures(world, vfs)
     tex_needed = dedupe_textures(tex_needed)
     ttodo, tskip, tbase = _plan(cache, "texture", tex_needed, vfs, TEXTURE_CONVERTER, opts)
     log(f"Tekstury: {len(tex_needed)} potrzebnych, {len(ttodo)} do konwersji, {tskip} bez zmian, {tbase} z bazy")

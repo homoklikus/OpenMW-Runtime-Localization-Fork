@@ -140,6 +140,7 @@ class NifToGltf:
         self._embedded: dict[int, int] = {}
         self.pending_channels: list[tuple] = []  # (gltf node, path, times, values, interp)
         self.aabb = [np.full(3, np.inf), np.full(3, -np.inf)]
+        self.root_texturing = None   # pierwszy NiTexturingProperty korzenia (nifloader: mFirstRootTextureIndex)
 
     # ------------------------------------------------------------------------------------------
     def convert(self) -> tuple[bytes, Report]:
@@ -209,6 +210,16 @@ class NifToGltf:
                 props[pb.type] = pb
 
         extras = {"mw_name": b.get("name", ""), "mw_block": bi, "mw_type": t}
+        # nifloader handleNode: pierwszy NiTexturingProperty korzenia; węzły z tą samą właściwością dostają
+        # „overrideFx” – ich teksturę podmienia tekstura cząsteczek efektu magii (overrideFirstRootTexture)
+        for pr in b.get("properties", []):
+            pb = self.nif.block(pr)
+            if pb is None or pb.type != "NiTexturingProperty":
+                continue
+            if is_root and self.root_texturing is None:
+                self.root_texturing = pr
+            elif pr == self.root_texturing:
+                extras["mw_override_fx"] = True
         flags = b.get("flags", 0)
         if flags & 1:
             extras["mw_hidden"] = True

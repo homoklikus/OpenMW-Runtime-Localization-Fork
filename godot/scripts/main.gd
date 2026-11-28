@@ -74,6 +74,7 @@ var dialogue_window = null
 var journal_window = null
 var rest_window = null                # etap 7: odpoczynek i awans
 var magic = null                      # etap 7: wzory magii (koszty, efekty)
+var spell_vfx = null                  # efekty wizualne i dźwięki czarów (mw_spell_vfx.gd)
 var trade = null                      # etap 7: handel i usługi
 var trade_window = null
 var service_window = null          # zakup zaklęć, podróże, trening, naprawa u NPC (układy OpenMW)
@@ -208,6 +209,7 @@ func _ready() -> void:
 	dialogue_window.main = self
 	add_child(dialogue_window)
 	magic = MagicScript.new(builder.actors, self)
+	spell_vfx = preload("res://scripts/mw/mw_spell_vfx.gd").new(self)
 	character.magic = magic
 	builder.actors.dynamic = state.created
 	db.created = state.created
@@ -830,7 +832,7 @@ func _update_weapon_anim() -> void:
 			if audio != null:
 				audio.play("Weapon Swish")
 		weapon_anim.on_show_weapons = func(on): ActorVisual.set_weapon_visible(player_body.active_model(), on)
-		weapon_anim.on_cast = func(): player_cast()
+		weapon_anim.on_cast = func(): player_cast(-1, true)
 	if player_body.active_model() != _weapon_model:      # przebudowa postaci / zmiana widoku – widoczność broni od nowa
 		_weapon_model = player_body.active_model()
 		ActorVisual.set_weapon_visible(_weapon_model, weapon_anim.weapons_shown)
@@ -933,7 +935,32 @@ func _player_cast_animated() -> bool:
 	var effs: Array = sp.get("effects", [])
 	if effs.is_empty() or bool(player_stats().get("knocked_down", false)):
 		return false
-	return weapon_anim.cast(int((effs[0] as Dictionary).get("range", 0)), true)
+	# World::startSpellCast: moc już użyta – komunikat, bez animacji; brak magii – animacja i efekty bez rzucenia
+	var st := spell_cast_state(combat.player_fighter(), String(sel.id))
+	if st == CAST_POWER_USED:
+		_toast(dialogue.gmst_text("sPowerAlreadyUsed", "You have already used this power today.") if dialogue != null else "You have already used this power today.", 2.0)
+		return true
+	if not weapon_anim.cast(int((effs[0] as Dictionary).get("range", 0)), st == CAST_OK):
+		return false
+	if spell_vfx != null:
+		spell_vfx.play_casting(combat.player_fighter(), effs, st == CAST_OK)
+	return true
+
+## World::startSpellCast: wynik przed animacją rzucania – 0 udane, 1 za mało magii, 2 moc już użyta.
+const CAST_OK := 0
+const CAST_NO_MAGICKA := 1
+const CAST_POWER_USED := 2
+func spell_cast_state(f: Dictionary, spell_id: String) -> int:
+	var sp: Dictionary = builder.actors.record("spell", spell_id.to_lower())
+	if sp.is_empty() or magic == null:
+		return CAST_OK
+	var typ := int(sp.get("spell_type", 0))
+	var cost: int = magic.spell_cost(sp) if typ == 0 else 0
+	if cost > 0 and magic.magicka(f) < float(cost):
+		return CAST_NO_MAGICKA
+	if typ == 1 and not magic.can_use_power(f, spell_id):
+		return CAST_POWER_USED
+	return CAST_OK
 
 func _player_weapon_speed() -> float:
 	var w: Dictionary = combat.weapon(combat.player_fighter()) if combat != null else {}
@@ -1290,15 +1317,11 @@ func launch_bolt_from(n: Node3D, target: Node3D, caster: Dictionary, list: Array
 	var to := target.global_position + Vector3(0, 1.0, 0)
 	var mg: Dictionary = magic.effect(int((list[0] as Dictionary).get("effect", -1)))
 	var speed := float(combat._gmst("fTargetSpellMaxSpeed", 1000.0)) * float(mg.get("speed", 1.0)) / MWCoords.UNITS_PER_METER
-	var nd := MeshInstance3D.new()
-	nd.name = "MagicBolt"
-	var sm := SphereMesh.new()
-	sm.radius = 0.12
-	sm.height = 0.24
-	nd.mesh = sm
-	add_child(nd)
 	var dir := (to - from).normalized()
+	var nd := _bolt_node(list, source, spell, mg)
+	add_child(nd)
 	nd.global_position = from + dir * 0.6
+	_aim_bolt(nd, dir)
 	projectiles.append({"node": nd, "vel": dir * speed, "att": caster, "bolt": list, "source": source, "spell": spell,
 		"life": 10.0, "shooter": n})
 
@@ -1600,7 +1623,7 @@ func selected_magic_name() -> String:
 
 ## Rzucenie wybranej magii (lewy przycisk przy gotowej magii): zaklęcie/moc albo przedmiot; dotyk – aktor
 ## w zasięgu fCombatDistance (getHitContact) albo obiekt (Otwarcie/Zamknięcie); cel – pocisk czaru.
-func player_cast(roll := -1) -> Dictionary:
+func player_cast(roll := -1, animated := false) -> Dictionary:
 	if bool(player_stats().get("knocked_down", false)):
 		return {"success": false}                 # powalony gracz nie rzuca czarów
 	var sel := selected_magic()
@@ -1613,6 +1636,12 @@ func player_cast(roll := -1) -> Dictionary:
 	if sel.kind == "spell":
 		if not String(sel.id) in (player_stats().get("spells", []) as Array):
 			return {"success": false}
+		if not animated and spell_vfx != null:
+			# bez animacji spellcast: efekty rzucania w chwili rzutu (OpenMW – na początku animacji)
+			var st := spell_cast_state(me, String(sel.id))
+			if st != CAST_POWER_USED:
+				var spr: Dictionary = builder.actors.record("spell", String(sel.id).to_lower())
+				spell_vfx.play_casting(me, spr.get("effects", []), st == CAST_OK)
 		r = magic.cast_spell(me, String(sel.id), touch, roll)
 	else:
 		if interaction.inventory.count_of("player", {}, String(sel.id)) <= 0:
@@ -1623,8 +1652,7 @@ func player_cast(roll := -1) -> Dictionary:
 		_toast(String(r.message), 2.0)
 	if not bool(r.get("success", false)):
 		return r
-	if audio != null:
-		audio.play("%s cast" % _school_name(int(r.get("school", 11))))
+	# dźwięk rzucenia gra playSpellCastingEffects (początek rzucania); przedmioty magiczne bez animacji – bez dźwięku
 	if touch.is_empty():
 		_touch_object(r)
 	if not (r.get("bolt", []) as Array).is_empty():
@@ -1689,23 +1717,58 @@ func launch_bolt(caster: Dictionary, list: Array, source: Dictionary, spell := {
 	var cam := player.get_node("Camera3D") as Camera3D
 	var mg: Dictionary = magic.effect(int((list[0] as Dictionary).get("effect", -1)))
 	var speed := float(combat._gmst("fTargetSpellMaxSpeed", 1000.0)) * float(mg.get("speed", 1.0)) / MWCoords.UNITS_PER_METER
-	var nd := MeshInstance3D.new()
-	nd.name = "MagicBolt"
-	var sm := SphereMesh.new()
-	sm.radius = 0.12
-	sm.height = 0.24
-	nd.mesh = sm
-	var mat := StandardMaterial3D.new()
-	var col: Array = mg.get("color", [255, 128, 64])
-	mat.albedo_color = Color8(int(col[0]), int(col[1]), int(col[2]))
-	mat.emission_enabled = true
-	mat.emission = mat.albedo_color
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	nd.material_override = mat
+	var nd := _bolt_node(list, source, spell, mg)
 	add_child(nd)
 	nd.global_position = cam.global_position - cam.global_transform.basis.z * 0.6
+	_aim_bolt(nd, -cam.global_transform.basis.z)
 	projectiles.append({"node": nd, "vel": -cam.global_transform.basis.z * speed, "att": caster, "bolt": list,
 		"source": source, "spell": spell, "life": 10.0})
+
+## Węzeł pocisku czaru: model Bolt Visual z obrotem i światłem (mw_spell_vfx.bolt_node), dźwięki lotu w pętli;
+## bez modelu (dane bez efektów) – kula w kolorze efektu.
+func _bolt_node(list: Array, source: Dictionary, spell: Dictionary, mg: Dictionary) -> Node3D:
+	var all: Array = spell.get("effects", list) if not spell.is_empty() else list
+	if String(source.get("kind", "")) == "enchantment" and spell.is_empty() and interaction != null:
+		var en: Dictionary = magic.item_enchantment(interaction.inventory.item(String(source.get("id", ""))))
+		all = en.get("effects", list) if not en.is_empty() else list
+	var nd := Node3D.new()
+	nd.name = "MagicBolt"
+	var model: Node3D = spell_vfx.bolt_node(all, list) if spell_vfx != null else null
+	if model != null:
+		nd.add_child(model)
+	else:
+		var mi := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.12
+		sm.height = 0.24
+		mi.mesh = sm
+		var mat := StandardMaterial3D.new()
+		var col: Array = mg.get("color", [255, 128, 64])
+		mat.albedo_color = Color8(int(col[0]), int(col[1]), int(col[2]))
+		mat.emission_enabled = true
+		mat.emission = mat.albedo_color
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mi.material_override = mat
+		nd.add_child(mi)
+	if audio != null and spell_vfx != null:
+		for sid in spell_vfx.bolt_sounds(list):
+			var sp = audio.play(String(sid), Vector3.ZERO)
+			if sp != null:
+				if sp.finished.is_connected(sp.queue_free):
+					sp.finished.disconnect(sp.queue_free)
+				sp.finished.connect(sp.play)
+				sp.get_parent().remove_child(sp)
+				nd.add_child(sp)
+				sp.position = Vector3.ZERO
+				sp.play()                                   # zdjęcie z drzewa zatrzymuje odtwarzanie
+	return nd
+
+## Orientacja pocisku: oś lotu modelu (+Y MW = −Z Godota) w kierunku lotu.
+func _aim_bolt(nd: Node3D, dir: Vector3) -> void:
+	if dir.length() < 1e-4:
+		return
+	var up := Vector3.UP if absf(dir.normalized().y) < 0.99 else Vector3.FORWARD
+	nd.look_at(nd.global_position + dir, up)
 
 ## Wybuch czaru (explodeSpell): efekty z obszarem na aktorów w promieniu obszar × 22 jednostki (stopy).
 func explode_bolt(p: Dictionary, at: Vector3, hit: Dictionary) -> void:
@@ -1733,8 +1796,9 @@ func explode_bolt(p: Dictionary, at: Vector3, hit: Dictionary) -> void:
 		for t in targets:
 			if not t.is_empty():
 				magic.bolt_hit(p.att, t, p.source, [e], p.spell)
-	if audio != null:
-		audio.play("%s hit" % _school_name(int(magic.school_skill(int((p.bolt[0] as Dictionary).get("effect", -1))))))
+	# model i dźwięk obszaru (explodeSpell); dźwięk trafienia gra playEffects przy nałożeniu efektu na cel
+	if spell_vfx != null:
+		spell_vfx.explode(p.bolt, at)
 
 var death_screen = null                 # zgodność: dawny ekran śmierci (zastąpiony askLoadRecent)
 var _death_handled := false

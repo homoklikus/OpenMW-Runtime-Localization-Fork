@@ -1521,7 +1521,14 @@ func _combat(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react:
 				var effs: Array = sp.get("effects", [])
 				var rt := int((effs[0] as Dictionary).get("range", 0)) if not effs.is_empty() else 0
 				n.set_meta("mw_cast_action", {"spell": String(act.spell), "ranged": bool(act.get("ranged", false)), "target": target})
-				if swa.cast(rt, true):
+				var cst: int = main.spell_cast_state(f, String(act.spell)) if main.has_method("spell_cast_state") else 0
+				if cst == 2:
+					r.cooldown = 2.0 + rng.randf()                   # moc już użyta (startSpellCast) – bez animacji
+					r.action = {}
+					return false
+				if swa.cast(rt, cst == 0):
+					if main.get("spell_vfx") != null:
+						main.spell_vfx.play_casting(n, effs, cst == 0)
 					if bool(act.get("ranged", false)) and rng.randi() % 100 < int(_gmst("iVoiceAttackOdds", 10)) and main.dialogue != null:
 						main.dialogue.say_voice(n, "attack")
 					r.cooldown = 2.0 + rng.randf()
@@ -1530,6 +1537,12 @@ func _combat(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react:
 			if bool(act.get("ranged", false)) and rng.randi() % 100 < int(_gmst("iVoiceAttackOdds", 10)) and main.dialogue != null:
 				main.dialogue.say_voice(n, "attack")     # canShout tylko dla czarów na cel
 			var touch: Dictionary = tf if not bool(act.get("ranged", false)) else {}
+			if main.get("spell_vfx") != null and main.has_method("spell_cast_state"):
+				# bez animacji spellcast: efekty rzucania w chwili rzutu
+				var cst2: int = main.spell_cast_state(f, String(act.spell))
+				if cst2 != 2:
+					var sp2: Dictionary = main.builder.actors.record("spell", String(act.spell).to_lower())
+					main.spell_vfx.play_casting(n, sp2.get("effects", []), cst2 == 0)
 			var res: Dictionary = main.magic.cast_spell(f, String(act.spell), touch)
 			if bool(res.get("success", false)) and not (res.get("bolt", []) as Array).is_empty() and main.has_method("launch_bolt_from"):
 				main.launch_bolt_from(n, target, f, res.bolt, res.source, res.get("spell", {}))

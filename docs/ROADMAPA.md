@@ -23,7 +23,7 @@ Priorytety: **P1** – widoczne w każdej sesji gry, **P2** – częste, **P3** 
 | 1.4 | Animacje broni: dobycie/schowanie, ataki (chop/slash/thrust, łuk, kusza, rzut), blok – **gracz i NPC wręcz zrobione** (sprawdzone na RTX); zostają modele broni w dłoni, strzały NPC, blok, stworzenia | updateWeaponState, weapontype.hpp | test_weapon_anim, test_player_weapon_anim, MCP capture | P1 |
 | 1.5 | Rzucanie czarów: spellcast (self/touch/target) – **gracz i NPC w walce zrobione**; zostaje AiCast (Cast/ExplodeSpell ze skryptów z animacją) | CharacterController, AiCast | test_player_weapon_anim, test_npc_weapon_anim, mechanics_compare | P1 |
 | 1.6 | Widok pierwszej osoby z rękami i bronią – **zrobione** (sprawdzone na RTX); zostają osobne FOV 1st i czyszczenie głębi przed rękami | NpcAnimation | RTX, MCP capture | P1 |
-| 1.7 | Efekty wizualne czarów: Casting/Hit/Area/Bolt Visual, poświata zaklęć broni i ubrań | MagicEffect, Animation::addEffect, enchantedGlow | MCP capture | P1 |
+| 1.7 | Efekty wizualne czarów: Casting/Hit/Area/Bolt Visual, poświata zaklęć broni i ubrań – **efekty czarów zrobione** (test_spell_vfx; wymaga ponownej konwersji danych); zostają poświata zaklęć (enchantedGlow, addSpellCastGlow), efekty przywołań/odbicia, sprawdzenie na RTX | MagicEffect, Animation::addEffect, enchantedGlow | MCP capture | P1 |
 | 1.8 | Opady: deszcz i śnieg (cząsteczki), burze popiołu/zarazy, błyskawice – **zrobione** (test_precip, test_thunder; deszcz porównany na RTX z OpenMW) | SkyManager, Weather_*_Particle_Effect, Thunder | test_weather, MCP capture | P2 |
 
 ## 2. Obraz – dopracowanie (P2/P3)
