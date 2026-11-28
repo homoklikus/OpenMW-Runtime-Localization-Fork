@@ -226,6 +226,11 @@ if [[ $RENDER == 1 ]]; then
     --project="$WORK/project_loading_render" --pos=2300,2400,900 --scripts=0 > "$WORK/loading_render.log" 2>&1 \
     || { grep -E "FAIL|ERROR" "$WORK/loading_render.log" | head; echo "test_loading_render: BŁĄD"; exit 1; }
   grep RESULT "$WORK/loading_render.log"; pass "test_loading_render.gd"
+  # woda nad terenem w tej samej płaszczyźnie (migotanie kałuż) – test głębokości z renderowaniem
+  eval $XV "$GODOT" --path "$ROOT/godot" --resolution 480x270 -s res://tests/test_water_coplanar.gd \
+    > "$WORK/water_coplanar.log" 2>&1 \
+    || { grep -E "FAIL|ERROR" "$WORK/water_coplanar.log" | head; echo "test_water_coplanar: BŁĄD"; exit 1; }
+  grep RESULT "$WORK/water_coplanar.log"; pass "test_water_coplanar.gd"
   (cd "$ROOT/launcher" && QT_QPA_PLATFORM=offscreen $PY tools/screenshots.py "$WORK" >/dev/null 2>&1 && echo "SHOT launcher (Qt)") || true
 fi
 echo -e "\n\e[32mWSZYSTKIE TESTY ZALICZONE\e[0m  (wyniki: $WORK)"

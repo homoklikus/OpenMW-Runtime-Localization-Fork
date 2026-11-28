@@ -893,6 +893,19 @@ test_water_reflection (22), test_settings (+4). Zostaje: siatki statyczne z GLB 
 płaszczyzn obcinania ani ukośnej płaszczyzny bliskiej) – zanurzone części obiektów mogą pojawić się w odbiciu;
 cienie kierunkowe liczone także dla kamery odbicia (OpenMW je wyłącza).
 
+**Migotanie kałuż (zgłoszenie po cz. 38: woda „pojawia się i znika”, także z załamaniem i w pierwszej osobie):**
+przyczyną był test głębokości, nie przezroczystość. Na płaskich bagnach teren leży dokładnie na wysokości wody
+(wierzchołki o wysokości 0, całe kwadraty siatki w płaszczyźnie wody) i przy każdym ruchu kamery zaokrąglenia
+rozstrzygały test raz na korzyść wody, raz terenu. Zmierzone na RTX 5090 w miejscu z zapisu użytkownika
+(`--water-flicker`: woda jednolita, bez fresnela, kamera przesuwana o 1 cm, pomiar w stanie ustalonym): bez
+przesunięcia 2555 i 4117 pikseli zmieniało stan przy 4300–5100 pikselach wody; bez ruchu kamery 0 (to nie zmiana
+w czasie); niezależne od roślinności i płaszczyzny bliskiej (0,05 → 1 m – więc nie precyzja bufora głębokości).
+OpenMW rysuje wodę z AutoDepth (GEQUAL przy odwróconym Z) – przy równej głębokości wygrywa woda; w porcie ten sam
+skutek daje względne przesunięcie głębokości wody ku kamerze (z_ndc · (1 + 5·10⁻⁵), w świecie ok. 0,5 mm na 10 m),
+w shaderze wody i prostej wodzie. Po zmianie w tych samych widokach zmienia stan 122 i 148 pikseli – tyle, co
+zwykłe przesunięcie krawędzi przy ruchu kamery (widok kontrolny bez terenu w płaszczyźnie wody: 202). Test
+test_water_coplanar (renderowanie, teren w płaszczyźnie wody: woda przykrywa teren i nie migocze).
+
 Test `test_camera.gd` (45 sprawdzeń); test_player_controls (kolejność i domyślne klawisze nowych akcji),
 test_console_toggles (PCForce1st/3rdPerson) zaktualizowane do zachowania OpenMW.
 Różnice, które zostają: strona ustawień „Camera” skryptów Lua (view over shoulder, standing preview, move360,
@@ -1042,6 +1055,7 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10 cz. 37: kamera trzeciej osoby, podgląd, vanity, zoom, postać gracza i kamera śmierci jak OpenMW 0.51
 * Etap 10: pętle animacji ruchu loop start → loop stop, skok postaci tylko w powietrzu
 * Etap 10 cz. 38: odbicia wody jak OpenMW (kamera odbicia, reflection detail, rtt size)
+* Etap 10: migotanie kałuż – woda wygrywa test głębokości z terenem w tej samej płaszczyźnie
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty
