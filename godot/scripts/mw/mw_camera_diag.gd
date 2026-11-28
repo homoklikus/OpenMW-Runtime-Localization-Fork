@@ -261,30 +261,42 @@ func _shot() -> Image:
 	return img
 
 func _flicker_run() -> void:
-	# chód przez kałużę: wysokość stóp względem wody, wybrany dźwięk kroku (Npc::getSoundIdFromSndGen)
+	# głębokość wody w kałuży wg shadera (bufor głębokości) i współczynnik „chwiejnego brzegu” – liczby, bez obrazów
+	var Env = load("res://scripts/mw/mw_environment.gd")
+	var mat: ShaderMaterial = Env._water_material()
 	var pl: CharacterBody3D = main.player
-	pl.set("fly", false)
-	for yaw in [3.81, 4.33, 2.24]:
-		var p0 := pl.global_position
-		pl.rotation.y = yaw
-		Input.action_press("move_forward")
-		var t0 := Time.get_ticks_msec()
-		var prev := ""
-		while Time.get_ticks_msec() - t0 < 4000:
-			await get_tree().create_timer(0.1).timeout
-			main.player_camera().note_input()
-			var snd: String = main._player_step_sound(true)
-			var last := String(main.audio.last_played)
-			if snd != prev or Time.get_ticks_msec() - t0 < 150:
-				prev = snd
-			_log({"ev": "walk", "yaw": yaw, "x": snappedf(pl.global_position.x, 0.01), "z": snappedf(pl.global_position.z, 0.01),
-				"y": snappedf(pl.global_position.y, 0.001), "water": float(pl.get("water_level")), "step": snd, "last": last,
-				"floor": pl.is_on_floor(), "terrain": snappedf(float(pl.get("terrain_height")), 0.001)})
-		Input.action_release("move_forward")
-		await get_tree().create_timer(0.3).timeout
-		pl.global_position = p0
-		pl.velocity = Vector3.ZERO
-		await get_tree().create_timer(0.3).timeout
+	pl.set("fly", true)
+	var eye := pl.get_node("Camera3D") as Camera3D
+	_gc_visible(false)
+	for view in [[2.24, -0.15], [1.71, -0.15], [1.71, -0.45], [3.81, -0.3]]:
+		pl.rotation.y = float(view[0])
+		eye.rotation.x = float(view[1])
+		mat.set_shader_parameter("debug_depth", true)
+		for f in 6:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		img.resize(480, 270, Image.INTERPOLATE_NEAREST)
+		mat.set_shader_parameter("debug_depth", false)
+		var n := 0
+		var depths := []
+		var shore_on := 0
+		for y in range(0, 270, 2):
+			for x in range(0, 480, 2):
+				var c := img.get_pixel(x, y)
+				if c.b > 0.97 and c.r < 0.999:      # piksel wody (B = 1); niebo/ląd mają inne kolory
+					var lin := Color(c.r, c.g, c.b).srgb_to_linear()
+					depths.append(lin.r * 64.0)
+					if lin.g > 0.5:
+						shore_on += 1
+					n += 1
+		depths.sort()
+		var med: float = depths[depths.size() / 2] if not depths.is_empty() else -1.0
+		var p10: float = depths[depths.size() / 10] if not depths.is_empty() else -1.0
+		var p90: float = depths[depths.size() * 9 / 10] if not depths.is_empty() else -1.0
+		_log({"ev": "water_depth", "yaw": view[0], "pitch": view[1], "px": n, "depth_units_p10": snappedf(p10, 0.01),
+			"median": snappedf(med, 0.01), "p90": snappedf(p90, 0.01), "water_shown_frac": snappedf(float(shore_on) / maxf(n, 1), 0.001)})
+	_gc_visible(true)
 	_log({"ev": "flicker_done"})
 	get_tree().quit()
 

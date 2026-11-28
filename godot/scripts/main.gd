@@ -1195,16 +1195,50 @@ func on_actor_died(f: Dictionary, _att: Dictionary) -> void:
 	# notifyDied: OnDeath do odczytu przez skrypt (OpenMW – po animacji śmierci; tu bez animacji, od razu)
 	a["has_died"] = true
 	if f.node != null and is_instance_valid(f.node):
-		apply_dead_pose(f.node)
+		apply_dead_pose(f.node, false)
 
-## Ciało: leży (obrót o 90°), bez kolizji kapsuły (animacja śmierci – etap 10).
-func apply_dead_pose(n: Node) -> void:
+## Ciało: animacja śmierci jak CharacterController::playRandomDeath (swimdeath w wodzie, deathknockdown /
+## deathknockout przy powaleniu, inaczej losowa deathN – chooseRandomGroup), ostatnia klatka zostaje; grupa
+## zapisywana w stanie aktora (CreatureStats::mDeathAnimation), po wczytaniu od razu końcowa poza. Bez kolizji
+## kapsuły. Bez grup śmierci w szkielecie – dawne położenie obrotem o 90°.
+func apply_dead_pose(n: Node, instant := true) -> void:
 	if n.get_meta("mw_dead", false):
 		return
 	n.set_meta("mw_dead", true)
 	var cap := n.get_node_or_null("Capsule") as CollisionShape3D
 	if cap != null:
 		cap.disabled = true
+	var a: Dictionary = state.actors.get(String(n.get_meta("mw_sid", "")), {}) if state.get("actors") is Dictionary else {}
+	var ap := n.get_node_or_null("Model/MWAnimations") as AnimationPlayer
+	if ap == null:
+		var found := n.find_children("MWAnimations", "AnimationPlayer", true, false)
+		ap = found[0] if not found.is_empty() else null
+	var group := String(a.get("death_anim", ""))
+	if ap != null and (group.is_empty() or not ap.has_animation(group)):
+		group = ""
+		var kd := bool(a.get("knocked_down", false))
+		if kd and float(a.get("fatigue", 1.0)) < 0.0 and ap.has_animation("deathknockout"):
+			group = "deathknockout"
+		elif kd and ap.has_animation("deathknockdown"):
+			group = "deathknockdown"
+		elif bool(n.get("swimming")) and ap.has_animation("swimdeath"):
+			group = "swimdeath"
+		else:
+			var cnt := 0
+			while ap.has_animation("death%d" % (cnt + 1)):
+				cnt += 1
+			if cnt > 0:
+				group = "death%d" % (randi() % cnt + 1)
+	if ap != null and not group.is_empty():
+		if not a.is_empty():
+			a["death_anim"] = group
+		var anim := ap.get_animation(group)
+		anim.loop_mode = Animation.LOOP_NONE
+		ap.speed_scale = 1.0
+		ap.play(group, 0.0 if instant else 0.15)
+		if instant:
+			ap.seek(anim.length, true)
+		return
 	var t := (n as Node3D).transform
 	t.basis = t.basis * Basis(Vector3.RIGHT, -PI / 2.0)
 	(n as Node3D).transform = t.translated_local(Vector3(0, 0.3, 0))

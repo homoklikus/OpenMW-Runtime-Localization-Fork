@@ -459,6 +459,7 @@ uniform bool wobbly_on = true;
 uniform sampler2D reflection_tex : filter_linear, repeat_disable;
 uniform bool reflection_on = false;
 uniform bool debug_solid = false;       // diagnostyka (--water-flicker): woda jednolita, bez przezroczystości
+uniform bool debug_depth = false;       // diagnostyka: R = głębokość wody wzdłuż osi widoku / 64 j., G = brzeg (wobbly), B = 1
 uniform float depth_bias = 0.00005;     // względne przesunięcie głębokości wody (wygrywa z terenem w tej samej płaszczyźnie)
 varying vec3 wpos;
 const float VISIBILITY = 2500.0;
@@ -611,6 +612,14 @@ void fragment() {
 	ALPHA = alpha_out;
 	if (debug_solid) {
 		ALBEDO = vec3(1.0, 0.0, 1.0);
+		ALPHA = 1.0;
+	}
+	if (debug_depth) {
+		float vfd = mix(abs(view_dir.z), 1.0, 0.2);
+		float sh = real_depth * vfd - (n2.r + 0.15) * 8.0;
+		sh *= min(1.0, 1000.0 / max(surf, 1.0)) * vfd;
+		sh = clamp(mix(sh, 1.0, clamp(surf / WOBBLY_SHORE_FADE_DISTANCE, 0.0, 1.0)), 0.0, 1.0);
+		ALBEDO = vec3(clamp(real_depth / 64.0, 0.0, 1.0), sh, 1.0);
 		ALPHA = 1.0;
 	}
 }"
