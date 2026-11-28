@@ -60,6 +60,7 @@ func _process(dt: float) -> void:
 		if water:
 			_water_report()
 	if flicker:
+		main.player_camera().note_input()   # bez trybu vanity podczas pomiaru
 		if not _busy and _t - _start > 4.0:
 			_busy = true
 			_flicker_run()
@@ -245,46 +246,30 @@ func _flicker_dir(yaw: float, pitch: float, near: float, step := 0.01) -> Dictio
 		"counts": counts, "cam_y": _cam_log,
 		"bbox": [bb.position.x, bb.position.y, bb.size.x, bb.size.y]}
 
+func _gc_visible(on: bool) -> int:
+	var gc := get_tree().root.find_children("*", "MultiMeshInstance3D", true, false)
+	for g in gc:
+		g.visible = on
+	return gc.size()
+
 func _flicker_run() -> void:
 	var Env = load("res://scripts/mw/mw_environment.gd")
 	var mat: ShaderMaterial = Env._water_material()
 	mat.set_shader_parameter("debug_solid", true)
 	var pl: CharacterBody3D = main.player
 	pl.set("fly", true)
-	var y0 := pl.rotation.y
-	var worst := {}
-	for i in 12:
-		for pitch in [-0.15, -0.45]:
-			var r: Dictionary = await _flicker_dir(y0 + i * TAU / 12.0, pitch, 0.05)
+	for view in [[2.24, -0.15], [1.71, -0.15], [3.81, -0.15]]:
+		var yaw: float = view[0]
+		var pitch: float = view[1]
+		var variants := [["static", 0.0, true, 0.05], ["move", 0.01, true, 0.05], ["static_no_gc", 0.0, false, 0.05],
+			["move_no_gc", 0.01, false, 0.05], ["move_no_gc_near1", 0.01, false, 1.0]]
+		for v in variants:
+			_gc_visible(bool(v[2]))
+			var r: Dictionary = await _flicker_dir(yaw, pitch, float(v[3]), float(v[1]))
+			r["ev"] = "flicker_" + String(v[0])
+			r.erase("cam_y")
 			_log(r)
-			if worst.is_empty() or int(r.toggling_px) > int(worst.toggling_px):
-				worst = r
-	var wy := float(worst.yaw)
-	var wp := float(worst.pitch)
-	var r3: Dictionary = await _flicker_dir(wy, wp, 0.05, 0.0)
-	r3["ev"] = "flicker_static"
-	_log(r3)
-	var gc := get_tree().root.find_children("*", "MultiMeshInstance3D", true, false)
-	for g in gc:
-		g.visible = false
-	var r4: Dictionary = await _flicker_dir(wy, wp, 0.05, 0.0)
-	r4["ev"] = "flicker_static_no_groundcover"
-	r4["groundcover_nodes"] = gc.size()
-	_log(r4)
-	for g in gc:
-		g.visible = true
-	var wr = main.get("water_reflection")
-	if wr != null:
-		wr.set_process(false)
-		Env.set_reflection(null)
-	var r5: Dictionary = await _flicker_dir(wy, wp, 0.05, 0.0)
-	r5["ev"] = "flicker_static_no_reflection"
-	_log(r5)
-	if wr != null:
-		wr.set_process(true)
-	var r6: Dictionary = await _flicker_dir(wy, wp, 0.2, 0.0)
-	r6["ev"] = "flicker_static_near02"
-	_log(r6)
+		_gc_visible(true)
 	mat.set_shader_parameter("debug_solid", false)
-	_log({"ev": "flicker_done"})
+	_log({"ev": "flicker_done", "mode": main.player_camera().mode})
 	get_tree().quit()
