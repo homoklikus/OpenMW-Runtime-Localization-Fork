@@ -1247,7 +1247,9 @@ func _update_magic(dt: float) -> void:
 					or magic.has_spell_store(fa):
 				magic.tick(fa, dt)
 			magic.apply_movement(fa, n)
-			magic.update_drowning(fa, n, dt)
+			# Actors::update: updateDrowning tylko dla NPC (isNpc) – stworzenia (np. błotne kraby pod wodą) nie toną
+			if String(n.get_meta("mw_actor", "")) == "npc":
+				magic.update_drowning(fa, n, dt)
 			if a is Dictionary and a.has("fatigue") and not bool(a.get("dead", false)):
 				_restore_actor_fatigue(combat.fighter_of(n), a, dt)
 			if a is Dictionary and not bool(a.get("dead", false)):

@@ -169,6 +169,8 @@ func speeds(n: Node) -> Vector2:
 		return Vector2.ZERO
 	# getSwimSpeedImpl: (bieg albo chód) × (1 + 0,01 × Szybkie pływanie) × (fSwimRunBase + 0,01 × atletyka ×
 	# fSwimRunAthleticsMult) – prędkość pływania aktora (m/s)
+	if creature and "aquatic" in n:
+		n.aquatic = is_pure_water_creature(n)   # PhysicsActor::mIsAquatic (stopień nie wyprowadza z wody)
 	if "swim_speed" in n and main.magic != null:
 		var swift: float = main.magic.magnitude_of(f, main.magic.FX_SWIFT_SWIM)
 		var athl: float = float(main.combat.skill(f, 8))

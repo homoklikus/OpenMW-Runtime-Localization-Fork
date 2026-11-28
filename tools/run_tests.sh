@@ -80,6 +80,7 @@ run_gd test_first_fish.gd
 run_gd test_step_sound.gd
 run_gd test_ai_mechanics.gd
 run_gd test_water_creatures.gd
+run_gd test_swim_exit.gd
 run_gd test_navmesh.gd
 run_gd test_controllers.gd --data="$OUT"
 run_gd test_game.gd --data="$OUT" --project="$WORK/project_game"

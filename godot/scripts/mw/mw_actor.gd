@@ -35,6 +35,7 @@ var swim_height_scale := 0.9
 var height := 1.8
 var swim_speed := 2.2
 var swimming := false
+var aquatic := false                 # stworzenie tylko wodne (isPureWaterCreature – mIsAquatic)
 var _fall_start := NAN
 ## Efekty magii w ruchu (etap magii, jak OpenMW World::isFlying / PhysicsSystem::prepareSimulation) – ustawia
 ## MWMagic.apply_movement co klatkę: Lewitacja (lot bez grawitacji z prędkością Npc::getSpeed), Powolne opadanie
@@ -216,12 +217,18 @@ func step(delta: float) -> void:
 			velocity.y = maxf(0.0, (max_y - global_position.y) / maxf(delta, 1e-4))
 		want_jump = false
 		var y0 := global_position.y
+		var start_sw := global_position
+		var hmove := Vector3(velocity.x, 0.0, velocity.z) * delta
 		move_and_slide()
 		# MovementSolver: „If not able to fly, don't allow to swim up into the air” – składowa w górę odrzucana
 		# także po poślizgu po zboczu dna/brzegu (bez tego pływak wjeżdżał po stoku ponad wodę)
 		if not no_gravity and global_position.y > maxf(y0, max_y):
 			global_position.y = maxf(y0, max_y)
 			velocity.y = minf(velocity.y, 0.0)
+		# MovementSolver: zderzenie pod wodą też próbuje stopnia (Stepper::step) – tak pływak wychodzi na brzeg;
+		# po wejściu na stopień nad poziom pływania aktor dalej idzie (bez tego zostawał w wodzie przy każdym brzegu)
+		if not no_gravity and hmove.length() > 1e-6:
+			_try_step(start_sw, hmove)
 		return
 	var speed := run_speed if want_run else walk_speed
 	var wish := (transform.basis * Vector3(move_input.x, 0, move_input.y)).normalized() * speed
@@ -367,6 +374,9 @@ func _try_step(start: Vector3, motion: Vector3) -> void:
 	var stepped := newpos - start
 	stepped.y = 0.0
 	if stepped.length() <= slid.length():
+		return
+	# MovementSolver: stworzenie wodne nie wychodzi stopniem ponad wodę (mIsAquatic: wierzch ponad wodą → newPosition = oldPosition)
+	if aquatic and water_level > -INF and newpos.y + height > water_level:
 		return
 	global_position = newpos
 	velocity.y = 0.0

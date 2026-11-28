@@ -913,6 +913,16 @@ obok sceny, przesunięta o +clipFudge w górę – OpenMW zachowuje w teksturze 
 kałuże z ostrymi krawędziami („od linijki”, zgłoszenie użytkownika) i została wycofana; shader załamania znów liczy
 głębokość z dna jak water.frag.
 
+**Woda – kolejne zgłoszenia:** (1) z głębokiej wody nie dało się wyjść: pod wodą pozycję po poślizgu po zboczu
+obcinano do poziomu pływania i nie było próby stopnia; MovementSolver OpenMW odrzuca tylko składową ruchu w górę,
+a zderzenie pod wodą też próbuje Stepper::step – tak pływak wchodzi na brzeg; teraz tak samo, a stworzenie tylko
+wodne (mIsAquatic) nie wychodzi stopniem ponad wodę (test_swim_exit: stary kod – pływak zostaje w wodzie, nowy –
+wychodzi; ryba zostaje). (2) Kroki w kałuży: dobór dźwięku jak Npc::getSoundIdFromSndGen (stopy poniżej poziomu
+wody → FootWater) – zmierzone na RTX w miejscu zgłoszenia: w kałuży, gdzie stopy są pod wodą, gra FootWaterLeft/
+Right; tam, gdzie teren leży na wysokości wody lub wyżej (y ≥ 0), stopy nie są pod wodą – jak w OpenMW. (3) Podczas
+tego pomiaru co chwilę grał dźwięk „drown”: port topił wszystkie istoty pod wodą (np. kraby błotne), a
+Actors::update wywołuje updateDrowning tylko dla NPC – poprawione.
+
 Test `test_camera.gd` (45 sprawdzeń); test_player_controls (kolejność i domyślne klawisze nowych akcji),
 test_console_toggles (PCForce1st/3rdPerson) zaktualizowane do zachowania OpenMW.
 Różnice, które zostają: strona ustawień „Camera” skryptów Lua (view over shoulder, standing preview, move360,
