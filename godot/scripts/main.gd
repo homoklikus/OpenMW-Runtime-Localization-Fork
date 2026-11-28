@@ -2071,6 +2071,12 @@ func _capture_tick() -> void:
 	if player and player.fly:
 		player.velocity = Vector3.ZERO
 	var img := get_viewport().get_texture().get_image()
+	if envr != null and envr.sky_mat != null and not envr.interior:
+		# stan nieba w chwili zrzutu (porównania z OpenMW): dzień, księżyce, kierunek kamery
+		var vc := get_viewport().get_camera_3d()
+		print("MWGODOT_SKY day=", envr.time_day(), " hour=", snappedf(envr.game_hour, 0.01), " moons=", JSON.stringify(envr.moon_states),
+			" moon_on=", envr.sky_mat.get_shader_parameter("moon_on"), " glare=", envr.wm.result.get("glare", 0.0),
+			" forward=", (-vc.global_transform.basis.z) if vc != null else Vector3.ZERO)
 	DirAccess.make_dir_recursive_absolute(shot.get_base_dir())
 	var err := img.save_png(shot)
 	print("MWGODOT_SHOT ", shot, " ", img.get_width(), "x", img.get_height(), " err=", err,
