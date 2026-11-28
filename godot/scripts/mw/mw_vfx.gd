@@ -15,6 +15,7 @@ var loop := false
 var time := 0.0
 var max_length := 0.0
 var finished := false
+var unbounded := false          # pocisk: czas rośnie bez końca (ProjectileManager::update – EffectAnimationTime::addTime)
 var _players: Array = []        # [AnimationPlayer, nazwa animacji, timing, długość]
 var _emitters: Array = []       # [CPUParticles3D, timing]
 
@@ -142,6 +143,9 @@ func advance(dt: float) -> void:
 	if finished:
 		return
 	time += dt
+	if unbounded:
+		_apply()
+		return
 	if time >= max_length:
 		if loop and max_length > 0.0:
 			time = fposmod(time - max_length, max_length)

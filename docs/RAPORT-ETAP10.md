@@ -973,8 +973,12 @@ gdy żaden czar nie ma już tego efektu, i po śmierci. explodeSpell: Area Visua
 i dźwięk obszaru (Area Sound albo „<szkoła> area”). Pociski: model Bolt Visual (kilka efektów na cel –
 VFX_Multiple<liczba efektów czaru> z modelami na Dummy01…), oś lotu modelu w kierunku lotu, obrót 2π rad/s
 (RotateCallback), światło w średnim kolorze efektów (promień 66 j.), tekstura cząsteczek pierwszego efektu tylko
-przy jednym pocisku, dźwięki lotu w pętli (Bolt Sound albo „<szkoła> bolt”); bez modelu – dawna kula. Test
-test_spell_vfx (36 sprawdzeń; modele z kontrolerami budowane w teście – dane testowe nie mają efektów), pytest
+przy jednym pocisku, dźwięki lotu w pętli (Bolt Sound albo „<szkoła> bolt”); bez modelu – dawna kula. Pocisk: czas efektu rośnie bez zawijania (ProjectileManager::update). Na RTX 5090 (--spell-diag=fireball, Seyda
+Neen, dane użytkownika po konwersji): na początku rzucania efekt rzucania ognia (3 emitery) i VFX_Hands na obu
+dłoniach (po 2 emitery), długość 1 s, znikają po czasie; na kluczu „target release” pocisk z modelem, światłem
+i dźwiękiem lotu, ok. 17 m/s, po ok. 7 m trafienie w teren i model obszaru (4 kontrolery, 1 s); bez błędów skryptów.
+Test
+test_spell_vfx (38 sprawdzeń; modele z kontrolerami budowane w teście – dane testowe nie mają efektów), pytest
 test_magic_vfx. Różnice: magia odejmowana dopiero przy rzucie (OpenMW – startSpellCast na początku animacji);
 tłumienie światła pocisku przybliżone (OmniLight3D); zostają poświata zaklętych przedmiotów (enchantedGlow),
 addSpellCastGlow dla obiektów, VFX_Summon_start/end, odbicie (VFX_ReflectTarget) i sprawdzenie na RTX po

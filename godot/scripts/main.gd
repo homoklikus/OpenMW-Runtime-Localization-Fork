@@ -1761,11 +1761,14 @@ func _bolt_node(list: Array, source: Dictionary, spell: Dictionary, mg: Dictiona
 				sp.get_parent().remove_child(sp)
 				nd.add_child(sp)
 				sp.position = Vector3.ZERO
-				sp.play()                                   # zdjęcie z drzewa zatrzymuje odtwarzanie
+				sp.set_meta("mw_bolt_sound", true)          # odtwarzanie po wstawieniu pocisku do drzewa
 	return nd
 
-## Orientacja pocisku: oś lotu modelu (+Y MW = −Z Godota) w kierunku lotu.
+## Orientacja pocisku: oś lotu modelu (+Y MW = −Z Godota) w kierunku lotu; start dźwięków lotu (węzeł w drzewie).
 func _aim_bolt(nd: Node3D, dir: Vector3) -> void:
+	for sp in nd.find_children("*", "AudioStreamPlayer3D", true, false):
+		if sp.has_meta("mw_bolt_sound") and not (sp as AudioStreamPlayer3D).playing:
+			(sp as AudioStreamPlayer3D).play()
 	if dir.length() < 1e-4:
 		return
 	var up := Vector3.UP if absf(dir.normalized().y) < 0.99 else Vector3.FORWARD

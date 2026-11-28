@@ -238,7 +238,7 @@ func bolt_node(all: Array, target: Array) -> Node3D:
 	if target.size() == 1 and not all.is_empty():
 		tex_name = String(_effect(int((all[0] as Dictionary).get("effect", -1))).get("particle", ""))
 	var fx = Vfx.make(inst, "", true, texture(tex_name))
-	fx.max_length = maxf(fx.max_length, 0.001)
+	fx.unbounded = true
 	var root := Node3D.new()
 	root.name = "MagicBoltModel"
 	var spin := Node3D.new()

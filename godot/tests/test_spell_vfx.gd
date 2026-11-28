@@ -221,6 +221,8 @@ func _run() -> void:
 	var bl := b1.find_child("BoltLight", true, false) as OmniLight3D
 	check(bl != null and bl.light_color.is_equal_approx(Color8(200, 100, 0)), "światło pocisku w kolorze efektu")
 	check(b1.find_child("Spin", true, false) != null, "obrót pocisku (RotateCallback)")
+	var bfx = b1.find_child("MWVfx", true, false)
+	check(bfx != null and bool(bfx.unbounded), "pocisk: czas efektu bez zawijania")
 	var over2: MeshInstance3D = b1.find_child("Over", true, false)
 	var t2 := (over2.get_active_material(0) as StandardMaterial3D).albedo_texture
 	check(t2 != null and String(t2.get_meta("name", "")) == "vfx_fire.tga", "jeden pocisk: tekstura cząsteczek pierwszego efektu")
