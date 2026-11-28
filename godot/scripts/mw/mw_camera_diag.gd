@@ -204,7 +204,7 @@ func _solid_mask() -> PackedByteArray:
 			m[y * 480 + x] = 1 if c.r > 0.8 and c.g < 0.25 and c.b > 0.8 else 0
 	return m
 
-func _flicker_dir(yaw: float, pitch: float, near: float) -> Dictionary:
+func _flicker_dir(yaw: float, pitch: float, near: float, step := 0.01) -> Dictionary:
 	var pl: CharacterBody3D = main.player
 	var p0 := pl.global_position
 	pl.rotation.y = yaw
@@ -214,7 +214,7 @@ func _flicker_dir(yaw: float, pitch: float, near: float) -> Dictionary:
 	eye.near = near
 	var masks := []
 	for j in 4:
-		pl.global_position = p0 + Vector3(0.01 * j, 0, 0.007 * j)
+		pl.global_position = p0 + Vector3(step * j, 0, step * 0.7 * j)
 		pl.velocity = Vector3.ZERO
 		await get_tree().process_frame
 		masks.append(await _solid_mask())
@@ -248,10 +248,32 @@ func _flicker_run() -> void:
 			_log(r)
 			if worst.is_empty() or int(r.toggling_px) > int(worst.toggling_px):
 				worst = r
-	for near in [0.2, 1.0]:
-		var r2: Dictionary = await _flicker_dir(float(worst.yaw), float(worst.pitch), near)
-		r2["ev"] = "flicker_near"
-		_log(r2)
+	var wy := float(worst.yaw)
+	var wp := float(worst.pitch)
+	var r3: Dictionary = await _flicker_dir(wy, wp, 0.05, 0.0)
+	r3["ev"] = "flicker_static"
+	_log(r3)
+	var gc := get_tree().root.find_children("*", "MultiMeshInstance3D", true, false)
+	for g in gc:
+		g.visible = false
+	var r4: Dictionary = await _flicker_dir(wy, wp, 0.05, 0.0)
+	r4["ev"] = "flicker_static_no_groundcover"
+	r4["groundcover_nodes"] = gc.size()
+	_log(r4)
+	for g in gc:
+		g.visible = true
+	var wr = main.get("water_reflection")
+	if wr != null:
+		wr.set_process(false)
+		Env.set_reflection(null)
+	var r5: Dictionary = await _flicker_dir(wy, wp, 0.05, 0.0)
+	r5["ev"] = "flicker_static_no_reflection"
+	_log(r5)
+	if wr != null:
+		wr.set_process(true)
+	var r6: Dictionary = await _flicker_dir(wy, wp, 0.2, 0.0)
+	r6["ev"] = "flicker_static_near02"
+	_log(r6)
 	mat.set_shader_parameter("debug_solid", false)
 	_log({"ev": "flicker_done"})
 	get_tree().quit()
