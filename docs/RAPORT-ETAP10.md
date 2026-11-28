@@ -936,8 +936,15 @@ Rain_Entrance_Speed × 20 na sekundę (RainCounter, dt ≤ 0,2 s), prędkość z
 zamrożenie pod wodą. Przejście pogody: do progu Rain_Threshold pogody docelowej opady obecnej gasną, potem narastają
 opady docelowej (calculateTransitionResult). Burze popiołu/zarazy, śnieg i zamieć – modele ashcloud/blightcloud/
 snow/blizzard przy kamerze, obrócone w kierunku burzy. We wnętrzach brak opadów. Test test_precip (14 sprawdzeń:
-parametry z ini, tempo, zakres, prędkość z wiatrem, zawijanie, alfa, zamrożenie, efekty, wnętrze). Zostają
-błyskawice burzy (Thunder: błysk nieba i dźwięki) i porównanie na RTX.
+parametry z ini, tempo, zakres, prędkość z wiatrem, zawijanie, alfa, zamrożenie, efekty, wnętrze).
+Błyskawice jak Weather::calculateThunder: od udziału pogody ≥ Thunder_Threshold szansa uderzenia
+Thunder_Frequency × 10 / 60 × dt × (udział − próg) / (1 − próg), błysk 1 − 0,25 × odległość (0–3, sumuje się),
+spadek Flash_Decrement / s, grzmot Thunder_Sound_ID_<odległość>, w pauzie błysk stały; w przejściu suma obu pogód,
+błysk dodany do koloru mgły, otoczenia i słońca (calculateWeatherResult). Test test_thunder (13 sprawdzeń, burza:
+3,8 uderzenia/min przy oczekiwanych 4). Na RTX 5090 (MCP capture, Seyda Neen, Rain, 12:00, official-ref vs
+openmwgodot): w porcie 1299 kropli (tempo 1285,7/s × 1 s – jak RainCounter), alfa 1,0; udział cienkich pionowych
+smug w górnej części kadru względem pochmurnego nieba rośnie o 0,0011 (OpenMW: o 0,0008), średnia jasność 36,4
+vs 36,6. Bez zatrzymywania grzmotów przy zmianie komórki (stopSounds) – grzmot to krótki dźwięk.
 
 **Czary z animacją (roadmapa 1.5):** updateWeaponState dla Weapon::Spell – gotowa magia to „broń” spellcast
 (dobycie equip start → equip stop bez broni w dłoni), naciśnięcie przy gotowości gra „<zasięg> start” →
@@ -1227,6 +1234,8 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10 (roadmapa 1.5): rzucanie czarów z animacją spellcast (gracz i NPC), rzut na kluczu „<zasięg> release”
 * Etap 10 (roadmapa 1.6): widok pierwszej osoby – ręce i broń (NpcAnimation VM_FirstPerson)
 * Etap 10 (roadmapa 1.8): opady jak SkyManager – deszcz, efekty pogody
+* Zrzut: stan opadów w MWGODOT_PRECIP (porównania MCP)
+* Etap 10 (roadmapa 1.8): błyskawice i grzmoty burzy (Weather::calculateThunder)
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty

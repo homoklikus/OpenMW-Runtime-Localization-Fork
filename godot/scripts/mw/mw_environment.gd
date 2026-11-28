@@ -208,11 +208,18 @@ func load_weather(root: String) -> void:
 	_tex_cache.clear()
 	apply()
 
+var flash := 0.0                       # błysk burzy w tej klatce (Weather::calculateThunder)
+
 func _process(delta: float) -> void:
 	if interior:
 		_update_water({}, Vector3.UP)
 	if not interior:
 		wm.update_transition(delta)
+		flash = wm.thunder(delta, get_tree().paused)
+		while not wm.thunder_sounds.is_empty():
+			var snd: String = wm.thunder_sounds.pop_front()
+			if main != null and main.get("audio") != null:
+				main.audio.play(snd)
 		_cloud_offset += Vector2(1.0, 0.35) * float(wm.result.get("cloud_speed", 1.0)) * delta * 0.004
 	if time_running and not interior:
 		advance(delta * TIMESCALE / 3600.0)
@@ -262,7 +269,12 @@ func apply() -> void:
 	var want: int = wm.idx(weather)
 	if (wm.in_transition() and want != wm.next_w) or (not wm.in_transition() and want != wm.current):
 		wm.add_transition(want)
-	var r: Dictionary = wm.compute(game_hour)
+	var r: Dictionary = wm.compute(game_hour).duplicate()
+	if flash > 0.0:
+		# błysk burzy (calculateWeatherResult): + flash do mgły, otoczenia i słońca
+		var fc := Color(flash, flash, flash, 0.0)
+		for k in ["fog", "ambient", "sun"]:
+			r[k] = (r[k] as Color) + fc
 	var d_mw: Vector3 = wm.sun_direction_mw(game_hour)
 	var to_sun := Vector3(d_mw.x, d_mw.z, -d_mw.y).normalized()
 	sun.visible = true

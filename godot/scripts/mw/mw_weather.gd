@@ -157,6 +157,47 @@ func _precip(w: int) -> Dictionary:
 		"rain_height_min": num("Weather_%s_Rain_Height_Min" % n, 200.0), "rain_height_max": num("Weather_%s_Rain_Height_Max" % n, 700.0),
 		"rain_entrance_speed": num("Weather_%s_Rain_Entrance_Speed" % n, 7.0), "rain_speed": num("Weather_Precip_Gravity", 575.0)}
 
+# --- burza: błyskawice i grzmoty (Weather::calculateThunder) ---------------------------------------------
+var flash := PackedFloat32Array()        # mFlashBrightness każdej pogody
+var rng := RandomNumberGenerator.new()
+var thunder_sounds: Array[String] = []   # grzmoty do odtworzenia (playSound bez pozycji), odbiera środowisko
+
+## Jasność błysku pogody w przejściu o udziale ratio (Weather::calculateThunder): poniżej Thunder_Threshold
+## albo bez Thunder_Frequency – zero; inaczej spadek o Flash_Decrement / s i uderzenie z szansą
+## Thunder_Frequency × 10 / 60 × dt × (ratio − próg) / (1 − próg).
+func calculate_thunder(w: int, ratio: float, dt: float, paused: bool) -> float:
+	if flash.size() != NAMES.size():
+		flash.resize(NAMES.size())
+	if not paused:
+		var n: String = INI[w]
+		var freq := num("Weather_%s_Thunder_Frequency" % n, 0.0)
+		var th := num("Weather_%s_Thunder_Threshold" % n, 0.0)
+		if ratio >= th and freq > 0.0:
+			var dec := num("Weather_%s_Flash_Decrement" % n, 0.0) * dt
+			flash[w] = 0.0 if dec > flash[w] else flash[w] - dec
+			var chance := (freq * 10.0 / 60.0) * dt * (ratio - th) / (1.0 - th)
+			if rng.randf() <= chance:
+				_lightning(w)
+		else:
+			flash[w] = 0.0
+	return flash[w]
+
+## Uderzenie (lightningAndThunder): odległość 0–3 (rollDice(4)) – błysk 1 − 0,25 × odległość (sumuje się)
+## i grzmot Thunder_Sound_ID_<odległość>.
+func _lightning(w: int) -> void:
+	var dist := rng.randi_range(0, 3)
+	flash[w] += 1.0 - dist * 0.25
+	var snd := text("Weather_%s_Thunder_Sound_ID_%d" % [INI[w], dist])
+	if not snd.is_empty():
+		thunder_sounds.append(snd)
+
+## Błysk w klatce (WeatherManager::calculateWeatherResult): suma pogody obecnej (udział mTransitionFactor)
+## i docelowej (1 − mTransitionFactor); dodawany do koloru mgły, otoczenia i słońca.
+func thunder(dt: float, paused := false) -> float:
+	if next_w >= 0:
+		return calculate_thunder(current, transition, dt, paused) + calculate_thunder(next_w, 1.0 - transition, dt, paused)
+	return calculate_thunder(current, 1.0, dt, paused)
+
 ## Wynik z uwzględnieniem przejścia (calculateTransitionResult).
 func compute(hour: float) -> Dictionary:
 	if next_w < 0:
