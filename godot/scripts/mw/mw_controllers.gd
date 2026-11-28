@@ -399,6 +399,22 @@ static func sound_keys(doc: Dictionary, t0: float, t1: float) -> Array:
 			out.append([t - t0, line])
 	return out
 
+## Klucze tekstowe grupy („grupa: klucz”) w odcinku [t0, t1] jako [[czas względny, klucz], …] rosnąco
+## (TextKeyMap: „start”, „loop start”, „chop min attack”, „hit”…) – do Animation::play/runAnimation w MWAnimLayers.
+static func group_text_keys(doc: Dictionary, group: String, t0: float, t1: float) -> Array:
+	var out := []
+	var pre := group.to_lower() + ": "
+	for k in doc.get("text_keys", []):
+		var t := float(k[0])
+		if t < t0 - 1e-4 or t > t1 + 1e-4:
+			continue
+		for line in String(k[1]).to_lower().split("\n"):
+			line = line.strip_edges()
+			if line.begins_with(pre):
+				out.append([maxf(t - t0, 0.0), line.substr(pre.length()).strip_edges()])
+	out.sort_custom(func(x, y): return x[0] < y[0])
+	return out
+
 static func slice(src: Animation, t0: float, t1: float) -> Animation:
 	var a := Animation.new()
 	a.length = maxf(t1 - t0, 0.001)

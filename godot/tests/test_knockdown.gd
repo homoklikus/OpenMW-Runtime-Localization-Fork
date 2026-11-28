@@ -25,8 +25,11 @@ func _add_group(ap: AnimationPlayer, name: String, length: float, loop := Vector
 	var a := Animation.new()
 	a.length = length
 	a.loop_mode = Animation.LOOP_NONE
+	var keys := [[0.0, "start"]]
 	if loop != Vector2.ZERO:
-		a.set_meta("mw_loop", loop)
+		keys += [[loop.x, "loop start"], [loop.y, "loop stop"]]
+	keys.append([length, "stop"])
+	a.set_meta("mw_text_keys", keys)
 	if lib.has_animation(name):
 		lib.remove_animation(name)
 	lib.add_animation(name, a)
@@ -56,24 +59,25 @@ func _run() -> void:
 	# powalenie od ciosu
 	a["knocked_down"] = true
 	await _frames(2)
-	check(String(ap.current_animation) == "knockdown", "powalenie: grupa knockdown (%s)" % ap.current_animation)
+	var la = main.AnimLayers.of(ap)
+	check(la.get_active_group(0) == "knockdown" and la.get_active_group(3) == "knockdown", "powalenie: grupa knockdown we wszystkich grupach kości (%s)" % la.get_active_group(0))
 	check(n.has_meta("mw_hit_anim"), "AI nie nadpisuje animacji powalenia")
 	check(bool(a.get("knocked_one", false)) or bool(a.get("knocked_over", false)), "OnKnockout – stan pierwszej klatki")
 	await _frames(5)
-	check(String(ap.current_animation) == "knockdown", "po kilku klatkach nadal knockdown (%s)" % ap.current_animation)
+	check(la.is_playing("knockdown"), "po kilku klatkach nadal knockdown")
 	var ms := await _wait(func(): return not bool(a.get("knocked_down", false)), 30000)
 	check(not bool(a.get("knocked_down", false)) and not n.has_meta("mw_hit_anim"), "wstanie po końcu animacji (%d ms)" % ms)
 	check(not a.has("knocked_one") and not a.has("knocked_over") and not a.has("knock_anim"), "wstanie kasuje stan powalenia")
 	# nokaut: kondycja < 0 – pętla, potem wstawanie
 	a["fatigue"] = -100000.0
 	await _frames(3)
-	check(bool(a.get("knocked_down", false)) and String(ap.current_animation) == "knockout", "nokaut: grupa knockout (%s)" % ap.current_animation)
+	check(bool(a.get("knocked_down", false)) and la.get_active_group(0) == "knockout", "nokaut: grupa knockout (%s)" % la.get_active_group(0))
 	var t0 := Time.get_ticks_msec()
 	var max_pos := 0.0
 	while Time.get_ticks_msec() - t0 < 4000:
 		await process_frame
-		max_pos = maxf(max_pos, ap.current_animation_position)
-	check(bool(a.get("knocked_down", false)) and ap.is_playing() and String(ap.current_animation) == "knockout" and max_pos <= 0.75,
+		max_pos = maxf(max_pos, float(la.get_info("knockout").get("time", 0.0)))
+	check(bool(a.get("knocked_down", false)) and la.is_playing("knockout") and max_pos <= 0.61,
 		"nokaut trwa: odcinek loop start → loop stop (pozycja ≤ %.2f)" % max_pos)
 	a["fatigue"] = 50.0
 	ms = await _wait(func(): return not bool(a.get("knocked_down", false)), 30000)

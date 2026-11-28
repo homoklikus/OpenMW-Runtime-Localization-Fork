@@ -3,6 +3,7 @@ extends Node3D
 ## Argumenty (po "--"): --data=KATALOG  --project=KATALOG  --cell="Nazwa wnętrza"  --pos=x,y,z (MW)
 ## Domyślne wartości: ustawienia projektu mwgodot/*.
 
+const AnimLayers := preload("res://scripts/mw/mw_anim_layers.gd")
 var db: MWWorldDB
 var models: MWModelCache
 var builder: MWCellBuilder
@@ -1237,6 +1238,8 @@ func apply_dead_pose(n: Node, instant := true) -> float:
 		cap.disabled = true
 	var a: Dictionary = state.actors.get(String(n.get_meta("mw_sid", "")), {}) if state.get("actors") is Dictionary else {}
 	var ap := _death_player(n)
+	if ap != null and ap.has_meta("mw_layers"):
+		ap.get_meta("mw_layers").clear()                # powalenie/broń ustępują animacji śmierci
 	var group := String(a.get("death_anim", ""))
 	if ap != null and (group.is_empty() or not ap.has_animation(group)):
 		group = ""
@@ -1329,7 +1332,7 @@ const KNOCKDOWN_TIME := 2.0     # czas powalenia bez grupy knockdown w szkieleci
 ## Powalenie (CharacterController::refreshHitRecoilAnims, Actors::update): kondycja < 0 – nieprzytomny (knockout,
 ## trwa do odzyskania kondycji), powalenie od ciosu – do końca animacji knockdown (swimknockdown w wodzie); bez
 ## animacji – KNOCKDOWN_TIME. Nokaut zapętla odcinek „loop start” → „loop stop” grupy knockout, dopóki kondycja
-## < 0, potem gra do końca (wstawanie). OnKnockout: dokładnie jedna klatka po powaleniu (knockedDownOneFrame →
+## < 0, potem gra do końca (wstawanie) – warstwa animacji z Priority_Knockdown (MWAnimLayers). OnKnockout: dokładnie jedna klatka po powaleniu (knockedDownOneFrame →
 ## knockedDownOverOneFrame); wstanie kasuje oba.
 func _update_knockdown(a: Dictionary, dt: float, n: Node = null) -> void:
 	var knockout := a.has("fatigue") and float(a.fatigue) < 0.0
@@ -1353,22 +1356,15 @@ func _update_knockdown(a: Dictionary, dt: float, n: Node = null) -> void:
 			a["knock_anim"] = group
 	var done := false
 	if ap != null and not group.is_empty():
-		# meta węzła = animacja uruchomiona w tej sesji (po wczytaniu zapisu – od początku)
+		# refreshHitRecoilAnims: play(grupa, Priority_Knockdown, BlendMask_All, autodisable, 1, start, stop, 0, ~0);
+		# nokaut – setLoopingEnabled(knockout); meta węzła = stan uruchomiony w tej sesji (po wczytaniu – od początku)
+		var la = AnimLayers.of(ap)
 		if String(n.get_meta("mw_hit_anim", "")) != group:
 			n.set_meta("mw_hit_anim", group)
-			ap.speed_scale = 1.0
-			ap.play(group, 0.1)
-		var playing := ap.is_playing() and ap.current_animation == group
-		var lp = ap.get_animation(group).get_meta("mw_loop", null)
-		if knockout and lp is Vector2:
-			if not playing or ap.current_animation_position >= (lp as Vector2).y:
-				if not playing:
-					ap.play(group, 0.0)
-				ap.seek((lp as Vector2).x, true)           # setLoopingEnabled(knockout): leży, dopóki kondycja < 0
-		elif knockout and not playing:
-			ap.play(group, 0.0)
-			ap.seek(maxf(ap.current_animation_length - 0.001, 0.0), true)   # bez znaczników – ostatnia poza
-		done = not knockout and not playing
+			la.play(group, AnimLayers.PRIORITY_KNOCKDOWN, AnimLayers.MASK_ALL, true, 1.0, "start", "stop", 0.0, 0x7fffffff)
+		if not knockout:
+			la.set_looping_enabled(group, false)
+		done = not knockout and not la.has_state(group)
 	else:
 		done = not knockout and float(a.knocked_down_t) >= KNOCKDOWN_TIME
 	if done:
@@ -2129,6 +2125,8 @@ func _capture_tick() -> void:
 
 var _last_pos := Vector3.ZERO
 func _process(_d: float) -> void:
+	if not get_tree().paused:
+		AnimLayers.update_all(_d)            # warstwy animacji aktorów (broń, czary – MWRender::Animation)
 	_frames += 1
 	if game_state == "nogame":
 		return

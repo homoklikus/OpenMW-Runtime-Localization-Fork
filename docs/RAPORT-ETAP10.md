@@ -930,6 +930,22 @@ kończy śmierć sygnał końca animacji AnimationPlayer (bez animacji – od ra
 a wczytanie kończy przerwaną śmierć (pozycja leżąca od razu). test_death_anim (12): OnDeath dopiero po animacji,
 licznik +1; test_combat i test_magic bez zmian.
 
+**Warstwy animacji (roadmapa 1.3) – `mw_anim_layers.gd`:** podstawa pod animacje broni, czarów i pierwszej
+osoby. Jak MWRender::Animation: cztery grupy kości z detectBlendMask (dolna część / korzeń, tułów od
+„Bip01 Spine1”, lewa i prawa ręka od obojczyków), stany grup z priorytetem na każdą grupę kości (MWMechanics::
+Priority), maską, prędkością, odcinkiem start → stop z kluczy tekstowych grupy (Animation::reset – ostatnie
+wystąpienie, „loop start” bez klucza → „start”), pętlami „loop start” → „loop stop” z liczbą powtórzeń,
+setLoopingEnabled, autowyłączaniem, zastępowaniem stanu o tym samym priorytecie i powiadamianiem o kluczach
+tekstowych w kolejności (TextKeyListener – pod trafienia broni). W każdej grupie kości wygrywa najwyższy
+priorytet (resetActiveGroups); podstawą jest dotychczasowy AnimationPlayer (ruch, bezczynność) z
+Priority_Movement. Bez nadpisań AnimationPlayer działa jak dotąd; z nadpisaniem AnimationTree w trybie ręcznym
+składa pozę (na grupę kości: animacja + TimeSeek, Blend2 z filtrem ścieżek kości), a AnimationPlayer jest
+przesuwany ręcznie przed drzewem. Konwerter danych bez zmian: klucze tekstowe grupy z anim.json trafiają do meta
+klipu. Pierwszy użytkownik: powalenie i nokaut (Priority_Knockdown, pętla nokautu przez setLoopingEnabled jak
+refreshHitRecoilAnims); śmierć czyści warstwy. Testy: test_anim_layers (21, szkielet syntetyczny: maski, nogi
+z ruchu przy broni w tułowiu i rękach, maska jednej ręki, klucze, pętle, autowyłączanie), test_knockdown (12),
+test_death_anim, test_combat.
+
 **Powalenie i nokaut (roadmapa 1.2):** jak CharacterController::refreshHitRecoilAnims – powalony aktor gra
 grupę knockdown (swimknockdown w wodzie) od „start” do „stop” i wstaje po jej końcu (wcześniej stałe 2 s, bez
 animacji); nokaut (kondycja < 0) gra knockout i zapętla odcinek „loop start” → „loop stop”, dopóki kondycja jest
@@ -1120,6 +1136,7 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10: MCP – autoryzacja XWayland dla silników, polecenia konsoli i ustawienia portu w ujęciach porównawczych
 * Etap 10: chmury i księżyce w przestrzeni gamma (porównanie nieba nocnego z OpenMW)
 * Etap 10: powalenie i nokaut z animacjami knockdown/knockout (refreshHitRecoilAnims)
+* Etap 10: warstwy animacji aktorów jak MWRender::Animation (grupy kości, priorytety, klucze tekstowe) – roadmapa 1.3
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty
