@@ -92,5 +92,22 @@ func _run() -> void:
 	main.ai.stop_combat(npc)
 	await _wait(func(): return wa.state == wa.NONE, 30000)
 	check(wa.state == wa.NONE and wa.weapon_type == -1, "po walce – broń schowana (stan %d)" % wa.state)
+	# czar NPC: spellcast – przygotowanie, rzut na kluczu „self release”
+	_add(ap, "spellcast", 2.0, [[0.0, "equip start"], [0.3, "equip stop"], [0.4, "self start"], [0.7, "self release"],
+		[0.9, "self stop"], [1.0, "touch start"], [1.2, "touch release"], [1.3, "touch stop"], [1.4, "target start"],
+		[1.6, "target release"], [1.7, "target stop"], [1.8, "unequip start"], [2.0, "unequip stop"]])
+	var casts := [0]
+	wa.on_cast = func(): casts[0] += 1
+	t0 = Time.get_ticks_msec()
+	while not (wa.state == wa.EQUIPPED and wa.weapon_type == -2) and Time.get_ticks_msec() - t0 < 20000:
+		main.npc_weapon_anim(npc, -2)
+		await process_frame
+	check(wa.weapon_type == -2 and wa.state == wa.EQUIPPED, "NPC: przygotowany czar (spellcast equip)")
+	check(wa.cast(0, true) and wa.state == wa.CASTING and casts[0] == 0, "NPC: animacja czaru „self start”, bez rzutu od razu")
+	t0 = Time.get_ticks_msec()
+	while casts[0] == 0 and Time.get_ticks_msec() - t0 < 20000:
+		main.npc_weapon_anim(npc, -2)
+		await process_frame
+	check(casts[0] == 1, "NPC: czar na kluczu „self release”")
 	print("RESULT ", JSON.stringify({"test": "npc_weapon_anim", "checks": checks, "failures": failures}))
 	quit(0 if failures.is_empty() else 1)

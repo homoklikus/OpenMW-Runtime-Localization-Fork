@@ -6,7 +6,7 @@ na koniec sprawdzenie na RTX 5090 użytkownika. Mody i etap 11 – dopiero po za
 
 Priorytety: **P1** – widoczne w każdej sesji gry, **P2** – częste, **P3** – rzadkie lub kosmetyczne.
 
-## 0. Odblokowanie weryfikacji (teraz)
+## 0. Odblokowanie weryfikacji – **zrobione** (MCP uruchamia OpenMW; kałuże: przyczyną był poziom wody 0 zamiast −1 j.)
 
 1. Restart serwera MCP openmw-rlf (poprawka `capture.x11_env()` – autoryzacja XWayland). *Użytkownik.*
 2. Ujęcia porównawcze OpenMW ↔ port: kałuża (-2,-10) z załamaniem i bez, księżyce (dzień 1, 23:00).
@@ -21,7 +21,7 @@ Priorytety: **P1** – widoczne w każdej sesji gry, **P2** – częste, **P3** 
 | 1.2 | ~~Powalenie za życia: grupy knockdown/knockout~~ – **zrobione** (test_knockdown); zostaje mechanics_compare | CharacterController, CreatureStats | test_knockdown, mechanics_compare | P2 |
 | 1.3 | ~~Warstwy animacji górnej części ciała~~ – **zrobione** (`mw_anim_layers.gd`, test_anim_layers); zostaje sprawdzenie na RTX z bronią (1.4) | Animation::play (blend masks, priorytety grup) | test_anim_layers, RTX | P1 |
 | 1.4 | Animacje broni: dobycie/schowanie, ataki (chop/slash/thrust, łuk, kusza, rzut), blok – **gracz i NPC wręcz zrobione** (sprawdzone na RTX); zostają modele broni w dłoni, strzały NPC, blok, stworzenia | updateWeaponState, weapontype.hpp | test_weapon_anim, test_player_weapon_anim, MCP capture | P1 |
-| 1.5 | Rzucanie czarów: spellcast (self/touch/target), AiCast dla NPC (Cast/ExplodeSpell z animacją) | CharacterController, AiCast | test_magic, mechanics_compare | P1 |
+| 1.5 | Rzucanie czarów: spellcast (self/touch/target) – **gracz i NPC w walce zrobione**; zostaje AiCast (Cast/ExplodeSpell ze skryptów z animacją) | CharacterController, AiCast | test_player_weapon_anim, test_npc_weapon_anim, mechanics_compare | P1 |
 | 1.6 | Widok pierwszej osoby z rękami i bronią (modele 1st, VM_FirstPerson) | NpcAnimation | RTX, MCP capture | P1 |
 | 1.7 | Efekty wizualne czarów: Casting/Hit/Area/Bolt Visual, poświata zaklęć broni i ubrań | MagicEffect, Animation::addEffect, enchantedGlow | MCP capture | P1 |
 | 1.8 | Opady: deszcz i śnieg (cząsteczki), burze popiołu/zarazy, błyskawice | SkyManager, Weather_*_Particle_Effect, Thunder | test_weather, MCP capture | P2 |

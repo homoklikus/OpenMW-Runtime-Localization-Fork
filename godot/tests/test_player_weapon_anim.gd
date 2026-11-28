@@ -92,5 +92,32 @@ func _run() -> void:
 	check(not wpn.visible, "model broni ukryty po „unequip detach”")
 	await _frames(3)
 	check(String(main.player_body.current) == "idle", "po schowaniu – idle (%s)" % main.player_body.current)
+	# czar: spellcast – dobycie bez broni w dłoni, rzut na kluczu „<zasięg> release”, nie przy naciśnięciu
+	_add(ap, "spellcast", 3.0, [[0.0, "equip start"], [0.1, "equip attach"], [0.3, "equip stop"], [0.5, "self start"],
+		[0.8, "self release"], [1.0, "self stop"], [1.2, "touch start"], [1.5, "touch release"], [1.7, "touch stop"],
+		[1.9, "target start"], [2.3, "target release"], [2.6, "target stop"], [2.7, "unequip start"], [3.0, "unequip stop"]])
+	var casts := [0]
+	main.weapon_anim.on_cast = func(): casts[0] += 1
+	var spell_id := "synth_bolt"
+	main.player_stats()["spells"] = (main.player_stats().get("spells", []) as Array) + [spell_id]
+	main.select_magic("spell", spell_id)
+	main.magic_ready = true
+	t0 = Time.get_ticks_msec()
+	while not (main.weapon_anim.state == main.WeaponAnim.EQUIPPED and main.weapon_anim.weapon_type == -2) and Time.get_ticks_msec() - t0 < 20000:
+		await process_frame
+	check(main.weapon_anim.weapon_type == -2 and main.weapon_anim.group == "spellcast", "gotowa magia: spellcast (equip)")
+	check(not main.weapon_anim.weapons_shown, "przy czarze broń w dłoni niewidoczna (showWeapons)")
+	check(main._player_cast_animated(), "naciśnięcie: animacja czaru zamiast rzutu od razu")
+	check(main.weapon_anim.state == main.WeaponAnim.CASTING and casts[0] == 0 and main.weapon_anim.attack_type == "target",
+		"czar na cel – „target start”, jeszcze nie rzucony")
+	t0 = Time.get_ticks_msec()
+	while casts[0] == 0 and Time.get_ticks_msec() - t0 < 20000:
+		await process_frame
+	check(casts[0] == 1, "czar rzucony na kluczu „target release”")
+	t0 = Time.get_ticks_msec()
+	while main.weapon_anim.state != main.WeaponAnim.EQUIPPED and Time.get_ticks_msec() - t0 < 20000:
+		await process_frame
+	check(main.weapon_anim.state == main.WeaponAnim.EQUIPPED and casts[0] == 1, "po czarze – gotowość, jeden rzut")
+	main.magic_ready = false
 	print("RESULT ", JSON.stringify({"test": "player_weapon_anim", "checks": checks, "failures": failures}))
 	quit(0 if failures.is_empty() else 1)

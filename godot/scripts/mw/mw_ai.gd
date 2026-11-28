@@ -1470,7 +1470,11 @@ func _combat(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react:
 	# AiCombat: broń dobyta przez cały czas walki (DrawState_Weapon)
 	if main.has_method("npc_weapon_anim"):
 		var w0: Dictionary = cb.weapon(f)
-		main.npc_weapon_anim(n, int(w0.rec.get("weapon_type", -3)) if not w0.is_empty() else -3)
+		var act0: Dictionary = r.get("action", {}) if r.get("action") is Dictionary else {}
+		if String(act0.get("kind", "")) == "spell" or (n.has_meta("mw_weapon_anim") and int(n.get_meta("mw_weapon_anim").state) == 7):
+			main.npc_weapon_anim(n, -2)                       # DrawState_Spell (czar w toku albo wybrany)
+		else:
+			main.npc_weapon_anim(n, int(w0.rec.get("weapon_type", -3)) if not w0.is_empty() else -3)
 	if bool(_actor(n).get("knocked_down", false)):       # czas powalenia – main._update_knockdown
 		_stop(n)
 		return false
@@ -1508,6 +1512,21 @@ func _combat(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react:
 		return false
 	match String(act.get("kind", "melee")):
 		"spell":
+			# NPC z animacją spellcast: przygotowanie czaru (equip), rzut na kluczu „<zasięg> release”
+			var swa = main.npc_weapon_anim(n, -2) if main.has_method("npc_weapon_anim") else null
+			if swa != null:
+				if swa.state != swa.EQUIPPED or swa.weapon_type != -2:
+					return false                                 # dobycie czaru / zmiana z broni
+				var sp: Dictionary = main.builder.actors.record("spell", String(act.spell).to_lower())
+				var effs: Array = sp.get("effects", [])
+				var rt := int((effs[0] as Dictionary).get("range", 0)) if not effs.is_empty() else 0
+				n.set_meta("mw_cast_action", {"spell": String(act.spell), "ranged": bool(act.get("ranged", false)), "target": target})
+				if swa.cast(rt, true):
+					if bool(act.get("ranged", false)) and rng.randi() % 100 < int(_gmst("iVoiceAttackOdds", 10)) and main.dialogue != null:
+						main.dialogue.say_voice(n, "attack")
+					r.cooldown = 2.0 + rng.randf()
+					r.action = {}
+				return false
 			if bool(act.get("ranged", false)) and rng.randi() % 100 < int(_gmst("iVoiceAttackOdds", 10)) and main.dialogue != null:
 				main.dialogue.say_voice(n, "attack")     # canShout tylko dla czarów na cel
 			var touch: Dictionary = tf if not bool(act.get("ranged", false)) else {}

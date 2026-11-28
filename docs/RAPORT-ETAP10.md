@@ -913,6 +913,15 @@ obok sceny, przesunięta o +clipFudge w górę – OpenMW zachowuje w teksturze 
 kałuże z ostrymi krawędziami („od linijki”, zgłoszenie użytkownika) i została wycofana; shader załamania znów liczy
 głębokość z dna jak water.frag.
 
+**Czary z animacją (roadmapa 1.5):** updateWeaponState dla Weapon::Spell – gotowa magia to „broń” spellcast
+(dobycie equip start → equip stop bez broni w dłoni), naciśnięcie przy gotowości gra „<zasięg> start” →
+„<zasięg> stop” wg zasięgu pierwszego efektu czaru (0 na siebie, 1 dotyk, 2 cel), a czar rzucany jest dopiero na
+kluczu „<zasięg> release” (handleTextKey → World::castSpell); przedmioty magiczne bez animacji ([Game] use magic
+item animations wyłączone – jak domyślnie w OpenMW). NPC: wybrany czar przełącza na DrawState_Spell (spellcast),
+rzut na kluczu release, odstęp jak dotąd. Przebudowa postaci (zmiana wyglądu/ekwipunku) nie zeruje już stanu broni
+(rebind – animacja w toku przerwana, broń w gotowości). Bez grupy spellcast w szkielecie – rzut od razu jak dotąd.
+Testy: test_player_weapon_anim (18), test_npc_weapon_anim (11). Zostają efekty wizualne czaru (VFX_Hands, 1.7).
+
 **Kałuże – przyczyna znaleziona (porównanie z OpenMW użytkownika, ten sam widok):** w OpenMW w miejscu „kałuży”
 z komórki (-2,-10) jest suchy teren. MWWorld::Cell ustawia poziom wody komórek zewnętrznych na −1 j.
 (mWaterHeight = −1; GetWaterLevel zwraca 0 – „vanilla oddity” w cellextensions.cpp), a port i konwerter
@@ -1189,6 +1198,7 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10: animacje broni NPC w walce (AiCombat startAttackIfReady/updateAttack), diagnostyka --weapon-diag
 * Etap 10: model broni w dłoni (CarriedRight na Weapon Bone, showWeapons na equip attach / unequip detach)
 * Etap 10: woda w świecie zewnętrznym na −1 j. jak MWWorld::Cell (koniec „kałuż” w terenie na wysokości 0)
+* Etap 10 (roadmapa 1.5): rzucanie czarów z animacją spellcast (gracz i NPC), rzut na kluczu „<zasięg> release”
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty

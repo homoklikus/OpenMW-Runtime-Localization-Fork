@@ -10,7 +10,7 @@ extends RefCounted
 
 const Layers := preload("res://scripts/mw/mw_anim_layers.gd")
 
-enum { NONE, EQUIPPING, EQUIPPED, WINDUP, RELEASE, ATTACK_END, UNEQUIPPING }
+enum { NONE, EQUIPPING, EQUIPPED, WINDUP, RELEASE, ATTACK_END, UNEQUIPPING, CASTING }
 
 const W_NONE := -1
 const W_SPELL := -2
@@ -40,6 +40,8 @@ var on_show_weapons: Callable
 var on_prepare_hit: Callable
 var on_hit: Callable
 var on_release: Callable
+var on_cast: Callable                    # () – klucz „<self|touch|target> release” grupy spellcast (World::castSpell)
+var can_cast := false
 var choose_attack: Callable
 
 func _init(layers, bipedal := true) -> void:
@@ -47,6 +49,19 @@ func _init(layers, bipedal := true) -> void:
 	if not bipedal:
 		priority = Layers.priority_all(Layers.PRIORITY_DEFAULT)
 	la.text_key_listener = _text_key
+
+## Nowy szkielet postaci (przebudowa po zmianie wyglądu/ekwipunku): warstwy nowego AnimationPlayera, stan
+## broni zostaje; animacja w toku przerwana – broń w gotowości (jak zmiana broni w trakcie ataku), schowana – bez zmian.
+func rebind(layers) -> void:
+	la = layers
+	la.text_key_listener = _text_key
+	if state == UNEQUIPPING:
+		state = NONE
+		weapon_type = W_NONE
+	elif state != NONE:
+		state = EQUIPPED
+	ready_to_hit = false
+	can_cast = false
 
 static func is_real_weapon(t: int) -> bool:
 	return t >= 0
@@ -168,13 +183,27 @@ func update(want: int, attacking: bool, speed := 1.0) -> void:
 		playing = not info.is_empty() and la.is_playing(group)
 		complete = float(info.get("complete", 1.0))
 	if not playing or complete >= 1.0:
-		if state == EQUIPPING or state == ATTACK_END:
+		if state == EQUIPPING or state == ATTACK_END or state == CASTING:
 			la.disable(group)
 			state = EQUIPPED
 		elif state == UNEQUIPPING:
 			la.disable(group)
 			state = NONE
 			weapon_type = W_NONE
+
+## Rzucanie czaru (updateWeaponState, Weapon::Spell): przy gotowości – grupa spellcast „<zasięg> start” →
+## „<zasięg> stop” wg zasięgu pierwszego efektu (0 na siebie, 1 dotyk, 2 cel); czar na kluczu „<zasięg> release”,
+## gdy startSpellCast się powiódł (can). Zwraca, czy animacja ruszyła.
+func cast(range_type: int, can: bool) -> bool:
+	if state != EQUIPPED or weapon_type != W_SPELL:
+		return false
+	attack_type = ["self", "touch", "target"][clampi(range_type, 0, 2)]
+	la.disable(group)
+	if not _play(attack_type + " start", attack_type + " stop"):
+		return false
+	can_cast = can
+	state = CASTING
+	return true
 
 ## prepareHit: siła z zamachu (calculateWindUp), bez odcinka – min(1, 0,1 + los).
 func _prepare_hit() -> void:
@@ -199,6 +228,8 @@ func wind_up_strength() -> float:
 	return maxf(_wind_up(), 0.0) if state == WINDUP else 0.0
 
 func _show(on: bool) -> void:
+	if on and weapon_type == W_SPELL:
+		on = false                                    # showWeapons przy czarze – bez broni w dłoni
 	weapons_shown = on
 	if on_show_weapons.is_valid():
 		on_show_weapons.call(on)
@@ -223,3 +254,8 @@ func _text_key(g: String, key: String, _t: float) -> void:
 		"shoot release":
 			if on_release.is_valid():
 				on_release.call(strength)
+		_:
+			if g == "spellcast" and state == CASTING and key == attack_type + " release":
+				if can_cast and on_cast.is_valid():
+					on_cast.call()
+				can_cast = false

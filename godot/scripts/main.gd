@@ -802,6 +802,8 @@ var _weapon_model: Node = null
 
 ## Typ broni gracza do animacji (ESM::Weapon::Type, wręcz −3, schowana −1).
 func player_weapon_type() -> int:
+	if magic_ready:
+		return WeaponAnim.W_SPELL
 	if not weapon_drawn:
 		return WeaponAnim.W_NONE
 	var w: Dictionary = combat.weapon(combat.player_fighter()) if combat != null else {}
@@ -816,7 +818,9 @@ func _update_weapon_anim() -> void:
 	if ap == null:
 		weapon_anim = null
 		return
-	if weapon_anim == null or weapon_anim.la.ap != ap:
+	if weapon_anim != null and weapon_anim.la.ap != ap:
+		weapon_anim.rebind(AnimLayers.of(ap))          # przebudowa postaci – stan broni zostaje
+	if weapon_anim == null:
 		weapon_anim = WeaponAnim.new(AnimLayers.of(ap))
 		weapon_anim.choose_attack = func(): return ["chop", "slash", "thrust"][_player_attack_type()]
 		weapon_anim.on_hit = func(st, t): player_attack(-1, st, t)
@@ -825,6 +829,7 @@ func _update_weapon_anim() -> void:
 			if audio != null:
 				audio.play("Weapon Swish")
 		weapon_anim.on_show_weapons = func(on): ActorVisual.set_weapon_visible(player_body.model, on)
+		weapon_anim.on_cast = func(): player_cast()
 	if player_body.model != _weapon_model:               # przebudowa postaci (ekwipunek) – widoczność broni od nowa
 		_weapon_model = player_body.model
 		ActorVisual.set_weapon_visible(player_body.model, weapon_anim.weapons_shown)
@@ -844,12 +849,15 @@ func npc_weapon_anim(n: Node, wtype: int):
 	if ap == null:
 		return null
 	var wa = n.get_meta("mw_weapon_anim") if n.has_meta("mw_weapon_anim") else null
-	if wa == null or wa.la.ap != ap:
+	if wa != null and wa.la.ap != ap:
+		wa.rebind(AnimLayers.of(ap))
+	if wa == null:
 		wa = WeaponAnim.new(AnimLayers.of(ap))
 		wa.choose_attack = func(): return String(n.get_meta("mw_attack_type", "chop"))
 		wa.on_hit = func(st, t): _npc_weapon_hit(n, st, t)
 		wa.on_release = func(st): _npc_weapon_release(n, st)
 		wa.on_show_weapons = func(on): ActorVisual.set_weapon_visible(n.get_node_or_null("Model"), on)
+		wa.on_cast = func(): _npc_cast(n)
 		n.set_meta("mw_weapon_anim", wa)
 	if not wa.supported(wtype):
 		return null
@@ -890,10 +898,41 @@ func _npc_weapon_hit(n: Node, strength: float, at: int) -> void:
 		return
 	combat.melee(f, tf, at if at >= 0 else 0, strength)
 
+## Czar NPC na kluczu „<zasięg> release” (World::castSpell): akcja zapamiętana przy początku animacji.
+func _npc_cast(n: Node) -> void:
+	var act: Dictionary = n.get_meta("mw_cast_action", {})
+	n.remove_meta("mw_cast_action")
+	var f: Dictionary = combat.fighter_of(n)
+	if act.is_empty() or f.is_empty() or combat.is_dead(f):
+		return
+	var target = act.get("target")
+	var tf: Dictionary = combat.fighter_of(target) if target != null and is_instance_valid(target) else {}
+	var touch: Dictionary = tf if not bool(act.get("ranged", false)) else {}
+	var res: Dictionary = magic.cast_spell(f, String(act.spell), touch)
+	if bool(res.get("success", false)) and not (res.get("bolt", []) as Array).is_empty() and target != null \
+			and is_instance_valid(target) and has_method("launch_bolt_from"):
+		launch_bolt_from(n, target, f, res.bolt, res.source, res.get("spell", {}))
+
 func _npc_weapon_release(n: Node, _strength: float) -> void:
 	var target = n.get_meta("mw_attack_target", null)
 	if target != null and is_instance_valid(target) and has_method("npc_shoot"):
 		npc_shoot(n, target, combat.fighter_of(n))
+
+## Czar gracza z animacją spellcast (zaklęcia; przedmioty magiczne – bez animacji, [Game] use magic item
+## animations wyłączone): rzut na kluczu „<zasięg> release”. Fałsz – brak animacji (rzut od razu, jak dotąd).
+func _player_cast_animated() -> bool:
+	if weapon_anim == null or not weapon_anim.supported(WeaponAnim.W_SPELL):
+		return false
+	var sel := selected_magic()
+	if sel.is_empty() or String(sel.get("kind", "")) != "spell":
+		return false
+	if weapon_anim.state != WeaponAnim.EQUIPPED or weapon_anim.weapon_type != WeaponAnim.W_SPELL:
+		return true                                    # dobycie / poprzedni czar w toku – przycisk pominięty
+	var sp: Dictionary = builder.actors.record("spell", String(sel.id).to_lower())
+	var effs: Array = sp.get("effects", [])
+	if effs.is_empty() or bool(player_stats().get("knocked_down", false)):
+		return false
+	return weapon_anim.cast(int((effs[0] as Dictionary).get("range", 0)), true)
 
 func _player_weapon_speed() -> float:
 	var w: Dictionary = combat.weapon(combat.player_fighter()) if combat != null else {}
@@ -2622,7 +2661,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if e.is_action_pressed("attack") and player and magic_ready and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		player_cast()
+		if not _player_cast_animated():
+			player_cast()
 		get_viewport().set_input_as_handled()
 		return
 	if e.is_action_pressed("attack") and player and weapon_drawn and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
