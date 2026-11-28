@@ -963,6 +963,9 @@ nie jest dobyta; pokazywany na kluczu „equip attach” (bez klucza – na pocz
 detach” (showWeapons), u gracza i NPC; po przebudowie postaci (zmiana ekwipunku) widoczność wraca do stanu
 kontrolera. [Game] weapon sheathing (broń na pochwie) – domyślnie wyłączone w OpenMW, nieprzeniesione.
 test_player_weapon_anim (12).
+Na RTX 5090 (zapis użytkownika, `--weapon-diag --diag-equip="chargen dagger"`): sztylet (krótkie ostrze →
+zastępcza weapononehand), model ukryty do „equip attach” (0,2 s dobycia), widoczny przez zamach, trafienie
+(siła 1) i follow, ukryty na „unequip detach”; bezczynność idle1h z bronią, idle po schowaniu; bez błędów skryptów.
 
 **Warstwy animacji (roadmapa 1.3) – `mw_anim_layers.gd`:** podstawa pod animacje broni, czarów i pierwszej
 osoby. Jak MWRender::Animation: cztery grupy kości z detectBlendMask (dolna część / korzeń, tułów od
