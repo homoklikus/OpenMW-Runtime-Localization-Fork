@@ -945,7 +945,9 @@ błysk dodany do koloru mgły, otoczenia i słońca (calculateWeatherResult). Te
 openmwgodot): w porcie 1299 kropli (tempo 1285,7/s × 1 s – jak RainCounter), alfa 1,0; udział cienkich pionowych
 smug w górnej części kadru względem pochmurnego nieba rośnie o 0,0011 (OpenMW: o 0,0008), średnia jasność 36,4
 vs 36,6. Poprawka trybu zrzutu: pogoda podana nazwą OpenMW (Thunderstorm, Ashstorm) dawała w porcie czyste niebo
-(nieznana nazwa → indeks 0) – teraz mapowana na nazwę portu. Bez zatrzymywania grzmotów przy zmianie komórki (stopSounds) – grzmot to krótki dźwięk.
+(nieznana nazwa → indeks 0) – teraz mapowana na nazwę portu. Thunderstorm na RTX: 2651 kropli (tempo 2600/s), udział smug w górnej
+części kadru 0,0057 (OpenMW 0,0056); zrzut portu trafił w błysk (0,7 – kadr ok. 2× jaśniejszy), więc porównania
+burzy na zrzutach są losowe jak w OpenMW. Bez zatrzymywania grzmotów przy zmianie komórki (stopSounds) – grzmot to krótki dźwięk.
 
 **Czary z animacją (roadmapa 1.5):** updateWeaponState dla Weapon::Spell – gotowa magia to „broń” spellcast
 (dobycie equip start → equip stop bez broni w dłoni), naciśnięcie przy gotowości gra „<zasięg> start” →
