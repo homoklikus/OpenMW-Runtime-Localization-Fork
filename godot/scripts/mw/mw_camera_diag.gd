@@ -258,18 +258,17 @@ func _flicker_run() -> void:
 	mat.set_shader_parameter("debug_solid", true)
 	var pl: CharacterBody3D = main.player
 	pl.set("fly", true)
+	_gc_visible(false)
 	for view in [[2.24, -0.15], [1.71, -0.15], [3.81, -0.15]]:
-		var yaw: float = view[0]
-		var pitch: float = view[1]
-		var variants := [["static", 0.0, true, 0.05], ["move", 0.01, true, 0.05], ["static_no_gc", 0.0, false, 0.05],
-			["move_no_gc", 0.01, false, 0.05], ["move_no_gc_near1", 0.01, false, 1.0]]
-		for v in variants:
-			_gc_visible(bool(v[2]))
-			var r: Dictionary = await _flicker_dir(yaw, pitch, float(v[3]), float(v[1]))
-			r["ev"] = "flicker_" + String(v[0])
+		for bias in [0.0, 0.00001, 0.00005, 0.0002]:
+			mat.set_shader_parameter("depth_bias", bias)
+			var r: Dictionary = await _flicker_dir(float(view[0]), float(view[1]), 0.05, 0.01)
+			r["ev"] = "flicker_bias"
+			r["bias"] = bias
 			r.erase("cam_y")
 			_log(r)
-		_gc_visible(true)
+	_gc_visible(true)
+	mat.set_shader_parameter("depth_bias", 0.00005)
 	mat.set_shader_parameter("debug_solid", false)
 	_log({"ev": "flicker_done", "mode": main.player_camera().mode})
 	get_tree().quit()

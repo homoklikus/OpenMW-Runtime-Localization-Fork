@@ -459,6 +459,7 @@ uniform bool wobbly_on = true;
 uniform sampler2D reflection_tex : filter_linear, repeat_disable;
 uniform bool reflection_on = false;
 uniform bool debug_solid = false;       // diagnostyka (--water-flicker): woda jednolita, bez przezroczystości
+uniform float depth_bias = 0.00005;     // względne przesunięcie głębokości wody (wygrywa z terenem w tej samej płaszczyźnie)
 varying vec3 wpos;
 const float VISIBILITY = 2500.0;
 const float VISIBILITY_DEPTH = VISIBILITY * 1.5;
@@ -516,6 +517,14 @@ float lin_depth(vec2 uv, mat4 inv_proj) {
 }
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	POSITION = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0));
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	// Teren na wysokości wody (płaskie bagna, wysokość 0) leży w tej samej płaszczyźnie co woda: bez przesunięcia
+	// test głębokości rozstrzyga się raz tak, raz tak przy każdym ruchu kamery (migotanie). OpenMW rysuje wodę
+	// z AutoDepth (GEQUAL przy odwróconym Z) – przy równej głębokości wygrywa woda; tu ten sam efekt daje względne
+	// przesunięcie głębokości wody ku kamerze (odwrócone Z: z_ndc · (1 + k), ok. k · odległość w świecie).
+	POSITION.z *= 1.0 + depth_bias;
+#endif
 }
 void fragment() {
 	vec3 p = mw(wpos) * upm;
@@ -612,10 +621,15 @@ uniform sampler2D frame_tex : source_color, repeat_enable, filter_linear_mipmap;
 uniform float has_tex = 0.0;
 uniform float alpha = 0.75;
 uniform float upm = 70.0;
+uniform float depth_bias = 0.00005;
 varying vec2 uvw;
 void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	uvw = vec2(wp.x, -wp.z) * upm / (8192.0 * 150.0 / 900.0);
+	POSITION = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0));
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	POSITION.z *= 1.0 + depth_bias;   // jak w shaderze wody: woda wygrywa z terenem w tej samej płaszczyźnie
+#endif
 }
 void fragment() {
 	vec4 c = has_tex > 0.5 ? texture(frame_tex, uvw) : vec4(0.12, 0.25, 0.3, 1.0);
