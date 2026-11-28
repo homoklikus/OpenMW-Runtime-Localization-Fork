@@ -946,6 +946,17 @@ walkforward1h – fallbackShortWeaponGroup). Bez grup broni w szkielecie (dane s
 zachowanie. Testy: test_weapon_anim (21, syntetyczne), test_player_weapon_anim (10). Zostaje: NPC (AiCombat),
 modele broni w dłoni i na pochwie (showWeapons), czary (spellcast), pierwsza osoba (1.6).
 
+**Animacje broni – część 2 (NPC) i sprawdzenie na RTX 5090:** po ponownej konwersji danych użytkownika
+(xbase_anim: weapononehand, weapontwohand, handtohand, bowandarrow, spellcast…) przebieg `--weapon-diag` na
+zapisie użytkownika: dobycie handtohand (tułów i ręce z grupy broni, nogi z ruchu, AnimationTree włączone tylko
+na czas animacji), bezczynność idlehh, zamach chop do pełnej siły w 0,31 s, puszczenie, trafienie na kluczu
+„chop hit” 0,31 s po puszczeniu z siłą 1, large follow, schowanie, powrót do idle; bez błędów skryptów. NPC
+(dwunożni) jak AiCombat: broń dobyta przez cały czas walki (DrawState_Weapon), atak tylko z bronią w gotowości
+(readyToStartAttack), siła docelowa los 0..1 i trzymanie zamachu, dopóki zamach jej nie osiągnie
+(AiCombatStorage::updateAttack), trafienie na kluczu animacji w zasięgu broni, odstęp fCombatDelayNPC + los;
+ruch i bezczynność z krótką nazwą broni; po walce broń chowana. Stworzenia i strzały NPC – dawna ścieżka.
+test_npc_weapon_anim (8).
+
 **Warstwy animacji (roadmapa 1.3) – `mw_anim_layers.gd`:** podstawa pod animacje broni, czarów i pierwszej
 osoby. Jak MWRender::Animation: cztery grupy kości z detectBlendMask (dolna część / korzeń, tułów od
 „Bip01 Spine1”, lewa i prawa ręka od obojczyków), stany grup z priorytetem na każdą grupę kości (MWMechanics::
@@ -1155,6 +1166,7 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10: warstwy animacji aktorów jak MWRender::Animation (grupy kości, priorytety, klucze tekstowe) – roadmapa 1.3
 * Konwerter: grupy animacji bez kluczy start/stop (broń, czary) zachowane; kf2anim-0.2.0
 * Etap 10: animacje broni gracza jak updateWeaponState (dobycie, zamach, trafienie na kluczu, follow, schowanie) – roadmapa 1.4
+* Etap 10: animacje broni NPC w walce (AiCombat startAttackIfReady/updateAttack), diagnostyka --weapon-diag
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty

@@ -11,6 +11,7 @@ extends RefCounted
 ## Stan trwały (zapis gry): GameState.actors[sid]["ai"] = {"packages": [{"type", …, "remaining", "repeat"}],
 ## "done", "last", "start": [x, y, z] MW}; pozycja aktora przesuniętego przez AI – GameState.refs[sid].mw.
 
+const WeaponAnim := preload("res://scripts/mw/mw_weapon_anim.gd")
 const PathgridScript := preload("res://scripts/mw/mw_pathgrid.gd")
 const TYPE_ID := {"wander": 0, "travel": 1, "escort": 2, "follow": 3, "activate": 4, "combat": 5, "pursue": 6,
 	"avoiddoor": 7, "face": 8}
@@ -1203,6 +1204,10 @@ func _animate(n: CharacterBody3D, r: Dictionary) -> void:
 		want = "idle" if ap.has_animation("idle") else ""
 	if want.is_empty():
 		return
+	if n.has_meta("mw_weapon_anim"):                     # dobyta broń: idle1h, walkforward1h… (fallbackShortWeaponGroup)
+		var wa = n.get_meta("mw_weapon_anim")
+		if int(wa.weapon_type) != -1:
+			want = WeaponAnim.movement_group(ap, want, int(wa.weapon_type))
 	if ap.current_animation != want:
 		ap.play(want, 0.2)
 	ap.speed_scale = speed
@@ -1462,6 +1467,10 @@ func _combat(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react:
 	if tf.is_empty() or cb.is_dead(tf):
 		return true
 	var f: Dictionary = cb.fighter_of(n)
+	# AiCombat: broń dobyta przez cały czas walki (DrawState_Weapon)
+	if main.has_method("npc_weapon_anim"):
+		var w0: Dictionary = cb.weapon(f)
+		main.npc_weapon_anim(n, int(w0.rec.get("weapon_type", -3)) if not w0.is_empty() else -3)
 	if bool(_actor(n).get("knocked_down", false)):       # czas powalenia – main._update_knockdown
 		_stop(n)
 		return false
@@ -1511,6 +1520,23 @@ func _combat(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react:
 				main.npc_shoot(n, target, f)
 			r.cooldown = 1.5 + rng.randf()
 		_:
+			# NPC z animacjami broni: AiCombatStorage::startAttackIfReady – atak, gdy broń w gotowości
+			# (readyToStartAttack), siła docelowa los 0..1, trafienie na kluczu animacji (main._update_npc_weapon)
+			var wt := int(w.rec.get("weapon_type", -3)) if not w.is_empty() else -3
+			var wa = main.npc_weapon_anim(n, wt) if main.has_method("npc_weapon_anim") else null
+			if wa != null:
+				if wa.state != wa.EQUIPPED or bool(n.get_meta("mw_attack", false)):
+					return false
+				n.set_meta("mw_attack", true)
+				n.set_meta("mw_attack_strength", rng.randf())
+				n.set_meta("mw_attack_target", target)
+				n.set_meta("mw_attack_type", ["chop", "slash", "thrust"][choose_best_attack(w)])
+				if rng.randi() % 100 < int(_gmst("iVoiceAttackOdds", 10)) and main.dialogue != null:
+					main.dialogue.say_voice(n, "attack")
+				var d0 := float(_gmst("fCombatDelayNPC", 0.1))
+				r.cooldown = minf(d0 + 0.01 * float(rng.randi() % 100), d0 + 0.9)
+				r.action = {}
+				return false
 			# siła: stworzenia bez broni – min(1, 0,1 + los) (prepareHit), z bronią – czas trzymania ataku (los 0..1)
 			var strength := minf(1.0, 0.1 + rng.randf()) if w.is_empty() else rng.randf()
 			cb.melee(f, tf, choose_best_attack(w), strength)

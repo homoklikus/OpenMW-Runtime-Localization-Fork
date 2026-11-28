@@ -828,6 +828,65 @@ func _update_weapon_anim() -> void:
 		return                                       # powalenie / śmierć: bez zmian stanu broni
 	weapon_anim.update(want, _attack_hold >= 0.0, _player_weapon_speed())
 
+## Animacje broni NPC (dwunożny, szkielet z grupami broni): kontroler w meta węzła; AI w walce co klatkę zgłasza
+## typ broni (mw_want_weapon) – bez zgłoszenia przez 30 klatek broń jest chowana.
+func npc_weapon_anim(n: Node, wtype: int):
+	if String(n.get_meta("mw_actor", "")) != "npc":
+		return null
+	var ap := _death_player(n)
+	if ap == null:
+		return null
+	var wa = n.get_meta("mw_weapon_anim") if n.has_meta("mw_weapon_anim") else null
+	if wa == null or wa.la.ap != ap:
+		wa = WeaponAnim.new(AnimLayers.of(ap))
+		wa.choose_attack = func(): return String(n.get_meta("mw_attack_type", "chop"))
+		wa.on_hit = func(st, t): _npc_weapon_hit(n, st, t)
+		wa.on_release = func(st): _npc_weapon_release(n, st)
+		n.set_meta("mw_weapon_anim", wa)
+	if not wa.supported(wtype):
+		return null
+	n.set_meta("mw_want_weapon", wtype)
+	n.set_meta("mw_want_frame", Engine.get_process_frames())
+	return wa
+
+## Klatka animacji broni NPC: AiCombatStorage::updateAttack – trzymanie ataku, dopóki zamach < siły docelowej.
+func _update_npc_weapon(n: Node) -> void:
+	if not n.has_meta("mw_weapon_anim"):
+		return
+	var wa = n.get_meta("mw_weapon_anim")
+	var want := int(n.get_meta("mw_want_weapon", -1))
+	if Engine.get_process_frames() - int(n.get_meta("mw_want_frame", 0)) > 30:
+		want = WeaponAnim.W_NONE
+		n.set_meta("mw_attack", false)
+	var attacking := bool(n.get_meta("mw_attack", false))
+	var w: Dictionary = combat.weapon(combat.fighter_of(n))
+	wa.update(want, attacking, maxf(0.25, float(w.rec.get("speed", 1.0))) if not w.is_empty() else 1.0)
+	if attacking:
+		var wu: float = wa._wind_up()
+		var keep: bool = wa.state > wa.EQUIPPED and wu < float(n.get_meta("mw_attack_strength", 1.0)) and wu != -1.0
+		if not keep and wa.state != wa.EQUIPPED:
+			n.set_meta("mw_attack", false)
+
+func _npc_weapon_hit(n: Node, strength: float, at: int) -> void:
+	var target = n.get_meta("mw_attack_target", null)
+	var f: Dictionary = combat.fighter_of(n)
+	if target == null or not is_instance_valid(target) or f.is_empty() or combat.is_dead(f):
+		return
+	var tf: Dictionary = combat.fighter_of(target)
+	if tf.is_empty():
+		return
+	# trafienie tylko w zasięgu broni (Class::hit: getHitContact)
+	var w: Dictionary = combat.weapon(f)
+	var d := MWCoords.godot_to_mw((target as Node3D).global_position).distance_to(MWCoords.godot_to_mw((n as Node3D).global_position)) - 58.0
+	if d > float(combat.reach(f, w)):
+		return
+	combat.melee(f, tf, at if at >= 0 else 0, strength)
+
+func _npc_weapon_release(n: Node, _strength: float) -> void:
+	var target = n.get_meta("mw_attack_target", null)
+	if target != null and is_instance_valid(target) and has_method("npc_shoot"):
+		npc_shoot(n, target, combat.fighter_of(n))
+
 func _player_weapon_speed() -> float:
 	var w: Dictionary = combat.weapon(combat.player_fighter()) if combat != null else {}
 	return maxf(0.25, float(w.rec.get("speed", 1.0))) if not w.is_empty() else 1.0
@@ -1374,6 +1433,8 @@ func _update_magic(dt: float) -> void:
 				_restore_actor_fatigue(combat.fighter_of(n), a, dt)
 			if a is Dictionary and not bool(a.get("dead", false)):
 				_update_knockdown(a, dt, n)
+				if not bool(a.get("knocked_down", false)):
+					_update_npc_weapon(n)
 			if a is Dictionary and "move_flags" in n:
 				n.move_flags = a.get("move_flags", {})
 	_recharge_acc += dt
