@@ -330,6 +330,7 @@ func _ready() -> void:
 		cd.death = flag("diag-death")
 		cd.water = flag("water-diag")
 		cd.flicker = flag("water-flicker")
+		cd.weapon = flag("weapon-diag")
 		cd.seconds = float(arg("diag-seconds", "0"))
 		add_child(cd)
 	debug_render = preload("res://scripts/mw/mw_debug_render.gd").new()

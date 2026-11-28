@@ -8,6 +8,8 @@ var main
 var death := false
 var water := false                       # --water-diag: wysokości terenu wokół gracza względem poziomu wody
 var flicker := false                     # --water-flicker: gdzie woda przechodzi test głębokości (woda jednolita)
+var weapon := false                      # --weapon-diag: dobycie, zamach, puszczenie, trafienie, schowanie (animacje broni)
+var _w_hits := []
 var _busy := false
 var _cam_log := []
 var seconds := 0.0
@@ -59,6 +61,9 @@ func _process(dt: float) -> void:
 		_log(_state("loaded"))
 		if water:
 			_water_report()
+	if weapon:
+		_weapon_step(dt)
+		return
 	if flicker:
 		main.player_camera().note_input()   # bez trybu vanity podczas pomiaru
 		if not _busy and _t - _start > 4.0:
@@ -302,3 +307,58 @@ func _flicker_run() -> void:
 
 func _waters() -> Array:
 	return get_tree().root.find_children("Water", "MeshInstance3D", true, false).filter(func(w): return w.has_meta("mw_water"))
+
+
+# --- animacje broni (--weapon-diag) ---------------------------------------------------------------------------
+
+func _w_state(ev: String) -> Dictionary:
+	var wa = main.weapon_anim
+	var row := {"ev": ev, "drawn": main.weapon_drawn, "hold": snappedf(main._attack_hold, 0.01),
+		"anim": main.player_body.current if main.player_body != null else "", "hits": _w_hits}
+	if wa != null:
+		row.merge({"state": wa.state, "type": wa.weapon_type, "group": wa.group, "attack": wa.attack_type,
+			"windup": snappedf(wa.wind_up_strength(), 0.01), "strength": snappedf(wa.strength, 0.01),
+			"time": snappedf(wa.la.current_time(wa.group), 0.01) if wa.group != "" else -1.0,
+			"active": wa.la.active, "tree": wa.la._tree_on, "supported": main.weapon_anim_active()})
+	return row
+
+func _weapon_step(dt: float) -> void:
+	var e := _t - _start
+	main.player_camera().note_input()
+	_tick += dt
+	if _tick >= 0.1:
+		_tick = 0.0
+		_log(_w_state("w"))
+	match _step:
+		0:
+			if e > 2.0:
+				if main.player_camera().is_first_person():
+					main.player_camera().toggle_view_mode()
+				main.weapon_drawn = true
+				_step = 1
+		1:
+			if main.weapon_anim != null and main.weapon_anim.state == 2:
+				var orig: Callable = main.weapon_anim.on_hit
+				main.weapon_anim.on_hit = func(st, t):
+					_w_hits.append([snappedf(st, 0.01), t, snappedf(_t, 0.01)])
+					orig.call(st, t)
+				_log(_w_state("equipped"))
+				main._attack_hold = 0.0
+				_step = 2
+			elif e > 12.0:
+				_log(_w_state("no_equip"))
+				_step = 4
+		2:
+			if main.weapon_anim.wind_up_strength() >= 0.99 or e > 16.0:
+				_log(_w_state("release"))
+				main._attack_hold = -1.0
+				_step = 3
+		3:
+			if main.weapon_anim.state == 2 and not _w_hits.is_empty() or e > 24.0:
+				_log(_w_state("attack_done"))
+				main.weapon_drawn = false
+				_step = 4
+		4:
+			if main.weapon_anim == null or main.weapon_anim.state == 0 or e > 32.0:
+				_log(_w_state("holstered"))
+				_step = 5
