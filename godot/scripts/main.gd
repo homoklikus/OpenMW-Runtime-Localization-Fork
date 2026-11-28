@@ -333,6 +333,7 @@ func _ready() -> void:
 		cd.flicker = flag("water-flicker")
 		cd.weapon = flag("weapon-diag")
 		cd.weapon_equip = arg("diag-equip")
+		cd.weapon_fp = flag("diag-fp")
 		cd.seconds = float(arg("diag-seconds", "0"))
 		add_child(cd)
 	debug_render = preload("res://scripts/mw/mw_debug_render.gd").new()
@@ -600,7 +601,7 @@ func _no_window_open() -> bool:
 	return not get_tree().paused and not gui.is_gui_mode()
 
 ## Postać gracza do podglądu w ekwipunku: rekord NPC „player” z wyglądem z kreatora i założonymi rzeczami.
-func player_doll() -> Node3D:
+func player_doll(first_person := false) -> Node3D:
 	var av = builder.actors if builder != null else null
 	if av == null or not av.available():
 		return null
@@ -619,7 +620,7 @@ func player_doll() -> Node3D:
 		var it: Dictionary = interaction.inventory.item(String(eq[sl].id))
 		if not it.is_empty():
 			slots[int(sl)] = {"kind": String(it.kind), "rec": it.rec}
-	return av.build_npc_rec(npc, "player", 0, "", slots)
+	return av.build_npc_rec(npc, "player", 0, "", slots, false, first_person)
 
 func _rebuild_player_visual() -> void:
 	if player_body != null:
@@ -814,7 +815,7 @@ func weapon_anim_active() -> bool:
 	return weapon_anim != null and weapon_anim.supported(player_weapon_type() if weapon_drawn else WeaponAnim.W_HAND_TO_HAND)
 
 func _update_weapon_anim() -> void:
-	var ap: AnimationPlayer = player_body.player() if player_body != null else null
+	var ap: AnimationPlayer = player_body.active_player() if player_body != null else null
 	if ap == null:
 		weapon_anim = null
 		return
@@ -828,11 +829,11 @@ func _update_weapon_anim() -> void:
 		weapon_anim.on_prepare_hit = func(_st):
 			if audio != null:
 				audio.play("Weapon Swish")
-		weapon_anim.on_show_weapons = func(on): ActorVisual.set_weapon_visible(player_body.model, on)
+		weapon_anim.on_show_weapons = func(on): ActorVisual.set_weapon_visible(player_body.active_model(), on)
 		weapon_anim.on_cast = func(): player_cast()
-	if player_body.model != _weapon_model:               # przebudowa postaci (ekwipunek) – widoczność broni od nowa
-		_weapon_model = player_body.model
-		ActorVisual.set_weapon_visible(player_body.model, weapon_anim.weapons_shown)
+	if player_body.active_model() != _weapon_model:      # przebudowa postaci / zmiana widoku – widoczność broni od nowa
+		_weapon_model = player_body.active_model()
+		ActorVisual.set_weapon_visible(_weapon_model, weapon_anim.weapons_shown)
 	var want := player_weapon_type()
 	if want != WeaponAnim.W_NONE and not weapon_anim.supported(want):
 		want = WeaponAnim.W_NONE

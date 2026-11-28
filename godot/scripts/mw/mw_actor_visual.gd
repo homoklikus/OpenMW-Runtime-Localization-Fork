@@ -29,6 +29,7 @@ var stats := {"npcs": 0, "creatures": 0, "parts": 0, "skinned": 0, "rigid": 0, "
 var equipment = null        # MWEquipment (etap 2c)
 var inventory = null        # MWInventory (etap 3) – zawartość z listami poziomowanymi i zmianami z gry
 var torches := false
+var first_person := false   # NpcAnimation::VM_FirstPerson – części .1st, tylko ręce (npc_parts)
 var last_slots := {}         # sloty ostatnio złożonego NPC (diagnostyka, światło pochodni)        # pora/pogoda/wnętrze, w których NPC zapalają pochodnie (World::useTorches)
 
 const Equipment := preload("res://scripts/mw/mw_equipment.gd")
@@ -380,7 +381,9 @@ func build_npc(npc_id: String, seed: int = 0, sid := "") -> Node3D:
 ## Postać z rekordu NPC (także zmienionego – wygląd gracza: rasa, płeć, głowa, włosy z kreatora); items – lista
 ## {"id","count"} zamiast inwentarza albo słownik gotowych miejsc {slot: {"kind","rec"}} (założone rzeczy gracza).
 ## head_only – NpcAnimation::VM_HeadOnly (podgląd rasy w tworzeniu postaci): tylko głowa i włosy.
-func build_npc_rec(npc: Dictionary, npc_id: String, seed: int = 0, sid := "", items = null, head_only := false) -> Node3D:
+## first_person – NpcAnimation::VM_FirstPerson (getActorSkeleton(1st)): szkielet xbase_anim.1st / base_anim_female.1st /
+## base_animkna.1st, animacje xbase_anim.1st (+ xbase_animkna.1st), części .1st, tylko ręce, broń i lewa ręka.
+func build_npc_rec(npc: Dictionary, npc_id: String, seed: int = 0, sid := "", items = null, head_only := false, fp := false) -> Node3D:
 	var race := record("race", String(npc.get("race", "")))
 	var female := bool(npc.get("female", false))
 	var beast := bool(race.get("beast", false))
@@ -390,7 +393,10 @@ func build_npc_rec(npc: Dictionary, npc_id: String, seed: int = 0, sid := "", it
 	var kind := "beast" if beast else ("female" if female else "male")
 	var skel_glb := String(skels.get(kind, skels.get("male", "")))
 	var obj: Dictionary = db.get_object(npc_id)
-	if String(obj.get("glb", "")) != "" and not String(obj.get("model", "")).to_lower().contains("base_anim"):
+	if fp:
+		skel_glb = {"beast": "meshes/base_animkna.1st.glb", "female": "meshes/base_anim_female.1st.glb"}.get(kind, "meshes/xbase_anim.1st.glb")
+		anims = {"base": "meshes/xbase_anim.1st.anim.json", "beast": "meshes/xbase_animkna.1st.anim.json"}
+	elif String(obj.get("glb", "")) != "" and not String(obj.get("model", "")).to_lower().contains("base_anim"):
 		skel_glb = String(obj["glb"])                                   # własny model NPC jako szkielet
 	var src: Node3D = models.instantiate(skel_glb) if not skel_glb.is_empty() else null
 	if src == null:
@@ -401,7 +407,9 @@ func build_npc_rec(npc: Dictionary, npc_id: String, seed: int = 0, sid := "", it
 	src.free()
 	root.add_child(sk)
 	# części: ekwipunek (priorytety), głowa i włosy z NPC, rasa (szyja…ogon) tam, gdzie nic nie zajęło miejsca
+	first_person = fp
 	var parts := npc_parts(npc, female, sid, items)
+	first_person = false
 	if head_only:
 		for prt in parts.keys():
 			if int(prt) != 0 and int(prt) != 1:
@@ -418,7 +426,9 @@ func build_npc_rec(npc: Dictionary, npc_id: String, seed: int = 0, sid := "", it
 	var docs := [_anim_doc(String(anims.get("base", "")))]
 	if kind != "male" and anims.has(kind):
 		docs.append(_anim_doc(String(anims[kind])))
-	var lib := anim_library(kind + "|" + skel_glb, docs, sk)
+	if fp and kind == "female":
+		docs = [_anim_doc(String(anims.get("base", "")))]
+	var lib := anim_library(kind + "|" + skel_glb + ("|1st" if fp else ""), docs, sk)
 	var ap := AnimationPlayer.new()
 	ap.name = "MWAnimations"
 	root.add_child(ap)
@@ -510,7 +520,7 @@ func npc_parts(npc: Dictionary, female: bool, sid := "", items_override = null) 
 			p = ((int(sl[1]) + 1) << 1) + (1 if it.kind == "armor" else 0)
 			stats.equipped += 1
 			for ref in it.rec.get("parts", []):
-				var bp := _item_part(ref, female)
+				var bp := _item_part_1st(ref, female) if first_person else _item_part(ref, female)
 				var prt := int(ref.get("part", -1))
 				if not bp.is_empty() and not _part_glb(bp).is_empty():
 					add.call(prt, p, _part_glb(bp))
@@ -522,7 +532,7 @@ func npc_parts(npc: Dictionary, female: bool, sid := "", items_override = null) 
 		elif slot == 10:
 			for prt in SKIRT_RESERVED:
 				reserve.call(prt, p)
-	if int(prio.get(0, 0)) < 1:
+	if int(prio.get(0, 0)) < 1 and not first_person:
 		var head := record("bodypart", String(npc.get("head", "")))
 		# NpcAnimation: wampir (efekt Wampiryzmu > 0, nie wilkołak) – głowa wampira rasy i płci (getVampireHead)
 		if is_vampire(npc, sid):
@@ -531,7 +541,7 @@ func npc_parts(npc: Dictionary, female: bool, sid := "", items_override = null) 
 				head = vh
 		if not head.is_empty():
 			add.call(0, 1, _part_glb(head))
-	if int(prio.get(1, 0)) < 1 and int(prio.get(0, 0)) <= 1:
+	if int(prio.get(1, 0)) < 1 and int(prio.get(0, 0)) <= 1 and not first_person:
 		var hair := record("bodypart", String(npc.get("hair", "")))
 		if not hair.is_empty():
 			add.call(1, 1, _part_glb(hair))
@@ -550,11 +560,63 @@ func npc_parts(npc: Dictionary, female: bool, sid := "", items_override = null) 
 			shield_glb = _model_glb(String(slots[17].rec.get("model", "")))
 		if not shield_glb.is_empty():
 			add.call(10, 1, shield_glb)
-	var body := race_parts(String(npc.get("race", "")), female)
+	var body := race_parts_1st(String(npc.get("race", "")), female) if first_person else race_parts(String(npc.get("race", "")), female)
 	for prt in range(2, 27):
 		if int(prio.get(prt, 0)) < 1 and body.has(prt):
 			add.call(prt, 1, _part_glb(body[prt]))
+	if first_person:                                    # widok pierwszej osoby: ręce, tarcza/pochodnia
+		for prt in chosen.keys():
+			if not int(prt) in FP_PARTS:
+				chosen.erase(prt)
 	return chosen
+
+const FP_PARTS := [6, 7, 8, 9, 10, 11, 12, 13, 14]      # dłonie, nadgarstki, tarcza, przedramiona, ramiona
+const ARM_MESH_PARTS := [5, 6, 7, 8]                    # MP_Hand, MP_Wrist, MP_Forearm, MP_Upperarm
+
+## addPartGroup (VM_FirstPerson): część „<id>.1st”; bez niej – część 3. osoby tylko dla dłoni, nadgarstka,
+## przedramienia i ramienia.
+func _item_part_1st(ref: Dictionary, female: bool) -> Dictionary:
+	for key in (["female", "male"] if female else ["male"]):
+		var id := String(ref.get(key, ""))
+		if id.is_empty():
+			continue
+		var bp := record("bodypart", id + ".1st")
+		if bp.is_empty():
+			bp = record("bodypart", id)
+			if not bp.is_empty() and not int(bp.get("part", -1)) in ARM_MESH_PARTS:
+				bp = {}
+		if not bp.is_empty():
+			return bp
+	return {}
+
+## getBodyParts(firstPerson): części rasy „…1st”; ręce bez części 1st – część 3. osoby (zastępcza dla ramion).
+func race_parts_1st(race: String, female: bool) -> Dictionary:
+	var key := race.to_lower() + ("|f" if female else "|m") + "|1st"
+	if _race_parts.has(key):
+		return _race_parts[key]
+	var parts := {}
+	var bodies := _all("bodypart")
+	var ids := bodies.keys()
+	ids.sort()
+	for id in ids:
+		var bp: Dictionary = bodies[id]
+		if not String(id).ends_with("1st") or int(bp.get("mesh_type", 0)) != 0:
+			continue
+		if String(bp.get("race", "")).to_lower() != race.to_lower():
+			continue
+		var part_female := bool(bp.get("female", false))
+		for prt in MESH_TO_PARTS.get(int(bp.get("part", -1)), []):
+			if female and not part_female:
+				if not parts.has(prt):
+					parts[prt] = bp
+			elif part_female == female:
+				parts[prt] = bp
+	var third := race_parts(race, female)
+	for prt in third:
+		if not parts.has(prt) and int(third[prt].get("part", -1)) in ARM_MESH_PARTS:
+			parts[prt] = third[prt]
+	_race_parts[key] = parts
+	return parts
 
 ## Światło trzymanej pochodni (Actors::updateEquippedLight → addExtraLight): promień i barwa z rekordu LIGH.
 func _add_held_light(sk: Skeleton3D, rec: Dictionary) -> void:

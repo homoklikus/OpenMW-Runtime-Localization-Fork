@@ -14,6 +14,8 @@ const WeaponAnim := preload("res://scripts/mw/mw_weapon_anim.gd")
 var actor: CharacterBody3D
 var main = null
 var model: Node3D = null
+var fp_model: Node3D = null               # NpcAnimation VM_FirstPerson: ręce i broń w pierwszej osobie
+var _neck = null                          # obrót szyi 1st wg nachylenia kamery (RotateController)
 var shown := false                        # siatki widoczne (tryb inny niż pierwsza osoba)
 var dead := false
 var death_group := ""
@@ -37,6 +39,9 @@ func _process(delta: float) -> void:
 	_air_t = 0.0 if actor.is_on_floor() or actor.swimming or actor.fly else _air_t + delta
 	if model != null and shown:
 		_animate()
+	elif fp_model != null and not dead:
+		_animate()
+		_place_first_person()
 
 ## Wygląd i ekwipunek gracza (rasa, płeć, głowa, włosy, wampiryzm, założone przedmioty).
 func signature() -> String:
@@ -57,7 +62,12 @@ func rebuild() -> void:
 	if model != null:
 		model.queue_free()
 		model = null
+	if fp_model != null:
+		fp_model.queue_free()
+		fp_model = null
+		_neck = null
 	current = ""
+	_build_first_person()
 	var m: Node3D = main.player_doll() if main.has_method("player_doll") else null
 	if m == null:
 		return
@@ -79,15 +89,43 @@ func player() -> AnimationPlayer:
 		return null
 	return model.get_node_or_null("MWAnimations") as AnimationPlayer
 
+## Model pierwszej osoby (getActorSkeleton(1st)) – ręce, broń; w trzeciej osobie ukryty.
+func _build_first_person() -> void:
+	var m: Node3D = main.player_doll(true) if main.has_method("player_doll") else null
+	if m == null:
+		return
+	CellBuilder._strip_collision(m)
+	m.name = "FirstPerson"
+	actor.add_child(m)
+	fp_model = m
+	var sk := m.get_node_or_null("Skeleton") as Skeleton3D
+	if sk != null and sk.find_bone("Bip01 Neck") >= 0:
+		_neck = NeckRotate.new()
+		_neck.bone = sk.find_bone("Bip01 Neck")
+		sk.add_child(_neck)
+	_apply_shown()
+
+func fp_player() -> AnimationPlayer:
+	return fp_model.get_node_or_null("MWAnimations") as AnimationPlayer if fp_model != null else null
+
+## Model, który gra animacje (pierwsza osoba – ręce 1st, inaczej postać).
+func active_model() -> Node3D:
+	return fp_model if not shown and fp_model != null and not dead else model
+
+func active_player() -> AnimationPlayer:
+	var m := active_model()
+	return m.get_node_or_null("MWAnimations") as AnimationPlayer if m != null else null
+
 func set_shown(on: bool) -> void:
 	shown = on
 	_apply_shown()
 
 func _apply_shown() -> void:
-	if model == null:
-		return
-	for g in model.find_children("*", "GeometryInstance3D", true, false):
-		(g as GeometryInstance3D).visible = shown
+	if model != null:
+		for g in model.find_children("*", "GeometryInstance3D", true, false):
+			(g as GeometryInstance3D).visible = shown
+	if fp_model != null:
+		fp_model.visible = not shown and not dead
 
 ## CharacterController::playRandomDeath → długość animacji śmierci (s); 0 – brak grupy.
 func play_death(swimming: bool, knockdown: bool, knockout: bool) -> float:
@@ -129,8 +167,40 @@ func upper_body_ready() -> bool:
 		return false
 	return not (main.has_method("player_stats") and bool(main.player_stats().get("knocked_down", false)))
 
+## Ręce 1st względem kamery: węzeł „Camera” szkieletu 1st w punkcie oka (Camera śledzi ten węzeł w OpenMW),
+## szyja obrócona o nachylenie kamery × (0,75 + 0,25 × celowanie) (NpcAnimation::runAnimation).
+func _place_first_person() -> void:
+	var sk := fp_model.get_node_or_null("Skeleton") as Skeleton3D
+	var cam := actor.get_node_or_null("Camera3D") as Camera3D
+	if sk == null or cam == null:
+		return
+	if _neck != null:
+		var wa = main.get("weapon_anim")
+		var aiming := wa != null and int(wa.state) > 2
+		_aim = 1.0 if aiming else maxf(0.0, _aim - get_process_delta_time() * 0.5)
+		_neck.pitch = cam.rotation.x * (0.75 + 0.25 * _aim)
+	var cb := sk.find_bone("Camera")
+	if cb >= 0:
+		var p: Vector3 = (sk.global_transform * sk.get_bone_global_pose(cb)).origin
+		fp_model.global_position += cam.global_position - p
+
+var _aim := 0.0
+
+class NeckRotate extends SkeletonModifier3D:
+	var bone := -1
+	var pitch := 0.0
+	func _process_modification_with_delta(_delta: float) -> void:
+		var sk := get_skeleton()
+		if sk == null or bone < 0:
+			return
+		var parent := sk.get_bone_parent(bone)
+		var pw: Quaternion = sk.get_bone_global_pose(parent).basis.get_rotation_quaternion() if parent >= 0 else Quaternion.IDENTITY
+		var r := Quaternion(Vector3.RIGHT, pitch)
+		var q: Quaternion = pw.inverse() * r * pw * sk.get_bone_pose_rotation(bone)
+		sk.set_bone_pose_rotation(bone, q)
+
 func _animate() -> void:
-	var ap := player()
+	var ap := active_player()
 	if ap == null or dead:
 		return
 	var want := "idle"

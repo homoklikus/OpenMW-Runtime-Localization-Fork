@@ -10,6 +10,7 @@ var water := false                       # --water-diag: wysokości terenu wokó
 var flicker := false                     # --water-flicker: gdzie woda przechodzi test głębokości (woda jednolita)
 var weapon := false                      # --weapon-diag: dobycie, zamach, puszczenie, trafienie, schowanie (animacje broni)
 var weapon_equip := ""                   # --diag-equip=ID: przed dobyciem „player->Equip ID” (konsola)
+var weapon_fp := false                   # --diag-fp: animacje broni w pierwszej osobie (ręce 1st)
 var _w_hits := []
 var _busy := false
 var _cam_log := []
@@ -324,6 +325,23 @@ func _w_state(ev: String) -> Dictionary:
 	var m = main.player_body.model if main.player_body != null else null
 	var wn = m.find_child("MWWeapon", true, false) if m != null else null
 	row["weapon_model"] = "none" if wn == null else ("shown" if wn.visible else "hidden")
+	var b = main.player_body
+	if b != null and b.fp_model != null:
+		var am = b.active_model()
+		var wf = am.find_child("MWWeapon", true, false) if am != null else null
+		row["active"] = "fp" if am == b.fp_model else "3rd"
+		row["fp_weapon"] = "none" if wf == null else ("shown" if wf.visible and b.fp_model.visible else "hidden")
+		row["fp_visible"] = b.fp_model.visible
+		var sk := b.fp_model.get_node_or_null("Skeleton") as Skeleton3D
+		var cam := main.player.get_node_or_null("Camera3D") as Camera3D
+		if sk != null and cam != null:
+			for bn in ["Bip01 R Hand", "Bip01 L Hand"]:
+				var bi := sk.find_bone(bn)
+				if bi >= 0:
+					var hw: Vector3 = (sk.global_transform * sk.get_bone_global_pose(bi)).origin
+					var hc: Vector3 = cam.global_transform.affine_inverse() * hw
+					row[bn.substr(6, 6).strip_edges()] = [snappedf(hc.x, 0.01), snappedf(hc.y, 0.01), snappedf(hc.z, 0.01)]
+			row["pitch"] = snappedf(cam.rotation.x, 0.01)
 	return row
 
 func _weapon_step(dt: float) -> void:
@@ -339,7 +357,7 @@ func _weapon_step(dt: float) -> void:
 				main.console.execute('player->equip "%s"' % weapon_equip)
 				weapon_equip = ""
 			if e > 2.0:
-				if main.player_camera().is_first_person():
+				if main.player_camera().is_first_person() and not weapon_fp:
 					main.player_camera().toggle_view_mode()
 				main.weapon_drawn = true
 				_step = 1
@@ -350,6 +368,14 @@ func _weapon_step(dt: float) -> void:
 					_w_hits.append([snappedf(st, 0.01), t, snappedf(_t, 0.01)])
 					orig.call(st, t)
 				_log(_w_state("equipped"))
+				if weapon_fp:
+					_step = 10                                  # pomiar nachylenia (coroutine) – bez ponownego wejścia
+					var cam := main.player.get_node_or_null("Camera3D") as Camera3D
+					for pt in [0.6, -0.6, 0.0]:
+						cam.rotation.x = pt
+						await get_tree().process_frame
+						await get_tree().process_frame
+						_log(_w_state("pitch"))
 				main._attack_hold = 0.0
 				_step = 2
 			elif e > 12.0:
