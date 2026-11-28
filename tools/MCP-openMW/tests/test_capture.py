@@ -232,3 +232,27 @@ def test_external_profile_plan_and_run(tmp_path):
     assert sj["shots"][0]["camera"] == [1.0, 2.0, 3.0] and sj["shots"][0]["yaw"] == 0.5
     res = capture.run_external(plan, timeout=30)
     assert res["status"] == "done" and res["shots"][0]["file"].endswith("shot-c0_0.png")
+
+
+def test_x11_env_finds_xwayland_auth(tmp_path):
+    import os
+    rd, home = tmp_path / "run", tmp_path / "home"
+    rd.mkdir(), home.mkdir()
+    old = rd / "xauth_old"
+    old.write_bytes(b"a")
+    now = time.time()
+    os.utime(old, (now - 100, now - 100))
+    new = rd / ".mutter-Xwaylandauth.ABC123"
+    new.write_bytes(b"b")
+    # brak XAUTHORITY → najnowszy plik sesji; brak DISPLAY → :0
+    assert capture.x11_env({"HOME": str(home)}, runtime_dir=rd, home=home) == {"DISPLAY": ":0", "XAUTHORITY": str(new)}
+    # XAUTHORITY wskazuje na nieistniejący plik → też wykrywane
+    e = capture.x11_env({"DISPLAY": ":1", "XAUTHORITY": str(tmp_path / "gone")}, runtime_dir=rd, home=home)
+    assert e == {"XAUTHORITY": str(new)}
+    # poprawne zmienne zostają bez zmian
+    assert capture.x11_env({"DISPLAY": ":1", "XAUTHORITY": str(old)}, runtime_dir=rd, home=home) == {}
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert capture.x11_env({}, runtime_dir=empty, home=empty) == {"DISPLAY": ":0"}
+    # plan silnika nadpisuje (SDL_VIDEODRIVER) – uzupełnienie X11 pod spodem
+    assert capture.engine_env({"SDL_VIDEODRIVER": "x11"})["SDL_VIDEODRIVER"] == "x11"

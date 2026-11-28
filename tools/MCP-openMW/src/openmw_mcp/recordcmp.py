@@ -228,7 +228,7 @@ def run(plan: dict, timeout: float = 240.0, popen=subprocess.Popen) -> dict:
     log = Path(plan["log"])
     log.unlink(missing_ok=True)
     out = open(Path(plan["run_dir"]) / "stdout.log", "w", encoding="utf-8")
-    proc = popen(plan["cmd"], cwd=plan["cwd"], env={**os.environ, **plan["env"]}, stdout=out, stderr=subprocess.STDOUT)
+    proc = popen(plan["cmd"], cwd=plan["cwd"], env=capture.engine_env(plan["env"]), stdout=out, stderr=subprocess.STDOUT)
     status, end = "timeout", time.time() + timeout
     try:
         while time.time() < end:

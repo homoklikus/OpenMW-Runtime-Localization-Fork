@@ -220,7 +220,7 @@ def run_external(plan: dict, timeout: float, popen=subprocess.Popen) -> dict:
     res_file = base / "result.json"
     res_file.unlink(missing_ok=True)
     out = open(base / "runner.log", "w", encoding="utf-8")
-    proc = popen(plan["cmd"], cwd=plan["cwd"], env={**os.environ, **plan["env"]}, stdout=out, stderr=subprocess.STDOUT)
+    proc = popen(plan["cmd"], cwd=plan["cwd"], env=engine_env(plan["env"]), stdout=out, stderr=subprocess.STDOUT)
     try:
         code = proc.wait(timeout=timeout * max(1, len(plan["shots"])))
         status = "done" if code == 0 else f"process exited ({code})"
@@ -295,8 +295,53 @@ def engine_command(env, profile: str, cfg: Path, ud: Path, base: Path, start_cel
 
 # --- uruchomienie i zrzuty --------------------------------------------------------------------------------
 
+def _xauth_candidates(runtime_dir: Path, home: Path) -> list[Path]:
+    """Pliki autoryzacji X11 sesji: XWayland GNOME (mutter), KDE/SDDM (xauth_*), GDM, ~/.Xauthority."""
+    out: list[Path] = []
+    for pattern in (".mutter-Xwaylandauth.*", "xauth_*", "gdm/Xauthority", ".Xauthority"):
+        out += [p for p in runtime_dir.glob(pattern) if p.is_file()]
+    if (home / ".Xauthority").is_file():
+        out.append(home / ".Xauthority")
+    return out
+
+
+def x11_env(environ: Optional[dict] = None, runtime_dir: Optional[Path] = None,
+            home: Optional[Path] = None) -> dict:
+    """Uzupełnia DISPLAY/XAUTHORITY, gdy serwer MCP wystartował bez nich (np. z sesji Wayland bez zmiennych X11):
+    bez XAUTHORITY XWayland odrzuca połączenie („Authorization required”) i SDL zgłasza „x11 not available”.
+    Zmienne ustawione i wskazujące na istniejący plik zostają bez zmian; nic nie jest zapisywane ani czytane."""
+    environ = os.environ if environ is None else environ
+    extra: dict = {}
+    if not environ.get("DISPLAY"):
+        extra["DISPLAY"] = ":0"
+    xa = environ.get("XAUTHORITY")
+    if not xa or not Path(xa).is_file():
+        rd = runtime_dir or Path(environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+        cands = _xauth_candidates(rd, home or Path(environ.get("HOME") or Path.home()))
+        if cands:
+            extra["XAUTHORITY"] = str(max(cands, key=lambda p: p.stat().st_mtime))
+    return extra
+
+
+def engine_env(plan_env: dict) -> dict:
+    """Środowisko procesu silnika: bieżące + uzupełnienie X11 + zmienne planu."""
+    return {**os.environ, **x11_env(), **plan_env}
+
+
+def write_x11_diag(base: Path) -> None:
+    """Diagnostyka X11 przebiegu (nazwy zmiennych i ścieżki – bez zawartości plików autoryzacji)."""
+    try:
+        rd = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+        names = sorted(p.name for p in rd.iterdir()) if rd.is_dir() else None
+        diag = {k: os.environ.get(k) for k in ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR")}
+        diag.update({"uid": os.getuid(), "runtime_dir": str(rd), "runtime_entries": names, "added": x11_env()})
+        (base / "x11_env.json").write_text(json.dumps(diag, ensure_ascii=False, indent=1), encoding="utf-8")
+    except OSError:
+        pass
+
+
 def _x(cmd: list[str], timeout: float = 10.0) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env={**os.environ, **x11_env()})
 
 
 def find_window(timeout: float = 15.0) -> Optional[str]:
@@ -337,7 +382,8 @@ def run(plan: dict, timeout: float = 300.0, popen=subprocess.Popen, grabber=grab
         log.unlink()
     base = Path(plan["run_dir"])
     out = open(base / "stdout.log", "w", encoding="utf-8")
-    proc = popen(plan["cmd"], cwd=plan["cwd"], env={**os.environ, **plan["env"]}, stdout=out,
+    write_x11_diag(base)
+    proc = popen(plan["cmd"], cwd=plan["cwd"], env=engine_env(plan["env"]), stdout=out,
                  stderr=subprocess.STDOUT)
     results, seen, window, status = [], 0, None, "timeout"
     end = time.time() + timeout
