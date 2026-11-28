@@ -4,6 +4,7 @@ extends Node3D
 ## Domyślne wartości: ustawienia projektu mwgodot/*.
 
 const AnimLayers := preload("res://scripts/mw/mw_anim_layers.gd")
+const ActorVisual := preload("res://scripts/mw/mw_actor_visual.gd")
 var db: MWWorldDB
 var models: MWModelCache
 var builder: MWCellBuilder
@@ -331,6 +332,7 @@ func _ready() -> void:
 		cd.water = flag("water-diag")
 		cd.flicker = flag("water-flicker")
 		cd.weapon = flag("weapon-diag")
+		cd.weapon_equip = arg("diag-equip")
 		cd.seconds = float(arg("diag-seconds", "0"))
 		add_child(cd)
 	debug_render = preload("res://scripts/mw/mw_debug_render.gd").new()
@@ -796,6 +798,7 @@ const ATTACK_WINDUP_SECONDS := 0.6  # pełny zamach (OpenMW: klucze „min/max a
 
 const WeaponAnim := preload("res://scripts/mw/mw_weapon_anim.gd")
 var weapon_anim = null            # CharacterController::updateWeaponState postaci gracza (mw_weapon_anim.gd)
+var _weapon_model: Node = null
 
 ## Typ broni gracza do animacji (ESM::Weapon::Type, wręcz −3, schowana −1).
 func player_weapon_type() -> int:
@@ -821,6 +824,10 @@ func _update_weapon_anim() -> void:
 		weapon_anim.on_prepare_hit = func(_st):
 			if audio != null:
 				audio.play("Weapon Swish")
+		weapon_anim.on_show_weapons = func(on): ActorVisual.set_weapon_visible(player_body.model, on)
+	if player_body.model != _weapon_model:               # przebudowa postaci (ekwipunek) – widoczność broni od nowa
+		_weapon_model = player_body.model
+		ActorVisual.set_weapon_visible(player_body.model, weapon_anim.weapons_shown)
 	var want := player_weapon_type()
 	if want != WeaponAnim.W_NONE and not weapon_anim.supported(want):
 		want = WeaponAnim.W_NONE
@@ -842,6 +849,7 @@ func npc_weapon_anim(n: Node, wtype: int):
 		wa.choose_attack = func(): return String(n.get_meta("mw_attack_type", "chop"))
 		wa.on_hit = func(st, t): _npc_weapon_hit(n, st, t)
 		wa.on_release = func(st): _npc_weapon_release(n, st)
+		wa.on_show_weapons = func(on): ActorVisual.set_weapon_visible(n.get_node_or_null("Model"), on)
 		n.set_meta("mw_weapon_anim", wa)
 	if not wa.supported(wtype):
 		return null

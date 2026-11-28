@@ -45,10 +45,14 @@ func _run() -> void:
 	check(not main.weapon_anim_active(), "bez grup broni w szkielecie – bez animacji broni")
 	main.weapon_drawn = false
 	await _frames(3)
-	_add(ap, "handtohand", 2.0, [[0.0, "equip start"], [0.3, "equip stop"], [0.4, "chop start"], [0.5, "chop min attack"],
+	_add(ap, "handtohand", 2.0, [[0.0, "equip start"], [0.15, "equip attach"], [0.3, "equip stop"], [0.4, "chop start"], [0.5, "chop min attack"],
 		[0.9, "chop max attack"], [1.0, "chop min hit"], [1.4, "chop hit"], [1.5, "chop small follow start"],
 		[1.6, "chop small follow stop"], [1.6, "chop medium follow start"], [1.7, "chop medium follow stop"],
-		[1.7, "chop large follow start"], [1.8, "chop large follow stop"], [1.85, "unequip start"], [2.0, "unequip stop"]])
+		[1.7, "chop large follow start"], [1.8, "chop large follow stop"], [1.85, "unequip start"], [1.95, "unequip detach"], [2.0, "unequip stop"]])
+	var wpn := Node3D.new()                            # model broni (MWActorVisual._attach_weapon) – zastępczy węzeł
+	wpn.name = "MWWeapon"
+	wpn.visible = false
+	main.player_body.model.add_child(wpn)
 	_add(ap, "idlehh", 1.0, [[0.0, "start"], [1.0, "stop"]])
 	main.player.velocity = Vector3.ZERO
 	main.player_body.set_shown(true)              # trzecia osoba – animacje ruchu postaci
@@ -59,6 +63,7 @@ func _run() -> void:
 	while main.weapon_anim.state != main.WeaponAnim.EQUIPPED and Time.get_ticks_msec() - t0 < 20000:
 		await process_frame
 	check(main.weapon_anim.state == main.WeaponAnim.EQUIPPED, "broń w gotowości po dobyciu")
+	check(wpn.visible, "model broni widoczny po „equip attach” (showWeapons)")
 	await _frames(3)
 	check(String(main.player_body.current) == "idlehh", "bezczynność z bronią: idlehh (%s)" % main.player_body.current)
 	var hits := []
@@ -84,6 +89,7 @@ func _run() -> void:
 	while main.weapon_anim.state != main.WeaponAnim.NONE and Time.get_ticks_msec() - t0 < 30000:
 		await process_frame
 	check(main.weapon_anim.state == main.WeaponAnim.NONE, "schowanie broni")
+	check(not wpn.visible, "model broni ukryty po „unequip detach”")
 	await _frames(3)
 	check(String(main.player_body.current) == "idle", "po schowaniu – idle (%s)" % main.player_body.current)
 	print("RESULT ", JSON.stringify({"test": "player_weapon_anim", "checks": checks, "failures": failures}))

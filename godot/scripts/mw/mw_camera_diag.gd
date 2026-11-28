@@ -9,6 +9,7 @@ var death := false
 var water := false                       # --water-diag: wysokości terenu wokół gracza względem poziomu wody
 var flicker := false                     # --water-flicker: gdzie woda przechodzi test głębokości (woda jednolita)
 var weapon := false                      # --weapon-diag: dobycie, zamach, puszczenie, trafienie, schowanie (animacje broni)
+var weapon_equip := ""                   # --diag-equip=ID: przed dobyciem „player->Equip ID” (konsola)
 var _w_hits := []
 var _busy := false
 var _cam_log := []
@@ -320,6 +321,9 @@ func _w_state(ev: String) -> Dictionary:
 			"windup": snappedf(wa.wind_up_strength(), 0.01), "strength": snappedf(wa.strength, 0.01),
 			"time": snappedf(wa.la.current_time(wa.group), 0.01) if wa.group != "" else -1.0,
 			"active": wa.la.active, "tree": wa.la._tree_on, "supported": main.weapon_anim_active()})
+	var m = main.player_body.model if main.player_body != null else null
+	var wn = m.find_child("MWWeapon", true, false) if m != null else null
+	row["weapon_model"] = "none" if wn == null else ("shown" if wn.visible else "hidden")
 	return row
 
 func _weapon_step(dt: float) -> void:
@@ -331,6 +335,9 @@ func _weapon_step(dt: float) -> void:
 		_log(_w_state("w"))
 	match _step:
 		0:
+			if e > 1.0 and not weapon_equip.is_empty() and main.console != null:
+				main.console.execute('player->equip "%s"' % weapon_equip)
+				weapon_equip = ""
 			if e > 2.0:
 				if main.player_camera().is_first_person():
 					main.player_camera().toggle_view_mode()

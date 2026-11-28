@@ -32,6 +32,7 @@ var group := ""
 var attack_type := ""
 var strength := -1.0
 var ready_to_hit := false
+var weapons_shown := false               # showWeapons (model broni w dłoni)
 var priority := [Layers.PRIORITY_WEAPON_LOWER_BODY, Layers.PRIORITY_WEAPON, Layers.PRIORITY_WEAPON, Layers.PRIORITY_WEAPON]
 ## Wywołania zwrotne (puste – pomijane): show_weapons(bool), prepare_hit(siła), hit(siła, typ 0/1/2/-1),
 ## release(siła) – strzał, choose_attack() → "chop"/"slash"/"thrust".
@@ -198,6 +199,7 @@ func wind_up_strength() -> float:
 	return maxf(_wind_up(), 0.0) if state == WINDUP else 0.0
 
 func _show(on: bool) -> void:
+	weapons_shown = on
 	if on_show_weapons.is_valid():
 		on_show_weapons.call(on)
 

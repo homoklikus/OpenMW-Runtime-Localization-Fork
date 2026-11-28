@@ -412,6 +412,8 @@ func build_npc_rec(npc: Dictionary, npc_id: String, seed: int = 0, sid := "", it
 		_attach_part(sk, int(prt), String(parts[prt]))
 	if last_slots.has(17) and last_slots[17].kind == "light":
 		_add_held_light(sk, last_slots[17].rec)
+	if last_slots.has(16) and String(last_slots[16].kind) == "weapon":
+		_attach_weapon(sk, last_slots[16].rec)
 	# animacje: baza + (żeńskie | zwierzęce) z pierwszeństwem
 	var docs := [_anim_doc(String(anims.get("base", "")))]
 	if kind != "male" and anims.has(kind):
@@ -572,6 +574,33 @@ func _add_held_light(sk: Skeleton3D, rec: Dictionary) -> void:
 	MWCellBuilder.configure_light(l, float(rec.get("radius", 128)), Color8(int(col[0]), int(col[1]), int(col[2])))
 	att.add_child(l)
 	stats["held_lights"] = int(stats.get("held_lights", 0)) + 1
+
+## Broń w prawej ręce (NpcAnimation::updateParts – CarriedRight): model broni na kości z weapontype.cpp
+## („Weapon Bone”, łuk – „Weapon Bone Left”), ukryty do dobycia (showWeapons; [Game] weapon sheathing wyłączone
+## jak domyślnie w OpenMW – schowana broń niewidoczna). Węzeł „MWWeapon”.
+func _attach_weapon(sk: Skeleton3D, rec: Dictionary) -> void:
+	var obj: Dictionary = db.get_object(String(rec.get("id", ""))) if db != null else {}
+	var glb := String(obj.get("glb", ""))
+	if glb.is_empty() or not bool(obj.get("glb_ok", true)):
+		return
+	var bone := "Weapon Bone Left" if int(rec.get("weapon_type", 0)) == 9 else "Weapon Bone"
+	var inst: Node3D = models.instantiate(glb)
+	if inst == null:
+		return
+	inst.name = "MWWeapon"
+	inst.visible = false
+	if not attach_rigid(sk, inst, bone):
+		inst.free()
+		return
+	stats["weapons"] = int(stats.get("weapons", 0)) + 1
+
+## showWeapons: widoczność modelu broni postaci.
+static func set_weapon_visible(model: Node, on: bool) -> void:
+	if model == null:
+		return
+	var w := model.find_child("MWWeapon", true, false) as Node3D
+	if w != null:
+		w.visible = on
 
 ## Stworzenie: model z biblioteką animacji z xname.kf (dołączoną przez MWModelCache) – bezczynność w pętli.
 func animate_creature(model: Node, seed: int = 0) -> bool:
