@@ -913,6 +913,21 @@ obok sceny, przesunięta o +clipFudge w górę – OpenMW zachowuje w teksturze 
 kałuże z ostrymi krawędziami („od linijki”, zgłoszenie użytkownika) i została wycofana; shader załamania znów liczy
 głębokość z dna jak water.frag.
 
+**Pierwsza osoba z rękami i bronią (roadmapa 1.6, zgłoszenie: „nie widać wyciągniętej broni w pierwszej osobie”):**
+jak NpcAnimation z VM_FirstPerson – osobny model pierwszej osoby: szkielet getActorSkeleton(1st)
+(xbase_anim.1st, base_anim_female.1st, base_animkna.1st), animacje xbase_anim.1st (+ xbase_animkna.1st), części
+„<id>.1st” (addPartGroup z rozszerzeniem .1st; bez niej część 3. osoby tylko dla dłoni, nadgarstka, przedramienia
+i ramienia), części rasy „…1st” (getBodyParts(firstPerson)), bez głowy i włosów, broń w dłoni i lewa ręka.
+Model ukryty w trzeciej osobie; w pierwszej grają na nim animacje ruchu i broni (kontroler broni przełącza się na
+jego warstwy – rebind). Szyja obracana o nachylenie kamery × (0,75 + 0,25 × celowanie) (RotateController szyi –
+modyfikator szkieletu po animacji), węzeł „Camera” szkieletu 1st w punkcie oka (kamera OpenMW śledzi ten węzeł).
+Na RTX 5090 (zapis użytkownika, sztylet): w pierwszej osobie model 1st aktywny, broń widoczna od „equip attach”
+do „unequip detach”, idle1h, trafienie na kluczu; dłonie w układzie kamery przy nachyleniu −0,6 / 0 / +0,6 rad:
+y −0,16 / −0,22 / −0,27 m (bez obrotu szyi przesunięcie byłoby ok. 4 × większe), bez broni dłonie poniżej kadru
+(y −0,66 m) – jak w OpenMW. Zostaje: osobne pole widzenia pierwszej osoby ([Camera] first person field of view)
+i czyszczenie głębi przed rękami (RenderBin_FirstPerson „DepthClear” – ręce mogą wchodzić w ściany), test
+automatyczny (dane testowe bez modeli 1st).
+
 **Czary z animacją (roadmapa 1.5):** updateWeaponState dla Weapon::Spell – gotowa magia to „broń” spellcast
 (dobycie equip start → equip stop bez broni w dłoni), naciśnięcie przy gotowości gra „<zasięg> start” →
 „<zasięg> stop” wg zasięgu pierwszego efektu czaru (0 na siebie, 1 dotyk, 2 cel), a czar rzucany jest dopiero na
@@ -1199,6 +1214,7 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10: model broni w dłoni (CarriedRight na Weapon Bone, showWeapons na equip attach / unequip detach)
 * Etap 10: woda w świecie zewnętrznym na −1 j. jak MWWorld::Cell (koniec „kałuż” w terenie na wysokości 0)
 * Etap 10 (roadmapa 1.5): rzucanie czarów z animacją spellcast (gracz i NPC), rzut na kluczu „<zasięg> release”
+* Etap 10 (roadmapa 1.6): widok pierwszej osoby – ręce i broń (NpcAnimation VM_FirstPerson)
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty
