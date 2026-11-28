@@ -2251,7 +2251,7 @@ func _apply_capture() -> void:
 		envr.apply()
 	var w := arg("weather").to_lower()
 	if not w.is_empty():
-		envr.forced_weather = w
+		envr.forced_weather = envr.wm.canon(w)        # także nazwy OpenMW (Thunderstorm, Ashstorm)
 		envr.pick_weather()
 	# polecenia konsoli przed zrzutem (porównania MCP, np. --console="twa" – woda wyłączona), rozdzielane „;”
 	var cc := arg("console")
@@ -2280,7 +2280,7 @@ func _capture_tick() -> void:
 		if pr != null:
 			print("MWGODOT_PRECIP rain=", pr.rain, " drops=", pr.pos.size(), " drawn=", pr._mm.multimesh.visible_instance_count,
 				" rate=", snappedf(pr.rate, 0.1), " alpha=", snappedf(pr.alpha, 0.01),
-				" effect=", pr.effect_node.name if pr.get("effect_node") != null else "")
+				" effect=", pr.effect_node.name if pr.get("effect_node") != null else "", " weather=", envr.weather, " flash=", snappedf(envr.flash, 0.01))
 	DirAccess.make_dir_recursive_absolute(shot.get_base_dir())
 	var err := img.save_png(shot)
 	print("MWGODOT_SHOT ", shot, " ", img.get_width(), "x", img.get_height(), " err=", err,

@@ -27,6 +27,7 @@ func _run() -> void:
 	var w = W.new()
 	w.load("")
 	w.rng.seed = 12345
+	check(W.canon("Thunderstorm") == "thunder" and W.canon("Ashstorm") == "ash" and W.canon("rain") == "rain", "nazwy pogód OpenMW → port")
 	# pogoda bez burzy: nigdy błysku
 	w.force(4)
 	var any := false

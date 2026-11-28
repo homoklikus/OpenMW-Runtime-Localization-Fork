@@ -47,6 +47,16 @@ func colour(k: String) -> Color:
 func text(k: String) -> String:
 	return String(fb.get(k, ""))
 
+## Nazwa pogody portu z nazwy portu albo nazwy z Morrowind.ini / OpenMW („Thunderstorm” → „thunder”).
+static func canon(name: String) -> String:
+	var n := name.to_lower()
+	if n in NAMES:
+		return n
+	for i in INI.size():
+		if INI[i].to_lower() == n:
+			return NAMES[i]
+	return n
+
 func idx(name: String) -> int:
 	return maxi(0, NAMES.find(name.to_lower()))
 

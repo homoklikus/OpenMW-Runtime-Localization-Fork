@@ -940,11 +940,12 @@ parametry z ini, tempo, zakres, prędkość z wiatrem, zawijanie, alfa, zamroże
 Błyskawice jak Weather::calculateThunder: od udziału pogody ≥ Thunder_Threshold szansa uderzenia
 Thunder_Frequency × 10 / 60 × dt × (udział − próg) / (1 − próg), błysk 1 − 0,25 × odległość (0–3, sumuje się),
 spadek Flash_Decrement / s, grzmot Thunder_Sound_ID_<odległość>, w pauzie błysk stały; w przejściu suma obu pogód,
-błysk dodany do koloru mgły, otoczenia i słońca (calculateWeatherResult). Test test_thunder (13 sprawdzeń, burza:
+błysk dodany do koloru mgły, otoczenia i słońca (calculateWeatherResult). Test test_thunder (14 sprawdzeń, burza:
 3,8 uderzenia/min przy oczekiwanych 4). Na RTX 5090 (MCP capture, Seyda Neen, Rain, 12:00, official-ref vs
 openmwgodot): w porcie 1299 kropli (tempo 1285,7/s × 1 s – jak RainCounter), alfa 1,0; udział cienkich pionowych
 smug w górnej części kadru względem pochmurnego nieba rośnie o 0,0011 (OpenMW: o 0,0008), średnia jasność 36,4
-vs 36,6. Bez zatrzymywania grzmotów przy zmianie komórki (stopSounds) – grzmot to krótki dźwięk.
+vs 36,6. Poprawka trybu zrzutu: pogoda podana nazwą OpenMW (Thunderstorm, Ashstorm) dawała w porcie czyste niebo
+(nieznana nazwa → indeks 0) – teraz mapowana na nazwę portu. Bez zatrzymywania grzmotów przy zmianie komórki (stopSounds) – grzmot to krótki dźwięk.
 
 **Czary z animacją (roadmapa 1.5):** updateWeaponState dla Weapon::Spell – gotowa magia to „broń” spellcast
 (dobycie equip start → equip stop bez broni w dłoni), naciśnięcie przy gotowości gra „<zasięg> start” →
