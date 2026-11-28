@@ -181,14 +181,17 @@ func _place_first_person() -> void:
 		_neck.pitch = cam.rotation.x * (0.75 + 0.25 * _aim)
 	var cb := sk.find_bone("Camera")
 	if cb >= 0:
-		var p: Vector3 = (sk.global_transform * sk.get_bone_global_pose(cb)).origin
-		fp_model.global_position += cam.global_position - p
+		var local: Vector3 = _neck.tracked.get("Camera", sk.get_bone_global_pose(cb).origin) if _neck != null else sk.get_bone_global_pose(cb).origin
+		fp_model.global_position += cam.global_position - sk.global_transform * local
 
 var _aim := 0.0
 
+## RotateController szyi 1st (obrót względem korzenia modelu) jako modyfikator szkieletu (po animacji); zapamiętuje
+## położenia węzła „Camera” i dłoni po obrocie (przestrzeń szkieletu) – poza modyfikatorem Godot przywraca pozę.
 class NeckRotate extends SkeletonModifier3D:
 	var bone := -1
 	var pitch := 0.0
+	var tracked := {}                     # nazwa kości → położenie po modyfikacji (przestrzeń szkieletu)
 	func _process_modification_with_delta(_delta: float) -> void:
 		var sk := get_skeleton()
 		if sk == null or bone < 0:
@@ -198,6 +201,10 @@ class NeckRotate extends SkeletonModifier3D:
 		var r := Quaternion(Vector3.RIGHT, pitch)
 		var q: Quaternion = pw.inverse() * r * pw * sk.get_bone_pose_rotation(bone)
 		sk.set_bone_pose_rotation(bone, q)
+		for bn in ["Camera", "Bip01 R Hand", "Bip01 L Hand"]:
+			var bi := sk.find_bone(bn)
+			if bi >= 0:
+				tracked[bn] = sk.get_bone_global_pose(bi).origin
 
 func _animate() -> void:
 	var ap := active_player()

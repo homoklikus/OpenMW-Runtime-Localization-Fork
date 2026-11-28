@@ -338,10 +338,12 @@ func _w_state(ev: String) -> Dictionary:
 			for bn in ["Bip01 R Hand", "Bip01 L Hand"]:
 				var bi := sk.find_bone(bn)
 				if bi >= 0:
-					var hw: Vector3 = (sk.global_transform * sk.get_bone_global_pose(bi)).origin
+					var loc: Vector3 = b._neck.tracked.get(bn, sk.get_bone_global_pose(bi).origin) if b._neck != null else sk.get_bone_global_pose(bi).origin
+					var hw: Vector3 = sk.global_transform * loc
 					var hc: Vector3 = cam.global_transform.affine_inverse() * hw
 					row[bn.substr(6, 6).strip_edges()] = [snappedf(hc.x, 0.01), snappedf(hc.y, 0.01), snappedf(hc.z, 0.01)]
 			row["pitch"] = snappedf(cam.rotation.x, 0.01)
+			row["camera_bone"] = sk.find_bone("Camera") >= 0
 	return row
 
 func _weapon_step(dt: float) -> void:
