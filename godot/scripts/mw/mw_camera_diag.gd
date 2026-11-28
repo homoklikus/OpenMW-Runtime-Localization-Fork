@@ -261,36 +261,31 @@ func _shot() -> Image:
 	return img
 
 func _flicker_run() -> void:
-	var Env = load("res://scripts/mw/mw_environment.gd")
+	# chód przez kałużę: wysokość stóp względem wody, wybrany dźwięk kroku (Npc::getSoundIdFromSndGen)
 	var pl: CharacterBody3D = main.player
-	pl.set("fly", true)
-	var eye := pl.get_node("Camera3D") as Camera3D
-	# widoczność kałuży z załamaniem i bez: średnia różnica obrazu z wodą i bez (dolna połowa ekranu)
-	for refr in [false, true]:
-		Env.set_water_features(refr, true, true)
-		for view in [[2.24, -0.15], [1.71, -0.15], [1.71, -0.45], [3.81, -0.3]]:
-			pl.rotation.y = float(view[0])
-			eye.rotation.x = float(view[1])
-			var a: Image = await _shot()
-			for w in _waters():
-				w.visible = false
-			var b: Image = await _shot()
-			for w in _waters():
-				w.visible = true
-			var diff := 0.0
-			var strong := 0
-			for y in range(135, 270, 2):
-				for x in range(0, 480, 2):
-					var ca := a.get_pixel(x, y)
-					var cb := b.get_pixel(x, y)
-					var d := absf(ca.r - cb.r) + absf(ca.g - cb.g) + absf(ca.b - cb.b)
-					diff += d
-					if d > 0.1:
-						strong += 1
-			_log({"ev": "water_visibility", "refraction": refr, "yaw": view[0], "pitch": view[1],
-				"mean_diff": snappedf(diff / (68.0 * 240.0), 0.0001), "px_diff_gt_0_1": strong})
-	Env.set_water_features(bool(main.settings.get("water_refraction", false)), true, true)
-	_log({"ev": "flicker_done", "mode": main.player_camera().mode})
+	pl.set("fly", false)
+	for yaw in [3.81, 4.33, 2.24]:
+		var p0 := pl.global_position
+		pl.rotation.y = yaw
+		Input.action_press("move_forward")
+		var t0 := Time.get_ticks_msec()
+		var prev := ""
+		while Time.get_ticks_msec() - t0 < 4000:
+			await get_tree().create_timer(0.1).timeout
+			main.player_camera().note_input()
+			var snd: String = main._player_step_sound(true)
+			var last := String(main.audio.last_played)
+			if snd != prev or Time.get_ticks_msec() - t0 < 150:
+				prev = snd
+			_log({"ev": "walk", "yaw": yaw, "x": snappedf(pl.global_position.x, 0.01), "z": snappedf(pl.global_position.z, 0.01),
+				"y": snappedf(pl.global_position.y, 0.001), "water": float(pl.get("water_level")), "step": snd, "last": last,
+				"floor": pl.is_on_floor(), "terrain": snappedf(float(pl.get("terrain_height")), 0.001)})
+		Input.action_release("move_forward")
+		await get_tree().create_timer(0.3).timeout
+		pl.global_position = p0
+		pl.velocity = Vector3.ZERO
+		await get_tree().create_timer(0.3).timeout
+	_log({"ev": "flicker_done"})
 	get_tree().quit()
 
 func _waters() -> Array:

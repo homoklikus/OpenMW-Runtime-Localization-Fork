@@ -906,13 +906,12 @@ w shaderze wody i prostej wodzie. Po zmianie w tych samych widokach zmienia stan
 zwykłe przesunięcie krawędzi przy ruchu kamery (widok kontrolny bez terenu w płaszczyźnie wody: 202). Test
 test_water_coplanar (renderowanie, teren w płaszczyźnie wody: woda przykrywa teren i nie migocze).
 
-**Kałuża znikała z włączonym załamaniem:** shader załamania w porcie brał dno z bufora głębokości sceny, więc teren
-2–3 cm pod wodą dawał głębokość ~2 j., a „chwiejne brzegi” przy takiej głębokości pokazują samo załamanie (dno) – woda
-niewidoczna. W OpenMW kamera załamania (Refraction, ClipCullNode) odcina geometrię powyżej płaszczyzny przesuniętej
-pod wodę o clipFudge = 2,5 j. + |poziom − oko| · fov / 15000 („przeciw przeciekaniu na brzegu”) – płytkie dno nie
-trafia do tekstury, głębokość jest jak za wodą bez dna i kałuża ma kolor wody. Port: punkt tła z bufora głębokości
-powyżej tej płaszczyzny traktowany jako odcięty (głębokość jak bez dna, kolor wody), dla próbek prostej i przesuniętej
-falą. test_water_coplanar: kałuża 2 cm z załamaniem – średnia różnica obrazu z wodą i bez 0,418 (przed zmianą 0,101).
+**Cofnięte: „odcięcie płytkiego dna” w załamaniu.** Na podstawie water.cpp (ClipCullNode, clipFudge) przyjąłem, że
+kamera załamania OpenMW pomija geometrię do ~3 j. pod wodą; ponowna analiza: płaszczyzna odcięcia leży w drzewie
+obok sceny, przesunięta o +clipFudge w górę – OpenMW zachowuje w teksturze załamania geometrię do ~3 j. NAD wodą
+(„przeciw przeciekaniu na brzegu”), więc płytkie dno jest w niej, a brzeg łagodzą „chwiejne brzegi”. Zmiana dawała
+kałuże z ostrymi krawędziami („od linijki”, zgłoszenie użytkownika) i została wycofana; shader załamania znów liczy
+głębokość z dna jak water.frag.
 
 Test `test_camera.gd` (45 sprawdzeń); test_player_controls (kolejność i domyślne klawisze nowych akcji),
 test_console_toggles (PCForce1st/3rdPerson) zaktualizowane do zachowania OpenMW.
