@@ -836,6 +836,9 @@ func inflict(target: Dictionary, caster: Dictionary, source: Dictionary, list: A
 		entry.effects.append(ae)
 		res.applied += 1
 	if not reflected.is_empty() and not caster.is_empty():
+		var sv = main.get("spell_vfx") if main != null else null
+		if sv != null:                           # ActiveSpells: VFX_Reflect na celu odbijającym czar
+			sv.add_effect(sv.holder_of(target), sv.model_of("VFX_Reflect"), str(FX_REFLECT), false)
 		inflict(caster, target, source, reflected, spell, temporary, true)
 	if harmful and not caster.is_empty() and not self_cast and caster.kind == "player" and target.kind != "player":
 		_combat()._actor_state(target)["attacked"] = true
@@ -1347,6 +1350,9 @@ func summon_creature(id: int, summoner: Dictionary) -> String:
 			else String(main.db.exterior_key(MWCoords.cell_of(MWCoords.mw_to_godot(place))))
 	var sid: String = main.state.add_dynamic(cid, key, place, Vector3(0, 0, rz), 1)
 	var cn = _node_by_sid(sid)
+	var sv = main.get("spell_vfx")
+	if cn != null and sv != null:                # summoning.cpp: VFX_Summon_Start na przywołanym stworzeniu
+		sv.add_effect(cn, sv.model_of("VFX_Summon_Start"), "", false)
 	if cn != null and main.ai != null:
 		var target := "player" if summoner.kind == "player" else String(summoner.base)
 		main.ai.stack(cn, {"type": "follow", "target": target, "duration": 0, "summoned": true})
@@ -1366,6 +1372,11 @@ func cleanup_summon(summoner: Dictionary, sid: String) -> void:
 		h.summons.erase(sid)
 		if (h.summons as Dictionary).is_empty():
 			h.erase("summons")
+	var sv = main.get("spell_vfx")
+	var cnode = _node_by_sid(sid)
+	if sv != null and cnode is Node3D and is_instance_valid(cnode):
+		# cleanupSummonedCreature: VFX_Summon_End w miejscu stworzenia
+		sv.spawn_effect(sv.model_of("VFX_Summon_End"), "", (cnode as Node3D).global_position, 1.0)
 	if main.state.dynamic.has(sid):
 		main.state.remove_dynamic(sid)
 	if main.state.get("actors") is Dictionary:
@@ -2265,8 +2276,13 @@ func soul_trap(victim: Dictionary) -> String:
 	main.interaction.inventory.remove("player", {}, best, 1)
 	main.interaction.inventory.add("player", {}, filled, 1)
 	main._toast(_text("sSoultrapSuccess", "You trapped a soul."), 2.0)
+	var vn = victim.get("node")
+	var at = (vn as Node3D).global_position if vn is Node3D and is_instance_valid(vn) else null
+	var sv = main.get("spell_vfx")
+	if sv != null and at != null:                # actors.cpp: VFX_Soul_Trap w miejscu stworzenia
+		sv.spawn_effect(sv.model_of("VFX_Soul_Trap"), "", at, 1.0)
 	if main.audio != null:
-		main.audio.play("conjuration hit")
+		main.audio.play("conjuration hit", at)    # playSound3D w miejscu stworzenia
 	return filled
 
 # --- zaklinanie (enchanting.cpp) --------------------------------------------------------------------------

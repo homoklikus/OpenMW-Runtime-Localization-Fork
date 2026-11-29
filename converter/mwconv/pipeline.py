@@ -94,7 +94,7 @@ def converter_for(key: str, converter: str) -> str:
     if key.endswith(".kf"):
         return KF_CONVERTER
     return VFX_CONVERTER if key.startswith("meshes/e/") or key in VFX_MODELS else converter
-WORLD_EXPORT_VERSION = 22         # 22: modele pocisków efektów spoza meshes/e/ z wersją VFX (export_state vfx_models); 21: modele efektów magii (STAT/WEAP z MGEF: Casting/Bolt/Hit/Area Visual, VFX_Default*, VFX_Multiple*, VFX_Hands) w objects.json, tekstury cząsteczek PTEX; 20: obiekty stawiane przez skrypty (PlaceAtPC/PlaceAtMe/PlaceItem/PlaceItemCell) w objects.json; 19: stworzenia przywołań (GMST sMagic…ID) w objects.json; 18: części ciała wszystkich grywalnych ras (okno rasy tworzenia postaci);
+WORLD_EXPORT_VERSION = 23         # 23: VFX_Reflect (activespells.cpp) w objects.json; 22: modele pocisków efektów spoza meshes/e/ z wersją VFX (export_state vfx_models); 21: modele efektów magii (STAT/WEAP z MGEF: Casting/Bolt/Hit/Area Visual, VFX_Default*, VFX_Multiple*, VFX_Hands) w objects.json, tekstury cząsteczek PTEX; 20: obiekty stawiane przez skrypty (PlaceAtPC/PlaceAtMe/PlaceItem/PlaceItemCell) w objects.json; 19: stworzenia przywołań (GMST sMagic…ID) w objects.json; 18: części ciała wszystkich grywalnych ras (okno rasy tworzenia postaci);
                                   # 17: filmy (video/*.ogv – lokalnie przez ffmpeg), ekrany ładowania (splash/), fallback Movies_*;
 # 16: tekstury interfejsu i ikony (icons/), FontColor; 15: tekstury wody (textures/water); 14: fallbacki pogody/wody/księżyców, tekstury nieba i słońca; 13: SNDG (generatory dźwięków stworzeń); 12: world/fallbacks.json (pytania o klasę, awans); 11: mapa świata (world/map/); 10: głosy (sound/vo), muzyka (music/), szanse dźwięków regionów (etap 10); 9: stworzenia z punktów LEVC i znaczniki (etap 8); 8: siatki ścieżek PGRD w komórkach (etap 8); 2: world/records/ (etap 1); 3: rekordy etapu 3, dźwięki (sound/); 4: SPEL (etap 4); 5: skrypty; 6: dialogi (etap 6); 7: MGEF, ENCH (etap 7)
 
@@ -620,7 +620,7 @@ def _script_placed(world) -> set:
 
 # Domyślne efekty i pociski magii (spellcasting.cpp, projectilemanager.cpp, character.cpp, spelleffects.cpp)
 VFX_DEFAULTS = ("vfx_defaultcast", "vfx_defaultbolt", "vfx_defaulthit", "vfx_defaultarea", "vfx_hands",
-                "vfx_summon_start", "vfx_summon_end", "vfx_soul_trap", "vfx_reflecttarget")
+                "vfx_summon_start", "vfx_summon_end", "vfx_soul_trap", "vfx_reflect")
 
 
 def _magic_vfx(world) -> set:

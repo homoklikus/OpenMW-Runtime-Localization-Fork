@@ -984,6 +984,12 @@ tłumienie światła pocisku przybliżone (OmniLight3D); zostają poświata zakl
 addSpellCastGlow dla obiektów, VFX_Summon_start/end, odbicie (VFX_ReflectTarget) i sprawdzenie na RTX po
 ponownej konwersji danych.
 
+**Efekty przywołań, pułapki dusz i odbicia (roadmapa 1.7):** VFX_Summon_Start na przywołanym stworzeniu
+(summoning.cpp), VFX_Summon_End w świecie w miejscu usuwanego stworzenia (cleanupSummonedCreature), VFX_Soul_Trap
+w miejscu stworzenia przy udanej pułapce dusz i dźwięk „conjuration hit” w tym miejscu (dotąd bez pozycji),
+VFX_Reflect na celu, który odbił czar (ActiveSpells; konwerter: VFX_Reflect zamiast błędnego VFX_ReflectTarget,
+WORLD_EXPORT_VERSION 23). test_spell_vfx 41 sprawdzeń (odbicie z rekordem Odbicia dopisanym w teście).
+
 **Poświata zaklętych przedmiotów (roadmapa 1.7):** jak SceneUtil::addEnchantedGlow i shader obiektów z @envMap
 (`mw_glow.gd`): 32 tekstury textures/magicitem/caust00–31 (Texture2DArray), klatka = czas × 16 mod 32, współrzędne
 z mapy sferycznej (odbicie kierunku widoku od normalnej w przestrzeni widoku – objects.vert), kolor pierwszego efektu
@@ -1290,6 +1296,7 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10 (roadmapa 1.8): błyskawice i grzmoty burzy (Weather::calculateThunder)
 * Etap 10 (roadmapa 1.7): efekty wizualne czarów (Casting/Hit/Area/Bolt Visual, VFX_Hands) i ich dźwięki
 * Etap 10 (roadmapa 1.7): poświata zaklętych przedmiotów (addEnchantedGlow, addSpellCastGlow)
+* Etap 10 (roadmapa 1.7): efekty przywołań, pułapki dusz i odbicia czaru
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty

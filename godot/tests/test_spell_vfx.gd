@@ -237,5 +237,25 @@ func _run() -> void:
 	check(sv.bolt_sounds([{"effect": 14}, {"effect": 14}]).size() == 1, "dźwięki lotu bez powtórzeń")
 	b1.free()
 	b2.free()
+	# odbicie: VFX_Reflect na celu (ActiveSpells)
+	var vn: Node3D = null
+	for key in main.loaded:
+		for n in main.loaded[key].get_node("Refs").get_children():
+			if String(n.get_meta("mw_base", "")).to_lower() == "synth_villager":
+				vn = n
+	if vn != null:
+		var vic: Dictionary = main.combat.fighter_of(vn)
+		# dane testowe bez rekordu Odbicia (68) – rekord dopisany w teście
+		main.magic.records._all("magiceffect")["68"] = {"index": 68, "name": "Reflect", "school": 3, "school_skill": 14,
+			"base_cost": 10.0, "flags": 0, "color": [255, 255, 255]}
+		main.magic.inflict(vic, vic, {"id": "refl_t", "name": "r", "kind": "spell"}, [{"effect": 68, "min": 100, "max": 100, "duration": 30}])
+		main.magic.tick(vic, 0.1)
+		check(float(main.magic.effects(vic).get("68", 0.0)) >= 100.0, "cel z odbiciem 100 (%s)" % str(main.magic.effects(vic).get("68")))
+		sv.made.clear()
+		var rr: Dictionary = main.magic.inflict(vic, me, {"id": "fire_t", "name": "f", "kind": "spell"}, [{"effect": 14, "min": 1, "max": 1, "duration": 0}])
+		check(bool(rr.get("reflected", false)) and sv.made.has("fx/vfx_reflect"), "odbicie: VFX_Reflect na celu (%s)" % str(sv.made))
+		check(not Vfx.find(vn, "68").is_empty(), "efekt odbicia przypięty do celu")
+	else:
+		check(false, "brak NPC synth_villager w komórce testu")
 	print("RESULT ", JSON.stringify({"test": "spell_vfx", "checks": checks, "failures": failures}))
 	quit(1 if failures.size() > 0 else 0)
