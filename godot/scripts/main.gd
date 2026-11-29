@@ -2800,11 +2800,52 @@ func _perf_report(delta: float) -> void:
 			"render_cpu_ms": snappedf(RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()), 0.01),
 			"draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 			"focused": DisplayServer.window_is_focused(), "vsync": DisplayServer.window_get_vsync_mode(),
-			"max_fps": Engine.max_fps, "window": str(DisplayServer.window_get_size())}))
+			"max_fps": Engine.max_fps, "window": str(DisplayServer.window_get_size()),
+			"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), "engine": _perf_engine_counts()}))
+	_perf_ab_step()
 	_perf_acc.clear()
 	_perf_n = 0
 	_perf_time = 0.0
 	_perf_worst = 0.0
+
+## Liczniki węzłów silnika poza skryptami (miksery animacji, szkielety, cząsteczki, światła) – do --perf.
+var _perf_ab_state := 0
+
+func _perf_engine_counts() -> Dictionary:
+	var c := {"mixers": 0, "mixers_active": 0, "skeletons": 0, "particles": 0, "lights": 0, "ab": ["on", "off"][_perf_ab_state]}
+	var stack: Array[Node] = [self]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is AnimationMixer:
+			c.mixers += 1
+			if (n as AnimationMixer).active:
+				c.mixers_active += 1
+		elif n is Skeleton3D:
+			c.skeletons += 1
+		elif n is GPUParticles3D or n is CPUParticles3D:
+			c.particles += 1
+		elif n is Light3D and (n as Light3D).visible:
+			c.lights += 1
+		stack.append_array(n.get_children())
+	return c
+
+## --perf-ab=anim: co raport na przemian wyłącza i włącza wszystkie miksery animacji (diagnostyka kosztu
+## animacji w silniku – zmienia zachowanie, tylko do pomiarów).
+func _perf_ab_step() -> void:
+	if arg("perf-ab") != "anim":
+		return
+	_perf_ab_state = 1 - _perf_ab_state
+	var stack: Array[Node] = [self]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is AnimationMixer:
+			if _perf_ab_state == 1:
+				n.set_meta("mw_perf_ab_active", (n as AnimationMixer).active)
+				(n as AnimationMixer).active = false
+			elif n.has_meta("mw_perf_ab_active"):
+				(n as AnimationMixer).active = bool(n.get_meta("mw_perf_ab_active"))
+				n.remove_meta("mw_perf_ab_active")
+		stack.append_array(n.get_children())
 
 ## Widok z ostatniej sesji – zapisywany lokalnie (katalog zapisów profilu), launcher pokazuje go na ekranie głównym.
 func _notification(what: int) -> void:
