@@ -75,6 +75,7 @@ var journal_window = null
 var rest_window = null                # etap 7: odpoczynek i awans
 var magic = null                      # etap 7: wzory magii (koszty, efekty)
 var spell_vfx = null                  # efekty wizualne i dźwięki czarów (mw_spell_vfx.gd)
+var combat_diag := false              # --combat-diag: wiersze MWGODOT_COMBAT (ataki stworzeń, strzały NPC, blok, odrzut)
 var trade = null                      # etap 7: handel i usługi
 var trade_window = null
 var service_window = null          # zakup zaklęć, podróże, trening, naprawa u NPC (układy OpenMW)
@@ -209,6 +210,7 @@ func _ready() -> void:
 	dialogue_window.main = self
 	add_child(dialogue_window)
 	magic = MagicScript.new(builder.actors, self)
+	combat_diag = flag("combat-diag")
 	spell_vfx = preload("res://scripts/mw/mw_spell_vfx.gd").new(self)
 	character.magic = magic
 	builder.actors.dynamic = state.created
@@ -947,7 +949,14 @@ func creature_attack(n: Node, target: Node) -> int:
 	if not la.play(group, AnimLayers.PRIORITY_WEAPON, AnimLayers.MASK_ALL, true, 1.0, "start", "stop", 0.0, 0):
 		n.remove_meta("mw_creature_attack")
 		return 0
+	_cdiag({"ev": "creature_attack", "group": group, "hit_key": has_hit, "actor": String(n.get_meta("mw_base", ""))})
 	return 1
+
+## Wiersz diagnostyki walki (tylko liczby i identyfikatory rekordów).
+func _cdiag(row: Dictionary) -> void:
+	if combat_diag:
+		row["t"] = snappedf(Time.get_ticks_msec() / 1000.0, 0.01)
+		print("MWGODOT_COMBAT ", JSON.stringify(row))
 
 func _creature_key(n: Node, group: String, key: String) -> void:
 	if not is_instance_valid(n) or not n.has_meta("mw_creature_attack"):
@@ -975,9 +984,12 @@ func _creature_key(n: Node, group: String, key: String) -> void:
 		return                                   # getHitContact: poza zasięgiem – chybienie
 	var num := group.trim_prefix("swim").trim_prefix("attack")
 	var at: int = {"1": 0, "2": 1, "3": 2}.get(num, 0)
-	combat.melee(f, tf, at, minf(1.0, 0.1 + randf()))
+	var mr: Dictionary = combat.melee(f, tf, at, minf(1.0, 0.1 + randf()))
+	_cdiag({"ev": "creature_hit", "key": key, "group": group, "dist": snappedf(d, 0.1), "success": bool(mr.get("success", false)),
+		"blocked": bool(mr.get("blocked", false))})
 
 func _npc_weapon_release(n: Node, strength: float) -> void:
+	_cdiag({"ev": "npc_shoot", "strength": snappedf(strength, 0.01), "actor": String(n.get_meta("mw_base", ""))})
 	var target = n.get_meta("mw_attack_target", null)
 	if target != null and is_instance_valid(target) and has_method("npc_shoot"):
 		npc_shoot(n, target, combat.fighter_of(n), clampf(strength, 0.0, 1.0) if strength >= 0.0 else 1.0)
@@ -1650,6 +1662,7 @@ func _update_hit(a: Dictionary, ap: AnimationPlayer, n: Node) -> void:
 		a.erase("hit_recovery")
 		return
 	a["hit_anim"] = group
+	_cdiag({"ev": "hit_recovery", "group": group})
 	AnimLayers.of(ap).play(group, AnimLayers.PRIORITY_HIT, AnimLayers.MASK_ALL, true, 1.0, "start", "stop", 0.0, 0x7fffffff)
 
 ## chooseRandomGroup: prefiks + losowy numer 1…N (N – kolejne istniejące grupy); bez numerowanych – sam prefiks.
@@ -1670,6 +1683,7 @@ func _update_block(a: Dictionary, ap: AnimationPlayer) -> void:
 	if bool(a.get("knocked_down", false)) or ap == null or not ap.has_animation("shield"):
 		return
 	var la = AnimLayers.of(ap)
+	_cdiag({"ev": "block_anim"})
 	if la.is_playing("shield"):
 		la.disable("shield")
 	var prio := [AnimLayers.PRIORITY_WEAPON_LOWER_BODY, AnimLayers.PRIORITY_HIT, AnimLayers.PRIORITY_BLOCK, AnimLayers.PRIORITY_HIT]
