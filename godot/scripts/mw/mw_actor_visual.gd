@@ -654,7 +654,7 @@ func _add_held_light(sk: Skeleton3D, rec: Dictionary) -> void:
 ## Broń w prawej ręce (NpcAnimation::updateParts – CarriedRight): model broni na kości z weapontype.cpp
 ## („Weapon Bone”, łuk – „Weapon Bone Left”), ukryty do dobycia (showWeapons; [Game] weapon sheathing wyłączone
 ## jak domyślnie w OpenMW – schowana broń niewidoczna). Węzeł „MWWeapon”.
-func _attach_weapon(sk: Skeleton3D, rec: Dictionary) -> void:
+func _attach_weapon(sk: Skeleton3D, rec: Dictionary, model: Node = null) -> void:
 	var obj: Dictionary = db.get_object(String(rec.get("id", ""))) if db != null else {}
 	var glb := String(obj.get("glb", ""))
 	if glb.is_empty() or not bool(obj.get("glb_ok", true)):
@@ -668,10 +668,31 @@ func _attach_weapon(sk: Skeleton3D, rec: Dictionary) -> void:
 	var gc = Glow.enchantment_color(rec, record)
 	if gc is Color:                         # ActorAnimation::updateHolsteredWeapon / showWeapon: zaklęta broń
 		Glow.apply(inst, gc, models.data_root)
-	if not attach_rigid(sk, inst, bone):
-		inst.free()
-		return
+	if not attach_rigid(sk, inst, bone) and not (model != null and attach_to_node(model, inst, bone)):
+		# CreatureWeaponAnimation::updatePart: kości wg typu broni brak – „Weapon Bone”
+		if bone == "Weapon Bone" or model == null or not (attach_rigid(sk, inst, "Weapon Bone") or attach_to_node(model, inst, "Weapon Bone")):
+			inst.free()
+			return
 	stats["weapons"] = int(stats.get("weapons", 0)) + 1
+
+## Węzeł modelu o nazwie NIF (extras.mw_name albo nazwa węzła) – kości stworzeń bywają zwykłymi węzłami.
+static func find_mw_node(model: Node, name: String) -> Node3D:
+	var lname := name.to_lower()
+	for n in model.find_children("*", "Node3D", true, false):
+		var nm := String(MWModelCache.extras_of(n).get("mw_name", n.name))
+		if nm.to_lower() == lname:
+			return n
+	return null
+
+## Mocowanie do węzła modelu (kość jako węzeł); lewa strona odbita jak w attach_rigid.
+static func attach_to_node(model: Node, inst: Node3D, bone: String) -> bool:
+	var n := find_mw_node(model, bone)
+	if n == null:
+		return false
+	if bone.contains("Left"):
+		inst.scale = Vector3(-1, 1, 1)
+	n.add_child(inst)
+	return true
 
 ## showWeapons: widoczność modelu broni postaci.
 static func set_weapon_visible(model: Node, on: bool) -> void:
@@ -764,8 +785,8 @@ func attach_creature_items(model: Node, rec: Dictionary, sid: String) -> void:
 	var items = inventory.contents(sid, rec) if inventory != null and not sid.is_empty() else null
 	var slots: Dictionary = equipment.auto_equip(rec, items, false)
 	if slots.has(16) and String(slots[16].kind) == "weapon":
-		_attach_weapon(sk, slots[16].rec)
-	if slots.has(17) and String(slots[17].kind) == "armor" and sk.find_bone("Shield Bone") >= 0:
+		_attach_weapon(sk, slots[16].rec, model)
+	if slots.has(17) and String(slots[17].kind) == "armor":
 		var g := _model_glb(String(slots[17].rec.get("model", "")))
 		var inst: Node3D = models.instantiate(g) if not g.is_empty() else null
 		if inst != null:
@@ -773,5 +794,5 @@ func attach_creature_items(model: Node, rec: Dictionary, sid: String) -> void:
 			var gc = Glow.enchantment_color(slots[17].rec, record)
 			if gc is Color:
 				Glow.apply(inst, gc, models.data_root)
-			if not attach_rigid(sk, inst, "Shield Bone"):
+			if not attach_rigid(sk, inst, "Shield Bone") and not attach_to_node(model, inst, "Shield Bone"):
 				inst.free()

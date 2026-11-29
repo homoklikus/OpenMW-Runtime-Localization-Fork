@@ -987,7 +987,10 @@ func _combat_diag_tick(dt: float) -> void:
 			_cdiag({"ev": "bipedal", "actor": String(n.get_meta("mw_base", "")), "anim": String(ap.current_animation) if ap != null else "",
 				"speed": snappedf(ap.speed_scale, 0.01) if ap != null else 0.0,
 				"vel": snappedf(Vector2((n as CharacterBody3D).velocity.x, (n as CharacterBody3D).velocity.z).length(), 0.01) if n is CharacterBody3D else 0.0,
-				"foot_node": foot != null, "foot_bone": fb, "foot": [snappedf(fp.x, 0.01), snappedf(fp.y, 0.01), snappedf(fp.z, 0.01)]})
+				"foot_node": foot != null, "foot_bone": fb, "foot": [snappedf(fp.x, 0.01), snappedf(fp.y, 0.01), snappedf(fp.z, 0.01)],
+				"weapon": "none" if m.find_child("MWWeapon", true, false) == null else ("shown" if (m.find_child("MWWeapon", true, false) as Node3D).is_visible_in_tree() else "hidden"),
+				"shield": m.find_child("MWShield", true, false) != null,
+				"wa_state": int(n.get_meta("mw_weapon_anim").state) if n.has_meta("mw_weapon_anim") else -1})
 
 ## Wiersz diagnostyki walki (tylko liczby i identyfikatory rekordów).
 func _cdiag(row: Dictionary) -> void:
