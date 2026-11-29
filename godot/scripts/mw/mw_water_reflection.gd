@@ -8,14 +8,19 @@ extends Node
 ## W Godocie kamera odbicia stoi w odbitym punkcie z odbitym kierunkiem (bez macierzy lustrzanej – obraz różni się
 ## tylko odwróceniem pionu, które usuwa próbkowanie 1 − y). Odcięcie pod wodą: teren odrzuca fragmenty poniżej
 ## poziomu wody w przebiegu odbicia (warstwa REFLECTION_PASS w CAMERA_VISIBLE_LAYERS); siatki statyczne z GLB nie mają
-## płaszczyzny odcięcia (Godot nie ma ukośnej płaszczyzny bliskiej ani płaszczyzn obcinania).
+## płaszczyzny odcięcia (Godot nie ma ukośnej płaszczyzny bliskiej ani płaszczyzn obcinania) – siatki całkiem pod
+## wodą trafiają na warstwę LAYER_SUBMERGED, której kamera odbicia nie rysuje (mark_submerged; częściowo zanurzone
+## – całe). Bez cieni: słońce gracza na warstwie LAYER_SUN_MAIN (tylko kamera główna), w odbiciu jego kopia bez
+## cieni na warstwie REFLECTION_PASS (disableShadowsForStateSet).
 
 const LAYER_DEFAULT := 1                 # statyczne, przedmioty, drzwi… (Mask_Static / Mask_Object)
 const LAYER_WATER := 1 << 10
 const LAYER_ACTOR := 1 << 11             # Mask_Actor / Mask_Player
 const LAYER_GROUNDCOVER := 1 << 12       # Mask_Groundcover
 const LAYER_TERRAIN := 1 << 13           # Mask_Terrain
-const REFLECTION_PASS := 1 << 19         # znacznik przebiegu odbicia (shader terenu)
+const LAYER_SUBMERGED := 1 << 14        # statyczne całkiem pod wodą (ClipCullNode – kamera odbicia ich nie widzi)
+const LAYER_SUN_MAIN := 1 << 18          # słońce z cieniami – tylko kamera główna
+const REFLECTION_PASS := 1 << 19         # znacznik przebiegu odbicia (shader terenu); kopia słońca bez cieni
 const MAIN_MASK := 0xFFFFF & ~REFLECTION_PASS
 
 var main = null
@@ -25,6 +30,7 @@ var detail := 2                          # [Water] reflection detail
 var rtt_size := 512                      # [Water] rtt size
 var active := false
 var water_y := -INF
+var sun_copy: DirectionalLight3D = null   # słońce odbicia bez cieni
 
 func _ready() -> void:
 	process_priority = 100               # po kamerze gracza (mw_camera.frame w _process kontrolera)
@@ -41,6 +47,52 @@ func _ready() -> void:
 	cam.name = "ReflectionCamera"
 	cam.keep_aspect = Camera3D.KEEP_HEIGHT
 	vp.add_child(cam)
+
+## ClipCullNode (przybliżenie): siatki statyczne komórki, których granice leżą całkiem poniżej poziomu wody, poza
+## kamerą odbicia. Zwraca liczbę przeniesionych siatek. Aktorów, roślinności i wody nie rusza.
+static func mark_submerged(root: Node, water_y: float) -> int:
+	if root == null or water_y <= -1e20:
+		return 0
+	var n := 0
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null or not m.is_inside_tree() or _in_actor(m):
+			continue
+		if m.layers == LAYER_DEFAULT or m.layers == LAYER_SUBMERGED:
+			var top := (m.global_transform * m.get_aabb()).end.y
+			var want := LAYER_SUBMERGED if top < water_y else LAYER_DEFAULT
+			if m.layers != want:
+				m.layers = want
+				if want == LAYER_SUBMERGED:
+					n += 1
+	return n
+
+static func _in_actor(n: Node) -> bool:
+	var p := n.get_parent()
+	while p != null:
+		if p.has_meta("mw_actor"):
+			return true
+		p = p.get_parent()
+	return false
+
+## Słońce: z cieniami tylko w kamerze głównej, w odbiciu kopia bez cieni (te same kierunek, kolor, widoczność).
+func _sync_sun() -> void:
+	var env = main.get("envr") if main != null else null
+	var s: DirectionalLight3D = env.sun if env != null and env.get("sun") != null else null
+	if s == null:
+		return
+	if sun_copy == null:
+		sun_copy = DirectionalLight3D.new()
+		sun_copy.name = "ReflectionSun"
+		sun_copy.shadow_enabled = false
+		sun_copy.layers = REFLECTION_PASS
+		s.get_parent().add_child(sun_copy)
+	s.layers = LAYER_SUN_MAIN
+	sun_copy.global_transform = s.global_transform
+	sun_copy.light_color = s.light_color
+	sun_copy.light_energy = s.light_energy
+	sun_copy.light_specular = s.light_specular
+	sun_copy.visible = s.visible
 
 ## calcNodeMask.
 static func node_mask(reflection_detail: int, interior: bool) -> int:
@@ -68,6 +120,8 @@ func configure(reflection_detail: int, size: int) -> void:
 	detail = clampi(reflection_detail, 0, 5)
 	rtt_size = clampi(size, 128, 4096)
 
+var _diag_t := 0.0
+
 func _process(_dt: float) -> void:
 	var Env = load("res://scripts/mw/mw_environment.gd")
 	var on: bool = main != null and main.player != null and Env.water_mode == "shader" and Env.water_visible \
@@ -80,7 +134,22 @@ func _process(_dt: float) -> void:
 	Env.set_reflection(vp.get_texture() if on else null)
 	if not on:
 		return
+	_sync_sun()
 	water_y = float(main.player.water_level)
+	if main.has_method("arg") and main.arg("reflect-diag") == "1":
+		_diag_t -= _dt
+		if _diag_t <= 0.0:
+			_diag_t = 2.0
+			var sub := 0
+			var tot := 0
+			for mi in main.find_children("*", "MeshInstance3D", true, false):
+				if (mi as MeshInstance3D).layers == LAYER_SUBMERGED:
+					sub += 1
+				elif (mi as MeshInstance3D).layers == LAYER_DEFAULT:
+					tot += 1
+			print("MWGODOT_REFLECT ", JSON.stringify({"submerged": sub, "default": tot, "water_y_mw": snappedf(water_y * MWCoords.UNITS_PER_METER, 0.1),
+				"sun_copy": sun_copy != null, "copy_shadow": sun_copy.shadow_enabled if sun_copy != null else null,
+				"main_sun_shadow": main.envr.sun.shadow_enabled, "mask": cam.cull_mask}))
 	RenderingServer.global_shader_parameter_set("mw_water_clip_y", water_y)
 	var size: Vector2 = main.get_viewport().get_visible_rect().size
 	var aspect: float = size.x / maxf(size.y, 1.0)

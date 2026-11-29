@@ -81,6 +81,26 @@ func _run() -> void:
 	check(wr.cam.cull_mask == WR.node_mask(2, false), "domyślna maska: reflection detail 2 (%d)" % wr.cam.cull_mask)
 	var gv = RenderingServer.global_shader_parameter_get("mw_water_clip_y")     # null w rendererze testowym (dummy)
 	check(is_equal_approx(float(wr.water_y), wy) and (gv == null or is_equal_approx(float(gv), wy)), "poziom odcięcia terenu = poziom wody")
+	# słońce: z cieniami tylko w kamerze gracza, w odbiciu kopia bez cieni
+	var sun: DirectionalLight3D = main.envr.sun
+	check(sun.layers == WR.LAYER_SUN_MAIN and eye.cull_mask & WR.LAYER_SUN_MAIN != 0 and wr.cam.cull_mask & WR.LAYER_SUN_MAIN == 0, "słońce z cieniami poza kamerą odbicia")
+	check(wr.sun_copy != null and not wr.sun_copy.shadow_enabled and wr.sun_copy.layers == WR.REFLECTION_PASS \
+		and wr.sun_copy.global_basis.z.is_equal_approx(sun.global_basis.z) and wr.sun_copy.light_color == sun.light_color, "kopia słońca w odbiciu bez cieni")
+	# ClipCullNode: siatka całkiem pod wodą poza odbiciem, częściowo zanurzona – zostaje
+	var holder := Node3D.new()
+	main.add_child(holder)
+	var deep := MeshInstance3D.new()
+	deep.mesh = BoxMesh.new()
+	holder.add_child(deep)
+	deep.global_position = Vector3(0, wy - 2.0, 0)
+	var half := MeshInstance3D.new()
+	half.mesh = BoxMesh.new()
+	holder.add_child(half)
+	half.global_position = Vector3(0, wy, 0)
+	check(WR.mark_submerged(holder, wy) == 1 and deep.layers == WR.LAYER_SUBMERGED and half.layers == WR.LAYER_DEFAULT, "pod wodą – warstwa poza odbiciem")
+	check(wr.cam.cull_mask & WR.LAYER_SUBMERGED == 0 and eye.cull_mask & WR.LAYER_SUBMERGED != 0, "kamera gracza widzi zanurzone, odbicie nie")
+	check(WR.mark_submerged(holder, wy - 3.0) == 0 and deep.layers == WR.LAYER_DEFAULT, "woda obniżona – wraca do odbicia")
+	holder.queue_free()
 	main.settings["water_reflection_detail"] = 5
 	main.apply_live_settings()
 	await _frames(2)

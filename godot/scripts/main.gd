@@ -3562,6 +3562,8 @@ func _load(key: String) -> void:
 	if n:
 		add_child(n)
 		loaded[key] = n
+		# ClipCullNode: statyczne całkiem pod wodą poza kamerą odbicia
+		preload("res://scripts/mw/mw_water_reflection.gd").mark_submerged(n.get_node_or_null("Refs"), cell_water_m(key))
 		if navmesh != null:
 			navmesh.bake_cell(key, n)          # siatka nawigacji AI (DetourNavigator) – w tle
 		if doors != null:
@@ -3657,6 +3659,7 @@ func set_cell_water(key: String, level_mw: float) -> void:
 		if w != null:
 			w.position.y = h
 		var refs: Node = root.get_node_or_null("Refs")
+		preload("res://scripts/mw/mw_water_reflection.gd").mark_submerged(refs, h)
 		if refs != null and db.get_cell(key).get("has_water", false):
 			for n in refs.get_children():
 				if n.has_meta("mw_actor") and "water_level" in n:

@@ -1357,6 +1357,17 @@ ją pokazywał). Diagnostyka `--sun-diag=1` (MWGODOT_SUN). Testy: test_sunglare 
 Woda prosta (bez shadera) w OpenMW ma kręgi cząsteczkowe (ripple00–03, Water_MaxNumberRipples) – do zrobienia.
 Testy: test_ripples (20), render_ripples (obraz: kręgi aktora i deszczu zmieniają wodę przy płaskiej mapie fal).
 
+### 7.21f Odbicie wody – cienie i odcięcie pod wodą (roadmapa 2.3)
+
+Reflection (water.cpp): kamera odbicia bez cieni (disableShadowsForStateSet) i z płaszczyzną odcięcia na poziomie
+wody (ClipCullNode). Port: słońce z cieniami na warstwie widocznej tylko dla kamery gracza, w odbiciu jego kopia
+bez cieni (ten sam kierunek, kolor, widoczność) – wcześniej kamera odbicia liczyła własne kaskady cieni słońca.
+Odcięcie: teren jak dotąd (discard w przebiegu odbicia); siatki statyczne z GLB (StandardMaterial3D) nie mają
+płaszczyzny odcięcia w Godocie – całkiem zanurzone (granice poniżej poziomu wody komórki, także po SetWaterLevel)
+trafiają na warstwę, której kamera odbicia nie rysuje (zanurzone skały i wraki nie zasłaniają już odbitego nieba);
+częściowo zanurzone zostają w całości – różnica wobec OpenMW. Diagnostyka `--reflect-diag=1` (MWGODOT_REFLECT).
+Test: test_water_reflection (27, w tym 6 nowych).
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).
@@ -1441,6 +1452,7 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10 (roadmapa 1.1): pływanie i ruch jak CharacterController (obrót w miejscu, ruch w bok, ruch z animacji, skala rasy)
 * Etap 10 (roadmapa 2.1): błysk i odblask słońca z zasłanianiem, tarcza słońca w rozmiarze i przezroczystości OpenMW
 * Etap 10 (roadmapa 2.2): kręgi na wodzie (aktorzy, pociski, deszcz), opcja Rain Ripple Detail, dźwięki lądowania
+* Etap 10 (roadmapa 2.3): odbicie wody bez cieni słońca i bez siatek całkiem pod wodą
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty
