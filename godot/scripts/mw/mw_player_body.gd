@@ -262,8 +262,11 @@ func _animate() -> void:
 	var swim: bool = actor.swimming
 	# w wodzie (i w locie) pełna prędkość 3D – przy nurkowaniu pozioma składowa nie zwalnia animacji (speed z
 	# getCurrentSpeed, nie z rzutu na poziom)
-	var hv := (actor.velocity.length() if swim or actor.levitate or actor.no_gravity else Vector2(actor.velocity.x, actor.velocity.z).length()) \
+	var hv := (actor.velocity.length() if actor.levitate or actor.no_gravity else Vector2(actor.velocity.x, actor.velocity.z).length()) \
 			/ maxf(actor.anim_move_factor, 0.2)
+	if swim and mi != Vector2.ZERO:
+		# speed = getCurrentSpeed (zamierzona): przy powierzchni wynurzanie jest obcinane, tempo animacji nie
+		hv = actor.swim_speed * (0.75 if absf(mi.x) > absf(mi.y) * 2.0 else 1.0)
 	var sneak: bool = actor.want_sneak and not swim
 	var run: bool = actor.want_run
 	# skok (JumpState_InAir): od skoku do lądowania albo dłuższy spadek – nie pojedyncze klatki bez podłoża
