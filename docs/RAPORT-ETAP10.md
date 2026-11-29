@@ -1394,6 +1394,30 @@ Zostają: unikanie zderzeń (~0,7 ms), ścieżki AiWander (pojedyncze klatki do 
 reszta silnika. Pomiar na jednym miejscu i bez skryptów (`--scripts=0`); inne miejsca i pełne skrypty mogą dać
 inne liczby.
 
+### 7.21h Wygląd wilkołaka (roadmapa 2.4)
+
+Jak NpcAnimation::updateNpcBase z Type_Werewolf (OpenMW 0.51): korzeń obiektu to skóra wilkołaka
+`[Models] wolfskin` / `wolfskin1st` w wariancie „x” (correctActorModelPath: `meshes/wolf/xskin.nif`,
+`xskin.1st.nif`) – z jej kształtami (ze skinningiem i sztywnymi, przypiętymi do kości przodka) i animacjami
+z `.kf` tej skóry (bez xbase_anim); głowa i włosy z części `WerewolfHead`/`WerewolfHair` (tylko 3. osoba);
+getBodyParts dla wilkołaka jest puste – bez części ciała rasy; kolizja z modelu klasy (Npc::getModel:
+base_anim). Zmiana typu postaci (BecomeWerewolf/UndoWerewolf → updateParts) przebudowuje wygląd gracza i NPC.
+Player::update: wilkołak w pierwszej osobie – nakładka `textures/werewolfoverlay` (ScreenFader pod oślepieniem,
+ustawienie `[GUI] werewolf overlay`) i pole widzenia `General_Werewolf_FOV` (gdy ≠ 0), poza tym pole widzenia
+z ustawień. CharacterController: `WolfEquip*` przy dobyciu, `WolfSwing*` zamiast `Weapon Swish`, `WolfRun`
+w pętli przy biegu gracza bez dobytej broni.
+
+Konwerter: skóry wilkołaka i części głowy/włosów zawsze w potrzebnych modelach, nakładka wśród tekstur
+interfejsu, `[General] Werewolf FOV` z Morrowind.ini → `General_Werewolf_FOV` (jak openmw-iniimporter).
+Dane gracza mają już skóry i nakładkę (konwersja wszystkich modeli); pole widzenia wilkołaka zadziała po
+ponownej konwersji (fallbacks.json bez klucza – jak OpenMW bez fallbacku: bez zmiany pola widzenia).
+
+Sprawdzenie: test_werewolf (32 sprawdzenia na danych syntetycznych); na danych gracza (RTX, `--wolf-diag=become`):
+3. osoba – 11 kształtów ze skinningiem i 8 sztywnych, 54 kości, 110 grup animacji, gra „idle”; 1. osoba –
+8 + 3 kształty, 102 grupy; nakładka widoczna w 1. osobie. Porównania z OpenMW (zrzut wilkołaka) nie było –
+scenariusze MCP nie umieją jeszcze zmienić gracza w wilkołaka. Reszta wilkołactwa (rozmowy, sen, ekwipunek,
+fWereWolfRunMult, obciążenie) – punkt 3.6.
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).
