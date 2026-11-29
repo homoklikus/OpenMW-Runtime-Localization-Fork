@@ -1020,6 +1020,10 @@ budowane były tylko na kościach, więc nogi stały. Teraz ścieżki z _anim_ta
 korzenia także dla węzła Bip01, maski warstw (dół/tułów/ramiona) również dla węzłów (przodek w ścieżce = korzeń
 grupy). RTX: szkielet-wojownik w runforward1h – stopa (węzeł) względem aktora krąży z = −0,8…+0,14 m,
 y = 0,16…0,7 m w cyklu, tempo 0,68 przy 2,18 m/s.
+Druga poprawka po zgłoszeniu („niewidzialny miecz u szkieleta”): „Weapon Bone” i „Shield Bone” szkieletu to także
+węzły, nie kości – broń nie była przypinana (attach_rigid tylko do kości). Teraz mocowanie do węzła modelu o nazwie NIF,
+gdy nie ma kości, i zapas „Weapon Bone” dla broni z kością typu (updatePart). RTX: skeleton_vemynal (topór, tarcza) –
+broń ukryta przed dobyciem, widoczna od klucza „equip attach”, tarcza przypięta; szkielet-łucznik – łuk widoczny.
 
 **Efekty przywołań, pułapki dusz i odbicia (roadmapa 1.7):** VFX_Summon_Start na przywołanym stworzeniu
 (summoning.cpp), VFX_Summon_End w świecie w miejscu usuwanego stworzenia (cleanupSummonedCreature), VFX_Soul_Trap
