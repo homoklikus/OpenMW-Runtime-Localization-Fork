@@ -1702,6 +1702,7 @@ var _recharge_acc := 0.0
 func _update_magic(dt: float) -> void:
 	if magic == null or combat == null or player_stats().is_empty():
 		return
+	var _pm0 := Time.get_ticks_usec()
 	magic.tick(combat.player_fighter(), dt)
 	_update_knockdown(player_stats(), dt)      # powalenie i nokaut gracza (kondycja < 0) – jak NPC
 	_update_hit(player_stats(), player_body.active_player() if player_body != null else null, player)
@@ -1710,6 +1711,10 @@ func _update_magic(dt: float) -> void:
 		player.move_flags = player_stats().get("move_flags", {})
 		magic.apply_movement(combat.player_fighter(), player)
 		magic.update_drowning(combat.player_fighter(), player, dt)
+	var _pf := perf_enabled()
+	var _pt := Time.get_ticks_usec()
+	var _ps := {"fighter": 0, "tick": 0, "move": 0, "drown": 0, "fatigue": 0, "knock": 0, "hit": 0, "block": 0, "weapon": 0, "scan": 0}
+	var _t0 := 0
 	for key in loaded:
 		var refs: Node = loaded[key].get_node_or_null("Refs")
 		if refs == null:
@@ -1718,24 +1723,42 @@ func _update_magic(dt: float) -> void:
 			if not n.has_meta("mw_actor"):
 				continue
 			var a = state.actors.get(String(n.get_meta("mw_sid", "")))
+			if _pf: _t0 = Time.get_ticks_usec()
 			var fa: Dictionary = combat.fighter_of(n)
+			if _pf: _ps.fighter += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
 			if (a is Dictionary and not (a.get("active_spells", []) as Array).is_empty()) or magic.has_constant_tick(fa) \
 					or magic.has_spell_store(fa):
 				magic.tick(fa, dt)
+			if _pf: _ps.tick += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
 			magic.apply_movement(fa, n)
+			if _pf: _ps.move += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
 			# Actors::update: updateDrowning tylko dla NPC (isNpc) – stworzenia (np. błotne kraby pod wodą) nie toną
 			if String(n.get_meta("mw_actor", "")) == "npc":
 				magic.update_drowning(fa, n, dt)
+			if _pf: _ps.drown += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
 			if a is Dictionary and a.has("fatigue") and not bool(a.get("dead", false)):
 				_restore_actor_fatigue(combat.fighter_of(n), a, dt)
+			if _pf: _ps.fatigue += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
 			if a is Dictionary and not bool(a.get("dead", false)):
 				_update_knockdown(a, dt, n)
+				if _pf: _ps.knock += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
 				_update_hit(a, _death_player(n), n)
+				if _pf: _ps.hit += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
 				_update_block(a, _death_player(n))
+				if _pf: _ps.block += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
 				if not bool(a.get("knocked_down", false)):
 					_update_npc_weapon(n)
+				if _pf: _ps.weapon += Time.get_ticks_usec() - _t0
 			if a is Dictionary and "move_flags" in n:
 				n.move_flags = a.get("move_flags", {})
+	if _pf:
+		var tot := Time.get_ticks_usec() - _pt
+		var sub := 0
+		for k in _ps:
+			sub += int(_ps[k])
+			perf_add("magic.actors." + k, _ps[k] / 1000.0)
+		perf_add("magic.actors.scan_rest", (tot - sub) / 1000.0)
+		perf_add("magic.player", (_pt - _pm0) / 1000.0)
 	_recharge_acc += dt
 	if _recharge_acc >= 1.0:
 		magic.recharge(player_stats(), _recharge_acc)
@@ -2674,9 +2697,11 @@ func _process(_d: float) -> void:
 	_perf_mark("torches+water+sound+map")
 	if not get_tree().paused:
 		_update_player_rpg(_d)
+		_perf_mark("rpg")
 		_update_combat(_d)
+		_perf_mark("combat")
 		_update_magic(_d)
-		_perf_mark("rpg+combat+magic")
+		_perf_mark("magic")
 		if doors != null:
 			doors.process(_d)                     # World::processDoors
 		if ai != null and arg("screenshot").is_empty():
