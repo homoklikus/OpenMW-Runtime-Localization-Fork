@@ -1368,6 +1368,32 @@ trafiają na warstwę, której kamera odbicia nie rysuje (zanurzone skały i wra
 częściowo zanurzone zostają w całości – różnica wobec OpenMW. Diagnostyka `--reflect-diag=1` (MWGODOT_REFLECT).
 Test: test_water_reflection (27, w tym 6 nowych).
 
+### 7.21g Wydajność w Seyda Neen (CPU, skrypty)
+
+Pomiar `--perf=1` (MWGODOT_PERF: średni i największy czas części klatki co 5 s, czas procesu, GPU, renderowania
+CPU, liczniki mikserów animacji/szkieletów/świateł) na RTX 5090 użytkownika, okno 1920 × 1080, V-Sync wyłączony,
+Seyda Neen 13:00, 9 komórek, ~40 aktorów. Gra była ograniczona przez CPU (GPU ~0,5–1 ms):
+
+| stan | FPS | AI | rpg+walka+magia |
+|---|---|---|---|
+| przed (cz. 37) | ~25 | ~17 ms | ~7 ms |
+| po zapamiętaniu autoEquip/autoobliczania/statystyk gracza | ~50 | ~5 ms | ~5,5 ms |
+| po mapie efektów, atrybutach i umiejętnościach NPC z kluczem wejść | ~67 | ~5 ms | ~1,1 ms |
+| końcowo (opis walczącego, ciężar, GMST w AI) | ~77–79 | ~3,2 ms | ~1,1 ms |
+
+Przyczyna: te same wielkości liczone od nowa przy każdym pytaniu (dziesiątki razy na klatkę na aktora) –
+OpenMW liczy je raz (ActiveSpells::update, autoEquip przy zmianie ekwipunku) i w C++. Zapamiętane wyniki mają
+pełny klucz wejść porównywany wartością (bez skrótów), więc zmiana czarów, ekwipunku, podstaw efektów czy atrybutów
+od razu daje nowy wynik; w obrębie klatki mapa efektów jest ważna tylko przy tych samych działających czarach
+i ekwipunku. Przy okazji wyszedł błąd: unieważnianie mapy efektów po funkcjach skryptu nie działało (`game` to
+gospodarz skryptów, nie main) – SetResistFire → GetResistFire dawało starą wartość; poprawione. Dialogi wczytywane
+są przy starcie jak ESMStore – pierwszy głos bezczynności NPC zatrzymywał wcześniej klatkę na ~0,25 s.
+
+Miksery animacji (88–100 aktywnych) kosztują ~2 ms (`--perf-ab=anim` wyłącza je na przemian co raport).
+Zostają: unikanie zderzeń (~0,7 ms), ścieżki AiWander (pojedyncze klatki do ~10 ms przy budowie drogi),
+reszta silnika. Pomiar na jednym miejscu i bez skryptów (`--scripts=0`); inne miejsca i pełne skrypty mogą dać
+inne liczby.
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).
@@ -1453,6 +1479,7 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10 (roadmapa 2.1): błysk i odblask słońca z zasłanianiem, tarcza słońca w rozmiarze i przezroczystości OpenMW
 * Etap 10 (roadmapa 2.2): kręgi na wodzie (aktorzy, pociski, deszcz), opcja Rain Ripple Detail, dźwięki lądowania
 * Etap 10 (roadmapa 2.3): odbicie wody bez cieni słońca i bez siatek całkiem pod wodą
+* Wydajność: --perf z podziałem AI, magii i silnika; wyniki statystyk, mapy efektów i ekwipunku NPC zapamiętane z pełnym kluczem wejść; unieważnianie mapy efektów po funkcjach skryptu; dialogi wczytane przy starcie
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty
