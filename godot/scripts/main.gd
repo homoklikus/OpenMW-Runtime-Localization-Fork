@@ -961,6 +961,34 @@ func creature_attack(n: Node, target: Node) -> int:
 	_cdiag({"ev": "creature_attack", "group": group, "hit_key": has_hit, "actor": String(n.get_meta("mw_base", ""))})
 	return 1
 
+var _cdiag_t := 0.0
+## Co 0,25 s: stworzenia dwunożne we wczytanych komórkach – grupa ruchu, tempo, położenie stopy względem aktora
+## (zmiana = nogi się ruszają).
+func _combat_diag_tick(dt: float) -> void:
+	_cdiag_t += dt
+	if _cdiag_t < 0.25:
+		return
+	_cdiag_t = 0.0
+	for key in loaded:
+		var refs: Node = loaded[key].get_node_or_null("Refs")
+		if refs == null:
+			continue
+		for n in refs.get_children():
+			var m: Node = n.get_node_or_null("Model")
+			if m == null or not m.has_meta("mw_bipedal"):
+				continue
+			var ap := _death_player(n)
+			var foot := m.find_child("Bip01 L Foot", true, false) as Node3D
+			var fp := (n as Node3D).global_transform.affine_inverse() * foot.global_position if foot != null else Vector3.ZERO
+			var sk := m.find_children("*", "Skeleton3D", true, false)
+			var fb := -1
+			if not sk.is_empty():
+				fb = (sk[0] as Skeleton3D).find_bone("Bip01 L Foot")
+			_cdiag({"ev": "bipedal", "actor": String(n.get_meta("mw_base", "")), "anim": String(ap.current_animation) if ap != null else "",
+				"speed": snappedf(ap.speed_scale, 0.01) if ap != null else 0.0,
+				"vel": snappedf(Vector2((n as CharacterBody3D).velocity.x, (n as CharacterBody3D).velocity.z).length(), 0.01) if n is CharacterBody3D else 0.0,
+				"foot_node": foot != null, "foot_bone": fb, "foot": [snappedf(fp.x, 0.01), snappedf(fp.y, 0.01), snappedf(fp.z, 0.01)]})
+
 ## Wiersz diagnostyki walki (tylko liczby i identyfikatory rekordów).
 func _cdiag(row: Dictionary) -> void:
 	if combat_diag:
@@ -2547,6 +2575,8 @@ func _process(_d: float) -> void:
 		if player_body != null:
 			_update_weapon_anim()
 		AnimLayers.update_all(_d)            # warstwy animacji aktorów (broń, czary – MWRender::Animation)
+		if combat_diag:
+			_combat_diag_tick(_d)
 	_frames += 1
 	if game_state == "nogame":
 		return

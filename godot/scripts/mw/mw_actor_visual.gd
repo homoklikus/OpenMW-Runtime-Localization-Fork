@@ -270,14 +270,14 @@ func _anim_doc(path: String) -> Dictionary:
 	return MWControllers.load_anim_json(db.data_root.path_join(path)) if not path.begins_with("/") else MWControllers.load_anim_json(path)
 
 ## Biblioteka animacji dla szkieletu „Skeleton” pod korzeniem wyglądu (ścieżki „Skeleton:<kość>”).
-func anim_library(key: String, docs: Array, sk: Skeleton3D, prefix := "Skeleton") -> AnimationLibrary:
+func anim_library(key: String, docs: Array, sk: Skeleton3D, prefix := "Skeleton", targets := {}) -> AnimationLibrary:
 	if _libs.has(key):
 		return _libs[key]
 	var lib := AnimationLibrary.new()
 	for doc in docs:                       # późniejszy dokument nadpisuje grupy (np. żeńskie nad bazowymi)
 		if doc.is_empty():
 			continue
-		var full := _doc_animation(doc, sk, prefix)
+		var full := MWControllers.doc_full_animation(doc, targets) if not targets.is_empty() else _doc_animation(doc, sk, prefix)
 		var clips: Dictionary = doc.get("clips", {})
 		for name in clips:
 			var c: Dictionary = clips[name]
@@ -313,7 +313,8 @@ func anim_library(key: String, docs: Array, sk: Skeleton3D, prefix := "Skeleton"
 ## jak akumulacja ruchu w OpenMW), prędkość grupy (m/s) w meta „mw_speed” – do dopasowania tempa animacji.
 static func strip_root_motion(a: Animation) -> void:
 	for ti in a.get_track_count():
-		if a.track_get_type(ti) != Animation.TYPE_POSITION_3D or not String(a.track_get_path(ti)).ends_with(":Bip01"):
+		var tp := String(a.track_get_path(ti))
+		if a.track_get_type(ti) != Animation.TYPE_POSITION_3D or not (tp.ends_with(":Bip01") or tp.ends_with("/Bip01") or tp == "Bip01"):
 			continue
 		var n := a.track_get_key_count(ti)
 		if n < 2:
@@ -741,7 +742,8 @@ func _bipedal_anims(model: Node, ap: AnimationPlayer, anim_json: String, glb: St
 	var docs := [_anim_doc(base)]
 	if not anim_json.is_empty():
 		docs.append(_anim_doc(anim_json))
-	var lib := anim_library("crea|" + glb + "|" + prefix, docs, sk, prefix)
+	# kości i węzły modelu (nogi szkieletu to zwykłe węzły, nie kości Skeleton3D – ścieżki węzłów)
+	var lib := anim_library("crea|" + glb + "|" + prefix, docs, sk, prefix, MWControllers._anim_targets(root))
 	if ap.has_animation_library(""):
 		ap.remove_animation_library("")
 	ap.add_animation_library("", lib)

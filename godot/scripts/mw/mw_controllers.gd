@@ -360,6 +360,33 @@ static func attach_anim_library(root: Node, doc: Dictionary) -> AnimationPlayer:
 	if doc.is_empty():
 		return null
 	var targets := _anim_targets(root)
+	var full := doc_full_animation(doc, targets)
+	var missing := int(full.get_meta("mw_missing", 0))
+	var lib := AnimationLibrary.new()
+	var clips: Dictionary = doc.get("clips", {})
+	if clips.is_empty():
+		lib.add_animation("all", full)
+	else:
+		for name in clips:
+			var c: Dictionary = clips[name]
+			var a := slice(full, float(c["start"]), float(c["stop"]))
+			if c.get("loop_start") != null:
+				a.loop_mode = Animation.LOOP_LINEAR
+			a.set_meta("mw_keys", sound_keys(doc, float(c["start"]), float(c["stop"])))
+			# klucze grupy (start, hit, stop…) – MWAnimLayers (ataki stworzeń: klucz „hit”)
+			a.set_meta("mw_text_keys", group_text_keys(doc, String(name), float(c["start"]), float(c["stop"])))
+			lib.add_animation(String(name), a)
+	var ap := AnimationPlayer.new()
+	ap.name = "MWAnimations"
+	ap.add_animation_library("", lib)
+	root.add_child(ap)
+	ap.owner = root
+	ap.set_meta("mw_missing_tracks", missing)
+	return ap
+
+## Cała animacja dokumentu .anim.json na węzłach/kościach modelu (targets – _anim_targets): ścieżki względem
+## korzenia modelu; meta „mw_missing” – ścieżki bez węzła.
+static func doc_full_animation(doc: Dictionary, targets: Dictionary) -> Animation:
 	var full := Animation.new()
 	full.length = maxf(float(doc.get("duration", 0.0)), 0.001)
 	var missing := 0
@@ -388,27 +415,8 @@ static func attach_anim_library(root: Node, doc: Dictionary) -> AnimationPlayer:
 					full.rotation_track_insert_key(ti, times[i], Quaternion(v[0], v[1], v[2], v[3]).normalized())
 				else:
 					full.scale_track_insert_key(ti, times[i], Vector3(v[0], v[1], v[2]))
-	var lib := AnimationLibrary.new()
-	var clips: Dictionary = doc.get("clips", {})
-	if clips.is_empty():
-		lib.add_animation("all", full)
-	else:
-		for name in clips:
-			var c: Dictionary = clips[name]
-			var a := slice(full, float(c["start"]), float(c["stop"]))
-			if c.get("loop_start") != null:
-				a.loop_mode = Animation.LOOP_LINEAR
-			a.set_meta("mw_keys", sound_keys(doc, float(c["start"]), float(c["stop"])))
-			# klucze grupy (start, hit, stop…) – MWAnimLayers (ataki stworzeń: klucz „hit”)
-			a.set_meta("mw_text_keys", group_text_keys(doc, String(name), float(c["start"]), float(c["stop"])))
-			lib.add_animation(String(name), a)
-	var ap := AnimationPlayer.new()
-	ap.name = "MWAnimations"
-	ap.add_animation_library("", lib)
-	root.add_child(ap)
-	ap.owner = root
-	ap.set_meta("mw_missing_tracks", missing)
-	return ap
+	full.set_meta("mw_missing", missing)
+	return full
 
 ## Mapa nazwa węzła NIF → [ścieżka względem korzenia, czy kość Skeleton3D].
 static func _anim_targets(root: Node) -> Dictionary:

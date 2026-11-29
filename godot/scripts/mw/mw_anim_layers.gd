@@ -296,9 +296,15 @@ func _build_tree() -> void:
 			continue
 		var b := AnimationNodeBlend2.new()
 		b.filter_enabled = true
+		var skp := "Skeleton"
+		if skeleton != null and ap.get_node_or_null(ap.root_node) != null:
+			skp = String(ap.get_node(ap.root_node).get_path_to(skeleton))
 		for bone in bone_mask:
 			if int(bone_mask[bone]) == m:
-				b.set_filter_path(NodePath("Skeleton:" + String(bone)), true)
+				b.set_filter_path(NodePath(skp + ":" + String(bone)), true)
+		# węzły (nie kości) w grupie: dzieci kości korzeni grup – ścieżki ścieżek ścieżek animacji z biblioteki
+		for path in _node_paths(m):
+			b.set_filter_path(path, true)
 		bt.add_node("blend%d" % m, b)
 		bt.connect_node("blend%d" % m, 0, prev)
 		bt.connect_node("blend%d" % m, 1, "seek%d" % m)
@@ -307,6 +313,40 @@ func _build_tree() -> void:
 	tree.tree_root = bt
 	for m in range(1, NUM_MASKS):
 		tree.set("parameters/blend%d/blend_amount" % m, 1.0)
+
+## Ścieżki ścieżek animacji do węzłów (bez kości szkieletu) należących do grupy m: nazwa węzła lub przodka
+## w ścieżce jest korzeniem grupy (detectBlendMask po węzłach – model stworzenia z kośćmi jako węzłami).
+func _node_paths(m: int) -> Array:
+	var out := {}
+	for lib_name in ap.get_animation_library_list():
+		var lib := ap.get_animation_library(lib_name)
+		for an in lib.get_animation_list():
+			var a := lib.get_animation(an)
+			for ti in a.get_track_count():
+				var p := a.track_get_path(ti)
+				if p.get_subname_count() > 0 or out.has(p):
+					continue
+				var names := String(p).split("/")
+				var grp := 0
+				for i in range(names.size() - 1, -1, -1):
+					var nm := names[i]
+					var hit := -1
+					for k in range(1, NUM_MASKS):
+						if ROOTS[k] == nm:
+							hit = k
+					if hit < 0 and skeleton != null and skeleton.find_bone(nm) >= 0:
+						hit = int(bone_mask.get(nm, 0))
+						if hit == 0:
+							continue
+					if hit >= 0:
+						grp = hit
+						break
+				out[p] = grp
+	var res := []
+	for p in out:
+		if int(out[p]) == m:
+			res.append(p)
+	return res
 
 # --- rejestr warstw aktorów ----------------------------------------------------------------------------------
 
