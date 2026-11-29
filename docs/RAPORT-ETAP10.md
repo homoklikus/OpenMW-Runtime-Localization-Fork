@@ -998,6 +998,17 @@ ciało, kolejne trafienia w trakcie nie zaczynają jej od nowa, po końcu flaga 
 stworzenia w trakcie ataku bez odrzutu. Test test_block (21 sprawdzeń). Zostaje: w odrzucie nie można zacząć
 ataku (updateWeaponState: mHitState None/Block).
 
+**Strzały NPC i ataki stworzeń (roadmapa 1.4):** NPC z łukiem/kuszą/bronią rzucaną strzela z animacją jak
+AiCombat + updateWeaponState: atak tylko z bronią w gotowości, siła docelowa los 0..1 (startAttackIfReady),
+naciąganie do niej (updateAttack), strzał na kluczu „shoot release” (dotąd strzał od razu, bez animacji) z prędkością
+min + (max − min) × siła naciągu (releaseArrow; dotąd zawsze maksymalna) i tą siłą w obrażeniach. Stworzenia
+bez grup broni: losowa grupa attack1…N (w wodzie swimattackN – chooseRandomAttackAnimation), od „start” do „stop”,
+priorytet Weapon, całe ciało, bez zamachu; trafienie na kluczu „hit”, a gdy go nie ma – na „start”; attack1/2/3 →
+chop/slash/thrust, siła min(1, 0,1 + los) (prepareHit), dźwięk Weapon Swish, chybienie poza zasięgiem (getHitContact);
+kolejny atak dopiero po końcu animacji (readyToStartAttack) i odstępie fCombatDelayCreature (dotąd cios od razu
+i odstęp z długości attack1). test_npc_weapon_anim 21 sprawdzeń. Zostaje: dwunożne stworzenia z bronią używają
+jeszcze losowych ataków zamiast grup broni.
+
 **Efekty przywołań, pułapki dusz i odbicia (roadmapa 1.7):** VFX_Summon_Start na przywołanym stworzeniu
 (summoning.cpp), VFX_Summon_End w świecie w miejscu usuwanego stworzenia (cleanupSummonedCreature), VFX_Soul_Trap
 w miejscu stworzenia przy udanej pułapce dusz i dźwięk „conjuration hit” w tym miejscu (dotąd bez pozycji),
@@ -1313,6 +1324,7 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10 (roadmapa 1.7): efekty przywołań, pułapki dusz i odbicia czaru
 * Etap 10 (roadmapa 1.4): blok tarczą jak blockMeleeAttack (NPC, kąt, animacja shield)
 * Etap 10 (roadmapa 1.4): odrzut po trafieniu (setHitRecovery, animacje hit1–hit5)
+* Etap 10 (roadmapa 1.4): strzały NPC z animacją i ataki stworzeń (attackN)
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty

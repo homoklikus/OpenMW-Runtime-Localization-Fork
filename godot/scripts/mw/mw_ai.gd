@@ -1548,6 +1548,23 @@ func _combat(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react:
 				main.launch_bolt_from(n, target, f, res.bolt, res.source, res.get("spell", {}))
 			r.cooldown = 2.0 + rng.randf()
 		"ranged":
+			# NPC z animacjami łuku/kuszy/rzutu: naciąganie do siły docelowej, strzał na kluczu „shoot release”
+			# (main._npc_weapon_release); bez animacji – strzał od razu
+			var rwt := int(w.rec.get("weapon_type", -3)) if not w.is_empty() else -3
+			var rwa = main.npc_weapon_anim(n, rwt) if main.has_method("npc_weapon_anim") else null
+			if rwa != null:
+				if rwa.state != rwa.EQUIPPED or bool(n.get_meta("mw_attack", false)):
+					return false
+				n.set_meta("mw_attack", true)
+				n.set_meta("mw_attack_strength", rng.randf())
+				n.set_meta("mw_attack_target", target)
+				n.set_meta("mw_attack_type", "chop")
+				if rng.randi() % 100 < int(_gmst("iVoiceAttackOdds", 10)) and main.dialogue != null:
+					main.dialogue.say_voice(n, "attack")
+				var rd0 := float(_gmst("fCombatDelayNPC", 0.1))
+				r.cooldown = minf(rd0 + 0.01 * float(rng.randi() % 100), rd0 + 0.9)
+				r.action = {}
+				return false
 			if main.has_method("npc_shoot"):
 				main.npc_shoot(n, target, f)
 			r.cooldown = 1.5 + rng.randf()
@@ -1569,6 +1586,18 @@ func _combat(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react:
 				r.cooldown = minf(d0 + 0.01 * float(rng.randi() % 100), d0 + 0.9)
 				r.action = {}
 				return false
+			# stworzenie z grupami attack1…N: losowy atak (chooseRandomAttackAnimation), trafienie na kluczu „hit”
+			# albo „start” (main._creature_key); odstęp liczony od końca animacji (readyToStartAttack)
+			if f.get("kind", "") == "creature" and main.has_method("creature_attack"):
+				var cst: int = main.creature_attack(n, target)
+				if cst != 0:
+					if cst == 1:
+						if rng.randi() % 100 < int(_gmst("iVoiceAttackOdds", 10)) and main.dialogue != null:
+							main.dialogue.say_voice(n, "attack")
+						var cd0 := float(_gmst("fCombatDelayCreature", 0.1))
+						r.cooldown = minf(cd0 + 0.01 * float(rng.randi() % 100), cd0 + 0.9)
+						r.action = {}
+					return false
 			# siła: stworzenia bez broni – min(1, 0,1 + los) (prepareHit), z bronią – czas trzymania ataku (los 0..1)
 			var strength := minf(1.0, 0.1 + rng.randf()) if w.is_empty() else rng.randf()
 			cb.melee(f, tf, choose_best_attack(w), strength)

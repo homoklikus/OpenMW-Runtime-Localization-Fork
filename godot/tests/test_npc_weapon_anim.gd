@@ -109,5 +109,63 @@ func _run() -> void:
 		main.npc_weapon_anim(npc, -2)
 		await process_frame
 	check(casts[0] == 1, "NPC: czar na kluczu „self release”")
+	# łuk NPC: naciąganie do siły docelowej (updateAttack), strzał na kluczu „shoot release” z siłą naciągu
+	_add(ap, "bowandarrow", 3.0, [[0.0, "equip start"], [0.3, "equip stop"], [0.4, "shoot start"], [0.5, "shoot min attack"],
+		[1.5, "shoot max attack"], [1.6, "shoot release"], [1.8, "shoot follow start"], [2.0, "shoot follow stop"],
+		[2.5, "unequip start"], [3.0, "unequip stop"]])
+	var rel := []
+	wa.on_release = func(st2): rel.append(st2)
+	t0 = Time.get_ticks_msec()
+	while not (wa.state == wa.EQUIPPED and wa.weapon_type == 9) and Time.get_ticks_msec() - t0 < 20000:
+		main.npc_weapon_anim(npc, 9)
+		await process_frame
+	check(wa.weapon_type == 9 and wa.state == wa.EQUIPPED, "NPC: łuk dobyty (bowandarrow)")
+	npc.set_meta("mw_attack", true)
+	npc.set_meta("mw_attack_strength", 0.5)
+	t0 = Time.get_ticks_msec()
+	while rel.is_empty() and Time.get_ticks_msec() - t0 < 20000:
+		main.npc_weapon_anim(npc, 9)
+		await process_frame
+	check(rel.size() == 1, "NPC: strzał na kluczu „shoot release”")
+	if not rel.is_empty():
+		check(float(rel[0]) >= 0.45 and float(rel[0]) <= 0.75, "siła naciągu ≈ siła docelowa 0,5 (%.2f)" % float(rel[0]))
+	# stworzenie: losowy atak attackN, trafienie na kluczu „hit” (albo „start”, gdy go brak)
+	var cr: Node3D = null
+	for key in main.loaded:
+		for n in main.loaded[key].get_node("Refs").get_children():
+			if String(n.get_meta("mw_actor", "")) == "creature" and main._death_player(n) != null:
+				cr = n
+	check(cr != null, "stworzenie z animacjami")
+	if cr != null:
+		var cap: AnimationPlayer = main._death_player(cr)
+		var clib: AnimationLibrary = cap.get_animation_library(cap.get_animation_library_list()[0])
+		for nm in ["attack1", "attack2", "attack3"]:
+			if clib.has_animation(nm):
+				clib.remove_animation(nm)
+		var ca := Animation.new()
+		ca.length = 0.6
+		ca.set_meta("mw_text_keys", [[0.0, "start"], [0.3, "hit"], [0.6, "stop"]])
+		clib.add_animation("attack1", ca)
+		check(main._random_group(cap, "attack") == "attack1", "chooseRandomGroup: attack1")
+		main.player.global_position = cr.global_position + Vector3(0.5, 0, 0)
+		var hp0: float = main.combat.health(main.combat.player_fighter())
+		main.combat.test_roll = 0
+		check(main.creature_attack(cr, main.player) == 1, "atak stworzenia rozpoczęty")
+		check(main.creature_attack(cr, main.player) == 2, "poprzedni atak w toku")
+		await _wait(func(): return not bool(cr.get_meta("mw_creature_attack", {}).get("ready", true)), 5000)
+		check(not bool(cr.get_meta("mw_creature_attack", {}).get("ready", true)), "trafienie na kluczu „hit”")
+		var cla = preload("res://scripts/mw/mw_anim_layers.gd").of(cap)
+		await _wait(func(): return not cla.has_state("attack1"), 5000)
+		main.combat.test_roll = -1
+		check(main.combat.health(main.combat.player_fighter()) <= hp0, "atak stworzenia: cios w gracza (%.1f → %.1f)" % [hp0, main.combat.health(main.combat.player_fighter())])
+		var cb2 := Animation.new()
+		cb2.length = 0.5
+		cb2.set_meta("mw_text_keys", [[0.0, "start"], [0.5, "stop"]])
+		clib.remove_animation("attack1")
+		clib.add_animation("attack1", cb2)
+		cr.remove_meta("mw_creature_attack")
+		main.creature_attack(cr, main.player)
+		await _frames(3)
+		check(not bool(cr.get_meta("mw_creature_attack", {}).get("ready", true)), "bez klucza „hit” – trafienie na „start”")
 	print("RESULT ", JSON.stringify({"test": "npc_weapon_anim", "checks": checks, "failures": failures}))
 	quit(0 if failures.is_empty() else 1)

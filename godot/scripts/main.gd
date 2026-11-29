@@ -917,10 +917,70 @@ func _npc_cast(n: Node) -> void:
 			and is_instance_valid(target) and has_method("launch_bolt_from"):
 		launch_bolt_from(n, target, f, res.bolt, res.source, res.get("spell", {}))
 
-func _npc_weapon_release(n: Node, _strength: float) -> void:
+## Atak stworzenia bez grup broni (updateWeaponState: chooseRandomAttackAnimation – attackN / swimattackN):
+## grupa od „start” do „stop”, priorytet Weapon, całe ciało, bez zamachu (siła prepareHit: min(1, 0,1 + los)),
+## trafienie na kluczu „hit”, a gdy go nie ma – na „start”; attack1/2/3 → chop/slash/thrust, dźwięk zamachu.
+## Zwraca 0 – brak animacji (dawna ścieżka), 1 – atak rozpoczęty, 2 – poprzedni atak w toku.
+func creature_attack(n: Node, target: Node) -> int:
+	if String(n.get_meta("mw_actor", "")) != "creature":
+		return 0
+	var ap := _death_player(n)
+	if ap == null:
+		return 0
+	var la = AnimLayers.of(ap)
+	var cur: Dictionary = n.get_meta("mw_creature_attack", {})
+	if not cur.is_empty() and la.has_state(String(cur.group)):
+		return 2
+	var group := ""
+	if bool(n.get("swimming")):
+		group = _random_group(ap, "swimattack")
+	if group.is_empty():
+		group = _random_group(ap, "attack")
+	if group.is_empty():
+		return 0
+	var has_hit := false
+	for k in ap.get_animation(group).get_meta("mw_text_keys", []):
+		if String(k[1]) == "hit":
+			has_hit = true
+	n.set_meta("mw_creature_attack", {"group": group, "target": target, "hit_key": has_hit, "ready": true})
+	la.text_key_listener = func(g, key, _t): _creature_key(n, g, key)
+	if not la.play(group, AnimLayers.PRIORITY_WEAPON, AnimLayers.MASK_ALL, true, 1.0, "start", "stop", 0.0, 0):
+		n.remove_meta("mw_creature_attack")
+		return 0
+	return 1
+
+func _creature_key(n: Node, group: String, key: String) -> void:
+	if not is_instance_valid(n) or not n.has_meta("mw_creature_attack"):
+		return
+	var cur: Dictionary = n.get_meta("mw_creature_attack")
+	if group != String(cur.group) or not bool(cur.ready):
+		return
+	if not ((key == "hit") or (key == "start" and not bool(cur.hit_key))):
+		return
+	cur.ready = false
+	var f: Dictionary = combat.fighter_of(n)
+	var target = cur.get("target")
+	if f.is_empty() or combat.is_dead(f):
+		return
+	if audio != null:
+		audio.play("Weapon Swish", (n as Node3D).global_position)     # playSwishSound
+	if target == null or not is_instance_valid(target):
+		return
+	var tf: Dictionary = combat.fighter_of(target)
+	if tf.is_empty():
+		return
+	var w: Dictionary = combat.weapon(f)
+	var d := MWCoords.godot_to_mw((target as Node3D).global_position).distance_to(MWCoords.godot_to_mw((n as Node3D).global_position)) - 58.0
+	if d > float(combat.reach(f, w)):
+		return                                   # getHitContact: poza zasięgiem – chybienie
+	var num := group.trim_prefix("swim").trim_prefix("attack")
+	var at: int = {"1": 0, "2": 1, "3": 2}.get(num, 0)
+	combat.melee(f, tf, at, minf(1.0, 0.1 + randf()))
+
+func _npc_weapon_release(n: Node, strength: float) -> void:
 	var target = n.get_meta("mw_attack_target", null)
 	if target != null and is_instance_valid(target) and has_method("npc_shoot"):
-		npc_shoot(n, target, combat.fighter_of(n))
+		npc_shoot(n, target, combat.fighter_of(n), clampf(strength, 0.0, 1.0) if strength >= 0.0 else 1.0)
 
 ## Czar gracza z animacją spellcast (zaklęcia; przedmioty magiczne – bez animacji, [Game] use magic item
 ## animations wyłączone): rzut na kluczu „<zasięg> release”. Fałsz – brak animacji (rzut od razu, jak dotąd).
@@ -1358,7 +1418,7 @@ func launch_bolt_from(n: Node3D, target: Node3D, caster: Dictionary, list: Array
 		"life": 10.0, "shooter": n})
 
 ## Strzał NPC z łuku/kuszy/broni rzucanej do celu (bez celowania z wyprzedzeniem; poprawka na grawitację 0,1 ×).
-func npc_shoot(n: Node3D, target: Node3D, att: Dictionary) -> void:
+func npc_shoot(n: Node3D, target: Node3D, att: Dictionary, strength := 1.0) -> void:
 	if magic != null:
 		magic.break_invisibility(att)
 	var w: Dictionary = combat.weapon(att)
@@ -1373,7 +1433,10 @@ func npc_shoot(n: Node3D, target: Node3D, att: Dictionary) -> void:
 	interaction.inventory.remove(String(att.sid), att.rec, String(ammo.id), 1)
 	var from := n.global_position + Vector3(0, 1.5, 0)
 	var to := target.global_position + Vector3(0, 1.2, 0)
-	var speed := float(combat._gmst("fThrownWeaponMaxSpeed" if wt == 11 else "fProjectileMaxSpeed", 3000.0)) / MWCoords.UNITS_PER_METER
+	# WeaponAnimation::releaseArrow: prędkość min + (max − min) × siła naciągu (jak u gracza)
+	var smn := float(combat._gmst("fThrownWeaponMinSpeed" if wt == 11 else "fProjectileMinSpeed", 400.0))
+	var smx := float(combat._gmst("fThrownWeaponMaxSpeed" if wt == 11 else "fProjectileMaxSpeed", 3000.0))
+	var speed := (smn + (smx - smn) * clampf(strength, 0.0, 1.0)) / MWCoords.UNITS_PER_METER
 	var dir := (to - from).normalized()
 	var t := from.distance_to(to) / speed
 	var g := 9.8 * 64.0 * 0.1 / MWCoords.UNITS_PER_METER
@@ -1385,7 +1448,7 @@ func npc_shoot(n: Node3D, target: Node3D, att: Dictionary) -> void:
 	_projectile_model(nd, ammo)
 	_orient_projectile(nd, vel)
 	projectiles.append({"node": nd, "vel": vel, "att": att, "launcher": w if wt != 11 else {}, "ammo": ammo,
-		"strength": 1.0, "life": 10.0, "shooter": n})
+		"strength": clampf(strength, 0.0, 1.0), "life": 10.0, "shooter": n})
 
 ## Śmierć: aktor – stan, licznik zabitych (Dead w dialogach, GetDeadCount), OnDeath, ciało do przeszukania;
 ## gracz – koniec gry (wczytanie zapisu).
