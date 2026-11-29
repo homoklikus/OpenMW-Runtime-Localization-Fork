@@ -747,12 +747,31 @@ const _FX_WRITES := ["set", "mod", "add", "remove", "equip", "drop", "cast", "ex
 
 func _call(ref, fname: String, args: Array, c: Ctx):
 	calls[fname] = int(calls.get(fname, 0)) + 1
-	# zmiany statystyk, czarów i ekwipunku ze skryptu – mapa efektów aktorów liczona od nowa (MWMagic.effects)
+	# zmiany statystyk, czarów i ekwipunku ze skryptu – mapa efektów aktorów liczona od nowa (MWMagic.effects);
+	# także po wywołaniu: funkcja mogła odczytać mapę przed zapisem (SetResistFire: odczyt, potem zmiana podstawy)
+	var writes := false
 	for pre in _FX_WRITES:
 		if fname.begins_with(pre):
-			if game.get("magic") != null and game.magic != null:
-				game.magic.invalidate_effects()
+			writes = true
 			break
+	var mg = _magic_sys() if writes else null
+	if mg != null:
+		mg.invalidate_effects()
+	var res = _call_impl(ref, fname, args, c)
+	if mg != null:
+		mg.invalidate_effects()
+	return res
+
+## MWMagic gry (game – gospodarz skryptów; świat w game.main).
+func _magic_sys():
+	if game == null:
+		return null
+	var mg = game.get("magic")
+	if mg == null and game.get("main") != null:
+		mg = game.main.get("magic")
+	return mg
+
+func _call_impl(ref, fname: String, args: Array, c: Ctx):
 	# InterpreterContext::getReferenceImp: funkcja z odniesieniem bez obiektu (skrypt globalny, brak „obiekt->”)
 	if ref == null and c.sid.is_empty() and not c.key.begins_with("inv:") and String(REFS.REF.get(fname, "")) == "r":
 		_fail(c, "%s: %s – brak obiektu (no implicit reference)" % [c.scr, fname], true)
@@ -1756,8 +1775,8 @@ func set_werewolf(f: Dictionary, on: bool) -> void:
 		return
 	var st: Dictionary = m.player_stats()
 	st["active_spells"] = []                    # czasowe efekty usunięte (Flag_Temporary)
-	if game.get("magic") != null and game.magic != null:
-		game.magic.invalidate_effects()
+	if _magic_sys() != null:
+		_magic_sys().invalidate_effects()
 	var S = stats()
 	var mult := float(m.character._gmst("fwerewolfhealth", 1.5))
 	if on:

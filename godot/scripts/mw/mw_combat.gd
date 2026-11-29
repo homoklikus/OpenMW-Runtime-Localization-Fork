@@ -105,8 +105,27 @@ func _npc_stats(f: Dictionary) -> Dictionary:
 func attributes(f: Dictionary) -> Array:
 	if f.kind == "player":
 		return main.character.derived(main.player_stats()).attributes
-	var at: Array = _npc_stats(f).get("attributes", [])
-	return main.magic.npc_modified(f, at, "attributes") if main.magic != null and main.magic.main != null else at
+	if main.magic == null or main.magic.main == null:
+		return _npc_stats(f).get("attributes", [])
+	# zapamiętane z pełnym kluczem wejść (rekord, atrybuty ze skryptu, ubytki, Mod…, mapa efektów – ta sama
+	# instancja, póki się nie zmieni): wcześniej liczone od nowa przy każdym pytaniu (dziesiątki razy na klatkę)
+	var sid := String(f.get("sid", ""))
+	var st = main.state.actors.get(sid) if main.state.get("actors") is Dictionary else null
+	var key := [f.kind, String(f.get("base", "")), main.magic.effects(f)]
+	if st is Dictionary:
+		key.append_array([st.get("attributes"), st.get("magic_damage"), st.get("mod_adjust"), st.has("active_spells"),
+			st.has("effect_base"), st.get("spells")])
+	var m = _attr_memo.get(sid)
+	if m is Array and m[0] == key:
+		return (m[1] as Array).duplicate()
+	var at: Array = main.magic.npc_modified(f, _npc_stats(f).get("attributes", []), "attributes")
+	if not sid.is_empty():
+		if _attr_memo.size() > 2048:
+			_attr_memo.clear()
+		_attr_memo[sid] = [key.duplicate(true), at.duplicate()]
+	return at
+
+var _attr_memo := {}
 
 ## Umiejętność: gracz – zmodyfikowana; NPC – autoobliczona/z rekordu; stworzenie – walka/magia/skradanie wg
 ## specjalizacji umiejętności (combat.common getSkill).
@@ -135,10 +154,10 @@ func max_health(f: Dictionary) -> float:
 		return float(f.rec.get("health", 1))
 	return float(main.script_host.npc_health(f.rec))
 
-func max_fatigue(f: Dictionary) -> float:
+func max_fatigue(f: Dictionary, attrs: Array = []) -> float:
 	if f.kind == "player":
 		return float(main.character.derived(main.player_stats()).fatigue.modified)
-	var at := attributes(f)
+	var at: Array = attrs if not attrs.is_empty() else attributes(f)
 	var key := [at[0], at[2], at[3], at[5]]
 	var formula := float(at[0]) + float(at[2]) + float(at[3]) + float(at[5])
 	# CreatureStats::setAttribute: zmiana siły/SW/zręczności/wytrzymałości przelicza podstawę kondycji na ich sumę

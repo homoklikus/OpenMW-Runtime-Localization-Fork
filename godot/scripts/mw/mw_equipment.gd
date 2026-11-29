@@ -234,17 +234,20 @@ func auto_equip(npc: Dictionary, items = null, torches := false) -> Dictionary:
 	var slots := _auto_equip_impl(npc, items, torches)
 	if _auto_cache.size() > 4096:
 		_auto_cache.clear()
-	_auto_cache[key] = slots
+	_auto_cache[key.duplicate(true)] = slots          # kopia klucza – tablice wejściowe mogą się później zmienić
 	return slots.duplicate()
 
-func _auto_key(npc: Dictionary, items, torches: bool) -> String:
-	var parts := PackedStringArray([String(npc.get("id", "")), "1" if torches else "0", str(npc.get("skills", "")).md5_text()])
+## Klucz: tablica wejść porównywana wartością (słownik z kluczem Array – skrót + równość, bez kolizji); wcześniej
+## łańcuch z md5 umiejętności – kilkanaście µs na każde pytanie.
+func _auto_key(npc: Dictionary, items, torches: bool) -> Array:
+	var inv := []
 	if items is Array:
 		for e in items:
-			parts.append("%s*%s" % [String((e as Dictionary).get("id", "")), str((e as Dictionary).get("count", 1))])
+			inv.append(String((e as Dictionary).get("id", "")))
+			inv.append(int((e as Dictionary).get("count", 1)))
 	else:
-		parts.append("<rec>")
-	return "|".join(parts)
+		inv = ["<rec>"]
+	return [String(npc.get("id", "")), torches, npc.get("skills", null), inv]
 
 func _auto_equip_impl(npc: Dictionary, items = null, torches := false) -> Dictionary:
 	var slots := {}

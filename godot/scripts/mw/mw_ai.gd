@@ -807,6 +807,13 @@ func _wander(n: CharacterBody3D, r: Dictionary, st: Dictionary, p: Dictionary, d
 		elif String(r.wstate) in ["choose", "move"]:
 			r.wstate = "idle"
 			r.idle_t = 0.0 if String(r.idle_anim).is_empty() else float(r.idle_t)
+	var _w0 := Time.get_ticks_usec()
+	var _ws := String(r.wstate)
+	_wander_state(n, r, p, dt, react, dist)
+	_sec("wander." + _ws, _w0)
+	return false
+
+func _wander_state(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react: bool, dist: float) -> bool:
 	match String(r.wstate):
 		"choose":
 			if n.velocity.length() > 0.01 and r.moving:

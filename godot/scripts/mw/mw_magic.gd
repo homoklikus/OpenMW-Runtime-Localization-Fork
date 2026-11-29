@@ -541,8 +541,10 @@ var _fx_frame := -1
 func invalidate_effects(sid := "") -> void:
 	if sid.is_empty():
 		_fx_cache.clear()
+		_fx_memo.clear()
 	else:
 		_fx_cache.erase(sid)
+		_fx_memo.erase(sid)
 
 func effects(f: Dictionary) -> Dictionary:
 	if f.kind == "player":
@@ -554,10 +556,34 @@ func effects(f: Dictionary) -> Dictionary:
 	var sid := String(f.get("sid", ""))
 	if not sid.is_empty() and _fx_cache.has(sid):
 		return _fx_cache[sid]
-	var fx := _effects_impl(f)
+	var key := _fx_key(f)
+	var m = _fx_memo.get(sid)
+	var fx: Dictionary
+	if not sid.is_empty() and m is Array and m[0] == key:
+		fx = m[1]
+	else:
+		fx = _effects_impl(f)
+		if not sid.is_empty():
+			if _fx_memo.size() > 2048:
+				_fx_memo.clear()
+			_fx_memo[sid] = [key.duplicate(true), fx, null]
 	if not sid.is_empty():
 		_fx_cache[sid] = fx
 	return fx
+
+## Między klatkami mapa efektów NPC zapamiętana z pełnym kluczem wejść (_effects_impl: rekord, własne czary,
+## magazyn czarów, działające czary, podstawy efektów, ekwipunek – zawartość, Equip ze skryptu, wilkołak, śmierć):
+## przeliczana tylko przy zmianie któregoś z nich (porównanie wartości, nie skrót – bez kolizji).
+var _fx_memo := {}
+
+func _fx_key(f: Dictionary) -> Array:
+	var sid := String(f.get("sid", ""))
+	var st = main.state.actors.get(sid) if main.state.get("actors") is Dictionary else null
+	var inv = main.state.inventory(sid) if main.state.has_inventory(sid) else null
+	if not st is Dictionary:
+		return [f.kind, String(f.get("base", "")), inv]
+	return [f.kind, String(f.get("base", "")), inv, st.get("spells"), st.get("spell_store"), st.get("active_spells"),
+		st.get("effect_base"), st.get("equip_override"), st.get("werewolf"), st.get("dead"), st.get("skills")]
 
 func _effects_impl(f: Dictionary) -> Dictionary:
 	var fx := {}
@@ -720,16 +746,17 @@ func can_use_power(f: Dictionary, id: String) -> bool:
 
 # --- magia (wartość bieżąca) -------------------------------------------------------------------------------
 
-func max_magicka(f: Dictionary) -> float:
+func max_magicka(f: Dictionary, attrs: Array = []) -> float:
 	if f.kind == "player":
 		return float(main.character.derived(main.player_stats()).magicka.modified)
-	var at: Array = _combat().attributes(f)
-	var factor := _gmst("fNPCbaseMagickaMult", 2.0) + magnitude_of(f, 84) * 0.1
+	var at: Array = attrs if not attrs.is_empty() else _combat().attributes(f)
+	var fortify := magnitude_of(f, 84)
+	var factor := _gmst("fNPCbaseMagickaMult", 2.0) + fortify * 0.1
 	var formula := float(at[A_INTELLIGENCE]) * factor
 	# recalculateMagicka (zmiana inteligencji, Wzmocnienie maks. magii): inteligencja × współczynnik; bez zmian –
 	# wartość z rekordu (stworzenia, NPC bez autoobliczania)
 	var ra: Array = f.rec.get("attributes", [])
-	var recalc: bool = magnitude_of(f, 84) != 0.0 or (ra.size() > A_INTELLIGENCE and float(ra[A_INTELLIGENCE]) != float(at[A_INTELLIGENCE]))
+	var recalc: bool = fortify != 0.0 or (ra.size() > A_INTELLIGENCE and float(ra[A_INTELLIGENCE]) != float(at[A_INTELLIGENCE]))
 	if f.kind == "creature" and not recalc:
 		formula = float(f.rec.get("magicka", 0))
 	elif f.kind != "creature" and not bool(f.rec.get("autocalc", false)) and f.rec.has("magicka") and not recalc:
@@ -1719,8 +1746,9 @@ func tick(f: Dictionary, dt: float) -> void:
 func sync_dynamic(f: Dictionary) -> void:
 	var h := holder(f)
 	var cb = _combat()
+	var at: Array = cb.attributes(f) if f.kind != "player" else []
 	for k in [["magicka", "_max_magicka"], ["fatigue", "_max_fatigue"]]:
-		var mx: float = max_magicka(f) if k[0] == "magicka" else float(cb.max_fatigue(f))
+		var mx: float = max_magicka(f, at) if k[0] == "magicka" else float(cb.max_fatigue(f, at))
 		var old := float(h.get(k[1], -1.0))
 		if old > 0.0 and absf(mx - old) > 0.0001 and h.has(k[0]):
 			h[k[0]] = float(h[k[0]]) * mx / old
@@ -1733,6 +1761,18 @@ const CONSTANT_TICK := [14, 15, 16, 23, 24, 25, 27, 75, 76, 77, 135]
 func has_constant_tick(f: Dictionary) -> bool:
 	if f.is_empty() or f.kind == "player":
 		return false
+	# wynik zależy od tych samych wejść co mapa efektów – zapamiętany przy jej wpisie
+	var sid := String(f.get("sid", ""))
+	effects(f)
+	var m = _fx_memo.get(sid)
+	if m is Array and m[2] != null:
+		return bool(m[2])
+	var r := _has_constant_tick_impl(f)
+	if m is Array:
+		m[2] = r
+	return r
+
+func _has_constant_tick_impl(f: Dictionary) -> bool:
 	var key := String(f.get("base", ""))
 	var own_list: bool = main.state.actors.get(String(f.sid), {}).has("spells")
 	var any := false
@@ -1762,6 +1802,8 @@ var _const_tick_cache := {}
 func _tick_constant(f: Dictionary, dt: float) -> void:
 	if dt <= 0.0:
 		return
+	if f.kind != "player" and not has_constant_tick(f):
+		return                     # bez stałych źródeł efektów działających co klatkę – nic do zrobienia (zapamiętane)
 	var src := []
 	var mags := []
 	var hold := holder(f)
