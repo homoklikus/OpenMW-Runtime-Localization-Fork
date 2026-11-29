@@ -1294,6 +1294,30 @@ Testy: test_first_person (14), render_first_person (obraz na Vulkan/lavapipe: mo
 bliższą od niego, zwykły obiekt za ścianą zasłonięty, szerokość wg FOV 1st); regresja test_glow, test_spell_vfx,
 test_player_weapon_anim, test_camera, test_weapon_anim, pytest konwertera i launchera – zielone.
 
+### 7.21c Pływanie – porównanie z OpenMW i poprawki (roadmapa 1.1)
+
+Nowe narzędzie MCP `swimcmp` (scenariusz Lua `rlf_swim` w OpenMW, ten sam w porcie: `tools/swim_compare.gd`
+albo gra z `--swim-compare` na karcie użytkownika): gracz w głębokiej wodzie przy Seyda Neen, trzecia osoba,
+fazy: stanie, płynięcie, szybkie płynięcie, obrót w miejscu, do tyłu, w bok, nurkowanie i wynurzanie. Co 0,1 s:
+grupy animacji części ciała, tempo grupy, pozycja, poziom wody. Stworzenia w pobliżu wyłączone (ryby zabijały
+gracza w pierwszym przebiegu), zdrowie podtrzymywane.
+
+Różnice znalezione (OpenMW 0.51 → port przed poprawką):
+* obrót w miejscu: `swimturnright` z tempem 0,5 → port `idleswim` (brak grup turn*/swimturn* w ogóle);
+* ruch w bok: 44 j./s (Actor::getCurrentSpeed × 0,75 przy mIsStrafing) → port 66 j./s;
+* rytm ruchu: OpenMW bierze ruch z animacji (movementFromAnimation) – pływak przyspiesza przy wyrzucie rąk
+  (~112 j./s) i zwalnia w ślizgu (~30–48 j./s); port płynął ze stałą prędkością;
+* poziom pływania: mSwimLevel z wymiarów renderowania (Bounding Box szkieletu × wzrost rasy: 66,5 j. dla Dunmera)
+  → port ze stałej wysokości 1,8 m (o ~6 j. za wysoko);
+* nurkowanie: tempo animacji z prędkości 3D, port liczył z poziomej składowej (0,53 zamiast 0,62);
+* przy okazji: NPC nie mieli skali rasy (Npc::adjustScale – wzrost i waga, np. Altmer 1,1) i w wodzie grali
+  walkforward/idle zamiast swimwalk*/idleswim.
+
+Po poprawkach (RTX 5090, te same fazy): wszystkie grupy zgodne, tempo obrotu 0,499/0,5, ruch w bok 48,7/44,2,
+w bok biegiem 87,4/82,3, poziom wynurzenia −120,4/−119,8, rytm przyspieszeń jak w OpenMW; średnia prędkość
+na wprost o 5–9 % wyższa (start fazy, próbkowanie). Testy: test_swim_move (25), regresja pełnego zestawu.
+Do zrobienia osobno: wysokość oka gracza wg rasy (kamera 1,65 m stała), kształt kolizji NPC z Bounding Box.
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).
@@ -1374,6 +1398,8 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10 (roadmapa 1.4): tarcza i pochodnia ukryte przy broni dwuręcznej (showCarriedLeft)
 * Etap 10 (roadmapa 1.5): Cast/ExplodeSpell aktorów jak AiCast (animacja, rzut skryptowy)
 * Etap 10 (roadmapa 1.6): pierwsza osoba – osobne pole widzenia i ręce przed ścianami (DepthClear)
+* MCP: porównanie pływania z OpenMW (swimcmp, rlf_swim, swim_compare.gd / --swim-compare)
+* Etap 10 (roadmapa 1.1): pływanie i ruch jak CharacterController (obrót w miejscu, ruch w bok, ruch z animacji, skala rasy)
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty

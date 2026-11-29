@@ -17,7 +17,7 @@ Priorytety: **P1** – widoczne w każdej sesji gry, **P2** – częste, **P3** 
 
 | # | Zadanie | Źródło OpenMW | Weryfikacja | Prio |
 |---|---|---|---|---|
-| 1.1 | Animacja pływania w trzeciej osobie (zgłoszenie użytkownika – czeka na opis) | CharacterController (grupy swimwalk*, swimrun*, swimturn*) | RTX, MCP capture | P1 |
+| 1.1 | Animacja pływania w trzeciej osobie – **zrobione** po porównaniu liczbowym z OpenMW (MCP swimcmp: grupy, tempo, prędkość, poziom pływania, obrót): swimturn*/turn*, ruch w bok × 0,75, ruch z animacji, poziom pływania z wymiarów renderowania, skala rasy NPC, NPC z grupami swim* | CharacterController, Actor::getCurrentSpeed, Npc::adjustScale | test_swim_move, swimcmp (RTX) | P1 |
 | 1.2 | ~~Powalenie za życia: grupy knockdown/knockout~~ – **zrobione** (test_knockdown); zostaje mechanics_compare | CharacterController, CreatureStats | test_knockdown, mechanics_compare | P2 |
 | 1.3 | ~~Warstwy animacji górnej części ciała~~ – **zrobione** (`mw_anim_layers.gd`, test_anim_layers); zostaje sprawdzenie na RTX z bronią (1.4) | Animation::play (blend masks, priorytety grup) | test_anim_layers, RTX | P1 |
 | 1.4 | Animacje broni: dobycie/schowanie, ataki (chop/slash/thrust, łuk, kusza, rzut), blok – **gracz i NPC wręcz zrobione** (sprawdzone na RTX); blok tarczą, odrzut, strzały NPC i ataki stworzeń zrobione (test_block, test_npc_weapon_anim); także stworzenia dwunożne z bronią; walka sprawdzona na RTX – **zrobione** | updateWeaponState, weapontype.hpp | test_weapon_anim, test_player_weapon_anim, MCP capture | P1 |

@@ -1193,7 +1193,8 @@ func _animate(n: CharacterBody3D, r: Dictionary) -> void:
 		return
 	var want := "idle"
 	var speed := 1.0
-	var hv := Vector2(n.velocity.x, n.velocity.z).length()
+	var swim_now := bool(n.get("swimming")) if n.get("swimming") != null else false
+	var hv := n.velocity.length() if swim_now else Vector2(n.velocity.x, n.velocity.z).length()
 	if n.get("anim_move_factor") != null:
 		hv /= maxf(float(n.anim_move_factor), 0.2)         # prędkość zamierzona (bez rytmu ruchu z animacji)
 	var swim := bool(n.get("swimming")) if n.get("swimming") != null else false
