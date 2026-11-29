@@ -1222,13 +1222,13 @@ func _animate(n: CharacterBody3D, r: Dictionary) -> void:
 		var wa = n.get_meta("mw_weapon_anim")
 		if int(wa.weapon_type) != -1:
 			want = WeaponAnim.movement_group(ap, want, int(wa.weapon_type))
-	if ap.current_animation != want:
-		ap.play(want, 0.2)
+	MWActorVisual.play_movement(ap, want, 0.2)
 	ap.speed_scale = speed
 	r.anim = want
 	if n.get("anim_move_factor") != null:                # ruch z animacji (movementFromAnimation)
-		n.anim_move_factor = MWActorVisual.root_motion_factor(ap.get_animation(want), ap.current_animation_position) \
-				if moving and ap.has_animation(want) else 1.0
+		var playing := String(ap.current_animation)
+		n.anim_move_factor = MWActorVisual.root_motion_factor(ap.get_animation(playing), ap.current_animation_position) \
+				if moving and ap.has_animation(playing) else 1.0
 
 # --- zapis -------------------------------------------------------------------------------------------------
 

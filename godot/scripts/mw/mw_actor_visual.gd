@@ -33,6 +33,7 @@ var first_person := false   # NpcAnimation::VM_FirstPerson – części .1st, ty
 var last_slots := {}         # sloty ostatnio złożonego NPC (diagnostyka, światło pochodni)        # pora/pogoda/wnętrze, w których NPC zapalają pochodnie (World::useTorches)
 
 const Equipment := preload("res://scripts/mw/mw_equipment.gd")
+const INTRO := "-intro"      # odcinek „start” → „loop start” grupy ruchu (grany raz przed pętlą)
 const Glow := preload("res://scripts/mw/mw_glow.gd")
 var last_glow := {}         # części z poświatą zaklęcia ostatnio złożonego NPC (PRT → kolor)
 # NpcAnimation::updateParts: kolejność slotów i priorytet bazowy (szata 11, spódnica 3, reszta 0)
@@ -288,10 +289,19 @@ func anim_library(key: String, docs: Array, sk: Skeleton3D, prefix := "Skeleton"
 			# „loop start” powtarza się tylko „loop start” → „loop stop” (cały klip w pętli dawał skok pozy co cykl)
 			var movement := nm.begins_with("walk") or nm.begins_with("run") or nm.begins_with("swim") \
 					or nm.begins_with("sneak") or nm.begins_with("idle") or nm.begins_with("turn")
+			var intro: Animation = null
 			if movement and c.get("loop_start") != null and c.get("loop_stop") != null \
 					and float(c["loop_stop"]) > float(c["loop_start"]):
 				t0 = float(c["loop_start"])
 				t1 = float(c["loop_stop"])
+				# Animation::play od klucza „start”: odcinek „start” → „loop start” raz przed pętlą (np. pierwsze
+				# pół sekundy pływania – powolne wyjście z bezczynności); tylko grupy ruchu (bezczynność – play_idle)
+				var ts := float(c["start"])
+				if not nm.begins_with("idle") and t0 - ts > 0.02:
+					intro = MWControllers.slice(full, ts, t0)
+					intro.set_meta("mw_keys", MWControllers.sound_keys(doc, ts, t0))
+					intro.set_meta("mw_text_keys", MWControllers.group_text_keys(doc, nm, ts, t0))
+					intro.loop_mode = Animation.LOOP_NONE
 			var a := MWControllers.slice(full, t0, t1)
 			a.set_meta("mw_keys", MWControllers.sound_keys(doc, t0, t1))
 			a.set_meta("mw_text_keys", MWControllers.group_text_keys(doc, nm, t0, t1))   # warstwy (MWAnimLayers)
@@ -300,6 +310,15 @@ func anim_library(key: String, docs: Array, sk: Skeleton3D, prefix := "Skeleton"
 			if nm.begins_with("walk") or nm.begins_with("run") or nm.begins_with("swim") or nm.begins_with("sneak"):
 				strip_root_motion(a)
 				a.loop_mode = Animation.LOOP_LINEAR
+				if intro != null:
+					strip_root_motion(intro)
+					# tempo ruchu z animacji względem prędkości pętli (calcAnimVelocity: loop start → loop stop)
+					if a.has_meta("mw_speed"):
+						intro.set_meta("mw_speed", a.get_meta("mw_speed"))
+			if intro != null:
+				if lib.has_animation(nm + INTRO):
+					lib.remove_animation(nm + INTRO)
+				lib.add_animation(nm + INTRO, intro)
 			# powalenie i nokaut: czas i pętle prowadzi MWAnimLayers (klucze tekstowe), nie pętla AnimationPlayera
 			if nm.begins_with("knock") or nm.begins_with("swimknock"):
 				a.loop_mode = Animation.LOOP_NONE
@@ -343,6 +362,24 @@ static func strip_root_motion(a: Animation) -> void:
 			v[ax] = p0[ax]
 			a.track_set_key_value(ti, k, v)
 		return
+
+## Grupa ruchu bez przyrostka wstępu (odcinek „start” → „loop start”).
+static func movement_group_of(anim: String) -> String:
+	return anim.trim_suffix(INTRO)
+
+## CharacterController::refreshMovementAnims → playBlendedAnimation(grupa, „start”, „stop”): nowa grupa od klucza
+## „start” (wstęp raz, potem pętla), ta sama grupa – dalej bez przerwy („start it from the point it ended”).
+static func play_movement(ap: AnimationPlayer, group: String, blend := 0.2) -> bool:
+	if movement_group_of(String(ap.current_animation)) == group and ap.is_playing():
+		return false
+	var intro := group + INTRO
+	ap.clear_queue()
+	if ap.has_animation(intro):
+		ap.play(intro, blend)
+		ap.queue(group)
+	else:
+		ap.play(group, blend)
+	return true
 
 ## Pierwszy węzeł „Bounding Box” (findBoundingBox) – {extents, center} w metrach albo null.
 static func _find_bounding_box(n: Node) -> Variant:

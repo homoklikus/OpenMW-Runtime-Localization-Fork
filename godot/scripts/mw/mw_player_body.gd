@@ -307,8 +307,7 @@ func _animate() -> void:
 	var wa = main.get("weapon_anim")
 	if wa != null and int(wa.weapon_type) != -1:
 		want = WeaponAnim.movement_group(ap, want, int(wa.weapon_type))
-	if ap.current_animation != want:
-		ap.play(want, 0.2)
+	if MWActorVisual.play_movement(ap, want, 0.2):
 		changes += 1
 		last_changes.append(want)
 		if last_changes.size() > 12:
@@ -316,7 +315,8 @@ func _animate() -> void:
 	ap.speed_scale = speed
 	current = want
 	# ruch z animacji (movementFromAnimation): w pierwszej osobie grupy bez ruchu korzenia – stała prędkość
-	var cur := ap.get_animation(want) if ap.has_animation(want) else null
+	var playing := String(ap.current_animation)
+	var cur := ap.get_animation(playing) if ap.has_animation(playing) else null
 	actor.anim_move_factor = MWActorVisual.root_motion_factor(cur, ap.current_animation_position) if shown and cur != null and mi != Vector2.ZERO else 1.0
 
 var _turn_dir := 0

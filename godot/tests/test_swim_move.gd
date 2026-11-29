@@ -48,6 +48,28 @@ func _run() -> void:
 	check(is_equal_approx(float(a.position_track_interpolate(tr, 0.5).z), 0.0), "przesunięcie korzenia usunięte z pozy")
 	check(is_equal_approx(MWActorVisual.root_motion_factor(Animation.new(), 0.3), 1.0), "bez danych ruchu – 1")
 
+	# wstęp grupy ruchu („start” → „loop start”) raz, potem pętla; ta sama grupa bez ponownego wstępu
+	var apx := AnimationPlayer.new()
+	var libx := AnimationLibrary.new()
+	for nm in ["walkforward", "walkforward" + MWActorVisual.INTRO, "idle"]:
+		var ax := Animation.new()
+		ax.length = 0.5
+		if nm == "walkforward":
+			ax.loop_mode = Animation.LOOP_LINEAR
+		libx.add_animation(nm, ax)
+	apx.add_animation_library("", libx)
+	root.add_child(apx)
+	check(MWActorVisual.play_movement(apx, "walkforward"), "nowa grupa – start")
+	check(String(apx.current_animation) == "walkforward" + MWActorVisual.INTRO, "najpierw wstęp (%s)" % apx.current_animation)
+	check(not MWActorVisual.play_movement(apx, "walkforward"), "ta sama grupa w trakcie wstępu – bez restartu")
+	var tw := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - tw < 900:
+		await process_frame
+	check(String(apx.current_animation) == "walkforward", "po wstępie – pętla (%s)" % apx.current_animation)
+	MWActorVisual.play_movement(apx, "idle")
+	check(String(apx.current_animation) == "idle", "inna grupa bez wstępu (%s)" % apx.current_animation)
+	apx.queue_free()
+
 	var main := (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
 	await _frames(30)
