@@ -14,7 +14,7 @@ extends RefCounted
 const WeaponAnim := preload("res://scripts/mw/mw_weapon_anim.gd")
 const PathgridScript := preload("res://scripts/mw/mw_pathgrid.gd")
 const TYPE_ID := {"wander": 0, "travel": 1, "escort": 2, "follow": 3, "activate": 4, "combat": 5, "pursue": 6,
-	"avoiddoor": 7, "face": 8}
+	"avoiddoor": 7, "face": 8, "cast": 9}
 const REACTION := 0.25                  # AiReactionTimer (s)
 const DESTINATION_TOLERANCE := 64.0     # AiWander
 const DEFAULT_TOLERANCE := 32.0         # pathfinding.hpp: domyślna odległość osiągnięcia celu (3D)
@@ -90,6 +90,8 @@ func _package_from_record(p: Dictionary) -> Dictionary:
 	match String(p.get("type", "")):
 		"face":
 			d["priority"] = 2
+		"cast":
+			d["priority"] = 3                    # AiCast: priorytet 3, bez anulowania innych pakietów
 		"wander":
 			d["remaining"] = float(p.get("duration", 0))
 		"escort", "follow":
@@ -631,6 +633,7 @@ func update_actor(n: CharacterBody3D, dt: float) -> void:
 			"activate": finished = _activate(n, r, p, dt)
 			"combat": finished = _combat(n, r, p, dt, react)
 			"avoiddoor": finished = _avoid_door(n, r, p, dt)
+			"cast": finished = _cast(n, r, p, dt)
 			"face":
 				# AiFace (Face x y): obrót do punktu, koniec przy różnicy < 3° (zTurn); priorytet 2, bez anulowania
 				_stop(n)
@@ -1455,6 +1458,46 @@ func _target_of(p: Dictionary) -> Node3D:
 		if String(x.get_meta("mw_sid", "")) == tid:
 			return x
 	return null
+
+## AiCast::execute (Cast/ExplodeSpell ze skryptu): obrót do celu (Z i X, 3°; cel = sam rzucający – bez obrotu),
+## czekanie na koniec innego czaru, castSpell(scripted): przygotowanie czaru i animacja spellcast, rzut na kluczu
+## „<zasięg> release” (main._npc_cast – zawsze udany, bez magii); koniec pakietu po animacji. Bez animacji – od razu.
+func _cast(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float) -> bool:
+	var tid := String(p.get("target", ""))
+	var target: Node3D = n if tid.is_empty() or tid == String(n.get_meta("mw_sid", "")) else _target_of(p)
+	if target == null or not is_instance_valid(target):
+		return true
+	_stop(n)
+	var spell := String(p.get("spell", "")).to_lower()
+	var sp: Dictionary = main.builder.actors.record("spell", spell)
+	if sp.is_empty():
+		return true
+	if target != n:
+		var tp := mw_pos(target)
+		_pitch_to(n, tp + Vector3(0, 0, float(target.get("capsule_height") if target.get("capsule_height") != null else 1.8) * UNITS * 0.5), dt)
+		if not _turn_to(n, tp, dt, deg_to_rad(3.0)):
+			return false
+	var swa = main.npc_weapon_anim(n, -2) if main.has_method("npc_weapon_anim") else null
+	if swa == null:
+		main.scripted_cast(n, target, spell)
+		return true
+	if not bool(p.get("casting", false)):
+		if swa.state == swa.CASTING:
+			return false                                     # isCastingSpell – inny czar w toku
+		if swa.state != swa.EQUIPPED or swa.weapon_type != -2:
+			return false                                     # przygotowanie czaru (ActionSpell::prepare)
+		var effs: Array = sp.get("effects", [])
+		var rng0 := int((effs[0] as Dictionary).get("range", 0)) if not effs.is_empty() else 0
+		n.set_meta("mw_cast_action", {"spell": spell, "ranged": rng0 == 2, "target": target, "scripted": true})
+		if not swa.cast(rng0, true):
+			n.remove_meta("mw_cast_action")
+			main.scripted_cast(n, target, spell)
+			return true
+		if main.get("spell_vfx") != null:
+			main.spell_vfx.play_casting(n, effs, true)       # mCastingScriptedSpell – bez startSpellCast
+		p["casting"] = true
+		return false
+	return swa.state != swa.CASTING
 
 ## AiCombat: wybór akcji co odstęp, podejście (bieg) na zasięg broni/czaru, atak w odstępach wg szybkości broni,
 ## rzucanie czarów (dotyk/cel), strzał, ucieczka. Koniec: cel martwy/nieobecny albo poza zasięgiem 7168.

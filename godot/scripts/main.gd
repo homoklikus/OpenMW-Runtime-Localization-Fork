@@ -924,6 +924,10 @@ func _npc_cast(n: Node) -> void:
 	var f: Dictionary = combat.fighter_of(n)
 	if act.is_empty() or f.is_empty() or combat.is_dead(f):
 		return
+	if bool(act.get("scripted", false)):
+		var tg = act.get("target")
+		scripted_cast(n, tg if tg is Node3D and is_instance_valid(tg) else n, String(act.spell))
+		return
 	var target = act.get("target")
 	var tf: Dictionary = combat.fighter_of(target) if target != null and is_instance_valid(target) else {}
 	var touch: Dictionary = tf if not bool(act.get("ranged", false)) else {}
@@ -1031,6 +1035,30 @@ func _creature_key(n: Node, group: String, key: String) -> void:
 	var mr: Dictionary = combat.melee(f, tf, at, minf(1.0, 0.1 + randf()))
 	_cdiag({"ev": "creature_hit", "key": key, "group": group, "dist": snappedf(d, 0.1), "success": bool(mr.get("success", false)),
 		"blocked": bool(mr.get("blocked", false))})
+
+## World::castSpell(actor, manualSpell = true) dla Cast/ExplodeSpell (AiCast): zawsze udany, bez magii i postępu;
+## efekty „na siebie” – rzucający, „dotyk” – cel, „cel” – pocisk do celu (ExplodeSpell: cel = rzucający – wybuch
+## w miejscu rzucającego: efekty na niego i obszar).
+func scripted_cast(n: Node3D, target: Node3D, spell_id: String) -> void:
+	var f: Dictionary = combat.fighter_of(n)
+	var sp: Dictionary = builder.actors.record("spell", spell_id.to_lower())
+	if f.is_empty() or sp.is_empty() or magic == null:
+		return
+	var tf: Dictionary = combat.fighter_of(target) if target != null and target != n else f
+	var src := {"id": spell_id.to_lower(), "name": String(sp.get("name", spell_id)), "kind": "spell"}
+	var self_list: Array = magic.by_range(sp.get("effects", []), magic.RT_SELF)
+	var touch: Array = magic.by_range(sp.get("effects", []), magic.RT_TOUCH)
+	var tgt: Array = magic.by_range(sp.get("effects", []), 2)
+	if not self_list.is_empty():
+		magic.inflict(f, f, src, self_list, sp)
+	if not touch.is_empty() and not tf.is_empty():
+		magic.inflict(tf, f, src, touch, sp)
+	if tgt.is_empty():
+		return
+	if target != null and target != n and is_instance_valid(target):
+		launch_bolt_from(n, target, f, tgt, src, sp)
+	else:
+		explode_bolt({"bolt": tgt, "att": f, "source": src, "spell": sp}, n.global_position + Vector3(0, 1.0, 0), f)
 
 func _npc_weapon_release(n: Node, strength: float) -> void:
 	_cdiag({"ev": "npc_shoot", "strength": snappedf(strength, 0.01), "actor": String(n.get_meta("mw_base", ""))})

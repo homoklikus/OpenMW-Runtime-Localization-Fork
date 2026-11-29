@@ -1269,6 +1269,16 @@ Ekran ładowania przy wczytaniu zapisu – naprawiony i zmierzony na RTX 5090 u�
 MCP na Wayland – potwierdzenie z launchera po stronie użytkownika). Lista towarów kupca – przyczyny usunięte
 (punkt 7.17), porównanie zrzutem z OpenMW u tego samego kupca – do zrobienia.
 
+### 7.21a Cast/ExplodeSpell aktorów jak AiCast (roadmapa 1.5)
+
+Polecenia `Cast` i `ExplodeSpell` wywołane na aktorze (nie graczu) wstawiają pakiet AI `cast` (AiCast, TypeId 9,
+priorytet 3) zamiast natychmiastowego efektu. Pakiet obraca aktora do celu, dobywa magię (animacja spellcast
+self/touch/target), a w chwili „release” rzuca czar skryptowo jak `CastSpell::cast(..., manualSpell=true)`:
+bez kosztu many, bez losowania powodzenia. Aktor bez animacji rzuca od razu. Ponowne `Cast` w trakcie rzucania
+jest pomijane jak w OpenMW (`isCastingSpell`). ExplodeSpell wywołuje eksplozję w miejscu rzucającego.
+Test: test_ai_cast (11 sprawdzeń); regresja test_magic, test_enchanting, test_ai_mechanics, test_combat_ai,
+test_npc_weapon_anim, test_scripts, test_mwscript_functions – zielone (Xvfb + lavapipe).
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).
@@ -1347,6 +1357,7 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10 (roadmapa 1.4): strzały NPC z animacją i ataki stworzeń (attackN)
 * Etap 10 (roadmapa 1.4): stworzenia dwunożne – animacje xbase_anim, broń i tarcza, animacje broni jak NPC
 * Etap 10 (roadmapa 1.4): tarcza i pochodnia ukryte przy broni dwuręcznej (showCarriedLeft)
+* Etap 10 (roadmapa 1.5): Cast/ExplodeSpell aktorów jak AiCast (animacja, rzut skryptowy)
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty

@@ -584,6 +584,15 @@ func _magic_function(fname: String, t: Dictionary, args: Array, c: Ctx):
 			var tgt := f
 			if fname == "cast":
 				tgt = _fighter(_target(_str(args, 1), c))
+			# aktor: AiCast (animacja rzucania), jeśli nie rzuca już czaru (isCastingSpell)
+			var cn := _node_of(t)
+			if cn != null and cn is CharacterBody3D and game.main.get("ai") != null and String(f.get("kind", "")) != "player":
+				var wa = cn.get_meta("mw_weapon_anim") if cn.has_meta("mw_weapon_anim") else null
+				if wa != null and int(wa.state) == 7:
+					return null
+				var tsid := String(tgt.get("sid", "")) if not tgt.is_empty() and tgt != f else ""
+				game.main.ai.stack(cn, {"type": "cast", "target": tsid, "spell": spid2}, false)
+				return null
 			var src := {"id": spid2, "name": String(sp2.get("name", spid2)), "kind": "spell"}
 			for rt in [0, 1, 2]:
 				var who: Dictionary = f if rt == 0 else tgt
