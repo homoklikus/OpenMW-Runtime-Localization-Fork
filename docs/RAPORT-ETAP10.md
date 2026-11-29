@@ -1006,8 +1006,15 @@ bez grup broni: losowa grupa attack1…N (w wodzie swimattackN – chooseRandomA
 priorytet Weapon, całe ciało, bez zamachu; trafienie na kluczu „hit”, a gdy go nie ma – na „start”; attack1/2/3 →
 chop/slash/thrust, siła min(1, 0,1 + los) (prepareHit), dźwięk Weapon Swish, chybienie poza zasięgiem (getHitContact);
 kolejny atak dopiero po końcu animacji (readyToStartAttack) i odstępie fCombatDelayCreature (dotąd cios od razu
-i odstęp z długości attack1). test_npc_weapon_anim 21 sprawdzeń. Zostaje: dwunożne stworzenia z bronią używają
-jeszcze losowych ataków zamiast grup broni.
+i odstęp z długości attack1). Klucze tekstowe grup w animacjach stworzeń (dotąd brak – wypieczone sceny)
+uzupełniane z .anim.json przy pierwszym użyciu. Stworzenia dwunożne (flaga Bipedal): animacje xbase_anim
+z własnymi stworzenia z pierwszeństwem (CreatureAnimation: addAnimSource(xbaseanim) – dotąd np. szkielet miał tylko
+własne walkforward1h), z flagą „Weapon & Shield”: broń w dłoni i tarcza na „Shield Bone” z ekwipunku
+(CreatureWeaponAnimation::updateParts, autoEquip, poświata zaklęć) i animacje broni jak NPC (dobycie, zamach,
+strzał). Na RTX 5090 (--combat-diag, Seyda Neen): krab błotny – ataki attack1–3 z trafieniem na kluczu „hit”
+(ok. 0,55 s od początku), kolejne co ok. 0,9 s, odrzut gracza hit1–hit5 po trafieniach; szkielet-wojownik –
+ciosy weapononehand z siłą 0,62–1,0; szkielet-łucznik – strzały na „shoot release” z siłą naciągu 0,34–0,82;
+bez błędów skryptów. test_npc_weapon_anim 23 sprawdzenia.
 
 **Efekty przywołań, pułapki dusz i odbicia (roadmapa 1.7):** VFX_Summon_Start na przywołanym stworzeniu
 (summoning.cpp), VFX_Summon_End w świecie w miejscu usuwanego stworzenia (cleanupSummonedCreature), VFX_Soul_Trap
@@ -1325,6 +1332,7 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10 (roadmapa 1.4): blok tarczą jak blockMeleeAttack (NPC, kąt, animacja shield)
 * Etap 10 (roadmapa 1.4): odrzut po trafieniu (setHitRecovery, animacje hit1–hit5)
 * Etap 10 (roadmapa 1.4): strzały NPC z animacją i ataki stworzeń (attackN)
+* Etap 10 (roadmapa 1.4): stworzenia dwunożne – animacje xbase_anim, broń i tarcza, animacje broni jak NPC
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty
