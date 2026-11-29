@@ -26,7 +26,15 @@ return {
                 calm_t = clock + 0.5
             end
             if clock < next_t or phase == 'running' then return end
-            if phase == 'start' then
+            if phase == 'start' and R.eye_pos then
+                -- wysokość oka na lądzie (pierwsza i trzecia osoba) przed scenariuszem w wodzie
+                player:teleport(R.cell or '', util.vector3(R.eye_pos[1], R.eye_pos[2], R.eye_pos[3]),
+                    { rotation = util.transform.rotateZ(math.rad(R.yaw or 0)), onGround = true })
+                phase, next_t = 'eye', clock + 1.5
+            elseif phase == 'eye' then
+                player:sendEvent('RlfSwimEye', {})
+                phase, next_t = 'water', clock + 3.0
+            elseif phase == 'start' or phase == 'water' then
                 player:teleport(R.cell or '', util.vector3(R.pos[1], R.pos[2], R.pos[3]),
                     { rotation = util.transform.rotateZ(math.rad(R.yaw or 0)) })
                 phase, next_t = 'teleported', clock + 1.0

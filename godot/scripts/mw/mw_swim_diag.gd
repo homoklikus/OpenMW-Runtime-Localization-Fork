@@ -11,6 +11,31 @@ signal finished
 const MWCoords := preload("res://scripts/mw/mw_coords.gd")
 
 var samples := []
+var eye := {}
+
+## Wysokość oka na lądzie jak scenariusz Lua: pierwsza osoba – kamera nad stopami, trzecia – punkt śledzenia.
+func _eye(main, pl, cam, req: Dictionary) -> void:
+	var e: Array = req.eye_pos
+	pl.global_position = MWCoords.mw_to_godot(Vector3(float(e[0]), float(e[1]), float(e[2])))
+	pl.velocity = Vector3.ZERO
+	cam.set_mode("first", true)
+	await _wait(2.0)
+	eye = {"first": [], "third": []}
+	for key in ["first", "third"]:
+		cam.set_mode(key, true)
+		await _wait(0.5)
+		var t0 := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t0 < 700:
+			await get_tree().process_frame
+			var feet: float = MWCoords.godot_to_mw(pl.global_position).z
+			var rc := cam.render_camera() as Camera3D
+			(eye[key] as Array).append({"z": MWCoords.godot_to_mw(rc.global_position).z - feet,
+				"tracked": MWCoords.godot_to_mw(cam.tracked_position()).z - feet})
+
+func _wait(sec: float) -> void:
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < int(sec * 1000.0):
+		await get_tree().process_frame
 
 func _release_all() -> void:
 	for a in ["move_forward", "move_back", "move_left", "move_right", "run"]:
@@ -59,11 +84,13 @@ func run(main, req: Dictionary, out: String) -> void:
 	var st: Dictionary = main.player_stats()
 	st.health_base = 2000.0
 	st.health = 2000.0
+	var cam = main.player_camera()
+	if req.has("eye_pos") and cam != null:
+		await _eye(main, pl, cam, req)
 	var p: Array = req.get("pos", [0, 0, 0])
 	pl.global_position = MWCoords.mw_to_godot(Vector3(float(p[0]), float(p[1]), float(p[2])))
 	pl.velocity = Vector3.ZERO
 	pl.rotation.y = -deg_to_rad(float(req.get("yaw", 0.0)))
-	var cam = main.player_camera()
 	if cam != null:
 		cam.set_mode("third", true)
 	var t0 := Time.get_ticks_msec()
@@ -110,7 +137,7 @@ func run(main, req: Dictionary, out: String) -> void:
 	var tmp := out + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	var stp: Dictionary = main.player_stats()
-	f.store_string(JSON.stringify({"samples": samples, "actor": {"race": String(stp.get("race", "")),
+	f.store_string(JSON.stringify({"samples": samples, "eye": eye, "actor": {"race": String(stp.get("race", "")),
 		"male": not bool(stp.get("female", false)), "height_m": float(main.player.height),
 		"swim_height_scale": float(main.player.swim_height_scale)}}))
 	f.close()

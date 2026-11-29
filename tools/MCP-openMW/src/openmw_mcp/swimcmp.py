@@ -24,7 +24,7 @@ LUA_DIR = capture.LUA_DIR
 
 # Morze na południe od Seyda Neen (dno ok. -770, woda 0) – głęboko, bez przeszkód na trasie.
 DEFAULT = {
-    "cell": "", "pos": [-8000.0, -78000.0, 0.0], "yaw": 180.0, "step": 0.1, "calm_radius": 6000.0,
+    "cell": "", "pos": [-8000.0, -78000.0, 0.0], "eye_pos": [-11000.0, -70500.0, 300.0], "yaw": 180.0, "step": 0.1, "calm_radius": 6000.0,
     "phases": [
         {"name": "idle", "duration": 3.0},
         {"name": "walk_forward", "duration": 4.0, "movement": 1},
@@ -99,6 +99,7 @@ def run(plan: dict, timeout: float = 300.0, popen=subprocess.Popen) -> dict:
                 proc.kill()
         out.close()
     return {"status": status, "samples": parse_log(log) if log.is_file() else [], "actor": parse_actor(log),
+            "eye": _parse_tagged(log, "RLF_SWIM eye "),
             "log": str(log)}
 
 
@@ -107,6 +108,18 @@ def parse_log_actor(text: str) -> dict:
         if "RLF_SWIM actor " in line:
             try:
                 return json.loads(line.split("RLF_SWIM actor ", 1)[1].strip())
+            except ValueError:
+                return {}
+    return {}
+
+
+def _parse_tagged(log: Path, tag: str) -> dict:
+    if not log.is_file():
+        return {}
+    for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+        if tag in line:
+            try:
+                return json.loads(line.split(tag, 1)[1].strip())
             except ValueError:
                 return {}
     return {}

@@ -36,6 +36,7 @@ local function enc(v, d)
 end
 
 local R = nil
+local eye_t, eye = -1, nil
 local clock, idx, phase_t, next_sample = 0, 0, 0, 0
 local last_pos, last_t = nil, 0
 local BG = { lower = anim.BONE_GROUP.LowerBody, torso = anim.BONE_GROUP.Torso,
@@ -80,6 +81,10 @@ end
 
 return {
     eventHandlers = {
+        RlfSwimEye = function()
+            camera.setMode(camera.MODE.FirstPerson, true)
+            eye_t, eye = 0, { first = {}, third = {} }
+        end,
         RlfSwimRun = function(req)
             R = req
             I.Controls.overrideMovementControls(true)
@@ -102,6 +107,25 @@ return {
             if ph.pitch then self.controls.pitchChange = math.rad(ph.pitch) * dt end
         end,
         onUpdate = function(dt)
+            if eye_t >= 0 and dt > 0 then
+                -- Camera: pierwsza osoba – węzeł „Camera” szkieletu 1st, trzecia – punkt śledzenia (mHeight × skala)
+                eye_t = eye_t + dt
+                local mode = camera.getMode()
+                local key = (mode == camera.MODE.FirstPerson) and 'first' or 'third'
+                if eye_t > 0.5 then
+                    local z = camera.getPosition().z - self.position.z
+                    local tp = camera.getTrackedPosition and camera.getTrackedPosition() or nil
+                    eye[key][#eye[key] + 1] = { z = z, tracked = tp and (tp.z - self.position.z) or nil }
+                end
+                if eye_t > 1.2 and key == 'first' then
+                    camera.setMode(camera.MODE.ThirdPerson, true)
+                    eye_t = 0.01
+                    eye.switched = true
+                elseif eye_t > 1.2 and eye.switched then
+                    print('RLF_SWIM eye ' .. enc(eye))
+                    eye_t = -1
+                end
+            end
             if R == nil or idx == 0 or idx > #R.phases or dt <= 0 then return end
             clock = clock + dt
             phase_t = phase_t + dt
