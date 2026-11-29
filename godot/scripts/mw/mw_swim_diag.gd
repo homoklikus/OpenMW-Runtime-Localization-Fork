@@ -93,9 +93,11 @@ func run(main, req: Dictionary, out: String) -> void:
 	pl.rotation.y = -deg_to_rad(float(req.get("yaw", 0.0)))
 	if cam != null:
 		cam.set_mode("third", true)
-	var t0 := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - t0 < 1000:
+	# 1 s czasu gry (jak scenariusz Lua), nie zegara – ładowanie komórek po przeniesieniu nie skraca opadania
+	var gt := 0.0
+	while gt < 1.0:
 		await get_tree().process_frame
+		gt += get_process_delta_time()
 	var step := float(req.get("step", 0.1))
 	var clock := 0.0
 	var next_sample := 0.0
