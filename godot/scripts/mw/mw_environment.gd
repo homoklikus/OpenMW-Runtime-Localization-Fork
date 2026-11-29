@@ -323,6 +323,59 @@ func apply() -> void:
 	_update_water(r, to_sun)
 	_apply_underwater()
 
+## [Water] rain ripple detail (0 – pierścienie, 1 – rzadkie szczegółowe, 2 – gęste).
+var rain_ripple_detail := 1
+## Kręgi od aktorów (RippleSimulation + RipplesSurface) – mw_ripples.gd, tylko woda z shaderem.
+var ripples = null
+var _ripple_diag_t := 0.0
+
+## Water::changeCell: węzeł wody zewnętrza w środku komórki gracza (getSceneNodeCoordinates).
+func _cell_origin_mw() -> Vector2:
+	if main == null or main.get("player") == null or main.player == null:
+		return Vector2.ZERO
+	var pm := MWCoords.godot_to_mw(main.player.global_position)
+	if interior:
+		return Vector2.ZERO
+	return Vector2(floorf(pm.x / 8192.0) * 8192.0 + 4096.0, floorf(pm.y / 8192.0) * 8192.0 + 4096.0)
+
+func _update_ripples(m: ShaderMaterial) -> void:
+	if main == null or main.get("player") == null or main.player == null or not is_inside_tree():
+		return
+	if ripples == null:
+		ripples = preload("res://scripts/mw/mw_ripples.gd").new()
+		ripples.name = "Ripples"
+		add_child(ripples)
+	var pl = main.player
+	var wy: float = float(pl.get("water_level")) if pl.get("water_level") != null else -INF
+	var emitters: Array = [pl]
+	if main.get("ai") != null and main.ai != null:
+		emitters.append_array(main.ai.actor_nodes())
+	for a in emitters:
+		if not is_instance_valid(a) or not (a as Node3D).visible or a.get("height") == null:
+			continue
+		var aw: float = float(a.get("water_level")) if a.get("water_level") != null else wy
+		if ripples.actor_emits((a as Node3D).global_position.y, float(a.height), float(a.swim_height_scale), aw, bool(a.get("on_water"))):
+			var ap := MWCoords.godot_to_mw((a as Node3D).global_position)
+			ripples.emit(Vector2(ap.x, ap.y))
+	if main.has_method("arg") and main.arg("ripple-diag") == "1":
+		_ripple_diag_t -= get_process_delta_time()
+		if _ripple_diag_t <= 0.0:
+			_ripple_diag_t = 1.0
+			var img: Image = ripples.texture().get_image() if ripples.steps > 2 else null
+			var amp := 0.0
+			if img != null:
+				for i in 64:
+					var px := img.get_pixel(448 + (i % 8) * 16, 448 + int(i / 8) * 16)
+					amp = maxf(amp, absf(px.r))
+			print("MWGODOT_RIPPLE ", JSON.stringify({"steps": ripples.steps, "emitters": ripples._positions.size(),
+				"rain": snappedf(float(m.get_shader_parameter("rain")), 0.001), "detail": int(m.get_shader_parameter("rain_detail")),
+				"amp": snappedf(amp, 0.0001), "player_swim": bool(pl.get("swimming")), "weather": weather}))
+	var pm := MWCoords.godot_to_mw(pl.global_position)
+	ripples.step(get_process_delta_time(), Vector2(pm.x, pm.y), Time.get_ticks_msec() / 1000.0)
+	m.set_shader_parameter("ripple_map", ripples.texture())
+	m.set_shader_parameter("ripple_on", ripples.steps > 0)
+	m.set_shader_parameter("ripple_center", ripples.center_mw)
+
 ## Błysk i odblask słońca (Sun::createSunFlash, createSunGlare) – mw_sunglare.gd.
 var sunglare = null
 var _sun_diag_t := 0.0
@@ -629,7 +682,12 @@ uniform vec4 sun_spec = vec4(1.0);
 uniform vec3 ambient = vec3(0.5);
 uniform vec3 sky_color = vec3(0.37, 0.53, 0.8);
 uniform vec3 fog_color = vec3(0.8, 0.88, 1.0);
-uniform float rain = 0.0;
+uniform float rain = 0.0;               // rainIntensity: przezroczystość opadów × kręgi pogody (Weather_Rain_Ripples)
+uniform int rain_detail = 1;            // [Water] rain ripple detail: 0 – same pierścienie, 1 – rzadkie, 2 – gęste
+uniform vec2 cell_origin = vec2(0.0);   // środek komórki gracza (j. MW) – position.xy w water.vert (węzeł wody komórki)
+uniform sampler2D ripple_map : filter_linear, repeat_disable;
+uniform bool ripple_on = false;
+uniform vec2 ripple_center = vec2(0.0); // środek mapy kręgów (j. MW)
 uniform bool refraction_on = true;
 uniform bool scattering_on = true;
 uniform bool wobbly_on = true;
@@ -665,6 +723,73 @@ const vec2 WIND_DIR = vec2(0.5, -0.8);
 const float WIND_SPEED = 0.2;
 const vec3 WATER_COLOR = vec3(0.090195, 0.115685, 0.12745);
 const float WOBBLY_SHORE_FADE_DISTANCE = 6200.0;
+// lib/water/rain_ripples.glsl (OpenMW 0.51)
+const float RAIN_RIPPLE_GAPS = 10.0;
+const float RAIN_RIPPLE_RADIUS = 0.2;
+const float RAIN_RING_TIME_OFFSET = 1.0 / 6.0;
+float scramble(float x, float z) { return fract(pow(fract(x) * 3.0 + 1.0, z)); }
+vec2 rand_offset(vec2 c, float time) {
+	time = fract(time / 1000.0);
+	c = vec2(c.x * c.y / 8.0 + c.y * 0.3 + c.x * 0.2, c.x * c.y / 14.0 + c.y * 0.5 + c.x * 0.7);
+	c.x *= scramble(scramble(time + c.x / 1000.0, 4.0), 3.0) + 1.0;
+	c.y *= scramble(scramble(time + c.y / 1000.0, 3.5), 3.0) + 1.0;
+	return fract(c);
+}
+float rand_phase(vec2 c) { return fract((c.x * c.y) / (c.x + c.y + 0.1)); }
+float blip(float x) { x = max(0.0, 1.0 - x * x); return x * x * x; }
+float blip_derivative(float x) { x = clamp(x, -1.0, 1.0); float n = x * x - 1.0; return -6.0 * x * n * n; }
+vec4 circle(vec2 coords, vec2 corner, float adjusted_time) {
+	vec2 center = vec2(0.5, 0.5) + (0.5 - RAIN_RIPPLE_RADIUS) * (2.0 * rand_offset(corner, floor(adjusted_time)) - 1.0);
+	float phase = fract(adjusted_time);
+	vec2 to_center = coords - center;
+	float r = RAIN_RIPPLE_RADIUS;
+	float d = length(to_center);
+	float ringfollower = (phase - d / r) / RAIN_RING_TIME_OFFSET - 1.0;
+	if (rain_detail > 0) {
+		if (ringfollower < -1.0 || ringfollower > 1.0)
+			return vec4(0.0);
+		if (d > 1.0)
+			to_center /= d;
+		float height = blip(ringfollower * 2.0 + 0.5);
+		float range_limit = blip(min(0.0, ringfollower));
+		float energy = 1.0 - phase;
+		vec2 normal2d = -to_center * blip_derivative(ringfollower) * 5.0;
+		vec4 ret = vec4(normal2d, 0.5, height);
+		ret.xyw *= energy * energy;
+		ret.xyz = normalize(ret.xyz) * energy * range_limit;
+		ret.z *= range_limit;
+		return ret;
+	}
+	if (ringfollower < -1.0 || ringfollower > 0.5)
+		return vec4(0.0);
+	float energy0 = 1.0 - phase;
+	return vec4(0.0, 0.0, 0.0, blip(ringfollower * 2.0 + 0.5) * energy0 * energy0);
+}
+vec4 rain_one(vec2 uv, float time) {
+	uv *= RAIN_RIPPLE_GAPS;
+	vec2 f_part = fract(uv);
+	vec2 i_part = floor(uv);
+	float adjusted_time = time * 1.2 + rand_phase(i_part);
+	if (rain_detail > 0) {
+		vec4 a = circle(f_part, i_part, adjusted_time);
+		vec4 b = circle(f_part, i_part, adjusted_time - RAIN_RING_TIME_OFFSET);
+		vec4 c = circle(f_part, i_part, adjusted_time - RAIN_RING_TIME_OFFSET * 2.0);
+		vec4 d = circle(f_part, i_part, adjusted_time - RAIN_RING_TIME_OFFSET * 3.0);
+		vec4 ret;
+		ret.xy = a.xy - b.xy / 2.0 + c.xy / 4.0 - d.xy / 8.0;
+		ret.z = a.z + b.z / 2.0 + c.z / 4.0 + d.z / 8.0;
+		ret.w = (a.w + c.w / 8.0) * 1.5;
+		return ret;
+	}
+	return circle(f_part, i_part, adjusted_time) * 1.5;
+}
+vec2 complex_mult(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
+vec4 rain_combined(vec2 uv, float time) {
+	vec4 r = rain_one(uv, time) + rain_one(complex_mult(uv, vec2(0.4, 0.7)) + vec2(1.2, 3.0), time);
+	if (rain_detail == 2)
+		r += rain_one(uv * 0.75 + vec2(3.7, 18.9), time) + rain_one(uv * 0.9 + vec2(5.7, 30.1), time) + rain_one(uv * 1.0 + vec2(10.5, 5.7), time);
+	return r;
+}
 vec2 normal_coords(vec2 uv, float scale, float speed, float time, float t1, float t2, vec3 prev) {
 	return uv * (WAVE_SCALE * scale) + WIND_DIR * time * (WIND_SPEED * speed) - (prev.xy / prev.zz) * WAVE_CHOPPYNESS + vec2(time * t1, time * t2);
 }
@@ -717,10 +842,19 @@ void fragment() {
 	vec3 n3 = nm(normal_coords(wuv, 0.5, 0.09, t, 0.03, 0.04, n2));
 	vec3 n4 = nm(normal_coords(wuv, 1.0, 0.4, t, -0.02, 0.1, n3));
 	vec3 n5 = nm(normal_coords(wuv, 2.0, 0.7, t, 0.1, -0.06, n4));
+	vec4 rain_ripple = rain > 0.01 ? rain_combined((p.xy - cell_origin) / 1000.0, t) * clamp(rain, 0.0, 1.0) : vec4(0.0);
+	vec3 ripple_add = rain_ripple.xyz * 10.0;
+	if (ripple_on) {
+		vec2 ruv = (p.xy - ripple_center + 1024.0 * 2.5 / 2.0) / 1024.0 / 2.5;
+		float dc = length(ruv - vec2(0.5));
+		float blend_close = smoothstep(0.001, 0.02, dc);
+		float blend_far = 1.0 - smoothstep(0.3, 0.4, dc);
+		ripple_add += 2.0 * vec3(texture(ripple_map, ruv).ba * blend_far * blend_close, 0.0);
+	}
 	vec2 mid_w = mix(MID_WAVES, MID_WAVES_RAIN, rain);
 	vec2 small_w = mix(SMALL_WAVES, SMALL_WAVES_RAIN, rain);
 	float bump = mix(BUMP, BUMP_RAIN, rain);
-	vec3 n = n0 * BIG_WAVES.x + n1 * BIG_WAVES.y + n2 * mid_w.x + n3 * mid_w.y + n4 * small_w.x + n5 * small_w.y;
+	vec3 n = n0 * BIG_WAVES.x + n1 * BIG_WAVES.y + n2 * mid_w.x + n3 * mid_w.y + n4 * small_w.x + n5 * small_w.y + ripple_add;
 	n = normalize(vec3(-n.x * bump, -n.y * bump, n.z));
 	vec3 sun_w = normalize(mw(sun_dir));
 	vec3 view_dir = normalize(p - cam);
@@ -745,6 +879,9 @@ void fragment() {
 	vec3 spec_n = normalize(vec3(n.x * SPEC_BUMPINESS, n.y * SPEC_BUMPINESS, n.z));
 	float phong = max(dot(reflect(view_dir, spec_n), sun_w), 0.0);
 	float specular = clamp(pow(atan(phong * 1.55), SPEC_HARDNESS) * SPEC_BRIGHTNESS, 0.0, 1.0) * ss.a;
+	// sztuczny połysk kręgów deszczu (rainSpecular), wygaszany przezroczystością wody
+	vec3 rain_spec = abs(rain_ripple.w) * mix(vec3(max(0.0, mix(-0.3, 1.0, sun_fade))), vec3(1.0), 0.05) * 0.5;
+	rain_spec *= clamp(fresnel * 6.0 + specular, 0.0, 1.0);
 	vec3 col;
 	float alpha_out = 1.0;
 	// [Water] refraction (@waterRefraction): bez załamania – kolor wody z odbiciem i przezroczystość waterTransparency
@@ -763,7 +900,7 @@ void fragment() {
 			refraction = mix(refraction, water_color, clamp(factor, 0.0, 1.0));
 		}
 		if (scattering_on) {
-		vec3 sn = n0 * BIG_WAVES.x * 0.5 + n1 * BIG_WAVES.y * 0.5 + n2 * mid_w.x * 0.2 + n3 * mid_w.y * 0.2 + n4 * small_w.x * 0.1 + n5 * small_w.y * 0.1;
+		vec3 sn = n0 * BIG_WAVES.x * 0.5 + n1 * BIG_WAVES.y * 0.5 + n2 * mid_w.x * 0.2 + n3 * mid_w.y * 0.2 + n4 * small_w.x * 0.1 + n5 * small_w.y * 0.1 + ripple_add;
 		sn = normalize(vec3(-sn.xy * bump, sn.z));
 		float sun_h = sun_w.z;
 		vec3 scol = mix(SCATTER_COLOUR * vec3(1.0, 0.4, 0.0), SCATTER_COLOUR, max(1.0 - exp(-sun_h * SUN_EXT), 0.0));
@@ -771,7 +908,7 @@ void fragment() {
 		float sra = max(dot(reflect(sun_w, sn), view_dir) * 2.0 - 1.2, 0.0);
 		refraction = mix(refraction, scol, sl * sra * SCATTER_AMOUNT * sun_fade * ss.a * max(1.0 - exp(-sun_h), 0.0));
 		}
-		col = mix(refraction, reflection, fresnel) + specular * ss.rgb;
+		col = mix(refraction, reflection, fresnel) + specular * ss.rgb + rain_spec;
 		// chwiejne brzegi: na płyciźnie przejście w czyste załamanie
 		if (wobbly_on) {
 		vec3 sr = texture(normal_map, normal_coords(wuv, 2.0, 2.7, -t, 0.05, 0.1, n3)).rgb - 0.5 + texture(normal_map, normal_coords(wuv, 2.0, 2.7, t, 0.04, -0.13, n4)).rgb - 0.5;
@@ -782,7 +919,7 @@ void fragment() {
 		col = mix(raw_refr, col, shore);
 		}
 	} else {
-		col = mix(water_color, reflection, (1.0 + fresnel) * 0.5) + specular * ss.rgb;
+		col = mix(water_color, reflection, (1.0 + fresnel) * 0.5) + specular * ss.rgb + rain_spec;
 		alpha_out = clamp(fresnel * 6.0 + specular, 0.0, 1.0);
 	}
 	ALBEDO = to_linear(clamp(col, 0.0, 1.0));
@@ -968,4 +1105,8 @@ func _update_water(r: Dictionary, to_sun: Vector3) -> void:
 		fog = env.background_color
 	m.set_shader_parameter("sky_color", Vector3(sky.r, sky.g, sky.b))
 	m.set_shader_parameter("fog_color", Vector3(fog.r, fog.g, fog.b))
-	m.set_shader_parameter("rain", 1.0 if weather in ["rain", "thunder"] and not interior else 0.0)
+	# RenderingManager: setRainIntensity(getRainRipplesEnabled ? getPrecipitationAlpha : 0) – także fale i brzegi
+	m.set_shader_parameter("rain", float(r.get("precip_alpha", 0.0)) if bool(r.get("ripples", false)) and not interior else 0.0)
+	m.set_shader_parameter("rain_detail", clampi(int(rain_ripple_detail), 0, 2))
+	m.set_shader_parameter("cell_origin", _cell_origin_mw())
+	_update_ripples(m)

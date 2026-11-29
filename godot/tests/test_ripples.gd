@@ -1,0 +1,100 @@
+extends SceneTree
+## Roadmapa 2.2: kręgi na wodzie i plusk jak OpenMW 0.51 – emitery aktorów (RippleSimulation::update: w wodzie
+## i nie całkiem zanurzony albo chodzi po wodzie), krok symulacji ≤ 1 na klatkę przy ≥ 1/60 s, przesunięcie
+## mapy za graczem (2,5 j. na teksel), kręgi deszczu w shaderze wody (rain_ripples.glsl, rainIntensity =
+## przezroczystość opadów przy Weather_Rain_Ripples), dźwięk lądowania DefaultLand / DefaultLandWater.
+## godot --headless --path godot -s res://tests/test_ripples.gd -- --data=WYNIKI(aktorzy) --pos=2300,2400,900 --scripts=0
+
+const RP := preload("res://scripts/mw/mw_ripples.gd")
+const MWActor := preload("res://scripts/mw/mw_actor.gd")
+
+var failures: Array[String] = []
+var checks := 0
+
+func check(c: bool, m: String) -> void:
+	checks += 1
+	if not c:
+		failures.append(m)
+		printerr("FAIL: ", m)
+
+func _init() -> void:
+	_run.call_deferred()
+
+func _frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+func _run() -> void:
+	# emitery: stopy pod wodą, głowa nad – tak; całkiem zanurzony – nie; na lądzie – nie; chodzący po wodzie – tak
+	check(RP.actor_emits(-1.0, 1.9, 0.9, 0.0, false), "w wodzie, głowa nad – kręgi")
+	check(not RP.actor_emits(-3.0, 1.9, 0.9, 0.0, false), "całkiem zanurzony – bez kręgów")
+	check(not RP.actor_emits(0.5, 1.9, 0.9, 0.0, false), "na lądzie – bez")
+	check(RP.actor_emits(0.0, 1.9, 0.9, 0.0, true), "chodzenie po wodzie – kręgi")
+	check(not RP.actor_emits(-1.0, 1.9, 0.9, -INF, false), "bez wody – bez")
+	var r = RP.new()
+	root.add_child(r)
+	await _frames(2)
+	r.emit(Vector2(100, 200))
+	check(not r.step(0.005, Vector2(0, 0), 0.0), "< 1/60 s – bez kroku")
+	await process_frame
+	check(r.step(0.02, Vector2(0, 0), 0.0), "≥ 1/60 s – krok")
+	check(not r.step(0.02, Vector2(0, 0), 0.0), "najwyżej jeden krok na klatkę")
+	await process_frame
+	r.step(0.02, Vector2(10, -6), 0.1)
+	check(r.center_mw.is_equal_approx(Vector2(10, -7.5)), "środek mapy = floor(gracz / 2,5) × 2,5 (%s)" % str(r.center_mw))
+	for i in 120:
+		r.emit(Vector2(0, 0))
+	check(r._positions.size() == 100, "bufor 100 punktów na krok")
+	r.paused = true
+	await process_frame
+	check(not r.step(1.0, Vector2.ZERO, 0.0) and r._positions.is_empty(), "pauza – bez kroku, emitery odrzucone")
+	r.queue_free()
+
+	var main := (load("res://main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
+	await _frames(20)
+	var env = main.envr
+	check(env != null, "środowisko")
+	if env == null:
+		_end()
+		return
+	var code: String = env.WATER_SHADER
+	check(code.contains("rain_combined(") and code.contains("ripple_map") and code.contains("rain_spec"), "shader wody: kręgi deszczu, mapa kręgów, połysk deszczu")
+	# intensywność: przezroczystość opadów przy włączonych kręgach
+	env.time_running = false
+	env.weather = "rain"
+	env.wm.current = env.wm.idx("rain")
+	env.wm.next_w = -1
+	env.apply()
+	var m: ShaderMaterial = env._water_material()
+	if env.water_mode == "shader":
+		check(is_equal_approx(float(m.get_shader_parameter("rain")), 1.0), "deszcz – rainIntensity 1 (%s)" % str(m.get_shader_parameter("rain")))
+		check(int(m.get_shader_parameter("rain_detail")) == 1, "rain ripple detail domyślnie 1")
+		env.weather = "clear"
+		env.wm.current = env.wm.idx("clear")
+		env.apply()
+		check(is_zero_approx(float(m.get_shader_parameter("rain"))), "czyste niebo – bez kręgów deszczu")
+		check(env.ripples != null, "symulacja kręgów aktorów przy wodzie z shaderem")
+	var pr: Dictionary = env.wm._precip(env.wm.idx("rain"))
+	check(bool(pr.get("ripples", false)), "Weather_Rain_Ripples przy opadach")
+	check(not bool(env.wm._precip(env.wm.idx("clear")).get("ripples", true)), "bez opadów – bez kręgów")
+	# plusk: wpadnięcie do wody w locie
+	var heard: Array = []
+	MWActor.land_sound = func(a, w): heard.append(w)
+	var pl: CharacterBody3D = MWActor.new()
+	main.add_child(pl)
+	pl.global_position = Vector3(0, 500, 0)
+	pl.water_level = 499.0
+	pl._fall_start = 503.0
+	pl._air_time = 0.5
+	pl.global_position.y = 497.0
+	for i in 4:
+		await physics_frame
+	check(heard.has(true), "wpadnięcie do wody – DefaultLandWater (%s)" % str(heard))
+	pl.queue_free()
+	MWActor.land_sound = Callable()          # statyczna lambda testu – bez odwołań po zakończeniu
+	_end()
+
+func _end() -> void:
+	print("RESULT ", JSON.stringify({"test": "ripples", "checks": checks, "failures": failures}))
+	quit(0 if failures.is_empty() else 1)

@@ -70,14 +70,16 @@ const VIDEO_PAGES := [
 		{"t": "check", "key": "water_refraction", "cap": "Refraction", "def": false},         # [Water] refraction
 		{"t": "check", "key": "sunlight_scattering", "cap": "SunlightScattering", "def": true},
 		{"t": "check", "key": "wobbly_shores", "cap": "WobblyShores", "def": true},
-		# WaterTextureSize ([Water] rtt size: 512 / 1024 / 2048) i WaterReflectionDetail ([Water] reflection detail);
-		# WaterRainRippleDetail pominięte – port nie ma kręgów deszczu na wodzie
+		# WaterTextureSize ([Water] rtt size: 512 / 1024 / 2048), WaterReflectionDetail ([Water] reflection detail)
+		# i WaterRainRippleDetail ([Water] rain ripple detail)
 		{"t": "combo", "key": "water_rtt_size", "cap": "WaterShaderTextureQuality", "def": 512,
 			"options": ["QualityLow", "QualityMedium", "QualityHigh"], "values": [512, 1024, 2048]},
 		{"t": "combo", "key": "water_reflection_detail", "cap": "ReflectionShaderDetail", "def": 2,
 			"options": ["ReflectionShaderDetailSky", "ReflectionShaderDetailTerrain", "ReflectionShaderDetailWorld",
 				"ReflectionShaderDetailObjects", "ReflectionShaderDetailActors", "ReflectionShaderDetailGroundcover"],
 			"values": [0, 1, 2, 3, 4, 5]},
+		{"t": "combo", "key": "rain_ripple_detail", "cap": "RainRippleDetail", "def": 1,
+			"options": ["RainRippleDetailSimple", "RainRippleDetailSparse", "RainRippleDetailDense"], "values": [0, 1, 2]},
 	]],
 ]
 const STANDARD_RESOLUTIONS := ["1280x720", "1366x768", "1600x900", "1920x1080", "1920x1200", "2560x1080",

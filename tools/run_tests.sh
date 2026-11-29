@@ -189,6 +189,7 @@ run_gd test_ai_cast.gd --data="$WORK/actors_out" --project="$WORK/project_ai_cas
 run_gd test_first_person.gd --data="$WORK/actors_out" --project="$WORK/project_first_person" --pos=2300,2400,900 --scripts=0
 run_gd test_swim_move.gd --data="$WORK/actors_out" --project="$WORK/project_swim_move" --pos=2300,2400,900 --scripts=0
 run_gd test_sunglare.gd --data="$WORK/actors_out" --project="$WORK/project_sunglare" --pos=2300,2400,900 --scripts=0
+run_gd test_ripples.gd --data="$WORK/actors_out" --project="$WORK/project_ripples" --pos=2300,2400,900 --scripts=0
 run_gd test_enemy_health.gd --data="$WORK/actors_out" --project="$WORK/project_enemy_health" --pos=2300,2400,900 --scripts=0
 run_gd test_cursor_drop.gd --data="$WORK/actors_out" --project="$WORK/project_cursor_drop" --pos=2300,2400,900 --scripts=0
 run_gd test_pickpocket.gd --data="$WORK/actors_out" --project="$WORK/project_pickpocket" --pos=2300,2400,900 --scripts=0
@@ -251,6 +252,10 @@ if [[ $RENDER == 1 ]]; then
   eval $XV "$GODOT" --path "$ROOT/godot" -s res://tests/render_sunglare.gd > "$WORK/render_sunglare.log" 2>&1 \
     || { grep -E "RESULT|ERROR" "$WORK/render_sunglare.log" | head; echo "render_sunglare: BŁĄD"; exit 1; }
   grep RESULT "$WORK/render_sunglare.log"; pass "render_sunglare.gd"
+  # kręgi aktora i deszczu w shaderze wody (RipplesSurface, rain_ripples.glsl)
+  eval $XV "$GODOT" --path "$ROOT/godot" --resolution 320x320 -s res://tests/render_ripples.gd > "$WORK/render_ripples.log" 2>&1 \
+    || { grep -E "RESULT|ERROR" "$WORK/render_ripples.log" | head; echo "render_ripples: BŁĄD"; exit 1; }
+  grep RESULT "$WORK/render_ripples.log"; pass "render_ripples.gd"
   # woda nad terenem w tej samej płaszczyźnie (migotanie kałuż) – test głębokości z renderowaniem
   eval $XV "$GODOT" --path "$ROOT/godot" --resolution 480x270 -s res://tests/test_water_coplanar.gd \
     > "$WORK/water_coplanar.log" 2>&1 \

@@ -1339,6 +1339,24 @@ rozmiar jak CelestialBody (bok 450 w odległości 1000: połowa kąta atan 0,225
 przezroczystość × Glare_View (adjustTransparency – przy pochmurnej i deszczowej pogodzie tarcza znika; port
 ją pokazywał). Diagnostyka `--sun-diag=1` (MWGODOT_SUN). Testy: test_sunglare (21), render_sunglare (obraz).
 
+### 7.21e Kręgi na wodzie i plusk (roadmapa 2.2)
+
+* kręgi aktorów (RippleSimulation + RipplesSurface przy wodzie z shaderem): mapa 1024² tekseli po 2,5 j. wokół
+  gracza (RGBA16F), wbicie kręgów (12 tekseli × getTemporalWaveSizeMultiplier) i równanie falowe applySprings,
+  krok raz na klatkę przy ≥ 1/60 s, przesunięcie mapy za graczem; emiterem każdy aktor w wodzie, nie całkiem
+  zanurzony (isUnderwater i !isSubmerged), albo chodzący po wodzie; shader wody dodaje normalną z mapy
+  (rippleAdd, blendClose/blendFar). Port: blobber i symulacja w jednym przebiegu (wbicie liczone też dla
+  próbek sąsiadów), dwa SubViewporty na zmianę – mw_ripples.gd;
+* pociski: płaszczyzna wody koliduje z pociskami (CollisionType_Water) – strzała kończy lot na wodzie, czar
+  wybucha na powierzchni, krąg w miejscu trafienia (port wcześniej przelatywał przez wodę);
+* deszcz: rain_ripples.glsl (rainCombined, połysk rainSpecular), rainIntensity = przezroczystość opadów przy
+  hasRipples (Weather_Rain_Ripples / Weather_Snow_Ripples – esmfallbacks.lua) – także fale i brzegi zamiast
+  dawnego 0/1; [Water] rain ripple detail (0/1/2) w oknie opcji (Water) i w launcherze;
+* plusk: po wylądowaniu NPC i gracza „DefaultLandWater” w wodzie lub na niej, „DefaultLand” na podłożu
+  (wcześniej bez dźwięku; port pomija pojedyncze klatki bez podłoża na stokach – < 0,2 s lotu bez skoku).
+Woda prosta (bez shadera) w OpenMW ma kręgi cząsteczkowe (ripple00–03, Water_MaxNumberRipples) – do zrobienia.
+Testy: test_ripples (20), render_ripples (obraz: kręgi aktora i deszczu zmieniają wodę przy płaskiej mapie fal).
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).
@@ -1422,6 +1440,7 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * MCP: porównanie pływania z OpenMW (swimcmp, rlf_swim, swim_compare.gd / --swim-compare)
 * Etap 10 (roadmapa 1.1): pływanie i ruch jak CharacterController (obrót w miejscu, ruch w bok, ruch z animacji, skala rasy)
 * Etap 10 (roadmapa 2.1): błysk i odblask słońca z zasłanianiem, tarcza słońca w rozmiarze i przezroczystości OpenMW
+* Etap 10 (roadmapa 2.2): kręgi na wodzie (aktorzy, pociski, deszcz), opcja Rain Ripple Detail, dźwięki lądowania
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty

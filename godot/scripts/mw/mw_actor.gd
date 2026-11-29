@@ -36,6 +36,10 @@ var height := 1.8
 ## Połowa wysokości z „Bounding Box” szkieletu × wzrost rasy (Actor::getRenderingHalfExtents – NPC i gracz);
 ## 0 – z kształtu kolizji. Poziom pływania i zanurzenia jak OpenMW (mSwimLevel z wymiarów renderowania).
 var render_half_z := 0.0
+## CharacterController (lądowanie po skoku/upadku, tylko NPC i gracz): dźwięk „DefaultLandWater” w wodzie albo na
+## niej, „DefaultLand” na podłożu – (aktor, w wodzie). Ustawia main.
+static var land_sound := Callable()
+var _air_time := 0.0
 ## Ruch z animacji (CharacterController: movementFromAnimation): chwilowe tempo przesunięcia korzenia grupy
 ## ruchu względem średniego (calcAnimVelocity) – np. pływak przyspiesza przy wyrzucie rąk, zwalnia w ślizgu.
 var anim_move_factor := 1.0
@@ -227,7 +231,13 @@ func step(delta: float) -> void:
 			velocity.y = maxf(velocity.y, 0.0)
 	swimming = global_position.y + height * swim_height_scale < water_level
 	if swimming:
+		if not is_nan(_fall_start):
+			# wpadnięcie do wody w locie: lądowanie (bez obrażeń w wodzie), plusk
+			landed.emit((_fall_start - global_position.y) * MWCoords.UNITS_PER_METER)
+			if land_sound.is_valid() and (jumping or _air_time > 0.2):
+				land_sound.call(self, true)
 		_fall_start = NAN
+		_air_time = 0.0
 		jumping = false
 		# kierunek ruchu wg patrzenia (także w górę/w dół), skok = w górę; nie wyżej niż powierzchnia
 		var d := look_basis() * Vector3(move_input.x, 0, move_input.y)
@@ -298,13 +308,22 @@ func step(delta: float) -> void:
 		_try_step(start, Vector3(wish.x, 0.0, wish.z) * delta)
 	var now_ground := is_on_floor() or on_water
 	if not now_ground:
+		_air_time += delta
 		if slow_fall >= 1.0 and (is_nan(_fall_start) or global_position.y > _fall_start):
 			_fall_start = global_position.y
 	elif not was_floor:
+		var was_jump := jumping
 		jumping = false
 		if not is_nan(_fall_start):
 			landed.emit((_fall_start - global_position.y) * MWCoords.UNITS_PER_METER)
+			# is_on_floor Godota gubi podłoże na stokach i stopniach na pojedyncze klatki – dźwięk tylko po
+			# skoku albo locie dłuższym niż 0,2 s (OpenMW: mInJump przy stabilnym onGround)
+			if land_sound.is_valid() and (was_jump or _air_time > 0.2):
+				land_sound.call(self, on_water or (water_level > -INF and global_position.y < water_level))
 		_fall_start = NAN
+		_air_time = 0.0
+	else:
+		_air_time = 0.0
 
 ## Ciało (kształt kolizji wyłączony po śmierci – enableActorCollision(false) w OpenMW wyłącza tylko zderzenia
 ## innych z ciałem, samo ciało nadal zderza się ze światem): pod wodą wypływa na poziom pływania (25 j./s), poza

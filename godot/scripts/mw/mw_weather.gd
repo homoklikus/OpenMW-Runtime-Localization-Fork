@@ -162,7 +162,10 @@ func _stars(hour: float, t: Dictionary, s: Array) -> float:
 ## Opady pogody (Weather: Using_Precip → deszcz, efekt cząsteczkowy 6–9, parametry deszczu z Fallback).
 func _precip(w: int) -> Dictionary:
 	var n: String = INI[w]
-	return {"rain": text("Weather_%s_Using_Precip" % n) == "1", "particle_effect": w if w >= 6 else -1,
+	var precip := text("Weather_%s_Using_Precip" % n) == "1"
+	# esmfallbacks.lua: hasRipples = Weather_Rain_Ripples przy opadach, Weather_Snow_Ripples dla „Snow”
+	var ripples := num("Weather_Rain_Ripples", 1.0) > 0.5 if precip else (num("Weather_Snow_Ripples", 0.0) > 0.5 if n == "Snow" else false)
+	return {"rain": precip, "ripples": ripples, "particle_effect": w if w >= 6 else -1,
 		"rain_max_raindrops": int(num("Weather_%s_Max_Raindrops" % n, 0)), "rain_diameter": num("Weather_%s_Rain_Diameter" % n, 600.0),
 		"rain_height_min": num("Weather_%s_Rain_Height_Min" % n, 200.0), "rain_height_max": num("Weather_%s_Rain_Height_Max" % n, 700.0),
 		"rain_entrance_speed": num("Weather_%s_Rain_Entrance_Speed" % n, 7.0), "rain_speed": num("Weather_Precip_Gravity", 575.0)}

@@ -390,6 +390,7 @@ func _ready() -> void:
 		return
 	MWEnvironment.water_mode = "shader" if bool(settings.get("water_shader", true)) else "simple"
 	envr = MWEnvironment.new()
+	envr.rain_ripple_detail = int(settings.get("rain_ripple_detail", 1))
 	envr.name = "Environment"
 	envr.main = self
 	envr.data_root = data
@@ -452,6 +453,7 @@ func _ready() -> void:
 	else:
 		_update_streaming(true)
 	player.landed.connect(_on_player_landed)
+	preload("res://scripts/mw/mw_actor.gd").land_sound = _actor_land_sound
 	player.jumped.connect(_on_player_jumped)
 	var scripted_start := lp.is_empty() and scripts != null and _scripted_chargen_wanted()
 	if scripted_start:
@@ -699,6 +701,20 @@ func _on_character_created(st: Dictionary) -> void:
 	_init_player_items()
 
 ## Obrażenia od upadku (OpenMW getFallDamage; w wodzie bez obrażeń). Śmierć i jej skutki – etap 7.
+func _exit_tree() -> void:
+	var A := preload("res://scripts/mw/mw_actor.gd")
+	if A.land_sound.is_valid() and A.land_sound.get_object() == self:
+		A.land_sound = Callable()
+
+## CharacterController::update: po wylądowaniu NPC (także gracz) – „DefaultLandWater” w wodzie lub na niej,
+## „DefaultLand” na podłożu (playSound3D, Foot); stworzenia bez dźwięku.
+func _actor_land_sound(a: Node3D, in_water: bool) -> void:
+	if audio == null or not is_instance_valid(a):
+		return
+	if a != player and String(a.get_meta("mw_actor", "")) != "npc":
+		return
+	audio.play("DefaultLandWater" if in_water else "DefaultLand", a.global_position)
+
 func _on_player_landed(height: float) -> void:
 	var st := player_stats()
 	if st.is_empty() or player.swimming or player.fly:
@@ -1392,6 +1408,17 @@ func _update_combat(dt: float) -> void:
 		var q := PhysicsRayQueryParameters3D.create(from, to)
 		q.exclude = [player.get_rid()] if shooter == player else ([(shooter as CollisionObject3D).get_rid()] if shooter is CollisionObject3D else [])
 		var wall := player.get_world_3d().direct_space_state.intersect_ray(q)
+		# PhysicsSystem: płaszczyzna wody koliduje z pociskami (CollisionType_Water → setHitWater); trafienie
+		# w wodę – emitWaterRipple w miejscu trafienia (ProjectileManager::moveProjectiles)
+		var wl: float = float(player.water_level) if player != null else -INF
+		if wl > -1e20 and (from.y - wl) * (to.y - wl) < 0.0 and hit_actor.is_empty():
+			var wt: float = (from.y - wl) / (from.y - to.y)
+			var wp: Vector3 = from.lerp(to, wt)
+			if wall.is_empty() or from.distance_to(wp) < from.distance_to(wall.position):
+				wall = {"position": wp, "water": true}
+		if bool(wall.get("water", false)) and envr != null and envr.ripples != null:
+			var rp := MWCoords.godot_to_mw(wall.position)
+			envr.ripples.emit(Vector2(rp.x, rp.y))
 		if p.has("bolt"):
 			if not hit_actor.is_empty() or not wall.is_empty() or p.life <= 0.0:
 				explode_bolt(p, wall.get("position", to) if hit_actor.is_empty() else to, hit_actor)
@@ -2261,6 +2288,7 @@ func apply_live_settings() -> void:
 		envr.env.fog_enabled = bool(settings.get("fog", true))
 		if envr.has_method("set_water_mode"):
 			envr.set_water_mode("shader" if bool(settings.get("water_shader", true)) else "simple")
+		envr.rain_ripple_detail = int(settings.get("rain_ripple_detail", 1))      # [Water] rain ripple detail
 	# ustawienia z okna opcji OpenMW (Prefs/Controls/Video)
 	UI.set_window_alpha(float(settings.get("menu_transparency", 0.84)))
 	if tooltips != null:
