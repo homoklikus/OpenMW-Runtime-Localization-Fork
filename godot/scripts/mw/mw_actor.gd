@@ -117,6 +117,20 @@ func _ready() -> void:
 	# NPC i gracz – wymiary renderowania (Bounding Box szkieletu × wzrost rasy)
 	height = render_half_z * 2.0 if render_half_z > 0.0 else h
 
+## Kształt kolizji z „Bounding Box” (Actor: mOriginalHalfExtents, mMeshTranslation) – także po zbudowaniu
+## (gracz: model z kreatora). Półwymiary i środek w metrach w osiach Godota.
+func set_collision_box(half: Vector3, center: Vector3) -> void:
+	capsule_extents = half
+	capsule_center = center
+	capsule_height = half.y * 2.0
+	capsule_radius = maxf(half.x, half.z)
+	var col := get_node_or_null("Capsule") as CollisionShape3D
+	if col != null and col.shape is BoxShape3D:
+		(col.shape as BoxShape3D).size = half * 2.0
+		col.position = center
+	if render_half_z <= 0.0:
+		height = half.y * 2.0
+
 ## Actor::getCurrentSpeed: ruch w bok (|x| > 2|y| – movementSettings.mIsStrafing bez turnToMovementDirection)
 ## × 0,75; ruch z animacji (anim_move_factor).
 func move_mult() -> float:

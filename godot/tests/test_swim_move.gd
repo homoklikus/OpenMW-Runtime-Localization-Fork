@@ -123,6 +123,18 @@ func _run() -> void:
 	var hz := MWActorVisual.apply_race_scale(m)
 	check(m.scale.is_equal_approx(Vector3(1.25, 1.06, 1.25)), "skala modelu z wagi i wzrostu rasy")
 	check(is_equal_approx(hz, 0.95 * 1.06), "połowa wysokości renderowania × wzrost (%f)" % hz)
+	# kształt kolizji z Bounding Box (bez skali rasy), przed i po wejściu do drzewa
+	m.set_meta("mw_box_center", Vector3(0, 0.95, 0))
+	var act: CharacterBody3D = preload("res://scripts/mw/mw_actor.gd").new()
+	check(MWActorVisual.apply_collision_box(act, m), "kształt z Bounding Box")
+	root.add_child(act)
+	var col := act.get_node_or_null("Capsule") as CollisionShape3D
+	check(col != null and (col.shape as BoxShape3D).size.is_equal_approx(Vector3(0.84, 1.9, 0.82)) and col.position.is_equal_approx(Vector3(0, 0.95, 0)),
+		"prostopadłościan 0,84 × 1,9 × 0,82 m, środek 0,95 m (%s)" % (str((col.shape as BoxShape3D).size) if col else "brak"))
+	check(is_equal_approx(act.height, 1.9), "wysokość pływania z kształtu bez danych renderowania (%f)" % act.height)
+	act.set_collision_box(Vector3(0.5, 1.0, 0.5), Vector3(0, 1.0, 0))
+	check((col.shape as BoxShape3D).size.is_equal_approx(Vector3(1, 2, 1)), "zmiana kształtu po zbudowaniu (gracz)")
+	act.queue_free()
 	m.free()
 	var npc_scaled := 0
 	for n in main.ai.actor_nodes():

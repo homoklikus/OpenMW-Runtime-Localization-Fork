@@ -114,6 +114,7 @@ func rebuild() -> void:
 	actor.add_child(m)
 	model = m
 	# Npc::adjustScale (wzrost i waga rasy gracza) i poziom pływania z wymiarów renderowania
+	MWActorVisual.apply_collision_box(actor, m)
 	var hz := MWActorVisual.apply_race_scale(m)
 	if fp_model != null:
 		MWActorVisual.apply_race_scale(fp_model)

@@ -403,6 +403,15 @@ static func apply_race_scale(model: Node3D, ref_scale := 1.0) -> float:
 		return 0.0
 	return float((model.get_meta("mw_half_extents") as Vector3).y) * rs.y * ref_scale
 
+## Kształt kolizji NPC z „Bounding Box” szkieletu (bez skali rasy – Npc::adjustScale nie skaluje kolizji).
+static func apply_collision_box(actor: Node, model: Node3D) -> bool:
+	if actor == null or model == null or not model.has_meta("mw_half_extents") or not actor.has_method("set_collision_box"):
+		return false
+	var he: Vector3 = model.get_meta("mw_half_extents")
+	var c: Vector3 = model.get_meta("mw_box_center", Vector3(0, he.y, 0))
+	actor.set_collision_box(he, c)
+	return true
+
 ## Chwilowe tempo przesunięcia korzenia w chwili `pos` grupy względem średniego (mw_speed): 1 – bez danych.
 ## CharacterController bierze ruch z animacji (movementFromAnimation), więc aktor przyspiesza i zwalnia z rytmem
 ## kroku albo wyrzutu rąk; port porusza fizyką ze stałą prędkością × ten mnożnik.
@@ -511,8 +520,11 @@ func build_npc_rec(npc: Dictionary, npc_id: String, seed: int = 0, sid := "", it
 	var bb = _find_bounding_box(src)
 	if bb is Dictionary:
 		var e: Array = bb.get("extents", [])
+		var cc: Array = bb.get("center", [])
 		if e.size() == 3:
 			root.set_meta("mw_half_extents", Vector3(float(e[0]), float(e[1]), float(e[2])))
+			if cc.size() == 3:
+				root.set_meta("mw_box_center", Vector3(float(cc[0]), float(cc[1]), float(cc[2])))
 	var sex := "female" if female else "male"
 	var rh := float((race.get("height", {}) as Dictionary).get(sex, 1.0)) if race.get("height") is Dictionary else 1.0
 	var rw := float((race.get("weight", {}) as Dictionary).get(sex, 1.0)) if race.get("weight") is Dictionary else 1.0

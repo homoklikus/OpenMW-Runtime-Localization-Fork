@@ -1316,7 +1316,16 @@ Różnice znalezione (OpenMW 0.51 → port przed poprawką):
 Po poprawkach (RTX 5090, te same fazy): wszystkie grupy zgodne, tempo obrotu 0,499/0,5, ruch w bok 48,7/44,2,
 w bok biegiem 87,4/82,3, poziom wynurzenia −120,4/−119,8, rytm przyspieszeń jak w OpenMW; średnia prędkość
 na wprost o 5–9 % wyższa (start fazy, próbkowanie). Testy: test_swim_move (25), regresja pełnego zestawu.
-Do zrobienia osobno: wysokość oka gracza wg rasy (kamera 1,65 m stała), kształt kolizji NPC z Bounding Box.
+Dalsze kroki (ta sama seria porównań):
+* wstęp grup ruchu: OpenMW gra grupę od klucza „start” (pierwsze ~0,5 s powolne, ~19 j./s), potem pętlę –
+  port od razu pętlę; po dodaniu wstępu prędkości 3D w fazach zgodne do ~3 % (nurkowanie 56,4/56,3,
+  w bok 43,0/44,2, wstecz 59,2/60,2), tempo animacji przy wynurzaniu z prędkości zamierzonej (0,616/0,616);
+* wysokość oka: OpenMW w pierwszej osobie śledzi węzeł „Camera” szkieletu 1st – 124,7 j. nad stopami Dunmera,
+  w trzeciej punkt 124 j. × skala węzła bazowego (z wzrostem rasy); port miał stałe 1,65 m (115,5 j.) – teraz
+  124,7 / 124 jak OpenMW (pomiar w obu silnikach na lądzie przy Seyda Neen);
+* kształt kolizji NPC i gracza z „Bounding Box” szkieletu (0,84 × 1,9 × 0,81 m, środek 0,95 m, bez skali rasy –
+  Npc::adjustScale nie dotyczy kolizji) zamiast stałego 0,7 × 1,8 × 0,7 m.
+Pełny zestaw testów: zielony (Xvfb + lavapipe).
 
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
