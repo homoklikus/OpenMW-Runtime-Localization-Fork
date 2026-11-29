@@ -1514,6 +1514,7 @@ func _update_magic(dt: float) -> void:
 		return
 	magic.tick(combat.player_fighter(), dt)
 	_update_knockdown(player_stats(), dt)      # powalenie i nokaut gracza (kondycja < 0) – jak NPC
+	_update_block(player_stats(), player_body.active_player() if player_body != null else null)
 	if player != null:
 		player.move_flags = player_stats().get("move_flags", {})
 		magic.apply_movement(combat.player_fighter(), player)
@@ -1538,6 +1539,7 @@ func _update_magic(dt: float) -> void:
 				_restore_actor_fatigue(combat.fighter_of(n), a, dt)
 			if a is Dictionary and not bool(a.get("dead", false)):
 				_update_knockdown(a, dt, n)
+				_update_block(a, _death_player(n))
 				if not bool(a.get("knocked_down", false)):
 					_update_npc_weapon(n)
 			if a is Dictionary and "move_flags" in n:
@@ -1554,6 +1556,20 @@ const KNOCKDOWN_TIME := 2.0     # czas powalenia bez grupy knockdown w szkieleci
 ## animacji – KNOCKDOWN_TIME. Nokaut zapętla odcinek „loop start” → „loop stop” grupy knockout, dopóki kondycja
 ## < 0, potem gra do końca (wstawanie) – warstwa animacji z Priority_Knockdown (MWAnimLayers). OnKnockout: dokładnie jedna klatka po powaleniu (knockedDownOneFrame →
 ## knockedDownOverOneFrame); wstanie kasuje oba.
+## refreshHitRecoilAnims (blok): po udanym bloku (setBlock) grupa „shield” od „block start” do „block stop”,
+## priorytet Hit, lewe ramię Block, dół WeaponLowerBody; nie w czasie powalenia; gracz – blok od nowa.
+func _update_block(a: Dictionary, ap: AnimationPlayer) -> void:
+	if not bool(a.get("block", false)):
+		return
+	a.erase("block")
+	if bool(a.get("knocked_down", false)) or ap == null or not ap.has_animation("shield"):
+		return
+	var la = AnimLayers.of(ap)
+	if la.is_playing("shield"):
+		la.disable("shield")
+	var prio := [AnimLayers.PRIORITY_WEAPON_LOWER_BODY, AnimLayers.PRIORITY_HIT, AnimLayers.PRIORITY_BLOCK, AnimLayers.PRIORITY_HIT]
+	la.play("shield", prio, AnimLayers.MASK_ALL, true, 1.0, "block start", "block stop", 0.0, 0x7fffffff)
+
 func _update_knockdown(a: Dictionary, dt: float, n: Node = null) -> void:
 	var knockout := a.has("fatigue") and float(a.fatigue) < 0.0
 	if knockout and not bool(a.get("knocked_down", false)):

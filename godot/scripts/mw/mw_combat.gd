@@ -538,16 +538,26 @@ func elemental_shields(att: Dictionary, vic: Dictionary) -> void:
 
 ## blockMeleeAttack: tylko ofiara gotowa do bloku (dobyta broń, tarcza, nie atakuje) – gracz; NPC (AI) – etap 8.
 func block(att: Dictionary, vic: Dictionary, w: Dictionary, damage: float, strength: float, roll := -1) -> bool:
-	if vic.kind != "player" or not main.player_ready_to_block():
+	# blockMeleeAttack: aktor z ekwipunkiem (NPC, gracz, stworzenie z flagą broni), nie powalony, bez odrzutu,
+	# nie sparaliżowany, gotowy do bloku (isReadyToBlock: bieżący typ broni bez flagi dwuręcznej), tarcza w lewej ręce
+	if vic.kind == "creature" and not bool(vic.rec.get("weapon_and_shield", false)):
+		return false
+	if knocked_down(vic) or magic_effect(vic, FX_PARALYZE) > 0.0:
+		return false
+	if not ready_to_block(vic):
 		return false
 	var sh: Dictionary = equipment(vic).get(EQ.SLOT_CARRIED_LEFT, {})
 	if sh.is_empty() or sh.kind != "armor":
+		return false
+	# kąt do atakującego względem kierunku patrzenia ofiary: fCombatBlockLeftAngle…fCombatBlockRightAngle
+	var an: float = block_angle(att, vic)
+	if not is_nan(an) and (an < float(_gmst("fCombatBlockLeftAngle", -90.0)) or an > float(_gmst("fCombatBlockRightAngle", 30.0))):
 		return false
 	var vat := attributes(vic)
 	var block_term := skill(vic, SK_BLOCK) + 0.2 * float(vat[A_AGILITY]) + 0.1 * float(vat[A_LUCK])
 	var swing := strength * float(_gmst("fSwingBlockMult", 1.0)) + float(_gmst("fSwingBlockBase", 1.0))
 	var bt := block_term * swing
-	if main.player.move_input.y >= 0.0:
+	if not _moving_forward(vic):                # getMovementSettings().mPosition[1] <= 0
 		bt *= float(_gmst("fBlockStillBonus", 1.25))
 	bt *= fatigue_term(vic)
 	var aat := attributes(att)
@@ -555,17 +565,71 @@ func block(att: Dictionary, vic: Dictionary, w: Dictionary, damage: float, stren
 	var x := clampi(int(bt - at_term), int(_gmst("iBlockMinChance", 10)), int(_gmst("iBlockMaxChance", 50)))
 	if (roll if roll >= 0 else roll100()) >= x:
 		return false
+	if main.audio != null:                     # dźwięk trafienia zbroi wg umiejętności tarczy
+		var skid := armor_skill(sh.rec)
+		var snd = {21: "Light Armor Hit", 2: "Medium Armor Hit", 3: "Heavy Armor Hit"}.get(skid, "")
+		if snd != "":
+			main.audio.play(snd, vic.node.global_position if vic.get("node") is Node3D and vic.kind != "player" else null)
 	var sh_h := item_health(sh) - minf(item_health(sh), float(int(damage)))
 	_set_item_health(vic, EQ.SLOT_CARRIED_LEFT, sh_h)
-	if sh_h <= 0.0:
+	if sh_h <= 0.0 and vic.kind == "player":
 		main.unequip_slot(EQ.SLOT_CARRIED_LEFT)
-	var enc := minf(1.0, main.character.normalized_encumbrance(main.player_stats(), main.player_weight()))
+	var enc := minf(1.0, main.character.normalized_encumbrance(main.player_stats(), main.player_weight())) if vic.kind == "player" else 0.0
 	var loss := float(_gmst("fFatigueBlockBase", 4.0)) + enc * float(_gmst("fFatigueBlockMult", 0.0))
 	if not w.is_empty():
 		loss += float(w.rec.get("weight", 0.0)) * strength * float(_gmst("fWeaponFatigueBlockMult", 1.0))
 	set_fatigue(vic, fatigue(vic) - loss)
-	main.skill_used(SK_BLOCK, "block")
+	# blockerStats.setBlock(true): animacja „shield” w refreshHitRecoilAnims
+	if vic.kind == "player":
+		main.player_stats()["block"] = true
+	else:
+		_actor_state(vic)["block"] = true
+	if vic.kind == "player":
+		main.skill_used(SK_BLOCK, "block")
 	return true
+
+## isReadyToBlock (updateCarriedLeftVisible): bieżący typ broni (dobytej albo brak) bez flagi dwuręcznej.
+func ready_to_block(f: Dictionary) -> bool:
+	var wt := -1
+	if f.kind == "player":
+		if main.weapon_anim != null and main.weapon_anim_active():
+			wt = int(main.weapon_anim.weapon_type)
+		elif main.weapon_drawn:
+			wt = main.player_weapon_type()
+		if main._attack_hold >= 0.0 and not main.weapon_anim_active():
+			return false                        # bez animacji: zamach wyklucza blok (dawne przybliżenie)
+	else:
+		var n = f.get("node")
+		var wa = n.get_meta("mw_weapon_anim") if n is Node and is_instance_valid(n) and n.has_meta("mw_weapon_anim") else null
+		if wa != null:
+			wt = int(wa.weapon_type)
+	var t: Array = preload("res://scripts/mw/mw_weapon_anim.gd").TYPES.get(wt, ["", "", 0, false])
+	return not bool(t[3])
+
+## signedAngleRadians(atakujący − ofiara, kierunek patrzenia ofiary, oś Z) w stopniach; NAN – bez węzłów.
+func block_angle(att: Dictionary, vic: Dictionary) -> float:
+	var vn = vic.get("node") if vic.kind != "player" else main.player
+	var an = att.get("node") if att.kind != "player" else main.player
+	if not (vn is Node3D) or not (an is Node3D) or not is_instance_valid(vn) or not is_instance_valid(an):
+		return NAN
+	var d := MWCoords.godot_to_mw((an as Node3D).global_position) - MWCoords.godot_to_mw((vn as Node3D).global_position)
+	var fwd3 := -(vn as Node3D).global_basis.z          # +Y MW węzła = −Z Godota
+	var fwd := MWCoords.godot_to_mw(fwd3 + (vn as Node3D).global_position) - MWCoords.godot_to_mw((vn as Node3D).global_position)
+	var a2 := Vector2(d.x, d.y)
+	var f2 := Vector2(fwd.x, fwd.y)
+	if a2.length() < 1e-4 or f2.length() < 1e-4:
+		return NAN
+	# signedAngleRadians(v1, v2, normal) = atan2(normal·(v1×v2), v1·v2)
+	return rad_to_deg(atan2(a2.x * f2.y - a2.y * f2.x, a2.dot(f2)))
+
+func _moving_forward(f: Dictionary) -> bool:
+	if f.kind == "player":
+		return main.player.move_input.y < 0.0
+	var n = f.get("node")
+	if n is CharacterBody3D and is_instance_valid(n):
+		var v: Vector3 = (n as CharacterBody3D).velocity
+		return Vector2(v.x, v.z).dot(Vector2(-(n as Node3D).global_basis.z.x, -(n as Node3D).global_basis.z.z)) > 0.05
+	return false
 
 ## Npc/Creature::onHit – część przed obrażeniami: atakujący aktor, z którym ofiara jeszcze nie walczy → GetAttacked
 ## (stats.setAttacked), trafienie towarzysza przez gracza (friendlyHit: do 3 trafień bez reakcji) albo reakcja

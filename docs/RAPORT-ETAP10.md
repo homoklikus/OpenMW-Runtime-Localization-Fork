@@ -984,6 +984,15 @@ tłumienie światła pocisku przybliżone (OmniLight3D); zostają poświata zakl
 addSpellCastGlow dla obiektów, VFX_Summon_start/end, odbicie (VFX_ReflectTarget) i sprawdzenie na RTX po
 ponownej konwersji danych.
 
+**Blok tarczą (roadmapa 1.4):** jak blockMeleeAttack: blokuje każdy aktor z ekwipunkiem (dotąd tylko gracz) – NPC
+i stworzenia z flagą „Weapon & Shield”; bez bloku przy powaleniu i paraliżu; isReadyToBlock = bieżący typ broni
+bez flagi dwuręcznej (updateCarriedLeftVisible – także bez dobytej broni; dotąd gracz musiał mieć broń w ręku i nie
+zamachiwać się); kąt do atakującego (signedAngleRadians względem kierunku patrzenia, oś Z) w zakresie
+fCombatBlockLeftAngle…fCombatBlockRightAngle (dotąd bez sprawdzania – blok także od tyłu); premia fBlockStillBonus,
+gdy aktor nie idzie do przodu (NPC – z prędkości); dźwięk Light/Medium/Heavy Armor Hit wg umiejętności tarczy;
+postęp umiejętności tylko gracza; setBlock → refreshHitRecoilAnims: grupa „shield” od „block start” do
+„block stop”, priorytet Hit, lewe ramię Block, dół WeaponLowerBody. Test test_block (18 sprawdzeń).
+
 **Efekty przywołań, pułapki dusz i odbicia (roadmapa 1.7):** VFX_Summon_Start na przywołanym stworzeniu
 (summoning.cpp), VFX_Summon_End w świecie w miejscu usuwanego stworzenia (cleanupSummonedCreature), VFX_Soul_Trap
 w miejscu stworzenia przy udanej pułapce dusz i dźwięk „conjuration hit” w tym miejscu (dotąd bez pozycji),
@@ -1297,6 +1306,7 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10 (roadmapa 1.7): efekty wizualne czarów (Casting/Hit/Area/Bolt Visual, VFX_Hands) i ich dźwięki
 * Etap 10 (roadmapa 1.7): poświata zaklętych przedmiotów (addEnchantedGlow, addSpellCastGlow)
 * Etap 10 (roadmapa 1.7): efekty przywołań, pułapki dusz i odbicia czaru
+* Etap 10 (roadmapa 1.4): blok tarczą jak blockMeleeAttack (NPC, kąt, animacja shield)
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty
