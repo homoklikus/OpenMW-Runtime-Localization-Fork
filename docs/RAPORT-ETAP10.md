@@ -1327,6 +1327,18 @@ Dalsze kroki (ta sama seria porównań):
   Npc::adjustScale nie dotyczy kolizji) zamiast stałego 0,7 × 1,8 × 0,7 m.
 Pełny zestaw testów: zielony (Xvfb + lavapipe).
 
+### 7.21d Błysk i odblask słońca (roadmapa 2.1)
+
+Sun (skyutil.cpp): zapytanie okluzji – piksele tarczy tx_sun_05 o alfie > 0,8 widoczne na najdalszej głębi wobec
+wszystkich na ekranie, zmiana ≤ 10/s; błysk tx_sun_flash_grey_05 (kwadrat 2,6 × słońca, bez testu głębi,
+skala v × 0,4 + 0,6, poniżej 0,1 – zanikanie); odblask na cały ekran addytywnie: kolor Fader_Color × 2 obcięty
+do 1, alfa (1 − kąt/30°) × 0,5 × pora dnia × Glare_View × widoczność. Port (mw_sunglare.gd): zamiast zapytania
+GPU – promienie fizyki z kamery w kierunkach punktów tej samej maski (tylko punkty na ekranie; liście drzew bez
+kolizji nie zasłaniają – różnica wobec OpenMW), pod wodą zasłonięte. Przy okazji dwie różnice tarczy słońca:
+rozmiar jak CelestialBody (bok 450 w odległości 1000: połowa kąta atan 0,225 – port miał 5 × mniejszą) i
+przezroczystość × Glare_View (adjustTransparency – przy pochmurnej i deszczowej pogodzie tarcza znika; port
+ją pokazywał). Diagnostyka `--sun-diag=1` (MWGODOT_SUN). Testy: test_sunglare (21), render_sunglare (obraz).
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).
@@ -1409,6 +1421,7 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10 (roadmapa 1.6): pierwsza osoba – osobne pole widzenia i ręce przed ścianami (DepthClear)
 * MCP: porównanie pływania z OpenMW (swimcmp, rlf_swim, swim_compare.gd / --swim-compare)
 * Etap 10 (roadmapa 1.1): pływanie i ruch jak CharacterController (obrót w miejscu, ruch w bok, ruch z animacji, skala rasy)
+* Etap 10 (roadmapa 2.1): błysk i odblask słońca z zasłanianiem, tarcza słońca w rozmiarze i przezroczystości OpenMW
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty

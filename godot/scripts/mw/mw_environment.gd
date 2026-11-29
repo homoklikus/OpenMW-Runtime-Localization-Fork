@@ -45,7 +45,7 @@ uniform sampler2D sun_tex : source_color, filter_linear;
 uniform float has_sun_tex = 0.0;
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
 uniform vec4 sun_disc = vec4(1.0);
-uniform float sun_radius = 0.045;
+uniform float sun_radius = 0.22131;      // atan(225 / 1000): CelestialBody – bok 450 w odległości 1000
 uniform float night_fade = 0.0;
 // księżyce (Moon, sky.frag paintMoon): 0 = Masser, 1 = Secunda
 uniform sampler2D moon0_phase : source_color, filter_linear;
@@ -312,12 +312,46 @@ func apply() -> void:
 	var disc: Color = r.sun_disc
 	if wm.is_night(game_hour):
 		disc.a = 0.0                     # sunDisable w nocy
+	# SkyManager::updateRain…: mSun->adjustTransparency(mGlareView × mSunDiscColor.a) – przy zachmurzeniu
+	# (Glare_View 0: pochmurno, deszcz, burze) tarcza znika
+	disc.a *= float(r.get("glare", 0.0))
 	sky_mat.set_shader_parameter("sun_disc", disc)
+	_apply_sunglare(to_sun, disc.a)
 	sky_mat.set_shader_parameter("night_fade", float(r.night_fade))
 	_apply_moons(r)
 	_apply_precip(r)
 	_update_water(r, to_sun)
 	_apply_underwater()
+
+## Błysk i odblask słońca (Sun::createSunFlash, createSunGlare) – mw_sunglare.gd.
+var sunglare = null
+var _sun_diag_t := 0.0
+func _apply_sunglare(to_sun: Vector3, glare_view: float) -> void:
+	if sunglare == null:
+		sunglare = preload("res://scripts/mw/mw_sunglare.gd").new()
+		sunglare.name = "SunGlare"
+		sunglare.main = main
+		add_child(sunglare)
+		var img: Image = null
+		var p := data_root.path_join("textures/tx_sun_05.png")
+		if not data_root.is_empty() and FileAccess.file_exists(p):
+			img = Image.load_from_file(p)
+		sunglare.setup(img, _tex("tx_sun_flash_grey_05.dds"))
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var wy := -INF
+	if main != null and main.get("player") != null and main.player != null and main.player.get("water_level") != null:
+		wy = float(main.player.water_level)
+	sunglare.update(cam, to_sun, glare_view, wm.sun_visibility(1.0, game_hour), sky_enabled and not interior and not underwater,
+		get_process_delta_time(), wy)
+	if main != null and main.has_method("arg") and main.arg("sun-diag") == "1":
+		_sun_diag_t -= get_process_delta_time()
+		if _sun_diag_t <= 0.0:
+			_sun_diag_t = 1.0
+			var ang := rad_to_deg(acos(clampf((-cam.global_transform.basis.z).dot(to_sun), -1.0, 1.0))) if cam != null else -1.0
+			print("MWGODOT_SUN ", JSON.stringify({"hour": snappedf(game_hour, 0.01), "weather": weather, "ratio": snappedf(sunglare.ratio, 0.001),
+				"glare_view": snappedf(glare_view, 0.001), "glare_alpha": snappedf(sunglare.glare_alpha, 0.001),
+				"flash_scale": snappedf(sunglare.flash_scale, 0.001), "flash_opacity": snappedf(sunglare.flash_opacity, 0.001),
+				"angle": snappedf(ang, 0.1), "mask": sunglare.mask.size(), "sun_elev": snappedf(rad_to_deg(asin(to_sun.y)), 0.1)}))
 
 ## Opady (SkyManager::setWeather): deszcz i efekty cząsteczkowe przy kamerze; kierunek burzy popiołu/zarazy od
 ## Czerwonej Góry (25000, 70000) do gracza (calculateStormDirection), inaczej (0, 1, 0).
@@ -530,6 +564,8 @@ func set_interior(cell: Dictionary) -> void:
 	_interior_cell = cell
 	if interior and precip != null:
 		precip.set_weather({"rain": false, "particle_effect": -1}, Color.WHITE)      # wnętrze: bez opadów
+	if interior and sunglare != null:
+		sunglare.update(null, Vector3.UP, 0.0, 0.0, false, 1.0)                  # wnętrze: bez słońca
 	if interior:
 		var a: Dictionary = cell.get("ambient", {})
 		var amb: Array = a.get("ambient_rgb", [60, 60, 60])

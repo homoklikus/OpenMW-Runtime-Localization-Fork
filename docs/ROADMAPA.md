@@ -30,7 +30,7 @@ Priorytety: **P1** – widoczne w każdej sesji gry, **P2** – częste, **P3** 
 
 | # | Zadanie | Źródło | Prio |
 |---|---|---|---|
-| 2.1 | Odblask i błysk słońca (sunglare, sun flash) z zasłanianiem | Sun::SunGlareCallback, SunFlashCallback | P3 |
+| 2.1 | Odblask i błysk słońca (sunglare, sun flash) z zasłanianiem – **zrobione** (zasłanianie promieniami w kierunkach maski tarczy zamiast zapytania okluzji; przy okazji tarcza słońca w rozmiarze CelestialBody i × Glare_View) | Sun::SunGlareCallback, SunFlashCallback | P3 |
 | 2.2 | Kręgi deszczu i od aktorów na wodzie, plusk; opcja Rain Ripple Detail | RipplesSurface, RippleSimulation | P3 |
 | 2.3 | Odbicia: odcinanie siatek statycznych pod wodą (discard jak teren), bez cieni w kamerze odbicia | ClipCullNode, Reflection | P3 |
 | 2.4 | Wygląd wilkołaka: model, nakładka ekranu, pazury | NpcAnimation (werewolf), WerewolfOverlay | P3 |
