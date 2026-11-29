@@ -326,7 +326,13 @@ func _view_basis() -> Basis:
 	return Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 
 func _actor_scale() -> float:
-	return actor.global_transform.basis.get_scale().y
+	# mHeightScale = skala węzła bazowego (skala odwołania × wzrost rasy – Npc::adjustScale przy renderowaniu)
+	var s := actor.global_transform.basis.get_scale().y
+	var b = actor.get("body")
+	var m: Node3D = b.get("model") if b != null and b.get("model") is Node3D else null
+	if m != null and m.has_meta("mw_race_scale"):
+		s *= (m.get_meta("mw_race_scale") as Vector3).y
+	return s
 
 ## Camera::calculateTrackedPosition.
 func tracked_position() -> Vector3:

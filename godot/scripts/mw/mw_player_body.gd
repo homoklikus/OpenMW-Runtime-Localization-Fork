@@ -227,9 +227,21 @@ func _place_first_person() -> void:
 	var cb := sk.find_bone("Camera")
 	if cb >= 0:
 		var local: Vector3 = _neck.tracked.get("Camera", sk.get_bone_global_pose(cb).origin) if _neck != null else sk.get_bone_global_pose(cb).origin
+		# Camera::processViewChange: w pierwszej osobie kamera śledzi węzeł „Camera” szkieletu 1st (ze skalą
+		# rasy i obrotem szyi) – wysokość oka z tego węzła, nie stała (OpenMW: 124,7 j. nad stopami Dunmera)
+		var in_model: Vector3 = fp_model.transform.basis * (sk.transform * local)
+		if in_model.y > 0.3 and _track_eye():
+			cam.position.y = in_model.y
 		fp_model.global_position += cam.global_position - sk.global_transform * local
 
 var _aim := 0.0
+var _eye_track = null
+
+## Tryb zrzutu (--camera): oko stoi dokładnie w zadanym punkcie – bez przesuwania na wysokość węzła „Camera”.
+func _track_eye() -> bool:
+	if _eye_track == null:
+		_eye_track = not (main.has_method("arg") and not String(main.arg("camera")).is_empty())
+	return bool(_eye_track)
 
 ## RotateController szyi 1st (obrót względem korzenia modelu) jako modyfikator szkieletu (po animacji); zapamiętuje
 ## położenia węzła „Camera” i dłoni po obrocie (przestrzeń szkieletu) – poza modyfikatorem Godot przywraca pozę.
