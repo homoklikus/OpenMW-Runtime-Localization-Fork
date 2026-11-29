@@ -270,14 +270,14 @@ func _anim_doc(path: String) -> Dictionary:
 	return MWControllers.load_anim_json(db.data_root.path_join(path)) if not path.begins_with("/") else MWControllers.load_anim_json(path)
 
 ## Biblioteka animacji dla szkieletu „Skeleton” pod korzeniem wyglądu (ścieżki „Skeleton:<kość>”).
-func anim_library(key: String, docs: Array, sk: Skeleton3D) -> AnimationLibrary:
+func anim_library(key: String, docs: Array, sk: Skeleton3D, prefix := "Skeleton") -> AnimationLibrary:
 	if _libs.has(key):
 		return _libs[key]
 	var lib := AnimationLibrary.new()
 	for doc in docs:                       # późniejszy dokument nadpisuje grupy (np. żeńskie nad bazowymi)
 		if doc.is_empty():
 			continue
-		var full := _doc_animation(doc, sk)
+		var full := _doc_animation(doc, sk, prefix)
 		var clips: Dictionary = doc.get("clips", {})
 		for name in clips:
 			var c: Dictionary = clips[name]
@@ -313,7 +313,7 @@ func anim_library(key: String, docs: Array, sk: Skeleton3D) -> AnimationLibrary:
 ## jak akumulacja ruchu w OpenMW), prędkość grupy (m/s) w meta „mw_speed” – do dopasowania tempa animacji.
 static func strip_root_motion(a: Animation) -> void:
 	for ti in a.get_track_count():
-		if a.track_get_type(ti) != Animation.TYPE_POSITION_3D or String(a.track_get_path(ti)) != "Skeleton:Bip01":
+		if a.track_get_type(ti) != Animation.TYPE_POSITION_3D or not String(a.track_get_path(ti)).ends_with(":Bip01"):
 			continue
 		var n := a.track_get_key_count(ti)
 		if n < 2:
@@ -334,7 +334,7 @@ static func strip_root_motion(a: Animation) -> void:
 			a.track_set_key_value(ti, k, v)
 		return
 
-static func _doc_animation(doc: Dictionary, sk: Skeleton3D) -> Animation:
+static func _doc_animation(doc: Dictionary, sk: Skeleton3D, prefix := "Skeleton") -> Animation:
 	var full := Animation.new()
 	full.length = maxf(float(doc.get("duration", 0.0)), 0.001)
 	for tr in doc.get("tracks", []):
@@ -347,7 +347,7 @@ static func _doc_animation(doc: Dictionary, sk: Skeleton3D) -> Animation:
 			var ttype := Animation.TYPE_POSITION_3D if kind == "translation" else \
 				(Animation.TYPE_ROTATION_3D if kind == "rotation" else Animation.TYPE_SCALE_3D)
 			var ti := full.add_track(ttype)
-			full.track_set_path(ti, NodePath("Skeleton:" + bone))
+			full.track_set_path(ti, NodePath(prefix + ":" + bone))
 			if tr[kind].get("interp", "linear") == "step":
 				full.track_set_interpolation_type(ti, Animation.INTERPOLATION_NEAREST)
 			var times: Array = tr[kind]["times"]
@@ -681,13 +681,15 @@ static func set_weapon_visible(model: Node, on: bool) -> void:
 		w.visible = on
 
 ## Stworzenie: model z biblioteką animacji z xname.kf (dołączoną przez MWModelCache) – bezczynność w pętli.
-func animate_creature(model: Node, seed: int = 0, anim_json := "") -> bool:
+func animate_creature(model: Node, seed: int = 0, anim_json := "", rec := {}, glb := "") -> bool:
 	var ap := model.get_node_or_null("MWAnimations") as AnimationPlayer
 	if ap == null:
 		for c in model.get_children():
 			if c is AnimationPlayer:
 				ap = c
 				break
+	if bool(rec.get("bipedal", false)):
+		ap = _bipedal_anims(model, ap, anim_json, glb)
 	if ap == null:
 		return false
 	_ensure_text_keys(ap, anim_json)
@@ -717,3 +719,57 @@ func _ensure_text_keys(ap: AnimationPlayer, anim_json: String) -> void:
 			continue
 		var c: Dictionary = clips[String(nm)]
 		a.set_meta("mw_text_keys", MWControllers.group_text_keys(doc, String(nm), float(c["start"]), float(c["stop"])))
+
+## CreatureAnimation (flaga Bipedal): najpierw animacje xbase_anim (addAnimSource(xbaseanim)), potem własne
+## stworzenia z pierwszeństwem – na kościach szkieletu modelu (Bip01 …). Biblioteka wspólna dla modelu.
+func _bipedal_anims(model: Node, ap: AnimationPlayer, anim_json: String, glb: String) -> AnimationPlayer:
+	var sks := model.find_children("*", "Skeleton3D", true, false)
+	if sks.is_empty():
+		return ap
+	var sk := sks[0] as Skeleton3D
+	var base := String((records_index().get("actor", {}) as Dictionary).get("anims", {}).get("base", ""))
+	if base.is_empty():
+		return ap
+	if ap == null:
+		ap = AnimationPlayer.new()
+		ap.name = "MWAnimations"
+		model.add_child(ap)
+	var root: Node = ap.get_node(ap.root_node) if ap.is_inside_tree() or ap.get_parent() != null else model
+	if root == null:
+		root = model
+	var prefix := String(root.get_path_to(sk))
+	var docs := [_anim_doc(base)]
+	if not anim_json.is_empty():
+		docs.append(_anim_doc(anim_json))
+	var lib := anim_library("crea|" + glb + "|" + prefix, docs, sk, prefix)
+	if ap.has_animation_library(""):
+		ap.remove_animation_library("")
+	ap.add_animation_library("", lib)
+	model.set_meta("mw_bipedal", true)
+	return ap
+
+## CreatureWeaponAnimation::updateParts: broń w prawej ręce (kość wg typu broni, ukryta do showWeapons) i tarcza
+## na „Shield Bone” u stworzeń z flagą „Weapon & Shield” (ekwipunek jak u NPC – autoEquip).
+func attach_creature_items(model: Node, rec: Dictionary, sid: String) -> void:
+	if not bool(rec.get("weapon_and_shield", false)):
+		return
+	var sks := model.find_children("*", "Skeleton3D", true, false)
+	if sks.is_empty():
+		return
+	var sk := sks[0] as Skeleton3D
+	if equipment == null:
+		equipment = Equipment.new(self)
+	var items = inventory.contents(sid, rec) if inventory != null and not sid.is_empty() else null
+	var slots: Dictionary = equipment.auto_equip(rec, items, false)
+	if slots.has(16) and String(slots[16].kind) == "weapon":
+		_attach_weapon(sk, slots[16].rec)
+	if slots.has(17) and String(slots[17].kind) == "armor" and sk.find_bone("Shield Bone") >= 0:
+		var g := _model_glb(String(slots[17].rec.get("model", "")))
+		var inst: Node3D = models.instantiate(g) if not g.is_empty() else null
+		if inst != null:
+			inst.name = "MWShield"
+			var gc = Glow.enchantment_color(slots[17].rec, record)
+			if gc is Color:
+				Glow.apply(inst, gc, models.data_root)
+			if not attach_rigid(sk, inst, "Shield Bone"):
+				inst.free()

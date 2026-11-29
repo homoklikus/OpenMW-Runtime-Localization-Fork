@@ -193,7 +193,12 @@ func build_ref(r: Dictionary) -> Node3D:
 			m.name = "Model"
 			n.add_child(m)
 			if btype == "CREA" and actors != null:
-				actors.animate_creature(m, String(r.get("sid", "")).hash(), String(base.get("anim", "")))
+				var crec: Dictionary = actors.record("creature", String(r.get("base", "")).to_lower())
+				actors.animate_creature(m, String(r.get("sid", "")).hash(), String(base.get("anim", "")), crec, glb)
+				if bool(crec.get("weapon_and_shield", false)) and not editor_mode:
+					if actors.inventory == null and state != null:
+						actors.inventory = InventoryScript.new(actors, state)
+					actors.attach_creature_items(m, crec, String(r.get("sid", "")))
 				n.set_meta("mw_actor", "creature")
 			if is_actor:
 				_strip_collision(m)

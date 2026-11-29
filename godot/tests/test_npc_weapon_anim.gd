@@ -167,5 +167,16 @@ func _run() -> void:
 		main.creature_attack(cr, main.player)
 		await _frames(3)
 		check(not bool(cr.get_meta("mw_creature_attack", {}).get("ready", true)), "bez klucza „hit” – trafienie na „start”")
+	# stworzenie dwunożne: animacje xbase_anim + własne (addAnimSource(xbaseanim))
+	var av = main.builder.actors
+	var cobj: Dictionary = main.db.get_object("synth_creature")
+	var cm: Node3D = main.models.instantiate(String(cobj.get("glb", ""))) if not cobj.is_empty() else null
+	if cm != null and not cm.find_children("*", "Skeleton3D", true, false).is_empty():
+		var bap: AnimationPlayer = av._bipedal_anims(cm, cm.get_node_or_null("MWAnimations"), String(cobj.get("anim", "")), String(cobj.glb))
+		check(bap != null and bap.has_animation("idle"), "dwunożne stworzenie: grupy xbase_anim (idle)")
+		check(cm.has_meta("mw_bipedal"), "znacznik dwunożnego modelu")
+		cm.free()
+	elif cm != null:
+		cm.free()
 	print("RESULT ", JSON.stringify({"test": "npc_weapon_anim", "checks": checks, "failures": failures}))
 	quit(0 if failures.is_empty() else 1)

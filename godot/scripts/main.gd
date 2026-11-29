@@ -849,7 +849,13 @@ func _update_weapon_anim() -> void:
 ## Animacje broni NPC (dwunożny, szkielet z grupami broni): kontroler w meta węzła; AI w walce co klatkę zgłasza
 ## typ broni (mw_want_weapon) – bez zgłoszenia przez 30 klatek broń jest chowana.
 func npc_weapon_anim(n: Node, wtype: int):
-	if String(n.get_meta("mw_actor", "")) != "npc":
+	var kind := String(n.get_meta("mw_actor", ""))
+	if kind == "creature":
+		# stworzenia z flagą „Weapon & Shield” i grupami broni (dwunożne – xbase_anim): jak NPC
+		var crec: Dictionary = combat.fighter_of(n).get("rec", {})
+		if not bool(crec.get("weapon_and_shield", false)):
+			return null
+	elif kind != "npc":
 		return null
 	var ap := _death_player(n)
 	if ap == null:
@@ -858,7 +864,7 @@ func npc_weapon_anim(n: Node, wtype: int):
 	if wa != null and wa.la.ap != ap:
 		wa.rebind(AnimLayers.of(ap))
 	if wa == null:
-		wa = WeaponAnim.new(AnimLayers.of(ap))
+		wa = WeaponAnim.new(AnimLayers.of(ap), kind == "npc" or bool(combat.fighter_of(n).get("rec", {}).get("bipedal", false)))
 		wa.choose_attack = func(): return String(n.get_meta("mw_attack_type", "chop"))
 		wa.on_hit = func(st, t): _npc_weapon_hit(n, st, t)
 		wa.on_release = func(st): _npc_weapon_release(n, st)
@@ -902,7 +908,10 @@ func _npc_weapon_hit(n: Node, strength: float, at: int) -> void:
 	var d := MWCoords.godot_to_mw((target as Node3D).global_position).distance_to(MWCoords.godot_to_mw((n as Node3D).global_position)) - 58.0
 	if d > float(combat.reach(f, w)):
 		return
-	combat.melee(f, tf, at if at >= 0 else 0, strength)
+	var mr: Dictionary = combat.melee(f, tf, at if at >= 0 else 0, strength)
+	_cdiag({"ev": "weapon_hit", "actor": String(n.get_meta("mw_base", "")), "kind": String(n.get_meta("mw_actor", "")),
+		"group": String(n.get_meta("mw_weapon_anim").group) if n.has_meta("mw_weapon_anim") else "", "strength": snappedf(strength, 0.01),
+		"success": bool(mr.get("success", false))})
 
 ## Czar NPC na kluczu „<zasięg> release” (World::castSpell): akcja zapamiętana przy początku animacji.
 func _npc_cast(n: Node) -> void:
