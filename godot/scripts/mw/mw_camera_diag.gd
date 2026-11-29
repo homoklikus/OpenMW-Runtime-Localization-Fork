@@ -330,6 +330,7 @@ func _w_state(ev: String) -> Dictionary:
 	var m = main.player_body.model if main.player_body != null else null
 	var wn = m.find_child("MWWeapon", true, false) if m != null else null
 	row["weapon_model"] = "none" if wn == null else ("shown" if wn.visible else "hidden")
+	row["weapon_glow"] = preload("res://scripts/mw/mw_glow.gd").count(wn) if wn != null else 0
 	var b = main.player_body
 	if b != null and b.fp_model != null:
 		var am = b.active_model()
