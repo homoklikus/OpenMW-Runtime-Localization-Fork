@@ -10,6 +10,7 @@ extends Node
 
 const CellBuilder := preload("res://scripts/mw/mw_cell_builder.gd")
 const WeaponAnim := preload("res://scripts/mw/mw_weapon_anim.gd")
+const FirstPerson := preload("res://scripts/mw/mw_first_person.gd")
 
 var actor: CharacterBody3D
 var main = null
@@ -21,15 +22,50 @@ var dead := false
 var death_group := ""
 var current := ""
 var _sig := ""
+var _fp_dirty := true                    # model 1st zmieniony (nowe węzły) – FOV i głębia do ustawienia
+var fp_applied := 0                       # diagnostyka: powierzchnie z parametrami 1st
 var _air_t := 0.0                         # czas w powietrzu (is_on_floor Godota migocze na stokach i stopniach)
 var rebuilds := 0                         # diagnostyka: przebudowy modelu
 var changes := 0                          # diagnostyka: zmiany grupy animacji
 var last_changes: Array = []
 var _check_t := 0.0
 
+func _ready() -> void:
+	get_tree().node_added.connect(_on_node_added)
+
+func _on_node_added(n: Node) -> void:
+	if fp_model != null and n is GeometryInstance3D and fp_model.is_ancestor_of(n):
+		_fp_dirty = true
+
+## [Camera] first person field of view (OpenMW: clamp 1–179, domyślnie 60).
+func first_person_fov() -> float:
+	var st = main.get("settings") if main != null else null
+	return clampf(float((st as Dictionary).get("first_person_fov", 60.0)) if st is Dictionary else 60.0, 1.0, 179.0)
+
+## OverrideFieldOfViewCallback i DepthClearCallback modelu 1st (mw_first_person) – po każdej zmianie węzłów.
+func apply_first_person() -> void:
+	_fp_dirty = false
+	if fp_model != null:
+		var n := FirstPerson.apply(fp_model, first_person_fov())
+		fp_applied += n
+		if n > 0 and main.has_method("arg") and main.arg("fp-diag") == "1":
+			var tot := 0
+			var ok := 0
+			for g in fp_model.find_children("*", "MeshInstance3D", true, false):
+				var mi := g as MeshInstance3D
+				for si in (mi.mesh.get_surface_count() if mi.mesh != null else 0):
+					var mat := mi.get_active_material(si)
+					tot += 1
+					ok += 1 if FirstPerson.is_applied(mat, first_person_fov()) and mat is BaseMaterial3D else 0
+			print("MWGODOT_FP ", JSON.stringify({"changed": n, "surfaces": tot, "applied": ok, "fov": first_person_fov(),
+				"world_fov": (actor.get_node_or_null("Camera3D") as Camera3D).fov if actor.get_node_or_null("Camera3D") != null else 0.0,
+				"clip": FirstPerson.Z_CLIP, "visible": fp_model.visible}))
+
 func _process(delta: float) -> void:
 	if actor == null or main == null:
 		return
+	if _fp_dirty:
+		apply_first_person()
 	_check_t -= delta
 	if _check_t <= 0.0:
 		_check_t = 0.25
@@ -98,6 +134,7 @@ func _build_first_person() -> void:
 	m.name = "FirstPerson"
 	actor.add_child(m)
 	fp_model = m
+	_fp_dirty = true
 	var sk := m.get_node_or_null("Skeleton") as Skeleton3D
 	if sk != null and sk.find_bone("Bip01 Neck") >= 0:
 		_neck = NeckRotate.new()

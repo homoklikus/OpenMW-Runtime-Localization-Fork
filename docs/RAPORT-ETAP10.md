@@ -1279,6 +1279,21 @@ jest pomijane jak w OpenMW (`isCastingSpell`). ExplodeSpell wywołuje eksplozję
 Test: test_ai_cast (11 sprawdzeń); regresja test_magic, test_enchanting, test_ai_mechanics, test_combat_ai,
 test_npc_weapon_anim, test_scripts, test_mwscript_functions – zielone (Xvfb + lavapipe).
 
+### 7.21b Pierwsza osoba – osobne FOV i głębia (roadmapa 1.6)
+
+NpcAnimation OpenMW w widoku VM_FirstPerson dodaje do korzenia modelu OverrideFieldOfViewCallback
+([Camera] first person field of view, domyślnie 60°, clamp 1–179) i przenosi go do RenderBin_FirstPerson
+z DepthClearCallback (bufor głębi czyszczony przed rękami – broń nie wchodzi w ściany ani w przeciwnika).
+W porcie (mw_first_person.gd): każdy materiał modelu 1st (ręce, broń, strzała, efekty na dłoniach, także węzły
+dodane później – SceneTree.node_added) dostaje kopię z `use_fov_override` (pionowe FOV jak keep_height)
+i `Z_CLIP_SCALE = 0,01` (głębia ściśnięta przy bliskiej płaszczyźnie – zasłania wszystko dalsze niż ~5 cm,
+oświetlenie i cienie bez zmian). Poświata zaklęć (shader next_pass) ma te same parametry (fp_clip, fp_fov).
+Materiały współdzielone i model trzeciej osoby bez zmian. Opcja launchera „First person field of view”
+(first_person_fov). Diagnostyka: `--fp-diag=1` → wiersz MWGODOT_FP.
+Testy: test_first_person (14), render_first_person (obraz na Vulkan/lavapipe: model 1st widoczny przed ścianą
+bliższą od niego, zwykły obiekt za ścianą zasłonięty, szerokość wg FOV 1st); regresja test_glow, test_spell_vfx,
+test_player_weapon_anim, test_camera, test_weapon_anim, pytest konwertera i launchera – zielone.
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).
@@ -1358,6 +1373,7 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10 (roadmapa 1.4): stworzenia dwunożne – animacje xbase_anim, broń i tarcza, animacje broni jak NPC
 * Etap 10 (roadmapa 1.4): tarcza i pochodnia ukryte przy broni dwuręcznej (showCarriedLeft)
 * Etap 10 (roadmapa 1.5): Cast/ExplodeSpell aktorów jak AiCast (animacja, rzut skryptowy)
+* Etap 10 (roadmapa 1.6): pierwsza osoba – osobne pole widzenia i ręce przed ścianami (DepthClear)
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty

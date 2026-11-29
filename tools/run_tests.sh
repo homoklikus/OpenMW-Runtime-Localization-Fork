@@ -186,6 +186,7 @@ run_gd test_knockdown.gd --data="$WORK/actors_out" --project="$WORK/project_knoc
 run_gd test_player_weapon_anim.gd --data="$WORK/actors_out" --project="$WORK/project_player_weapon_anim" --pos=2300,2400,900 --scripts=0
 run_gd test_npc_weapon_anim.gd --data="$WORK/actors_out" --project="$WORK/project_npc_weapon_anim" --pos=2300,2400,900 --scripts=0
 run_gd test_ai_cast.gd --data="$WORK/actors_out" --project="$WORK/project_ai_cast" --pos=2300,2400,900 --scripts=0
+run_gd test_first_person.gd --data="$WORK/actors_out" --project="$WORK/project_first_person" --pos=2300,2400,900 --scripts=0
 run_gd test_enemy_health.gd --data="$WORK/actors_out" --project="$WORK/project_enemy_health" --pos=2300,2400,900 --scripts=0
 run_gd test_cursor_drop.gd --data="$WORK/actors_out" --project="$WORK/project_cursor_drop" --pos=2300,2400,900 --scripts=0
 run_gd test_pickpocket.gd --data="$WORK/actors_out" --project="$WORK/project_pickpocket" --pos=2300,2400,900 --scripts=0
@@ -240,6 +241,10 @@ if [[ $RENDER == 1 ]]; then
     --project="$WORK/project_loading_render" --pos=2300,2400,900 --scripts=0 > "$WORK/loading_render.log" 2>&1 \
     || { grep -E "FAIL|ERROR" "$WORK/loading_render.log" | head; echo "test_loading_render: BŁĄD"; exit 1; }
   grep RESULT "$WORK/loading_render.log"; pass "test_loading_render.gd"
+  # model pierwszej osoby przed ścianą i z własnym FOV (Z_CLIP_SCALE, fov_override) – Vulkan/Forward+
+  eval $XV "$GODOT" --path "$ROOT/godot" -s res://tests/render_first_person.gd > "$WORK/render_first_person.log" 2>&1 \
+    || { grep -E "RESULT|ERROR" "$WORK/render_first_person.log" | head; echo "render_first_person: BŁĄD"; exit 1; }
+  grep RESULT "$WORK/render_first_person.log"; pass "render_first_person.gd"
   # woda nad terenem w tej samej płaszczyźnie (migotanie kałuż) – test głębokości z renderowaniem
   eval $XV "$GODOT" --path "$ROOT/godot" --resolution 480x270 -s res://tests/test_water_coplanar.gd \
     > "$WORK/water_coplanar.log" 2>&1 \

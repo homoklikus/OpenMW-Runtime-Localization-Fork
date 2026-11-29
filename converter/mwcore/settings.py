@@ -58,6 +58,9 @@ GAME_SCHEMA: list[Opt] = [
     Opt("footsteps_volume", "audio", "float", 0.2, "Kroki", "Footsteps volume", lo=0.0, hi=1.0),
     Opt("subtitles", "audio", "bool", False, "Napisy kwestii", "Subtitles"),   # OpenMW [GUI] subtitles = false
     Opt("fov", "controls", "int", 60, "Pole widzenia (pionowe) [°]", "Field of view (vertical) [°]", lo=40, hi=110),
+    # [Camera] first person field of view (OpenMW: osobne pole widzenia rąk i broni, clamp 1–179)
+    Opt("first_person_fov", "controls", "int", 60, "Pole widzenia rąk i broni (pierwsza osoba) [°]",
+        "First person field of view [°]", lo=1, hi=179),
     Opt("mouse_sensitivity", "controls", "float", 0.0025, "Czułość myszy", "Mouse sensitivity", lo=0.0005, hi=0.0125),
     Opt("invert_x", "controls", "bool", False, "Odwróć oś X", "Invert X axis"),
     Opt("invert_y", "controls", "bool", False, "Odwróć oś Y", "Invert Y axis"),

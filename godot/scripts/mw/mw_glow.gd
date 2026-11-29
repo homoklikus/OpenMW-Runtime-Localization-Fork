@@ -15,8 +15,10 @@ uniform sampler2D base_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform int alpha_mode = 0;
 uniform float scissor = 0.5;
 uniform float frames = 32.0;
+%s
 varying vec2 env_uv;
 void vertex() {
+%s
 	vec3 vp = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 vn = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec3 r = reflect(normalize(vp), vn);
@@ -37,6 +39,8 @@ void fragment() {
 }
 """
 
+const FirstPerson := preload("res://scripts/mw/mw_first_person.gd")
+
 static var _shaders := {}
 static var _array: Texture2DArray = null
 static var _array_root := ""
@@ -45,7 +49,7 @@ static func _shader(cull_off: bool) -> Shader:
 	var key := "off" if cull_off else "back"
 	if not _shaders.has(key):
 		var s := Shader.new()
-		s.code = SHADER_CODE % ("cull_disabled" if cull_off else "cull_back")
+		s.code = SHADER_CODE % ["cull_disabled" if cull_off else "cull_back", FirstPerson.SHADER_UNIFORMS, FirstPerson.SHADER_VERTEX]
 		_shaders[key] = s
 	return _shaders[key]
 
@@ -118,6 +122,11 @@ static func _glow_material(base: Material, color: Color, arr: Texture2DArray) ->
 	if tex != null:
 		g.set_shader_parameter("base_tex", tex)
 	g.set_meta("mw_glow", true)
+	# poświata na modelu pierwszej osoby (FOV i ściśnięcie głębi jak materiał bazowy – mw_first_person)
+	if base is BaseMaterial3D and (base as BaseMaterial3D).use_z_clip_scale:
+		g.set_shader_parameter("fp_clip", (base as BaseMaterial3D).z_clip_scale)
+		g.set_shader_parameter("fp_fov", (base as BaseMaterial3D).fov_override if (base as BaseMaterial3D).use_fov_override else 0.0)
+		g.set_meta("mw_fp", base.get_meta("mw_fp", []))
 	return g
 
 ## addEnchantedGlow: poświata na wszystkich siatkach węzła (duration < 0 – stała). Zwraca liczbę powierzchni.
