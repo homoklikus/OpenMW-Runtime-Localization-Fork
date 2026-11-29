@@ -222,7 +222,31 @@ func _equip_weapon(slots: Dictionary, weapons: Array, skills: Array) -> void:
 		visited[best] = true
 
 ## Sloty → przedmiot {"kind", "id", "rec"} (InventoryStore::autoEquip dla NPC; torches – updateEquippedLight).
+## InventoryStore::autoEquip działa przy zmianie zawartości ekwipunku, nie co klatkę: wynik zapamiętany dla
+## (rekord, zawartość, pochodnie) – wcześniej liczony od nowa przy każdym pytaniu o ekwipunek (dziesiątki razy na
+## klatkę na aktora: efekty magii, walka, prędkość – ~70 µs za każdym razem).
+var _auto_cache := {}
+
 func auto_equip(npc: Dictionary, items = null, torches := false) -> Dictionary:
+	var key := _auto_key(npc, items, torches)
+	if _auto_cache.has(key):
+		return (_auto_cache[key] as Dictionary).duplicate()
+	var slots := _auto_equip_impl(npc, items, torches)
+	if _auto_cache.size() > 4096:
+		_auto_cache.clear()
+	_auto_cache[key] = slots
+	return slots.duplicate()
+
+func _auto_key(npc: Dictionary, items, torches: bool) -> String:
+	var parts := PackedStringArray([String(npc.get("id", "")), "1" if torches else "0", str(npc.get("skills", "")).md5_text()])
+	if items is Array:
+		for e in items:
+			parts.append("%s*%s" % [String((e as Dictionary).get("id", "")), str((e as Dictionary).get("count", 1))])
+	else:
+		parts.append("<rec>")
+	return "|".join(parts)
+
+func _auto_equip_impl(npc: Dictionary, items = null, torches := false) -> Dictionary:
 	var slots := {}
 	var inv := inventory(npc, items)
 	var skills := npc_skills(npc)

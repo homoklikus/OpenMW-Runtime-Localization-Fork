@@ -736,6 +736,8 @@ func _on_player_landed(height: float) -> void:
 var _weight_cache := -1.0
 
 func _on_inventory_changed(sid: String) -> void:
+	if magic != null:
+		magic.invalidate_effects(sid)             # stałe efekty założonych przedmiotów
 	if sid == "player":
 		_weight_cache = -1.0
 		_check_equipment()
@@ -2648,12 +2650,14 @@ func _capture_tick() -> void:
 
 var _last_pos := Vector3.ZERO
 func _process(_d: float) -> void:
+	_perf_mark("")
 	if not get_tree().paused:
 		if player_body != null:
 			_update_weapon_anim()
 		AnimLayers.update_all(_d)            # warstwy animacji aktorów (broń, czary – MWRender::Animation)
 		if combat_diag:
 			_combat_diag_tick(_d)
+	_perf_mark("weapon+anim_layers")
 	_frames += 1
 	if game_state == "nogame":
 		return
@@ -2763,6 +2767,18 @@ func _perf_mark(label: String) -> void:
 		var dt := (now - _perf_t) / 1000.0
 		_perf_acc[label] = [a[0] + dt, maxf(a[1], dt)]
 	_perf_t = now
+
+## Czas fragmentu poza głównym _process (inne węzły, podetapy AI) – ms do raportu --perf.
+func perf_add(label: String, ms: float) -> void:
+	if _perf_on != 1:
+		return
+	var a: Array = _perf_acc.get(label, [0.0, 0.0])
+	_perf_acc[label] = [a[0] + ms, maxf(a[1], ms)]
+
+func perf_enabled() -> bool:
+	if _perf_on < 0:
+		_perf_mark("")
+	return _perf_on == 1
 
 func _perf_report(delta: float) -> void:
 	if _perf_on != 1:

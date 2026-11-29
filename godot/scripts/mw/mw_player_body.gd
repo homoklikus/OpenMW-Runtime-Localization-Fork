@@ -63,6 +63,13 @@ func apply_first_person() -> void:
 				"clip": FirstPerson.Z_CLIP, "visible": fp_model.visible}))
 
 func _process(delta: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	_process_perf_impl(delta)
+	var _pm = main if "main" in self else null
+	if _pm != null and _pm.has_method("perf_add") and _pm.perf_enabled():
+		_pm.perf_add("node.player_body", (Time.get_ticks_usec() - _pt) / 1000.0)
+
+func _process_perf_impl(delta: float) -> void:
 	if actor == null or main == null:
 		return
 	if _fp_dirty:

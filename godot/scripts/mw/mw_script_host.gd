@@ -393,7 +393,18 @@ static func round_even(f: float) -> float:
 ## (+10 drugorzędne, +25 główne) + (poziom − 1) × (1 główne/drugorzędne, 0,1 pozostałe; +0,5 specjalizacji);
 ## zdrowie = ⌊(siła + wytrzymałość) / 2⌋ + mnożnik × (poziom − 1), mnożnik 3 (+2 walka, +1 skradanie,
 ## +1 gdy wytrzymałość jest ulubionym atrybutem).
+## Wynik zależy tylko od rekordu (rasa, klasa, poziom, płeć) – zapamiętany: walka, ruch i AI pytają o statystyki
+## NPC wiele razy na klatkę (wcześniej ~0,6 ms za każdym razem).
+var _autocalc_cache := {}
+
 func npc_autocalc(rec: Dictionary) -> Dictionary:
+	var key := str(rec.get("id", "")) + "|" + str(rec.get("race", "")) + "|" + str(rec.get("class", "")) + "|" \
+		+ str(rec.get("level", 1)) + "|" + str(rec.get("female", false)) + "|" + str(rec.get("autocalc", false))
+	if not _autocalc_cache.has(key):
+		_autocalc_cache[key] = _npc_autocalc_impl(rec)
+	return _autocalc_cache[key]
+
+func _npc_autocalc_impl(rec: Dictionary) -> Dictionary:
 	if not bool(rec.get("autocalc", false)) and rec.has("attributes"):
 		return {"attributes": rec.attributes, "skills": rec.get("skills", []), "health": float(rec.get("health", 0))}
 	var av = main.builder.actors

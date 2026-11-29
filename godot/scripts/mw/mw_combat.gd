@@ -155,7 +155,8 @@ func max_fatigue(f: Dictionary) -> float:
 func health(f: Dictionary) -> float:
 	if f.kind == "player":
 		return float(main.player_stats().get("health", 0.0))
-	return float(_actor_state(f).get("health", max_health(f)))
+	var st := _actor_state(f)
+	return float(st.health) if st.has("health") else max_health(f)      # bez liczenia maksimum, gdy jest bieżące
 
 ## Wartość ponad maksimum (wzmocnienie zdrowia z czaru) nie jest obcinana przy obrażeniach.
 func set_health(f: Dictionary, v: float) -> void:
@@ -170,7 +171,8 @@ func set_health(f: Dictionary, v: float) -> void:
 func fatigue(f: Dictionary) -> float:
 	if f.kind == "player":
 		return float(main.player_stats().get("fatigue", 0.0))
-	return float(_actor_state(f).get("fatigue", max_fatigue(f)))
+	var st := _actor_state(f)
+	return float(st.fatigue) if st.has("fatigue") else max_fatigue(f)
 
 func set_fatigue(f: Dictionary, v: float) -> void:
 	if f.kind == "player":

@@ -743,8 +743,16 @@ func _fail(c: Ctx, msg: String, implicit_ref := false) -> void:
 
 var inactive := {}               # "skrypt|sid" → true (lokalny wyłączony po błędzie; czyszczone przy wczytaniu)
 
+const _FX_WRITES := ["set", "mod", "add", "remove", "equip", "drop", "cast", "explode", "resurrect", "become", "undo"]
+
 func _call(ref, fname: String, args: Array, c: Ctx):
 	calls[fname] = int(calls.get(fname, 0)) + 1
+	# zmiany statystyk, czarów i ekwipunku ze skryptu – mapa efektów aktorów liczona od nowa (MWMagic.effects)
+	for pre in _FX_WRITES:
+		if fname.begins_with(pre):
+			if game.get("magic") != null and game.magic != null:
+				game.magic.invalidate_effects()
+			break
 	# InterpreterContext::getReferenceImp: funkcja z odniesieniem bez obiektu (skrypt globalny, brak „obiekt->”)
 	if ref == null and c.sid.is_empty() and not c.key.begins_with("inv:") and String(REFS.REF.get(fname, "")) == "r":
 		_fail(c, "%s: %s – brak obiektu (no implicit reference)" % [c.scr, fname], true)
@@ -1748,6 +1756,8 @@ func set_werewolf(f: Dictionary, on: bool) -> void:
 		return
 	var st: Dictionary = m.player_stats()
 	st["active_spells"] = []                    # czasowe efekty usunięte (Flag_Temporary)
+	if game.get("magic") != null and game.magic != null:
+		game.magic.invalidate_effects()
 	var S = stats()
 	var mult := float(m.character._gmst("fwerewolfhealth", 1.5))
 	if on:

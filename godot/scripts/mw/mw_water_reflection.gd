@@ -123,6 +123,13 @@ func configure(reflection_detail: int, size: int) -> void:
 var _diag_t := 0.0
 
 func _process(_dt: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	_process_perf_impl(_dt)
+	var _pm = main if "main" in self else null
+	if _pm != null and _pm.has_method("perf_add") and _pm.perf_enabled():
+		_pm.perf_add("node.water_reflection", (Time.get_ticks_usec() - _pt) / 1000.0)
+
+func _process_perf_impl(_dt: float) -> void:
 	var Env = load("res://scripts/mw/mw_environment.gd")
 	var on: bool = main != null and main.player != null and Env.water_mode == "shader" and Env.water_visible \
 			and float(main.player.water_level) > -1e9 and String(main.get("game_state")) != "nogame"

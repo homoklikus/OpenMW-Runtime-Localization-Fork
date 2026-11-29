@@ -458,10 +458,26 @@ func obstacle_update(n: Node, r: Dictionary, destination: Vector3, dt: float, sp
 func tick(dt: float) -> void:
 	if not enabled or main.player == null:
 		return
+	var perf: bool = main.has_method("perf_enabled") and main.perf_enabled()
+	var t0 := Time.get_ticks_usec()
 	var nodes := actor_nodes()
+	if perf:
+		main.perf_add("ai.actor_nodes(%d)" % nodes.size(), (Time.get_ticks_usec() - t0) / 1000.0)
 	for n in nodes:
 		update_actor(n, dt)
+	if perf:
+		main.perf_add("ai.update_actors", (Time.get_ticks_usec() - t0) / 1000.0)
+		main.perf_add("ai.awareness", _aw_us / 1000.0)
+		main.perf_add("ai.animate", _anim_us / 1000.0)
+		for k in _sec_us:
+			main.perf_add("ai." + k, _sec_us[k] / 1000.0)
+		_sec_us.clear()
+		_aw_us = 0
+		_anim_us = 0
+		t0 = Time.get_ticks_usec()
 	avoid_collisions(nodes, dt)
+	if perf:
+		main.perf_add("ai.avoid_collisions", (Time.get_ticks_usec() - t0) / 1000.0)
 
 ## Kąt Z w układzie MW (0 = +Y, zgodnie z ruchem wskazówek) z obrotu węzła Godota.
 static func rot_z(n: Node3D) -> float:
@@ -589,26 +605,44 @@ func _alive(n: Node) -> bool:
 	var f: Dictionary = main.combat.fighter_of(n)
 	return not f.is_empty() and not main.combat.is_dead(f)
 
+var _aw_us := 0
+var _anim_us := 0
+var _sec_us := {}
+
+## Pomiar podetapu update_actor (--perf): dolicza czas od `since`, zwraca bieżący znacznik.
+func _sec(name: String, since: int) -> int:
+	var now := Time.get_ticks_usec()
+	_sec_us[name] = int(_sec_us.get(name, 0)) + now - since
+	return now
+
 func update_actor(n: CharacterBody3D, dt: float) -> void:
+	var ta := Time.get_ticks_usec()
 	_update_awareness(n, dt)
+	_aw_us += Time.get_ticks_usec() - ta
+	ta = _sec("alive", ta)
 	if not _alive(n):
 		_stop(n)
 		return
 	var r := _rt(n)
 	var st := ai_state(n)
+	ta = _sec("alive", ta)
 	if main.magic != null and main.magic.magnitude_of(main.combat.fighter_of(n), main.magic.FX_PARALYZE) > 0.0:
 		_stop(n)
 		return
+	ta = _sec("paralyze", ta)
 	r.reaction = float(r.reaction) - dt
 	var react: bool = float(r.reaction) <= 0.0
 	if react:
 		r.reaction = REACTION
 	if react and not in_combat(n):
 		_engage(n)
+	ta = _sec("engage", ta)
 	var pk: Array = st.packages
 	var p: Dictionary = pk[0] if not pk.is_empty() else {}
 	_update_greeting(n, r, p, dt, react)
+	ta = _sec("greeting", ta)
 	_idle_voice(n, dt)
+	ta = _sec("idle_voice", ta)
 	if p.is_empty():
 		st.last = -1
 		_stop(n)
@@ -623,6 +657,7 @@ func update_actor(n: CharacterBody3D, dt: float) -> void:
 		reset_path(r)
 
 	var finished := false
+	ta = _sec("pkg_prep", ta)
 	if r.greet == "progress" and t in ["wander", "travel"]:
 		_stop(n)
 	else:
@@ -642,6 +677,7 @@ func update_actor(n: CharacterBody3D, dt: float) -> void:
 			_:
 				if main.has_method("ai_package") :
 					finished = main.ai_package(n, p, dt)
+	ta = _sec("pkg." + t, ta)
 	if finished:
 		pk.erase(p)
 		if bool(p.get("repeat", false)) and TYPE_ID.get(t, 9) <= 4:
@@ -1188,6 +1224,11 @@ func _anim_length(n: Node, group: String) -> float:
 ## Chód/bieg – grupy walkforward/runforward z prędkością odtwarzania wg prędkości ruchu; bezczynność – idleN
 ## albo idle (OpenMW CharacterController; ruch korzenia usunięty w bibliotece animacji).
 func _animate(n: CharacterBody3D, r: Dictionary) -> void:
+	var ta := Time.get_ticks_usec()
+	_animate_impl(n, r)
+	_anim_us += Time.get_ticks_usec() - ta
+
+func _animate_impl(n: CharacterBody3D, r: Dictionary) -> void:
 	var ap := _player_of(n)
 	if ap == null or n.has_meta("mw_hit_anim"):            # powalenie (main._update_knockdown) ma pierwszeństwo
 		return

@@ -451,6 +451,7 @@ func add_spell(f: Dictionary, spid: String) -> bool:
 	if spid in ast.spells:
 		return false
 	ast.spells.append(spid)
+	invalidate_effects()
 	sync_dynamic(f)
 	return true
 
@@ -531,9 +532,34 @@ func actor_spells(f: Dictionary) -> Array:
 
 ## Mapa efektów walczącego: gracz – MWCharacter.constant_effects; NPC/stworzenie – zdolności z rekordu, stałe
 ## zaklęcia ekwipunku, działające czary.
+## Mapa efektów NPC raz na klatkę (Actors::updateActor → ActiveSpells::update: MagicEffects przeliczane raz na
+## klatkę, odczyty w tej klatce widzą tę samą mapę). Zmiany czarów i ekwipunku w trakcie klatki unieważniają wpis
+## (invalidate_effects). Wcześniej liczona przy każdym pytaniu – kilkadziesiąt razy na klatkę na aktora.
+var _fx_cache := {}
+var _fx_frame := -1
+
+func invalidate_effects(sid := "") -> void:
+	if sid.is_empty():
+		_fx_cache.clear()
+	else:
+		_fx_cache.erase(sid)
+
 func effects(f: Dictionary) -> Dictionary:
 	if f.kind == "player":
 		return main.character.constant_effects(main.player_stats())
+	var fr := Engine.get_process_frames()
+	if fr != _fx_frame:
+		_fx_cache.clear()
+		_fx_frame = fr
+	var sid := String(f.get("sid", ""))
+	if not sid.is_empty() and _fx_cache.has(sid):
+		return _fx_cache[sid]
+	var fx := _effects_impl(f)
+	if not sid.is_empty():
+		_fx_cache[sid] = fx
+	return fx
+
+func _effects_impl(f: Dictionary) -> Dictionary:
 	var fx := {}
 	# martwy (killDeadActors po animacji śmierci: ActiveSpells::clear) – bez zdolności, zaklęć przedmiotów i czarów;
 	# zostają zmiany podstawy ze skryptów (Set/Mod…)
@@ -876,6 +902,7 @@ func inflict(target: Dictionary, caster: Dictionary, source: Dictionary, list: A
 					x["applied"] = true
 			break
 	active(target).append(entry)
+	invalidate_effects(String(target.get("sid", "")))
 	_tick_entry(target, entry, 0.0)
 	_cleanup(target)
 	sync_dynamic(target)
@@ -1445,6 +1472,7 @@ func purge_caster(caster_sid: String) -> void:
 				for x in sp.effects:
 					_remove_effect(t, x)
 				list.erase(sp)
+				invalidate_effects()
 
 ## getStuntedMagickaDuration: −1 – stałe źródło (zdolność, przedmiot), inaczej najdłuższy pozostały czas (s).
 func stunted_magicka_remaining(f: Dictionary) -> float:
@@ -1661,6 +1689,7 @@ func _cleanup(f: Dictionary) -> void:
 		sp.effects = keep
 		if keep.is_empty():
 			list.erase(sp)
+			invalidate_effects()
 	# onMagicEffectRemoved: efekt wizualny znika, gdy wielkość efektu spadła do zera
 	if not removed.is_empty() and main != null and main.get("spell_vfx") != null:
 		var still := {}

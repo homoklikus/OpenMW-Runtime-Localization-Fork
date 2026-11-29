@@ -299,7 +299,20 @@ func build(choice: Dictionary, flags := {"race": true, "class": true}) -> Dictio
 ## Suma wielkości efektów danego rodzaju (klucz: efekt; dla efektów na atrybut/umiejętność także „efekt:indeks”):
 ## zdolności i inne czary stałe z listy postaci, a z modułem magii (etap 7) – stałe zaklęcia założonych przedmiotów
 ## i działające czary (MagicEffects w OpenMW).
+## Stałe efekty postaci (ekwipunek, zdolności, aktywne czary) – zapamiętane dla skrótu stanu jak derived.
+var _ce_cache := {}
+
 func constant_effects(st: Dictionary) -> Dictionary:
+	var h := st.hash()
+	if _ce_cache.has(h):
+		return (_ce_cache[h] as Dictionary).duplicate()
+	var r: Dictionary = _constant_effects_impl(st)
+	if _ce_cache.size() > 64:
+		_ce_cache.clear()
+	_ce_cache[h] = r
+	return r.duplicate()
+
+func _constant_effects_impl(st: Dictionary) -> Dictionary:
 	var fx := {}
 	for sid in st.get("spells", []):
 		var sp: Dictionary = records.record("spell", String(sid))
@@ -331,7 +344,21 @@ static func add_effect(fx: Dictionary, e: Dictionary, m: float) -> void:
 ## Wartości zmodyfikowane i pochodne: atrybuty i umiejętności ze wzmocnieniami, zdrowie (z bazowych siły
 ## i wytrzymałości), magia (inteligencja × (fPCbaseMagickaMult + 0,1 × wzmocnienie maks. magii)), kondycja
 ## (siła + siła woli + zręczność + wytrzymałość, zmodyfikowane).
+## Statystyki pochodne zależą tylko od stanu postaci (i stałych rekordów): wynik zapamiętany dla skrótu stanu
+## (Dictionary.hash – głęboki, ~1 µs) – gra pyta o nie setki razy na klatkę (świadomość NPC, walka, ruch).
+var _derived_cache := {}
+
 func derived(st: Dictionary) -> Dictionary:
+	var h := st.hash()
+	if _derived_cache.has(h):
+		return (_derived_cache[h] as Dictionary).duplicate(true)
+	var d := _derived_impl(st)
+	if _derived_cache.size() > 64:
+		_derived_cache.clear()
+	_derived_cache[h] = d
+	return d.duplicate(true)
+
+func _derived_impl(st: Dictionary) -> Dictionary:
 	var fx := constant_effects(st)
 	var a: Array = st.get("attributes", [])
 	var s: Array = st.get("skills", [])

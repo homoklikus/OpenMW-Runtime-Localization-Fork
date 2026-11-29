@@ -211,6 +211,13 @@ func load_weather(root: String) -> void:
 var flash := 0.0                       # błysk burzy w tej klatce (Weather::calculateThunder)
 
 func _process(delta: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	_process_perf_impl(delta)
+	var _pm = main if "main" in self else null
+	if _pm != null and _pm.has_method("perf_add") and _pm.perf_enabled():
+		_pm.perf_add("node.environment", (Time.get_ticks_usec() - _pt) / 1000.0)
+
+func _process_perf_impl(delta: float) -> void:
 	if interior:
 		_update_water({}, Vector3.UP)
 	if not interior:
