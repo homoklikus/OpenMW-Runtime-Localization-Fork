@@ -1014,7 +1014,12 @@ własne walkforward1h), z flagą „Weapon & Shield”: broń w dłoni i tarcza 
 strzał). Na RTX 5090 (--combat-diag, Seyda Neen): krab błotny – ataki attack1–3 z trafieniem na kluczu „hit”
 (ok. 0,55 s od początku), kolejne co ok. 0,9 s, odrzut gracza hit1–hit5 po trafieniach; szkielet-wojownik –
 ciosy weapononehand z siłą 0,62–1,0; szkielet-łucznik – strzały na „shoot release” z siłą naciągu 0,34–0,82;
-bez błędów skryptów. test_npc_weapon_anim 23 sprawdzenia.
+bez błędów skryptów. test_npc_weapon_anim 23 sprawdzenia. Poprawka po zgłoszeniu użytkownika („szkielety jak na
+nartach”): nogi szkieletu to zwykłe węzły modelu (nieskórowane części), nie kości Skeleton3D – animacje xbase_anim
+budowane były tylko na kościach, więc nogi stały. Teraz ścieżki z _anim_targets (kości i węzły), zdejmowanie ruchu
+korzenia także dla węzła Bip01, maski warstw (dół/tułów/ramiona) również dla węzłów (przodek w ścieżce = korzeń
+grupy). RTX: szkielet-wojownik w runforward1h – stopa (węzeł) względem aktora krąży z = −0,8…+0,14 m,
+y = 0,16…0,7 m w cyklu, tempo 0,68 przy 2,18 m/s.
 
 **Efekty przywołań, pułapki dusz i odbicia (roadmapa 1.7):** VFX_Summon_Start na przywołanym stworzeniu
 (summoning.cpp), VFX_Summon_End w świecie w miejscu usuwanego stworzenia (cleanupSummonedCreature), VFX_Soul_Trap
