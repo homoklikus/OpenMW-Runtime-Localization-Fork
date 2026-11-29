@@ -202,6 +202,9 @@ func _ready() -> void:
 	script_host = ScriptHost.new(self)
 	scripts = ScriptsVM.new(builder.actors, state, script_host, db)
 	dialogue = DialogueScript.new(builder.actors, state, self)
+	# ESMStore: dialogi wczytane razem z resztą danych przy starcie (Engine::go), nie przy pierwszej kwestii
+	# w grze – wcześniej pierwszy głos bezczynności NPC zatrzymywał klatkę na ~0,25 s (wczytanie i słowa kluczowe)
+	dialogue._load()
 	# metoda obiektu (nie lambda): statyczna zmienna skryptu żyje dłużej niż scena – lambda trzymałaby main przy
 	# zamykaniu (uszkodzenie sterty przy wyjściu)
 	preload("res://scripts/mw/mw_l10n.gd").gmst_lookup = dialogue.gmst_text.bind("")

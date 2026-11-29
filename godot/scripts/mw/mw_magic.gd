@@ -554,8 +554,11 @@ func effects(f: Dictionary) -> Dictionary:
 		_fx_cache.clear()
 		_fx_frame = fr
 	var sid := String(f.get("sid", ""))
-	if not sid.is_empty() and _fx_cache.has(sid):
-		return _fx_cache[sid]
+	# w klatce: działające czary i ekwipunek zmieniane w miejscu (applied/invalid w _tick_entry, przeniesienia
+	# przedmiotów) – wpis ważny tylko przy tych samych wartościach (zwykle oba puste – porównanie tanie)
+	var vol := _fx_volatile(sid)
+	if not sid.is_empty() and _fx_cache.has(sid) and _fx_cache[sid][1] == vol:
+		return _fx_cache[sid][0]
 	var key := _fx_key(f)
 	var m = _fx_memo.get(sid)
 	var fx: Dictionary
@@ -568,8 +571,13 @@ func effects(f: Dictionary) -> Dictionary:
 				_fx_memo.clear()
 			_fx_memo[sid] = [key.duplicate(true), fx, null]
 	if not sid.is_empty():
-		_fx_cache[sid] = fx
+		_fx_cache[sid] = [fx, vol.duplicate(true)]
 	return fx
+
+func _fx_volatile(sid: String) -> Array:
+	var st = main.state.actors.get(sid) if main.state.get("actors") is Dictionary else null
+	return [st.get("active_spells") if st is Dictionary else null,
+		main.state.inventory(sid) if main.state.has_inventory(sid) else null]
 
 ## Między klatkami mapa efektów NPC zapamiętana z pełnym kluczem wejść (_effects_impl: rekord, własne czary,
 ## magazyn czarów, działające czary, podstawy efektów, ekwipunek – zawartość, Equip ze skryptu, wilkołak, śmierć):
@@ -1054,7 +1062,7 @@ func water_walking_castable(f: Dictionary) -> bool:
 		return false
 	return true
 
-var _wcache := {}          # sid → [klatka, waga ekwipunku] (bez zapisu)
+var _wcache := {}          # sid → [zawartość (kopia), waga ekwipunku, rekord bazowy] (bez zapisu)
 
 ## Actor::getEncumbrance: waga ekwipunku + Ciężar − Lekkość (≥ 0).
 func encumbrance(f: Dictionary, fx := {}) -> float:
@@ -1065,13 +1073,18 @@ func encumbrance(f: Dictionary, fx := {}) -> float:
 	var inv = main.interaction.inventory if main.interaction != null else null
 	var w := 0.0
 	if inv != null:
-		var frame := Engine.get_process_frames()
-		var c: Array = _wcache.get(String(f.sid), [-1, 0.0])
-		if int(c[0]) == frame:
+		# ciężar zapamiętany dla zawartości (porównanie wartości stanu ekwipunku; bez stanu – zawartość z rekordu)
+		var sid := String(f.sid)
+		var inv_now = main.state.inventory(sid) if main.state.has_inventory(sid) else null
+		var base := String(f.get("base", ""))
+		var c = _wcache.get(sid)
+		if c is Array and String(c[2]) == base and c[0] == inv_now:
 			w = float(c[1])
 		else:
-			w = float(inv.total_weight(inv.contents(String(f.sid), f.get("rec", {}))))
-			_wcache[String(f.sid)] = [frame, w]
+			w = float(inv.total_weight(inv.contents(sid, f.get("rec", {}))))
+			if _wcache.size() > 2048:
+				_wcache.clear()
+			_wcache[sid] = [inv_now.duplicate(true) if inv_now is Array else null, w, base]
 	return maxf(0.0, w - float(fx.get(str(FX_FEATHER), 0.0)) + float(fx.get(str(FX_BURDEN), 0.0)))
 
 ## getNormalizedEncumbrance: obciążenie / udźwig (NPC: siła × fEncumbranceStrMult, stworzenie: siła × 5).

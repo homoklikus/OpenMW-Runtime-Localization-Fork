@@ -38,6 +38,20 @@ func _init(game_main) -> void:
 
 func _gmst(id: String, def) -> Variant:
 	# GMST stałe w trakcie gry (OpenMW: ESMStore) – wartości zapamiętane, póki ten sam magazyn rekordów
+	# (sprawdzany raz na klatkę w tick i przy pierwszym pytaniu w klatce)
+	var fr := Engine.get_process_frames()
+	if fr != _gm_frame:
+		_gm_frame = fr
+		_gm_validate()
+	if _gm.has(id):
+		return _gm[id]
+	var g: Dictionary = main.builder.actors.record("gmst", id.to_lower())
+	if g.is_empty() or not g.has("value"):
+		return def
+	_gm[id] = g.value
+	return g.value
+
+func _gm_validate() -> void:
 	var recs = main.builder.actors
 	var store = recs._records.get("gmst")
 	var dyn = recs.dynamic.get("gmst")
@@ -46,14 +60,8 @@ func _gmst(id: String, def) -> Variant:
 		_gm_store = store
 		_gm_dyn = dyn
 		_gm_src = recs
-	if _gm.has(id):
-		return _gm[id]
-	var g: Dictionary = recs.record("gmst", id.to_lower())
-	if g.is_empty() or not g.has("value"):
-		return def
-	_gm[id] = g.value
-	return g.value
 
+var _gm_frame := -1
 var _gm := {}
 var _gm_store = null
 var _gm_dyn = null

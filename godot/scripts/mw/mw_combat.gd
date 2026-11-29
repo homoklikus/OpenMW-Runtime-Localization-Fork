@@ -61,6 +61,22 @@ func player_fighter() -> Dictionary:
 func fighter_of(node: Node) -> Dictionary:
 	if node == main.player:
 		return player_fighter()
+	# opis walczącego zapamiętany dla węzła (ten sam rekord bazowy i sid) – kopia, bo wołający mogą go uzupełniać
+	var id := node.get_instance_id()
+	var c = _fighter_cache.get(id)
+	var mb = node.get_meta("mw_base", "")
+	var ms = node.get_meta("mw_sid", "")
+	if c is Array and c[0] == mb and c[1] == ms and is_same(c[3], records):
+		return (c[2] as Dictionary).duplicate()
+	var f := _fighter_of_impl(node)
+	if _fighter_cache.size() > 4096:
+		_fighter_cache.clear()
+	_fighter_cache[id] = [mb, ms, f, records]
+	return f.duplicate()
+
+var _fighter_cache := {}
+
+func _fighter_of_impl(node: Node) -> Dictionary:
 	var base := String(node.get_meta("mw_base", "")).to_lower()
 	var t := String(main.db.get_object(base).get("type", ""))
 	if t == "NPC_":
