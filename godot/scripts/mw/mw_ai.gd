@@ -37,8 +37,27 @@ func _init(game_main) -> void:
 	main = game_main
 
 func _gmst(id: String, def) -> Variant:
-	var g: Dictionary = main.builder.actors.record("gmst", id.to_lower())
-	return g.get("value", def) if not g.is_empty() else def
+	# GMST stałe w trakcie gry (OpenMW: ESMStore) – wartości zapamiętane, póki ten sam magazyn rekordów
+	var recs = main.builder.actors
+	var store = recs._records.get("gmst")
+	var dyn = recs.dynamic.get("gmst")
+	if not is_same(store, _gm_store) or not is_same(dyn, _gm_dyn) or not is_same(recs, _gm_src):
+		_gm.clear()
+		_gm_store = store
+		_gm_dyn = dyn
+		_gm_src = recs
+	if _gm.has(id):
+		return _gm[id]
+	var g: Dictionary = recs.record("gmst", id.to_lower())
+	if g.is_empty() or not g.has("value"):
+		return def
+	_gm[id] = g.value
+	return g.value
+
+var _gm := {}
+var _gm_store = null
+var _gm_dyn = null
+var _gm_src = null
 
 # --- siatki ścieżek ----------------------------------------------------------------------------------------
 
@@ -162,7 +181,8 @@ func speeds(n: Node) -> Vector2:
 	var enc: float = main.magic.normalized_encumbrance(f) if main.magic != null else 0.0
 	if not creature:
 		walk = maxf(0.0, walk * (1.0 - float(_gmst("fEncumberedMoveEffect", 0.3)) * enc))
-	var run := walk if creature else walk * (0.01 * float(main.combat.skill(f, 8)) * float(_gmst("fAthleticsRunBonus", 1.0)) + float(_gmst("fBaseRunMultiplier", 1.75)))
+	var athl: float = float(main.combat.skill(f, 8))       # atletyka (raz – także do pływania)
+	var run := walk if creature else walk * (0.01 * athl * float(_gmst("fAthleticsRunBonus", 1.0)) + float(_gmst("fBaseRunMultiplier", 1.75)))
 	# Creature::getMaxSpeed: stworzenie latające (canFly) – prędkość lotu (fMin/fMaxFlySpeed), nie chodu
 	if creature and bool(n.get("can_fly")) and main.magic != null:
 		walk = main.magic.fly_speed(f, 0.0)
@@ -177,7 +197,6 @@ func speeds(n: Node) -> Vector2:
 		n.aquatic = is_pure_water_creature(n)   # PhysicsActor::mIsAquatic (stopień nie wyprowadza z wody)
 	if "swim_speed" in n and main.magic != null:
 		var swift: float = main.magic.magnitude_of(f, main.magic.FX_SWIFT_SWIM)
-		var athl: float = float(main.combat.skill(f, 8))
 		var base: float = run if bool(n.get("want_run")) else walk
 		n.swim_speed = base * (1.0 + 0.01 * swift) * (float(_gmst("fSwimRunBase", 0.5)) + 0.01 * athl
 			* float(_gmst("fSwimRunAthleticsMult", 0.1))) / UNITS
@@ -253,6 +272,7 @@ func path_to(n: CharacterBody3D, dest: Vector3, dt: float, tolerance := DEFAULT_
 		_stop(n)
 		return true
 	var key := cell_key_at(here)
+	var _pt := Time.get_ticks_usec() if _perf_ai else 0
 	r.path_react = float(r.get("path_react", 0.0)) - dt
 	if float(r.path_react) <= 0.0:
 		r.path_react = REACTION
@@ -271,8 +291,12 @@ func path_to(n: CharacterBody3D, dest: Vector3, dt: float, tolerance := DEFAULT_
 		elif was_short or p0.is_empty() or path_distance((p0.back() as Vector3), dest) > 10.0 \
 				or String(r.get("path_cell", "")) != key or not bool(r.get("path_built", false)) \
 				or (not bool(r.get("path_nav", false)) and main.navmesh != null and main.navmesh.has_cell(key)):
+			_pt = _sec("path.react", _pt)
 			build_path_for(r, here, dest, key)
+			_pt = _sec("path.build", _pt)
+	_pt = _sec("path.react", _pt)
 	var sp := speeds(n)
+	_pt = _sec("path.speeds", _pt)
 	var speed: float = sp.y if run else sp.x
 	var point_tol := maxf(MIN_TOLERANCE, 2.0 * speed * dt + 1.2 * half_width(n))
 	while (r.path as Array).size() > 1 and _dist2d(r.path[0], here) < point_tol:
@@ -294,6 +318,7 @@ func path_to(n: CharacterBody3D, dest: Vector3, dt: float, tolerance := DEFAULT_
 		var dl: float = (r.path[0] as Vector3).distance_to(here) if by_z else _dist2d(r.path[0], here)
 		if dl < DEFAULT_TOLERANCE:
 			r.path.pop_front()
+	_pt = _sec("path.prune", _pt)
 	if (r.path as Array).is_empty() and bool(r.get("path_built", false)):
 		r.path_built = false                         # checkPathCompleted
 		_turn_to(n, dest, dt)
@@ -311,7 +336,9 @@ func path_to(n: CharacterBody3D, dest: Vector3, dt: float, tolerance := DEFAULT_
 	n.want_run = run
 	r.moving = true
 	n.move_input = Vector2(0.0, -1.0)
+	_pt = _sec("path.steer", _pt)
 	obstacle_update(n, r, wp, dt, speed)
+	_pt = _sec("path.obstacle", _pt)
 	if is_evading(n):                              # evadeObstacles: najpierw drzwi, potem unik
 		var door := nearby_door(n, float(_gmst("iMaxActivateDist", 192)))
 		if door != null and can_open_doors(n):
@@ -459,6 +486,7 @@ func tick(dt: float) -> void:
 	if not enabled or main.player == null:
 		return
 	var perf: bool = main.has_method("perf_enabled") and main.perf_enabled()
+	_perf_ai = perf
 	var t0 := Time.get_ticks_usec()
 	var nodes := actor_nodes()
 	if perf:
@@ -610,7 +638,11 @@ var _anim_us := 0
 var _sec_us := {}
 
 ## Pomiar podetapu update_actor (--perf): dolicza czas od `since`, zwraca bieżący znacznik.
+var _perf_ai := false
+
 func _sec(name: String, since: int) -> int:
+	if not _perf_ai:
+		return 0
 	var now := Time.get_ticks_usec()
 	_sec_us[name] = int(_sec_us.get(name, 0)) + now - since
 	return now

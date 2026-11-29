@@ -634,11 +634,24 @@ func npc_modified(f: Dictionary, base: Array, kind: String) -> Array:
 	var dmg: Array = (st.get("magic_damage", {}) as Dictionary).get(kind, [])
 	var adj: Array = (st.get("mod_adjust", {}) as Dictionary).get(kind, [])
 	var fid := FX_FORTIFY_ATTRIBUTE if kind == "attributes" else FX_FORTIFY_SKILL
+	var keys: PackedStringArray = _fortify_keys(fid, base.size())
 	var out := []
 	for i in base.size():
-		out.append(maxf(0.0, float(base[i]) + float(fx.get("%d:%d" % [fid, i], 0.0)) + (float(adj[i]) if i < adj.size() else 0.0)
+		out.append(maxf(0.0, float(base[i]) + float(fx.get(keys[i], 0.0)) + (float(adj[i]) if i < adj.size() else 0.0)
 			- (float(dmg[i]) if i < dmg.size() else 0.0)))
 	return out
+
+var _fk_cache := {}
+
+## Klucze mapy efektów „efekt:indeks” – zbudowane raz (wcześniej formatowane przy każdym odczycie).
+func _fortify_keys(fid: int, n: int) -> PackedStringArray:
+	var k: PackedStringArray = _fk_cache.get(fid * 1000 + n, PackedStringArray())
+	if k.size() != n:
+		k = PackedStringArray()
+		for i in n:
+			k.append("%d:%d" % [fid, i])
+		_fk_cache[fid * 1000 + n] = k
+	return k
 
 # --- odporność (spellresistance.cpp) ------------------------------------------------------------------------
 

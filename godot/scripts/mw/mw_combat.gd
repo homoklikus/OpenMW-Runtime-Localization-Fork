@@ -111,18 +111,20 @@ func attributes(f: Dictionary) -> Array:
 	# instancja, póki się nie zmieni): wcześniej liczone od nowa przy każdym pytaniu (dziesiątki razy na klatkę)
 	var sid := String(f.get("sid", ""))
 	var st = main.state.actors.get(sid) if main.state.get("actors") is Dictionary else null
-	var key := [f.kind, String(f.get("base", "")), main.magic.effects(f)]
+	var fx: Dictionary = main.magic.effects(f)
+	var key := [f.kind, String(f.get("base", ""))]
 	if st is Dictionary:
 		key.append_array([st.get("attributes"), st.get("magic_damage"), st.get("mod_adjust"), st.has("active_spells"),
 			st.has("effect_base"), st.get("spells")])
 	var m = _attr_memo.get(sid)
-	if m is Array and m[0] == key:
+	# mapa efektów porównywana tożsamością: MWMagic.effects zwraca tę samą instancję, póki jej wejścia się nie zmienią
+	if m is Array and is_same(m[2], fx) and m[0] == key:
 		return (m[1] as Array).duplicate()
 	var at: Array = main.magic.npc_modified(f, _npc_stats(f).get("attributes", []), "attributes")
 	if not sid.is_empty():
 		if _attr_memo.size() > 2048:
 			_attr_memo.clear()
-		_attr_memo[sid] = [key.duplicate(true), at.duplicate()]
+		_attr_memo[sid] = [key.duplicate(true), at.duplicate(), fx]
 	return at
 
 var _attr_memo := {}
@@ -139,10 +141,31 @@ func skill(f: Dictionary, i: int) -> float:
 			1: return float(f.rec.get("magic", 0))
 			2: return float(f.rec.get("stealth", 0))
 		return float(f.rec.get("combat", 0))
-	var s: Array = _npc_stats(f).get("skills", [])
-	if main.magic != null and main.magic.main != null:
-		s = main.magic.npc_modified(f, s, "skills")
+	var s: Array = _npc_skills(f)
 	return float(s[i]) if i < s.size() else 0.0
+
+## Umiejętności NPC po efektach – zapamiętane z kluczem wejść jak attributes (prędkości AI pytają co klatkę).
+func _npc_skills(f: Dictionary) -> Array:
+	if main.magic == null or main.magic.main == null:
+		return _npc_stats(f).get("skills", [])
+	var sid := String(f.get("sid", ""))
+	var st = main.state.actors.get(sid) if main.state.get("actors") is Dictionary else null
+	var fx: Dictionary = main.magic.effects(f)
+	var key := [f.kind, String(f.get("base", ""))]
+	if st is Dictionary:
+		key.append_array([st.get("skills"), st.get("magic_damage"), st.get("mod_adjust"), st.has("active_spells"),
+			st.has("effect_base"), st.get("spells")])
+	var m = _skill_memo.get(sid)
+	if m is Array and is_same(m[2], fx) and m[0] == key:
+		return m[1]
+	var s: Array = main.magic.npc_modified(f, _npc_stats(f).get("skills", []), "skills")
+	if not sid.is_empty():
+		if _skill_memo.size() > 2048:
+			_skill_memo.clear()
+		_skill_memo[sid] = [key.duplicate(true), s.duplicate(), fx]
+	return s
+
+var _skill_memo := {}
 
 func max_health(f: Dictionary) -> float:
 	if f.kind == "player":
