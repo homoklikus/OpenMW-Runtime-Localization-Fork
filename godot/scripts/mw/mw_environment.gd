@@ -343,7 +343,16 @@ func _apply_sunglare(to_sun: Vector3, glare_view: float) -> void:
 		wy = float(main.player.water_level)
 	sunglare.update(cam, to_sun, glare_view, wm.sun_visibility(1.0, game_hour), sky_enabled and not interior and not underwater,
 		get_process_delta_time(), wy)
-	if main != null and main.has_method("arg") and main.arg("sun-diag") == "1":
+	if main != null and main.has_method("arg") and main.arg("sun-diag") == "aim" and main.get("player") != null and main.player != null:
+		# diagnostyka: kamera gracza na słońce (+ odchylenie z --sun-diag-off, stopnie: poziomo, pionowo)
+		var off: PackedStringArray = String(main.arg("sun-diag-off", "0,0")).split(",")
+		var tgt := to_sun.rotated(Vector3.UP, deg_to_rad(float(off[0])))
+		var yaw := atan2(-tgt.x, -tgt.z)
+		main.player.rotation.y = yaw
+		var eye := main.player.get_node_or_null("Camera3D") as Node3D
+		if eye != null:
+			eye.rotation.x = asin(clampf(tgt.y, -1.0, 1.0)) + deg_to_rad(float(off[1]) if off.size() > 1 else 0.0)
+	if main != null and main.has_method("arg") and main.arg("sun-diag") in ["1", "aim"]:
 		_sun_diag_t -= get_process_delta_time()
 		if _sun_diag_t <= 0.0:
 			_sun_diag_t = 1.0
