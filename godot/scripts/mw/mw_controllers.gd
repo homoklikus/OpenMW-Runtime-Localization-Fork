@@ -399,6 +399,8 @@ static func attach_anim_library(root: Node, doc: Dictionary) -> AnimationPlayer:
 			if c.get("loop_start") != null:
 				a.loop_mode = Animation.LOOP_LINEAR
 			a.set_meta("mw_keys", sound_keys(doc, float(c["start"]), float(c["stop"])))
+			# klucze grupy (start, hit, stop…) – MWAnimLayers (ataki stworzeń: klucz „hit”)
+			a.set_meta("mw_text_keys", group_text_keys(doc, String(name), float(c["start"]), float(c["stop"])))
 			lib.add_animation(String(name), a)
 	var ap := AnimationPlayer.new()
 	ap.name = "MWAnimations"
