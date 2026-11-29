@@ -369,7 +369,10 @@ func _update_ripples(m: ShaderMaterial) -> void:
 					amp = maxf(amp, absf(px.r))
 			print("MWGODOT_RIPPLE ", JSON.stringify({"steps": ripples.steps, "emitters": ripples._positions.size(),
 				"rain": snappedf(float(m.get_shader_parameter("rain")), 0.001), "detail": int(m.get_shader_parameter("rain_detail")),
-				"amp": snappedf(amp, 0.0001), "player_swim": bool(pl.get("swimming")), "weather": weather}))
+				"amp": snappedf(amp, 0.0001), "player_swim": bool(pl.get("swimming")), "weather": weather,
+				"fps": Engine.get_frames_per_second()}))
+	# Water::setPaused: przy zatrzymanym świecie (menu, okna) symulacja stoi
+	ripples.paused = get_tree().paused or (main.has_method("arg") and main.arg("ripple-off") == "1")
 	var pm := MWCoords.godot_to_mw(pl.global_position)
 	ripples.step(get_process_delta_time(), Vector2(pm.x, pm.y), Time.get_ticks_msec() / 1000.0)
 	m.set_shader_parameter("ripple_map", ripples.texture())
