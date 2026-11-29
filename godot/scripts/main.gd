@@ -341,6 +341,8 @@ func _ready() -> void:
 		cd.spell = arg("spell-diag")
 		cd.seconds = float(arg("diag-seconds", "0"))
 		add_child(cd)
+	if not arg("swim-compare").is_empty():    # porównanie pływania z OpenMW na sprzęcie użytkownika (swimcmp)
+		_swim_compare.call_deferred(arg("swim-compare"), arg("swim-out"))
 	debug_render = preload("res://scripts/mw/mw_debug_render.gd").new()
 	debug_render.name = "DebugRender"
 	debug_render.main = self
@@ -626,6 +628,18 @@ func player_doll(first_person := false) -> Node3D:
 		if not it.is_empty():
 			slots[int(sl)] = {"kind": String(it.kind), "rec": it.rec}
 	return av.build_npc_rec(npc, "player", 0, "", slots, false, first_person)
+
+## --swim-compare=żądanie.json --swim-out=wynik.json: scenariusz mw_swim_diag.gd, potem koniec gry.
+func _swim_compare(req_path: String, out: String) -> void:
+	var req = JSON.parse_string(FileAccess.get_file_as_string(req_path))
+	if not (req is Dictionary) or out.is_empty():
+		push_error("swim-compare: brak żądania albo --swim-out")
+		return
+	var d := preload("res://scripts/mw/mw_swim_diag.gd").new()
+	d.name = "SwimDiag"
+	add_child(d)
+	await d.run(self, req, out)
+	get_tree().quit(0)
 
 func _rebuild_player_visual() -> void:
 	if player_body != null:
