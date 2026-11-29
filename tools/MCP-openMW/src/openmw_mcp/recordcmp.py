@@ -333,7 +333,10 @@ def run_all(run_dir: Path, timeout: float = 240.0) -> dict:
     """Przebieg w tle: python -m openmw_mcp.recordcmp <run_dir>. Wejście: run_dir/params.json."""
     p = json.loads((run_dir / "params.json").read_text(encoding="utf-8"))
     plan = json.loads((Path(p["plan"])).read_text(encoding="utf-8"))
-    from . import aicmp, mechcmp
+    from . import aicmp, mechcmp, swimcmp
+    sreq = swimcmp.pending_request(run_dir)       # porównanie pływania (roadmapa 1.1 portu, swimcmp.py)
+    if sreq is not None:
+        return swimcmp.run_from_record_run(run_dir, plan, sreq)
     areq = aicmp.pending_request(run_dir)         # porównanie zachowań AI (etap 8, aicmp.py)
     if areq is not None:
         return aicmp.run_from_record_run(run_dir, plan, areq)

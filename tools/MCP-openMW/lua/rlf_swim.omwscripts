@@ -1,0 +1,2 @@
+GLOBAL: scripts/rlf_swim/global.lua
+PLAYER: scripts/rlf_swim/player.lua
