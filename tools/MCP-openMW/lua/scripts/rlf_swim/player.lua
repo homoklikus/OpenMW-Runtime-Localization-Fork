@@ -100,6 +100,8 @@ return {
             if R == nil or idx == 0 or idx > #R.phases or dt <= 0 then return end
             clock = clock + dt
             phase_t = phase_t + dt
+            local hp = types.Actor.stats.dynamic.health(self)
+            hp.current = math.max(hp.current, hp.base)        -- bez śmierci (ryby, utonięcie)
             if clock >= next_sample then
                 sample()
                 next_sample = clock + R.step

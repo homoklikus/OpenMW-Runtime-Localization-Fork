@@ -24,7 +24,7 @@ LUA_DIR = capture.LUA_DIR
 
 # Morze na południe od Seyda Neen (dno ok. -770, woda 0) – głęboko, bez przeszkód na trasie.
 DEFAULT = {
-    "cell": "", "pos": [-8000.0, -78000.0, 0.0], "yaw": 180.0, "step": 0.1,
+    "cell": "", "pos": [-8000.0, -78000.0, 0.0], "yaw": 180.0, "step": 0.1, "calm_radius": 6000.0,
     "phases": [
         {"name": "idle", "duration": 3.0},
         {"name": "walk_forward", "duration": 4.0, "movement": 1},

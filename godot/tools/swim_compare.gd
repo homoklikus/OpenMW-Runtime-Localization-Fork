@@ -66,6 +66,9 @@ func _run() -> void:
 	for i in 30:
 		await process_frame
 	var pl = main.player
+	var st: Dictionary = main.player_stats()
+	st.health_base = 2000.0
+	st.health = 2000.0
 	var p: Array = req.get("pos", [0, 0, 0])
 	pl.global_position = MWCoords.mw_to_godot(Vector3(float(p[0]), float(p[1]), float(p[2])))
 	pl.velocity = Vector3.ZERO
@@ -93,8 +96,10 @@ func _run() -> void:
 			pt += dt
 			if phd.has("yaw") or phd.has("pitch"):
 				ctl.look(deg_to_rad(float(phd.get("yaw", 0.0))) * dt, deg_to_rad(float(phd.get("pitch", 0.0))) * dt)
+			st.health = maxf(float(st.health), 2000.0)
 			if clock >= next_sample:
 				next_sample = clock + step
+				_calm(main, MWCoords.godot_to_mw(pl.global_position), float(req.get("calm_radius", 6000.0)))
 				var mwp := MWCoords.godot_to_mw(pl.global_position)
 				var eye := pl.get_node_or_null("Camera3D") as Camera3D
 				var s := {"t": clock, "phase": String(phd.get("name", "?")), "pos": [mwp.x, mwp.y, mwp.z],
@@ -118,6 +123,12 @@ func _run() -> void:
 	f.close()
 	print("SWIM_COMPARE ", samples.size(), " ", out)
 	quit(0)
+
+## Stworzenia w pobliżu wyłączone jak w scenariuszu Lua (bez napaści ryb).
+func _calm(main, at: Vector3, radius: float) -> void:
+	for n in main.ai.actor_nodes():
+		if is_instance_valid(n) and (n as Node3D).visible and main.ai.mw_pos(n).distance_to(at) < radius:
+			main.state.set_enabled(String(n.get_meta("mw_sid", "")), false)
 
 var _last_ms := -1
 
