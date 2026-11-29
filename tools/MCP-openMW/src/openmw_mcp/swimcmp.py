@@ -37,7 +37,7 @@ DEFAULT = {
         {"name": "look_down", "duration": 1.5, "pitch": 20.0},
         {"name": "dive", "duration": 3.0, "movement": 1},
         {"name": "look_up", "duration": 3.0, "pitch": -20.0},
-        {"name": "rise", "duration": 3.0, "movement": 1},
+        {"name": "rise", "duration": 6.0, "movement": 1},
         {"name": "end", "duration": 1.0},
     ],
 }

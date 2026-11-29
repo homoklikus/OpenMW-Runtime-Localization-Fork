@@ -33,6 +33,12 @@ var collide := true
 var water_level := -INF
 var swim_height_scale := 0.9
 var height := 1.8
+## Połowa wysokości z „Bounding Box” szkieletu × wzrost rasy (Actor::getRenderingHalfExtents – NPC i gracz);
+## 0 – z kształtu kolizji. Poziom pływania i zanurzenia jak OpenMW (mSwimLevel z wymiarów renderowania).
+var render_half_z := 0.0
+## Ruch z animacji (CharacterController: movementFromAnimation): chwilowe tempo przesunięcia korzenia grupy
+## ruchu względem średniego (calcAnimVelocity) – np. pływak przyspiesza przy wyrzucie rąk, zwalnia w ślizgu.
+var anim_move_factor := 1.0
 var swim_speed := 2.2
 var swimming := false
 var aquatic := false                 # stworzenie tylko wodne (isPureWaterCreature – mIsAquatic)
@@ -107,8 +113,17 @@ func _ready() -> void:
 	col.position = capsule_center if not is_nan(capsule_center.x) else Vector3(0, h * 0.5, 0)
 	add_child(col)
 	# World::isUnderwater / MovementSolver: poziom pływania z połówek wymiarów fizycznych aktora (halfExtents.z × 2),
-	# nie ze stałego wzrostu – płytko pływająca ryba (kapsuła ~0,4 m) bez tego „nie pływała” i wychodziła z wody
-	height = h
+	# nie ze stałego wzrostu – płytko pływająca ryba (kapsuła ~0,4 m) bez tego „nie pływała” i wychodziła z wody;
+	# NPC i gracz – wymiary renderowania (Bounding Box szkieletu × wzrost rasy)
+	height = render_half_z * 2.0 if render_half_z > 0.0 else h
+
+## Actor::getCurrentSpeed: ruch w bok (|x| > 2|y| – movementSettings.mIsStrafing bez turnToMovementDirection)
+## × 0,75; ruch z animacji (anim_move_factor).
+func move_mult() -> float:
+	var m := anim_move_factor
+	if absf(move_input.x) > absf(move_input.y) * 2.0:
+		m *= 0.75
+	return m
 
 ## Baza kierunku latania: kamera, jeśli aktor ją ma (gracz), inaczej sam aktor.
 func look_basis() -> Basis:
@@ -186,7 +201,7 @@ func step(delta: float) -> void:
 		on_water = false
 		_fall_start = NAN
 		var dl := look_basis() * Vector3(move_input.x, 0, move_input.y)
-		velocity = dl.normalized() * levitate_speed if dl.length() > 0.01 else Vector3.ZERO
+		velocity = dl.normalized() * levitate_speed * move_mult() if dl.length() > 0.01 else Vector3.ZERO
 		want_jump = false
 		move_and_slide()
 		return
@@ -207,7 +222,7 @@ func step(delta: float) -> void:
 		if inert:
 			d = Vector3.ZERO                         # MovementSolver: bezwładny pod wodą tylko wypływa
 		# getSwimSpeedImpl: swim_speed już uwzględnia bieg (getRunSpeed przy biegu) – bez dodatkowego mnożnika
-		velocity = d.normalized() * swim_speed if d.length() > 0.01 else Vector3.ZERO
+		velocity = d.normalized() * swim_speed * (move_mult() if move_input != Vector2.ZERO else 1.0) if d.length() > 0.01 else Vector3.ZERO
 		if inert:
 			velocity = Vector3.UP * 25.0 / MWCoords.UNITS_PER_METER
 		var max_y := water_level - height * swim_height_scale - 0.01     # przy powierzchni nadal pływa
@@ -230,7 +245,7 @@ func step(delta: float) -> void:
 		if not no_gravity and hmove.length() > 1e-6:
 			_try_step(start_sw, hmove)
 		return
-	var speed := run_speed if want_run else walk_speed
+	var speed := (run_speed if want_run else walk_speed) * move_mult()
 	var wish := (transform.basis * Vector3(move_input.x, 0, move_input.y)).normalized() * speed
 	on_water = water_walk and water_level > -INF and global_position.y <= water_level + 0.005 and velocity.y <= 0.0
 	var grounded := is_on_floor() or on_water

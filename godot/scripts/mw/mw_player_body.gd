@@ -11,6 +11,7 @@ extends Node
 const CellBuilder := preload("res://scripts/mw/mw_cell_builder.gd")
 const WeaponAnim := preload("res://scripts/mw/mw_weapon_anim.gd")
 const FirstPerson := preload("res://scripts/mw/mw_first_person.gd")
+const MWActorVisual := preload("res://scripts/mw/mw_actor_visual.gd")
 
 var actor: CharacterBody3D
 var main = null
@@ -112,6 +113,13 @@ func rebuild() -> void:
 	m.name = "Body"
 	actor.add_child(m)
 	model = m
+	# Npc::adjustScale (wzrost i waga rasy gracza) i poziom pływania z wymiarów renderowania
+	var hz := MWActorVisual.apply_race_scale(m)
+	if fp_model != null:
+		MWActorVisual.apply_race_scale(fp_model)
+	if hz > 0.0:
+		actor.render_half_z = hz
+		actor.height = hz * 2.0
 	_apply_shown()
 	if dead and not death_group.is_empty():
 		var ap := player()
@@ -250,12 +258,14 @@ func _animate() -> void:
 	var want := "idle"
 	var speed := 1.0
 	var mi: Vector2 = actor.move_input
-	var hv := Vector2(actor.velocity.x, actor.velocity.z).length()
+	# tempo animacji wg prędkości zamierzonej (speed / mMovementAnimSpeed), nie chwilowej z ruchu animacji
+	var hv := Vector2(actor.velocity.x, actor.velocity.z).length() / maxf(actor.anim_move_factor, 0.2)
 	var swim: bool = actor.swimming
 	var sneak: bool = actor.want_sneak and not swim
 	var run: bool = actor.want_run
 	# skok (JumpState_InAir): od skoku do lądowania albo dłuższy spadek – nie pojedyncze klatki bez podłoża
 	var in_air: bool = actor.jumping or _air_t > 0.25
+	var turn := _turning(sneak)
 	if not swim and in_air and not actor.fly and not actor.levitate and ap.has_animation("jump"):
 		want = "jump"
 	elif mi != Vector2.ZERO and hv > 0.05:
@@ -276,6 +286,12 @@ func _animate() -> void:
 		var anim_speed := float(a.get_meta("mw_speed", 0.0)) if a != null else 0.0
 		if anim_speed > 0.01:
 			speed = clampf(hv / anim_speed, 0.3, 3.0)
+	elif turn != 0 and ap.has_animation(("swimturn" if swim else "turn") + ("right" if _turn_dir > 0 else "left")):
+		# CharacterController: obrót w miejscu (tylko dwunożni, nie w pierwszej osobie i nie przy skradaniu) –
+		# turnleft/turnright, w wodzie swimturnleft/swimturnright; tempo min(1,5; |obrót| / dt / π);
+		# stan trzyma się 0,05 s po końcu obrotu (mTurnAnimationThreshold)
+		want = ("swimturn" if swim else "turn") + ("right" if _turn_dir > 0 else "left")
+		speed = _turn_speed
 	elif swim and ap.has_animation("idleswim"):
 		want = "idleswim"
 	elif sneak and ap.has_animation("idlesneak"):
@@ -296,3 +312,31 @@ func _animate() -> void:
 			last_changes.pop_front()
 	ap.speed_scale = speed
 	current = want
+	# ruch z animacji (movementFromAnimation): w pierwszej osobie grupy bez ruchu korzenia – stała prędkość
+	var cur := ap.get_animation(want) if ap.has_animation(want) else null
+	actor.anim_move_factor = MWActorVisual.root_motion_factor(cur, ap.current_animation_position) if shown and cur != null and mi != Vector2.ZERO else 1.0
+
+var _turn_dir := 0
+var _turn_speed := 1.0
+var _turn_hold := 0.0
+var _last_yaw = null
+
+## Obrót w miejscu od poprzedniej klatki (MW: dodatni – w prawo); 0 – bez stanu obrotu. Tylko trzecia osoba.
+func _turning(sneak: bool) -> int:
+	var dt := get_process_delta_time()
+	var yaw := actor.global_rotation.y
+	var rot := 0.0
+	if _last_yaw != null:
+		rot = -wrapf(yaw - float(_last_yaw), -PI, PI)        # Godot: obrót w prawo zmniejsza rotation.y
+	_last_yaw = yaw
+	_turn_hold = maxf(0.0, _turn_hold - dt)
+	if not shown or sneak or dt <= 0.0:
+		_turn_dir = 0
+		return 0
+	if absf(rot) > 1e-5:
+		_turn_dir = 1 if rot > 0.0 else -1
+		_turn_speed = minf(1.5, absf(rot) / dt / PI)
+		_turn_hold = 0.05
+	elif _turn_hold <= 0.0:
+		_turn_dir = 0
+	return _turn_dir

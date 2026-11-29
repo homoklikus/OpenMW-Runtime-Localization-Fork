@@ -11,6 +11,7 @@ extends RefCounted
 ## Stan trwały (zapis gry): GameState.actors[sid]["ai"] = {"packages": [{"type", …, "remaining", "repeat"}],
 ## "done", "last", "start": [x, y, z] MW}; pozycja aktora przesuniętego przez AI – GameState.refs[sid].mw.
 
+const MWActorVisual := preload("res://scripts/mw/mw_actor_visual.gd")
 const WeaponAnim := preload("res://scripts/mw/mw_weapon_anim.gd")
 const PathgridScript := preload("res://scripts/mw/mw_pathgrid.gd")
 const TYPE_ID := {"wander": 0, "travel": 1, "escort": 2, "follow": 3, "activate": 4, "combat": 5, "pursue": 6,
@@ -1193,14 +1194,23 @@ func _animate(n: CharacterBody3D, r: Dictionary) -> void:
 	var want := "idle"
 	var speed := 1.0
 	var hv := Vector2(n.velocity.x, n.velocity.z).length()
-	if bool(r.moving) and hv > 0.05:
-		want = "runforward" if n.want_run else "walkforward"
-		if not ap.has_animation(want):
-			want = "walkforward"
+	if n.get("anim_move_factor") != null:
+		hv /= maxf(float(n.anim_move_factor), 0.2)         # prędkość zamierzona (bez rytmu ruchu z animacji)
+	var swim := bool(n.get("swimming")) if n.get("swimming") != null else false
+	var moving := bool(r.moving) and hv > 0.05
+	if moving:
+		# CharacterController: w wodzie swimwalk/swimrun (bez grupy – nazwa bez „swim”), bieg → chód bez grupy
+		want = ("swimrunforward" if n.want_run else "swimwalkforward") if swim else ("runforward" if n.want_run else "walkforward")
+		for alt in [want.replace("swim", ""), want.replace("run", "walk"), "walkforward"]:
+			if ap.has_animation(want):
+				break
+			want = alt
 		var a := ap.get_animation(want) if ap.has_animation(want) else null
 		var anim_speed := float(a.get_meta("mw_speed", 0.0)) if a != null else 0.0
 		if anim_speed > 0.01:
 			speed = clampf(hv / anim_speed, 0.3, 3.0)
+	elif swim and ap.has_animation("idleswim"):
+		want = "idleswim"                                 # CharState_IdleSwim zastępuje bezczynność w wodzie
 	elif not String(r.idle_anim).is_empty():
 		want = String(r.idle_anim)
 	if not ap.has_animation(want):
@@ -1215,6 +1225,9 @@ func _animate(n: CharacterBody3D, r: Dictionary) -> void:
 		ap.play(want, 0.2)
 	ap.speed_scale = speed
 	r.anim = want
+	if n.get("anim_move_factor") != null:                # ruch z animacji (movementFromAnimation)
+		n.anim_move_factor = MWActorVisual.root_motion_factor(ap.get_animation(want), ap.current_animation_position) \
+				if moving and ap.has_animation(want) else 1.0
 
 # --- zapis -------------------------------------------------------------------------------------------------
 

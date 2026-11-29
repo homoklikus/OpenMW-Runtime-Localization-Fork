@@ -329,11 +329,72 @@ static func strip_root_motion(a: Animation) -> void:
 				ax = i
 		if dt > 0.0:
 			a.set_meta("mw_speed", absf(d[ax]) / dt)
+			# przebieg przesunięcia korzenia (movementFromAnimation) – chwilowe tempo ruchu aktora
+			var tt := PackedFloat32Array()
+			var dd := PackedFloat32Array()
+			var sgn := 1.0 if d[ax] >= 0.0 else -1.0
+			for k in n:
+				tt.append(a.track_get_key_time(ti, k))
+				dd.append(((a.track_get_key_value(ti, k) as Vector3)[ax] - p0[ax]) * sgn)
+			a.set_meta("mw_root_t", tt)
+			a.set_meta("mw_root_d", dd)
 		for k in n:
 			var v: Vector3 = a.track_get_key_value(ti, k)
 			v[ax] = p0[ax]
 			a.track_set_key_value(ti, k, v)
 		return
+
+## Pierwszy węzeł „Bounding Box” (findBoundingBox) – {extents, center} w metrach albo null.
+static func _find_bounding_box(n: Node) -> Variant:
+	var ex := MWModelCache.extras_of(n)
+	if String(ex.get("mw_name", n.name)).to_lower() == "bounding box":
+		return ex.get("mw_bounding_box") if ex.get("mw_bounding_box") is Dictionary else null
+	for ch in n.get_children():
+		var r = _find_bounding_box(ch)
+		if r != null:
+			return r
+	return null
+
+## Skala renderowania NPC z rasy (Npc::adjustScale) i połowa wysokości renderowania aktora (Bounding Box ×
+## wzrost rasy) – 0, gdy model nie ma Bounding Box.
+static func apply_race_scale(model: Node3D, ref_scale := 1.0) -> float:
+	if model == null or not model.has_meta("mw_race_scale"):
+		return 0.0
+	var rs: Vector3 = model.get_meta("mw_race_scale")
+	model.scale = rs
+	if not model.has_meta("mw_half_extents"):
+		return 0.0
+	return float((model.get_meta("mw_half_extents") as Vector3).y) * rs.y * ref_scale
+
+## Chwilowe tempo przesunięcia korzenia w chwili `pos` grupy względem średniego (mw_speed): 1 – bez danych.
+## CharacterController bierze ruch z animacji (movementFromAnimation), więc aktor przyspiesza i zwalnia z rytmem
+## kroku albo wyrzutu rąk; port porusza fizyką ze stałą prędkością × ten mnożnik.
+static func root_motion_factor(a: Animation, pos: float) -> float:
+	if a == null or not a.has_meta("mw_root_t"):
+		return 1.0
+	var sp := float(a.get_meta("mw_speed", 0.0))
+	var tt: PackedFloat32Array = a.get_meta("mw_root_t")
+	var dd: PackedFloat32Array = a.get_meta("mw_root_d")
+	if sp <= 0.01 or tt.size() < 2:
+		return 1.0
+	var h := 1.0 / 30.0
+	var r := (_root_at(tt, dd, pos + h) - _root_at(tt, dd, pos - h)) / (2.0 * h)
+	return clampf(r / sp, 0.2, 3.0)
+
+## Przesunięcie korzenia w chwili t (pętla: poza zakresem – kolejny cykl z przesunięciem o całość).
+static func _root_at(tt: PackedFloat32Array, dd: PackedFloat32Array, t: float) -> float:
+	var t0 := tt[0]
+	var t1 := tt[tt.size() - 1]
+	var span := t1 - t0
+	var total := dd[dd.size() - 1] - dd[0]
+	var cyc := 0.0
+	if span > 0.0:
+		cyc = floorf((t - t0) / span)
+		t -= cyc * span
+	var i := tt.bsearch(t, true) - 1
+	i = clampi(i, 0, tt.size() - 2)
+	var f := clampf((t - tt[i]) / maxf(tt[i + 1] - tt[i], 1e-6), 0.0, 1.0)
+	return lerpf(dd[i], dd[i + 1], f) + cyc * total
 
 static func _doc_animation(doc: Dictionary, sk: Skeleton3D, prefix := "Skeleton") -> Animation:
 	var full := Animation.new()
@@ -408,6 +469,17 @@ func build_npc_rec(npc: Dictionary, npc_id: String, seed: int = 0, sid := "", it
 		return null
 	var root := Node3D.new()
 	root.name = "Model"
+	# Actor (mwphysics): wymiary z węzła „Bounding Box” szkieletu; Npc::adjustScale (renderowanie): x, y × waga
+	# rasy, z × wzrost rasy (płeć z rekordu) – dla wyglądu i getRenderingHalfExtents (poziom pływania)
+	var bb = _find_bounding_box(src)
+	if bb is Dictionary:
+		var e: Array = bb.get("extents", [])
+		if e.size() == 3:
+			root.set_meta("mw_half_extents", Vector3(float(e[0]), float(e[1]), float(e[2])))
+	var sex := "female" if female else "male"
+	var rh := float((race.get("height", {}) as Dictionary).get(sex, 1.0)) if race.get("height") is Dictionary else 1.0
+	var rw := float((race.get("weight", {}) as Dictionary).get(sex, 1.0)) if race.get("weight") is Dictionary else 1.0
+	root.set_meta("mw_race_scale", Vector3(rw if rw > 0.0 else 1.0, rh if rh > 0.0 else 1.0, rw if rw > 0.0 else 1.0))
 	var sk := build_skeleton(flatten_skeleton(src))
 	src.free()
 	root.add_child(sk)

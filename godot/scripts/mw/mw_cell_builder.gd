@@ -185,6 +185,9 @@ func build_ref(r: Dictionary) -> Node3D:
 			preload("res://scripts/mw/mw_water_reflection.gd").set_layers(am, 1 << 11)     # Mask_Actor
 			n.add_child(am)
 			n.set_meta("mw_actor", "npc")
+			var hz: float = actors.apply_race_scale(am)          # Npc::adjustScale – wzrost i waga rasy
+			if hz > 0.0 and n.get("render_half_z") != null:
+				n.set("render_half_z", hz)
 			return n
 	var glb: String = base.get("glb", "")
 	if not glb.is_empty():

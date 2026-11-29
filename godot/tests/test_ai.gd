@@ -52,7 +52,8 @@ func _run() -> void:
 		if n.get_meta("mw_actor", "") == "npc":
 			any_npc = n
 			break
-	check(any_npc != null and is_equal_approx(float(any_npc.water_level), 0.0), "NPC: poziom wody komórki (%s)" % [any_npc.water_level if any_npc else null])
+	# zewnętrze: −1 j. jak MWWorld::Cell (OpenMW 0.51 – cell.waterLevel w Lua zwraca −1; commit b069a7a)
+	check(any_npc != null and is_equal_approx(float(any_npc.water_level), -1.0 / MWCoords.UNITS_PER_METER), "NPC: poziom wody komórki (%s)" % [any_npc.water_level if any_npc else null])
 	# siatka ścieżek: 4 × 3 punkty + osobna para
 	var g = ai.graph("ext:0,0")
 	check(g.size() == 14, "14 punktów siatki (%d)" % g.size())
