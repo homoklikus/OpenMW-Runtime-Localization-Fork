@@ -1756,9 +1756,9 @@ func set_werewolf(f: Dictionary, on: bool) -> void:
 	var inv = m.interaction.inventory
 	var sid := String(f.sid)
 	if f.kind == "player":
-		if not m.player_stats().get("equipment") is Dictionary:
-			m.player_stats()["equipment"] = {}
-		var eq: Dictionary = m.player_stats().equipment
+		if not h.get("equipment") is Dictionary:
+			h["equipment"] = {}
+		var eq: Dictionary = h.equipment
 		if on:
 			eq.clear()
 			inv.add("player", {}, "werewolfrobe", 1)

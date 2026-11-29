@@ -2651,10 +2651,17 @@ func _apply_capture() -> void:
 ## modelu, pole widzenia, nakładka) – sprawdzenie na danych gracza bez zrzutów ekranu.
 var _wolf_diag_t := 0.0
 
+var _wolf_diag_become := false
+
 func _wolf_diag_tick(dt: float) -> void:
 	if arg("wolf-diag").is_empty() or player_body == null:
 		return
 	_wolf_diag_t += dt
+	# --wolf-diag=become: po 3 s gry gracz zmienia się w wilkołaka (jak BecomeWerewolf ze skryptu)
+	if arg("wolf-diag") == "become" and not _wolf_diag_become and _wolf_diag_t >= 3.0 and scripts != null \
+			and not player_stats().is_empty():
+		_wolf_diag_become = true
+		scripts.set_werewolf(combat.player_fighter(), true)
 	if _wolf_diag_t < 5.0:
 		return
 	_wolf_diag_t = 0.0
