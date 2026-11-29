@@ -93,6 +93,24 @@ func _run() -> void:
 	check(not bool(cb._actor_state(gf).get("block", false)), "setBlock zużyty w refreshHitRecoilAnims")
 	if ap != null and ap.has_animation("shield"):
 		check(preload("res://scripts/mw/mw_anim_layers.gd").of(ap).is_playing("shield"), "animacja shield")
+	# odrzut po trafieniu (setHitRecovery): bez powalenia – flaga, animacja hitN, bez bloku w trakcie
+	cb._actor_state(gf).erase("hit_recovery")
+	cb.test_roll = 0                                 # rzut 0 < szansa powalenia (≥ iKnockDownOddsBase) – bez powalenia
+	cb.on_hit(gf, me, {"health": 1.0}, true)
+	cb.test_roll = -1
+	check(bool(cb._actor_state(gf).get("hit_recovery", false)) and not bool(cb._actor_state(gf).get("knocked_down", false)), "trafienie: setHitRecovery")
+	check(not cb.block(me, gf, {}, 10.0, 1.0, 0), "w odrzucie bez bloku")
+	cb.on_hit(gf, {}, {"health": 1.0}, true)
+	main._update_hit(cb._actor_state(gf), ap, g)
+	if ap != null and not main._random_group(ap, "hit").is_empty():
+		var hg := String(cb._actor_state(gf).get("hit_anim", ""))
+		check(hg.begins_with("hit") and preload("res://scripts/mw/mw_anim_layers.gd").of(ap).is_playing(hg), "animacja odrzutu %s" % hg)
+	else:
+		main._update_hit(cb._actor_state(gf), ap, g)
+	cb._actor_state(gf).erase("hit_recovery")
+	cb._actor_state(gf).erase("hit_anim")
+	cb.on_hit(gf, {}, {"health": 1.0}, true)
+	check(not bool(cb._actor_state(gf).get("hit_recovery", false)), "bez atakującego – bez odrzutu")
 	_finish()
 
 func _finish() -> void:

@@ -544,6 +544,9 @@ func block(att: Dictionary, vic: Dictionary, w: Dictionary, damage: float, stren
 		return false
 	if knocked_down(vic) or magic_effect(vic, FX_PARALYZE) > 0.0:
 		return false
+	var vst: Dictionary = main.player_stats() if vic.kind == "player" else _actor_state(vic)
+	if bool(vst.get("hit_recovery", false)):
+		return false                             # getHitRecovery
 	if not ready_to_block(vic):
 		return false
 	var sh: Dictionary = equipment(vic).get(EQ.SLOT_CARRIED_LEFT, {})
@@ -714,7 +717,8 @@ func on_hit(vic: Dictionary, att: Dictionary, damages: Dictionary, successful: b
 			main.dialogue.say_voice(vic.node, "hit")
 	if fd >= 0.001:
 		set_fatigue(vic, fatigue(vic) - fd)
-	_stagger(vic, raw, hd + fd > 0.001)
+	if not att.is_empty():
+		_stagger(vic, raw, hd + fd > 0.001)
 	if health(vic) <= 0.0 and not is_dead(vic):
 		dead = true
 		main.on_actor_died(vic, att)
@@ -743,12 +747,12 @@ func _stagger(vic: Dictionary, raw: float, has_damage: bool) -> void:
 	var agi := float(at[A_AGILITY])
 	var agility_term := agi * float(_gmst("fKnockDownMult", 0.5))
 	var kd := agi * float(_gmst("iKnockDownOddsMult", 50)) * 0.01 + float(_gmst("iKnockDownOddsBase", 50))
+	var st: Dictionary = main.player_stats() if vic.kind == "player" else _actor_state(vic)
 	if raw > 0.0 and agility_term <= raw and kd <= roll100():
 		# Npc/Creature::onHit: powalenie każdego aktora, także gracza (CharacterController – brak ruchu do końca)
-		if vic.kind == "player":
-			main.player_stats()["knocked_down"] = true
-		else:
-			_actor_state(vic)["knocked_down"] = true
+		st["knocked_down"] = true
+	else:
+		st["hit_recovery"] = true                # setHitRecovery – animacja odrzutu (refreshHitRecoilAnims)
 
 ## Pocisk (projectileHit): łuk/kusza + strzała – obie wartości „chop”; broń rzucana – dwa razy (jak OpenMW).
 ## WindowManager::setEnemy → HUD (pasek zdrowia celu).

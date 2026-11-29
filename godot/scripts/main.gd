@@ -1514,6 +1514,7 @@ func _update_magic(dt: float) -> void:
 		return
 	magic.tick(combat.player_fighter(), dt)
 	_update_knockdown(player_stats(), dt)      # powalenie i nokaut gracza (kondycja < 0) – jak NPC
+	_update_hit(player_stats(), player_body.active_player() if player_body != null else null, player)
 	_update_block(player_stats(), player_body.active_player() if player_body != null else null)
 	if player != null:
 		player.move_flags = player_stats().get("move_flags", {})
@@ -1539,6 +1540,7 @@ func _update_magic(dt: float) -> void:
 				_restore_actor_fatigue(combat.fighter_of(n), a, dt)
 			if a is Dictionary and not bool(a.get("dead", false)):
 				_update_knockdown(a, dt, n)
+				_update_hit(a, _death_player(n), n)
 				_update_block(a, _death_player(n))
 				if not bool(a.get("knocked_down", false)):
 					_update_npc_weapon(n)
@@ -1556,6 +1558,46 @@ const KNOCKDOWN_TIME := 2.0     # czas powalenia bez grupy knockdown w szkieleci
 ## animacji – KNOCKDOWN_TIME. Nokaut zapętla odcinek „loop start” → „loop stop” grupy knockout, dopóki kondycja
 ## < 0, potem gra do końca (wstawanie) – warstwa animacji z Priority_Knockdown (MWAnimLayers). OnKnockout: dokładnie jedna klatka po powaleniu (knockedDownOneFrame →
 ## knockedDownOverOneFrame); wstanie kasuje oba.
+## refreshHitRecoilAnims (odrzut): po trafieniu bez powalenia (setHitRecovery) losowa grupa hit1…hitN
+## (chooseRandomGroup; w wodzie swimhit, bez niej – hit), priorytet Hit, całe ciało; w trakcie odrzutu nowe
+## trafienia nie zaczynają go od nowa, po końcu flaga znika. Stworzenia w trakcie ataku – bez odrzutu.
+func _update_hit(a: Dictionary, ap: AnimationPlayer, n: Node) -> void:
+	var cur := String(a.get("hit_anim", ""))
+	if not cur.is_empty():
+		if ap != null and AnimLayers.of(ap).is_playing(cur):
+			return
+		a.erase("hit_anim")
+		a.erase("hit_recovery")
+		return
+	if not bool(a.get("hit_recovery", false)):
+		return
+	if bool(a.get("knocked_down", false)):
+		return                                   # powalenie ma pierwszeństwo (refreshHitRecoilAnims)
+	if n != null and is_instance_valid(n) and String(n.get_meta("mw_actor", "")) == "creature" and bool(n.get_meta("mw_attack", false)):
+		a.erase("hit_recovery")
+		return
+	if ap == null:
+		a.erase("hit_recovery")
+		return
+	var swim: bool = n != null and is_instance_valid(n) and bool(n.get("swimming"))
+	var group := _random_group(ap, "swimhit" if swim else "hit")
+	if group.is_empty() and swim:
+		group = _random_group(ap, "hit")
+	if group.is_empty():
+		a.erase("hit_recovery")
+		return
+	a["hit_anim"] = group
+	AnimLayers.of(ap).play(group, AnimLayers.PRIORITY_HIT, AnimLayers.MASK_ALL, true, 1.0, "start", "stop", 0.0, 0x7fffffff)
+
+## chooseRandomGroup: prefiks + losowy numer 1…N (N – kolejne istniejące grupy); bez numerowanych – sam prefiks.
+func _random_group(ap: AnimationPlayer, prefix: String) -> String:
+	var k := 0
+	while ap.has_animation(prefix + str(k + 1)):
+		k += 1
+	if k == 0:
+		return prefix if ap.has_animation(prefix) else ""
+	return prefix + str(randi_range(1, k))
+
 ## refreshHitRecoilAnims (blok): po udanym bloku (setBlock) grupa „shield” od „block start” do „block stop”,
 ## priorytet Hit, lewe ramię Block, dół WeaponLowerBody; nie w czasie powalenia; gracz – blok od nowa.
 func _update_block(a: Dictionary, ap: AnimationPlayer) -> void:

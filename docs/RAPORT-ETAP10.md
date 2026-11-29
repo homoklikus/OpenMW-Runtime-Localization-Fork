@@ -991,7 +991,12 @@ zamachiwać się); kąt do atakującego (signedAngleRadians względem kierunku p
 fCombatBlockLeftAngle…fCombatBlockRightAngle (dotąd bez sprawdzania – blok także od tyłu); premia fBlockStillBonus,
 gdy aktor nie idzie do przodu (NPC – z prędkości); dźwięk Light/Medium/Heavy Armor Hit wg umiejętności tarczy;
 postęp umiejętności tylko gracza; setBlock → refreshHitRecoilAnims: grupa „shield” od „block start” do
-„block stop”, priorytet Hit, lewe ramię Block, dół WeaponLowerBody. Test test_block (18 sprawdzeń).
+„block stop”, priorytet Hit, lewe ramię Block, dół WeaponLowerBody (w danych użytkownika: klip shield 336,27–337,6 s
+z kluczami Block Start/Hit/Stop). Odrzut po trafieniu (Npc/Creature::onHit): obrażenia od atakującego bez powalenia →
+setHitRecovery (dotąd brak) → losowa grupa hit1…hit5 (chooseRandomGroup; w wodzie swimhit), priorytet Hit, całe
+ciało, kolejne trafienia w trakcie nie zaczynają jej od nowa, po końcu flaga znika; w odrzucie bez bloku;
+stworzenia w trakcie ataku bez odrzutu. Test test_block (21 sprawdzeń). Zostaje: w odrzucie nie można zacząć
+ataku (updateWeaponState: mHitState None/Block).
 
 **Efekty przywołań, pułapki dusz i odbicia (roadmapa 1.7):** VFX_Summon_Start na przywołanym stworzeniu
 (summoning.cpp), VFX_Summon_End w świecie w miejscu usuwanego stworzenia (cleanupSummonedCreature), VFX_Soul_Trap
@@ -1307,6 +1312,7 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10 (roadmapa 1.7): poświata zaklętych przedmiotów (addEnchantedGlow, addSpellCastGlow)
 * Etap 10 (roadmapa 1.7): efekty przywołań, pułapki dusz i odbicia czaru
 * Etap 10 (roadmapa 1.4): blok tarczą jak blockMeleeAttack (NPC, kąt, animacja shield)
+* Etap 10 (roadmapa 1.4): odrzut po trafieniu (setHitRecovery, animacje hit1–hit5)
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty
