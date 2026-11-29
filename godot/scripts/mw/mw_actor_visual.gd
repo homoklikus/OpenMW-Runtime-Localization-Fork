@@ -681,7 +681,7 @@ static func set_weapon_visible(model: Node, on: bool) -> void:
 		w.visible = on
 
 ## Stworzenie: model z biblioteką animacji z xname.kf (dołączoną przez MWModelCache) – bezczynność w pętli.
-func animate_creature(model: Node, seed: int = 0) -> bool:
+func animate_creature(model: Node, seed: int = 0, anim_json := "") -> bool:
 	var ap := model.get_node_or_null("MWAnimations") as AnimationPlayer
 	if ap == null:
 		for c in model.get_children():
@@ -690,5 +690,30 @@ func animate_creature(model: Node, seed: int = 0) -> bool:
 				break
 	if ap == null:
 		return false
+	_ensure_text_keys(ap, anim_json)
 	stats.creatures += 1
 	return play_idle(ap, seed)
+
+## Klucze tekstowe grup (mw_text_keys) dla animacji z wypieczonych scen sprzed ich dodania: z pliku .anim.json
+## stworzenia (raz na zasób – animacje sceny są współdzielone).
+var _keys_done := {}
+func _ensure_text_keys(ap: AnimationPlayer, anim_json: String) -> void:
+	if anim_json.is_empty() or _keys_done.has(anim_json):
+		return
+	_keys_done[anim_json] = true
+	var missing := false
+	for nm in ap.get_animation_list():
+		if not ap.get_animation(nm).has_meta("mw_text_keys"):
+			missing = true
+			break
+	if not missing:
+		return
+	var path := MWModelCache.resolve_root(models.data_root, anim_json).path_join(anim_json)
+	var doc := MWControllers.load_anim_json(path)
+	var clips: Dictionary = doc.get("clips", {})
+	for nm in ap.get_animation_list():
+		var a := ap.get_animation(nm)
+		if a.has_meta("mw_text_keys") or not clips.has(String(nm)):
+			continue
+		var c: Dictionary = clips[String(nm)]
+		a.set_meta("mw_text_keys", MWControllers.group_text_keys(doc, String(nm), float(c["start"]), float(c["stop"])))

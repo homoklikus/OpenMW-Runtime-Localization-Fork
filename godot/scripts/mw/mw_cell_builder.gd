@@ -193,7 +193,7 @@ func build_ref(r: Dictionary) -> Node3D:
 			m.name = "Model"
 			n.add_child(m)
 			if btype == "CREA" and actors != null:
-				actors.animate_creature(m, String(r.get("sid", "")).hash())
+				actors.animate_creature(m, String(r.get("sid", "")).hash(), String(base.get("anim", "")))
 				n.set_meta("mw_actor", "creature")
 			if is_actor:
 				_strip_collision(m)
