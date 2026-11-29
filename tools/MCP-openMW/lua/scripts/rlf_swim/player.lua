@@ -85,6 +85,11 @@ return {
             I.Controls.overrideMovementControls(true)
             camera.setMode(camera.MODE.ThirdPerson, true)
             idx, phase_t, clock, next_sample = 1, 0, 0, 0
+            local rec = types.NPC.record(self)
+            local race = types.NPC.races.record(rec.race)
+            print('RLF_SWIM actor ' .. enc({ race = rec.race, male = rec.isMale, scale = self.scale,
+                height = race and (rec.isMale and race.height.male or race.height.female) or nil,
+                weight = race and (rec.isMale and race.weight.male or race.weight.female) or nil }))
             print('RLF_SWIM PHASE ' .. R.phases[1].name)
         end,
     },

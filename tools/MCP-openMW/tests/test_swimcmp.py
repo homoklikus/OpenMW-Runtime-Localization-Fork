@@ -37,3 +37,9 @@ def test_pending_request(tmp_path):
     (p / "request.json").write_text("{}")
     assert swimcmp.pending_request(run) == {}
     assert (run / "swim_pending_used.json").is_file() and not (p / "request.json").exists()
+
+
+def test_parse_actor():
+    a = swimcmp.parse_log_actor('x\n[1 I] L: RLF_SWIM actor {"race":"dark elf","male":true,"height":1}\n')
+    assert a["race"] == "dark elf" and a["male"] is True
+    assert swimcmp.parse_log_actor("nic") == {}

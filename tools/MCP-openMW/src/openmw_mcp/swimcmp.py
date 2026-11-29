@@ -98,7 +98,22 @@ def run(plan: dict, timeout: float = 300.0, popen=subprocess.Popen) -> dict:
             except subprocess.TimeoutExpired:
                 proc.kill()
         out.close()
-    return {"status": status, "samples": parse_log(log) if log.is_file() else [], "log": str(log)}
+    return {"status": status, "samples": parse_log(log) if log.is_file() else [], "actor": parse_actor(log),
+            "log": str(log)}
+
+
+def parse_log_actor(text: str) -> dict:
+    for line in text.splitlines():
+        if "RLF_SWIM actor " in line:
+            try:
+                return json.loads(line.split("RLF_SWIM actor ", 1)[1].strip())
+            except ValueError:
+                return {}
+    return {}
+
+
+def parse_actor(log: Path) -> dict:
+    return parse_log_actor(log.read_text(encoding="utf-8", errors="replace")) if log.is_file() else {}
 
 
 def parse_log(log: Path) -> list:

@@ -109,7 +109,10 @@ func run(main, req: Dictionary, out: String) -> void:
 	_release_all()
 	var tmp := out + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
-	f.store_string(JSON.stringify({"samples": samples}))
+	var stp: Dictionary = main.player_stats()
+	f.store_string(JSON.stringify({"samples": samples, "actor": {"race": String(stp.get("race", "")),
+		"male": not bool(stp.get("female", false)), "height_m": float(main.player.height),
+		"swim_height_scale": float(main.player.swim_height_scale)}}))
 	f.close()
 	DirAccess.rename_absolute(tmp, out)
 	print("SWIM_COMPARE ", samples.size(), " ", out)
