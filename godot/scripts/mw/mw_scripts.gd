@@ -1744,7 +1744,7 @@ func _werewolf_value(kind: String, i: int) -> float:
 ## zdjęty i założona szata „werewolfrobe” (odwrotnie: szata zdjęta i usunięta). Gracz: czasowe czary usunięte,
 ## statystyki zapamiętane i zastąpione wartościami wilkołaka (GMST fWerewolf*, zdrowie × fWereWolfHealth),
 ## ekwipunek i magia niedostępne, świadkowie (LOS i wykrycie w fAlarmRadius) → PCKnownWerewolf = 1 i grzywna
-## iWereWolfBounty, gdy któryś ma Alarm > 0. Wygląd wilkołaka (model, nakładka ekranu) – brak.
+## iWereWolfBounty, gdy któryś ma Alarm > 0. Wygląd: skóra wilkołaka (MWActorVisual), nakładka ekranu (MWHud).
 func set_werewolf(f: Dictionary, on: bool) -> void:
 	var m = game.main
 	var h: Dictionary = m.combat._actor_state(f) if f.kind != "player" else m.player_stats()
@@ -1771,8 +1771,13 @@ func set_werewolf(f: Dictionary, on: bool) -> void:
 			inv.add(sid, f.get("rec", {}), "werewolfrobe", 1)
 		else:
 			inv.remove(sid, f.get("rec", {}), "werewolfrobe", 1)
+	# NpcAnimation::updateParts (zmiana ekwipunku) → zmiana typu postaci → rebuild wyglądu
 	if f.kind != "player":
+		var node = f.get("node")
+		if node is Node3D and is_instance_valid(node) and m.builder != null and m.builder.has_method("rebuild_npc"):
+			m.builder.rebuild_npc(node)
 		return
+	m._rebuild_player_visual()                  # World::reattachPlayerCamera
 	var st: Dictionary = m.player_stats()
 	st["active_spells"] = []                    # czasowe efekty usunięte (Flag_Temporary)
 	if _magic_sys() != null:

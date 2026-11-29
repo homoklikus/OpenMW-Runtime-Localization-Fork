@@ -97,8 +97,9 @@ func signature() -> String:
 	for sl in eq:
 		parts.append("%s=%s" % [sl, String((eq[sl] as Dictionary).get("id", ""))])
 	parts.sort()
-	return "%s|%s|%s|%s|%s|%s" % [st.get("race", ""), st.get("head", ""), st.get("hair", ""), st.get("female", false),
-		(st.get("spells", []) as Array).size(), ",".join(parts)]
+	# NpcAnimation::updateParts: zmiana typu postaci (wilkołak) – rebuild
+	return "%s|%s|%s|%s|%s|%s|%s" % [st.get("race", ""), st.get("head", ""), st.get("hair", ""), st.get("female", false),
+		(st.get("spells", []) as Array).size(), ",".join(parts), bool(st.get("werewolf", false))]
 
 func rebuild() -> void:
 	_sig = signature()

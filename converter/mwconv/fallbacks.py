@@ -11,6 +11,10 @@ from pathlib import Path
 
 PREFIXES = ("Question_", "Level_Up_", "Weather_", "Water_", "Moons_", "FontColor_", "Movies_", "Inventory_")
 INI_SECTIONS = ("Question ", "Level Up", "Weather", "Water", "Moons", "FontColor", "Movies", "Inventory")
+# pojedyncze klucze [General] (openmw-iniimporter: General:Werewolf FOV → General_Werewolf_FOV – pole widzenia
+# wilkołaka w pierwszej osobie, Player::update)
+GENERAL_KEYS = ("Werewolf FOV",)
+CFG_KEYS = tuple("General_" + k.replace(" ", "_") for k in GENERAL_KEYS)
 
 
 def _from_openmw_cfg(path: Path) -> dict:
@@ -23,7 +27,7 @@ def _from_openmw_cfg(path: Path) -> dict:
         if "," not in kv:
             continue
         k, v = kv.split(",", 1)
-        if k.startswith(PREFIXES):
+        if k.startswith(PREFIXES) or k in CFG_KEYS:
             out[k] = v
     return out
 
@@ -37,6 +41,11 @@ def _from_ini(path: Path) -> dict:
         return {}
     out = {}
     for sect in cp.sections():
+        if sect == "General":
+            for k in GENERAL_KEYS:
+                if cp.has_option(sect, k):
+                    out["General_" + k.replace(" ", "_")] = cp.get(sect, k).strip()
+            continue
         if not sect.startswith(INI_SECTIONS):
             continue
         prefix = sect.replace(" ", "_") + "_"          # jak openmw-iniimporter: [Weather Clear] Sky Day Color →

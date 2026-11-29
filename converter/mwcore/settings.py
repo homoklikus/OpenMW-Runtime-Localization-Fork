@@ -59,6 +59,9 @@ GAME_SCHEMA: list[Opt] = [
     Opt("sfx_volume", "audio", "float", 1.0, "Efekty", "Effects volume", lo=0.0, hi=1.0),
     Opt("footsteps_volume", "audio", "float", 0.2, "Kroki", "Footsteps volume", lo=0.0, hi=1.0),
     Opt("subtitles", "audio", "bool", False, "Napisy kwestii", "Subtitles"),   # OpenMW [GUI] subtitles = false
+    # OpenMW [GUI] werewolf overlay = true (tylko w pliku ustawień)
+    Opt("werewolf_overlay", "graphics", "bool", True, "Nakładka ekranu wilkołaka (pierwsza osoba)",
+        "Werewolf overlay (first person)"),
     Opt("fov", "controls", "int", 60, "Pole widzenia (pionowe) [°]", "Field of view (vertical) [°]", lo=40, hi=110),
     # [Camera] first person field of view (OpenMW: osobne pole widzenia rąk i broni, clamp 1–179)
     Opt("first_person_fov", "controls", "int", 60, "Pole widzenia rąk i broni (pierwsza osoba) [°]",

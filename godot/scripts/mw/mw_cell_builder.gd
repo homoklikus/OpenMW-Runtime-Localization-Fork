@@ -179,16 +179,7 @@ func build_ref(r: Dictionary) -> Node3D:
 	if btype == "NPC_" and actors != null and actors.available():
 		if actors.inventory == null and state != null:
 			actors.inventory = InventoryScript.new(actors, state)
-		var am: Node3D = actors.build_npc(String(r.get("base", "")), String(r.get("sid", "")).hash(), String(r.get("sid", "")))
-		if am:
-			_strip_collision(am)            # części ciała i ekwipunek nie kolidują z kapsułą aktora (dryf – etap 8)
-			preload("res://scripts/mw/mw_water_reflection.gd").set_layers(am, 1 << 11)     # Mask_Actor
-			n.add_child(am)
-			n.set_meta("mw_actor", "npc")
-			actors.apply_collision_box(n, am)                   # kształt kolizji z Bounding Box szkieletu
-			var hz: float = actors.apply_race_scale(am)          # Npc::adjustScale – wzrost i waga rasy
-			if hz > 0.0 and n.get("render_half_z") != null:
-				n.set("render_half_z", hz)
+		if _npc_model(n, String(r.get("base", "")), String(r.get("sid", ""))):
 			return n
 	var glb: String = base.get("glb", "")
 	if not glb.is_empty():
@@ -230,6 +221,32 @@ func build_ref(r: Dictionary) -> Node3D:
 		configure_light(ol, float(L.get("radius", 256)), Color8(int(col[0]), int(col[1]), int(col[2])))
 		n.add_child(ol)
 	return n
+
+## Wygląd NPC pod węzłem aktora (NpcAnimation): składanie z części, warstwa Mask_Actor, kolizja i skala rasy.
+func _npc_model(n: Node3D, base_id: String, sid: String) -> bool:
+	var am: Node3D = actors.build_npc(base_id, sid.hash(), sid)
+	if am == null:
+		return false
+	_strip_collision(am)            # części ciała i ekwipunek nie kolidują z kapsułą aktora (dryf – etap 8)
+	preload("res://scripts/mw/mw_water_reflection.gd").set_layers(am, 1 << 11)     # Mask_Actor
+	n.add_child(am)
+	n.set_meta("mw_actor", "npc")
+	actors.apply_collision_box(n, am)                   # kształt kolizji z Bounding Box szkieletu
+	var hz: float = actors.apply_race_scale(am)          # Npc::adjustScale – wzrost i waga rasy
+	if hz > 0.0 and n.get("render_half_z") != null:
+		n.set("render_half_z", hz)
+	return true
+
+## NpcAnimation::updateParts przy zmianie typu postaci (wilkołak ↔ zwykły): rebuild – nowy wygląd w miejsce
+## starego (animacje od bezczynności; stan aktora bez zmian).
+func rebuild_npc(n: Node3D) -> bool:
+	if n == null or actors == null or not actors.available():
+		return false
+	var old := n.get_node_or_null("Model")
+	if old != null:
+		n.remove_child(old)
+		old.queue_free()
+	return _npc_model(n, String(n.get_meta("mw_base", "")), String(n.get_meta("mw_sid", "")))
 
 ## Światło jak OpenMW 0.51 (lightutil.cpp configureLight, lib/light/util.glsl calcAttenuation) z domyślnymi
 ## wartościami Morrowind.ini (LightAttenuation: tylko liniowe, LinearValue 3, LinearMethod 1, LinearRadiusMult 1):

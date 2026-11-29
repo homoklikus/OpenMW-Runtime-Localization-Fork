@@ -156,7 +156,59 @@ def make_rigid(name: str, size, center) -> bytes:
     return nb.to_bytes()
 
 
+def make_wolf_skin(first_person: bool = False) -> bytes:
+    """Skóra wilkołaka (jak meshes/wolf/skin.nif): szkielet Bip01 z kształtami – tułów ze skinningiem i sztywny
+    pysk na węźle „Head” (3. osoba) albo pazury ze skinningiem na dłoniach (1. osoba)."""
+    nb = NifBuilder()
+    root = nb.add("NiNode", name="skin.1st.NIF" if first_person else "skin.NIF")
+    idx = _bones(nb)
+    if first_person:
+        parts = [("Tri Wolf Claw L", "Bip01 L Hand", (16, 12, 10), "Left Hand", (6, 0, 0)),
+                 ("Tri Wolf Claw R", "Bip01 R Hand", (16, 12, 10), "Right Hand", (-6, 0, 0))]
+    else:
+        parts = [("Tri Wolf Chest", "Bip01 Spine", (50, 30, 70), "Chest", (0, 0, 30))]
+    for name, bone, size, parent, off in parts:
+        bp = world_pos(bone)
+        V, N, UV, T = box(size, tuple(bp + np.array(off, float)))
+        sd = nb.add("NiTriShapeData", vertices=V, normals=N, uvs=[UV], triangles=T)
+        skd = nb.add("NiSkinData", transform={}, bones=[{"transform": {"translation": tuple(-bp)},
+                                                          "indices": np.arange(len(V)),
+                                                          "weights": np.ones(len(V), np.float32)}])
+        ski = nb.add("NiSkinInstance", data=skd, root=root, bones=[idx[bone]])
+        sh = nb.add("NiTriShape", name=name, data=sd, skin=ski)
+        nb.blocks[idx[parent]][1].setdefault("children", []).append(sh)
+    if not first_person:
+        snout = _shape(nb, "Tri Wolf Snout", (10, 30, 10), (0, 15, 5))
+        nb.blocks[idx["Head"]][1].setdefault("children", []).append(snout)
+    nb.set(root, children=[idx["Bip01"]])
+    return nb.to_bytes()
+
+
+def make_wolf_kf() -> bytes:
+    """Animacje skóry wilkołaka: Idle 0–2 s – kręgosłup pochylony do przodu o 30° (inaczej niż xbase_anim)."""
+    nb = NifBuilder()
+    root = nb.add("NiSequenceStreamHelper", name="")
+    tk = nb.add("NiTextKeyExtraData", keys=[(0.0, "Idle: Start"), (2.0, "Idle: Stop")])
+    st = nb.add("NiStringExtraData", string="Bip01 Spine")
+    nb.set(tk, next=st)
+    nb.set(root, extra=tk)
+    d = nb.add("NiKeyframeData", rotations={"interp": 1, "times": [0.0, 2.0],
+                                            "values": [quat_wxyz_axis((1, 0, 0), 30)] * 2})
+    ctl = nb.add("NiKeyframeController", target=-1, data=d, start=0.0, stop=2.0)
+    nb.set(root, controller=ctl)
+    return nb.to_bytes()
+
+
 MODELS = {
+    # etap 10 (2.4): wilkołak – skóry 3. i 1. osoby z animacjami, głowa i włosy (części WerewolfHead/Hair)
+    "meshes/wolf/skin.nif": lambda: make_wolf_skin(False),
+    "meshes/wolf/xskin.nif": lambda: make_wolf_skin(False),
+    "meshes/wolf/xskin.kf": make_wolf_kf,
+    "meshes/wolf/skin.1st.nif": lambda: make_wolf_skin(True),
+    "meshes/wolf/xskin.1st.nif": lambda: make_wolf_skin(True),
+    "meshes/wolf/xskin.1st.kf": make_wolf_kf,
+    "meshes/wolf/head.nif": lambda: make_rigid("B_N_Werewolf_Head", (22, 26, 24), (0, 0, 12)),
+    "meshes/wolf/hair.nif": lambda: make_rigid("B_N_Werewolf_Hair", (24, 24, 8), (0, 0, 26)),
     "meshes/base_anim.nif": lambda: make_skeleton(False),
     "meshes/base_anim_female.nif": lambda: make_skeleton(True),
     "meshes/xbase_anim.kf": lambda: make_kf(False),
@@ -321,7 +373,10 @@ def _wav(path: Path, freq: float = 440.0, seconds: float = 0.1) -> None:
 # dźwięki: id SOUN → plik w Sound/
 SOUNDS = {"Item Misc Up": "Fx\\item\\synth_up.wav", "Item Misc Down": "Fx\\item\\synth_down.wav",
           "LockedChest": "Fx\\trans\\synth_locked.wav", "FootBareLeft": "Fx\\foot\\synth_step.wav",
-          "FootBareRight": "Fx\\foot\\synth_step.wav", "Missing Sound": "Fx\\nie_ma.wav"}
+          "FootBareRight": "Fx\\foot\\synth_step.wav", "Missing Sound": "Fx\\nie_ma.wav",
+          # wilkołak (CharacterController: searchRandom „WolfEquip”, „WolfSwing”; bieg gracza „WolfRun”)
+          "WolfEquip1": "Fx\\synth_wolf_eq.wav", "WolfSwing1": "Fx\\synth_wolf_sw1.wav",
+          "WolfSwing2": "Fx\\synth_wolf_sw2.wav", "WolfRun": "Fx\\synth_wolf_run.wav"}
 
 
 def _sound(sid, f) -> bytes:
@@ -878,7 +933,7 @@ def write_actors(data_dir: Path) -> dict:
     for rel, secs in STAGE10_FILES.items():
         _wav(data_dir / rel, 330.0, secs)
     # Morrowind.ini obok katalogu danych: 10 pytań o klasę (teksty testowe, nie z gry) – etap 10
-    ini = ["[General]"] + [f"[Question {n}]\nQuestion=Pytanie testowe {n}?\nAnswerOne=Walka {n}\n"
+    ini = ["[General]\nWerewolf FOV=150"] + [f"[Question {n}]\nQuestion=Pytanie testowe {n}?\nAnswerOne=Walka {n}\n"
                            f"AnswerTwo=Magia {n}\nAnswerThree=Skradanie {n}" for n in range(1, 11)]
     # start gry: filmy z [Movies] (pliki .ogv tworzy osobno run_tests.sh – syntetycznego Binka nie da się zakodować)
     ini += ["[Movies]\nCompany Logo=synth_logo.bik\nMorrowind Logo=synth_mwlogo.bik\nNew Game=synth_intro.bik"]
@@ -896,11 +951,16 @@ def write_actors(data_dir: Path) -> dict:
     Image.new("RGB", (64, 64), (120, 100, 40)).save(data_dir / "Splash" / "Splash_SynthB.tga")
     # obrazy klas (textures/levelup/<id>) i znaku urodzenia (TNAM) – wzory testowe
     for rel, col in (("Textures/levelup/synth warrior.tga", (90, 70, 40)), ("Textures/levelup/warrior.tga", (70, 50, 30)),
-                     ("Textures/birthsigns/synth_star.tga", (20, 20, 80))):
+                     ("Textures/birthsigns/synth_star.tga", (20, 20, 80)),
+                     ("Textures/werewolfOverlay.tga", (150, 20, 20))):          # nakładka wilkołaka (wzór)
         (data_dir / rel).parent.mkdir(parents=True, exist_ok=True)
         Image.new("RGB", (128, 64), col).save(data_dir / rel)
     recs = [_race()] + [_body(k, *v) for k, v in BODYPARTS.items()]
     recs += [_item_body(k, *v) for k, v in ITEM_BODYPARTS.items()]
+    # części wilkołaka (Bloodmoon: WerewolfHead, WerewolfHair – skóra, niegrywalne)
+    recs += [W.record("BODY", [W.sub("NAME", W.zs(bid)), W.sub("MODL", W.zs(model)), W.sub("FNAM", W.zs("")),
+                               W.sub("BYDT", bytes([part, 0, 2, 0]))])
+             for bid, part, model in (("WerewolfHead", 0, "wolf\\head.nif"), ("WerewolfHair", 1, "wolf\\hair.nif"))]
     recs += [_armor(k, *v) for k, v in ARMORS.items()] + [_clothing(k, *v) for k, v in CLOTHES.items()] + [_weapon()]
     recs += _stage3_records() + _stage4_records() + _stage5_records()
     recs += [_npc("synth_villager", False, script="synth_talker"), _npc("synth_villager_f", True), _creature(),

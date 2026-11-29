@@ -418,6 +418,10 @@ ACTOR_SKELETONS = {"male": "meshes/base_anim.nif", "female": "meshes/base_anim_f
                    "beast": "meshes/base_animkna.nif"}
 ACTOR_ANIMS = {"base": "meshes/xbase_anim.kf", "female": "meshes/xbase_anim_female.kf",
                "beast": "meshes/xbase_animkna.kf"}
+# [Models] wolfskin / wolfskin1st (getActorSkeleton dla wilkołaka) z wariantem „x” (correctActorModelPath) – skóra
+# wilkołaka z animacjami (.kf obok)
+WEREWOLF_MODELS = ("meshes/wolf/skin.nif", "meshes/wolf/xskin.nif", "meshes/wolf/skin.1st.nif",
+                   "meshes/wolf/xskin.1st.nif")
 
 
 def _script_objects(world) -> set:
@@ -494,6 +498,8 @@ UI_TEXTURE_PREFIXES = ("textures/tx_menubook", "textures/scroll.",
                        "textures/menu_", "textures/tx_cursor", "textures/compass", "textures/target",
                        "textures/door_icon", "textures/cursor_drop_ground", "textures/birthsigns/",
                        "textures/levelup/", "icons/",
+                       # etap 10 (2.4): nakładka ekranu wilkołaka (WindowManager: textures\\werewolfoverlay.dds)
+                       "textures/werewolfoverlay",
                        # start gry: ekrany ładowania (Splash/ – LoadingScreen::findSplashScreens)
                        "splash/")
 
@@ -717,6 +723,14 @@ def _actor_models(world, keys, vfs) -> set:
         for m in ACTOR_SKELETONS.values():
             if vfs.exists(m):
                 out.add(m)
+    # wilkołak (BecomeWerewolf – gracz i NPC): skóry 3. i 1. osoby; głowa i włosy z części WerewolfHead/Hair
+    for m in WEREWOLF_MODELS:
+        if vfs.exists(m):
+            out.add(m)
+    for bid in ("werewolfhead", "werewolfhair"):
+        bp = bodies.get(bid)
+        if bp:
+            add(bp.get("model"))
         for bp in bodies.values():
             if bp.get("mesh_type", 0) == 0 and (bp.get("race") or "").lower() in races:
                 add(bp.get("model"))

@@ -45,3 +45,13 @@ def test_inventory_light_from_ini_and_cfg(tmp_path):
     cfg = tmp_path / "openmw.cfg"
     cfg.write_text("fallback=Inventory_DirectionalAmbientR,0.0\n", encoding="utf-8")
     assert fallbacks._from_openmw_cfg(cfg) == {"Inventory_DirectionalAmbientR": "0.0"}
+
+
+def test_werewolf_fov(tmp_path):
+    """[General] Werewolf FOV → General_Werewolf_FOV (Player::update: pole widzenia wilkołaka); inne klucze [General] – nie."""
+    ini = tmp_path / "Morrowind.ini"
+    ini.write_bytes(b"[General]\r\nWerewolf FOV=150\r\nIgnored=1\r\n")
+    assert fallbacks._from_ini(ini) == {"General_Werewolf_FOV": "150"}
+    cfg = tmp_path / "openmw.cfg"
+    cfg.write_text("fallback=General_Werewolf_FOV,150\nfallback=General_Foo,1\n", encoding="utf-8")
+    assert fallbacks._from_openmw_cfg(cfg) == {"General_Werewolf_FOV": "150"}

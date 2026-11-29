@@ -505,6 +505,12 @@ func build_npc_rec(npc: Dictionary, npc_id: String, seed: int = 0, sid := "", it
 	var kind := "beast" if beast else ("female" if female else "male")
 	var skel_glb := String(skels.get(kind, skels.get("male", "")))
 	var obj: Dictionary = db.get_object(npc_id)
+	# NpcAnimation::getNpcType – wilkołak: szkielet i skóra wilkołaka (getActorSkeleton: [Models] wolfskin /
+	# wolfskin1st, correctActorModelPath – wariant „x”), bez xbase_anim, animacje z tej skóry, głowa i włosy
+	# z części „WerewolfHead”/„WerewolfHair”, bez części ciała rasy
+	var wolf := not head_only and is_werewolf(npc, sid)
+	if wolf:
+		return _build_werewolf(npc, sid, seed, fp, race, female)
 	if fp:
 		skel_glb = {"beast": "meshes/base_animkna.1st.glb", "female": "meshes/base_anim_female.1st.glb"}.get(kind, "meshes/xbase_anim.1st.glb")
 		anims = {"base": "meshes/xbase_anim.1st.anim.json", "beast": "meshes/xbase_animkna.1st.anim.json"}
@@ -564,6 +570,133 @@ func build_npc_rec(npc: Dictionary, npc_id: String, seed: int = 0, sid := "", it
 	root.set_meta("mw_actor", "npc")
 	stats.npcs += 1
 	return root
+
+const WOLF_SKIN := ["meshes/wolf/xskin.glb", "meshes/wolf/skin.glb"]
+const WOLF_SKIN_1ST := ["meshes/wolf/xskin.1st.glb", "meshes/wolf/skin.1st.glb"]
+
+## NpcStats::isWerewolf: flaga w rekordzie podanym do złożenia (gracz – player_doll) albo w stanie aktora.
+func is_werewolf(npc: Dictionary, sid := "") -> bool:
+	if bool(npc.get("werewolf", false)):
+		return true
+	var st = inventory.state if inventory != null else null
+	if st != null and not sid.is_empty() and st.get("actors") is Dictionary:
+		var a = st.actors.get(sid)
+		return a is Dictionary and bool(a.get("werewolf", false))
+	return false
+
+## Wilkołak (NpcAnimation::updateNpcBase z Type_Werewolf): korzeń obiektu – cała skóra wilkołaka (kości i jej
+## kształty, ze skinningiem i sztywne), animacje z pliku .kf tej skóry; części: głowa i włosy wilkołaka
+## (tylko 3. osoba), sloty ekwipunku jak zwykle (szata wilkołaka bez części ciała).
+func _build_werewolf(npc: Dictionary, sid: String, seed: int, fp: bool, race: Dictionary, female: bool) -> Node3D:
+	var src: Node3D = null
+	var glb := ""
+	for g in (WOLF_SKIN_1ST if fp else WOLF_SKIN):
+		src = models.instantiate(g)
+		if src != null:
+			glb = g
+			break
+	if src == null:
+		return null
+	var root := Node3D.new()
+	root.name = "Model"
+	# kolizja aktora z modelu klasy (Npc::getModel: base_anim / base_animkna – także w postaci wilkołaka)
+	var skels: Dictionary = (records_index().get("actor", {}) as Dictionary).get("skeletons", {})
+	var kind := "beast" if bool(race.get("beast", false)) else ("female" if female else "male")
+	var base_src: Node3D = models.instantiate(String(skels.get(kind, skels.get("male", ""))))
+	var bb = _find_bounding_box(base_src if base_src != null else src)
+	if base_src != null:
+		base_src.free()
+	if bb is Dictionary:
+		var e: Array = bb.get("extents", [])
+		var cc: Array = bb.get("center", [])
+		if e.size() == 3:
+			root.set_meta("mw_half_extents", Vector3(float(e[0]), float(e[1]), float(e[2])))
+			if cc.size() == 3:
+				root.set_meta("mw_box_center", Vector3(float(cc[0]), float(cc[1]), float(cc[2])))
+	var sex := "female" if female else "male"
+	var rh := float((race.get("height", {}) as Dictionary).get(sex, 1.0)) if race.get("height") is Dictionary else 1.0
+	var rw := float((race.get("weight", {}) as Dictionary).get(sex, 1.0)) if race.get("weight") is Dictionary else 1.0
+	root.set_meta("mw_race_scale", Vector3(rw if rw > 0.0 else 1.0, rh if rh > 0.0 else 1.0, rw if rw > 0.0 else 1.0))
+	var sk := build_skeleton(flatten_skeleton(src))
+	root.add_child(sk)
+	stats.skinned += attach_skinned(sk, src, "")
+	stats.rigid += attach_model_rigid(sk, src)
+	src.free()
+	# ekwipunek (NpcAnimation::updateParts – sloty jak zwykle) i głowa/włosy wilkołaka
+	first_person = fp
+	var parts := npc_parts(npc, female, sid, null)
+	first_person = false
+	for prt in parts.keys():
+		if int(prt) <= 1 or (int(prt) >= 2 and int(prt) <= 26 and _is_race_part(String(parts[prt]), String(npc.get("race", "")), female)):
+			parts.erase(prt)
+	if not fp:
+		for pair in [[0, "werewolfhead"], [1, "werewolfhair"]]:
+			var bp := record("bodypart", String(pair[1]))
+			if not bp.is_empty() and not _part_glb(bp).is_empty():
+				parts[pair[0]] = _part_glb(bp)
+	var keys := parts.keys()
+	keys.sort()
+	for prt in keys:
+		_attach_part(sk, int(prt), String(parts[prt]), last_glow.get(prt))
+	var anim := glb.get_basename() + ".anim.json"            # addAnimSource(defaultSkeleton): <skóra>.kf
+	var lib := anim_library("werewolf|" + glb, [_anim_doc(anim)], sk)
+	var ap := AnimationPlayer.new()
+	ap.name = "MWAnimations"
+	root.add_child(ap)
+	ap.add_animation_library("", lib)
+	play_idle(ap, seed)
+	root.set_meta("mw_actor", "npc")
+	root.set_meta("mw_werewolf", true)
+	stats.npcs += 1
+	return root
+
+## Część ciała rasy (wilkołak: getBodyParts zwraca pustą listę – bez szyi, dłoni, stóp…).
+func _is_race_part(glb: String, race_id: String, female: bool) -> bool:
+	var body := race_parts_1st(race_id, female) if first_person else race_parts(race_id, female)
+	for prt in body:
+		if _part_glb(body[prt]) == glb:
+			return true
+	return false
+
+## Sztywne kształty modelu (bez skinningu) przypięte do najbliższej kości przodka (setObjectRoot: cały model
+## szkieletu z jego geometrią). Zwraca liczbę kształtów.
+static func attach_model_rigid(sk: Skeleton3D, inst: Node) -> int:
+	var meshes := []
+	_meshes(inst, meshes)
+	var n := 0
+	for mi in meshes:
+		var m := mi as MeshInstance3D
+		if m.skin != null or not m.visible:
+			continue
+		var xf := m.transform
+		var bone := ""
+		var p := m.get_parent()
+		while p != null and p != inst:
+			if p is BoneAttachment3D:
+				bone = String((p as BoneAttachment3D).bone_name)
+				break
+			if sk.find_bone(String(p.name)) >= 0:
+				bone = String(p.name)
+				break
+			if p is Node3D:
+				xf = (p as Node3D).transform * xf
+			p = p.get_parent()
+		if bone.is_empty() or sk.find_bone(bone) < 0:
+			continue
+		var copy := MeshInstance3D.new()
+		copy.name = String(m.name)
+		copy.mesh = m.mesh
+		for si in m.get_surface_override_material_count():
+			copy.set_surface_override_material(si, m.get_surface_override_material(si))
+		copy.material_override = m.material_override
+		copy.transform = xf
+		var ba := BoneAttachment3D.new()
+		ba.name = "Rigid_" + bone.replace(" ", "_")
+		ba.bone_name = bone
+		sk.add_child(ba)
+		ba.add_child(copy)
+		n += 1
+	return n
 
 ## Część ciała przedmiotu (PartReference): dla kobiety część żeńska, gdy podana i istnieje; inaczej męska.
 func _item_part(ref: Dictionary, female: bool) -> Dictionary:

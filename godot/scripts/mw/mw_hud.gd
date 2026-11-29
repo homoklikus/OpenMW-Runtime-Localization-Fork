@@ -289,6 +289,34 @@ func flash(text: String) -> void:
 
 # --- aktualizacja ---------------------------------------------------------------------------------------
 
+## Player::update → WindowManager::setWerewolfOverlay: obraz textures/werewolfoverlay (ScreenFader, warstwa
+## FadeToBlack, pod oślepieniem) na cały ekran, gdy gracz jest wilkołakiem w pierwszej osobie; [GUI] werewolf overlay.
+var wolf_fader: TextureRect = null
+
+func update_werewolf() -> void:
+	if _blind_layer == null:
+		update_blindness()
+	var on := false
+	var st: Dictionary = main.player_stats() if main.has_method("player_stats") else {}
+	if bool(st.get("werewolf", false)) and bool(main.settings.get("werewolf_overlay", true)):
+		var pc = main.player_camera() if main.has_method("player_camera") else null
+		on = pc == null or pc.is_first_person()
+	if on and wolf_fader == null:
+		var tex: Texture2D = UI.texture("textures/werewolfoverlay")
+		if tex == null:
+			return                      # brak pliku – bez nakładki (jak OpenMW: VFS exists)
+		wolf_fader = TextureRect.new()
+		wolf_fader.name = "WerewolfOverlay"
+		wolf_fader.texture = tex
+		wolf_fader.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		wolf_fader.stretch_mode = TextureRect.STRETCH_SCALE
+		wolf_fader.set_anchors_preset(Control.PRESET_FULL_RECT)
+		wolf_fader.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_blind_layer.add_child(wolf_fader)
+		_blind_layer.move_child(wolf_fader, 0)                 # utworzony przed oślepieniem – pod nim
+	if wolf_fader != null:
+		wolf_fader.visible = on
+
 ## Player::update → WindowManager::setBlindness: czarna nakładka (warstwa FadeToBlack, pod HUD-em), krycie =
 ## clamp(Oślepienie, 0, 100) / 100 (modyfikator z efektów; tryb boga – 0).
 func update_blindness() -> void:
@@ -320,6 +348,7 @@ func refresh(delta: float, force := false) -> void:
 	if force:
 		_map_t = 1.0
 	update_blindness()
+	update_werewolf()
 	# WindowManager::updateVisible: HUD widoczny zawsze (także pod menu głównym, ekwipunkiem, rozmową),
 	# poza ekranem ładowania, filmem (enableScene(false)) i stanem bez gry; F11 – mHudEnabled
 	var loading_on: bool = main.get("loading") != null and main.loading != null and main.loading.visible

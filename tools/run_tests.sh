@@ -187,6 +187,7 @@ run_gd test_player_weapon_anim.gd --data="$WORK/actors_out" --project="$WORK/pro
 run_gd test_npc_weapon_anim.gd --data="$WORK/actors_out" --project="$WORK/project_npc_weapon_anim" --pos=2300,2400,900 --scripts=0
 run_gd test_ai_cast.gd --data="$WORK/actors_out" --project="$WORK/project_ai_cast" --pos=2300,2400,900 --scripts=0
 run_gd test_first_person.gd --data="$WORK/actors_out" --project="$WORK/project_first_person" --pos=2300,2400,900 --scripts=0
+run_gd test_werewolf.gd --data="$WORK/actors_out" --project="$WORK/project_werewolf" --pos=2300,2400,900 --scripts=0
 run_gd test_swim_move.gd --data="$WORK/actors_out" --project="$WORK/project_swim_move" --pos=2300,2400,900 --scripts=0
 run_gd test_sunglare.gd --data="$WORK/actors_out" --project="$WORK/project_sunglare" --pos=2300,2400,900 --scripts=0
 run_gd test_ripples.gd --data="$WORK/actors_out" --project="$WORK/project_ripples" --pos=2300,2400,900 --scripts=0

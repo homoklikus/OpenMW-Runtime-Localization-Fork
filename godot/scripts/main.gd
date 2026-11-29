@@ -626,6 +626,7 @@ func player_doll(first_person := false) -> Node3D:
 			npc[k] = st[k]
 	npc["female"] = bool(st.get("female", npc.get("female", false)))
 	npc["spells"] = (st.get("spells", []) as Array).duplicate()    # wampiryzm gracza – głowa wampira
+	npc["werewolf"] = bool(st.get("werewolf", false))              # NpcStats::isWerewolf – skóra wilkołaka
 	var slots := {}
 	var eq := _equipment()
 	for sl in eq:
@@ -868,7 +869,7 @@ func _update_weapon_anim() -> void:
 		weapon_anim.on_release = func(st): player_attack(-1, st)
 		weapon_anim.on_prepare_hit = func(_st):
 			if audio != null:
-				audio.play("Weapon Swish")
+				audio.play(swish_sound(combat.player_fighter()))
 		weapon_anim.on_show_weapons = func(on): ActorVisual.set_weapon_visible(player_body.active_model(), on)
 		weapon_anim.on_show_carried_left = func(on):
 			ActorVisual.set_carried_left_visible(player_body.model, on)
@@ -1055,7 +1056,7 @@ func _creature_key(n: Node, group: String, key: String) -> void:
 	if f.is_empty() or combat.is_dead(f):
 		return
 	if audio != null:
-		audio.play("Weapon Swish", (n as Node3D).global_position)     # playSwishSound
+		audio.play(swish_sound(f), (n as Node3D).global_position)     # playSwishSound
 	if target == null or not is_instance_valid(target):
 		return
 	var tf: Dictionary = combat.fighter_of(target)
@@ -1359,7 +1360,7 @@ func player_attack(roll := -1, anim_strength := -1.0, anim_type := -1) -> Dictio
 		at = anim_type
 	var target := melee_target(combat.reach(att, w))
 	if audio != null and anim_strength < 0.0:
-		audio.play("Weapon Swish")
+		audio.play(swish_sound(att))
 	var r: Dictionary = combat.melee(att, target, at, strength, roll)
 	r["target"] = target.get("sid", "")
 	return r
@@ -2646,6 +2647,47 @@ func _apply_capture() -> void:
 		if mw_hud != null:
 			mw_hud.set_hud_visible(false)
 
+## --wolf-diag=1: co 5 s stan wyglądu wilkołaka gracza (MWGODOT_WOLF – kształty, kości, grupy animacji, wysokość
+## modelu, pole widzenia, nakładka) – sprawdzenie na danych gracza bez zrzutów ekranu.
+var _wolf_diag_t := 0.0
+
+func _wolf_diag_tick(dt: float) -> void:
+	if arg("wolf-diag").is_empty() or player_body == null:
+		return
+	_wolf_diag_t += dt
+	if _wolf_diag_t < 5.0:
+		return
+	_wolf_diag_t = 0.0
+	var out := {"werewolf": bool(player_stats().get("werewolf", false)), "fov": (player.get_node("Camera3D") as Camera3D).fov,
+		"first_person": player_camera() == null or player_camera().is_first_person(),
+		"overlay": mw_hud != null and mw_hud.wolf_fader != null and mw_hud.wolf_fader.visible}
+	for pair in [["model", player_body.model], ["fp", player_body.fp_model]]:
+		var m: Node3D = pair[1]
+		if m == null:
+			continue
+		var d := {"werewolf": bool(m.get_meta("mw_werewolf", false)), "skinned": 0, "rigid": 0}
+		var aabb := AABB()
+		var first := true
+		for mi in m.find_children("*", "MeshInstance3D", true, false):
+			var mm := mi as MeshInstance3D
+			if mm.mesh == null:
+				continue
+			d[("skinned" if mm.skin != null else "rigid")] += 1
+			if mm.skin == null:
+				var b := mm.global_transform * mm.get_aabb()
+				aabb = b if first else aabb.merge(b)
+				first = false
+		var sk := m.get_node_or_null("Skeleton") as Skeleton3D
+		d["bones"] = sk.get_bone_count() if sk != null else 0
+		if sk != null and sk.find_bone("Head") >= 0:
+			d["head_y"] = snappedf((sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Head"))).origin.y - player.global_position.y, 0.001)
+		var ap := m.get_node_or_null("MWAnimations") as AnimationPlayer
+		d["anims"] = ap.get_animation_list().size() if ap != null else 0
+		d["playing"] = String(ap.current_animation) if ap != null else ""
+		d["rigid_top"] = snappedf(aabb.end.y - player.global_position.y, 0.001) if not first else 0.0
+		out[pair[0]] = d
+	print("MWGODOT_WOLF ", JSON.stringify(out))
+
 func _capture_tick() -> void:
 	var shot := arg("screenshot")
 	if shot.is_empty() or _frames != int(arg("shot-frames", "120")):
@@ -2700,6 +2742,7 @@ func _process(_d: float) -> void:
 	_perf_mark("torches+water+sound+map")
 	if not get_tree().paused:
 		_update_player_rpg(_d)
+		_update_werewolf_view()
 		_perf_mark("rpg")
 		_update_combat(_d)
 		_perf_mark("combat")
@@ -2716,6 +2759,7 @@ func _process(_d: float) -> void:
 		scripts.tick(_d, script_host.scripted_refs())
 	_perf_mark("scripts")
 	_capture_tick()
+	_wolf_diag_tick(_d)
 	var autotest := int(arg("autotest-frames", "0"))
 	if autotest > 0 and _frames == autotest:
 		# tryb testu integracyjnego (launcher): raport i wyjście z kodem zależnym od błędów ładowania
@@ -4192,6 +4236,77 @@ func menu_start_wanted() -> bool:
 		return false
 	return arg("load").is_empty() and arg("cell").is_empty() and arg("pos").is_empty() and arg("newgame").is_empty() \
 		and arg("screenshot").is_empty() and arg("autotest-frames", "0") == "0"
+
+## Player::update: wilkołak w pierwszej osobie – pole widzenia General_Werewolf_FOV (overrideFieldOfView, gdy
+## różne od 0), inaczej resetFieldOfView (pole widzenia z ustawień).
+var _wolf_fov := false
+
+func _update_werewolf_view() -> void:
+	var cam := player.get_node_or_null("Camera3D") as Camera3D if player != null else null
+	if cam == null:
+		return
+	var pc = player_camera()
+	var fp: bool = pc == null or pc.is_first_person()
+	var wf := 0.0
+	if fp and bool(player_stats().get("werewolf", false)):
+		wf = fallback("General_Werewolf_FOV").to_float()
+	if wf != 0.0:
+		cam.fov = clampf(wf, 1.0, 179.0)
+		_wolf_fov = true
+	elif _wolf_fov:
+		_wolf_fov = false
+		cam.fov = float(arg("fov")) if not arg("fov").is_empty() else float(settings.get("fov", 60))
+	_update_werewolf_sounds()
+
+## CharacterController: wilkołak – „WolfEquip*” przy dobyciu (broń/czar), „WolfRun” w pętli przy biegu gracza
+## bez dobytej broni (nie skradając się, nie pływając, bez trafienia), „WolfSwing*” zamiast „Weapon Swish”.
+var _wolf_drawn := false
+
+func _update_werewolf_sounds() -> void:
+	if audio == null or player == null:
+		return
+	var st := player_stats()
+	var wolf := bool(st.get("werewolf", false)) and not bool(st.get("dead", false))
+	var drawn := weapon_drawn or magic_ready
+	if wolf and drawn and not _wolf_drawn:
+		var eq_snd := random_sound("WolfEquip")
+		if not eq_snd.is_empty():
+			audio.play(eq_snd)
+	_wolf_drawn = drawn
+	var run: bool = wolf and not drawn and player.move_input.length() > 0.01 and bool(player.want_run) \
+			and not bool(player.want_sneak) and not bool(player.swimming) and not bool(st.get("knocked_down", false))
+	if run:
+		if not audio.is_playing_on("player", "WolfRun"):
+			audio.play_on("player", "WolfRun", null, audio.footsteps_volume / maxf(audio.sfx_volume, 0.01), 1.0, true)
+	elif audio.is_playing_on("player", "WolfRun"):
+		audio.stop_on("player", "WolfRun")
+
+## Store<Sound>::searchRandom: losowy rekord dźwięku o identyfikatorze zaczynającym się od prefiksu.
+var _snd_prefix := {}
+
+func random_sound(prefix: String) -> String:
+	var key := prefix.to_lower()
+	if not _snd_prefix.has(key):
+		var ids := []
+		var all: Dictionary = builder.actors._all("sound") if builder != null and builder.actors != null else {}
+		for id in all:
+			if String(id).to_lower().begins_with(key):
+				var r = all[id]
+				ids.append(String(r.get("id", id)) if r is Dictionary else String(id))
+		ids.sort()
+		_snd_prefix[key] = ids
+	var list: Array = _snd_prefix[key]
+	return "" if list.is_empty() else String(list[randi() % list.size()])
+
+## playSwishSound: wilkołak (NPC) – losowy „WolfSwing*”, inaczej „Weapon Swish”.
+func swish_sound(f: Dictionary) -> String:
+	if f.get("kind", "") != "creature" and not f.is_empty():
+		var h: Dictionary = player_stats() if f.kind == "player" else combat._actor_state(f)
+		if bool(h.get("werewolf", false)):
+			var w := random_sound("WolfSwing")
+			if not w.is_empty():
+				return w
+	return "Weapon Swish"
 
 ## Wartość Fallback::Map (world/fallbacks.json gracza, brakujące – domyślne OpenMW).
 func fallback(key: String) -> String:
