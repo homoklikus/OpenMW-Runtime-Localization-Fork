@@ -2753,6 +2753,8 @@ var _perf_worst := 0.0
 func _perf_mark(label: String) -> void:
 	if _perf_on < 0:
 		_perf_on = 1 if arg("perf", "0") != "0" else 0
+		if _perf_on == 1:
+			RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	if _perf_on == 0:
 		return
 	var now := Time.get_ticks_usec()
@@ -2775,7 +2777,14 @@ func _perf_report(delta: float) -> void:
 		parts[k] = [snappedf(_perf_acc[k][0] / _perf_n, 0.01), snappedf(_perf_acc[k][1], 0.01)]
 	print("MWGODOT_PERF ", JSON.stringify({"fps": snappedf(_perf_n / _perf_time, 0.1), "worst_frame_ms": snappedf(_perf_worst, 0.1),
 			"physics_ms": snappedf(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, 0.01),
-			"parts_avg_max_ms": parts, "pos": position_string(), "cells": loaded.size()}))
+			"parts_avg_max_ms": parts, "pos": position_string(), "cells": loaded.size(),
+			# praca gry wobec dławienia prezentacji (okno w tle, kompozytor, V-Sync)
+			"process_ms": snappedf(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, 0.01),
+			"gpu_ms": snappedf(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), 0.01),
+			"render_cpu_ms": snappedf(RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()), 0.01),
+			"draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+			"focused": DisplayServer.window_is_focused(), "vsync": DisplayServer.window_get_vsync_mode(),
+			"max_fps": Engine.max_fps, "window": str(DisplayServer.window_get_size())}))
 	_perf_acc.clear()
 	_perf_n = 0
 	_perf_time = 0.0
