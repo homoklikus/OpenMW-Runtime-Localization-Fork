@@ -984,6 +984,20 @@ tłumienie światła pocisku przybliżone (OmniLight3D); zostają poświata zakl
 addSpellCastGlow dla obiektów, VFX_Summon_start/end, odbicie (VFX_ReflectTarget) i sprawdzenie na RTX po
 ponownej konwersji danych.
 
+**Poświata zaklętych przedmiotów (roadmapa 1.7):** jak SceneUtil::addEnchantedGlow i shader obiektów z @envMap
+(`mw_glow.gd`): 32 tekstury textures/magicitem/caust00–31 (Texture2DArray), klatka = czas × 16 mod 32, współrzędne
+z mapy sferycznej (odbicie kierunku widoku od normalnej w przestrzeni widoku – objects.vert), kolor pierwszego efektu
+zaklęcia (Class::getEnchantmentColor; zaklęcie bez efektów – biel), dodawane po oświetleniu (preLightEnv = 0) – w porcie
+drugi przebieg materiału (next_pass: addytywny, bez oświetlenia i mgły) z testem/mieszaniem alfa materiału bazowego;
+ponowna poświata zastępuje poprzednią. Gdzie: części zaklętej odzieży i zbroi NPC i gracza (insertBoundedPart),
+tarcza, broń w dłoni (także pierwsza osoba), zaklęte przedmioty w świecie (ObjectAnimation: broń, zbroja, odzież,
+księgi/zwoje) i poświata czasowa 1,5 s na drzwiach/pojemnikach przy Zamknięciu/Otwarciu (addSpellCastGlow). Test
+test_glow (19 sprawdzeń, także z renderowaniem Vulkan – bez błędów shadera). Różnice: czas animacji z TIME
+(OpenMW – czas symulacji), mgła nie wygasza poświaty (OpenMW dodaje ją przed mgłą). Przy okazji pociski broni
+(strzały, bełty, broń rzucana – dotąd niewidoczne) dostały model przedmiotu bez kolizji, poświatę zaklęcia
+(launchProjectile) i orientację wzdłuż prędkości bez przechyłu co klatkę (lookAt w moveProjectiles); test_glow
+22 sprawdzenia.
+
 **Czary z animacją (roadmapa 1.5):** updateWeaponState dla Weapon::Spell – gotowa magia to „broń” spellcast
 (dobycie equip start → equip stop bez broni w dłoni), naciśnięcie przy gotowości gra „<zasięg> start” →
 „<zasięg> stop” wg zasięgu pierwszego efektu czaru (0 na siebie, 1 dotyk, 2 cel), a czar rzucany jest dopiero na
@@ -1275,6 +1289,7 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Zrzut: stan opadów w MWGODOT_PRECIP (porównania MCP)
 * Etap 10 (roadmapa 1.8): błyskawice i grzmoty burzy (Weather::calculateThunder)
 * Etap 10 (roadmapa 1.7): efekty wizualne czarów (Casting/Hit/Area/Bolt Visual, VFX_Hands) i ich dźwięki
+* Etap 10 (roadmapa 1.7): poświata zaklętych przedmiotów (addEnchantedGlow, addSpellCastGlow)
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty

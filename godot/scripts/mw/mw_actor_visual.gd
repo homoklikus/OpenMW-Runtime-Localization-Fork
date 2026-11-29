@@ -33,6 +33,8 @@ var first_person := false   # NpcAnimation::VM_FirstPerson – części .1st, ty
 var last_slots := {}         # sloty ostatnio złożonego NPC (diagnostyka, światło pochodni)        # pora/pogoda/wnętrze, w których NPC zapalają pochodnie (World::useTorches)
 
 const Equipment := preload("res://scripts/mw/mw_equipment.gd")
+const Glow := preload("res://scripts/mw/mw_glow.gd")
+var last_glow := {}         # części z poświatą zaklęcia ostatnio złożonego NPC (PRT → kolor)
 # NpcAnimation::updateParts: kolejność slotów i priorytet bazowy (szata 11, spódnica 3, reszta 0)
 const SLOT_LIST := [[11, 11], [10, 3], [0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [7, 0], [5, 0], [6, 0], [8, 0], [9, 0],
 	[17, 0], [16, 0]]
@@ -232,11 +234,13 @@ func _part_glb(bp: Dictionary) -> String:
 		g = "meshes/" + String(bp["model"]).replace("\\", "/").to_lower().get_basename() + ".glb"
 	return g
 
-func _attach_part(sk: Skeleton3D, prt: int, glb: String) -> void:
+func _attach_part(sk: Skeleton3D, prt: int, glb: String, glow = null) -> void:
 	var inst: Node3D = models.instantiate(glb) if not glb.is_empty() else null
 	if inst == null:
 		stats.missing_parts += 1
 		return
+	if glow is Color:                       # insertBoundedPart(enchantedGlow): poświata zaklętej części
+		Glow.apply(inst, glow, models.data_root)
 	var bone: String = PART_BONES[prt]
 	var filter := "Hair" if prt == 1 else bone
 	var has_skin := false
@@ -416,8 +420,9 @@ func build_npc_rec(npc: Dictionary, npc_id: String, seed: int = 0, sid := "", it
 				parts.erase(prt)
 	var keys := parts.keys()
 	keys.sort()
+	var glows := last_glow.duplicate()
 	for prt in keys:
-		_attach_part(sk, int(prt), String(parts[prt]))
+		_attach_part(sk, int(prt), String(parts[prt]), glows.get(prt))
 	if last_slots.has(17) and last_slots[17].kind == "light":
 		_add_held_light(sk, last_slots[17].rec)
 	if last_slots.has(16) and String(last_slots[16].kind) == "weapon":
@@ -497,16 +502,23 @@ func npc_parts(npc: Dictionary, female: bool, sid := "", items_override = null) 
 	last_slots = slots
 	var prio := {}
 	var chosen := {}
-	var add := func(prt: int, p: int, glb: String) -> bool:
+	var glow := {}
+	last_glow = glow
+	var add := func(prt: int, p: int, glb: String, gc = null) -> bool:
 		if p <= int(prio.get(prt, 0)):
 			return false
 		prio[prt] = p
 		chosen[prt] = glb
+		if gc is Color:
+			glow[prt] = gc
+		else:
+			glow.erase(prt)
 		return true
 	var reserve := func(prt: int, p: int) -> void:
 		if p > int(prio.get(prt, 0)):
 			prio[prt] = p
 			chosen.erase(prt)
+			glow.erase(prt)
 	for sl in SLOT_LIST:
 		var slot: int = sl[0]
 		if not slots.has(slot):
@@ -519,11 +531,12 @@ func npc_parts(npc: Dictionary, female: bool, sid := "", items_override = null) 
 		if it.kind == "clothing" or it.kind == "armor":
 			p = ((int(sl[1]) + 1) << 1) + (1 if it.kind == "armor" else 0)
 			stats.equipped += 1
+			var gc = Glow.enchantment_color(it.rec, record)
 			for ref in it.rec.get("parts", []):
 				var bp := _item_part_1st(ref, female) if first_person else _item_part(ref, female)
 				var prt := int(ref.get("part", -1))
 				if not bp.is_empty() and not _part_glb(bp).is_empty():
-					add.call(prt, p, _part_glb(bp))
+					add.call(prt, p, _part_glb(bp), gc)
 				else:
 					reserve.call(prt, p)
 		if slot == 11:
@@ -559,7 +572,7 @@ func npc_parts(npc: Dictionary, female: bool, sid := "", items_override = null) 
 		if shield_glb.is_empty():
 			shield_glb = _model_glb(String(slots[17].rec.get("model", "")))
 		if not shield_glb.is_empty():
-			add.call(10, 1, shield_glb)
+			add.call(10, 1, shield_glb, Glow.enchantment_color(slots[17].rec, record))
 	var body := race_parts_1st(String(npc.get("race", "")), female) if first_person else race_parts(String(npc.get("race", "")), female)
 	for prt in range(2, 27):
 		if int(prio.get(prt, 0)) < 1 and body.has(prt):
@@ -651,6 +664,9 @@ func _attach_weapon(sk: Skeleton3D, rec: Dictionary) -> void:
 		return
 	inst.name = "MWWeapon"
 	inst.visible = false
+	var gc = Glow.enchantment_color(rec, record)
+	if gc is Color:                         # ActorAnimation::updateHolsteredWeapon / showWeapon: zaklęta broń
+		Glow.apply(inst, gc, models.data_root)
 	if not attach_rigid(sk, inst, bone):
 		inst.free()
 		return

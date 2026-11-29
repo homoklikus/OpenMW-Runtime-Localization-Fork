@@ -1207,6 +1207,8 @@ func _shoot(att: Dictionary, w: Dictionary, wt: int, strength: float) -> Diction
 	nd.name = "Projectile"
 	add_child(nd)
 	nd.global_position = cam.global_position - cam.global_transform.basis.z * 0.5
+	_projectile_model(nd, ammo)
+	_orient_projectile(nd, -cam.global_transform.basis.z)
 	projectiles.append({"node": nd, "vel": -cam.global_transform.basis.z * speed, "att": att, "launcher": w if wt != 11 else {},
 		"ammo": ammo, "strength": strength, "life": 10.0})
 	return {"success": true, "shot": true}
@@ -1246,6 +1248,35 @@ func _update_combat(dt: float) -> void:
 			_end_projectile(p)
 		else:
 			nd.global_position = to
+			_orient_projectile(nd, p.vel)             # moveProjectiles: setAttitude(lookAt(velocity))
+
+## ProjectileManager::launchProjectile: model strzały/bełtu/broni rzucanej (bez kolizji), poświata zaklęcia.
+func _projectile_model(nd: Node3D, ammo: Dictionary) -> void:
+	if models == null or ammo.is_empty():
+		return
+	var o: Dictionary = db.get_object(String(ammo.get("id", ""))) if db != null else {}
+	var glb := String(o.get("glb", ""))
+	if glb.is_empty() or not bool(o.get("glb_ok", true)):
+		return
+	var m: Node3D = models.instantiate(glb)
+	if m == null:
+		return
+	MWCellBuilder._strip_collision(m)
+	m.name = "Model"
+	nd.add_child(m)
+	var gc = preload("res://scripts/mw/mw_glow.gd").enchantment_color(ammo.get("rec", {}), builder.actors.record)
+	if gc is Color:
+		preload("res://scripts/mw/mw_glow.gd").apply(m, gc, models.data_root)
+
+## lookAt (projectilemanager.cpp): oś +Y modelu MW (−Z Godota) wzdłuż prędkości, bez przechyłu (góra – pion).
+func _orient_projectile(nd: Node3D, v: Vector3) -> void:
+	if v.length() < 1e-4:
+		return
+	var d := v.normalized()
+	if absf(d.y) > 0.9999:
+		nd.global_basis = Basis(Vector3(1, 0, 0), PI / 2.0 * signf(d.y))
+		return
+	nd.look_at(nd.global_position + d, Vector3.UP)
 
 ## Aktor na odcinku lotu pocisku (odległość od osi aktora < połowa szerokości, na wysokości aktora).
 func _projectile_actor(a: Vector3, b: Vector3, shooter: Node = null) -> Dictionary:
@@ -1351,6 +1382,8 @@ func npc_shoot(n: Node3D, target: Node3D, att: Dictionary) -> void:
 	nd.name = "Projectile"
 	add_child(nd)
 	nd.global_position = from + dir * 0.6
+	_projectile_model(nd, ammo)
+	_orient_projectile(nd, vel)
 	projectiles.append({"node": nd, "vel": vel, "att": att, "launcher": w if wt != 11 else {}, "ammo": ammo,
 		"strength": 1.0, "life": 10.0, "shooter": n})
 
@@ -1690,6 +1723,11 @@ func _lock_effect(node: Node, e: Dictionary, caster_is_player := true) -> bool:
 	if not (k == "door" or (k == "container" and not bool(interaction.container_record(
 			String(node.get_meta("mw_base", ""))).get("organic", false)))):
 		return false
+	# Animation::addSpellCastGlow: poświata w kolorze efektu przez 1,5 s
+	var gm := node.get_node_or_null("Model")
+	if gm != null and models != null:
+		var gcol: Array = magic.effect(id).get("color", [255, 255, 255])
+		preload("res://scripts/mw/mw_glow.gd").apply(gm, Color8(int(gcol[0]), int(gcol[1]), int(gcol[2])), models.data_root, 1.5)
 	var sid: String = interaction.sid_of(node)
 	var lvl: int = interaction.lock_level(node)
 	var mag := int(magic._roll_magnitude({"min": float(e.get("min", 0)), "max": float(e.get("max", 0))}))

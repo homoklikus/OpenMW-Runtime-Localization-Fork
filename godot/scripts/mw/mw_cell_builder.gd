@@ -135,6 +135,9 @@ func _leveled_creature(list: Dictionary, rng: RandomNumberGenerator, level: int,
 		return _leveled_creature(nested, rng, level, depth + 1)
 	return pick if String(db.get_object(pick).get("type", "")) == "CREA" else ""
 
+const Glow := preload("res://scripts/mw/mw_glow.gd")
+const GLOW_FILES := {"WEAP": "weapon", "ARMO": "armor", "CLOT": "clothing", "BOOK": "book"}
+
 func build_ref(r: Dictionary) -> Node3D:
 	var base := db.get_object(r.get("base", ""))
 	var atype := String(base.get("type", ""))
@@ -196,6 +199,13 @@ func build_ref(r: Dictionary) -> Node3D:
 				_strip_collision(m)
 				preload("res://scripts/mw/mw_water_reflection.gd").set_layers(m, 1 << 11)      # Mask_Actor
 				_fit_capsule(n, m, actors.record("creature", String(r.get("base", ""))) if actors != null else {})
+			elif GLOW_FILES.has(btype) and actors != null:
+				# ObjectAnimation: zaklęty przedmiot w świecie – poświata (addEnchantedGlow)
+				var irec: Dictionary = actors.record(GLOW_FILES[btype], String(r.get("base", "")).to_lower())
+				var gc = Glow.enchantment_color(irec, actors.record)
+				if gc is Color:
+					Glow.apply(m, gc, models.data_root)
+					n.set_meta("mw_glow", true)
 		else:
 			stats.missing_model += 1
 			n.add_child(_placeholder())
