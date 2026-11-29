@@ -55,6 +55,25 @@ func _run() -> void:
 	ap.play("idle")
 	var la = L.new(ap, sk)
 	var wa = WA.new(la)
+	# showCarriedLeft (updateCarriedLeftVisible): lewa ręka ukryta przy broni dwuręcznej i łuku/kuszy
+	check(WA.carried_left_visible(-1) and WA.carried_left_visible(1) and WA.carried_left_visible(11), "lewa ręka: brak broni, jednoręczna, rzucana")
+	check(not WA.carried_left_visible(2) and not WA.carried_left_visible(9) and not WA.carried_left_visible(-2), "lewa ręka ukryta: dwuręczna, łuk, czar")
+	var carried := []
+	wa.on_show_carried_left = func(on): carried.append(on)
+	var mdl := Node3D.new()
+	var skl := Skeleton3D.new()
+	mdl.add_child(skl)
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = "Shield Bone"
+	skl.add_child(ba)
+	var csh := Node3D.new()
+	csh.name = "MWShield"
+	mdl.add_child(csh)
+	preload("res://scripts/mw/mw_actor_visual.gd").set_carried_left_visible(mdl, false)
+	check(not ba.visible and not csh.visible, "showCarriedLeft(false): tarcza na Shield Bone i MWShield ukryte")
+	preload("res://scripts/mw/mw_actor_visual.gd").set_carried_left_visible(mdl, true)
+	check(ba.visible and csh.visible, "showCarriedLeft(true)")
+	mdl.free()
 	var shown := []
 	var hits := []
 	wa.on_show_weapons = func(on): shown.append(on)
@@ -131,5 +150,6 @@ func _run() -> void:
 	check(wa.state == WA.NONE and wa.weapon_type == -1 and shown == [false], "po schowaniu: broń ukryta na „unequip detach” (%s)" % str(shown))
 	la.update(0.02)
 	check(not la.has_state("weapononehand"), "po schowaniu – brak stanu broni")
+	check(not carried.is_empty() and carried.all(func(x): return x == true), "jednoręczna i schowana: lewa ręka widoczna (%s)" % str(carried))
 	print("RESULT ", JSON.stringify({"test": "weapon_anim", "checks": checks, "failures": failures}))
 	quit(0 if failures.is_empty() else 1)

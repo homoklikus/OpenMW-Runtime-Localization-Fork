@@ -1024,6 +1024,10 @@ Druga poprawka po zgłoszeniu („niewidzialny miecz u szkieleta”): „Weapon 
 węzły, nie kości – broń nie była przypinana (attach_rigid tylko do kości). Teraz mocowanie do węzła modelu o nazwie NIF,
 gdy nie ma kości, i zapas „Weapon Bone” dla broni z kością typu (updatePart). RTX: skeleton_vemynal (topór, tarcza) –
 broń ukryta przed dobyciem, widoczna od klucza „equip attach”, tarcza przypięta; szkielet-łucznik – łuk widoczny.
+showCarriedLeft jak updateWeaponState (bez animacji tarczy – [Game] shield sheathing wyłączone): przy zmianie typu
+broni lewa ręka (tarcza na „Shield Bone”, MWShield stworzeń, trzymane światło) widoczna tylko dla typu bez flagi
+dwuręcznej (broń dwuręczna, łuk, kusza i przygotowany czar – ukryta; brak broni, jednoręczna, rzucana – widoczna);
+także po przebudowie modelu (rebind) – gracz (3. i 1. osoba), NPC i stworzenia. test_weapon_anim 26 sprawdzeń.
 
 **Efekty przywołań, pułapki dusz i odbicia (roadmapa 1.7):** VFX_Summon_Start na przywołanym stworzeniu
 (summoning.cpp), VFX_Summon_End w świecie w miejscu usuwanego stworzenia (cleanupSummonedCreature), VFX_Soul_Trap
@@ -1342,6 +1346,7 @@ Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI
 * Etap 10 (roadmapa 1.4): odrzut po trafieniu (setHitRecovery, animacje hit1–hit5)
 * Etap 10 (roadmapa 1.4): strzały NPC z animacją i ataki stworzeń (attackN)
 * Etap 10 (roadmapa 1.4): stworzenia dwunożne – animacje xbase_anim, broń i tarcza, animacje broni jak NPC
+* Etap 10 (roadmapa 1.4): tarcza i pochodnia ukryte przy broni dwuręcznej (showCarriedLeft)
 
 Pełny zestaw tools/run_tests.sh: 79/79 po cz. 37 (nowy test_camera – kamera sterowana w teście stałym krokiem
 1/60 s, bo pierwszy przebieg pod obciążeniem Xvfb dał wynik zależny od tempa klatek; test_settings – celownik ukryty

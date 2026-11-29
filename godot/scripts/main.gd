@@ -835,6 +835,9 @@ func _update_weapon_anim() -> void:
 			if audio != null:
 				audio.play("Weapon Swish")
 		weapon_anim.on_show_weapons = func(on): ActorVisual.set_weapon_visible(player_body.active_model(), on)
+		weapon_anim.on_show_carried_left = func(on):
+			ActorVisual.set_carried_left_visible(player_body.model, on)
+			ActorVisual.set_carried_left_visible(player_body.fp_model, on)
 		weapon_anim.on_cast = func(): player_cast(-1, true)
 	if player_body.active_model() != _weapon_model:      # przebudowa postaci / zmiana widoku – widoczność broni od nowa
 		_weapon_model = player_body.active_model()
@@ -869,6 +872,7 @@ func npc_weapon_anim(n: Node, wtype: int):
 		wa.on_hit = func(st, t): _npc_weapon_hit(n, st, t)
 		wa.on_release = func(st): _npc_weapon_release(n, st)
 		wa.on_show_weapons = func(on): ActorVisual.set_weapon_visible(n.get_node_or_null("Model"), on)
+		wa.on_show_carried_left = func(on): ActorVisual.set_carried_left_visible(n.get_node_or_null("Model"), on)
 		wa.on_cast = func(): _npc_cast(n)
 		n.set_meta("mw_weapon_anim", wa)
 	if not wa.supported(wtype):

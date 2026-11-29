@@ -694,6 +694,16 @@ static func attach_to_node(model: Node, inst: Node3D, bone: String) -> bool:
 	n.add_child(inst)
 	return true
 
+## showCarriedLeft: widoczność lewej ręki – tarcza (część na „Shield Bone”, MWShield stworzeń) i trzymane światło.
+static func set_carried_left_visible(model: Node, on: bool) -> void:
+	if model == null:
+		return
+	for ba in model.find_children("*", "BoneAttachment3D", true, false):
+		if (ba as BoneAttachment3D).bone_name == "Shield Bone":
+			(ba as Node3D).visible = on
+	for n in model.find_children("MWShield", "Node3D", true, false):
+		(n as Node3D).visible = on
+
 ## showWeapons: widoczność modelu broni postaci.
 static func set_weapon_visible(model: Node, on: bool) -> void:
 	if model == null:

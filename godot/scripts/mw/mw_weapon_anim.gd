@@ -41,6 +41,8 @@ var on_prepare_hit: Callable
 var on_hit: Callable
 var on_release: Callable
 var on_cast: Callable                    # () – klucz „<self|touch|target> release” grupy spellcast (World::castSpell)
+var on_show_carried_left: Callable       # (bool) – showCarriedLeft: tarcza/pochodnia w lewej ręce
+var _carried_init := false
 var can_cast := false
 var choose_attack: Callable
 
@@ -62,6 +64,7 @@ func rebind(layers) -> void:
 		state = EQUIPPED
 	ready_to_hit = false
 	can_cast = false
+	_carried_init = false                                      # nowy model: lewa ręka wg bieżącej broni
 
 static func is_real_weapon(t: int) -> bool:
 	return t >= 0
@@ -102,9 +105,20 @@ func supported(t: int) -> bool:
 func _play(start: String, stop: String, speed := 1.0, start_point := 0.0) -> bool:
 	return la.play(group, priority, Layers.MASK_ALL, false, speed, start, stop, start_point, 0)
 
+## updateCarriedLeftVisible: lewa ręka (tarcza, pochodnia) widoczna, gdy typ broni nie ma flagi dwuręcznej.
+static func carried_left_visible(t: int) -> bool:
+	return not bool((TYPES.get(t, ["", "", 0, false]) as Array)[3])
+
+func _carried_left(t: int) -> void:
+	if on_show_carried_left.is_valid():
+		on_show_carried_left.call(carried_left_visible(t))
+
 ## Jedna klatka updateWeaponState (przed MWAnimLayers.update): want – żądany typ broni (W_NONE – schowana),
 ## attacking – przycisk ataku / decyzja AI, speed – szybkość broni.
 func update(want: int, attacking: bool, speed := 1.0) -> void:
+	if not _carried_init:
+		_carried_init = true                                   # CharacterController(): showCarriedLeft(updateCarriedLeftVisible)
+		_carried_left(weapon_type)
 	var still := is_real_weapon(weapon_type) and is_real_weapon(want)
 	if still and want != weapon_type and state > EQUIPPED:
 		la.disable(group)                                     # zmiana broni w trakcie ataku
@@ -121,6 +135,7 @@ func update(want: int, attacking: bool, speed := 1.0) -> void:
 	var complete := float(info.get("complete", 1.0))
 	if not playing or complete >= 1.0:
 		if want != weapon_type and state <= EQUIPPED:
+			_carried_left(want)                                # useShieldAnimations = false
 			if still:
 				weapon_type = want
 				group = long_group(want)
