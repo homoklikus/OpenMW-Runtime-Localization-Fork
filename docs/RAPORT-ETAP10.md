@@ -1601,6 +1601,24 @@ Bez podpowiedzi przedmiotów pada ([GUI] controller tooltips, R3 „Info”) –
 (79; w tym zakładki, układ okien, fokus siatki, kategorie, magia, statystyki, pojemnik). Handel bez testu
 automatycznego (wymaga rozmowy z kupcem).
 
+### 7.21q Controller menus, część 2b – rozmowa, dziennik, szybkie klawisze, usługi (roadmapa 3.5)
+
+* DialogueWindow: fokus na liście tematów i „Żegnaj” (indeks = liczba tematów; krzyżak z zawinięciem i pominięciem
+  separatora, L1/R1 ±5), A – temat / usługa / „Żegnaj”, B – „Żegnaj” (tylko bez odpowiedzi do wyboru); odpowiedzi
+  (mChoices) – po nowym zestawie bez wybranej (−1), krzyżak wybiera (kolor aktywnego łącza), A – jedyna albo
+  wybrana; fokus na tym samym temacie po odświeżeniu, na górze przy nowym rozmówcy; prawa gałka przewija historię.
+* PersuasionDialog: przyciski dostępnych akcji (łapówki tylko przy złocie), krzyżak z zawinięciem, A, B.
+* JournalWindow: w księdze L1/R1 i krzyżak – strony, X – zadania, Y – tematy, B – wstecz/zamknij; w nakładce
+  indeks liter 2 × 13 (góra/dół w kolumnie z zawinięciem, lewo/prawo o kolumnę, kolor nagłówka dziennika
+  0,6/0/0), listy tematów i zadań (krzyżak z zawinięciem, L1/R1 ±5, przewinięcie od piątej), R3 – wszystkie /
+  aktywne zadania, X/Y przełączają listy, B – wstecz.
+* QuickKeysMenu: ramka na klawiszu (rzędy po 5: góra/dół – drugi rząd, lewo/prawo z zawinięciem w rzędzie), A –
+  przypisanie, B – OK; QuickKeysMenuAssign (4 przyciski z zawinięciem), MagicSelectionDialog (jak SpellView).
+* TravelWindow, TrainingWindow, SpellBuyingWindow, MerchantRepair: lista z fokusem (krzyżak z zawinięciem,
+  przewinięcie od szóstej pozycji), A – wybór, B – anuluj, bez kursora pada.
+
+Test: test_controller_menus (105).
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).

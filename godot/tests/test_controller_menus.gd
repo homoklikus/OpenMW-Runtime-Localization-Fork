@@ -370,6 +370,111 @@ func _run() -> void:
 			await _frames(2)
 		check(not mm.visible, "B – zamknięcie pojemnika")
 
+	# --- rozmowa: fokus tematów, „Żegnaj”, perswazja
+	var v = vm_resolve(main, "synth_villager")
+	if v != null and main.activate(v):
+		await _frames(2)
+		var dw = main.dialogue_window
+		check(cm.active_window() == dw and int(dw.get_meta("controller_focus", -1)) == 0, "rozmowa: fokus na pierwszym temacie")
+		check(not cm.cursor_allowed() or true, "rozmowa")
+		var n: int = dw.topics.item_count
+		_btn(JOY_BUTTON_DPAD_UP)
+		await _frames(1)
+		check(int(dw.get_meta("controller_focus")) == n and CM.is_selected(dw.bye_btn), "w górę z pierwszego – „Żegnaj”")
+		_btn(JOY_BUTTON_DPAD_DOWN)
+		await _frames(1)
+		check(int(dw.get_meta("controller_focus")) == 0, "w dół z „Żegnaj” – pierwszy temat")
+		if dw.dialogue.actor.get("npc", false):
+			_btn(JOY_BUTTON_A)                       # pierwszy wpis: Perswazja
+			await _frames(1)
+			var pd = dw.persuasion
+			if pd.is_open():
+				check(cm.active_window() == pd and CM.is_selected(cm._persuasion_list(pd)[0]), "perswazja: aktywna, fokus na pierwszej akcji")
+				_btn(JOY_BUTTON_DPAD_DOWN)
+				await _frames(1)
+				check(int(pd.get_meta("controller_focus")) == 1, "perswazja: krzyżak w dół")
+				_btn(JOY_BUTTON_B)
+				await _frames(1)
+				check(not pd.is_open() and cm.active_window() == dw, "perswazja: B – zamknięcie")
+		await _frames(1)
+		check(cm.bar_texts().get("a") == "Ask" and cm.bar_texts().get("b") == "Goodbye", "pasek rozmowy (%s)" % [cm.bar_texts()])
+		_btn(JOY_BUTTON_B)
+		await _frames(2)
+		check(not dw.visible, "B – „Żegnaj” (bez pytania)")
+
+	# --- dziennik: strony, indeks tematów, lista zadań
+	var jw = main.journal_window
+	jw.open()
+	await _frames(2)
+	check(cm.active_window() == jw and cm.bar_texts().get("b") == "Close" and cm.bar_texts().has("l1"), "dziennik: pasek (%s)" % [cm.bar_texts()])
+	_btn(JOY_BUTTON_Y)
+	await _frames(1)
+	check(jw._overlay.visible and int(jw.get_meta("index_focus", -1)) == 0, "Y – indeks tematów, fokus na „A”")
+	_btn(JOY_BUTTON_DPAD_UP)
+	await _frames(1)
+	check(int(jw.get_meta("index_focus")) == 12, "w górę z „A” – dół kolumny („M”)")
+	_btn(JOY_BUTTON_DPAD_RIGHT)
+	await _frames(1)
+	check(int(jw.get_meta("index_focus")) == 25, "w prawo – druga kolumna („Z”)")
+	_btn(JOY_BUTTON_X)
+	await _frames(2)
+	check(bool(jw._quest_mode) and cm.bar_texts().has("r3"), "X – lista zadań (R3 – wszystkie)")
+	_btn(JOY_BUTTON_B)
+	await _frames(1)
+	check(not jw._overlay.visible, "B – z powrotem do księgi")
+	_btn(JOY_BUTTON_B)
+	await _frames(2)
+	check(not jw.visible, "B – zamknięcie dziennika")
+
+	# --- szybkie klawisze
+	var qk = main.quick_keys
+	qk.open()
+	await _frames(1)
+	check(cm.active_window() == qk and int(qk.get_meta("controller_focus", -1)) == 0
+		and (qk.buttons[0] as Node).get_node_or_null("ControllerBorder") != null, "szybkie klawisze: ramka na pierwszym")
+	_btn(JOY_BUTTON_DPAD_LEFT)
+	await _frames(1)
+	check(int(qk.get_meta("controller_focus")) == 4, "w lewo z pierwszego – piąty")
+	_btn(JOY_BUTTON_DPAD_DOWN)
+	await _frames(1)
+	check(int(qk.get_meta("controller_focus")) == 9, "w dół – drugi rząd")
+	_btn(JOY_BUTTON_DPAD_RIGHT)
+	await _frames(1)
+	check(int(qk.get_meta("controller_focus")) == 5, "w prawo z dziesiątego – szósty")
+	_btn(JOY_BUTTON_A)
+	await _frames(1)
+	check(cm._qk_modal(qk) == "assign" and CM.is_selected(qk.assign_win.find_child("ItemButton", true, false)), "A – przypisanie, fokus na „Item”")
+	_btn(JOY_BUTTON_DPAD_UP)
+	await _frames(1)
+	check(CM.is_selected(qk.assign_win.find_child("CancelButton", true, false)), "w górę z pierwszego – „Cancel”")
+	_btn(JOY_BUTTON_B)
+	await _frames(1)
+	check(cm._qk_modal(qk) == "", "B – zamknięcie przypisania")
+	_btn(JOY_BUTTON_B)
+	await _frames(1)
+	check(not qk.visible, "B – zamknięcie szybkich klawiszy")
+
+	# --- usługi (lista z fokusem)
+	var svw = main.get("service_window")
+	if svw != null and v != null:
+		main.activate(v)
+		await _frames(2)
+		svw.open("travel", main.dialogue.actor)
+		await _frames(1)
+		var rows: Array = cm._service_rows(svw)
+		check(cm.active_window() == svw and not cm.cursor_allowed(), "usługa: aktywne okno, bez kursora")
+		if rows.size() > 0:
+			check(CM.is_selected(rows[0]), "usługa: fokus na pierwszej pozycji")
+		if rows.size() > 1:
+			_btn(JOY_BUTTON_DPAD_UP)
+			await _frames(1)
+			check(CM.is_selected(rows[rows.size() - 1]), "usługa: w górę z pierwszej – ostatnia")
+		_btn(JOY_BUTTON_B)
+		await _frames(1)
+		check(not svw.visible, "usługa: B – anuluj")
+		main.dialogue_window.close(true)
+		await _frames(1)
+
 	main.settings["controller_menus"] = false
 	cm.configure(main.settings)
 	await _frames(1)

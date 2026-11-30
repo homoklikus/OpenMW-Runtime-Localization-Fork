@@ -82,6 +82,8 @@ func open(host: Node) -> void:
 	c.add_child(cancel_button)
 	cancel_button.position = Vector2(204 + dw - cancel_w, 154 + (h - 192)) * ui.sc
 	cancel_button.size = Vector2(cancel_w, 24) * ui.sc
+	if main != null and main.get("controller_menus") != null:
+		main.controller_menus.window_opened(self)
 
 func close() -> void:
 	if is_open():

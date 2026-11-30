@@ -169,6 +169,8 @@ func open() -> void:
 		validate(i)                              # onOpen
 		_refresh_button(i)
 	main.gui.push("quickkeys", [self], escape)
+	if main.get("controller_menus") != null:
+		main.controller_menus.quick_keys_opened(self)
 
 ## onOkButtonClicked: removeGuiMode(GM_QuickKeysMenu).
 func close() -> void:

@@ -154,6 +154,8 @@ func refresh() -> void:
 				var sid := String(names[int(o.skill)])
 				_row(int(o.skill), "%s  - %d%s" % [_t("sSkill" + sid.capitalize().replace(" ", ""), sid), int(o.price), gp], int(o.price) <= gold)
 	gold_label.text = "%s: %d" % [_t("sGold", "Gold"), gold]
+	if main != null and main.get("controller_menus") != null:
+		main.controller_menus.service_refreshed(self)
 
 ## Przycisk SandTextButton (nieaktywny – SandTextButtonDisabled, bez reakcji), wysokość fontSize + 2.
 func _row(id, text: String, ok: bool) -> void:

@@ -133,6 +133,10 @@ func open(node: Node) -> bool:
 	bye_btn.text = _t("sGoodbye", "Goodbye")
 	visible = true
 	persuasion.close()
+	var asid := String(dialogue.actor.get("sid", ""))
+	if asid != _last_actor:                    # onOpen: inny rozmówca – fokus pada na górze listy
+		set_meta("controller_new_actor", true)
+	_last_actor = asid
 	refresh()
 	# położenie i rozmiar jak OpenMW ([Windows] dialogue: 0,15; 0,5; 0,7 × 0,45 ekranu)
 	var vp := get_viewport().get_visible_rect().size
@@ -155,6 +159,13 @@ func gui_resumed() -> void:
 func refresh() -> void:
 	if not visible:
 		return
+	var cm = main.get("controller_menus") if main != null else null
+	var focused_name: String = cm.dialogue_focused_name(self) if cm != null and cm.enabled else ""
+	# updateHistory: nowe odpowiedzi – bez wybranej (-1: trzeba wybrać, nie da się przypadkiem wziąć pierwszej)
+	var sig := str(dialogue.choices) + str(dialogue.goodbye_flag)
+	if sig != _choices_sig:
+		_choices_sig = sig
+		controller_choice = -1
 	var av: Array = dialogue.available_topics()
 	topics.clear()
 	_topic_ids = []
@@ -195,6 +206,9 @@ func refresh() -> void:
 		disp_label.text = "%d/100" % d
 	else:
 		disp_bar.get_parent().visible = false
+	if cm != null and cm.enabled:
+		cm.dialogue_refreshed(self, bool(get_meta("controller_new_actor", false)), focused_name)
+		remove_meta("controller_new_actor")
 
 func _render_history() -> void:
 	var out := ""
@@ -205,11 +219,33 @@ func _render_history() -> void:
 		if not String(h.title).is_empty():
 			out += "\n[color=%s]%s[/color]\n" % [HEADER, Loc.escape_bbcode(String(h.title))]
 		out += _linkify(String(h.text)) + "\n"
+	# controller menus: wybrana odpowiedź w kolorze aktywnego łącza (BookPage::setFocusItem)
+	var ci := 0
 	for c in dialogue.choices:
-		out += "\n[url=choice:%d][color=%s]%s[/color][/url]" % [int(c[1]), ANSWER, Loc.escape_bbcode(String(c[0]))]
+		out += "\n[url=choice:%d][color=%s]%s[/color][/url]" % [int(c[1]), _answer_color(ci), Loc.escape_bbcode(String(c[0]))]
+		ci += 1
 	if dialogue.goodbye_flag:
-		out += "\n[url=goodbye][color=%s]%s[/color][/url]" % [ANSWER, Loc.escape_bbcode(_t("sGoodbye", "Goodbye"))]
+		out += "\n[url=goodbye][color=%s]%s[/color][/url]" % [_answer_color(ci), Loc.escape_bbcode(_t("sGoodbye", "Goodbye"))]
 	history_label.text = out
+
+## Odpowiedzi do wyboru padem (mChoices; „Żegnaj” po zakończeniu rozmowy jako jedyna).
+var controller_choice := -1
+var _last_actor := ""
+var _choices_sig := ""
+
+func choice_count() -> int:
+	return dialogue.choices.size() + (1 if dialogue.goodbye_flag else 0)
+
+func activate_choice(i: int) -> void:
+	if i < dialogue.choices.size():
+		_on_meta("choice:%d" % int(dialogue.choices[i][1]))
+	elif dialogue.goodbye_flag:
+		_on_meta("goodbye")
+
+func _answer_color(i: int) -> String:
+	if i == controller_choice:
+		return "#" + UI.color("answer_over").to_html(false)
+	return ANSWER
 
 ## Response::write – tekst z „@temat#” zamienionym na nazwę i hiperłączami dostępnych tematów.
 func _linkify(text: String) -> String:

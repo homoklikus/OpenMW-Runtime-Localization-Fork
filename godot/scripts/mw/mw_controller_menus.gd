@@ -16,8 +16,8 @@ extends CanvasLayer
 ## Obsłużone okna: InteractiveMessageBox, ConfirmationDialog, CountDialog, MainMenu, WaitDialog,
 ## BookWindow/ScrollWindow, LevelupDialog, SaveGameDialog, SettingsWindow (część 1); tryb menu – mapa, ekwipunek,
 ## magia, statystyki z zakładkami (InventoryTabsOverlay), pojemnik, towarzysz, handel z ItemView (część 2a).
-## Pozostałe (rozmowa, dziennik, szybkie klawisze, kreator postaci, usługi, alchemia, zaklinanie, tworzenie
-## czarów) – dotychczasowe sterowanie.
+## Rozmowa, perswazja, dziennik, szybkie klawisze, usługi (część 2b). Pozostałe (kreator postaci, alchemia,
+## zaklinanie, tworzenie czarów, naprawa i ładowanie narzędziem) – dotychczasowe sterowanie (część 2c).
 
 const UI := preload("res://scripts/mw/mw_ui.gd")
 const L10n := preload("res://scripts/mw/mw_l10n.gd")
@@ -122,6 +122,9 @@ func active_window():
 		var w = main.get(k)
 		if _open(w):
 			return w
+	var dw = main.get("dialogue_window")
+	if dw != null and dw.get("persuasion") != null and dw.persuasion.is_open():
+		return dw.persuasion
 	var sw = main.get("settings_window")
 	if sw != null and sw.visible:
 		return sw
@@ -498,6 +501,19 @@ func _handler(w) -> Dictionary:
 		return {}
 	if w == main.get("message_boxes"):
 		return {"button": _msgbox_button, "buttons": func(_w): return {"a": "#{Interface:OK}"}, "cursor": false}
+	var dlw = main.get("dialogue_window")
+	if dlw != null and w == dlw:
+		return {"button": _dialogue_button, "buttons": func(_w): return {"a": "#{Interface:Ask}", "b": "#{Interface:Goodbye}", "rstick": "#{Interface:ScrollUp}"},
+			"scroll": func(dw2): return dw2.history_label}
+	if dlw != null and w == dlw.get("persuasion"):
+		return {"button": _persuasion_button, "buttons": func(_w): return {"a": "#{Interface:Select}", "b": "#{Interface:Cancel}"}, "cursor": false}
+	if w == main.get("journal_window"):
+		return {"button": _journal_button, "buttons": _journal_buttons}
+	if w == main.get("quick_keys"):
+		return {"button": _qk_button, "buttons": func(_w): return {"a": "#{Interface:Select}", "b": "#{Interface:Cancel}" if _qk_modal(_w) != "" else "#{Interface:OK}"}, "cursor": _qk_modal(w) == ""}
+	if w == main.get("service_window"):
+		var labels := {"travel": "#{Interface:Travel}", "training": "#{Interface:Buy}", "spells": "#{Interface:Buy}", "repair": "#{Interface:Repair}"}
+		return {"button": _service_button, "buttons": func(sw): return {"a": labels.get(String(sw.mode), "#{Interface:Select}"), "b": "#{Interface:Cancel}"}, "cursor": false}
 	if w == main.get("confirm"):
 		return {"button": _confirm_button, "buttons": func(_w): return {"a": "#{Interface:OK}", "b": "#{Interface:Cancel}"}, "cursor": false}
 	if w == main.get("count_dialog"):
@@ -546,6 +562,11 @@ func window_opened(w) -> void:
 		w.set_meta("ok_focus", true)
 		set_selected(w.ok_button, true)
 		set_selected(_save_cancel(w), false)
+	elif main.get("dialogue_window") != null and w == main.dialogue_window.get("persuasion"):
+		var pb := _persuasion_list(w)
+		w.set_meta("controller_focus", 0)
+		for i in pb.size():
+			set_selected(pb[i], i == 0)
 	elif w == main.get("levelup_window"):
 		if w.ok_button != null and main.get("dialogue") != null and main.dialogue != null:
 			w.ok_button.text = main.dialogue.gmst_text("sDone", "Done")
@@ -1283,4 +1304,442 @@ func _map_button(_w, b: int) -> bool:
 					JOY_BUTTON_DPAD_DOWN: sc.scroll_vertical += st
 					JOY_BUTTON_DPAD_LEFT: sc.scroll_horizontal -= st
 					JOY_BUTTON_DPAD_RIGHT: sc.scroll_horizontal += st
+	return true
+
+# --- rozmowa, perswazja, dziennik (część 2b) ----------------------------------------------------------------
+
+const JOURNAL_HEADER := Color(0.6, 0.0, 0.0)       # MWGui::journalHeaderColour
+
+## DialogueWindow::setControllerFocus: przycisk tematu (albo „Żegnaj” – indeks = liczba tematów).
+func _dlg_set_focus(dw, i: int, on: bool) -> void:
+	var n: int = dw.topics.item_count
+	if i < 0 or i > n:
+		return
+	if i == n:
+		set_selected(dw.bye_btn, on)
+	elif String(dw.topics.get_item_text(i)) != "":
+		var it: Dictionary = dw.topics._items[i]
+		if it.get("button") != null:
+			set_selected(it.button, on)
+			if on:
+				(it.button as Control).get_parent().get_parent()            # lista przewijana przez MWList
+				var sc = dw.topics.get("_scroll")
+				if sc != null:
+					sc.ensure_control_visible(it.button)
+
+## onOpen (inny rozmówca) / updateTopicsPane: fokus na tym samym temacie po odświeżeniu, inaczej na górze.
+func dialogue_refreshed(dw, new_actor: bool, focused_name: String) -> void:
+	if not enabled:
+		return
+	var n: int = dw.topics.item_count
+	var f := 0
+	if not new_actor:
+		f = clampi(int(dw.get_meta("controller_focus", 0)), 0, n)
+		if not focused_name.is_empty():
+			for i in n:
+				if String(dw.topics.get_item_text(i)) == focused_name:
+					f = i
+	dw.set_meta("controller_focus", f)
+	for i in n + 1:
+		_dlg_set_focus(dw, i, i == f)
+
+func dialogue_focused_name(dw) -> String:
+	var f := int(dw.get_meta("controller_focus", -1))
+	return String(dw.topics.get_item_text(f)) if f >= 0 and f < int(dw.topics.item_count) else ""
+
+func _dialogue_button(dw, b: int) -> bool:
+	var choices: Array = dw.dialogue.choices
+	var n: int = dw.topics.item_count
+	var f := int(dw.get_meta("controller_focus", 0))
+	var ch := int(dw.get("controller_choice"))
+	match b:
+		JOY_BUTTON_A:
+			if not choices.is_empty() or bool(dw.dialogue.goodbye_flag):
+				var opts: int = dw.choice_count()
+				if opts == 1:
+					dw.activate_choice(0)
+				elif ch >= 0 and ch < opts:
+					dw.activate_choice(ch)
+			elif f == n:
+				dw.close(true)
+			elif f >= 0 and f < n:
+				dw._on_topic(f)
+			_click_sound()
+		JOY_BUTTON_B:
+			if choices.is_empty():
+				dw.close(true)
+		JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
+			var opts2: int = dw.choice_count()
+			if opts2 > 0:
+				dw.controller_choice = clampi(ch + (-1 if b == JOY_BUTTON_DPAD_UP else 1), 0, opts2 - 1)
+				dw._render_history()
+				return true
+			_dlg_set_focus(dw, f, false)
+			if b == JOY_BUTTON_DPAD_UP:
+				if f <= 0:
+					f = n
+				elif String(dw.topics.get_item_text(f - 1)).is_empty():
+					f -= 2
+				else:
+					f -= 1
+			else:
+				if f >= n:
+					f = 0
+				elif f == n - 1:
+					f = n
+				elif String(dw.topics.get_item_text(f + 1)).is_empty():
+					f += 2
+				else:
+					f += 1
+			dw.set_meta("controller_focus", f)
+			_dlg_set_focus(dw, f, true)
+		JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:
+			if choices.is_empty():
+				_dlg_set_focus(dw, f, false)
+				f = (f - 5 if f > 5 else 0) if b == JOY_BUTTON_LEFT_SHOULDER else mini(f + 5, n)
+				dw.set_meta("controller_focus", f)
+				_dlg_set_focus(dw, f, true)
+	return true
+
+func _persuasion_list(w) -> Array:
+	var out := []
+	for k in ["admire", "intimidate", "taunt", "bribe10", "bribe100", "bribe1000"]:
+		if (w.buttons as Dictionary).has(k) and not (w.buttons[k] as Button).disabled:
+			out.append(w.buttons[k])
+	return out
+
+## PersuasionDialog::onControllerButtonEvent: przyciski dostępnych akcji (łapówki tylko przy złocie).
+func _persuasion_button(w, b: int) -> bool:
+	var bs := _persuasion_list(w)
+	var f := int(w.get_meta("controller_focus", 0))
+	match b:
+		JOY_BUTTON_A:
+			if f < bs.size():
+				(bs[f] as Button).pressed.emit()
+				_click_sound()
+		JOY_BUTTON_B:
+			w.close()
+		JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
+			if bs.is_empty():
+				return true
+			set_selected(bs[f], false)
+			f = wrap_index(f, bs.size(), -1 if b == JOY_BUTTON_DPAD_UP else 1)
+			set_selected(bs[f], true)
+			w.set_meta("controller_focus", f)
+	return true
+
+func _journal_buttons(j) -> Dictionary:
+	var opts: bool = j._overlay != null and (j._overlay as Control).visible
+	var d := {"a": "#{Interface:Select}", "x": "#{OMWEngine:JournalQuests}", "y": "#{Interface:Topics}",
+		"b": "#{Interface:Back}" if opts or (j._states as Array).size() > 1 else "#{Interface:Close}"}
+	if not opts:
+		d["l1"] = "#{Interface:Prev}"
+		d["r1"] = "#{Interface:Next}"
+	elif bool(j._quest_mode):
+		d["r3"] = "#{OMWEngine:JournalShowAll}"
+	return d
+
+## JournalWindowImpl::onControllerButtonEvent / optionsModeButtonHandler.
+func _journal_button(j, b: int) -> bool:
+	var opts: bool = j._overlay != null and (j._overlay as Control).visible
+	if not opts:
+		match b:
+			JOY_BUTTON_A:
+				return false
+			JOY_BUTTON_B:
+				if (j._states as Array).size() > 1:
+					j._on_journal()
+					if bool(j._quest_mode):
+						j._on_options()
+				else:
+					j.close()
+			JOY_BUTTON_X:
+				j._on_options()
+				if not bool(j._quest_mode):
+					j._on_quests()
+				_journal_list_focus(j, 0)
+			JOY_BUTTON_Y:
+				j._on_options()
+				if bool(j._quest_mode):
+					j._on_topics()
+				_journal_index_focus(j, int(j.get_meta("index_focus", 0)))
+			JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_LEFT_SHOULDER:
+				j.prev_page()
+			JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_RIGHT_SHOULDER:
+				j.next_page()
+		return true
+	var lists: bool = bool(j._quest_mode) or bool(j._topics_mode)
+	var items: Array = (j._list as Node).get_children().filter(func(c): return not c.is_queued_for_deletion())
+	var qf := int(j.get_meta("list_focus", 0))
+	match b:
+		JOY_BUTTON_A:
+			if lists:
+				if qf < items.size():
+					(items[qf] as BaseButton).pressed.emit()
+			else:
+				var idx := int(j.get_meta("index_focus", 0))
+				j._on_index(char(65 + idx))
+				_journal_list_focus(j, 0)
+		JOY_BUTTON_B:
+			j._on_cancel()
+			j._quest_mode = false
+			if not bool(j._overlay.visible):
+				pass
+			elif not bool(j._topics_mode):
+				_journal_index_focus(j, int(j.get_meta("index_focus", 0)))
+		JOY_BUTTON_X:
+			if bool(j._quest_mode):
+				j._on_cancel()
+				j._quest_mode = false
+			else:
+				j._on_quests()
+				_journal_list_focus(j, 0)
+		JOY_BUTTON_Y:
+			if not bool(j._quest_mode):
+				j._on_cancel()
+			else:
+				j._on_topics()
+				_journal_index_focus(j, int(j.get_meta("index_focus", 0)))
+		JOY_BUTTON_RIGHT_STICK:
+			if bool(j._quest_mode):
+				if bool(j._all_quests):
+					j._on_show_active()
+				else:
+					j._on_show_all()
+				_journal_list_focus(j, 0)
+		JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
+			var d := -1 if b == JOY_BUTTON_DPAD_UP else 1
+			if lists:
+				if items.size() > 1:
+					_journal_list_focus(j, _wrap_size(qf, items.size(), d))
+			else:
+				_journal_move_index(j, d)
+		JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT:
+			if not lists:
+				_journal_move_index(j, -13 if b == JOY_BUTTON_DPAD_LEFT else 13)
+		JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:
+			if lists and not items.is_empty():
+				_journal_list_focus(j, (qf - 5 if qf >= 5 else 0) if b == JOY_BUTTON_LEFT_SHOULDER else mini(qf + 5, items.size() - 1))
+	return true
+
+## setControllerFocusedQuest: kolor nagłówka dziennika na zaznaczonej pozycji, przewinięcie od piątej.
+func _journal_list_focus(j, i: int) -> void:
+	var items: Array = (j._list as Node).get_children().filter(func(c): return not c.is_queued_for_deletion())
+	for c in items:
+		(c as Control).add_theme_color_override("font_color", Color.BLACK)
+		(c as Control).set_meta("controller_selected", false)
+	j.set_meta("list_focus", i)
+	if i < 0 or i >= items.size():
+		return
+	var it: Control = items[i]
+	it.set_meta("controller_selected", true)
+	it.add_theme_color_override("font_color", JOURNAL_HEADER)
+	var off := 0.0
+	for k in range(4, i):
+		off += (items[k] as Control).size.y
+	(j._list_box as ScrollContainer).scroll_vertical = int(off)
+
+## setIndexControllerFocus: litera indeksu w kolorze nagłówka.
+func _journal_index_focus(j, idx: int) -> void:
+	j.set_meta("index_focus", idx)
+	var letters: Array = []
+	for v in j._index:
+		letters.append_array((v as Node).get_children())
+	for i in letters.size():
+		var lb: Control = letters[i]
+		lb.set_meta("controller_selected", i == idx)
+		lb.add_theme_color_override("font_color", JOURNAL_HEADER if i == idx else Color.BLACK)
+
+## moveSelectedIndex: góra/dół w kolumnie z zawinięciem, lewo/prawo o kolumnę (26 liter, 13 w kolumnie).
+func _journal_move_index(j, off: int) -> void:
+	var idx := int(j.get_meta("index_focus", 0))
+	var rows := 13
+	var col := int(idx / rows)
+	if off == -1:
+		idx = col * rows + rows - 1 if idx % rows == 0 else idx - 1
+	elif off == 1:
+		idx = col * rows if idx % rows == rows - 1 else idx + 1
+	else:
+		idx = posmod(idx + off, 26)
+	_journal_index_focus(j, idx)
+
+# --- usługi: podróż, trening, zaklęcia, naprawa u kupca ----------------------------------------------------
+
+func _service_rows(sw) -> Array:
+	if sw._list == null or not is_instance_valid(sw._list):
+		return []
+	return (sw._list as Node).get_children().filter(func(c): return c is Button and not c.is_queued_for_deletion())
+
+## Po (od)świeżeniu listy: fokus w zakresie (pierwsza pozycja przy otwarciu).
+func service_refreshed(sw) -> void:
+	if not enabled:
+		return
+	var rows := _service_rows(sw)
+	var f := clampi(int(sw.get_meta("controller_focus", 0)), 0, maxi(rows.size() - 1, 0))
+	_service_focus(sw, rows, f)
+
+func _service_focus(sw, rows: Array, f: int) -> void:
+	for i in rows.size():
+		set_selected(rows[i], i == f)
+	sw.set_meta("controller_focus", f)
+	# przewinięcie: widoczna pozycja od szóstej (fontSize + 2 na wiersz)
+	var sc = (sw._list as Node).get_parent() if sw._list != null else null
+	if sc is ScrollContainer and not rows.is_empty():
+		var lh: float = (rows[0] as Control).custom_minimum_size.y
+		(sc as ScrollContainer).scroll_vertical = 0 if f <= 5 else int(lh * (f - 5))
+
+## TravelWindow / TrainingWindow / SpellBuyingWindow / MerchantRepair::onControllerButtonEvent.
+func _service_button(sw, b: int) -> bool:
+	var rows := _service_rows(sw)
+	var f := clampi(int(sw.get_meta("controller_focus", 0)), 0, maxi(rows.size() - 1, 0))
+	match b:
+		JOY_BUTTON_A:
+			if f < rows.size():
+				var r: Array = sw.rows[f]
+				if bool(r[2]):
+					sw.choose(r[0])
+				if String(sw.mode) == "travel":
+					_click_sound()
+		JOY_BUTTON_B:
+			sw.close()
+		JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
+			if rows.size() <= 1:
+				return true
+			_service_focus(sw, rows, _wrap_size(f, rows.size(), -1 if b == JOY_BUTTON_DPAD_UP else 1))
+	return true
+
+# --- szybkie klawisze (QuickKeysMenu, QuickKeysMenuAssign, MagicSelectionDialog) ---------------------------
+
+func _qk_modal(q) -> String:
+	if q.selection != null and q.selection.is_open():
+		return "selection"
+	if q.magic_win != null and is_instance_valid(q.magic_win):
+		return "magic"
+	if q.assign_win != null and is_instance_valid(q.assign_win):
+		return "assign"
+	return ""
+
+## ItemWidget::setControllerFocus na przycisku klawisza (ramka omw_menu_icon_active).
+func _qk_focus(q, f: int) -> void:
+	q.set_meta("controller_focus", f)
+	for i in (q.buttons as Array).size():
+		var b: Control = q.buttons[i]
+		var br := b.get_node_or_null("ControllerBorder")
+		if i == f and br == null:
+			br = TextureRect.new()
+			br.name = "ControllerBorder"
+			(br as TextureRect).texture = _icon("omw_menu_icon_active")
+			(br as TextureRect).expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			br.set_anchors_preset(Control.PRESET_FULL_RECT)
+			br.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(br)
+		elif i != f and br != null:
+			br.queue_free()
+			b.remove_child(br)
+
+func quick_keys_opened(q) -> void:
+	if enabled:
+		_qk_focus(q, 0)
+
+func _qk_button(q, b: int) -> bool:
+	match _qk_modal(q):
+		"selection":
+			if b == JOY_BUTTON_B:
+				q.selection.close()
+				return true
+			return false
+		"magic":
+			return _qk_magic_button(q, b)
+		"assign":
+			var names := ["ItemButton", "MagicButton", "UnassignButton", "CancelButton"]
+			var bs: Array = names.map(func(n): return q.assign_win.find_child(n, true, false))
+			var f := int(q.assign_win.get_meta("controller_focus", 0))
+			match b:
+				JOY_BUTTON_A:
+					(bs[f] as Button).pressed.emit()
+					if _qk_modal(q) == "magic":
+						q.magic_win.set_meta("controller_focus", 0)
+						_qk_magic_button(q, -1)                # zaznaczenie pierwszej pozycji
+					return true
+				JOY_BUTTON_B:
+					q._close_assign()
+					return true
+				JOY_BUTTON_DPAD_UP:
+					f = wrap_index(f, 4, -1)
+				JOY_BUTTON_DPAD_DOWN:
+					f = wrap_index(f, 4, 1)
+			if is_instance_valid(q.assign_win):
+				q.assign_win.set_meta("controller_focus", f)
+				for i in 4:
+					set_selected(bs[i], i == f)
+			return true
+	var f2 := int(q.get_meta("controller_focus", 0))
+	if b == JOY_BUTTON_A:
+		q._on_key_clicked(f2)
+	if b == JOY_BUTTON_B:
+		q.close()
+		return true
+	match b:
+		JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
+			f2 = (f2 + 5) % 10
+		JOY_BUTTON_DPAD_LEFT:
+			f2 = 4 if f2 == 0 else (9 if f2 == 5 else f2 - 1)
+		JOY_BUTTON_DPAD_RIGHT:
+			f2 = 0 if f2 == 4 else (5 if f2 == 9 else f2 + 1)
+	_qk_focus(q, f2)
+	if _qk_modal(q) == "assign":
+		q.assign_win.set_meta("controller_focus", 0)
+		set_selected(q.assign_win.find_child("ItemButton", true, false), true)
+	return true
+
+## MagicSelectionDialog: lista jak SpellView (±1, ±10, grupy L1/R1, A – wybór).
+func _qk_magic_button(q, b: int) -> bool:
+	if b == JOY_BUTTON_B:
+		q._close_magic()
+		return true
+	var bs: Array = []
+	var groups: Array = []
+	var newg := true
+	for c in q.magic_win.find_children("*", "VBoxContainer", true, false)[0].get_children():
+		if c is Button:
+			if newg:
+				groups.append(bs.size())
+				newg = false
+			bs.append(c)
+		else:
+			newg = true
+	if bs.is_empty():
+		return true
+	var f := clampi(int(q.magic_win.get_meta("controller_focus", 0)), 0, bs.size() - 1)
+	var delta := 0
+	match b:
+		JOY_BUTTON_A:
+			(bs[f] as Button).pressed.emit()
+			return true
+		JOY_BUTTON_DPAD_UP: delta = -1
+		JOY_BUTTON_DPAD_DOWN: delta = 1
+		JOY_BUTTON_DPAD_LEFT: delta = -10
+		JOY_BUTTON_DPAD_RIGHT: delta = 10
+		JOY_BUTTON_LEFT_SHOULDER:
+			var pg := 0
+			for gi in groups:
+				if int(gi) >= f:
+					break
+				pg = int(gi)
+			f = pg
+		JOY_BUTTON_RIGHT_SHOULDER:
+			var nf := f
+			for gi in groups:
+				if int(gi) > f:
+					nf = int(gi)
+					break
+			f = bs.size() - 1 if nf == f else nf
+		-1:
+			pass
+		_:
+			return true
+	f = _wrap_size(f, bs.size(), delta)
+	q.magic_win.set_meta("controller_focus", f)
+	for i in bs.size():
+		set_selected(bs[i], i == f)
 	return true
