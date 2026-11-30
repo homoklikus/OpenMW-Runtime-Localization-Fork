@@ -102,10 +102,10 @@ miała dostępu do ekranu X – sesji użytkownika nie zmieniałem. Wykryte i na
 | odradzanie nad wodą (+54 j.) | dno (−140 j.) | poziom pływania (−36 j.) | dno (−142 j.) |
 | ciało (śmierć), ponowne wczytanie, zapis/odczyt, atak | – | – | test_water_game; ciało wypływa / opada |
 
-**Pozostała różnica (niepotwierdzona):** po trafieniu na dno ryba z odradzania nad wodą płynie w porcie w górę
-ku pozycji startowej AiWander zapamiętanej przed adjustPosition (kolejność jak w Actors::update: AI przed
-adjustPosition); w 8 s próbkowania OpenMW ryba nie płynęła. Krótka próba i losowość list poziomowanych nie
-pozwalają rozstrzygnąć – bez zmiany zachowania.
+**Pozycja startowa AiWander (rozstrzygnięte w 7.21k):** start zapamiętywany w pierwszym reactionTimeActions
+(własny AiReactionTimer magazynu: opóźnienie deviate(0; 0,1) s) – w ~50% przypadków w klatce adjustPosition, czyli
+sprzed postawienia (ryba z odradzania nad wodą płynie potem w górę do poziomu pływania), inaczej już z dna.
+OpenMW w ponownym przebiegu (30 s): ryba z +54 j. na dnie (−140 j.), po kilku sekundach −38 j. – płynie w górę.
 
 ## 4. Język angielski
 
@@ -1459,6 +1459,28 @@ horyzontu w dół do granicy wczytanych komórek; cienkie przerwy tylko przy tej
 na tle dalekiego terenu), bez pęknięć dalej. Wcześniejsze zawieszenia okna przy sprawdzaniu: gracz ustawiony
 17 m nad ziemią ginął od upadku (scenariusz diagnostyczny, nie błąd). Wydajność obiektów – do optymalizacji
 na końcu (scalanie po materiałach, mniej przebiegów).
+
+### 7.21k Pozycja startowa AiWander względem adjustPosition (roadmapa 3.1)
+
+OpenMW: AiWander::execute ma własny AiReactionTimer (AiWanderStorage::mReaction; początkowo
+Misc::Rng::deviate(0; 0,1), potem deviate(0,25; 0,1); DeviatingPeriodicTimer mija w aktualizacji, gdy zostało
+≤ 0), a mInitialActorPosition zapisuje dopiero w pierwszym reactionTimeActions. W Actors::update AI działa przed
+adjustPosition (pierwsza aktualizacja aktora), więc start sprzed postawienia na podłożu tylko wtedy, gdy pierwsza
+reakcja wypada od razu (losowe opóźnienie ≤ 0, ok. połowa aktorów); inaczej start z pozycji po adjustPosition.
+
+Port przed zmianą: start zapisywany w pierwszym wywołaniu AI (wspólny timer reakcji, bez opóźnienia), zawsze
+przed postawieniem – i to kilka klatek wcześniej, bo AI działa w `_process`, a adjustPosition czeka na kolizje
+Jolt. Teraz (`mw_ai.gd`): osobny timer wędrówki `wreact` z semantyką DeviatingPeriodicTimer (nowy przy
+mAiState.reset), wędrówka niepostawionego aktora wykonuje tylko działania co klatkę (aktor jeszcze nie był
+aktualizowany w OpenMW), a reakcja w klatce adjustPosition zapisuje pozycję sprzed postawienia
+(`mw_actor.pre_adjust_mw`, `adjust_frame`). Reakcje wędrówki (wybór punktu, wanderNearStart, koniec czasu
+pakietu) idą według tego timera.
+
+Weryfikacja: test_wander_start (12: semantyka timera, zakres okresu i opóźnienia początkowego, brak reakcji przed
+postawieniem, start sprzed/po adjustPosition zależnie od opóźnienia). OpenMW 0.51 (`openmw_ai_compare_start`,
+Seyda Neen, 30 s): slaughterfish @0x95 z odradzania +54 j. – pierwsza próbka −140 j. (dno), ostatnia −38 j.
+(płynie w górę ku startowi), inne ryby pod wodą bez zmiany wysokości lub w poziomie – zachowanie, które port
+wcześniej pokazywał zawsze, a teraz z tym samym prawdopodobieństwem co OpenMW.
 
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 

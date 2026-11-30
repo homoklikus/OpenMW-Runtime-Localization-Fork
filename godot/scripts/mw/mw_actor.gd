@@ -80,6 +80,9 @@ var inert := false
 ## (traceDown). Dotyczy aktorów z referencji (mw_actor); gracz – osobno (travel/_place_on_ground).
 var terrain_height := -INF
 var position_adjusted := false
+## Pozycja (MW) tuż przed adjustPosition – AI w OpenMW działa w tej samej aktualizacji, ale wcześniej (AiWander).
+var pre_adjust_mw := Vector3.INF
+var adjust_frame := -1
 var _adjust_wait := 2                    # kolizje Jolt dostępne dla zapytań po kroku fizyki
 ## Wchodzenie na stopnie (jak OpenMW Stepper: Constants::sStepSizeUp = 34 jedn., sMaxSlope = 46°) – bez tego
 ## kapsuła zatrzymuje się na każdej krawędzi wyższej niż kilka cm (np. trap okrętu więziennego, progi, schody).
@@ -163,6 +166,8 @@ func _physics_process(delta: float) -> void:
 
 func _adjust_position() -> void:
 	position_adjusted = true
+	pre_adjust_mw = MWCoords.godot_to_mw(global_position)
+	adjust_frame = Engine.get_process_frames()
 	var u := 1.0 / MWCoords.UNITS_PER_METER
 	var p := global_position
 	p.y = maxf(p.y, terrain_height) + 20.0 * u          # „place slightly above terrain”

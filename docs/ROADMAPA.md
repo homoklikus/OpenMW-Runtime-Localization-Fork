@@ -40,7 +40,7 @@ Priorytety: **P1** – widoczne w każdej sesji gry, **P2** – częste, **P3** 
 
 | # | Zadanie | Prio |
 |---|---|---|
-| 3.1 | Pozycja startowa AiWander względem adjustPosition (porównanie ai_compare) | P2 |
+| 3.1 | Pozycja startowa AiWander względem adjustPosition – **zrobione**: własny AiReactionTimer wędrówki (deviate), start w pierwszym reactionTimeActions, w klatce adjustPosition sprzed postawienia (test_wander_start; OpenMW: ryba z odradzania nad wodą płynie w górę jak w porcie) | P2 |
 | 3.2 | SetAngle w osiach X/Y | P3 |
 | 3.3 | GetLOS z wysokości oczu aktora, GetDetected z [Game] actors processing range | P3 |
 | 3.4 | Zakładka Scripts w opcjach: ustawienia omw/camera (view over shoulder, head bobbing, standing preview, move360) jako GDScript | P3 |

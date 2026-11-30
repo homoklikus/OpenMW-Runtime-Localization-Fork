@@ -17,6 +17,7 @@ const PathgridScript := preload("res://scripts/mw/mw_pathgrid.gd")
 const TYPE_ID := {"wander": 0, "travel": 1, "escort": 2, "follow": 3, "activate": 4, "combat": 5, "pursue": 6,
 	"avoiddoor": 7, "face": 8, "cast": 9}
 const REACTION := 0.25                  # AiReactionTimer (s)
+const WANDER_REACTION_DEVIATION := 0.1   # AiReactionTimer::sDeviation
 const DESTINATION_TOLERANCE := 64.0     # AiWander
 const DEFAULT_TOLERANCE := 32.0         # pathfinding.hpp: domyślna odległość osiągnięcia celu (3D)
 const MIN_TOLERANCE := 1.0
@@ -160,13 +161,14 @@ func stack(n: Node, pkg: Dictionary, cancel_other := true) -> void:
 	reset_path(r)
 	if cancel_other:
 		r.wstate = "choose"                 # mAiState.reset() tylko przy anulowaniu poprzednich
+		r.wreact = _reaction_initial()      # nowy AiWanderStorage – nowy AiReactionTimer
 	if String(p.get("type", "")) == "wander":
 		ai_state(n).erase("start")
 
 func _rt(n: Node) -> Dictionary:
 	var sid := String(n.get_meta("mw_sid", ""))
 	if not rt.has(sid) or rt[sid].node != n:
-		rt[sid] = {"node": n, "path": [], "dest": Vector3.INF, "reaction": rng.randf() * REACTION, "wstate": "choose",
+		rt[sid] = {"node": n, "path": [], "dest": Vector3.INF, "reaction": rng.randf() * REACTION, "wreact": _reaction_initial(), "wstate": "choose",
 			"idle_t": 0.0, "idle_anim": "", "check_idle": 0.0, "allowed": null, "stuck_t": 0.0, "evade_t": 0.0,
 			"stuck_count": 0, "last_pos": mw_pos(n), "moving": false, "greet": "none", "greet_timer": 0,
 			"greet_t": 0.0, "follow_moving": false, "travel_t": TRAVEL_FINISH, "anim": "", "run": false}
@@ -817,12 +819,42 @@ func _los(a: Node3D, b: Node3D) -> bool:
 
 # --- AiWander ----------------------------------------------------------------------------------------------
 
-func _wander(n: CharacterBody3D, r: Dictionary, st: Dictionary, p: Dictionary, dt: float, react: bool) -> bool:
+## AiReactionTimer (aitimer.hpp): początkowo Misc::Rng::deviate(0, 0,1) – ujemny/zerowy czas mija w pierwszej
+## aktualizacji; potem okres deviate(AI_REACTION_TIME, 0,1).
+func _reaction_initial() -> float:
+	return rng.randf_range(-WANDER_REACTION_DEVIATION, WANDER_REACTION_DEVIATION)
+
+## DeviatingPeriodicTimer::update: dopóki zostało > 0 – odejmuje i czeka; inaczej losuje nowy okres i „mija”.
+func _reaction_update(r: Dictionary, key: String, dt: float) -> bool:
+	var left := float(r.get(key, 0.0))
+	if left > 0.0:
+		r[key] = left - dt
+		return false
+	r[key] = rng.randf_range(REACTION - WANDER_REACTION_DEVIATION, REACTION + WANDER_REACTION_DEVIATION)
+	return true
+
+func _wander(n: CharacterBody3D, r: Dictionary, st: Dictionary, p: Dictionary, dt: float, _react: bool) -> bool:
 	var dist := float(p.get("distance", 0))
 	var duration := float(p.get("duration", 0))
 	p.remaining = float(p.get("remaining", duration)) - _game_hours(dt)
+	# AiWander::execute: reakcje z własnego AiReactionTimer magazynu (AiWanderStorage::mReaction), a pozycja
+	# startowa (mInitialActorPosition) zapamiętywana dopiero w pierwszym reactionTimeActions – przed nim tylko
+	# działania co klatkę. AI działa w Actors::update przed adjustPosition, więc start sprzed czy po postawieniu
+	# na podłożu zależy od losowego opóźnienia pierwszej reakcji.
+	# W porcie AI działa w _process po krokach fizyki, a adjustPosition czeka na kolizje Jolt – aktor jeszcze
+	# niepostawiony nie był w OpenMW aktualizowany; pierwsza aktualizacja to klatka adjustPosition, a reakcja
+	# w niej widzi pozycję sprzed postawienia.
+	if not st.has("start") and "position_adjusted" in n and not bool(n.position_adjusted) and bool(n.collide):
+		_wander_state(n, r, p, dt, false, dist)
+		return false
+	var react := _reaction_update(r, "wreact", dt)
 	if not st.has("start"):
+		if not react:
+			_wander_state(n, r, p, dt, false, dist)
+			return false
 		var hp := mw_pos(n)
+		if "adjust_frame" in n and int(n.adjust_frame) == Engine.get_process_frames():
+			hp = n.pre_adjust_mw
 		st["start"] = [hp.x, hp.y, hp.z]
 	var start := Vector3(float(st.start[0]), float(st.start[1]), float(st.start[2]))
 	if react and duration > 0.0 and float(p.remaining) <= 0.0:
