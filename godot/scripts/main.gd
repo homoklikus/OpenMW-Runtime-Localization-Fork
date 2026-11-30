@@ -1734,42 +1734,36 @@ func _update_magic(dt: float) -> void:
 	var _pt := Time.get_ticks_usec()
 	var _ps := {"fighter": 0, "tick": 0, "move": 0, "drown": 0, "fatigue": 0, "knock": 0, "hit": 0, "block": 0, "weapon": 0, "scan": 0}
 	var _t0 := 0
-	for key in loaded:
-		var refs: Node = loaded[key].get_node_or_null("Refs")
-		if refs == null:
-			continue
-		for n in refs.get_children():
-			if not n.has_meta("mw_actor"):
-				continue
-			var a = state.actors.get(String(n.get_meta("mw_sid", "")))
-			if _pf: _t0 = Time.get_ticks_usec()
-			var fa: Dictionary = combat.fighter_of(n)
-			if _pf: _ps.fighter += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
-			if (a is Dictionary and not (a.get("active_spells", []) as Array).is_empty()) or magic.has_constant_tick(fa) \
-					or magic.has_spell_store(fa):
-				magic.tick(fa, dt)
-			if _pf: _ps.tick += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
-			magic.apply_movement(fa, n)
-			if _pf: _ps.move += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
-			# Actors::update: updateDrowning tylko dla NPC (isNpc) – stworzenia (np. błotne kraby pod wodą) nie toną
-			if String(n.get_meta("mw_actor", "")) == "npc":
-				magic.update_drowning(fa, n, dt)
-			if _pf: _ps.drown += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
-			if a is Dictionary and a.has("fatigue") and not bool(a.get("dead", false)):
-				_restore_actor_fatigue(combat.fighter_of(n), a, dt)
-			if _pf: _ps.fatigue += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
-			if a is Dictionary and not bool(a.get("dead", false)):
-				_update_knockdown(a, dt, n)
-				if _pf: _ps.knock += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
-				_update_hit(a, _death_player(n), n)
-				if _pf: _ps.hit += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
-				_update_block(a, _death_player(n))
-				if _pf: _ps.block += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
-				if not bool(a.get("knocked_down", false)):
-					_update_npc_weapon(n)
-				if _pf: _ps.weapon += Time.get_ticks_usec() - _t0
-			if a is Dictionary and "move_flags" in n:
-				n.move_flags = a.get("move_flags", {})
+	for n in (ai.actor_refs() if ai != null else _actor_refs_scan()):
+		var a = state.actors.get(String(n.get_meta("mw_sid", "")))
+		if _pf: _t0 = Time.get_ticks_usec()
+		var fa: Dictionary = combat.fighter_of(n)
+		if _pf: _ps.fighter += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
+		if (a is Dictionary and not (a.get("active_spells", []) as Array).is_empty()) or magic.has_constant_tick(fa) \
+				or magic.has_spell_store(fa):
+			magic.tick(fa, dt)
+		if _pf: _ps.tick += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
+		magic.apply_movement(fa, n)
+		if _pf: _ps.move += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
+		# Actors::update: updateDrowning tylko dla NPC (isNpc) – stworzenia (np. błotne kraby pod wodą) nie toną
+		if String(n.get_meta("mw_actor", "")) == "npc":
+			magic.update_drowning(fa, n, dt)
+		if _pf: _ps.drown += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
+		if a is Dictionary and a.has("fatigue") and not bool(a.get("dead", false)):
+			_restore_actor_fatigue(combat.fighter_of(n), a, dt)
+		if _pf: _ps.fatigue += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
+		if a is Dictionary and not bool(a.get("dead", false)):
+			_update_knockdown(a, dt, n)
+			if _pf: _ps.knock += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
+			_update_hit(a, _death_player(n), n)
+			if _pf: _ps.hit += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
+			_update_block(a, _death_player(n))
+			if _pf: _ps.block += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
+			if not bool(a.get("knocked_down", false)):
+				_update_npc_weapon(n)
+			if _pf: _ps.weapon += Time.get_ticks_usec() - _t0
+		if a is Dictionary and "move_flags" in n:
+			n.move_flags = a.get("move_flags", {})
 	if _pf:
 		var tot := Time.get_ticks_usec() - _pt
 		var sub := 0
@@ -1782,6 +1776,16 @@ func _update_magic(dt: float) -> void:
 	if _recharge_acc >= 1.0:
 		magic.recharge(player_stats(), _recharge_acc)
 		_recharge_acc = 0.0
+
+func _actor_refs_scan() -> Array:
+	var out := []
+	for key in loaded:
+		var refs: Node = loaded[key].get_node_or_null("Refs")
+		if refs != null:
+			for n in refs.get_children():
+				if n.has_meta("mw_actor"):
+					out.append(n)
+	return out
 
 const KNOCKDOWN_TIME := 2.0     # czas powalenia bez grupy knockdown w szkielecie
 
@@ -2919,6 +2923,15 @@ func _perf_report(delta: float) -> void:
 			"max_fps": Engine.max_fps, "window": str(DisplayServer.window_get_size()),
 			"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), "engine": _perf_engine_counts()}))
 	_perf_tree_report()
+	if scripts != null and not (scripts.perf_scr as Dictionary).is_empty():
+		var ps: Dictionary = scripts.perf_scr
+		var ks := ps.keys()
+		ks.sort_custom(func(a, b): return int(ps[a]) > int(ps[b]))
+		var top := {}
+		for i in mini(15, ks.size()):
+			top[ks[i]] = snappedf(int(ps[ks[i]]) / 1000.0 / _perf_n, 0.001)
+		print("MWGODOT_PERF_SCR ", JSON.stringify({"count": ks.size(), "top_ms": top}))
+		ps.clear()
 	_perf_ab_step()
 	_perf_acc.clear()
 	_perf_n = 0
@@ -4001,13 +4014,17 @@ func _update_sound_world(delta: float) -> void:
 			if ai.in_combat(n) and combat.health(combat.fighter_of(n)) > 0.0:
 				fighting = true
 				break
+	_perf_mark("sound.fighting")
 	var dead: bool = combat != null and combat.is_dead(combat.player_fighter())
 	if music != null:
 		music.tick(delta, fighting, dead)
+	_perf_mark("sound.music")
 	if anim_sounds != null:
 		anim_sounds.tick(delta)
+	_perf_mark("sound.anim_sounds")
 	var exterior: bool = interior.is_empty() or bool(db.get_cell("int:" + interior.to_lower()).get("behave_like_exterior", false))
 	audio.region_tick(delta, envr.regions.get(current_region.to_lower(), {}) if envr != null else {}, exterior)
+	_perf_mark("sound.region")
 	var cam := view_camera() as Node3D             # RenderingManager: pod wodą wg pozycji kamery
 	var head_y: float = cam.global_position.y if cam != null else player.global_position.y + 1.6
 	audio.ambient_tick(envr.weather if envr != null else "", exterior, head_y < float(player.water_level))

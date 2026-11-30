@@ -1791,6 +1791,36 @@ odmiany wody przez `emit_water_ripple`. Przy zatrzymanym świecie kręgi stoją 
 
 Test: test_ripples (30, nowe sprawdzenia cząsteczek i przełączenia na wodę bez shadera).
 
+### 7.21x Optymalizacja – pomiary na RTX 5090 i pierwsze poprawki
+
+Pomiar na danych użytkownika (Seyda Neen, 9 komórek, ~40 aktorów, skrypty włączone, 1920×1080, okno Wayland).
+Narzędzia diagnostyczne (tylko z `--perf=1`, w zwykłej grze nieaktywne):
+
+* `--perf-tree=1` – `mw_perf_probe.gd`: węzły-sondy wstawione w kolejności drzewa mierzą przebieg _process
+  poddrzew (skrypty, miksery animacji, cząsteczki), a sygnały RenderingServer – fazy klatki poza nim
+  (po przebiegu, rysowanie CPU, między klatkami: fizyka, wejście, synchronizacja); raport MWGODOT_PERF_TREE;
+* MWGODOT_PERF_SCR – czas wykonania na skrypt MWScript; osobne części torches / water / sound / map.
+
+Wniosek z pomiaru: `process_ms` z monitora Godota to **największa klatka w ostatniej sekundzie** (z rysowaniem
+i synchronizacją), nie średnia – stąd pozorne „niezmierzone 12–15 ms”. Średnia klatka ≈ 14,5 ms: przebieg
+węzłów ~10 ms (main._process ~7 ms), rysowanie CPU ~4 ms, reszta ~1,3 ms; GPU ~0,5 ms. Gra jest ograniczona
+przez CPU (GDScript), miksery animacji kosztują łącznie ~0,25 ms.
+
+Poprawki (bez zmiany zachowania):
+
+* `MWAi.actor_nodes()` i nowe `actor_refs()` – lista aktorów zapamiętana i przeliczana tylko przy zmianie
+  zestawu komórek lub liczby dzieci Refs (wcześniej każde z ~6 wywołań na klatkę – AI, dźwięk walki, odgłosy
+  animacji, kręgi na wodzie, przestępstwa, magia – przeglądało tysiące odniesień); kolejność jak przy pełnym
+  przeglądzie, Disable sprawdzane przy każdym wywołaniu;
+* predictAndAvoidCollisions – najpierw tani test odległości, potem obrót wektora;
+* AI aktora – jeden opis walczącego na klatkę (żywy, paraliż).
+
+Wynik na RTX (ten sam punkt): przebieg węzłów 10,5 → 8,4 ms, main._process 7,3 → 5,8 ms
+(sound.fighting 0,6 → 0,15, anim_sounds 0,3 → 0,07, magia – przegląd 0,3 → 0,1, unikanie zderzeń 0,85 → 0,45,
+środowisko 0,6 → 0,4 ms); ~62 → ~70 FPS. Pozostałe największe koszty: AI ~1,9 ms, MWScript ~1,5 ms
+(interpreter drzewa składni – kilkanaście µs na uruchomienie skryptu), magia ~1 ms, rysowanie CPU ~4 ms
+(~5500 wywołań rysowania), eksperymentalny mod first-fish ~1,1 ms (poza zakresem – mody nie są testowane).
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).

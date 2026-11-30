@@ -59,6 +59,13 @@ Priorytety: **P1** – widoczne w każdej sesji gry, **P2** – częste, **P3** 
    przemiana w wilkołaka, wejście pada w menu), więc nie da się ich porównać automatycznie.
 3. Aktualizacja `INWENTARYZACJA-OPENMW.md` i raportu etapu; dopiero potem decyzja o etapie 11 (mody).
 
+## 5. Optymalizacja (na końcu – rozpoczęta)
+
+Pomiar i pierwsze poprawki – RAPORT-ETAP10 7.21x (~62 → ~70 FPS w Seyda Neen na RTX 5090). Dalsze kandydaty
+według pomiaru: interpreter MWScript (wstępna kompilacja wyrażeń, pamięć podręczna rekordów zmiennych), AI
+(`ai.pkg.wander`, `ai.path.speeds`, `ai.idle_voice`), magia (`magic.actors.tick`), liczba wywołań rysowania
+(łączenie statycznych siatek), skoki pojedynczych klatek (`ai.wander.idle` do ~30 ms, start skryptów).
+
 ## Zrobione w tym audycie
 
 * OnDeath i skutki śmierci po końcu animacji (notifyDied).

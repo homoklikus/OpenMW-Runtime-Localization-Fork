@@ -88,14 +88,50 @@ static func mw_pos(n: Node3D) -> Vector3:
 	return MWCoords.godot_to_mw(n.global_position)
 
 func actor_nodes() -> Array:
+	# Przegląd wszystkich odniesień komórek (tysiące węzłów) tylko przy zmianie ich zestawu: podpis to klucze
+	# wczytanych komórek i liczby dzieci Refs (dodanie, usunięcie, przeniesienie aktora go zmienia); kolejność
+	# i wynik jak przy pełnym przeglądzie, wyłączenie (Disable) sprawdzane przy każdym wywołaniu.
+	_refresh_actor_lists()
 	var out := []
+	for n in _an_all:
+		if is_instance_valid(n) and not n.get_meta("mw_disabled", false):
+			out.append(n)
+	return out
+
+var _an_sig := []
+var _an_all := []                      # aktorzy (CharacterBody3D), także wyłączeni
+var _an_refs := []                     # wszystkie odniesienia z mw_actor (kolejność komórek i dzieci)
+
+func _refresh_actor_lists() -> void:
+	var sig := []
+	for key in main.loaded:
+		var cell: Node = main.loaded[key]
+		var refs: Node = cell.get_node_or_null("Refs") if is_instance_valid(cell) else null
+		sig.append(key)
+		sig.append(refs.get_instance_id() if refs != null else 0)
+		sig.append(refs.get_child_count() if refs != null else -1)
+	if sig == _an_sig:
+		return
+	_an_sig = sig
+	_an_all.clear()
+	_an_refs.clear()
 	for key in main.loaded:
 		var refs: Node = main.loaded[key].get_node_or_null("Refs")
 		if refs == null:
 			continue
 		for n in refs.get_children():
-			if n.has_meta("mw_actor") and not n.get_meta("mw_disabled", false) and n is CharacterBody3D:
-				out.append(n)
+			if n.has_meta("mw_actor"):
+				_an_refs.append(n)
+				if n is CharacterBody3D:
+					_an_all.append(n)
+
+## Wszystkie odniesienia aktorów we wczytanych komórkach (także wyłączone) – jak przegląd Refs z has_meta.
+func actor_refs() -> Array:
+	_refresh_actor_lists()
+	var out := []
+	for n in _an_refs:
+		if is_instance_valid(n):
+			out.append(n)
 	return out
 
 func _record(n: Node) -> Dictionary:
@@ -609,6 +645,8 @@ func avoid_collisions(nodes: Array, dt: float) -> void:
 				continue
 			var oc: Dictionary = cache[o]
 			var dpos: Vector3 = (oc.pos as Vector3) - base_pos
+			if dpos.length_squared() > max_dist * max_dist:      # najpierw tani test odległości
+				continue
 			var rel := rotate_vec(Vector2(dpos.x, dpos.y), base_rot)
 			var dist := dpos.length()
 			if dist > max_dist or rel.y < 0.0:
@@ -737,14 +775,15 @@ func _update_actor_ai(n: CharacterBody3D, dt: float) -> void:
 	var ta := Time.get_ticks_usec()
 	_update_awareness(n, dt)
 	_aw_us += Time.get_ticks_usec() - ta
-	ta = _sec("alive", ta)
-	if not _alive(n):
+	ta = _sec("awareness_total", ta)
+	var f: Dictionary = main.combat.fighter_of(n)       # jeden opis na klatkę (żywy, paraliż)
+	if f.is_empty() or main.combat.is_dead(f):
 		_stop(n)
 		return
 	var r := _rt(n)
 	var st := ai_state(n)
 	ta = _sec("alive", ta)
-	if main.magic != null and main.magic.magnitude_of(main.combat.fighter_of(n), main.magic.FX_PARALYZE) > 0.0:
+	if main.magic != null and main.magic.magnitude_of(f, main.magic.FX_PARALYZE) > 0.0:
 		_stop(n)
 		return
 	ta = _sec("paralyze", ta)

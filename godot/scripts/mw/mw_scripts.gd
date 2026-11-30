@@ -134,7 +134,20 @@ func _unsupported(fname: String) -> void:
 ## Jedna klatka: skrypty globalne, potem lokalne obiektów we wczytanych komórkach.
 var clock := 0.0                 # czas gry skryptów (s) – kwestie Say, liczniki niezależne od zegara systemowego
 
+var perf_scr := {}                     # --perf: czas na skrypt (µs, suma) – raport MWGODOT_PERF_SCR
+var _perf_on := false
+
+func _run_timed(c) -> void:
+	if not _perf_on:
+		run(c)
+		return
+	var t := Time.get_ticks_usec()
+	run(c)
+	perf_scr[c.scr] = int(perf_scr.get(c.scr, 0)) + Time.get_ticks_usec() - t
+
 func tick(dt: float, local_refs: Array) -> void:
+	var pm = game.main if game != null and game.get("main") != null else game
+	_perf_on = pm != null and pm.has_method("perf_enabled") and pm.perf_enabled()
 	delta = dt
 	clock += dt
 	frame += 1
@@ -155,7 +168,7 @@ func tick(dt: float, local_refs: Array) -> void:
 		c.node = n
 		if inactive.has(sid + "|" + c.sid):
 			continue
-		run(c)
+		_run_timed(c)
 		if c.failed:
 			inactive[sid + "|" + c.sid] = true
 	# skrypty przedmiotów w ekwipunku gracza (OpenMW: LocalScripts dla zawartości gracza); OnPCAdd przy przybyciu
@@ -175,7 +188,7 @@ func tick(dt: float, local_refs: Array) -> void:
 		c.sid = ""
 		if inactive.has(c.scr + "|" + c.key):
 			continue
-		run(c)
+		_run_timed(c)
 		if c.failed:
 			inactive[c.scr + "|" + c.key] = true
 	_inv_counts = now
@@ -183,7 +196,7 @@ func tick(dt: float, local_refs: Array) -> void:
 		var c := Ctx.new()
 		c.scr = id
 		c.key = "global:" + id
-		run(c)
+		_run_timed(c)
 		if c.failed:
 			stop(id)                        # GlobalScripts::run: błąd → mRunning = false
 	activated.clear()
