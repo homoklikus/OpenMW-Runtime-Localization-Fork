@@ -21,6 +21,7 @@ var _tool_box: Control = null
 var _uses: Label = null
 var _quality: Label = null
 var _select: Control = null          # ItemSelectionDialog
+var _select_grid: Control = null     # jego ItemView
 
 func _ready() -> void:
 	layer = 24
@@ -43,6 +44,8 @@ func open(tid: String) -> bool:
 	visible = true
 	_set_tool(tid, "Item Repair Up")
 	main.gui.push("repair", [self])                # pushGuiMode(GM_...)
+	if main.get("controller_menus") != null and main.controller_menus != null:
+		main.controller_menus.window_opened(self)
 	return true
 
 func close() -> void:
@@ -190,6 +193,8 @@ func refresh() -> void:
 		_canvas.add_child(bar)
 	_layout_lines()
 	_center()
+	if main.get("controller_menus") != null and main.controller_menus != null:
+		main.controller_menus.charge_refreshed(self)
 
 ## ItemChargeView::layoutWidgets.
 func _layout_lines() -> void:
@@ -294,32 +299,17 @@ func open_tool_selection() -> void:
 	lab.position = Vector2(8, 8) * _s
 	lab.size = Vector2(300, 18) * _s
 	client.add_child(lab)
-	var view := PanelContainer.new()
-	view.add_theme_stylebox_override("panel", UI.inner_box())
+	var view := Control.new()
 	view.position = Vector2(8, 34) * _s
 	view.size = Vector2(355, 200) * _s
 	client.add_child(view)
-	var grid := HFlowContainer.new()
-	view.add_child(grid)
-	for tid in main.repair.tools():
-		var cell := Control.new()
-		cell.custom_minimum_size = Vector2(42, 42) * _s
-		main.menu_mode.set_item_tip(cell, tid)
-		var fr: Texture2D = UI.icon_frame(false, "")
-		if fr != null:
-			var fb := TextureRect.new()
-			fb.texture = fr
-			fb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			fb.set_anchors_preset(Control.PRESET_FULL_RECT)
-			fb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			cell.add_child(fb)
-		_icon_image(cell, String(main.interaction.inventory.item(tid).rec.get("icon", "")), Vector2(5, 5) * _s)
-		var tid2: String = tid
-		cell.gui_input.connect(func(e):
-			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-				select_tool(tid2))
-		grid.add_child(cell)
+	var owner := _SelOwner.new(self)
+	_select_grid = main.menu_mode._make_grid(view, "selection", owner)       # ItemView
+	(_select_grid.get_parent().get_parent() as Control).set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var ids: Array = main.repair.tools()
+	main.menu_mode._fill_grid(_select_grid, main.menu_mode.sorted_items().filter(func(e): return String(e.id) in ids), "selection", owner)
 	var cb := Button.new()
+	cb.name = "CancelButton"
 	cb.text = L10n.ctx_text("Interface", "Cancel", "Cancel")
 	client.add_child(cb)
 	cb.pressed.connect(func():
@@ -340,3 +330,14 @@ func select_tool(tid: String) -> void:
 	if main.get("interaction") != null:
 		snd = String(main.interaction.item_sound(tid, false))
 	_set_tool(tid, snd)
+
+class _SelOwner:
+	var w
+	func _init(window) -> void:
+		w = window
+	func click_item(id: String, _s: String, _mods := {}) -> void:
+		w.select_tool(id)
+	func activate_item(id: String, _s: String, _mods := {}) -> void:
+		w.select_tool(id)
+	func dropped_on(_t: String, _d: Dictionary) -> void:
+		pass

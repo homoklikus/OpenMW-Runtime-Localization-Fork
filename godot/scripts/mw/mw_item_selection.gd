@@ -14,6 +14,7 @@ var win: Control = null
 var on_selected: Callable
 var on_cancel: Callable
 var entries: Array = []           # testy: wyświetlone wpisy
+var grid: Control = null          # ItemView (siatka menu_mode)
 
 func _init(game_main, chargen_ui) -> void:
 	main = game_main
@@ -42,6 +43,7 @@ func open(host: Node, title: String, filter: Callable, selected: Callable, cance
 		if filter.call(e):
 			entries.append(e)
 	main.menu_mode._fill_grid(grid, entries, "selection", owner)
+	self.grid = grid
 	var cb: Button = ui.button(L10n.ctx_text("Interface", "Cancel", "Cancel"), cancel_clicked)
 	cb.name = "CancelButton"
 	c.add_child(cb)

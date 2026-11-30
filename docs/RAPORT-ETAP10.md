@@ -1619,6 +1619,47 @@ automatycznego (wymaga rozmowy z kupcem).
 
 Test: test_controller_menus (105).
 
+### 7.21r Controller menus, część 2c – kreator postaci, okna rzemiosła, podpowiedzi pada (roadmapa 3.5)
+
+* Kreator postaci: RaceDialog (krzyżak – rasa, Y – płeć, L1/R1 – włosy/twarz, X – dalej, B – wstecz), BirthDialog,
+  PickClassDialog, InfoBoxDialog (wybór sposobu, pytania; bez kursora pada), GenerateClassResultDialog (OK/wstecz
+  w poziomie; bez kursora pada), ReviewDialog i CreateClassDialog (przyciski z zawinięciem, X – gotowe),
+  SelectSpecialization/Attribute/SkillDialog (umiejętności: selectNextColumn), DescriptionDialog, TextInputDialog.
+* AlchemyWindow: ItemView składników aktywny od otwarcia, A – składnik, B – zdjęcie składnika z prawej (bez
+  składników – zamknięcie), X – Create, L1/R1 – ilość (nie mniej niż 1), Y – wyczyszczenie filtra albo rozwinięcie
+  listy filtrów (krzyżak jak ListBox: zmiana pozycji od razu filtruje, A/Y – wybór, B – bez filtra). Lista portu
+  nie jest rozwijana na ekranie (wybrana pozycja widoczna w polu) – rozwinięty PopupMenu Godota przejmowałby
+  przyciski pada.
+* Repair, Recharge: ItemChargeView (fokus: tekst w kolorze odnośnika i ramka ikony, góra/dół z zawinięciem,
+  przewinięcie 55 px na wiersz od czwartego, A – naprawa/ładowanie; po odświeżeniu indeks bez zmian, jak
+  layoutWidgets), A bez narzędzia albo Y – wybór narzędzia/kamienia, B – zamknięcie. Okno wyboru narzędzia
+  i kamienia na siatce ItemView (jak ItemSelectionDialog OpenMW; dotąd własna siatka bez liczników).
+* ItemSelectionDialog (szybkie klawisze, zaklinanie, alchemia, naprawa, ładowanie): okno modalne na wierzchu
+  (mCurrentModals.back()), ItemView aktywny przy otwarciu, A – wybór, B – anulowanie, R3.
+* EffectEditorBase (SpellCreationDialog: X – kup, B – anuluj; EnchantingDialog: X – kup/stwórz, Y – sposób
+  rzucania, L1 – przedmiot, R1 – dusza): kolumna dostępnych efektów (zaznaczenie, krzyżak z zawinięciem,
+  przewinięcie od szóstej) i użytych (kolor odnośnika), lewo/prawo – kolumny (w prawo tylko z efektami; prawa
+  kolumna chowa podpowiedź), A – dodanie/edycja. Po odświeżeniu efektów zaznaczenie po prawej znika, jak
+  w OpenMW (updateEffectsView tworzy przyciski od nowa).
+* EditEffectDialog: lista mButtons jak updateBoxes (zasięg, widoczne wartości, Delete przy edycji, OK, Cancel),
+  góra/dół z regułami przeskoku OK/Cancel/Delete, lewo/prawo – zasięg, suwaki ±1 albo przejście między
+  przyciskami, L1/R1 – minimum/maksimum suwaka, X – OK, B – Cancel; MyGUI::ScrollBar::setScrollPosition poza
+  zakresem ustawia 0 (w prawo z końca suwaka – zawinięcie do początku, jak w OpenMW).
+* Podpowiedzi pada: [GUI] controller tooltips (nowa opcja launchera, domyślnie wyłączona), R3 przełącza
+  (ekwipunek, pojemnik, towarzysz, handel, magia, zakup zaklęć, alchemia, wybór przedmiotu, edytor efektów);
+  przy ukrytym kursorze podpowiedź tylko w trybie podpowiedzi pada, w punkcie warpMouseToWidget kontrolki
+  z fokusem (port nie przesuwa kursora systemowego); ruch myszy lub lewej gałki chowa podpowiedź, krzyżak ją
+  przywraca (restoreControllerTooltips); po zamknięciu wszystkich okien – stan z ustawienia.
+* Poprawki: kursor pada dozwolony w ReviewDialog, CreateClassDialog i oknach wyboru atrybutu/umiejętności
+  (mDisableGamepadCursor tylko w InfoBoxDialog i GenerateClassResultDialog); zaznaczenie przycisku przywraca
+  jego własne kolory (MW_ListLine).
+
+Testy: test_controller_menus (111), nowy test_controller_craft (77). Recharge – ta sama obsługa co Repair, bez
+osobnego testu automatycznego (brak zaklętego przedmiotu do ładowania w danych testowych).
+Testy Godota z danymi testowymi (80 skryptów z tools/run_tests.sh, 6 równolegle; Xvfb nie był potrzebny – tryb
+headless): 80/80, przy czym test_death_anim, test_player_weapon_anim, test_werewolf i test_sound_world (zależne od
+tempa klatek) przeszły dopiero w powtórce pojedynczej; pytest konwertera – wszystkie.
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).

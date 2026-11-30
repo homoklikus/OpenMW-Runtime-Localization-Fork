@@ -110,6 +110,8 @@ func start_editing() -> void:
 				(b as Control).tooltip_text = effect_tooltip(int(known[i]))
 	effects = []
 	update_effects_view()
+	if main.get("controller_menus") != null and main.controller_menus != null:
+		main.controller_menus.effect_editor_started(self)
 
 func _allowed(mg: Dictionary) -> Array:
 	return [bool(mg.get("cast_self", false)) or constant,

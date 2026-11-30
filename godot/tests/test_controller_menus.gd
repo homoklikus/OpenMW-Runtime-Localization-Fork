@@ -475,6 +475,34 @@ func _run() -> void:
 		main.dialogue_window.close(true)
 		await _frames(1)
 
+	# --- kreator postaci
+	var cg = main.chargen
+	var defaults := {"name": "Pad", "race": "", "female": false}
+	cg.open_step("race", main.state.player.get("chargen_choice", defaults))
+	await _frames(2)
+	check(cm.active_window() == cg and cm.bar_texts().get("y") == "Sex", "kreator: rasa aktywna, pasek (%s)" % [cm.bar_texts()])
+	var r0: Array = cg.race_list.get_selected_items()
+	_btn(JOY_BUTTON_DPAD_DOWN)
+	await _frames(1)
+	var r1: Array = cg.race_list.get_selected_items()
+	check(cg.race_list.item_count < 2 or r1 != r0, "rasa: krzyżak – następna rasa")
+	var fem: bool = cg.female
+	_btn(JOY_BUTTON_Y)
+	await _frames(1)
+	check(cg.female != fem, "rasa: Y – płeć")
+	_btn(JOY_BUTTON_X)
+	await _frames(1)
+	check(not cg.visible or cg.mode != "race", "rasa: X – dalej")
+	cg.open_step("class", main.state.player.get("chargen_choice", defaults))
+	await _frames(2)
+	var chb: Array = cg.class_dialog.choice_buttons
+	check(chb.size() > 1 and CM.is_selected(chb[0]), "wybór sposobu klasy: fokus na pierwszym")
+	_btn(JOY_BUTTON_DPAD_DOWN)
+	await _frames(1)
+	check(CM.is_selected(chb[1]) and not CM.is_selected(chb[0]), "w dół – drugi sposób")
+	cg.reset()
+	await _frames(1)
+
 	main.settings["controller_menus"] = false
 	cm.configure(main.settings)
 	await _frames(1)

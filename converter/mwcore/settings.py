@@ -78,13 +78,13 @@ GAME_SCHEMA: list[Opt] = [
     Opt("invert_x", "controls", "bool", False, "Odwróć oś X", "Invert X axis"),
     Opt("invert_y", "controls", "bool", False, "Odwróć oś Y", "Invert Y axis"),
     Opt("enable_controller", "controls", "bool", True, "Pad", "Enable controller"),
-    # [GUI] controller menus / controller trigger press / release (OpenMW 0.51; controller tooltips – z oknami
-    # przedmiotów, roadmapa 3.5 cz. 2)
+    # [GUI] controller menus / controller trigger press / release / controller tooltips (OpenMW 0.51)
     Opt("controller_menus", "controls", "bool", False, "Menu sterowane padem", "Controller menus"),
     Opt("controller_trigger_press", "controls", "int", 30720, "Pad: próg wciśnięcia spustu w menu",
         "Controller trigger press threshold", lo=1, hi=32767),
     Opt("controller_trigger_release", "controls", "int", 26624, "Pad: próg zwolnienia spustu w menu",
         "Controller trigger release threshold", lo=0, hi=32767),
+    Opt("controller_tooltips", "controls", "bool", False, "Podpowiedzi w menu pada bez R3", "Controller tooltips"),
     # okno opcji w grze (zakładka Prefs) – domyślne jak OpenMW settings-default.cfg
     Opt("menu_transparency", "game", "float", 0.84, "Przezroczystość menu", "Menu transparency", lo=0.0, hi=1.0),
     Opt("tooltip_delay", "game", "float", 0.0, "Opóźnienie podpowiedzi [s]", "Menu help delay [s]", lo=0.0, hi=1.0),

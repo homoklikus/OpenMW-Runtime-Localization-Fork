@@ -39,6 +39,10 @@ var _bar_sig := ""
 var _rt := false                   # mRightTriggerGuiPressed / mLeftTriggerGuiPressed
 var _lt := false
 var history: Array = []            # testy: [zdarzenie, …]
+var tooltips_setting := false      # [GUI] controller tooltips
+var tooltip_enabled := false       # mControllerTooltipEnabled (R3)
+var tooltip_visible := false       # mControllerTooltipVisible
+var tooltip_target: Control = null # kontrolka, nad którą „przeniesiono” kursor (warpMouseToWidget)
 
 func _ready() -> void:
 	layer = 45                      # warstwa ControllerButtons (nad oknami, pick = false)
@@ -48,6 +52,9 @@ func configure(settings: Dictionary) -> void:
 	enabled = bool(settings.get("controller_menus", false))
 	trigger_press = clampi(int(settings.get("controller_trigger_press", 30720)), 1, 32767)
 	trigger_release = int(settings.get("controller_trigger_release", 26624))
+	tooltips_setting = bool(settings.get("controller_tooltips", false))
+	tooltip_enabled = tooltips_setting
+	tooltip_visible = false
 	if not enabled and bar != null:
 		bar.visible = false
 
@@ -122,12 +129,18 @@ func active_window():
 		var w = main.get(k)
 		if _open(w):
 			return w
+	var md := _modal()
+	if not md.is_empty():
+		return md
 	var dw = main.get("dialogue_window")
 	if dw != null and dw.get("persuasion") != null and dw.persuasion.is_open():
 		return dw.persuasion
 	var sw = main.get("settings_window")
 	if sw != null and sw.visible:
 		return sw
+	var cgw = main.get("chargen")
+	if cgw != null and cgw.visible and not String(cgw.mode).is_empty():
+		return cgw
 	var gui = main.get("gui")
 	if gui != null and not gui.stack.is_empty():
 		var e: Dictionary = gui.stack.back()
@@ -266,7 +279,12 @@ func mode_pushed(mode: String) -> void:
 ## popGuiMode: okna trybu, który znów jest na wierzchu, odzyskują stan aktywności.
 func mode_resumed() -> void:
 	var gui = main.get("gui")
-	if not enabled or gui == null or gui.stack.is_empty():
+	if not enabled or gui == null:
+		return
+	if gui.stack.is_empty():
+		# wszystkie okna zamknięte: podpowiedzi ukryte, włączenie wraca do ustawienia gracza
+		set_tooltip_visible(false)
+		tooltip_enabled = tooltips_setting
 		return
 	var e: Dictionary = gui.stack.back()
 	var wins: Array = mode_windows(e)
@@ -326,7 +344,64 @@ func trigger(axis: int, value: float) -> bool:
 
 ## Lewa gałka przesuwa kursor (gdy okno na to pozwala) – kursor widoczny, A klika.
 func note_cursor_moved() -> void:
+	set_tooltip_visible(false)
 	cursor_visible = true
+
+## MouseManager::mouseMoved (controller menus): ruch myszy przy ukrytym kursorze odkrywa kursor i chowa
+## podpowiedź pada.
+func _input(e: InputEvent) -> void:
+	if not enabled or not (e is InputEventMouseMotion) or cursor_visible:
+		return
+	var gp = main.get("gamepad") if main != null else null
+	if gp == null or not gp._gui_mode():
+		return
+	var r := (e as InputEventMouseMotion).relative
+	if absf(r.x) > 1.0 or absf(r.y) > 1.0:
+		set_tooltip_visible(false)
+		cursor_visible = true
+
+# --- podpowiedzi pada (controller tooltips) -------------------------------------------------------------------
+
+func set_tooltip_visible(v: bool) -> void:
+	if enabled:
+		tooltip_visible = v
+
+## setControllerTooltipEnabled: przełączenie (R3) zmienia też widoczność.
+func set_tooltip_enabled(v: bool) -> void:
+	if enabled:
+		tooltip_enabled = v
+		tooltip_visible = v
+
+## restoreControllerTooltips: podpowiedzi włączone, ale schowane ruchem myszy – znów widoczne.
+func restore_tooltips() -> void:
+	if tooltip_enabled and not tooltip_visible:
+		set_tooltip_visible(true)
+
+func toggle_tooltips() -> void:
+	set_tooltip_enabled(not tooltip_enabled)
+
+## warpMouseToWidget: podpowiedź pada dotyczy tej kontrolki (port nie przesuwa kursora systemowego).
+func warp_to(c: Control) -> void:
+	tooltip_target = c
+
+## Punkt podpowiedzi: środek szerokości, ćwierć wysokości kontrolki (MouseManager::warpMouseToWidget).
+func tooltip_point() -> Vector2:
+	if tooltip_target == null or not is_instance_valid(tooltip_target):
+		return Vector2(-1, -1)
+	var r := tooltip_target.get_global_rect()
+	return r.position + Vector2(r.size.x / 2.0, r.size.y / 4.0)
+
+## Kontrolka podpowiedzi pada albo null (ToolTips::onFrame: kursor ukryty – podpowiedź tylko, gdy widoczna).
+func tooltip_control() -> Control:
+	if not tooltip_visible or tooltip_target == null or not is_instance_valid(tooltip_target) \
+			or not tooltip_target.is_visible_in_tree():
+		return null
+	return tooltip_target
+
+func _focus_warp(c: Control) -> void:
+	restore_tooltips()
+	if tooltip_visible and c != null:
+		warp_to(c)
 
 ## Prawa gałka w pionie: okno z polem przewijania (mControllerScrollWidget) – przewija je.
 func scroll_widget():
@@ -353,6 +428,8 @@ func _process(_dt: float) -> void:
 		if tabs != null:
 			tabs.visible = false
 		return
+	_cg_watch()
+	_modal_watch()
 	if tabs != null and tabs.visible and String(main.gui.get_mode()) != "inventory":
 		tabs.visible = false
 	var dev: int = load("res://scripts/mw/mw_gamepad.gd").active_device
@@ -437,12 +514,24 @@ static func set_selected(b: Control, on: bool) -> void:
 		return
 	b.set_meta("controller_selected", on)
 	if b is Button:
+		# własne nadpisania przycisku (np. kolor MW_ListLine) zapamiętane i przywracane po odznaczeniu
 		if on:
+			if not b.has_meta("cm_saved"):
+				b.set_meta("cm_saved", [b.get_theme_stylebox("normal") if b.has_theme_stylebox_override("normal") else null,
+					b.get_theme_color("font_color") if b.has_theme_color_override("font_color") else null])
 			b.add_theme_stylebox_override("normal", b.get_theme_stylebox("pressed"))
 			b.add_theme_color_override("font_color", b.get_theme_color("font_pressed_color"))
 		else:
-			b.remove_theme_stylebox_override("normal")
-			b.remove_theme_color_override("font_color")
+			var sv: Array = b.get_meta("cm_saved", [null, null])
+			b.remove_meta("cm_saved")
+			if sv[0] != null:
+				b.add_theme_stylebox_override("normal", sv[0])
+			else:
+				b.remove_theme_stylebox_override("normal")
+			if sv[1] != null:
+				b.add_theme_color_override("font_color", sv[1])
+			else:
+				b.remove_theme_color_override("font_color")
 	elif b is TextureButton:
 		var tb := b as TextureButton
 		if on:
@@ -482,20 +571,22 @@ func _handler(w) -> Dictionary:
 	if w == null:
 		return {}
 	if w is Dictionary:
+		if w.has("modal"):
+			return _modal_handler(w)
 		match String(w.sub):
 			"inventory":
 				return {"button": _inv_button, "buttons": _inv_buttons}
 			"container":
 				return {"button": _cont_button, "buttons": _cont_buttons}
 			"companion":
-				return {"button": _comp_button, "buttons": func(_w): return {"a": "#{Interface:Take}", "b": "#{Interface:Close}", "l2": "#{Interface:Inventory}"}}
+				return {"button": _comp_button, "buttons": func(_w): return {"a": "#{Interface:Take}", "b": "#{Interface:Close}", "r3": "#{Interface:Info}", "l2": "#{Interface:Inventory}"}}
 			"barter":
-				return {"button": _trade_button, "buttons": func(_w): return {"a": "#{Interface:Buy}", "b": "#{Interface:Cancel}", "x": "#{Interface:Offer}", "l2": "#{Interface:Inventory}"}}
+				return {"button": _trade_button, "buttons": func(_w): return {"a": "#{Interface:Buy}", "b": "#{Interface:Cancel}", "x": "#{Interface:Offer}", "r3": "#{Interface:Info}", "l2": "#{Interface:Inventory}"}}
 			"stats":
 				return {"button": _stats_button, "buttons": func(_w): return {"lstick": "#{Interface:Mouse}", "rstick": "#{Interface:ScrollDown}", "b": "#{Interface:Back}"},
 					"scroll": func(_w): return _first_scroll(sub_panel(_sub("stats")))}
 			"spells":
-				return {"button": _spells_button, "buttons": func(_w): return {"a": "#{Interface:Select}", "b": "#{Interface:Back}"}}
+				return {"button": _spells_button, "buttons": func(_w): return {"a": "#{Interface:Select}", "b": "#{Interface:Back}", "r3": "#{Interface:Info}"}}
 			"map":
 				return {"button": _map_button, "buttons": _map_buttons}
 		return {}
@@ -509,11 +600,17 @@ func _handler(w) -> Dictionary:
 		return {"button": _persuasion_button, "buttons": func(_w): return {"a": "#{Interface:Select}", "b": "#{Interface:Cancel}"}, "cursor": false}
 	if w == main.get("journal_window"):
 		return {"button": _journal_button, "buttons": _journal_buttons}
+	var ch := _craft_handler(w)
+	if not ch.is_empty():
+		return ch
+	if w == main.get("chargen"):
+		return {"button": _cg_button, "buttons": _cg_buttons, "cursor": _cg_cursor(w)}
 	if w == main.get("quick_keys"):
 		return {"button": _qk_button, "buttons": func(_w): return {"a": "#{Interface:Select}", "b": "#{Interface:Cancel}" if _qk_modal(_w) != "" else "#{Interface:OK}"}, "cursor": _qk_modal(w) == ""}
 	if w == main.get("service_window"):
 		var labels := {"travel": "#{Interface:Travel}", "training": "#{Interface:Buy}", "spells": "#{Interface:Buy}", "repair": "#{Interface:Repair}"}
-		return {"button": _service_button, "buttons": func(sw): return {"a": labels.get(String(sw.mode), "#{Interface:Select}"), "b": "#{Interface:Cancel}"}, "cursor": false}
+		return {"button": _service_button, "buttons": func(sw): return {"a": labels.get(String(sw.mode), "#{Interface:Select}"), "b": "#{Interface:Cancel}",
+			"r3": "#{Interface:Info}" if String(sw.mode) == "spells" else ""}, "cursor": false}
 	if w == main.get("confirm"):
 		return {"button": _confirm_button, "buttons": func(_w): return {"a": "#{Interface:OK}", "b": "#{Interface:Cancel}"}, "cursor": false}
 	if w == main.get("count_dialog"):
@@ -538,6 +635,7 @@ func _handler(w) -> Dictionary:
 func window_opened(w) -> void:
 	if not enabled or w == null:
 		return
+	window_opened_craft(w)
 	if w == main.get("message_boxes"):
 		var bs: Array = w.interactive_buttons
 		if bs.size() > 1:
@@ -856,9 +954,13 @@ func _sub_active(mode: String, d: Dictionary, on: bool) -> void:
 			main.menu_mode._adjust_inv_panes()
 	var g := _grid_of(k)
 	if g != null:
+		# ItemView::setActiveControllerWindow
+		set_tooltip_visible(on and tooltips_setting)
 		g.set_meta("controller_active", on)
 		_update_focus(g, -1, int(g.get_meta("cfocus", 0)))
 	if k == "spells":
+		# SpellWindow::setActiveControllerWindow
+		set_tooltip_visible(on and tooltips_setting)
 		main.menu_mode.set_meta("spells_controller_active", on)
 		_spell_focus(int(main.menu_mode.get_meta("spell_focus", 0)))
 	if mode == "inventory":
@@ -976,10 +1078,17 @@ func _update_focus(g: Control, prev: int, f: int) -> void:
 		var col := int(f / _rows(g, cells))
 		var cs := cell.size.x
 		sc.scroll_horizontal = 0 if col <= 3 else int(cs * (col - 3))
+	_focus_warp(cell)
 
 ## ItemView::onControllerButton (krzyżak) – true, gdy przycisk dotyczył siatki.
 func _grid_nav(g: Control, b: int) -> bool:
 	var cells := _cells(g)
+	if b == JOY_BUTTON_RIGHT_STICK:
+		toggle_tooltips()                                        # R3: podpowiedź włącz/wyłącz
+		_update_focus(g, -1, int(g.get_meta("cfocus", 0)))
+		return true
+	if b in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]:
+		restore_tooltips()
 	if cells.is_empty():
 		return b in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]
 	var n := cells.size()
@@ -1026,12 +1135,12 @@ func _cycle_category(cur: String, keys: Array, d: int) -> String:
 func _inv_buttons(_w) -> Dictionary:
 	match String(main.gui.get_mode()):
 		"companion":
-			return {"a": "#{OMWEngine:InventorySelect}", "b": "#{Interface:Close}", "r2": "#{Interface:Share}"}
+			return {"a": "#{OMWEngine:InventorySelect}", "b": "#{Interface:Close}", "r2": "#{Interface:Share}", "r3": "#{Interface:Info}"}
 		"container":
-			return {"a": "#{OMWEngine:InventorySelect}", "b": "#{Interface:Close}", "x": "#{Interface:TakeAll}", "r2": "#{Interface:Container}"}
+			return {"a": "#{OMWEngine:InventorySelect}", "b": "#{Interface:Close}", "x": "#{Interface:TakeAll}", "r2": "#{Interface:Container}", "r3": "#{Interface:Info}"}
 		"barter":
-			return {"a": "#{Interface:Sell}", "b": "#{Interface:Cancel}", "x": "#{Interface:Offer}", "r2": "#{Interface:Barter}"}
-	return {"a": "#{Interface:Equip}", "b": "#{Interface:Back}", "x": "#{Interface:Drop}"}
+			return {"a": "#{Interface:Sell}", "b": "#{Interface:Cancel}", "x": "#{Interface:Offer}", "r2": "#{Interface:Barter}", "r3": "#{Interface:Info}"}
+	return {"a": "#{Interface:Equip}", "b": "#{Interface:Back}", "x": "#{Interface:Drop}", "r3": "#{Interface:Info}"}
 
 ## InventoryWindow::onControllerButtonEvent.
 func _inv_button(_w, b: int) -> bool:
@@ -1069,7 +1178,7 @@ func _inv_button(_w, b: int) -> bool:
 	return true
 
 func _cont_buttons(_w) -> Dictionary:
-	var d := {"a": "#{Interface:Take}", "b": "#{Interface:Close}", "x": "#{Interface:TakeAll}", "l2": "#{Interface:Inventory}"}
+	var d := {"a": "#{Interface:Take}", "b": "#{Interface:Close}", "x": "#{Interface:TakeAll}", "r3": "#{Interface:Info}", "l2": "#{Interface:Inventory}"}
 	var dc = main.menu_mode.windows.get("container").find_child("DisposeCorpseButton", true, false) if main.menu_mode.windows.has("container") else null
 	if dc != null and (dc as Control).visible:
 		d["r1"] = "#{Interface:DisposeOfCorpse}"
@@ -1215,6 +1324,7 @@ func _spell_focus(f: int) -> void:
 				break
 			line += 1
 		sc.scroll_vertical = 0 if line <= 5 else int(fb.size.y * (line - 5))
+	_focus_warp(fb)
 
 ## SpellWindow / SpellView::onControllerButton.
 func _spells_button(_w, b: int) -> bool:
@@ -1256,6 +1366,9 @@ func _spells_button(_w, b: int) -> bool:
 					nf = int(gi)
 					break
 			f = bs.size() - 1 if nf == f else nf
+		JOY_BUTTON_RIGHT_STICK:
+			toggle_tooltips()
+			return true
 		_:
 			return true
 	_spell_focus(_wrap_size(f, bs.size(), delta))
@@ -1576,6 +1689,11 @@ func service_refreshed(sw) -> void:
 		return
 	var rows := _service_rows(sw)
 	var f := clampi(int(sw.get_meta("controller_focus", 0)), 0, maxi(rows.size() - 1, 0))
+	if String(sw.mode) == "spells":
+		# SpellBuyingWindow::updateLabels: fokus na pierwszym czarze, podpowiedź według ustawienia
+		f = 0
+		if not rows.is_empty():
+			set_tooltip_visible(tooltips_setting)
 	_service_focus(sw, rows, f)
 
 func _service_focus(sw, rows: Array, f: int) -> void:
@@ -1587,6 +1705,8 @@ func _service_focus(sw, rows: Array, f: int) -> void:
 	if sc is ScrollContainer and not rows.is_empty():
 		var lh: float = (rows[0] as Control).custom_minimum_size.y
 		(sc as ScrollContainer).scroll_vertical = 0 if f <= 5 else int(lh * (f - 5))
+	if String(sw.mode) == "spells" and f < rows.size() and tooltip_visible:
+		warp_to(rows[f])
 
 ## TravelWindow / TrainingWindow / SpellBuyingWindow / MerchantRepair::onControllerButtonEvent.
 func _service_button(sw, b: int) -> bool:
@@ -1602,7 +1722,12 @@ func _service_button(sw, b: int) -> bool:
 					_click_sound()
 		JOY_BUTTON_B:
 			sw.close()
+		JOY_BUTTON_RIGHT_STICK:
+			if String(sw.mode) == "spells":
+				toggle_tooltips()
 		JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
+			if String(sw.mode) == "spells":
+				restore_tooltips()
 			if rows.size() <= 1:
 				return true
 			_service_focus(sw, rows, _wrap_size(f, rows.size(), -1 if b == JOY_BUTTON_DPAD_UP else 1))
@@ -1642,12 +1767,7 @@ func quick_keys_opened(q) -> void:
 		_qk_focus(q, 0)
 
 func _qk_button(q, b: int) -> bool:
-	match _qk_modal(q):
-		"selection":
-			if b == JOY_BUTTON_B:
-				q.selection.close()
-				return true
-			return false
+	match _qk_modal(q):                  # „selection” – okno modalne (_modal), nie trafia tutaj
 		"magic":
 			return _qk_magic_button(q, b)
 		"assign":
@@ -1742,4 +1862,823 @@ func _qk_magic_button(q, b: int) -> bool:
 	q.magic_win.set_meta("controller_focus", f)
 	for i in bs.size():
 		set_selected(bs[i], i == f)
+	return true
+
+# --- kreator postaci (RaceDialog, BirthDialog, ReviewDialog, okna klas, TextInputDialog) ------------------
+
+## Bieżące okno kreatora: [rodzaj, przyciski z fokusem]. Rodzaje: name, race, birth, pick, create, review,
+## infobox (wybór sposobu, pytania), result (wynik pytań), spec/attr/skill (okna wyboru), description.
+func _cg_state(cg) -> Array:
+	var cd = cg.class_dialog
+	if cd != null and cd.sub != null and is_instance_valid(cd.sub):
+		var k := String(cd.sub_kind)
+		var bs: Array = (cd.sub as Node).find_children("*", "Button", true, false).filter(func(x): return String(x.name) != "CancelButton" and (x as Control).is_visible_in_tree())
+		if k.contains("desc"):
+			return ["description", []]
+		if k.contains("spec"):
+			return ["spec", bs]
+		if k.contains("attr"):
+			return ["attr", bs]
+		return ["skill", bs]
+	match String(cg.mode):
+		"name":
+			return ["name", []]
+		"race":
+			return ["race", []]
+		"birth":
+			return ["birth", []]
+		"class_pick":
+			return ["pick", []]
+		"review":
+			var rb: Array = []
+			for n in ["NameButton", "RaceButton", "ClassButton", "SignButton"]:
+				rb.append(cg.find_child(n, true, false))
+			rb.append(cg.back_button)
+			rb.append(cg.ok_button)
+			return ["review", rb.filter(func(x): return x != null and is_instance_valid(x))]
+		"class_create":
+			var cb: Array = []
+			for n in ["DescriptionButton", "BackButton", "OKButton"]:
+				cb.append(cg.find_child(n, true, false))
+			return ["create", cb.filter(func(x): return x != null)]
+		"class", "class_generate":
+			var res := _cg_result_buttons(cg)
+			if not res.is_empty():
+				return ["result", res]
+			var arr: Array = cd.choice_buttons if String(cg.mode) == "class" else cd.answer_buttons
+			return ["infobox", arr.filter(func(x): return x != null and is_instance_valid(x))]
+	return ["", []]
+
+func _cg_result_buttons(cg) -> Array:
+	if String(cg.mode) != "class_generate" or int(cg.class_dialog.step) < 10:
+		return []
+	var ok = cg.find_child("OKButton", true, false)
+	var bk = cg.find_child("BackButton", true, false)
+	return [ok, bk] if ok != null and bk != null else []
+
+func _cg_cursor(cg) -> bool:
+	return not (String(_cg_state(cg)[0]) in ["infobox", "result"])        # InfoBoxDialog, GenerateClassResultDialog
+
+var _cg_sig := ""
+
+## Nowe okno kreatora – początkowy fokus (konstruktory/onOpen w trybie controller menus).
+func _cg_watch() -> void:
+	var cg = main.get("chargen")
+	if not enabled or cg == null or not cg.visible or String(cg.mode).is_empty():
+		_cg_sig = ""
+		return
+	var st := _cg_state(cg)
+	var bs: Array = st[1]
+	var sig := "%s|%s|%d|%s" % [cg.mode, st[0], bs.size(), str(bs[0].get_instance_id()) if not bs.is_empty() else ""]
+	if sig == _cg_sig:
+		return
+	_cg_sig = sig
+	cg.set_meta("controller_focus", 0)
+	cg.set_meta("ok_focus", true)
+	if String(st[0]) == "result":
+		set_selected(bs[0], true)
+		set_selected(bs[1], false)
+	else:
+		for i in bs.size():
+			set_selected(bs[i], i == 0)
+
+func _cg_buttons(cg) -> Dictionary:
+	var k := String(_cg_state(cg)[0])
+	var nx := "#{Interface:Next}" if cg.ok_button != null and is_instance_valid(cg.ok_button) and String(cg.ok_button.text) == String(cg.ui.t("sNext", "Next")) else "#{Interface:Done}"
+	match k:
+		"name":
+			return {"a": "#{Interface:OK}"}
+		"race":
+			return {"lstick": "#{Interface:Mouse}", "a": "#{Interface:Select}", "b": "#{Interface:Back}", "y": "#{Interface:Sex}",
+				"l1": "#{Interface:Hair}", "r1": "#{Interface:Face}", "x": nx}
+		"birth", "pick":
+			return {"lstick": "#{Interface:Mouse}", "a": "#{Interface:Select}", "b": "#{Interface:Back}", "x": nx}
+		"review":
+			return {"a": "#{Interface:Select}", "b": "#{Interface:Back}", "x": "#{Interface:Done}"}
+		"create":
+			return {"a": "#{Interface:Select}", "b": "#{Interface:Back}", "x": nx}
+		"infobox", "result", "attr", "skill":
+			return {"a": "#{Interface:Select}", "b": "#{Interface:Cancel}" if k in ["attr", "skill"] else ""}
+		"spec":
+			return {"b": "#{Interface:Cancel}"}
+		"description":
+			return {"a": "#{Interface:OK}"}
+	return {}
+
+func _list_step(l: ItemList, d: int) -> void:
+	if l == null or l.item_count == 0:
+		return
+	var cur := l.get_selected_items()
+	var i := clampi((cur[0] if not cur.is_empty() else -1) + d, 0, l.item_count - 1)
+	l.select(i)
+	l.ensure_current_is_visible()
+	l.item_selected.emit(i)
+
+func _cg_button(cg, b: int) -> bool:
+	var st := _cg_state(cg)
+	var k := String(st[0])
+	var bs: Array = st[1]
+	var f := clampi(int(cg.get_meta("controller_focus", 0)), 0, maxi(bs.size() - 1, 0))
+	match k:
+		"name":
+			if b == JOY_BUTTON_A:
+				cg.ok_button.pressed.emit()
+				_click_sound()
+				return true
+			return false
+		"race", "birth", "pick":
+			match b:
+				JOY_BUTTON_B:
+					var bb = cg.back_button if k != "pick" else cg.find_child("BackButton", true, false)
+					if bb != null:
+						(bb as Button).pressed.emit()
+				JOY_BUTTON_X:
+					var ob = cg.ok_button if k != "pick" else cg.find_child("OKButton", true, false)
+					if ob != null:
+						(ob as Button).pressed.emit()
+				JOY_BUTTON_Y:
+					if k == "race":
+						cg._gender_next()
+				JOY_BUTTON_LEFT_SHOULDER:
+					if k == "race":
+						cg._hair_next()
+				JOY_BUTTON_RIGHT_SHOULDER:
+					if k == "race":
+						cg._face_next()
+				JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
+					var l: ItemList = cg.race_list if k == "race" else (cg.birth_list if k == "birth" else cg.class_dialog.class_list)
+					_list_step(l, -1 if b == JOY_BUTTON_DPAD_UP else 1)
+			return true
+		"infobox":
+			match b:
+				JOY_BUTTON_A:
+					if f < bs.size():
+						(bs[f] as Button).pressed.emit()
+				JOY_BUTTON_B:
+					if bs.size() == 1:
+						(bs[0] as Button).pressed.emit()
+				JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
+					var up := b == JOY_BUTTON_DPAD_UP
+					if bs.size() <= 1 or (bs.size() == 2 and f == (0 if up else 1)):
+						return true
+					set_selected(bs[f], false)
+					f = wrap_index(f, bs.size(), -1 if up else 1)
+					set_selected(bs[f], true)
+					cg.set_meta("controller_focus", f)
+			return true
+		"result":
+			var okf := bool(cg.get_meta("ok_focus", true))
+			match b:
+				JOY_BUTTON_A:
+					(bs[0] if okf else bs[1] as Button).pressed.emit()
+				JOY_BUTTON_B:
+					(bs[1] as Button).pressed.emit()
+				JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT:
+					if (b == JOY_BUTTON_DPAD_LEFT and okf) or (b == JOY_BUTTON_DPAD_RIGHT and not okf):
+						okf = not okf
+						cg.set_meta("ok_focus", okf)
+						set_selected(bs[0], okf)
+						set_selected(bs[1], not okf)
+			return true
+		"review", "create":
+			match b:
+				JOY_BUTTON_A:
+					if f < bs.size():
+						(bs[f] as Button).pressed.emit()
+				JOY_BUTTON_B:
+					var back = cg.back_button if k == "review" else bs[1]
+					(back as Button).pressed.emit()
+				JOY_BUTTON_X:
+					(bs[bs.size() - 1] as Button).pressed.emit()
+				JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT:
+					if k == "create" and b in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN]:
+						return true
+					var d := -1 if b in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_LEFT] else 1
+					set_selected(bs[f], false)
+					f = wrap_index(f, bs.size(), d)
+					set_selected(bs[f], true)
+					cg.set_meta("controller_focus", f)
+			return true
+		"spec":
+			if b == JOY_BUTTON_B:
+				cg.class_dialog._close_sub()
+				return true
+			return false
+		"attr", "skill":
+			match b:
+				JOY_BUTTON_A:
+					if f < bs.size():
+						(bs[f] as Button).pressed.emit()
+				JOY_BUTTON_B:
+					cg.class_dialog._close_sub()
+				JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
+					set_selected(bs[f], false)
+					f = wrap_index(f, bs.size(), -1 if b == JOY_BUTTON_DPAD_UP else 1)
+					set_selected(bs[f], true)
+					cg.set_meta("controller_focus", f)
+				JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT:
+					if k == "skill":
+						# selectNextColumn: trzy kolumny umiejętności (ten sam wiersz w sąsiedniej)
+						var per := int(ceil(bs.size() / 3.0))
+						var col := int(f / per)
+						var row := f % per
+						col = posmod(col + (-1 if b == JOY_BUTTON_DPAD_LEFT else 1), 3)
+						set_selected(bs[f], false)
+						f = mini(col * per + row, bs.size() - 1)
+						set_selected(bs[f], true)
+						cg.set_meta("controller_focus", f)
+			return true
+		"description":
+			if b in [JOY_BUTTON_A, JOY_BUTTON_B]:
+				var okd = cg.class_dialog.sub.find_child("OKButton", true, false) if cg.class_dialog.sub != null else null
+				if okd != null:
+					(okd as Button).pressed.emit()
+				return true
+			return false
+	return false
+
+# --- okna rzemiosła (AlchemyWindow, EnchantingDialog, SpellCreationDialog, Repair, Recharge) -----------------
+# --- i ich okna modalne (ItemSelectionDialog, EditEffectDialog, SelectSkill/SelectAttributeDialog) ----------
+
+func _press(b) -> void:
+	if b != null and is_instance_valid(b):
+		(b as Button).pressed.emit()
+
+## Okno modalne części 2c na wierzchu (mCurrentModals.back()) albo {}.
+func _modal() -> Dictionary:
+	for k in ["quick_keys", "enchanting_window"]:
+		var w = main.get(k)
+		var sel = w.get("selection") if w != null else null
+		if sel != null and sel.is_open():
+			return {"modal": "selection", "grid": sel.grid, "cancel": sel.cancel_clicked}
+	for k in ["alchemy_window", "repair_window", "recharge_window"]:
+		var w = main.get(k)
+		if w != null and w.get("_select") != null and is_instance_valid(w._select):
+			return {"modal": "selection", "grid": w.get("_select_grid"),
+				"cancel": _press.bind((w._select as Node).find_child("CancelButton", true, false))}
+	for k in ["spellcreation_window", "enchanting_window"]:
+		var w = main.get(k)
+		var ed = w.get("editor") if w != null else null
+		if ed == null:
+			continue
+		if ed.sub != null and is_instance_valid(ed.sub):
+			return {"modal": "effect_sub", "ed": ed}
+		if ed.is_dialog_open():
+			return {"modal": "effect_edit", "ed": ed}
+	return {}
+
+func _modal_handler(md: Dictionary) -> Dictionary:
+	match String(md.modal):
+		"selection":
+			return {"button": _sel_button, "buttons": func(_w): return {"a": "#{Interface:Select}", "b": "#{Interface:Cancel}", "r3": "#{Interface:Info}"}}
+		"effect_sub":
+			return {"button": _esub_button, "buttons": func(_w): return {"a": "#{Interface:Select}", "b": "#{Interface:Cancel}"}}
+		"effect_edit":
+			return {"button": _eedit_button, "buttons": func(_w): return {"a": "#{Interface:Select}", "b": "#{Interface:Cancel}", "x": "#{Interface:OK}"}}
+	return {}
+
+func _craft_handler(w) -> Dictionary:
+	if w == main.get("alchemy_window"):
+		return {"button": _alch_button, "buttons": func(_w): return {"a": "#{Interface:Select}", "b": "#{Interface:Cancel}", "x": "#{Interface:Create}",
+			"y": "#{Interface:MagicEffects}", "r3": "#{Interface:Info}"}}
+	if w == main.get("enchanting_window"):
+		return {"button": _ench_button, "buttons": func(ew): return {"a": "#{Interface:Select}", "b": "#{Interface:Cancel}", "y": "#{OMWEngine:EnchantType}",
+			"l1": "#{Interface:Item}", "r1": "#{Interface:Soul}", "x": "#{Interface:Create}" if bool(ew.self_enchanting) else "#{Interface:Buy}"}}
+	if w == main.get("spellcreation_window"):
+		return {"button": _spc_button, "buttons": func(_w): return {"a": "#{Interface:Select}", "b": "#{Interface:Cancel}", "x": "#{Interface:Buy}", "r3": "#{Interface:Info}"}}
+	if w == main.get("repair_window"):
+		return {"button": _charge_win_button, "buttons": func(_w): return {"a": "#{Interface:Repair}", "b": "#{Interface:Cancel}", "y": "#{OMWEngine:RepairTool}"}}
+	if w == main.get("recharge_window"):
+		return {"button": _charge_win_button, "buttons": func(_w): return {"a": "#{OMWEngine:RechargeSelect}", "b": "#{Interface:Cancel}", "y": "#{Interface:Soul}"}}
+	return {}
+
+var _modal_sig := ""
+
+## Nowe okno modalne – stan początkowy (ItemSelectionDialog::openContainer → setActiveControllerWindow(true),
+## konstruktory SelectAttribute/SelectSkillDialog, EditEffectDialog::newEffect/editEffect – fokus na Range).
+func _modal_watch() -> void:
+	var md := _modal()
+	var sig := ""
+	var kind := String(md.get("modal", ""))
+	match kind:
+		"selection":
+			var g = md.grid
+			sig = "s%d" % (g.get_instance_id() if g != null and is_instance_valid(g) else 0)
+		"effect_sub":
+			sig = "u%d" % md.ed.sub.get_instance_id()
+		"effect_edit":
+			sig = "e%d" % md.ed.dialog.get_instance_id()
+	if sig == _modal_sig:
+		return
+	_modal_sig = sig
+	match kind:
+		"selection":
+			var g2 = md.grid
+			if g2 != null and is_instance_valid(g2):
+				set_tooltip_visible(tooltips_setting)
+				g2.set_meta("controller_active", true)
+				_update_focus(g2, -1, int(g2.get_meta("cfocus", 0)))
+		"effect_sub":
+			var bs := _esub_buttons(md.ed)
+			md.ed.sub.set_meta("controller_focus", 0)
+			for i in bs.size():
+				set_selected(bs[i], i == 0)
+		"effect_edit":
+			md.ed.dialog.set_meta("controller_focus", 0)
+			_eedit_highlight(_eedit_list(md.ed), -1, 0)
+
+## ItemSelectionDialog::onControllerButtonEvent: B – anulowanie, reszta – ItemView (A wybiera przedmiot).
+func _sel_button(md, b: int) -> bool:
+	var g = md.grid
+	if b == JOY_BUTTON_B:
+		(md.cancel as Callable).call()
+		return true
+	if g == null or not is_instance_valid(g):
+		return true
+	_item_view_button(g, b)
+	return true
+
+## ItemView::onControllerButton: A – onSelectedItem, R3 i krzyżak – _grid_nav.
+func _item_view_button(g: Control, b: int) -> void:
+	if b == JOY_BUTTON_A:
+		var c := focused_cell(g)
+		if c != null:
+			c.menu.click_item(String(c.item_id), String(c.source), {})
+		return
+	_grid_nav(g, b)
+
+# --- AlchemyWindow ---
+
+## Indeks podświetlony na liście filtrów (ListBox w ComboBox) albo -2, gdy lista zamknięta.
+func alchemy_filter_list(aw) -> int:
+	return int(aw.get_meta("cm_filter_list", -2))
+
+func window_opened_craft(w) -> void:
+	if w == main.get("alchemy_window"):
+		# AlchemyWindow::onOpen → mItemView->setActiveControllerWindow(true)
+		var g: Control = w._grid
+		if g != null and is_instance_valid(g):
+			set_tooltip_visible(tooltips_setting)
+			g.set_meta("controller_active", true)
+			_update_focus(g, -1, int(g.get_meta("cfocus", 0)))
+		w.set_meta("cm_filter_list", -2)
+	elif w == main.get("repair_window") or w == main.get("recharge_window"):
+		# ItemChargeView::resetScrollbars: fokus na pierwszej pozycji
+		var prev := int(w.get_meta("cfocus", 0))
+		w.set_meta("cfocus", 0)
+		_charge_focus(w, prev, 0)
+
+func _alch_button(aw, b: int) -> bool:
+	var opt: OptionButton = aw._filter_opt
+	var li := alchemy_filter_list(aw)
+	if li != -2:
+		# filterListButtonHandler: lista filtrów otwarta – wszystkie przyciski trafiają do niej
+		match b:
+			JOY_BUTTON_A, JOY_BUTTON_Y:
+				aw.set_meta("cm_filter_list", -2)
+				if li >= 0 and li < opt.item_count:
+					opt.select(li)
+					aw.set_filter(opt.get_item_text(li))
+				_click_sound()
+			JOY_BUTTON_B:
+				aw.set_meta("cm_filter_list", -2)
+				opt.select(-1)
+				aw.set_filter("")
+			JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
+				# ListBox::onKeyButtonPressed (strzałki); zmiana pozycji – eventComboChangePosition → onFilterChanged
+				var sel := li
+				if b == JOY_BUTTON_DPAD_UP:
+					if sel != 0:
+						sel = 0 if sel == -1 else sel - 1
+				else:
+					sel = 0 if sel == -1 else sel + 1
+					if sel >= opt.item_count:
+						sel = li
+				if sel != li:
+					aw.set_meta("cm_filter_list", sel)
+					opt.select(sel)
+					aw.set_filter(opt.get_item_text(sel))
+		return true
+	var g: Control = aw._grid
+	match b:
+		JOY_BUTTON_B:
+			for i in range(3, -1, -1):                   # najpierw składnik z prawej
+				if not String(aw.slots[i]).is_empty():
+					aw.remove_ingredient(i)
+					return true
+			aw.close()
+		JOY_BUTTON_X:
+			aw.create()
+		JOY_BUTTON_Y:
+			if opt.item_count > 0:
+				if opt.selected != -1:
+					opt.select(-1)                         # wyczyszczenie aktywnego filtra
+					aw.set_filter("")
+				else:
+					aw.set_meta("cm_filter_list", -1)     # rozwinięcie listy filtrów (bez zaznaczenia)
+				_click_sound()
+		JOY_BUTTON_LEFT_SHOULDER:
+			aw.set_count(aw.brew_count() - 1)
+		JOY_BUTTON_RIGHT_SHOULDER:
+			aw.set_count(aw.brew_count() + 1)
+		_:
+			if g != null and is_instance_valid(g):
+				_item_view_button(g, b)
+	return true
+
+# --- Repair / Recharge (ItemChargeView) ---
+
+func _charge_lines(w) -> Array:
+	var kids: Array = (w._canvas as Node).get_children().filter(func(c): return not c.is_queued_for_deletion()) if w._canvas != null else []
+	var out := []
+	var i := 0
+	while i + 2 < kids.size():
+		out.append([kids[i], kids[i + 1], kids[i + 2]])
+		i += 3
+	return out
+
+## ItemChargeView::updateControllerFocus: tekst w kolorze odnośnika, ramka ikony, przewinięcie (55 px na wiersz).
+func _charge_focus(w, prev: int, f: int) -> void:
+	if not enabled:
+		return
+	var ls := _charge_lines(w)
+	if ls.is_empty():
+		return
+	if prev >= 0 and prev < ls.size():
+		(ls[prev][0] as Label).add_theme_color_override("font_color", UI.color("normal"))
+		_icon_border(ls[prev][1], false)
+	if f >= 0 and f < ls.size():
+		(ls[f][0] as Label).add_theme_color_override("font_color", UI.color("link"))
+		_icon_border(ls[f][1], true)
+		if w._scroll != null:
+			(w._scroll as ScrollContainer).scroll_vertical = 0 if f <= 3 else int(55 * float(w._s) * (f - 3))
+
+func _icon_border(c: Control, on: bool) -> void:
+	var br := c.get_node_or_null("ControllerBorder")
+	if on and br == null:
+		br = TextureRect.new()
+		br.name = "ControllerBorder"
+		(br as TextureRect).texture = _icon("omw_menu_icon_active")
+		(br as TextureRect).expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		br.set_anchors_preset(Control.PRESET_FULL_RECT)
+		br.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.add_child(br)
+	elif not on and br != null:
+		br.queue_free()
+		c.remove_child(br)
+
+## ItemChargeView::layoutWidgets: po odświeżeniu fokus bez zmiany indeksu (poza zakresem – bez podświetlenia).
+func charge_refreshed(w) -> void:
+	if enabled and w.has_meta("cfocus"):
+		_charge_focus.call_deferred(w, -1, int(w.get_meta("cfocus", 0)))
+
+## Repair / Recharge::onControllerButtonEvent: A bez narzędzia albo Y – wybór narzędzia (kamienia), B – zamknięcie,
+## reszta – ItemChargeView (A naprawia/ładuje przedmiot z fokusem, góra/dół).
+func _charge_win_button(w, b: int) -> bool:
+	if (b == JOY_BUTTON_A and not (w._tool_box as Control).visible) or b == JOY_BUTTON_Y:
+		w.open_tool_selection()
+		_click_sound()
+	elif b == JOY_BUTTON_B:
+		w.close()
+	else:
+		var ls := _charge_lines(w)
+		if ls.is_empty():
+			return true
+		var prev := int(w.get_meta("cfocus", 0))
+		var f := prev
+		match b:
+			JOY_BUTTON_A:
+				if f < ls.size() and f < (w.lines as Array).size():
+					var id := String(w.lines[f].id)
+					if w == main.get("repair_window"):
+						w.repair_item(id)
+					else:
+						w.recharge_item(id)
+			JOY_BUTTON_DPAD_UP:
+				f = _wrap_size(f, ls.size(), -1)
+			JOY_BUTTON_DPAD_DOWN:
+				f = _wrap_size(f, ls.size(), 1)
+		if prev != f:
+			w.set_meta("cfocus", f)
+			_charge_focus(w, prev, f)
+	return true
+
+# --- EffectEditorBase (SpellCreationDialog, EnchantingDialog) ---
+
+func _ed_avail(ed) -> Array:
+	var out := []
+	if ed.available == null:
+		return out
+	for i in mini((ed.known as Array).size(), (ed.available._items as Array).size()):
+		var b = ed.available._items[i].button
+		if b != null and is_instance_valid(b):
+			out.append(b)
+	return out
+
+func _ed_effects(ed) -> Array:
+	if ed.used_canvas == null:
+		return []
+	return (ed.used_canvas as Node).get_children().filter(func(c): return c is Button and not c.is_queued_for_deletion())
+
+## MWSpellEffect::setStateSelected: tekst efektu w kolorze odnośnika.
+func _effect_selected(b: Control, on: bool) -> void:
+	for l in b.find_children("*", "Label", true, false):
+		(l as Label).add_theme_color_override("font_color", UI.color("link" if on else "normal"))
+
+## EffectEditorBase::startEditing (controller menus): fokus na pierwszym dostępnym efekcie, lewa kolumna.
+func effect_editor_started(ed) -> void:
+	if not enabled:
+		return
+	ed.set_meta("avail_focus", 0)
+	ed.set_meta("effect_focus", 0)
+	ed.set_meta("right_col", false)
+	var av := _ed_avail(ed)
+	if not av.is_empty():
+		set_selected(av[0], true)
+		if tooltip_visible:
+			warp_to(av[0])
+
+## EffectEditorBase::onControllerButtonEvent.
+func _ed_button(ed, b: int) -> bool:
+	var av := _ed_avail(ed)
+	var ef := _ed_effects(ed)
+	var af := int(ed.get_meta("avail_focus", 0))
+	var eff := int(ed.get_meta("effect_focus", 0))
+	var right := bool(ed.get_meta("right_col", false))
+	match b:
+		JOY_BUTTON_A:
+			if not right and af < av.size():
+				ed.available_clicked(af)
+				_click_sound()
+			elif right and eff < ef.size():
+				ed.edit_effect(eff)
+				_click_sound()
+		JOY_BUTTON_RIGHT_STICK:
+			toggle_tooltips()
+		JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
+			var d := -1 if b == JOY_BUTTON_DPAD_UP else 1
+			if right and not ef.is_empty():
+				if eff < ef.size():
+					_effect_selected(ef[eff], false)
+				eff = _wrap_size(eff, ef.size(), d)
+				_effect_selected(ef[eff], true)
+			elif not right and not av.is_empty():
+				if af < av.size():
+					set_selected(av[af], false)
+				af = _wrap_size(af, av.size(), d)
+				set_selected(av[af], true)
+		JOY_BUTTON_DPAD_LEFT:
+			if not right:
+				return true
+			right = false
+			if eff < ef.size():
+				_effect_selected(ef[eff], false)
+			if af < av.size():
+				set_selected(av[af], true)
+			set_tooltip_visible(tooltips_setting)
+		JOY_BUTTON_DPAD_RIGHT:
+			if right or ef.is_empty():
+				return true
+			right = true
+			if af < av.size():
+				set_selected(av[af], false)
+			if eff < ef.size():
+				_effect_selected(ef[eff], true)
+			set_tooltip_visible(false)
+		_:
+			return true
+	ed.set_meta("avail_focus", af)
+	ed.set_meta("effect_focus", eff)
+	ed.set_meta("right_col", right)
+	# przewinięcie listy dostępnych efektów (od szóstej pozycji)
+	if not av.is_empty() and ed.available.get("_scroll") != null:
+		var lh: float = ((av[0] as Control).get_parent() as Control).size.y
+		(ed.available._scroll as ScrollContainer).scroll_vertical = 0 if af <= 5 else int(lh * (af - 5))
+	if not right and af < av.size() and tooltip_visible:
+		warp_to(av[af])
+	return true
+
+## SpellCreationDialog::onControllerButtonEvent: B – anulowanie, X – kupno, reszta – EffectEditorBase.
+func _spc_button(w, b: int) -> bool:
+	match b:
+		JOY_BUTTON_B:
+			w.close()
+		JOY_BUTTON_X:
+			w.buy()
+		_:
+			return _ed_button(w.editor, b)
+	return true
+
+## EnchantingDialog::onControllerButtonEvent: B, X (kup/stwórz), Y (sposób rzucania), L1 (przedmiot), R1 (dusza).
+func _ench_button(w, b: int) -> bool:
+	match b:
+		JOY_BUTTON_B:
+			w.close()
+		JOY_BUTTON_X:
+			w.buy()
+		JOY_BUTTON_Y:
+			w.type_clicked()
+		JOY_BUTTON_LEFT_SHOULDER:
+			w.select_item()
+		JOY_BUTTON_RIGHT_SHOULDER:
+			w.select_soul()
+		_:
+			return _ed_button(w.editor, b)
+	return true
+
+# --- SelectAttributeDialog / SelectSkillDialog (z edytora efektów) ---
+
+func _esub_buttons(ed) -> Array:
+	return (ed.sub as Node).find_children("*", "Button", true, false).filter(func(x): return String(x.name) != "CancelButton" and (x as Control).is_visible_in_tree())
+
+## SelectSkillDialog::selectNextColumn: liczby umiejętności w kolumnach (specjalizacjach), zawijanie na brzegach.
+static func next_column(f: int, counts: Array, n: int, dir: int) -> int:
+	if counts.is_empty():
+		return f
+	var spec := 0
+	var nxt := 0
+	while spec < counts.size():
+		nxt += int(counts[spec])
+		if f < nxt:
+			break
+		spec += 1
+	spec = mini(spec, counts.size() - 1)
+	if dir < 0:
+		if f < int(counts[0]):
+			for i in counts.size() - 1:
+				f += int(counts[i])
+		else:
+			f -= int(counts[spec])
+	else:
+		if f + int(counts.back()) >= n:
+			for i in counts.size() - 1:
+				f -= int(counts[i])
+		else:
+			f += int(counts[spec])
+	return f
+
+func _esub_button(md, b: int) -> bool:
+	var ed = md.ed
+	var bs := _esub_buttons(ed)
+	if bs.is_empty():
+		if b == JOY_BUTTON_B:
+			ed._close_sub()
+		return true
+	var f := clampi(int(ed.sub.get_meta("controller_focus", 0)), 0, bs.size() - 1)
+	match b:
+		JOY_BUTTON_A:
+			(bs[f] as Button).pressed.emit()
+			return true
+		JOY_BUTTON_B:
+			ed._close_sub()
+			return true
+		JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
+			set_selected(bs[f], false)
+			f = wrap_index(f, bs.size(), -1 if b == JOY_BUTTON_DPAD_UP else 1)
+			set_selected(bs[f], true)
+		JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT:
+			if String(ed.sub.name) != "SelectSkillDialog":
+				return true
+			var counts := []
+			var last = null
+			for x in bs:
+				if (x as Node).get_parent() != last:
+					counts.append(0)
+					last = (x as Node).get_parent()
+				counts[counts.size() - 1] += 1
+			set_selected(bs[f], false)
+			f = clampi(next_column(f, counts, bs.size(), -1 if b == JOY_BUTTON_DPAD_LEFT else 1), 0, bs.size() - 1)
+			set_selected(bs[f], true)
+	ed.sub.set_meta("controller_focus", f)
+	return true
+
+# --- EditEffectDialog ---
+
+## mButtons (updateBoxes): Range, wartości widocznych pól, Delete (przy edycji), OK, Cancel.
+func _eedit_list(ed) -> Array:
+	var W: Dictionary = ed._w
+	if W.is_empty():
+		return []
+	var c: Node = ed.dialog
+	var out: Array = [W.range]
+	if (W.mag_box as Control).visible:
+		out.append(W.mag_min_val)
+		out.append(W.mag_max_val)
+	if (W.dur_box as Control).visible:
+		out.append(W.dur_val)
+	if (W.area_box as Control).visible:
+		out.append(W.area_val)
+	if (W.delete as Control).visible:
+		out.append(W.delete)
+	out.append(c.find_child("OkButton", true, false))
+	out.append(c.find_child("CancelButton", true, false))
+	return out
+
+## EditEffectDialog::updateControllerFocus: wartości – kolor tekstu (odnośnik/zwykły), przyciski – zaznaczenie.
+func _eedit_highlight(list: Array, prev: int, f: int) -> void:
+	for pair in [[prev, false], [f, true]]:
+		var i := int(pair[0])
+		if i < 0 or i >= list.size() or list[i] == null:
+			continue
+		var c: Control = list[i]
+		if c is Label:
+			c.add_theme_color_override("font_color", UI.color("link" if pair[1] else "normal"))
+		else:
+			set_selected(c, bool(pair[1]))
+
+## MyGUI::ScrollBar::setScrollPosition: pozycja spoza zakresu (także „ujemna” size_t) → 0.
+func _mg_slider(ed, key: String, pos: int) -> int:
+	var sl: HScrollBar = ed._w[key]
+	if pos < 0 or pos >= int(sl.max_value):
+		pos = 0
+	ed._set_pos(key, pos)
+	return pos
+
+func _slider_pos(ed, key: String) -> int:
+	return int((ed._w[key] as HScrollBar).value)
+
+func _slider_max(ed, key: String) -> int:
+	return int((ed._w[key] as HScrollBar).max_value) - 1
+
+## EditEffectDialog::onControllerButtonEvent.
+func _eedit_button(md, b: int) -> bool:
+	var ed = md.ed
+	var dlg: Control = ed.dialog
+	var list := _eedit_list(ed)
+	if list.is_empty():
+		return true
+	var W: Dictionary = ed._w
+	var prev := int(dlg.get_meta("controller_focus", 0))
+	var f := clampi(prev, 0, list.size() - 1)
+	var btn = list[f]
+	var ok = list[list.size() - 2]
+	var cn = list[list.size() - 1]
+	var del_vis := (W.delete as Control).visible
+	var vals := {W.mag_min_val: "mag_min", W.mag_max_val: "mag_max", W.dur_val: "dur", W.area_val: "area"}
+	var key := String(vals.get(btn, ""))
+	match b:
+		JOY_BUTTON_A:
+			if btn == W.range:
+				ed.range_clicked()
+			elif btn == cn:
+				ed.cancel_clicked()
+			elif btn == ok:
+				ed.ok_clicked()
+			elif btn == W.delete:
+				ed.delete_clicked()
+			_click_sound()
+		JOY_BUTTON_B:
+			ed.cancel_clicked()
+		JOY_BUTTON_X:
+			ed.ok_clicked()
+			_click_sound()
+		JOY_BUTTON_DPAD_UP:
+			if f == 0:
+				f = list.size() - 2
+			elif btn == cn and del_vis:
+				f -= 3
+			elif btn == cn or (btn == ok and del_vis):
+				f -= 2
+			else:
+				f = maxi(f - 1, 0)
+		JOY_BUTTON_DPAD_DOWN:
+			if btn == W.delete or btn == ok or btn == cn:
+				f = 0
+			else:
+				f += 1
+		JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:
+			var lo := b == JOY_BUTTON_LEFT_SHOULDER
+			match key:
+				"mag_min":
+					ed.mag_min_changed(_mg_slider(ed, key, 0 if lo else _slider_pos(ed, "mag_max")))
+				"mag_max":
+					ed.mag_max_changed(_mg_slider(ed, key, _slider_pos(ed, "mag_min") if lo else _slider_max(ed, key)))
+				"dur":
+					ed.duration_changed(_mg_slider(ed, key, 0 if lo else _slider_max(ed, key)))
+				"area":
+					ed.area_changed(_mg_slider(ed, key, 0 if lo else _slider_max(ed, key)))
+		JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT:
+			var lft := b == JOY_BUTTON_DPAD_LEFT
+			if btn == W.range:
+				ed.range_clicked()
+			elif lft and (btn == cn or (btn == ok and del_vis)):
+				f -= 1
+			elif not lft and (btn == W.delete or btn == ok):
+				f += 1
+			else:
+				match key:
+					"mag_min":
+						var p := _slider_pos(ed, key)
+						ed.mag_min_changed(_mg_slider(ed, key, p - 1 if lft else mini(p + 1, _slider_pos(ed, "mag_max"))))
+					"mag_max":
+						var p2 := _slider_pos(ed, key)
+						ed.mag_max_changed(_mg_slider(ed, key, maxi(p2 - 1, _slider_pos(ed, "mag_min")) if lft else p2 + 1))
+					"dur":
+						ed.duration_changed(_mg_slider(ed, key, _slider_pos(ed, key) + (-1 if lft else 1)))
+					"area":
+						ed.area_changed(_mg_slider(ed, key, _slider_pos(ed, key) + (-1 if lft else 1)))
+	if ed.is_dialog_open() and ed.dialog == dlg:
+		dlg.set_meta("controller_focus", f)
+		if prev != f:
+			_eedit_highlight(_eedit_list(ed), prev, f)
 	return true

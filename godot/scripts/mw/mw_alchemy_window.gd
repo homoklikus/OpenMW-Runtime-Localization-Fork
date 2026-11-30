@@ -37,6 +37,7 @@ var _filter_btn: Button = null
 var _filter_opt: OptionButton = null
 var _suggested := ""
 var _select: Control = null
+var _select_grid: Control = null           # ItemView okna wyboru aparatu
 
 func _ready() -> void:
 	layer = 24
@@ -66,6 +67,8 @@ func open() -> void:
 	refresh()
 	main.gui.push("alchemy", [self])                # pushGuiMode(GM_...)
 	name_edit.grab_focus()
+	if main.get("controller_menus") != null and main.controller_menus != null:
+		main.controller_menus.window_opened(self)
 
 func close() -> void:
 	visible = false
@@ -419,6 +422,7 @@ func _open_apparatus_selection(kind: int) -> void:
 	var view := Control.new()
 	ui.at(view, c, 8, 34, 355, 200)
 	var grid: Control = main.menu_mode._make_grid(view, "apparatus", _SelOwner.new(self, kind))
+	_select_grid = grid
 	(grid.get_parent().get_parent() as Control).set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var entries := []
 	for e in main.menu_mode.sorted_items():
@@ -428,6 +432,7 @@ func _open_apparatus_selection(kind: int) -> void:
 	var cb: Button = ui.button(L10n.ctx_text("Interface", "Cancel", "Cancel"), func():
 		_select.queue_free()
 		_select = null)
+	cb.name = "CancelButton"
 	c.add_child(cb)
 	await get_tree().process_frame
 	if is_instance_valid(cb):

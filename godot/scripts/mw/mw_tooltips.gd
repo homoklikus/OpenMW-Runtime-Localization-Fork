@@ -529,6 +529,28 @@ func _process(_dt: float) -> void:
 		_update_world_focus(gui_mode)
 		return
 	var vpt := get_viewport()
+	var cm = main.get("controller_menus")
+	if cm != null and cm.enabled and not cm.cursor_visible:
+		# ToolTips::onFrame (controller menus): kursor ukryty – podpowiedź tylko, gdy widoczna podpowiedź pada,
+		# w miejscu „przeniesionego” kursora (środek, ćwierć wysokości kontrolki z fokusem)
+		var tc: Control = cm.tooltip_control()
+		var ctip := tip_of(tc) if tc != null else {}
+		if ctip.is_empty():
+			if box.visible:
+				hide_tip()
+			return
+		var pt: Vector2 = cm.tooltip_point()
+		if pt == _last_mouse:
+			_remaining_delay -= _dt
+		else:
+			_remaining_delay = delay
+		_last_mouse = pt
+		if _remaining_delay > 0.0:
+			if box.visible:
+				hide_tip()
+			return
+		show_for(ctip, pt)
+		return
 	if _update_gui_world(vpt):
 		return
 	# ToolTips::onFrame: podpowiedź po „tooltip delay” s bez ruchu myszy (ruch – od nowa)
