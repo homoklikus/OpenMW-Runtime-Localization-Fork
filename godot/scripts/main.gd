@@ -3673,6 +3673,7 @@ func _update_streaming(_force: bool) -> void:
 var distant_land = null                  # mw_distant_land.gd
 var _distant_at := Vector3(INF, INF, INF)
 var _distant_grid := Vector4i()
+var _distant_diag_t := 0.0
 
 func _update_distant(g: Vector2i, force: bool) -> void:
 	if not bool(settings.get("distant_terrain", false)) and arg("distant").is_empty():
@@ -3705,12 +3706,32 @@ func _update_distant(g: Vector2i, force: bool) -> void:
 	distant_land.view_distance = (cam.far if cam != null else float(settings.get("view_distance", 1500))) * MWCoords.UNITS_PER_METER
 	distant_land.lod_factor = float(settings.get("lod_factor", 1.0))
 	var grid := Vector4i(g.x - radius, g.y - radius, g.x + radius + 1, g.y + radius + 1)
+	_distant_diag_t += get_process_delta_time()
+	if not arg("distant").is_empty() and _distant_diag_t > 5.0:
+		_distant_diag_t = 0.0
+		force = force or false
+		_distant_at = Vector3(INF, INF, INF)            # diagnostyka: ponowny wybór i raport co 5 s
 	if force or grid != _distant_grid or vp.distance_to(_distant_at) > MWCoords.CELL_SIZE / 8.0 / MWCoords.UNITS_PER_METER:
 		_distant_at = vp
 		_distant_grid = grid
 		var t1 := Time.get_ticks_msec()
 		distant_land.update_view(vp, grid, force)
 		if not arg("distant").is_empty():
+			var inf := 0
+			var near_d := INF
+			var hy := Vector2(INF, -INF)
+			if cam != null:
+				for c in distant_land.get_children():
+					var mi := c.get_node_or_null("Mesh") as MeshInstance3D
+					if mi == null:
+						continue
+					var bb := mi.global_transform * mi.get_aabb()
+					hy = Vector2(minf(hy.x, bb.position.y), maxf(hy.y, bb.end.y))
+					near_d = minf(near_d, bb.get_center().distance_to(vp))
+					if cam.is_position_in_frustum(bb.get_center()):
+						inf += 1
+			print("MWGODOT_DISTANT ", JSON.stringify({"in_frustum": inf, "nearest_center_m": near_d, "chunk_y": str(hy),
+				"cam": str(vp), "cam_far": cam.far if cam != null else 0.0}))
 			print("MWGODOT_DISTANT ", JSON.stringify({"update_ms": Time.get_ticks_msec() - t1, "force": force,
 				"chunks": distant_land.chunk_keys().size(), "pending": distant_land.pending(), "visited": distant_land.stats.visited,
 				"view_distance": distant_land.view_distance, "grid": str(grid)}))
