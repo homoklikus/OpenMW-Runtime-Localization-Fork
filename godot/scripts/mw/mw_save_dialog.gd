@@ -64,6 +64,8 @@ func open(load: bool) -> void:
 	else:
 		character_select.select(-1)
 		character_select.text = L10n.text("SelectCharacter", "Select Character...")
+	if main != null and main.get("controller_menus") != null:
+		main.controller_menus.window_opened(self)
 	_fill()
 	await get_tree().process_frame
 	if is_instance_valid(_panel):

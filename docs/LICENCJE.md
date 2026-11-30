@@ -49,6 +49,8 @@ Przeniesione pliki OpenMW (dane, nie kod):
   w czasie działania z danych gry użytkownika.
 * `godot/l10n/OMWCamera/*.yaml`, `godot/l10n/OMWControls/*.yaml` (z `files/data/l10n`) — teksty stron
   ustawień skryptów (zakładka Scripts), GPLv3, © OpenMW contributors, bez zmian.
+* `godot/ui/omw/omw_*_button_*.png` – ikony przycisków pada z `files/data/textures` OpenMW 0.51 (DDS → PNG bez
+  zmian), GPLv3, © OpenMW contributors; pasek podpowiedzi trybu controller menus.
 
 ## Zależności i narzędzia
 

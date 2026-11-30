@@ -1,0 +1,301 @@
+extends SceneTree
+## Etap 10 (3.5, część 1): [GUI] controller menus – aktywne okno, przełączanie okien spustami, pasek podpowiedzi,
+## obsługa pada w oknach: InteractiveMessageBox, ConfirmationDialog, CountDialog, MainMenu, WaitDialog,
+## BookWindow, LevelupDialog, SaveGameDialog, SettingsWindow; bez ustawienia – dotychczasowe mapowanie.
+## godot --headless --path godot -s res://tests/test_controller_menus.gd -- --data=WYNIKI(aktorzy) --pos=2300,2400,900 --scripts=0
+
+const CM := preload("res://scripts/mw/mw_controller_menus.gd")
+
+var failures: Array[String] = []
+var checks := 0
+
+func check(c: bool, m: String) -> void:
+	checks += 1
+	if not c:
+		failures.append(m)
+		printerr("FAIL: ", m)
+
+func _init() -> void:
+	_run.call_deferred()
+
+func _frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+func _btn(b: JoyButton) -> void:
+	for p in [true, false]:
+		var e := InputEventJoypadButton.new()
+		e.button_index = b
+		e.pressed = p
+		e.device = 0
+		Input.parse_input_event(e)
+
+func _axis(a: JoyAxis, v: float) -> void:
+	var e := InputEventJoypadMotion.new()
+	e.axis = a
+	e.axis_value = v
+	e.device = 0
+	Input.parse_input_event(e)
+
+func _run() -> void:
+	var main := (load("res://main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
+	await _frames(8)
+	var gp = main.gamepad
+	gp.set_meta("test_device", 0)
+	gp.refresh_device()
+	var cm = main.controller_menus
+	check(cm != null and not cm.enabled, "controller menus domyślnie wyłączone")
+	# bez ustawienia: przycisk nie trafia do okna
+	check(not cm.button(JOY_BUTTON_A), "wyłączone – dotychczasowe mapowanie")
+	main.settings["controller_menus"] = true
+	cm.configure(main.settings)
+	check(cm.enabled and cm.trigger_press == 30720 and cm.trigger_release == 26624, "ustawienia [GUI] controller menus/trigger")
+	# typ pada i ikony
+	check(CM.type_from_name("PS5 Controller") == "psx" and CM.type_from_name("Xbox Series Controller") == "xbox"
+		and CM.type_from_name("Nintendo Switch Pro Controller") == "switch" and CM.type_from_name("Generic") == "", "typ pada z nazwy")
+	cm.controller_type = "psx"
+	check(cm.icon_path("a") == "omw_psx_button_x" and cm.icon_path("l1") == "omw_steam_button_l1", "ikony PlayStation")
+	cm.controller_type = "xbox"
+	check(cm.icon_path("r2") == "omw_xbox_button_rt" and cm.icon_path("a") == "omw_steam_button_a", "ikony Xbox")
+	cm.controller_type = ""
+	check(CM._icon(cm.icon_path("b")) != null, "ikona z ui/omw")
+
+	# --- ConfirmationDialog (z menu głównego – tryb GUI)
+	main.open_main_menu()
+	await _frames(2)
+	var res := []
+	main.confirm.ask("Question?", func(): res.append("ok"), func(): res.append("cancel"))
+	await _frames(2)
+	check(cm.active_window() == main.confirm, "aktywne okno: pytanie (modalne)")
+	var okb: Button = main.confirm.find_child("OkButton", true, false)
+	var cab: Button = main.confirm.find_child("CancelButton", true, false)
+	check(CM.is_selected(okb) and not CM.is_selected(cab), "pytanie: OK zaznaczone")
+	check(cm.bar != null and cm.bar.visible and cm.bar_texts().get("a") == "OK" and cm.bar_texts().get("b") == "Cancel",
+		"pasek: A OK, B Cancel (%s)" % [cm.bar_texts()])
+	check(not cm.cursor_allowed(), "pytanie: bez kursora pada")
+	_btn(JOY_BUTTON_DPAD_RIGHT)
+	await _frames(1)
+	check(CM.is_selected(cab) and not CM.is_selected(okb), "krzyżak w prawo – Anuluj")
+	_btn(JOY_BUTTON_A)
+	await _frames(1)
+	check(res == ["cancel"] and not main.confirm.is_open(), "A – Anuluj (%s)" % [res])
+	main.confirm.ask("Question?", func(): res.append("ok"), func(): res.append("cancel"))
+	await _frames(2)
+	_btn(JOY_BUTTON_A)
+	await _frames(1)
+	check(res == ["cancel", "ok"], "A – OK")
+
+	main.close_main_menu()
+	await _frames(1)
+	# --- InteractiveMessageBox
+	if main.message_boxes == null:
+		main._toast("init")
+	var got := []
+	main.message_boxes.create_interactive("Pick", ["Yes", "No", "Maybe"], func(i): got.append(i))
+	await _frames(1)
+	check(cm.active_window() == main.message_boxes, "aktywne okno: okno z pytaniem")
+	var bs: Array = main.message_boxes.interactive_buttons
+	check(CM.is_selected(bs[0]) and not CM.is_selected(bs[1]), "domyślny fokus na „Yes”")
+	_btn(JOY_BUTTON_DPAD_DOWN)
+	_btn(JOY_BUTTON_DPAD_DOWN)
+	_btn(JOY_BUTTON_DPAD_DOWN)
+	await _frames(1)
+	check(CM.is_selected(bs[0]), "fokus z zawinięciem (3 przyciski)")
+	_btn(JOY_BUTTON_DPAD_UP)
+	await _frames(1)
+	check(CM.is_selected(bs[2]), "w górę z pierwszego – ostatni")
+	_btn(JOY_BUTTON_B)
+	await _frames(1)
+	check(got.is_empty() and main.message_boxes.is_interactive(), "B przy kilku przyciskach – nic")
+	_btn(JOY_BUTTON_A)
+	await _frames(1)
+	check(got == [2], "A – zaznaczony przycisk (%s)" % [got])
+	main.message_boxes.create_interactive("Info", ["OK"], func(i): got.append(10 + i))
+	await _frames(1)
+	_btn(JOY_BUTTON_B)
+	await _frames(1)
+	check(got == [2, 10], "B przy jednym przycisku – naciska go")
+	main.message_boxes.create_interactive("Two", ["Yes", "No"], func(i): got.append(20 + i))
+	await _frames(1)
+	_btn(JOY_BUTTON_DPAD_UP)
+	_btn(JOY_BUTTON_DPAD_RIGHT)
+	_btn(JOY_BUTTON_DPAD_RIGHT)
+	await _frames(1)
+	_btn(JOY_BUTTON_A)
+	await _frames(1)
+	check(got.back() == 21, "dwa przyciski – bez zawijania (%s)" % [got])
+
+	# --- CountDialog (w trybie GUI)
+	main.gui.push("testbase", [])
+	var cnt := []
+	main.get_count_dialog().open_count("Item", "How many?", 20, func(n): cnt.append(n), func(): cnt.append(-1))
+	await _frames(1)
+	check(cm.active_window() == main.count_dialog, "aktywne okno: ilość")
+	_btn(JOY_BUTTON_RIGHT_SHOULDER)
+	await _frames(1)
+	check(main.count_dialog.value() == 20, "R1 – maksimum")
+	_btn(JOY_BUTTON_LEFT_SHOULDER)
+	_btn(JOY_BUTTON_DPAD_RIGHT)
+	_btn(JOY_BUTTON_DPAD_RIGHT)
+	_btn(JOY_BUTTON_DPAD_LEFT)
+	await _frames(1)
+	check(main.count_dialog.value() == 2, "L1 – 1, krzyżak ±1 (%d)" % main.count_dialog.value())
+	_btn(JOY_BUTTON_A)
+	await _frames(1)
+	check(cnt == [2], "A – OK z ilością (%s)" % [cnt])
+	main.gui.remove("testbase")
+
+	# --- przełączanie okien trybu spustami (cycleActiveControllerWindow)
+	var w1 := Control.new()
+	var w2 := Control.new()
+	var w3 := Control.new()
+	for w in [w1, w2, w3]:
+		main.add_child(w)
+	w3.visible = false
+	main.gui.push("testmode", [w1, w2, w3])
+	await _frames(1)
+	check(cm.active_window() == w1, "tryb: pierwsze okno aktywne")
+	_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await _frames(1)
+	check(cm.active_window() == w2, "R2 – następne okno")
+	_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await _frames(1)
+	check(cm.active_window() == w2, "spust trzymany – bez powtórzeń")
+	_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await _frames(1)
+	check(cm.active_window() == w1, "ukryte okno pominięte, zawinięcie")
+	_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	await _frames(1)
+	check(cm.active_window() == w2, "L2 – poprzednie okno")
+	check(not cm.button(JOY_BUTTON_A), "okno bez obsługi pada – dotychczasowe mapowanie")
+	main.gui.remove("testmode")
+	for w in [w1, w2, w3]:
+		w.queue_free()
+	await _frames(1)
+
+	# --- LevelupDialog
+	main.levelup_window.open()
+	await _frames(1)
+	var lw = main.levelup_window
+	check(cm.active_window() == lw and int(lw.get_meta("controller_focus", -1)) == 0 and CM.is_selected(lw.widgets[0].button),
+		"awans: fokus na pierwszym atrybucie")
+	check(lw.ok_button.text == main.dialogue.gmst_text("sDone", "Done"), "awans: przycisk „Done”")
+	_btn(JOY_BUTTON_DPAD_DOWN)
+	await _frames(1)
+	check(int(lw.get_meta("controller_focus")) == 1, "w dół – następny atrybut")
+	_btn(JOY_BUTTON_DPAD_UP)
+	_btn(JOY_BUTTON_DPAD_UP)
+	await _frames(1)
+	check(int(lw.get_meta("controller_focus")) == 2, "w górę z góry kolumny – dół kolumny (mPerCol 3)")
+	_btn(JOY_BUTTON_DPAD_RIGHT)
+	await _frames(1)
+	check(int(lw.get_meta("controller_focus")) == 5 and CM.is_selected(lw.widgets[5].button) and not CM.is_selected(lw.widgets[2].button),
+		"w prawo – następna kolumna")
+	var sp0: int = (lw.spent as Array).size()
+	_btn(JOY_BUTTON_A)
+	await _frames(1)
+	check((lw.spent as Array).size() == sp0 + 1 or bool(lw.widgets[5].button.disabled), "A – wybór atrybutu")
+	check(cm.bar_texts().get("a") == "Select" and cm.bar_texts().get("x") == "Done", "pasek awansu: A Select, X Done")
+	lw.close()
+	await _frames(1)
+
+	# --- BookWindow
+	var bw = main.book_window
+	bw.open("synth_book", main.interaction.records.record("book", "synth_book"), true)
+	await _frames(2)
+	check(cm.active_window() == bw, "aktywne okno: książka")
+	var t: Dictionary = cm.bar_texts()
+	check(t.get("l1") == "Prev" and t.get("r1") == "Next" and t.get("b") == "Close", "pasek książki (%s)" % [t])
+	var p0: int = bw.current
+	_btn(JOY_BUTTON_RIGHT_SHOULDER)
+	await _frames(1)
+	check(bw.current >= p0, "R1 – następna strona")
+	_btn(JOY_BUTTON_B)
+	await _frames(2)
+	check(not bw.visible, "B – zamknięcie książki")
+
+	# --- WaitDialog
+	var rw = main.rest_window
+	var opened: bool = rw.open()
+	if not opened:                                 # wrogowie w pobliżu (dane syntetyczne) – okno jak po open()
+		rw.sleeping = true
+		rw.heal_btn.visible = false
+		rw.hours.value = 1
+		rw.visible = true
+		main.gui.push("rest", [rw])
+		opened = true
+	if opened:
+		await _frames(1)
+		check(cm.active_window() == rw and not cm.cursor_allowed(), "aktywne okno: odpoczynek, bez kursora")
+		_btn(JOY_BUTTON_RIGHT_SHOULDER)
+		await _frames(1)
+		check(int(rw.hours.value) == 24, "R1 – 24 godziny (%d)" % int(rw.hours.value))
+		_btn(JOY_BUTTON_DPAD_LEFT)
+		await _frames(1)
+		check(int(rw.hours.value) == 23, "krzyżak w lewo – godzina mniej")
+		_btn(JOY_BUTTON_LEFT_SHOULDER)
+		await _frames(1)
+		check(int(rw.hours.value) == 1, "L1 – 1 godzina")
+		check(cm.bar_texts().get("b") == "Cancel" and cm.bar_texts().has("a"), "pasek odpoczynku (%s)" % [cm.bar_texts()])
+		_btn(JOY_BUTTON_B)
+		await _frames(1)
+		check(not rw.visible, "B – zamknięcie")
+	else:
+		check(false, "okno odpoczynku nie otwarte")
+
+	# --- SettingsWindow
+	main.open_settings()
+	await _frames(2)
+	var sw = main.settings_window
+	check(cm.active_window() == sw, "aktywne okno: opcje")
+	_btn(JOY_BUTTON_RIGHT_SHOULDER)
+	await _frames(1)
+	check(sw.current_page == 1, "R1 – następna zakładka")
+	_btn(JOY_BUTTON_LEFT_SHOULDER)
+	_btn(JOY_BUTTON_LEFT_SHOULDER)
+	await _frames(1)
+	check(sw.current_page == sw.tab_buttons.size() - 1, "L1 z pierwszej – ostatnia zakładka")
+	check(cm.bar_texts().get("b") == "OK" and cm.bar_texts().get("lstick") == "Mouse", "pasek opcji")
+	_btn(JOY_BUTTON_B)
+	await _frames(2)
+	check(not sw.visible, "B – zamknięcie opcji")
+
+	# --- SaveGameDialog (z menu głównego)
+	main.open_main_menu()
+	await _frames(2)
+	main.save_dialog.open(true)
+	await _frames(2)
+	var sd = main.save_dialog
+	check(cm.active_window() == sd and CM.is_selected(sd.ok_button), "wczytywanie: OK zaznaczone")
+	check(cm.bar_texts().has("y"), "wczytywanie: Y – wybór postaci")
+	_btn(JOY_BUTTON_B)
+	await _frames(2)
+	check(not sd.visible, "B – zamknięcie okna zapisów")
+	main.save_dialog.open(false)
+	await _frames(2)
+	var nm: String = cm.default_save_name()
+	check(nm.begins_with("Day ") and (nm.ends_with("a.m.") or nm.ends_with("p.m.")) and sd.name_edit.text == nm,
+		"zapis: domyślna nazwa (%s)" % sd.name_edit.text)
+	check(not cm.bar_texts().has("y"), "zapis: bez wyboru postaci")
+	sd.close()
+	await _frames(1)
+
+	# --- MainMenu (w grze: B – powrót)
+	check(cm.active_window() == main.main_menu and not cm.cursor_allowed(), "aktywne okno: menu główne, bez kursora")
+	_btn(JOY_BUTTON_B)
+	await _frames(2)
+	check(not main.main_menu.visible, "B – powrót do gry")
+
+	main.settings["controller_menus"] = false
+	cm.configure(main.settings)
+	await _frames(1)
+	check(cm.bar == null or not cm.bar.visible, "wyłączone – pasek ukryty")
+	_finish()
+
+func _finish() -> void:
+	print("test_controller_menus: %d sprawdzeń, %d błędów" % [checks, failures.size()])
+	quit(1 if failures.size() > 0 else 0)

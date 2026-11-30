@@ -1551,6 +1551,29 @@ auto pierwsza osoba przy ścianie, kołysanie głowy; sterowanie – remap, mSpe
 RootCollisionNode i promienie). test_camera: `_tap` czeka na klatki bez pauzy (po śmierci pierwsze klatki mogą być
 w pauzie – test był niestabilny także przed zmianą). Na RTX niesprawdzone wizualnie.
 
+### 7.21o Menu sterowane padem – controller menus, część 1 (roadmapa 3.5)
+
+OpenMW 0.51 ([GUI] controller menus = false domyślnie): przyciski pada w trybie GUI trafiają najpierw do
+aktywnego okna (WindowBase::onControllerButtonEvent; gdy zwróci false – dotychczasowe mapowanie na klawisze),
+spusty L2/R2 przełączają okna trybu (cycleActiveControllerWindow z progami trigger press/release, dźwięk
+„Menu Size”), na dole pasek podpowiedzi (ControllerButtonsOverlay: BlackBG 48 j., ikony 24 × 24 #ccb589 α 0,7,
+HeaderText, kolejność z openmw_controllerbuttons.layout) z przyciskami, które definiuje okno; okno może wyłączyć
+kursor pada (mDisableGamepadCursor), A klika myszą tylko po ruchu kursora gałką.
+
+Port (`mw_controller_menus.gd`, wpięte w `mw_gamepad.gd`): ustawienia `controller_menus`, `controller_trigger_press`,
+`controller_trigger_release` (schemat launchera), aktywne okno (okno z przyciskami, pytanie, ilość, zapis/wczytanie,
+opcje, wierzchni tryb GUI z indeksem okna, menu główne), pasek z ikonami wg typu pada (PlayStation, Xbox,
+Switch Pro, inne – Steam; ikony OpenMW w `ui/omw`), prawa gałka przewija pole okna (mControllerScrollWidget),
+okno z przyciskami liczy się jak tryb GUI dla pada (isInteractiveMessageBoxActive). Okna z obsługą jak w C++:
+InteractiveMessageBox (fokus od OK/Yes, krzyżak bez zawijania przy dwóch przyciskach, B przy jednym),
+ConfirmationDialog, CountDialog (L1/R1 – 1/maksimum, krzyżak ±1), MainMenu (krzyżak = Tab, B/Start – powrót),
+WaitDialog (A odpoczynek/czekanie, X do wyleczenia, krzyżak ±1 godz., L1/R1 – 1/24), BookWindow (L1/R1 strony,
+A weź, B zamknij), ScrollWindow (krzyżak ±40 j.), LevelupDialog (siatka 3 kolumn, A wybór, X „Done”),
+SaveGameDialog (domyślna nazwa zapisu „Day N - dzień miesiąc godz. a.m./p.m.”, Y – następna postać, krzyżak
+po liście i między OK/Anuluj), SettingsWindow (L1/R1 zakładki, B – OK). Okno bez obsługi pada (część 2) zachowuje
+dotychczasowe sterowanie – w OpenMW wszystkie okna mają obsługę, więc to tymczasowa różnica. Test:
+test_controller_menus (62).
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).

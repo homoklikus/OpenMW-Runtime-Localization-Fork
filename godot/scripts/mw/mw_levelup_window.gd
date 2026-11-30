@@ -275,6 +275,8 @@ func open() -> void:
 	visible = true
 	relayout()
 	main.gui.push("levelup", [self], func(): pass)
+	if main != null and main.get("controller_menus") != null:
+		main.controller_menus.window_opened(self)
 	if main.get("music") != null and main.music != null and main.music.enabled:
 		main.music.play_triumph()
 

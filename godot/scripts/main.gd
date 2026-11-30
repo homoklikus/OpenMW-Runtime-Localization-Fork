@@ -47,6 +47,7 @@ var custom_markers = preload("res://scripts/mw/mw_custom_markers.gd").new(self) 
 var edit_note = null                  # mw_edit_note.gd – EditNoteDialog
 var keyboard_nav = null               # mw_keyboard_nav.gd – KeyboardNavigation
 var gamepad = null                    # mw_gamepad.gd – ControllerManager (pad)
+var controller_menus = null           # mw_controller_menus.gd – [GUI] controller menus
 var look_diag = null                  # mw_look_diag.gd – źródła obrotu kamery (diagnostyka)
 var scripts_enabled := true            # ToggleScripts (World::toggleScripts) – skrypty lokalne i globalne
 var debug_render = null               # mw_debug_render.gd – ToggleBorders / TogglePathGrid / ToggleCollision*
@@ -360,6 +361,11 @@ func _ready() -> void:
 	gamepad.name = "ControllerManager"
 	gamepad.main = self
 	add_child(gamepad)
+	controller_menus = preload("res://scripts/mw/mw_controller_menus.gd").new()
+	controller_menus.name = "ControllerMenus"
+	controller_menus.main = self
+	controller_menus.configure(settings)
+	add_child(controller_menus)
 	console = preload("res://scripts/mw/mw_console.gd").new()
 	console.name = "Console"
 	console.main = self
@@ -2341,6 +2347,8 @@ func apply_live_settings() -> void:
 		tooltips.delay = float(settings.get("tooltip_delay", 0.0))
 	if gamepad != null:
 		gamepad.enabled = bool(settings.get("enable_controller", true))
+	if controller_menus != null:
+		controller_menus.configure(settings)
 	if combat != null:
 		combat.difficulty = int(settings.get("difficulty", 0))
 	if mw_hud != null and mw_hud.get("crosshair") != null and mw_hud.crosshair != null:

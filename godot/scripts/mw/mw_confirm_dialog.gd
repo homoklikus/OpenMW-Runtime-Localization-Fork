@@ -53,6 +53,8 @@ func ask(text: String, on_ok := Callable(), on_cancel := Callable()) -> void:
 	cancel.text = preload("res://scripts/mw/mw_l10n.gd").ctx_text("Interface", "Cancel", "Cancel")
 	cancel.pressed.connect(func(): _answer(false))
 	row.add_child(cancel)
+	if main != null and main.get("controller_menus") != null:
+		main.controller_menus.window_opened(self)
 	visible = true
 	await get_tree().process_frame
 	if is_instance_valid(panel):

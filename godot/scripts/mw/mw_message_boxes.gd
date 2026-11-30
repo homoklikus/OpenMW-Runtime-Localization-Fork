@@ -215,6 +215,8 @@ func create_interactive(message: String, buttons: Array, on_pressed: Callable, g
 			b2.focus_mode = Control.FOCUS_CLICK
 			b2.grab_focus.call_deferred()
 			break
+	if main != null and main.get("controller_menus") != null:
+		main.controller_menus.window_opened(self)
 	return interactive
 
 func press(i: int) -> bool:

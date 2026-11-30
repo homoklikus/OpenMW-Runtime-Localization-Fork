@@ -11,7 +11,8 @@ extends Node
 ##    RB = Tab, wciśnięcie lewej gałki – kursor pada wł./wył.; lewa gałka przesuwa kursor (oś × dt × 1500 / skala
 ##    interfejsu × gamepad cursor speed, wolniej z prawym spustem: × (1,5 − spust)), prawa gałka (Y) – kółko myszy;
 ##  - przyciski pada w trybie GUI nie trafiają do akcji gry (BindingsManager dostaje je tylko poza GUI).
-## Bez „controller menus” (domyślnie wyłączone w OpenMW); przypisania pada zmienia okno opcji (tryb Controller).
+## [GUI] controller menus (mw_controller_menus.gd): przyciski najpierw do aktywnego okna, spusty przełączają okna;
+## przypisania pada zmienia okno opcji (tryb Controller).
 
 const DEAD_ZONE := 0.1               # [Input] joystick dead zone
 
@@ -140,9 +141,13 @@ static func register_defaults() -> void:
 		if move:
 			InputMap.action_set_deadzone(act, DEAD_ZONE)
 
+## isGuiMode: tryb GUI albo okno z pytaniem (isInteractiveMessageBoxActive).
 func _gui_mode() -> bool:
 	var nav = main.get("keyboard_nav") if main != null else null
-	return nav != null and nav._gui_mode()
+	if nav != null and nav._gui_mode():
+		return true
+	var mb = main.get("message_boxes") if main != null else null
+	return mb != null and mb.is_interactive()
 
 static func dead(v: float) -> float:
 	return 0.0 if absf(v) < DEAD_ZONE else v
@@ -231,8 +236,14 @@ func _input(e: InputEvent) -> void:
 		return
 	if not _gui_mode():
 		return                                       # w grze – akcje z InputMap
+	var cm = main.get("controller_menus")
 	if e is InputEventJoypadButton and (e as InputEventJoypadButton).pressed:
-		gui_button((e as InputEventJoypadButton).button_index)
+		var bi := (e as InputEventJoypadButton).button_index
+		# [GUI] controller menus: najpierw aktywne okno (onControllerButtonEvent)
+		if cm == null or not cm.button(bi):
+			gui_button(bi)
+	elif e is InputEventJoypadMotion and cm != null:
+		cm.trigger((e as InputEventJoypadMotion).axis, (e as InputEventJoypadMotion).axis_value)
 	get_viewport().set_input_as_handled()            # w trybie GUI pad nie steruje akcjami gry
 
 func _process(dt: float) -> void:
@@ -243,7 +254,16 @@ func _process(dt: float) -> void:
 	var rx := dead(_axis(JOY_AXIS_RIGHT_X))
 	var ry := dead(_axis(JOY_AXIS_RIGHT_Y))
 	if _gui_mode():
-		if not gui_cursor:
+		var cm = main.get("controller_menus")
+		var cm_on: bool = cm != null and cm.enabled
+		if cm_on and ry != 0.0:
+			# okno z polem przewijania prawą gałką (mControllerScrollWidget): kursor nad nim
+			var swd = cm.scroll_widget()
+			if swd is Control and (swd as Control).is_visible_in_tree():
+				get_viewport().warp_mouse((swd as Control).get_global_rect().get_center())
+		if not gui_cursor or (cm_on and not cm.cursor_allowed()):
+			if cm_on and ry != 0.0 and cm.scroll_widget() != null:
+				_wheel(ry, dt)
 			return
 		# ControllerManager::update: kursor z lewej gałki (wolniej z prawym spustem), kółko z prawej
 		var slow := 1.5 - clampf(_axis(JOY_AXIS_TRIGGER_RIGHT), 0.0, 1.0)
@@ -255,13 +275,10 @@ func _process(dt: float) -> void:
 			p = p.clamp(Vector2.ZERO, vp.get_visible_rect().size - Vector2.ONE)
 			vp.warp_mouse(p)
 			_cursor = p
+			if cm_on:
+				cm.note_cursor_moved()               # setCursorVisible(true): A klika jak mysz
 		if ry != 0.0:
-			var w := InputEventMouseButton.new()
-			w.button_index = MOUSE_BUTTON_WHEEL_UP if ry < 0.0 else MOUSE_BUTTON_WHEEL_DOWN
-			w.pressed = true
-			w.factor = absf(ry) * dt * 1500.0 / 120.0
-			w.position = vp.get_mouse_position()
-			vp.push_input(w)
+			_wheel(ry, dt)
 		return
 	# MouseManager::update: rozglądanie prawą gałką
 	if rx == 0.0 and ry == 0.0:
@@ -280,6 +297,15 @@ func _process(dt: float) -> void:
 	if main.get("look_diag") != null:
 		main.look_diag.add("pad", yaw, pitch, {"device": device, "name": Input.get_joy_name(device), "rx": rx, "ry": ry})
 	pl.controller.look(yaw, pitch)        # vanityRotateCamera albo obrót gracza (playerlooking)
+
+func _wheel(ry: float, dt: float) -> void:
+	var vp := get_viewport()
+	var w := InputEventMouseButton.new()
+	w.button_index = MOUSE_BUTTON_WHEEL_UP if ry < 0.0 else MOUSE_BUTTON_WHEEL_DOWN
+	w.pressed = true
+	w.factor = absf(ry) * dt * 1500.0 / 120.0
+	w.position = vp.get_mouse_position()
+	vp.push_input(w)
 
 func _axis(a: int) -> float:
 	if has_meta("test_axes"):
