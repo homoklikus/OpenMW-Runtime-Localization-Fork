@@ -1734,6 +1734,32 @@ oczekiwanie z bieżącej odległości), druga – od tego testu do końca skrypt
 (brak node gltf-validator) i test_gdextension (biblioteka natywna niezbudowana w chmurze). Testy na RTX 5090 –
 po stronie użytkownika.
 
+### 7.21u Porównanie nokautu z OpenMW (roadmapa 1.2, sekcja 4)
+
+Nowy scenariusz modułu MCP-openMW: `lua/scripts/rlf_knock` (skrypt globalny i aktora) z `openmw_mcp/knockcmp.py`,
+uruchamiany bez restartu serwera MCP (żądanie `Raporty/mcp/knock/pending/request.json` + `openmw_record_compare_start`,
+jak porównania AI i pływania); strona portu `godot/tools/knock_compare.gd` / `.tscn` (MCP Godota na RTX, headless).
+Gracz w Seyda Neen (−12500, −73500, 300), po 3 s kondycja „indrele rathryon” ustawiona na −20 (CharacterController:
+nokaut przy kondycji < 0), co 0,1 s przez 20 s: aktywna grupa dolnej części ciała i tułowia, kondycja.
+
+| | OpenMW 0.51 | port |
+|---|---|---|
+| nokaut (grupa knockout) | tak, od 0,01 s | tak, od 0,11 s (pierwsza klatka po ustawieniu) |
+| kondycja ≥ 0 | 6,16 s | 6,10 s |
+| koniec grupy knockout (wstanie dograne) | 7,81 s | 7,77 s |
+| czas nokautu | 7,80 s | 7,67 s |
+| odnowa kondycji | 3,301 j./s | 3,299 j./s |
+
+Zgodne. Po wstaniu OpenMW zgłasza grupę ruchu (idle/walkforward – wędrówka wraca), port – pustą: grupy podstawowe
+(ruch, bezczynność) gra w porcie sam AnimationPlayer, poza warstwami `mw_anim_layers` – tego scenariusz portu nie
+widzi. Dziennik OpenMW dzieli wiersze dłuższe niż ok. 4 KB, wstawiając znacznik czasu i gubiąc znak na granicy –
+próbki wypisywane po 20 w wierszu (pierwszy przebieg odczytany po ręcznej poprawce, drugi już bez niej).
+Testy modułu: test_knockcmp (3).
+
+Punkty 3.2–3.6 nie mają porównania automatycznego: API Lua OpenMW 0.51 nie udostępnia wykrycia (GetLOS/
+GetDetected), wykonania MWScript (SetAngle), przemiany w wilkołaka ani wejścia pada w menu; ustawienia skryptów
+kamery są w OpenMW skryptami Lua – port je przeniósł, porównanie byłoby tylko obrazem.
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).

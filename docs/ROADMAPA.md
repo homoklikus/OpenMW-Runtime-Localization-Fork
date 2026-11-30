@@ -18,7 +18,7 @@ Priorytety: **P1** – widoczne w każdej sesji gry, **P2** – częste, **P3** 
 | # | Zadanie | Źródło OpenMW | Weryfikacja | Prio |
 |---|---|---|---|---|
 | 1.1 | Animacja pływania w trzeciej osobie – **zrobione** po porównaniu liczbowym z OpenMW (MCP swimcmp: grupy, tempo, prędkość, poziom pływania, obrót): swimturn*/turn*, ruch w bok × 0,75, ruch z animacji, poziom pływania z wymiarów renderowania, skala rasy NPC, NPC z grupami swim* | CharacterController, Actor::getCurrentSpeed, Npc::adjustScale | test_swim_move, swimcmp (RTX) | P1 |
-| 1.2 | ~~Powalenie za życia: grupy knockdown/knockout~~ – **zrobione** (test_knockdown); zostaje mechanics_compare | CharacterController, CreatureStats | test_knockdown, mechanics_compare | P2 |
+| 1.2 | ~~Powalenie za życia: grupy knockdown/knockout~~ – **zrobione** (test_knockdown); nokaut porównany z OpenMW na prawdziwych danych (scenariusz MCP rlf_knock / knockcmp: czas trwania 7,67 s ↔ 7,80 s, odnowa kondycji 3,299 ↔ 3,301 j./s) | CharacterController, CreatureStats | test_knockdown, mechanics_compare | P2 |
 | 1.3 | ~~Warstwy animacji górnej części ciała~~ – **zrobione** (`mw_anim_layers.gd`, test_anim_layers); zostaje sprawdzenie na RTX z bronią (1.4) | Animation::play (blend masks, priorytety grup) | test_anim_layers, RTX | P1 |
 | 1.4 | Animacje broni: dobycie/schowanie, ataki (chop/slash/thrust, łuk, kusza, rzut), blok – **gracz i NPC wręcz zrobione** (sprawdzone na RTX); blok tarczą, odrzut, strzały NPC i ataki stworzeń zrobione (test_block, test_npc_weapon_anim); także stworzenia dwunożne z bronią; walka sprawdzona na RTX – **zrobione** | updateWeaponState, weapontype.hpp | test_weapon_anim, test_player_weapon_anim, MCP capture | P1 |
 | 1.5 | Rzucanie czarów: spellcast (self/touch/target) – **zrobione**: gracz, NPC w walce i AiCast (Cast/ExplodeSpell ze skryptów: pakiet AI z animacją, rzut bez many i bez losowania, bez animacji – rzut od razu) | CharacterController, AiCast | test_player_weapon_anim, test_npc_weapon_anim, test_ai_cast, mechanics_compare | P1 |
@@ -53,8 +53,10 @@ Priorytety: **P1** – widoczne w każdej sesji gry, **P2** – częste, **P3** 
 2. Porównania MCP dla wszystkich pozycji „Zaimplementowane” z punktów 1–3, które da się porównać. **AI (3.1) zrobione**
    na prawdziwych danych: port przez scenę `tools/ai_compare.tscn` na RTX; różnica „aktorzy poza zasięgiem
    przetwarzania się ruszają” znaleziona i naprawiona (zasięg przetwarzania aktorów jak Actors::update).
-   Pozostałe punkty 3.2–3.6 nie mają scenariusza w module MCP (SetAngle, GetLOS, ustawienia skryptów kamery, pad,
-   wilkołak) – porównanie wymagałoby nowych scenariuszy Lua.
+   **Nokaut (1.2) zrobiony** nowym scenariuszem MCP `rlf_knock` (knockcmp.py, bez restartu serwera – żądanie
+   w `Raporty/mcp/knock/pending`). Punkty 3.2–3.6 (SetAngle, GetLOS/GetDetected, ustawienia skryptów kamery, pad,
+   wilkołak) – API Lua OpenMW 0.51 nie daje dostępu do potrzebnych danych (wykrycie, wykonanie MWScript,
+   przemiana w wilkołaka, wejście pada w menu), więc nie da się ich porównać automatycznie.
 3. Aktualizacja `INWENTARYZACJA-OPENMW.md` i raportu etapu; dopiero potem decyzja o etapie 11 (mody).
 
 ## Zrobione w tym audycie
