@@ -1440,6 +1440,26 @@ bywała inną kamerą i wybór kawałków skakał). Sprawdzenie obrazu na danych
 okno gry przestało dostawać klatki (prawdopodobnie zablokowany ekran), do powtórzenia. Obiekty na horyzoncie
 (ObjectPaging) – część 2.
 
+### 7.21j Daleki teren (roadmapa 2.5, część 2 – obiekty) i sprawdzenie na RTX
+
+MWObjectPaging jak ObjectPaging (`[Terrain] object paging`, `object paging min size`; ustawienia `object_paging`,
+`object_paging_min_size`): dla każdego kawałka dalekiego terenu referencje jego komórek typu Static, Activator,
+Door, Container tylko w kawałkach mniejszych niż 2 komórki (typeFilter), bez ukrytych znaczników i obiektów
+wyłączonych w stanie gry, pominięte, gdy promień kuli granicznej modelu × skala < odległość od punktu widzenia ×
+min size × min size merge factor (pierwszy próg ObjectPaging; drugi, zależny od kosztu scalania – nie);
+geometria ze skinningiem w pozie wiązania (CopyOp: getSourceGeometry), bez kolizji, świateł i cząsteczek.
+Obiekty liczone dla (kawałek, rozmiar), niezależnie od zszywania terenu (ObjectPaging::getChunk), budowane po
+terenie w kolejnych klatkach. Zamiast scalania geometrii – wspólny MultiMesh na część modelu dla wszystkich
+kawałków (pierwsza wersja z MultiMesh na kawałek dawała 28 tys. wywołań rysowania).
+
+Na RTX gracza (Seyda Neen, odległość widzenia 1500 m): 63 kawałki terenu, 31 881 obiektów z 989 modeli (16 873
+odrzuconych jako za małe), około 12,8 tys. wywołań rysowania, 40–50 FPS (bez obiektów ~77). Pokrycie
+(`--distant=mask`, kamera 70 m nad Seyda Neen, widok na północ): daleki teren we wszystkich kolumnach obrazu od
+horyzontu w dół do granicy wczytanych komórek; cienkie przerwy tylko przy tej granicy (obiekty wczytanych komórek
+na tle dalekiego terenu), bez pęknięć dalej. Wcześniejsze zawieszenia okna przy sprawdzaniu: gracz ustawiony
+17 m nad ziemią ginął od upadku (scenariusz diagnostyczny, nie błąd). Wydajność obiektów – do optymalizacji
+na końcu (scalanie po materiałach, mniej przebiegów).
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).
