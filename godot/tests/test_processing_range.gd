@@ -61,12 +61,19 @@ func _run() -> void:
 	check(npc.global_position.distance_to(p1) > 0.05, "AiTravel poza zasięgiem: aktor idzie (%s m)" % npc.global_position.distance_to(p1))
 	# --- zanikanie przy 95 % zasięgu
 	st.packages = []
+	main.player.fly = true                     # gracz bez grawitacji – stała odległość
+	main.player.velocity = Vector3.ZERO
+	await _frames(10)                          # aktor po AiTravel zdąży stanąć
 	dist = ai.mw_pos(npc).distance_to(ai.mw_pos(main.player))
 	main.settings["actors_processing_range"] = dist / 0.95
 	await _frames(3)
 	var model: Node = npc.get_node("Model")
 	var alpha := float(model.get_meta("mw_alpha", 1.0))
-	check(model.visible and absf(alpha - 0.5) < 0.05, "updateVisibility: 95 % zasięgu – połowa widoczności (%s)" % alpha)
+	var pr: float = main.settings["actors_processing_range"]
+	var d_now: float = ai.mw_pos(npc).distance_to(ai.mw_pos(main.player))
+	var expect := clampf(1.0 - (d_now - 0.9 * pr) / (0.1 * pr), 0.0, 1.0)
+	check(model.visible and alpha > 0.05 and alpha < 0.95 and absf(alpha - expect) < 0.05,
+		"updateVisibility: ok. 95 %% zasięgu – częściowa widoczność (%s, oczekiwane %s)" % [alpha, expect])
 	var gi: Array = model.find_children("*", "GeometryInstance3D", true, false)
 	check(not gi.is_empty() and absf((gi[0] as GeometryInstance3D).transparency - (1.0 - alpha)) < 0.001, "przezroczystość siatek modelu")
 	main.settings["actors_processing_range"] = 7168.0

@@ -1688,6 +1688,52 @@ Testy Godota z danymi testowymi (81 skryptów, 6 równolegle, headless): 81/81, 
 test_knockdown, test_ai_cast, test_sound_world (tempo klatek) i test_werewolf_rules (stan pływania z poprzedniej
 klatki – test poprawiony) przeszły w powtórce pojedynczej.
 
+### 7.21t Zamknięcie etapu – porównanie AI z OpenMW na prawdziwych danych, zasięg przetwarzania aktorów (sekcja 4)
+
+Strona portu porównania AI (`tools/ai_compare.gd`) działa teraz także jako scena `tools/ai_compare.tscn`
+z argumentami z override.cfg ([mwgodot] cli/request, cli/out, cli/data, …) – uruchomiona przez MCP Godota na
+RTX użytkownika (headless, bez okna) na danych z `MorrowindGoDot/base`, ten sam scenariusz co przebieg OpenMW 0.51
+z 2026-11-30 (Seyda Neen, gracz −12500, −73500, 300; 3 s ustalenia, 30 s próbek co 1 s), porównanie
+`openmw_mcp.aicmp` (tylko liczby; pliki tymczasowe usunięte).
+
+Wynik przed poprawką: pakiety 26/27, ruch zgodny 15/27 – w OpenMW żaden aktor dalej niż ok. 7200 j. od gracza się
+nie ruszył (25 aktorów), w porcie ruszało się 23 z 25. Przyczyna: Actors::update – AI tylko w [Game] actors
+processing range (7168 j.), poza nim AiSequence::execute(outOfRange) wykonuje wyłącznie pakiety alwaysActive
+(AiTravel); w części ruchu aktor poza zasięgiem (bez aktywnego AiTravel) jest nieaktywny (setActorActive(false) –
+bez fizyki, CharacterController bez aktualizacji), a updateVisibility ukrywa go (maska węzła 0) i od 90 %
+zasięgu wygasza (setVisibility). Port tego nie miał.
+
+Poprawka: `mw_ai.update_actor` – zasięg z ustawień, poza nim AI zatrzymane poza AiTravel (bez powitań, kwestii
+bezczynności i angażowania walki), aktor nieaktywny przez PROCESS_MODE_DISABLED (CollisionObject3D poza
+symulacją, animacje stoją), model ukryty; w zasięgu – przezroczystość z odległości (od 90 % do 100 % zasięgu)
+i z efektów jak CharacterController::setVisibility (Niewidzialność: NPC 0,05, gracz 0,25; Kameleon × clamp(1 −
+k/100, 0,25, 0,75)) przez GeometryInstance3D.transparency, ze światłem niesionym przez aktora osłabionym tak samo
+(setActorFade). Dotąd Niewidzialność i Kameleon nie zmieniały wyglądu.
+
+| Przebieg (port) | Pakiety | Ruch zgodny | Aktorzy > 7168 j. w ruchu |
+|---|---|---|---|
+| przed poprawką, bez skryptów | 26/27 | 15/27 | 23 z 25 |
+| po poprawce, bez skryptów | 26/27 | 26/27 | 0 z 19 |
+| po poprawce, ze skryptami (jak OpenMW) | 29/29 | 28/29 | 0 z 24 |
+
+Pozostałe różnice: bez skryptów „chargen dock guard” nie ma AiTravel nadawanego skryptem (ze skryptami zgodny);
+ze skryptami Fargoth (wędrówka 512 j.) w porcie przez 30 s stał – losowy wybór bezczynności (w poprzednich
+przebiegach portu szedł). Test: test_processing_range (12).
+
+Przy pełnym przebiegu `tools/run_tests.sh` wyszło, że osiem nowych testów etapu (test_wander_start,
+test_set_angle, test_los, test_script_settings, test_controller_menus, test_controller_craft, test_werewolf_rules,
+test_processing_range) nie wypisywało wiersza RESULT, którego skrypt szuka przy `set -o pipefail` – przebieg
+zatrzymywał się na pierwszym z nich mimo braku błędów. Dopisane.
+
+**Pełny `tools/run_tests.sh` (chmura, headless; zrzuty w Xvfb + lavapipe):** wszystkie kroki zaliczone – pytest
+konwertera, launcher Qt, konwersja danych syntetycznych, wszystkie testy Godota (104 skrypty) i testy z renderowaniem
+(zrzuty, test_loading_render, render_first_person, render_sunglare, render_ripples, test_water_coplanar,
+test_moons_render). Przebieg w dwóch częściach: pierwsza zatrzymała się na test_processing_range (sprawdzenie
+zanikania liczyło oczekiwaną widoczność z odległości sprzed opadania gracza – test poprawiony: gracz bez grawitacji,
+oczekiwanie z bieżącej odległości), druga – od tego testu do końca skryptu. Pominięte jak dotąd: walidator glTF
+(brak node gltf-validator) i test_gdextension (biblioteka natywna niezbudowana w chmurze). Testy na RTX 5090 –
+po stronie użytkownika.
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).

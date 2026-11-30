@@ -50,7 +50,11 @@ Priorytety: **P1** – widoczne w każdej sesji gry, **P2** – częste, **P3** 
 ## 4. Zamknięcie etapu 10
 
 1. Pełny `tools/run_tests.sh` (chmura, Xvfb + lavapipe) i testy na RTX 5090 użytkownika.
-2. Porównania MCP dla wszystkich pozycji „Zaimplementowane” z punktów 1–3, które da się porównać.
+2. Porównania MCP dla wszystkich pozycji „Zaimplementowane” z punktów 1–3, które da się porównać. **AI (3.1) zrobione**
+   na prawdziwych danych: port przez scenę `tools/ai_compare.tscn` na RTX; różnica „aktorzy poza zasięgiem
+   przetwarzania się ruszają” znaleziona i naprawiona (zasięg przetwarzania aktorów jak Actors::update).
+   Pozostałe punkty 3.2–3.6 nie mają scenariusza w module MCP (SetAngle, GetLOS, ustawienia skryptów kamery, pad,
+   wilkołak) – porównanie wymagałoby nowych scenariuszy Lua.
 3. Aktualizacja `INWENTARYZACJA-OPENMW.md` i raportu etapu; dopiero potem decyzja o etapie 11 (mody).
 
 ## Zrobione w tym audycie
