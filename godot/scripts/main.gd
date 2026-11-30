@@ -2953,7 +2953,7 @@ func _perf_tree_report() -> void:
 	call_deferred("_perf_tree_install")      # nie w trakcie przebiegu _process (sondy są w nim węzłami)
 
 func _perf_tree_install() -> void:
-	MWPerfProbe.install(get_tree().root, _perf_tree)
+	preload("res://scripts/mw/mw_perf_probe.gd").install(get_tree().root, _perf_tree)
 
 ## Liczniki węzłów silnika poza skryptami (miksery animacji, szkielety, cząsteczki, światła) – do --perf.
 var _perf_ab_state := 0
