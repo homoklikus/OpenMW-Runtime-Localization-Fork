@@ -41,6 +41,10 @@ GAME_SCHEMA: list[Opt] = [
     Opt("shadows", "graphics", "choice", "medium", "Jakość cieni", "Shadow quality", ("off", "low", "medium", "high")),
     Opt("load_radius", "graphics", "int", 1, "Komórki wokół gracza", "Cells around player", lo=1, hi=3),
     Opt("view_distance", "graphics", "int", 1500, "Odległość widzenia [m]", "View distance [m]", lo=200, hi=6000),
+    # [Terrain] distant terrain (OpenMW: domyślnie wyłączony) – teren poza wczytanymi komórkami do odległości widzenia
+    Opt("distant_terrain", "graphics", "bool", False, "Daleki teren (poza wczytanymi komórkami)", "Distant land"),
+    Opt("lod_factor", "graphics", "float", 1.0, "Daleki teren: współczynnik LOD", "Distant land: LOD factor",
+        lo=0.25, hi=4.0),
     Opt("water", "graphics", "bool", True, "Woda", "Water"),
     Opt("rain_ripple_detail", "graphics", "int", 1, "Kręgi deszczu na wodzie (0 – proste, 1 – rzadkie, 2 – gęste)",
         "Rain ripple detail (0 simple, 1 sparse, 2 dense)", lo=0, hi=2),

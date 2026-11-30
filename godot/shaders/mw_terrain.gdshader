@@ -8,6 +8,7 @@ uniform sampler2D index_map : filter_nearest, repeat_disable;  // R8: indeks w p
 uniform float tiles = 16.0;       // kafli na komórkę
 uniform float uv_repeat = 16.0;   // powtórzeń tekstury na komórkę (raz na kaflę, jak w grze)
 uniform float layer_count = 1.0;
+uniform float index_scale = 255.0;  // R8 – indeks × 255; daleki teren z dużą paletą (R16F) – 1
 // Odbicie wody (OpenMW Reflection: ClipCullNode z płaszczyzną poziomu wody): w przebiegu odbicia (warstwa 20 kamery)
 // teren poniżej wody odrzucony – inaczej dno zasłaniałoby odbicie.
 global uniform float mw_water_clip_y;
@@ -22,7 +23,7 @@ void vertex() {
 
 float layer_at(ivec2 t) {
 	t = clamp(t, ivec2(0), ivec2(int(tiles) - 1));
-	return floor(texelFetch(index_map, t, 0).r * 255.0 + 0.5);
+	return floor(texelFetch(index_map, t, 0).r * index_scale + 0.5);
 }
 
 void fragment() {

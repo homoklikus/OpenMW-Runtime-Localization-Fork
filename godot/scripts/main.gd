@@ -3665,6 +3665,52 @@ func _update_streaming(_force: bool) -> void:
 			loaded.erase(key)
 			if navmesh != null:
 				navmesh.clear_cell(key)
+	_update_distant(g, _force or not todo.is_empty())
+
+## [Terrain] distant terrain (domyślnie wyłączony, jak OpenMW): MWDistantLand poza aktywną siatką; punkt widzenia –
+## kamera, przeliczenie wyboru kawałków po przesunięciu o 1/8 komórki albo zmianie siatki (wymuszone – pod ekranem
+## wczytywania wszystkie kawałki od razu).
+var distant_land = null                  # mw_distant_land.gd
+var _distant_at := Vector3(INF, INF, INF)
+var _distant_grid := Vector4i()
+
+func _update_distant(g: Vector2i, force: bool) -> void:
+	if not bool(settings.get("distant_terrain", false)) and arg("distant").is_empty():
+		if distant_land != null:
+			distant_land.queue_free()
+			distant_land = null
+		return
+	if distant_land == null:
+		distant_land = preload("res://scripts/mw/mw_distant_land.gd").new()
+		distant_land.name = "DistantLand"
+		var t0 := Time.get_ticks_msec()
+		var ok: bool = distant_land.setup(data_dir)
+		print("MWGODOT_DISTANT ", JSON.stringify({"setup_ms": Time.get_ticks_msec() - t0, "ok": ok,
+			"cells": (distant_land.header.get("cells", {}) as Dictionary).size(),
+			"from_terrain_json": bool(distant_land.header.get("from_terrain_json", false))}))
+		if not ok:
+			distant_land.free()
+			distant_land = null
+			settings["distant_terrain"] = false       # dane bez world/distant – bez dalekiego terenu
+			return
+		add_child(distant_land)
+	distant_land.visible = interior.is_empty()
+	if not interior.is_empty():
+		return
+	var cam := view_camera()
+	var vp: Vector3 = cam.global_position if cam != null else player.global_position
+	distant_land.view_distance = (cam.far if cam != null else float(settings.get("view_distance", 1500))) * MWCoords.UNITS_PER_METER
+	distant_land.lod_factor = float(settings.get("lod_factor", 1.0))
+	var grid := Vector4i(g.x - radius, g.y - radius, g.x + radius + 1, g.y + radius + 1)
+	if force or grid != _distant_grid or vp.distance_to(_distant_at) > MWCoords.CELL_SIZE / 8.0 / MWCoords.UNITS_PER_METER:
+		_distant_at = vp
+		_distant_grid = grid
+		var t1 := Time.get_ticks_msec()
+		distant_land.update_view(vp, grid, force)
+		if not arg("distant").is_empty():
+			print("MWGODOT_DISTANT ", JSON.stringify({"update_ms": Time.get_ticks_msec() - t1, "force": force,
+				"chunks": distant_land.chunk_keys().size(), "pending": distant_land.pending(), "visited": distant_land.stats.visited,
+				"view_distance": distant_land.view_distance, "grid": str(grid)}))
 
 ## Scene::testExteriorCells / testInteriorCells (TestCells, TestInteriorCells – tylko bez gry): każda komórka po kolei
 ## wczytana i od razu zwolniona pod ekranem ładowania z etykietą „Testing … (i/N)...”. → liczba komórek
