@@ -71,6 +71,9 @@ func push(mode: String, windows: Array, exit := Callable()) -> void:
 	_set_visible(windows, true, [])
 	history.append("push:" + mode)
 	update_visible()
+	var cm = main.get("controller_menus") if main != null else null
+	if cm != null and cm.enabled:
+		cm.mode_pushed.call_deferred(mode)          # pushGuiMode: aktywne okno pada
 
 ## popGuiMode.
 func pop() -> void:
@@ -84,6 +87,9 @@ func pop() -> void:
 		if _nav() != null:
 			_nav().restore_focus.call_deferred(String(stack.back().mode))   # restoreFocus(mode)
 	update_visible()
+	var cm = main.get("controller_menus") if main != null else null
+	if cm != null and cm.enabled:
+		cm.mode_resumed.call_deferred()              # popGuiMode: reapplyActiveControllerWindow
 
 ## removeGuiMode.
 func remove(mode: String) -> void:

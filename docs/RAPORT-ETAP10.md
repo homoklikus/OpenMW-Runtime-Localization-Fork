@@ -1574,6 +1574,33 @@ po liście i między OK/Anuluj), SettingsWindow (L1/R1 zakładki, B – OK). Okn
 dotychczasowe sterowanie – w OpenMW wszystkie okna mają obsługę, więc to tymczasowa różnica. Test:
 test_controller_menus (62).
 
+### 7.21p Controller menus, część 2a – tryb menu, pojemnik, towarzysz, handel (roadmapa 3.5)
+
+Tryb menu portu to jeden węzeł z kilkoma oknami; dla pada rozbity na okna trybu jak GuiModeState w OpenMW:
+GM_Inventory {mapa, ekwipunek, magia, statystyki}, GM_Container {pojemnik, ekwipunek}, GM_Companion {ekwipunek,
+towarzysz}, GM_Barter {ekwipunek, kupiec}. Wejście w tryb (pushGuiMode): pojemnik – okno pojemnika, inne –
+następne widoczne okno od zapamiętanego (ekwipunek zaczyna od strony ekwipunku; handel i towarzysz – od okna
+kupca/towarzysza); wyjście z trybu wyższego przywraca stan aktywności (popGuiMode).
+
+* GM_Inventory: aktywne okno na środku ekranu (ekwipunek do 1600 × 750, magia i statystyki 600 × 750, w granicach
+  wysokości bez paska i zakładek), nieaktywne pod dolną krawędzią; InventoryTabsOverlay u góry (MW_Dialog 48 j.,
+  L2, #{sMap}/#{sInventory}/#{sMagicMenu}/#{sStats}, R2; klik zakładki – aktywne okno).
+* ItemView: fokus komórki z ramką omw_menu_icon_active, krzyżak po kolumnach jak onControllerButton (góra/dół
+  w kolumnie z zawinięciem, lewo/prawo o kolumnę, ostatnia kolumna – ostatni przedmiot), przewinięcie, gdy kolumna
+  > 3; fokus utrzymany po odświeżeniu siatki.
+* ekwipunek: A – użyj/załóż (bez okna ilości), w pojemniku/u towarzysza – przełóż, w handlu – sprzedaj; X – upuść
+  (okno ilości #{sDrop}), w pojemniku – weź wszystko, w handlu – oferta; L1/R1 – kategorie; B – wyjście.
+* pojemnik: A – weź, X – weź wszystko, R1 – pozbądź się ciała (gdy przycisk widoczny), B – zamknij.
+* towarzysz: A – weź, B – zamknij; kupiec: A – kup, X – oferta (okno ilości kwoty: kupno do oferty kupca,
+  sprzedaż do złota kupca, potem oferta), L1/R1 – kategorie, B – anuluj.
+* magia: lista czarów z fokusem (krzyżak ±1/±10 z zawinięciem jak MWGui::wrap, L1/R1 – pierwszy czar
+  poprzedniej/następnej grupy, A – wybór); statystyki: B; mapa: X świat/okolica, Y – wyśrodkowanie, krzyżak
+  przesuwa mapę świata o 100 j. (mapa okolicy portu jest zawsze wyśrodkowana na graczu – bez przewijania).
+
+Bez podpowiedzi przedmiotów pada ([GUI] controller tooltips, R3 „Info”) – w części 2b. Test: test_controller_menus
+(79; w tym zakładki, układ okien, fokus siatki, kategorie, magia, statystyki, pojemnik). Handel bez testu
+automatycznego (wymaga rozmowy z kupcem).
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).

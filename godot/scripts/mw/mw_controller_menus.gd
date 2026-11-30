@@ -13,10 +13,11 @@ extends CanvasLayer
 ##    inne – Steam);
 ##  - kursor pada: okno może go wyłączyć (mDisableGamepadCursor), A działa jak klik tylko gdy kursor był
 ##    widoczny (ruszony lewą gałką).
-## Obsłużone okna (część 1): InteractiveMessageBox, ConfirmationDialog, CountDialog, MainMenu, WaitDialog,
-## BookWindow/ScrollWindow, LevelupDialog, SaveGameDialog, SettingsWindow. Pozostałe okna (ekwipunek,
-## handel, rozmowa, dziennik, mapa, statystyki, magia, szybkie klawisze, kreator postaci, usługi, alchemia,
-## zaklinanie, tworzenie czarów) – dotychczasowe sterowanie (roadmapa 3.5, część 2).
+## Obsłużone okna: InteractiveMessageBox, ConfirmationDialog, CountDialog, MainMenu, WaitDialog,
+## BookWindow/ScrollWindow, LevelupDialog, SaveGameDialog, SettingsWindow (część 1); tryb menu – mapa, ekwipunek,
+## magia, statystyki z zakładkami (InventoryTabsOverlay), pojemnik, towarzysz, handel z ItemView (część 2a).
+## Pozostałe (rozmowa, dziennik, szybkie klawisze, kreator postaci, usługi, alchemia, zaklinanie, tworzenie
+## czarów) – dotychczasowe sterowanie.
 
 const UI := preload("res://scripts/mw/mw_ui.gd")
 const L10n := preload("res://scripts/mw/mw_l10n.gd")
@@ -127,7 +128,7 @@ func active_window():
 	var gui = main.get("gui")
 	if gui != null and not gui.stack.is_empty():
 		var e: Dictionary = gui.stack.back()
-		var wins: Array = e.windows
+		var wins: Array = mode_windows(e)
 		if wins.is_empty():
 			return null
 		var mode := String(e.mode)
@@ -141,7 +142,52 @@ func active_window():
 		return mm
 	return null
 
+## Okna trybu (GuiModeState::mWindows). Tryb menu portu to jeden węzeł z kilkoma oknami – rozbity na okna jak
+## w OpenMW: GM_Inventory {mapa, ekwipunek, magia, statystyki}, GM_Container {pojemnik, ekwipunek},
+## GM_Companion {ekwipunek, towarzysz}, GM_Barter {ekwipunek, kupiec}.
+var _subs := {}
+
+func _sub(kind: String) -> Dictionary:
+	if not _subs.has(kind):
+		_subs[kind] = {"sub": kind}
+	return _subs[kind]
+
+func mode_windows(e: Dictionary) -> Array:
+	var wins: Array = e.windows
+	var mm = main.get("menu_mode")
+	if mm == null or wins.is_empty() or wins[0] != mm:
+		return wins
+	match String(e.mode):
+		"inventory":
+			return [_sub("map"), _sub("inventory"), _sub("spells"), _sub("stats")]
+		"container":
+			return [_sub("container"), _sub("inventory")]
+		"companion":
+			return [_sub("inventory"), _sub("companion")]
+		"barter":
+			return [_sub("inventory"), _sub("barter")]
+	return wins
+
+## Panel okna podrzędnego trybu menu (albo okno mapy).
+func sub_panel(d: Dictionary) -> Control:
+	var mm = main.get("menu_mode")
+	var k := String(d.sub)
+	if k == "map":
+		var mw = main.get("map_window")
+		return mw._win if mw != null and mw.get("_win") != null and is_instance_valid(mw._win) else null
+	if k == "companion":
+		k = "container"
+	if mm == null or not (mm.windows as Dictionary).has(k):
+		return null
+	var w = mm.windows[k]
+	return w if is_instance_valid(w) else null
+
 func _win_visible(w) -> bool:
+	if w is Dictionary:
+		var p := sub_panel(w)
+		if String(w.sub) == "map":
+			return p != null and bool(main.map_window.visible) and p.is_visible_in_tree()
+		return p != null and p.visible and not bool(main.menu_mode.is_hidden(String(w.sub))) if String(w.sub) in ["inventory", "spells", "stats"] else p != null and p.visible
 	return w != null and is_instance_valid(w) and bool(w.get("visible")) and not (w is Node and (w as Node).has_meta("gui_suspended"))
 
 ## cycleActiveControllerWindow.
@@ -151,7 +197,7 @@ func cycle(next: bool) -> void:
 		return
 	var e: Dictionary = gui.stack.back()
 	var mode := String(e.mode)
-	var wins: Array = e.windows
+	var wins: Array = mode_windows(e)
 	var idx := 0
 	if wins.size() > 1:
 		idx = int(active.get(mode, 0))
@@ -170,20 +216,59 @@ func set_active(mode: String, idx: int) -> void:
 	var wins: Array = []
 	for e in gui.stack:
 		if String(e.mode) == mode:
-			wins = e.windows
+			wins = mode_windows(e)
 	if wins.is_empty():
 		return
 	idx = clampi(idx, 0, wins.size() - 1)
 	active[mode] = idx
-	for i in wins.size():
-		if i != idx and wins[i] != null and is_instance_valid(wins[i]) and wins[i].has_method("set_active_controller_window"):
-			wins[i].set_active_controller_window(false)
-	if wins[idx] != null and wins[idx].has_method("set_active_controller_window"):
-		wins[idx].set_active_controller_window(true)
+	_reapply(mode, wins)
 	cursor_visible = false
 	history.append(["active", mode, idx])
 	if wins.size() > 1 and main.get("audio") != null and main.audio != null:
 		main.audio.play("Menu Size")
+
+## reapplyActiveControllerWindow: najpierw nieaktywne, na końcu aktywne okno.
+func _reapply(mode: String, wins: Array) -> void:
+	var idx := clampi(int(active.get(mode, 0)), 0, wins.size() - 1)
+	for i in wins.size():
+		if i != idx:
+			_set_window_active(mode, wins[i], false)
+	_set_window_active(mode, wins[idx], true)
+
+func _set_window_active(mode: String, w, on: bool) -> void:
+	if w is Dictionary:
+		_sub_active(mode, w, on)
+	elif w != null and is_instance_valid(w) and w.has_method("set_active_controller_window"):
+		w.set_active_controller_window(on)
+
+## pushGuiMode (controller menus): pojemnik – okno pojemnika; inne tryby – pierwsze widoczne okno od zapamiętanego.
+func mode_pushed(mode: String) -> void:
+	if not enabled:
+		return
+	var gui = main.get("gui")
+	if gui == null or gui.stack.is_empty() or String(gui.stack.back().mode) != mode:
+		return
+	if mode == "container":
+		set_active(mode, 0)
+		return
+	if int(active.get(mode, 0)) != 0:
+		active[mode] = int(active[mode]) - 1
+	var before := int(active.get(mode, 0))
+	cycle(true)
+	if int(active.get(mode, 0)) == before:
+		var wins: Array = mode_windows(gui.stack.back())
+		if not wins.is_empty():
+			_reapply(mode, wins)
+
+## popGuiMode: okna trybu, który znów jest na wierzchu, odzyskują stan aktywności.
+func mode_resumed() -> void:
+	var gui = main.get("gui")
+	if not enabled or gui == null or gui.stack.is_empty():
+		return
+	var e: Dictionary = gui.stack.back()
+	var wins: Array = mode_windows(e)
+	if not wins.is_empty():
+		_reapply(String(e.mode), wins)
 
 ## isGamepadCursorAllowed aktywnego okna (mDisableGamepadCursor).
 func cursor_allowed() -> bool:
@@ -262,7 +347,11 @@ func _process(_dt: float) -> void:
 	if not enabled or not gui_mode:
 		if bar != null:
 			bar.visible = false
+		if tabs != null:
+			tabs.visible = false
 		return
+	if tabs != null and tabs.visible and String(main.gui.get_mode()) != "inventory":
+		tabs.visible = false
 	var dev: int = load("res://scripts/mw/mw_gamepad.gd").active_device
 	controller_type = type_from_name(Input.get_joy_name(dev)) if dev >= 0 and dev < 1000 else ""
 	var w = active_window()
@@ -388,6 +477,24 @@ func _key(k: Key, shift := false) -> void:
 ## {button: Callable(w, b) -> bool, buttons: Callable(w) -> Dictionary, cursor: bool, scroll: Callable(w)} albo {}.
 func _handler(w) -> Dictionary:
 	if w == null:
+		return {}
+	if w is Dictionary:
+		match String(w.sub):
+			"inventory":
+				return {"button": _inv_button, "buttons": _inv_buttons}
+			"container":
+				return {"button": _cont_button, "buttons": _cont_buttons}
+			"companion":
+				return {"button": _comp_button, "buttons": func(_w): return {"a": "#{Interface:Take}", "b": "#{Interface:Close}", "l2": "#{Interface:Inventory}"}}
+			"barter":
+				return {"button": _trade_button, "buttons": func(_w): return {"a": "#{Interface:Buy}", "b": "#{Interface:Cancel}", "x": "#{Interface:Offer}", "l2": "#{Interface:Inventory}"}}
+			"stats":
+				return {"button": _stats_button, "buttons": func(_w): return {"lstick": "#{Interface:Mouse}", "rstick": "#{Interface:ScrollDown}", "b": "#{Interface:Back}"},
+					"scroll": func(_w): return _first_scroll(sub_panel(_sub("stats")))}
+			"spells":
+				return {"button": _spells_button, "buttons": func(_w): return {"a": "#{Interface:Select}", "b": "#{Interface:Back}"}}
+			"map":
+				return {"button": _map_button, "buttons": _map_buttons}
 		return {}
 	if w == main.get("message_boxes"):
 		return {"button": _msgbox_button, "buttons": func(_w): return {"a": "#{Interface:OK}"}, "cursor": false}
@@ -697,3 +804,483 @@ func _settings_button(w, b: int) -> bool:
 			_click_sound()
 			return true
 	return false
+
+# --- tryb menu: okna podrzędne (część 2) -------------------------------------------------------------------
+
+const TAB_KINDS := ["map", "inventory", "spells", "stats"]
+var tabs: Panel = null              # InventoryTabsOverlay
+var _tab_buttons: Array = []
+
+## setActiveControllerWindow okien trybu menu: w GM_Inventory aktywne okno wypełnia ekran (z limitami jak
+## OpenMW), nieaktywne – pod dolną krawędzią; siatki przedmiotów pokazują ramkę fokusu tylko w aktywnym oknie.
+func _sub_active(mode: String, d: Dictionary, on: bool) -> void:
+	var k := String(d.sub)
+	var p := sub_panel(d)
+	if mode == "inventory" and p != null:
+		var s := UI.ui_scale()
+		var vp := get_viewport().get_visible_rect().size
+		var mh := menu_height()
+		var size := Vector2.ZERO
+		match k:
+			"inventory":
+				size = Vector2(minf(vp.x, 1600.0 * s), minf(mh, 750.0 * s))
+			"stats", "spells":
+				size = Vector2(minf(vp.x, 600.0 * s), minf(mh, 750.0 * s))
+			"map":
+				size = Vector2(minf(vp.x, p.size.x), minf(mh, p.size.y))
+		if k != "map":
+			p.size = size
+		p.position = Vector2(floorf((vp.x - p.size.x) / 2.0), floorf((vp.y - p.size.y) / 2.0) if on else vp.y + 1.0)
+		if k == "inventory" and main.menu_mode.has_method("_adjust_inv_panes"):
+			main.menu_mode._adjust_inv_panes()
+	var g := _grid_of(k)
+	if g != null:
+		g.set_meta("controller_active", on)
+		_update_focus(g, -1, int(g.get_meta("cfocus", 0)))
+	if k == "spells":
+		main.menu_mode.set_meta("spells_controller_active", on)
+		_spell_focus(int(main.menu_mode.get_meta("spell_focus", 0)))
+	if mode == "inventory":
+		_update_tabs(TAB_KINDS.find(k) if on else -1)
+
+## getControllerMenuHeight: wysokość ekranu bez paska podpowiedzi i zakładek.
+func menu_height() -> float:
+	var h := get_viewport().get_visible_rect().size.y - bar_height()
+	if tabs != null and tabs.visible:
+		h -= tabs.size.y
+	return h
+
+## InventoryTabsOverlay (openmw_inventory_tabs.layout): MW_Dialog 48 j. u góry, L2, Map/Inventory/Magic/Stats, R2.
+func _update_tabs(sel: int) -> void:
+	var gui = main.get("gui")
+	var show: bool = enabled and gui != null and String(gui.get_mode()) == "inventory"
+	if not show:
+		if tabs != null:
+			tabs.visible = false
+		return
+	var s := UI.ui_scale()
+	if tabs == null:
+		tabs = Panel.new()
+		tabs.name = "InventoryTabs"
+		tabs.add_theme_stylebox_override("panel", UI.window_box())
+		tabs.anchor_right = 1.0
+		tabs.offset_bottom = 48.0 * s
+		add_child(tabs)
+		var hb := HBoxContainer.new()
+		hb.set_anchors_preset(Control.PRESET_FULL_RECT)
+		hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		hb.add_theme_constant_override("separation", 0)
+		tabs.add_child(hb)
+		hb.add_child(_tab_icon("l2", s))
+		var names := [["sMap", "Map"], ["sInventory", "Inventory"], ["sMagicMenu", "Magic"], ["sStats", "Stats"]]
+		_tab_buttons = []
+		for i in names.size():
+			var b := Button.new()
+			b.name = ["TabMap", "TabInventory", "TabSpells", "TabStats"][i]
+			b.flat = true
+			b.toggle_mode = true
+			b.focus_mode = Control.FOCUS_NONE
+			b.custom_minimum_size = Vector2(100, 48) * s
+			b.text = main.dialogue.gmst_text(names[i][0], names[i][1]) if main.get("dialogue") != null and main.dialogue != null else names[i][1]
+			b.add_theme_color_override("font_color", UI.color("normal"))
+			b.add_theme_color_override("font_pressed_color", UI.color("active"))
+			var idx := i
+			b.pressed.connect(func(): set_active("inventory", idx))      # onTabClicked
+			hb.add_child(b)
+			_tab_buttons.append(b)
+		hb.add_child(_tab_icon("r2", s))
+	tabs.visible = true
+	for i in _tab_buttons.size():
+		(_tab_buttons[i] as Button).set_pressed_no_signal(i == sel)
+
+func _tab_icon(f: String, s: float) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = _icon(icon_path(f))
+	t.custom_minimum_size = Vector2(24, 24) * s
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	t.modulate = Color("#ccb589", 0.7)
+	return t
+
+# --- ItemView ------------------------------------------------------------------------------------------------
+
+func _grid_of(k: String) -> Control:
+	var mm = main.get("menu_mode")
+	var g = null
+	match k:
+		"inventory":
+			g = mm._grid
+		"container", "companion":
+			g = mm._cont_grid
+		"barter":
+			g = mm.barter.merchant_grid if mm.barter != null else null
+	return g if g != null and is_instance_valid(g) else null
+
+func _cells(g: Control) -> Array:
+	return g.get_children().filter(func(c): return not c.is_queued_for_deletion() and "item_id" in c)
+
+func _rows(g: Control, cells: Array) -> int:
+	var r := 0
+	for c in cells:
+		if is_zero_approx((c as Control).position.x):
+			r += 1
+	return maxi(r, 1)
+
+## ItemView::updateControllerFocus: ramka omw_menu_icon_active na komórce, przewinięcie, by kolumna była widoczna.
+func _update_focus(g: Control, prev: int, f: int) -> void:
+	var cells := _cells(g)
+	for c in cells:
+		var b := (c as Node).get_node_or_null("ControllerBorder")
+		if b != null:
+			b.queue_free()
+			(c as Node).remove_child(b)
+	if cells.is_empty():
+		g.set_meta("cfocus", -1)
+		return
+	f = clampi(f, 0, cells.size() - 1)
+	g.set_meta("cfocus", f)
+	if not bool(g.get_meta("controller_active", false)):
+		return
+	var cell: Control = cells[f]
+	var br := TextureRect.new()
+	br.name = "ControllerBorder"
+	br.texture = _icon("omw_menu_icon_active")
+	br.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	br.set_anchors_preset(Control.PRESET_FULL_RECT)
+	br.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cell.add_child(br)
+	var sc := g.get_parent() as ScrollContainer
+	if sc != null:
+		var col := int(f / _rows(g, cells))
+		var cs := cell.size.x
+		sc.scroll_horizontal = 0 if col <= 3 else int(cs * (col - 3))
+
+## ItemView::onControllerButton (krzyżak) – true, gdy przycisk dotyczył siatki.
+func _grid_nav(g: Control, b: int) -> bool:
+	var cells := _cells(g)
+	if cells.is_empty():
+		return b in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]
+	var n := cells.size()
+	var rows := _rows(g, cells)
+	var f := clampi(int(g.get_meta("cfocus", 0)), 0, n - 1)
+	var prev := f
+	match b:
+		JOY_BUTTON_DPAD_UP:
+			f = mini(f + rows - 1, n - 1) if f % rows == 0 else f - 1
+		JOY_BUTTON_DPAD_DOWN:
+			f = f - f % rows if (f % rows == rows - 1 or f == n - 1) else f + 1
+		JOY_BUTTON_DPAD_LEFT:
+			if f >= rows:
+				f -= rows
+		JOY_BUTTON_DPAD_RIGHT:
+			if f + rows < n:
+				f += rows
+			elif int(f / rows) != int((n - 1) / rows):
+				f = n - 1
+		_:
+			return false
+	_update_focus(g, prev, f)
+	return true
+
+## Komórka z fokusem albo null.
+func focused_cell(g: Control) -> Control:
+	if g == null:
+		return null
+	var cells := _cells(g)
+	var f := int(g.get_meta("cfocus", -1))
+	return cells[f] if f >= 0 and f < cells.size() else null
+
+## Siatka po odświeżeniu (ItemView::update): fokus w zakresie, ramka od nowa.
+func grid_refreshed(g: Control) -> void:
+	if enabled and g != null and is_instance_valid(g) and g.has_meta("cfocus"):
+		_update_focus.call_deferred(g, -1, int(g.get_meta("cfocus", 0)))
+
+func _cycle_category(cur: String, keys: Array, d: int) -> String:
+	var i := keys.find(cur)
+	return String(keys[posmod((i if i >= 0 else 0) + d, keys.size())])
+
+# --- okna --------------------------------------------------------------------------------------------------
+
+func _inv_buttons(_w) -> Dictionary:
+	match String(main.gui.get_mode()):
+		"companion":
+			return {"a": "#{OMWEngine:InventorySelect}", "b": "#{Interface:Close}", "r2": "#{Interface:Share}"}
+		"container":
+			return {"a": "#{OMWEngine:InventorySelect}", "b": "#{Interface:Close}", "x": "#{Interface:TakeAll}", "r2": "#{Interface:Container}"}
+		"barter":
+			return {"a": "#{Interface:Sell}", "b": "#{Interface:Cancel}", "x": "#{Interface:Offer}", "r2": "#{Interface:Barter}"}
+	return {"a": "#{Interface:Equip}", "b": "#{Interface:Back}", "x": "#{Interface:Drop}"}
+
+## InventoryWindow::onControllerButtonEvent.
+func _inv_button(_w, b: int) -> bool:
+	var mm = main.menu_mode
+	var mode := String(main.gui.get_mode())
+	var g := _grid_of("inventory")
+	match b:
+		JOY_BUTTON_B:
+			main.gui.exit_current()
+		JOY_BUTTON_A:
+			var c := focused_cell(g)
+			if c != null:
+				# Use (bez okna ilości – jedna sztuka), Transfer (pojemnik/towarzysz), Sell (handel)
+				if mode == "barter":
+					c.menu.click_item(String(c.item_id), String(c.source), {})
+				else:
+					c.menu.activate_item(String(c.item_id), String(c.source), {})
+		JOY_BUTTON_X:
+			if mode == "inventory":
+				var c2 := focused_cell(g)
+				if c2 != null:
+					var id := String(c2.item_id)
+					mm.ask_count(id, mm._stack_avail(main.interaction.inventory.count_of("player", {}, id)), "sDrop", {},
+						func(n: int): mm._drop_count(id, n))
+			elif mode == "container":
+				_cont_button(null, JOY_BUTTON_X)
+			elif mode == "barter":
+				_trade_button(null, JOY_BUTTON_X)
+		JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:
+			mm.set_category(_cycle_category(String(mm.category), (mm._cat_buttons as Dictionary).keys(), -1 if b == JOY_BUTTON_LEFT_SHOULDER else 1))
+			_click_sound()
+		_:
+			if g != null:
+				_grid_nav(g, b)
+	return true
+
+func _cont_buttons(_w) -> Dictionary:
+	var d := {"a": "#{Interface:Take}", "b": "#{Interface:Close}", "x": "#{Interface:TakeAll}", "l2": "#{Interface:Inventory}"}
+	var dc = main.menu_mode.windows.get("container").find_child("DisposeCorpseButton", true, false) if main.menu_mode.windows.has("container") else null
+	if dc != null and (dc as Control).visible:
+		d["r1"] = "#{Interface:DisposeOfCorpse}"
+	return d
+
+## ContainerWindow::onControllerButtonEvent.
+func _cont_button(_w, b: int) -> bool:
+	var mm = main.menu_mode
+	var g := _grid_of("container")
+	match b:
+		JOY_BUTTON_A:
+			var c := focused_cell(g)
+			if c != null:
+				mm.activate_item(String(c.item_id), "container", {})
+		JOY_BUTTON_B:
+			main.gui.exit_current()
+		JOY_BUTTON_X:
+			mm.take_all()
+		JOY_BUTTON_RIGHT_SHOULDER:
+			var dc = mm.windows.get("container").find_child("DisposeCorpseButton", true, false) if mm.windows.has("container") else null
+			if dc != null and (dc as Control).visible:
+				mm.dispose_corpse()
+		_:
+			if g != null:
+				_grid_nav(g, b)
+	return true
+
+## CompanionWindow::onControllerButtonEvent.
+func _comp_button(_w, b: int) -> bool:
+	var mm = main.menu_mode
+	var g := _grid_of("companion")
+	match b:
+		JOY_BUTTON_A:
+			var c := focused_cell(g)
+			if c != null:
+				mm.activate_item(String(c.item_id), "container", {})
+		JOY_BUTTON_B:
+			mm.companion_close_clicked()
+		_:
+			if g != null:
+				_grid_nav(g, b)
+	return true
+
+## TradeWindow::onControllerButtonEvent.
+func _trade_button(_w, b: int) -> bool:
+	var tw = main.menu_mode.barter
+	if tw == null:
+		return true
+	var g := _grid_of("barter")
+	match b:
+		JOY_BUTTON_A:
+			var c := focused_cell(g)
+			if c != null:
+				tw.click_item(String(c.item_id), String(c.source), {})
+		JOY_BUTTON_B:
+			tw.close()
+		JOY_BUTTON_X:
+			var bal := int(tw.offer_spin.value)
+			if bal == 0:
+				return true
+			var cd = main.get_count_dialog()
+			var gm := func(k: String, fb: String) -> String: return main.dialogue.gmst_text(k, fb) if main.get("dialogue") != null and main.dialogue != null else fb
+			# kupno: maksimum = oferta kupca; sprzedaż: maksimum = złoto kupca
+			var mx: int = absi(int(tw.trade.merchant_offer(tw.actor, tw.buy, tw.sell))) if bal < 0 else int(tw.trade.merchant_gold(tw.actor))
+			cd.open_count(gm.call("sTotalcost", "Total Cost") + ":" if bal < 0 else gm.call("sTotalsold", "Total Sold") + ":",
+				gm.call("sOffer", "Offer"), maxi(mx, 1), func(n: int):
+					tw.offer_spin.set_value_no_signal(n * (-1 if bal < 0 else 1))      # onOfferSubmitted
+					tw._barter_labels()
+					tw.make_offer())
+			cd.set_count(absi(bal))
+		JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:
+			var cats: Array = []
+			var bw = main.menu_mode.windows.get("barter")
+			if bw != null:
+				for x in (bw as Node).find_children("*", "Button", true, false):
+					if (x as Button).toggle_mode and (x as Node).get_parent() != null and String((x as Node).get_parent().name) == "Categories":
+						cats.append(x)
+			if not cats.is_empty():
+				var cur := 0
+				for i in cats.size():
+					if (cats[i] as Button).button_pressed:
+						cur = i
+				(cats[posmod(cur + (-1 if b == JOY_BUTTON_LEFT_SHOULDER else 1), cats.size())] as Button).pressed.emit()
+			_click_sound()
+		_:
+			if g != null:
+				_grid_nav(g, b)
+	return true
+
+func _stats_button(_w, b: int) -> bool:
+	if b == JOY_BUTTON_B:
+		main.gui.exit_current()
+	return true
+
+func _first_scroll(p: Node) -> ScrollContainer:
+	if p == null:
+		return null
+	var l := p.find_children("*", "ScrollContainer", true, false)
+	return l[l.size() - 1] if not l.is_empty() else null
+
+## SpellView: przyciski czarów w kolejności i indeksy pierwszych przycisków grup.
+func _spell_buttons() -> Array:
+	var out := []
+	var groups := []
+	var lst = main.menu_mode.get("_spell_list")
+	if lst == null or not is_instance_valid(lst):
+		return [out, groups]
+	var new_group := true
+	for row in (lst as Node).get_children():
+		if row.is_queued_for_deletion():
+			continue
+		if row is HBoxContainer and row.get_child_count() > 0 and row.get_child(0) is Button:
+			if new_group:
+				groups.append(out.size())
+				new_group = false
+			out.append(row.get_child(0))
+		else:
+			new_group = true
+	return [out, groups]
+
+func _spell_focus(f: int) -> void:
+	var r := _spell_buttons()
+	var bs: Array = r[0]
+	for x in bs:
+		(x as Button).remove_theme_color_override("font_outline_color")
+		(x as Button).remove_theme_constant_override("outline_size")
+		(x as Control).set_meta("controller_selected", false)
+	if bs.is_empty():
+		return
+	f = clampi(f, 0, bs.size() - 1)
+	main.menu_mode.set_meta("spell_focus", f)
+	if not bool(main.menu_mode.get_meta("spells_controller_active", false)):
+		return
+	var fb: Button = bs[f]
+	fb.set_meta("controller_selected", true)           # onMouseSetFocus: stan „hover” przycisku
+	fb.add_theme_color_override("font_outline_color", UI.color("normal_over") if UI.color("normal_over") != Color() else Color(1, 1, 1, 0.3))
+	fb.add_theme_constant_override("outline_size", 1)
+	var sc := _first_scroll(fb.get_parent().get_parent())
+	if sc != null:
+		var line := 0
+		for c in fb.get_parent().get_parent().get_children():
+			if c == fb.get_parent():
+				break
+			line += 1
+		sc.scroll_vertical = 0 if line <= 5 else int(fb.size.y * (line - 5))
+
+## SpellWindow / SpellView::onControllerButton.
+func _spells_button(_w, b: int) -> bool:
+	if b == JOY_BUTTON_B:
+		main.gui.exit_current()
+		return true
+	var r := _spell_buttons()
+	var bs: Array = r[0]
+	var groups: Array = r[1]
+	if bs.is_empty():
+		return true
+	var f := clampi(int(main.menu_mode.get_meta("spell_focus", 0)), 0, bs.size() - 1)
+	var delta := 0
+	match b:
+		JOY_BUTTON_A:
+			(bs[f] as Button).pressed.emit()
+			_click_sound()
+			_spell_focus.call_deferred(f)
+			return true
+		JOY_BUTTON_DPAD_UP:
+			delta = -1
+		JOY_BUTTON_DPAD_DOWN:
+			delta = 1
+		JOY_BUTTON_DPAD_LEFT:
+			delta = -10
+		JOY_BUTTON_DPAD_RIGHT:
+			delta = 10
+		JOY_BUTTON_LEFT_SHOULDER:
+			var pg := 0
+			for gi in groups:
+				if int(gi) >= f:
+					break
+				pg = int(gi)
+			f = pg
+		JOY_BUTTON_RIGHT_SHOULDER:
+			var nf := f
+			for gi in groups:
+				if int(gi) > f:
+					nf = int(gi)
+					break
+			f = bs.size() - 1 if nf == f else nf
+		_:
+			return true
+	_spell_focus(_wrap_size(f, bs.size(), delta))
+	return true
+
+## MWGui::wrap (size_t): przesunięcie z zawinięciem do 0 / ostatniego przy przekroczeniu.
+static func _wrap_size(index: int, mx: int, delta: int) -> int:
+	if mx <= 0:
+		return 0
+	if delta >= 0:
+		if delta >= mx or index >= mx - delta:
+			return 0
+		return index + delta
+	var ad := -delta
+	index = mini(index, mx)
+	if ad > index:
+		return mx - 1
+	return index - ad
+
+func _map_buttons(_w) -> Dictionary:
+	var mw = main.map_window
+	var d := {"b": "#{Interface:Back}", "x": "#{Interface:Local}" if bool(mw.world_mode) else "#{Interface:World}", "y": "#{Interface:Center}"}
+	if mw.get("_scroll") != null and is_instance_valid(mw._scroll):
+		d["dpad"] = "#{Interface:Move}"
+	return d
+
+## MapWindow::onControllerButtonEvent: X – świat/okolica, Y – wyśrodkowanie, krzyżak – przesunięcie o 100 j.
+func _map_button(_w, b: int) -> bool:
+	var mw = main.map_window
+	match b:
+		JOY_BUTTON_B:
+			main.gui.exit_current()
+		JOY_BUTTON_X:
+			mw.set_world(not bool(mw.world_mode))
+			_click_sound()
+		JOY_BUTTON_Y:
+			if mw.has_method("center_view"):
+				mw.center_view()
+			_click_sound()
+		JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT:
+			var sc = mw.get("_scroll")
+			if sc != null and is_instance_valid(sc):
+				var st := roundi(100.0 * UI.ui_scale())
+				match b:
+					JOY_BUTTON_DPAD_UP: sc.scroll_vertical -= st
+					JOY_BUTTON_DPAD_DOWN: sc.scroll_vertical += st
+					JOY_BUTTON_DPAD_LEFT: sc.scroll_horizontal -= st
+					JOY_BUTTON_DPAD_RIGHT: sc.scroll_horizontal += st
+	return true

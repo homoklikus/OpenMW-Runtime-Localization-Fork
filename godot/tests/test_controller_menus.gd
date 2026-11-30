@@ -155,22 +155,23 @@ func _run() -> void:
 	w3.visible = false
 	main.gui.push("testmode", [w1, w2, w3])
 	await _frames(1)
-	check(cm.active_window() == w1, "tryb: pierwsze okno aktywne")
+	# pushGuiMode: indeks 0 → cycleActiveControllerWindow(true) – następne widoczne okno
+	check(cm.active_window() == w2, "tryb: po wejściu następne widoczne okno od zapamiętanego (pushGuiMode)")
 	_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	await _frames(1)
-	check(cm.active_window() == w2, "R2 – następne okno")
+	check(cm.active_window() == w1, "R2 – ukryte okno pominięte, zawinięcie")
 	_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	await _frames(1)
-	check(cm.active_window() == w2, "spust trzymany – bez powtórzeń")
+	check(cm.active_window() == w1, "spust trzymany – bez powtórzeń")
 	_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
 	_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	await _frames(1)
-	check(cm.active_window() == w1, "ukryte okno pominięte, zawinięcie")
+	check(cm.active_window() == w2, "ponowne wciśnięcie – następne okno")
 	_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
 	_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
 	_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
 	await _frames(1)
-	check(cm.active_window() == w2, "L2 – poprzednie okno")
+	check(cm.active_window() == w1, "L2 – poprzednie okno")
 	check(not cm.button(JOY_BUTTON_A), "okno bez obsługi pada – dotychczasowe mapowanie")
 	main.gui.remove("testmode")
 	for w in [w1, w2, w3]:
@@ -290,11 +291,93 @@ func _run() -> void:
 	await _frames(2)
 	check(not main.main_menu.visible, "B – powrót do gry")
 
+	# --- tryb menu (GM_Inventory): mapa, ekwipunek, magia, statystyki z zakładkami
+	var mm = main.menu_mode
+	var inv = main.interaction.inventory
+	if inv.count_of("player", {}, "misc_synth_spoon") < 3:
+		inv.add("player", {}, "misc_synth_spoon", 3)
+	mm.open()
+	await _frames(3)
+	var aw = cm.active_window()
+	check(aw is Dictionary and String(aw.sub) == "inventory", "ekwipunek: aktywne okno ekwipunku (mActiveControllerWindows = 1)")
+	check(cm.tabs != null and cm.tabs.visible and (cm._tab_buttons[1] as Button).button_pressed, "zakładki trybu menu, zaznaczony ekwipunek")
+	var vp: Vector2 = cm.get_viewport().get_visible_rect().size
+	var invp: Control = mm.windows["inventory"]
+	var stp: Control = mm.windows["stats"]
+	check(invp.position.y < vp.y and stp.position.y > vp.y, "aktywne okno na ekranie, nieaktywne pod dolną krawędzią")
+	check(cm.bar_texts().get("a") == "Equip" and cm.bar_texts().get("x") == "Drop" and cm.bar_texts().get("b") == "Back", "pasek ekwipunku (%s)" % [cm.bar_texts()])
+	var g: Control = mm._grid
+	check(cm.focused_cell(g) != null and cm.focused_cell(g).get_node_or_null("ControllerBorder") != null, "ramka fokusu na pierwszej komórce")
+	var n_cells: int = cm._cells(g).size()
+	if n_cells > 1:
+		_btn(JOY_BUTTON_DPAD_DOWN)
+		await _frames(1)
+		check(int(g.get_meta("cfocus")) == 1 or cm._rows(g, cm._cells(g)) == 1, "krzyżak w dół – następna komórka")
+		_btn(JOY_BUTTON_DPAD_UP)
+		await _frames(1)
+		check(int(g.get_meta("cfocus")) == 0, "w górę – z powrotem")
+	_btn(JOY_BUTTON_RIGHT_SHOULDER)
+	await _frames(1)
+	check(String(mm.category) == "weapon", "R1 – następna kategoria (%s)" % mm.category)
+	_btn(JOY_BUTTON_LEFT_SHOULDER)
+	_btn(JOY_BUTTON_LEFT_SHOULDER)
+	await _frames(1)
+	check(String(mm.category) == "misc", "L1 z „wszystko” – ostatnia kategoria (%s)" % mm.category)
+	mm.set_category("all")
+	await _frames(1)
+	_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await _frames(1)
+	aw = cm.active_window()
+	check(aw is Dictionary and String(aw.sub) == "spells" and (cm._tab_buttons[2] as Button).button_pressed and invp.position.y > vp.y,
+		"R2 – okno magii, ekwipunek schowany")
+	var sb: Array = cm._spell_buttons()[0]
+	if sb.size() > 1:
+		_btn(JOY_BUTTON_DPAD_DOWN)
+		await _frames(1)
+		check(int(mm.get_meta("spell_focus")) == 1 and CM.is_selected(sb[1]), "magia: krzyżak w dół – następny czar")
+		_btn(JOY_BUTTON_A)
+		await _frames(2)
+		var sel: Dictionary = main.selected_magic()
+		check(not sel.is_empty(), "magia: A – wybór (%s)" % [sel])
+	_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await _frames(1)
+	aw = cm.active_window()
+	check(aw is Dictionary and String(aw.sub) == "stats", "R2 – statystyki")
+	_btn(JOY_BUTTON_B)
+	await _frames(2)
+	check(not mm.visible and main.gui.get_mode() == "", "B – wyjście z trybu menu")
+	check(cm.tabs == null or not cm.tabs.visible, "zakładki schowane po wyjściu")
+
+	# --- pojemnik: okno pojemnika aktywne, A bierze, X bierze wszystko
+	var chest = vm_resolve(main, "synth_chest")
+	if chest != null:
+		var csid := String(chest.get_meta("mw_sid"))
+		var crec: Dictionary = main.interaction.container_record("synth_chest")
+		inv.add(csid, crec, "misc_synth_spoon", 1)
+		var before: int = inv.count_of("player", {}, "misc_synth_spoon")
+		main.activate(chest)
+		await _frames(3)
+		aw = cm.active_window()
+		check(aw is Dictionary and String(aw.sub) == "container", "pojemnik: aktywne okno pojemnika")
+		check(cm.bar_texts().get("x") == "Take All" or cm.bar_texts().has("x"), "pasek pojemnika (%s)" % [cm.bar_texts()])
+		_btn(JOY_BUTTON_X)
+		await _frames(2)
+		check(inv.count_of("player", {}, "misc_synth_spoon") > before, "X – weź wszystko")
+		if mm.visible:
+			_btn(JOY_BUTTON_B)
+			await _frames(2)
+		check(not mm.visible, "B – zamknięcie pojemnika")
+
 	main.settings["controller_menus"] = false
 	cm.configure(main.settings)
 	await _frames(1)
 	check(cm.bar == null or not cm.bar.visible, "wyłączone – pasek ukryty")
 	_finish()
+
+func vm_resolve(main, base: String):
+	return main.scripts.resolve(base).get("node")
 
 func _finish() -> void:
 	print("test_controller_menus: %d sprawdzeń, %d błędów" % [checks, failures.size()])

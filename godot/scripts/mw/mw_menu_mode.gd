@@ -1191,6 +1191,8 @@ func _fill_grid(grid: Control, entries: Array, source: String, owner = null) -> 
 		grid.add_child(cell)
 		ids.append(e.id)
 	_layout(grid)
+	if main != null and main.get("controller_menus") != null:
+		main.controller_menus.grid_refreshed(grid)     # ItemView::update: fokus pada w zakresie
 	return ids
 
 ## WindowManager::setSelectedWeapon / unsetSelectedWeapon: tytuł okna ekwipunku – nazwa broni w prawej ręce,
@@ -1537,6 +1539,7 @@ func open_barter(tw) -> void:
 	body.add_theme_constant_override("separation", 0)
 	bm.add_child(body)
 	var cats := HBoxContainer.new()
+	cats.name = "Categories"
 	cats.custom_minimum_size.y = 24 * scale_ui
 	body.add_child(cats)
 	for c in CATEGORIES:
@@ -2153,6 +2156,8 @@ func _refresh_spells() -> void:
 		for r in g.rows:
 			_spell_button(String(r.name), String(r.right), String(r.kind), String(r.id),
 				sel.get("kind") == r.kind and sel.get("id") == r.id, cc if String(g.group) == "spells" else "")
+	if main.get("controller_menus") != null and main.controller_menus.enabled:
+		main.controller_menus._spell_focus.call_deferred(int(get_meta("spell_focus", 0)))
 
 ## SpellModel gracza: grupy mocy (sPowers), czarów (sSpells) i przedmiotów magicznych (sMagicItem – zaklęcie
 ## „przy użyciu” albo jednorazowe), nazwy posortowane; flt – filtr nazw. Wiersz: {kind, id, name, right}.

@@ -509,6 +509,12 @@ func _build_world() -> void:
 	_world_rect.add_child(arrow)
 	_center_on.call_deferred(pp)
 
+## MapWindow::centerView: widok na graczu (mapa świata – strzałka gracza; mapa okolicy portu jest zawsze
+## wyśrodkowana na graczu).
+func center_view() -> void:
+	if world_mode:
+		_center_on(player_marker_pos)
+
 func _center_on(p: Vector2) -> void:
 	if _scroll != null and is_instance_valid(_scroll):
 		_scroll.scroll_horizontal = int(p.x - _scroll.size.x / 2.0)
