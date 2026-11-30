@@ -29,6 +29,10 @@ var water_enabled := true
 var build_budget_ms := 8.0                      # budowa kawałków na klatkę (poza wymuszoną aktualizacją)
 var layer_mask := 1 << 13                       # Mask_Terrain
 var debug_color := Color(0, 0, 0, 0)
+var paging = null                               # mw_object_paging.gd ([Terrain] object paging) albo null
+var _objs := {}                                 # "x_y_s" → Node3D (obiekty kawałka)
+var _obj_queue: Array = []
+var _view_mw := Vector3.ZERO
 
 var _bounds := Vector4i()                       # minx, miny, maxx, maxy (komórki)
 var _root_size := 1
@@ -39,6 +43,7 @@ var _cell_cache := {}                           # indeks → [h, n, c, tex]
 var _node_h := {}                               # klucz węzła → Vector2(min, max) [m]
 var _chunks := {}                               # klucz → Node3D (rysowane kawałki)
 var _want := {}                                 # klucz → {"o": Vector2i, "s": int, "flags": int}
+var _sel := {}                                  # wybór ostatniej aktualizacji: "x_y_s" → {"o", "s"}
 var _queue: Array = []                          # klucze do zbudowania
 var _layers: Texture2DArray = null
 var _palette_size := 1
@@ -318,6 +323,7 @@ func update_view(view_godot: Vector3, grid: Vector4i, force := false) -> void:
 	if not available():
 		return
 	var p := MWCoords.godot_to_mw(view_godot)
+	_view_mw = p
 	var sel := select(p, grid)
 	var want := {}
 	for k in sel:
@@ -334,15 +340,27 @@ func update_view(view_godot: Vector3, grid: Vector4i, force := false) -> void:
 			_queue.append(k)
 	# najpierw bliskie (mniejsze) kawałki
 	_queue.sort_custom(func(a, b): return int(want[a].s) < int(want[b].s))
+	# ObjectPaging::getChunk: obiekty kawałka zapamiętane dla (środek, rozmiar) – niezależnie od zszywania terenu
+	for k in _objs.keys():
+		if not sel.has(k):
+			(_objs[k] as Node).queue_free()
+			_objs.erase(k)
+	_obj_queue = []
+	if paging != null:
+		for k in sel:
+			if not _objs.has(k):
+				_obj_queue.append(k)
+		_obj_queue.sort_custom(func(a, b): return int(sel[a].s) < int(sel[b].s))
+	_sel = sel
 	if force:
-		_build_queue(INF)
+		_build_queue(INF, false)                       # teren od razu, obiekty w kolejnych klatkach
 	stats.chunks = _chunks.size()
 
 func _process(_d: float) -> void:
-	if not _queue.is_empty():
+	if not _queue.is_empty() or not _obj_queue.is_empty():
 		_build_queue(build_budget_ms)
 
-func _build_queue(budget_ms: float) -> void:
+func _build_queue(budget_ms: float, objects := true) -> void:
 	var t0 := Time.get_ticks_usec()
 	while not _queue.is_empty():
 		var k: String = _queue.pop_front()
@@ -356,10 +374,21 @@ func _build_queue(budget_ms: float) -> void:
 			stats.built += 1
 		if (Time.get_ticks_usec() - t0) / 1000.0 > budget_ms:
 			break
+	# obiekty po terenie (teren najpierw – bez dziur w krajobrazie)
+	while objects and _queue.is_empty() and not _obj_queue.is_empty() and (Time.get_ticks_usec() - t0) / 1000.0 <= budget_ms:
+		var ko: String = _obj_queue.pop_front()
+		if not _sel.has(ko) or _objs.has(ko):
+			continue
+		var on: Node3D = paging.build(_sel[ko].o, int(_sel[ko].s), _view_mw)
+		add_child(on)
+		_objs[ko] = on
 	stats.chunks = _chunks.size()
 
 func pending() -> int:
-	return _queue.size()
+	return _queue.size() + _obj_queue.size()
+
+func object_keys() -> Array:
+	return _objs.keys()
 
 func chunk_keys() -> Array:
 	return _chunks.keys()
@@ -370,6 +399,10 @@ func clear() -> void:
 	_chunks.clear()
 	_queue.clear()
 	_want.clear()
+	for k in _objs:
+		(_objs[k] as Node).queue_free()
+	_objs.clear()
+	_obj_queue.clear()
 
 # --- budowa kawałka -------------------------------------------------------------------------------------------
 

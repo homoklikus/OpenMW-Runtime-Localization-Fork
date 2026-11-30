@@ -45,6 +45,10 @@ GAME_SCHEMA: list[Opt] = [
     Opt("distant_terrain", "graphics", "bool", False, "Daleki teren (poza wczytanymi komórkami)", "Distant land"),
     Opt("lod_factor", "graphics", "float", 1.0, "Daleki teren: współczynnik LOD", "Distant land: LOD factor",
         lo=0.25, hi=4.0),
+    # [Terrain] object paging / object paging min size – obiekty na horyzoncie (z dalekim terenem)
+    Opt("object_paging", "graphics", "bool", True, "Daleki teren: obiekty na horyzoncie", "Distant land: objects"),
+    Opt("object_paging_min_size", "graphics", "float", 0.01, "Daleki teren: najmniejszy rozmiar obiektów",
+        "Distant land: object min size", lo=0.001, hi=0.1),
     Opt("water", "graphics", "bool", True, "Woda", "Water"),
     Opt("rain_ripple_detail", "graphics", "int", 1, "Kręgi deszczu na wodzie (0 – proste, 1 – rzadkie, 2 – gęste)",
         "Rain ripple detail (0 simple, 1 sparse, 2 dense)", lo=0, hi=2),

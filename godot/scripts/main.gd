@@ -3694,6 +3694,13 @@ func _update_distant(g: Vector2i, force: bool) -> void:
 			distant_land = null
 			settings["distant_terrain"] = false       # dane bez world/distant – bez dalekiego terenu
 			return
+		if bool(settings.get("object_paging", true)):
+			var pg = preload("res://scripts/mw/mw_object_paging.gd").new()
+			pg.db = db
+			pg.state = state
+			pg.models = models
+			pg.min_size = float(settings.get("object_paging_min_size", 0.01))
+			distant_land.paging = pg
 		if arg("distant") == "mask":
 			distant_land.debug_color = Color(1, 0, 1)
 			distant_land.water_enabled = false
@@ -3734,6 +3741,8 @@ func _update_distant(g: Vector2i, force: bool) -> void:
 						inf += 1
 			print("MWGODOT_DISTANT ", JSON.stringify({"in_frustum": inf, "nearest_center_m": near_d, "chunk_y": str(hy),
 				"cam": str(vp), "cam_far": cam.far if cam != null else 0.0}))
+			if distant_land.paging != null:
+				print("MWGODOT_DISTANT ", JSON.stringify({"objects": distant_land.object_keys().size(), "paging": distant_land.paging.stats}))
 			print("MWGODOT_DISTANT ", JSON.stringify({"update_ms": Time.get_ticks_msec() - t1, "force": force,
 				"chunks": distant_land.chunk_keys().size(), "pending": distant_land.pending(), "visited": distant_land.stats.visited,
 				"view_distance": distant_land.view_distance, "grid": str(grid)}))
