@@ -264,9 +264,9 @@ func _stage10_case(main, vp: Vector2) -> void:
 	check(near_v(rel.call(w.resolution_list) - rel.call(w.pages[3]), Vector2(4, 36)) and near_v(w.resolution_list.size / s, Vector2(195, 225)),
 		"%s: opcje – lista rozdzielczości (0, 4, 195, 225) w stronie TabControlInner" % tag)
 	# Language: listy języków (4, 52) i (262, 52) 250 × 24, przełącznik gmst w HBox (4, 84, 500, 32)
-	w.show_page(4)
+	w.show_page(5)
 	await _frames(1)
-	var lp: Vector2 = rel.call(w.pages[4])
+	var lp: Vector2 = rel.call(w.pages[5])
 	check(near_v(rel.call(w.primary_language) - lp, Vector2(4, 52)) and near_v(w.primary_language.size / s, Vector2(250, 24))
 		and near_v(rel.call(w.secondary_language) - lp, Vector2(262, 52)) and near_v(rel.call(w.checks["gmst_overrides_l10n"]) - lp, Vector2(4, 88)),
 		"%s: opcje – zakładka Language jak openmw_settings_window.layout" % tag)

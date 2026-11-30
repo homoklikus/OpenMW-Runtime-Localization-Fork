@@ -251,6 +251,7 @@ func spawn_random_creatures(list_id: String) -> Array:
 		var space: PhysicsDirectSpaceState3D = n.get_world_3d().direct_space_state if n.is_inside_tree() else null
 		if space != null:
 			var q := PhysicsRayQueryParameters3D.create(n.global_position + Vector3.UP * 0.9, MWCoords.mw_to_godot(place) + Vector3.UP * 0.9)
+			q.collision_mask = MWCoords.MASK_WORLD
 			q.exclude = [n.get_rid()]
 			if not space.intersect_ray(q).is_empty():
 				place = pos

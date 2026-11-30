@@ -1423,6 +1423,7 @@ func summon_creature(id: int, summoner: Dictionary) -> String:
 	if space != null:
 		var from: Vector3 = n.global_position + Vector3.UP * 0.9
 		var q := PhysicsRayQueryParameters3D.create(from, MWCoords.mw_to_godot(place) + Vector3.UP * 0.9)
+		q.collision_mask = MWCoords.MASK_WORLD
 		q.exclude = [n.get_rid()]
 		if not space.intersect_ray(q).is_empty():
 			place = pos                          # safePlaceObject: przeszkoda – w miejscu przywołującego

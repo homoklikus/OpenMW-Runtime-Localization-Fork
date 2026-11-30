@@ -94,14 +94,28 @@ static func parse_yaml(text: String, gmst := false) -> Dictionary:
 					(m.variables as Array).append(arr)
 			d[key] = m if gmst else String(m.pattern)
 			continue
-		if val == "|-" or val == "|":
+		if val in ["|-", "|", ">", ">-"]:
+			# blok dosłowny (|) – wiersze z wcięciem względem pierwszego; złożony (>) – wiersze łączone spacją
 			var block := PackedStringArray()
+			var ind := -1
 			while i < lines.size() and (lines[i].begins_with(" ") or lines[i].strip_edges().is_empty()):
-				block.append(lines[i].strip_edges())
+				var raw := lines[i].rstrip(" ")
+				if not raw.strip_edges().is_empty() and ind < 0:
+					ind = raw.length() - raw.lstrip(" ").length()
+				block.append(raw.substr(mini(maxi(ind, 0), raw.length() - raw.lstrip(" ").length())) if not raw.strip_edges().is_empty() else "")
 				i += 1
 			while block.size() > 0 and block[block.size() - 1].is_empty():
 				block.remove_at(block.size() - 1)
-			d[key] = "\n".join(block)
+			if val.begins_with(">"):
+				var out := ""
+				for b in block:
+					if b.is_empty():
+						out += "\n"
+					else:
+						out += (" " if not out.is_empty() and not out.ends_with("\n") else "") + b.strip_edges()
+				d[key] = out
+			else:
+				d[key] = "\n".join(block)
 			continue
 		if val.length() >= 2 and val.begins_with("\"") and val.ends_with("\""):
 			val = val.substr(1, val.length() - 2).replace("\\\"", "\"").replace("\\n", "\n")

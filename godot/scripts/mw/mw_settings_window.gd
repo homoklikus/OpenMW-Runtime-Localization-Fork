@@ -13,8 +13,12 @@ extends CanvasLayer
 ##  - wideo: lista rozdzielczości (malejąco, „W × H (a:b)”, potwierdzenie #{OMWEngine:ConfirmResolution}), tryb okna
 ##    (Fullscreen / Windowed Fullscreen / Windowed – lista wyłączona przy Windowed Fullscreen, ramka okna tylko
 ##    w oknie), VSync (Off/On/Adaptive), pole widzenia 30…110.
+##  - Scripts: strony ustawień skryptów OpenMW przeniesionych do GDScript (Camera, Controls – mw_script_settings.gd),
+##    filtr i lista stron (renderScriptSettings: waga dopasowania nazwy, potem podpowiedzi), strona jak
+##    omw/settings/menu.lua (nagłówki, opisy, Reset grupy, renderery checkbox Yes/No i number); bez wczytanej gry
+##    – #{OMWEngine:ScriptsDisabled}.
 ## Pominięte (port ich nie obsługuje – bez atrap): przetwarzanie końcowe, gamma, filtrowanie tekstur, anizotropia,
-## szczegóły wody poza shaderem, zakładka Lights, Scripts (Lua), Language (język ustawia launcher), przełącznik
+## szczegóły wody poza shaderem, zakładka Lights, strony skryptów modów (Lua), przełącznik
 ## Mouse/Keyboard – Controller (zmiana przypisań pada); „Enable Controller” działa (mw_gamepad.gd).
 ## Odległość widzenia: suwak „Large” OpenMW (2500…81920 j., „× komórki”) – ustawienie portu w metrach.
 
@@ -53,6 +57,7 @@ const PAGES := [
 		{"t": "check", "key": "enable_controller", "cap": "EnableController", "def": true},
 	]],
 	["Video", []],
+	["Scripts", [{"t": "scripts"}]],
 	["Language", [{"t": "language"}]],
 ]
 const VIDEO_PAGES := [
@@ -373,6 +378,8 @@ func _page(name: String, entries: Array, pw: float, ph: float) -> Control:
 				_build_video_mode(pg)
 			"language":
 				_build_language(pg)
+			"scripts":
+				_build_scripts(pg, pw, ph)
 	return pg
 
 ## Geometria suwaka: [x, y grupy, y napisu, wys. napisu, y paska, wys. paska, wys. grupy, y podpisów]
@@ -889,6 +896,267 @@ func current_locales() -> PackedStringArray:
 	if out.is_empty():
 		out.append("en")
 	return out
+
+# --- zakładka Scripts ---------------------------------------------------------------------------------------
+
+const ScriptSettings := preload("res://scripts/mw/mw_script_settings.gd")
+var script_filter: LineEdit = null
+var script_list: ItemList = null
+var script_box: Control = null
+var script_view: ScrollContainer = null
+var script_disabled: Label = null
+var script_page_index := 0           # mCurrentPage
+var _script_rows := {}               # "grupa/klucz" → kontrolka renderera (testy)
+
+func _script_settings():
+	return main.get("script_settings") if main != null else null
+
+## Strony istnieją, gdy działa świat gry (strony graczy rejestrowane przez skrypty gracza).
+func scripts_available() -> bool:
+	return _script_settings() != null and main.get("game_state") in ["running", "ended"] and main.get("player") != null
+
+func _build_scripts(pg: Control, pw: float, ph: float) -> void:
+	script_disabled = Label.new()
+	script_disabled.name = "ScriptDisabled"
+	script_disabled.text = _t("ScriptsDisabled", "Load a game to access script settings.")
+	script_disabled.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	script_disabled.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	script_disabled.add_theme_color_override("font_color", UI.color("normal"))
+	_at(pg, script_disabled, 0, 0, pw, 40)
+	script_filter = LineEdit.new()
+	script_filter.name = "ScriptFilter"
+	script_filter.text_changed.connect(func(_t2: String): render_script_settings())
+	_at(pg, script_filter, 0, 0, 300, 28)
+	script_list = ItemList.new()
+	script_list.name = "ScriptList"
+	script_list.item_selected.connect(_on_script_list_selection)
+	script_list.add_theme_color_override("font_color", UI.color("normal"))
+	_at(pg, script_list, 0, 28, 300, ph * 0.99 - 28.0)
+	script_box = _at(pg, Control.new(), 300, 0, pw - 300.0, ph * 0.99)
+	script_box.name = "ScriptBox"
+	script_view = ScrollContainer.new()
+	script_view.name = "ScriptView"
+	script_view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	UI.mw_scroll_view(script_view, _s)
+	script_box.add_child(script_view)
+	render_script_settings()
+
+## generatePatternArray / weightedSearch: słowa filtra (małe litery), waga = liczba słów zawartych w tekście;
+## pusty filtr – każda strona waga 1.
+static func _weighted(text: String, words: PackedStringArray) -> int:
+	if words.is_empty():
+		return 1
+	var t := text.to_lower()
+	var w := 0
+	for p in words:
+		if t.contains(p):
+			w += 1
+	return w
+
+func _page_name(page: Array) -> String:
+	return ScriptSettings.text(String(page[1]), String(page[2]))
+
+func _page_hints(page: Array) -> String:
+	var ctx := String(page[1])
+	var h := [ScriptSettings.text(ctx, String(page[2])), ScriptSettings.text(ctx, String(page[3]))]
+	for g in page[4]:
+		h.append(ScriptSettings.text(ctx, String(g[1])))
+		for st in g[3]:
+			h.append(ScriptSettings.text(ctx, String(st[2])))
+			h.append(ScriptSettings.text(ctx, String(st[3])))
+	return " ".join(h)
+
+## renderScriptSettings: lista stron wg wagi dopasowania (nazwa, potem podpowiedzi, potem nazwa alfabetycznie).
+func render_script_settings() -> void:
+	if script_list == null:
+		return
+	var available := scripts_available()
+	script_filter.visible = available
+	script_list.visible = available
+	script_box.visible = available
+	script_disabled.visible = not available
+	script_list.clear()
+	for c in script_view.get_children():
+		c.queue_free()
+	_script_rows = {}
+	if not available:
+		return
+	var words := PackedStringArray()
+	for wd in script_filter.text.to_lower().split(" ", false):
+		words.append(wd)
+	var weighted := []
+	for i in ScriptSettings.PAGES.size():
+		var pgd: Array = ScriptSettings.PAGES[i]
+		var nw := _weighted(_page_name(pgd), words)
+		var hw := _weighted(_page_hints(pgd), words)
+		if nw + hw > 0:
+			weighted.append([i, _page_name(pgd), nw, hw])
+	weighted.sort_custom(func(a, b):
+		if a[2] != b[2]:
+			return a[2] > b[2]
+		if a[3] != b[3]:
+			return a[3] > b[3]
+		return String(a[1]) < String(b[1]))
+	for w in weighted:
+		var idx := script_list.add_item(String(w[1]))
+		script_list.set_item_metadata(idx, int(w[0]))
+	_attach_script_page(script_page_index)
+
+func _on_script_list_selection(index: int) -> void:
+	if index < script_list.item_count:
+		script_page_index = int(script_list.get_item_metadata(index))
+		_attach_script_page(script_page_index)
+
+func _sp_label(text: String, header: bool, size := 0, width := 0.0) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_color_override("font_color", UI.color("header" if header else "normal"))
+	if size > 0:
+		l.add_theme_font_size_override("font_size", roundi(size * _s))
+	if width > 0.0:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = width * _s
+	return l
+
+func _sp_lines(n: int) -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	var sp := Control.new()
+	sp.custom_minimum_size.y = 10 * _s
+	v.add_child(sp)
+	for i in n:
+		if i > 0:
+			var it := Control.new()
+			it.custom_minimum_size.y = 4 * _s
+			v.add_child(it)
+		var line := HSeparator.new()
+		v.add_child(line)
+	var sp2 := Control.new()
+	sp2.custom_minimum_size.y = 10 * _s
+	v.add_child(sp2)
+	return v
+
+func _spacer(h: float) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size.y = h * _s
+	return c
+
+## LuaUi::attachPageAt: strona jak renderPage (menu.lua).
+func _attach_script_page(i: int) -> void:
+	for c in script_view.get_children():
+		c.queue_free()
+	_script_rows = {}
+	if i < 0 or i >= ScriptSettings.PAGES.size():
+		return
+	var page: Array = ScriptSettings.PAGES[i]
+	var ctx := String(page[1])
+	var margin := MarginContainer.new()
+	margin.name = String(page[0])
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for side in ["left", "top", "right"]:
+		margin.add_theme_constant_override("margin_" + side, roundi(10 * _s))
+	script_view.add_child(margin)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 0)
+	margin.add_child(col)
+	col.add_child(_sp_label(ScriptSettings.text(ctx, String(page[2])), true, 22))
+	col.add_child(_sp_lines(3))
+	col.add_child(_sp_label(ScriptSettings.text(ctx, String(page[3])), false, 0, 300))
+	col.add_child(_spacer(50))
+	var groups: Array = (page[4] as Array).duplicate()
+	groups.sort_custom(func(a, b): return int(a[2]) < int(b[2]) or (int(a[2]) == int(b[2]) and String(a[0]) < String(b[0])))
+	for gi in groups.size():
+		if gi > 0:
+			col.add_child(_spacer(50))
+		col.add_child(_render_group(ctx, groups[gi]))
+	col.add_child(_spacer(50))
+
+func _render_group(ctx: String, g: Array) -> Control:
+	var gk := String(g[0])
+	var box := VBoxContainer.new()
+	box.name = "player_" + gk
+	box.add_theme_constant_override("separation", 0)
+	var head := HBoxContainer.new()
+	head.add_child(_sp_label(ScriptSettings.text(ctx, String(g[1])), true, 20))
+	var grow := Control.new()
+	grow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(grow)
+	var reset := Button.new()
+	reset.name = "Reset_" + gk
+	reset.text = L10n.ctx_text("Interface", "Reset", "Reset")
+	reset.focus_mode = Control.FOCUS_NONE
+	reset.pressed.connect(func():
+		_script_settings().reset_group(gk)
+		_attach_script_page(script_page_index))
+	head.add_child(reset)
+	box.add_child(head)
+	box.add_child(_sp_lines(2))
+	var rows := VBoxContainer.new()
+	rows.name = "settings"
+	rows.add_theme_constant_override("separation", 0)
+	box.add_child(rows)
+	for si in (g[3] as Array).size():
+		if si > 0:
+			rows.add_child(_sp_lines(1))
+		rows.add_child(_render_setting(ctx, gk, g[3][si]))
+	return box
+
+func _render_setting(ctx: String, gk: String, st: Array) -> Control:
+	var ss = _script_settings()
+	var key := String(st[0])
+	var row := HBoxContainer.new()
+	row.name = key
+	row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	var title_col := VBoxContainer.new()
+	title_col.add_theme_constant_override("separation", roundi(4 * _s))
+	title_col.add_child(_sp_label(ScriptSettings.text(ctx, String(st[2])), true))
+	var desc := ScriptSettings.text(ctx, String(st[3]))
+	if not desc.strip_edges().is_empty():
+		title_col.add_child(_sp_label(desc.strip_edges(), false, 0, 300))
+	row.add_child(title_col)
+	var grow := Control.new()
+	grow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(grow)
+	var arg: Dictionary = ss.argument(gk, key)
+	var disabled := bool(arg.get("disabled", false))
+	var v = ss.get_value(gk, key)
+	var ctl: Control
+	if String(st[1]) == "checkbox":
+		var b := Button.new()
+		b.name = "Value_" + key
+		b.focus_mode = Control.FOCUS_NONE
+		b.text = L10n.ctx_text("Interface", "Yes" if bool(v) else "No", "Yes" if bool(v) else "No")
+		b.disabled = disabled
+		b.pressed.connect(func():
+			ss.set_value(gk, key, not bool(ss.get_value(gk, key)))
+			_attach_script_page(script_page_index))
+		ctl = b
+	else:
+		var e := LineEdit.new()
+		e.name = "Value_" + key
+		e.text = _num_text(float(v))
+		e.custom_minimum_size.x = 80 * _s
+		e.editable = not disabled
+		var commit := func():
+			var t := e.text.strip_edges()
+			if t.is_valid_float():
+				ss.set_value(gk, key, float(t))
+			_attach_script_page.call_deferred(script_page_index)
+		e.focus_exited.connect(commit)
+		e.text_submitted.connect(func(_t2: String): commit.call())
+		ctl = e
+	ctl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if disabled:
+		ctl.modulate = Color(1, 1, 1, 0.5)            # templates.disabled
+	row.add_child(ctl)
+	_script_rows[gk + "/" + key] = ctl
+	return row
+
+## tostring(liczba) w Lua: całkowite bez części ułamkowej.
+static func _num_text(f: float) -> String:
+	if f == floorf(f) and absf(f) < 1e15:
+		return str(int(f))
+	return str(f)
 
 func _build_language(pg: Control) -> void:
 	# openmw_settings_window.layout, TabItem Language

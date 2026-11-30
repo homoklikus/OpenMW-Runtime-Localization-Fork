@@ -403,6 +403,8 @@ func _ready() -> void:
 		envr.regions = regs
 	add_child(envr)
 	_setup_hud()
+	script_settings = preload("res://scripts/mw/mw_script_settings.gd").new()
+	script_settings.setup(self, player_storage_path())
 	player = preload("res://scripts/player.gd").new() as CharacterBody3D
 	player.name = "Player"
 	player.mouse_sens = float(settings.get("mouse_sensitivity", player.mouse_sens))
@@ -1308,6 +1310,7 @@ func _half_extents(n: Node) -> Vector3:
 
 func _line_of_sight(from: Vector3, to: Vector3, target: Node) -> bool:
 	var q := PhysicsRayQueryParameters3D.create(from, to)
+	q.collision_mask = MWCoords.MASK_WORLD
 	q.exclude = [player.get_rid()]
 	var hit := player.get_world_3d().direct_space_state.intersect_ray(q)
 	if hit.is_empty():
@@ -1412,6 +1415,7 @@ func _update_combat(dt: float) -> void:
 		var shooter: Node = p.get("shooter", player)
 		var hit_actor := _projectile_actor(from, to, shooter)
 		var q := PhysicsRayQueryParameters3D.create(from, to)
+		q.collision_mask = MWCoords.MASK_WORLD
 		q.exclude = [player.get_rid()] if shooter == player else ([(shooter as CollisionObject3D).get_rid()] if shooter is CollisionObject3D else [])
 		var wall := player.get_world_3d().direct_space_state.intersect_ray(q)
 		# PhysicsSystem: płaszczyzna wody koliduje z pociskami (CollisionType_Water → setHitWater); trafienie
@@ -2217,6 +2221,19 @@ func save_ingame_settings(changes: Dictionary) -> bool:
 const WINDOW_KEYS := ["ui_windows", "ui_pins", "ui_hidden", "ui_max"]
 var window_settings := {}
 var _window_settings_loaded := false
+
+## Ustawienia skryptów (zakładka Scripts: OMWCamera, OMWControls) – mw_script_settings.gd; plik
+## player_storage.json obok ustawień z gry (OpenMW: player_storage.bin); przebiegi testowe (-s) bez pliku.
+var script_settings = null
+
+func player_storage_path() -> String:
+	var p := arg("player-storage")
+	if not p.is_empty():
+		return p
+	var a := OS.get_cmdline_args()
+	if "-s" in a or "--script" in a:
+		return ""
+	return ingame_settings_path().get_base_dir().path_join("player_storage.json")
 
 func window_settings_path() -> String:
 	var p := arg("window-settings")
@@ -3416,6 +3433,7 @@ func drop_item(id: String, count: int, screen = null) -> String:
 	else:
 		var at: Vector3 = player.global_position + Vector3(0, 20.0 / MWCoords.UNITS_PER_METER, 0)
 		var q := PhysicsRayQueryParameters3D.create(at, at - Vector3(0, 1000000.0 / MWCoords.UNITS_PER_METER, 0))
+		q.collision_mask = MWCoords.MASK_WORLD
 		q.exclude = [player.get_rid()]
 		var down := player.get_world_3d().direct_space_state.intersect_ray(q)
 		if not down.is_empty():
@@ -3441,6 +3459,7 @@ func cursor_place_hit(screen: Vector2) -> Dictionary:
 	var excl: Array[RID] = [player.get_rid()]
 	for i in 8:
 		var q := PhysicsRayQueryParameters3D.create(from, to)
+		q.collision_mask = MWCoords.MASK_WORLD
 		q.exclude = excl
 		var hit := space.intersect_ray(q)
 		if hit.is_empty():
@@ -3470,6 +3489,7 @@ func gui_focus_object(screen: Vector2) -> Node:
 	var depth := maxf(dir.dot(-cam.global_transform.basis.z), 0.05)
 	var to := from + dir * ((units / MWCoords.UNITS_PER_METER + cam_dist) / depth)
 	var q := PhysicsRayQueryParameters3D.create(from, to)
+	q.collision_mask = MWCoords.MASK_WORLD
 	q.exclude = [player.get_rid()]
 	var hit := player.get_world_3d().direct_space_state.intersect_ray(q)
 	if hit.is_empty():
@@ -3623,6 +3643,7 @@ func _place_on_ground_step() -> void:
 	var space := player.get_world_3d().direct_space_state
 	var from: Vector3 = player.global_position + Vector3(0, 0.6, 0)   # nie wyżej – sufit, nadproże
 	var q := PhysicsRayQueryParameters3D.create(from, player.global_position - Vector3(0, 6.0, 0))
+	q.collision_mask = MWCoords.MASK_WORLD
 	q.exclude = [player.get_rid()]
 	var hit := space.intersect_ray(q)
 	if not hit.is_empty() and not player.swimming:

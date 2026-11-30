@@ -4,6 +4,12 @@ extends RefCounted
 ## godot(x, y, z) = (mw_x, mw_z, -mw_y) / UNITS_PER_METER — identycznie jak w konwerterze (coords.py).
 
 const UNITS_PER_METER := 69.99125109
+## Warstwy kolizji: obiekty z flagą NC w modelu (BulletNifLoader) – „NC”: CollisionType_VisualOnly (tylko kamera
+## z ignoreNC), „NCC” i pusty RootCollisionNode: CollisionType_CameraOnly. Zapytania świata (aktorzy, promienie
+## AI, linia wzroku, nawigacja) je pomijają.
+const LAYER_CAMERA_ONLY := 1 << 9
+const LAYER_VISUAL_ONLY := 1 << 10
+const MASK_WORLD := 0xFFFFFFFF & ~(LAYER_CAMERA_ONLY | LAYER_VISUAL_ONLY)
 const CELL_SIZE := 8192.0
 
 static func mw_to_godot(p: Vector3) -> Vector3:

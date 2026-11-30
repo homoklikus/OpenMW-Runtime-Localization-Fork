@@ -38,7 +38,7 @@ static func pick_hit(camera: Camera3D, max_dist := 3.0, exclude: Array[RID] = []
 	var space := camera.get_world_3d().direct_space_state
 	var from := camera.global_position
 	var to := from - camera.global_transform.basis.z * max_dist
-	var q := PhysicsRayQueryParameters3D.create(from, to, 0xFFFFFFFF, exclude)
+	var q := PhysicsRayQueryParameters3D.create(from, to, MWCoords.MASK_WORLD, exclude)
 	var hit := space.intersect_ray(q)
 	if hit.is_empty():
 		return {"node": null, "dist": INF}

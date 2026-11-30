@@ -1511,6 +1511,46 @@ obserwatora-NPC: getObjectsInRange(pozycja aktora, Settings::game().mActorsProce
 obserwator odpada w awarenessCheck. Test: test_los (9: punkt oczu NPC i stworzenia, ściana tuż poniżej/powyżej
 oczu, aktor pomiędzy nie zasłania, zasięg z ustawień).
 
+### 7.21n Zakładka Scripts – ustawienia skryptów kamery i sterowania w GDScript (roadmapa 3.4)
+
+OpenMW 0.51 pokazuje w opcjach zakładkę Scripts ze stronami rejestrowanymi przez skrypty Lua (renderScriptSettings:
+filtr, lista stron wg wagi dopasowania, strona z omw/settings/menu.lua); bez wczytanej gry –
+#{OMWEngine:ScriptsDisabled}. Wbudowane strony: Camera (omw/camera/settings.lua) i Controls
+(omw/input/settings.lua). Port nie uruchamia Lua – obie strony i ich działanie przeniesione do GDScript:
+
+* `mw_script_settings.gd`: grupy i domyślne jak w settings.lua, argumenty rendererów (maxDistance 30–2400,
+  przesunięcia ramienia wyłączone bez viewOverShoulder, move360TurnSpeed bez move360, kołysanie: step ≥ 1, roll
+  0–90), Reset grupy; wartości jak storage.playerSection z permanentStorage – plik `player_storage.json` obok
+  ustawień z gry (zapis atomowy; w testach w pamięci); alwaysRun – wspólne z ustawieniem portu `always_run`;
+  teksty z l10n OMWCamera/OMWControls (pliki OpenMW); parser l10n obsługuje teraz bloki `|` z wcięciem i `>`.
+* zakładka Scripts w `mw_settings_window.gd` (przed Language): ScriptFilter 300 × 28, ScriptList, ScriptView;
+  strona: nagłówek 22, linie, opis 300, grupy z nagłówkiem 20 i przyciskiem Reset, wiersze (nazwa + opis |
+  renderer); checkbox „Yes/No” (#{Interface}), number – pole 80 zatwierdzane przy utracie fokusu (liczba
+  przycięta do min/max), wyłączone – półprzezroczyste i nieaktywne.
+* `mw_camera.gd`: third_person.lua (widok zza ramienia: stany prawe/lewe ramię, walka (0, 15), pływanie;
+  automatyczna zmiana ramienia promieniami 90°/30°; odległość z pochylenia i wygładzonej prędkości ×
+  zoomOutWhenMoveCoef; narastanie odległości), Camera::updateFocalPointOffset (przejście ogniskowej z prędkością
+  i wpływem poprzedniego przejścia, przesunięcie w osi poziomej kamery), celownik zza ramienia, podgląd w bezruchu,
+  obrót odroczony, rodzaj kolizji kamery (ignoreNC), move360 (podgląd, ruch względem kamery, obrót postaci
+  ku ruchowi, przejście do/z pierwszej osoby kółkiem przy 30 j.), slowViewChange, first_person_auto_switch
+  (promienie wstecz ±30 j. na 65 j.), head_bobbing (łuk 60° na krok, przesunięcie oka i przechył;
+  oko pierwszej osoby przesuwane w `mw_player_body`, ręce bez przesunięcia), maxDistance.
+* sterowanie (`mw_player_controller.gd`): toggleSneak (przełącznik), smoothControllerMovement (remapToWalkRun:
+  chód poniżej połowy wychylenia ×2, dalej bieg z prędkością dopasowaną do chodu; zawsze bieg przy skradaniu,
+  w powietrzu i w wodzie) oraz Movement::mSpeedFactor = min(|ruch|, 1) w `mw_actor.move_mult` (port dotąd
+  normalizował ruch – analogowa gałka dawała pełną prędkość).
+* kolizje obiektów z flagą NC (BulletNifLoader): „NC…” – CollisionType_VisualOnly, „NCC” i pusty RootCollisionNode
+  – CameraOnly (kolizja z widocznej geometrii). Dotąd port dawał im zwykłą kolizję – blokowały aktorów i promienie
+  (w danych gracza: 452 modele z NC/NCO i 50 z NCC na 7369). Warstwy `MWCoords.LAYER_VISUAL_ONLY` /
+  `LAYER_CAMERA_ONLY`; zapytania świata (`MASK_WORLD`: linia wzroku, AI, stawianie aktorów, odpoczynek, nawigacja
+  i inne) je pomijają, kamera widzi CameraOnly zawsze, VisualOnly przy ignoreNC.
+
+Test: test_script_settings (53: magazyn i argumenty, zakładka – lista, filtr, renderery, Reset; kamera – maxDistance,
+ogniskowa ramienia i walki z przejściem, lewe ramię, podgląd w bezruchu, ignoreNC, move360, slowViewChange,
+auto pierwsza osoba przy ścianie, kołysanie głowy; sterowanie – remap, mSpeedFactor, toggleSneak; NC/NCC/pusty
+RootCollisionNode i promienie). test_camera: `_tap` czeka na klatki bez pauzy (po śmierci pierwsze klatki mogą być
+w pauzie – test był niestabilny także przed zmianą). Na RTX niesprawdzone wizualnie.
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).

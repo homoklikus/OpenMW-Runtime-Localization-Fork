@@ -75,7 +75,7 @@ func _run() -> void:
 	check(w.win.size.is_equal_approx(want) and w.win.position.is_equal_approx(((vp - want) / 2.0).floor()), "okno 0,8 × 0,8 ekranu, wyśrodkowane")
 	check(w.title.text == "Options", "tytuł #{OMWEngine:SettingsWindow}")
 	var tabs: Array = w.tab_buttons.map(func(b): return String(b.text).strip_edges())
-	check(tabs == ["Prefs", "Audio", "Controls", "Video", "Language"], "zakładki (%s)" % [tabs])
+	check(tabs == ["Prefs", "Audio", "Controls", "Video", "Scripts", "Language"], "zakładki (%s)" % [tabs])
 	var vtabs: Array = w.video_tab_buttons.map(func(b): return String(b.text).strip_edges())
 	check(vtabs == ["Video", "Detail Level", "Water"], "zakładki wideo (%s)" % [vtabs])
 	check(w.ok_button.text == "OK" and w.ok_button.has_focus(), "OK z fokusem (onOpen)")
@@ -253,7 +253,7 @@ func _run() -> void:
 	tq.item_selected.emit(0)
 	rd.item_selected.emit(2)
 	# 5a. Language: języki z plików l10n, zmiana wymaga ponownego uruchomienia (bez zmiany tekstów od razu)
-	w.show_page(4)
+	w.show_page(5)
 	check(w.languages.has("en") and w.languages.has("pl") and not w.languages.has("gmst"), "Language: języki l10n bez „gmst” (%s)" % [w.languages])
 	check(w.primary_language.get_item_text(w.primary_language.selected) == "English" and w.secondary_language.selected == 0,
 		"Language: en wybrany, drugi „None”")

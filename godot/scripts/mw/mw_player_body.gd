@@ -239,9 +239,15 @@ func _place_first_person() -> void:
 		# Camera::processViewChange: w pierwszej osobie kamera śledzi węzeł „Camera” szkieletu 1st (ze skalą
 		# rasy i obrotem szyi) – wysokość oka z tego węzła, nie stała (OpenMW: 124,7 j. nad stopami Dunmera)
 		var in_model: Vector3 = fp_model.transform.basis * (sk.transform * local)
+		# calculateFirstPersonPosition: przesunięcie pierwszej osoby (kołysanie głowy) przesuwa tylko widok
+		var ctl = actor.get("controller")
+		var camc = ctl.get("camera") if ctl != null else null
+		var off: Vector3 = camc.first_person_offset() if camc != null and camc.has_method("first_person_offset") else Vector3.ZERO
+		var applied := Vector3.ZERO
 		if in_model.y > 0.3 and _track_eye():
-			cam.position.y = in_model.y
-		fp_model.global_position += cam.global_position - sk.global_transform * local
+			cam.position = Vector3(off.x, in_model.y + off.y, off.z)
+			applied = off
+		fp_model.global_position += (cam.global_position - actor.global_basis * applied) - sk.global_transform * local
 
 var _aim := 0.0
 var _eye_track = null

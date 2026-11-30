@@ -178,6 +178,7 @@ func _actors_touching(n: Node3D) -> Array:
 			if not (cs is CollisionShape3D) or (cs as CollisionShape3D).shape == null:
 				continue
 			var q := PhysicsShapeQueryParameters3D.new()
+			q.collision_mask = MWCoords.MASK_WORLD
 			q.shape = (cs as CollisionShape3D).shape
 			q.transform = (cs as CollisionShape3D).global_transform
 			q.exclude = [(a as CollisionObject3D).get_rid()]

@@ -422,6 +422,7 @@ func _world_clear(from_mw: Vector3, to_mw: Vector3, doors_block := false) -> boo
 	var ex: Array = []
 	for i in 8:
 		var q := PhysicsRayQueryParameters3D.create(from, to)
+		q.collision_mask = MWCoords.MASK_WORLD
 		q.exclude = ex
 		var hit: Dictionary = space.intersect_ray(q)
 		if hit.is_empty():
@@ -818,6 +819,7 @@ func _los(a: Node3D, b: Node3D) -> bool:
 	var space := a.get_world_3d().direct_space_state
 	for i in 16:
 		var q := PhysicsRayQueryParameters3D.create(from, to)
+		q.collision_mask = MWCoords.MASK_WORLD
 		q.exclude = ex
 		var hit := space.intersect_ray(q)
 		if hit.is_empty():
@@ -1146,6 +1148,7 @@ func _destination_at_water(n: CharacterBody3D, dest: Vector3) -> bool:
 		hit_z = maxf(hit_z, wl_mw)                   # getDistToNearestRayHit(…, includeWater = true)
 	var space := n.get_world_3d().direct_space_state
 	var q := PhysicsRayQueryParameters3D.create(MWCoords.mw_to_godot(dest), MWCoords.mw_to_godot(dest - Vector3(0, 0, 1000)))
+	q.collision_mask = MWCoords.MASK_WORLD
 	q.exclude = [n.get_rid()]
 	var hit := space.intersect_ray(q)
 	if not hit.is_empty():
@@ -1161,6 +1164,7 @@ func _destination_hidden(n: CharacterBody3D, dest: Vector3, water_or_flying: boo
 	var ext := maxf(half_width(n), hz)
 	var vis := (dest if water_or_flying else dest + Vector3(0, 0, hz)) + dir * ext
 	var q := PhysicsRayQueryParameters3D.create(MWCoords.mw_to_godot(here), MWCoords.mw_to_godot(vis))
+	q.collision_mask = MWCoords.MASK_WORLD
 	q.exclude = [n.get_rid()]
 	return not n.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 

@@ -64,7 +64,7 @@ func _navmesh() -> NavigationMesh:
 	nm.detail_sample_max_error = 1.0
 	nm.vertices_per_polygon = 6
 	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
-	nm.geometry_collision_mask = 0xFFFFFFFF
+	nm.geometry_collision_mask = MWCoords.MASK_WORLD      # bez obiektów NC (VisualOnly/CameraOnly)
 	return nm
 
 func _group(key: String) -> String:

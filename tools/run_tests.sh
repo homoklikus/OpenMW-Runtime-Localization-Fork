@@ -205,6 +205,7 @@ run_gd test_ai.gd --data="$WORK/actors_out" --project="$WORK/project_ai" --pos=2
 run_gd test_wander_start.gd --data="$WORK/actors_out" --project="$WORK/project_wander_start" --pos=2300,2400,900 --scripts=0
 run_gd test_set_angle.gd --data="$WORK/actors_out" --project="$WORK/project_set_angle" --pos=2300,2400,900 --scripts=0
 run_gd test_los.gd --data="$WORK/actors_out" --project="$WORK/project_los" --pos=2300,2400,900 --scripts=0
+run_gd test_script_settings.gd --data="$WORK/actors_out" --project="$WORK/project_script_settings" --pos=2300,2400,900 --scripts=0
 run_gd test_combat_ai.gd --data="$WORK/actors_out" --project="$WORK/project_cai" --pos=2300,2400,900 --scripts=0
 run_gd test_water_game.gd --data="$WORK/actors_out" --project="$WORK/project_water" --pos=2300,2400,900 --scripts=0
 run_gd test_transition.gd --data="$WORK/actors_out" --project="$WORK/project_transition" --pos=2300,2400,900 --scripts=0

@@ -110,13 +110,32 @@ static func extras_of(n: Object) -> Dictionary:
 static func postprocess(root: Node) -> void:
 	var st := {"has_collision": false}  # lambdy GDScript przechwytują zmienne przez wartość
 	var meshes: Array[MeshInstance3D] = []
+	var coll_nodes: Array[Node] = []
 	_walk(root, func(n: Node):
 		if n is MeshInstance3D:
 			meshes.append(n)
 		if extras_of(n).get("mw_collision", false):
 			st.has_collision = true
+			coll_nodes.append(n)
 	)
 	var has_collision: bool = st.has_collision
+	# BulletNifLoader: znacznik „NC…” w węźle głównym – bez kolizji (VisualOnly), „NCC” – tylko kamera; pusty
+	# RootCollisionNode – kolizja kamery z widocznej geometrii
+	var layer := 1
+	var nc := nc_flag(root)
+	if nc == "NC":
+		layer = MWCoords.LAYER_VISUAL_ONLY
+	elif nc == "NCC":
+		layer = MWCoords.LAYER_CAMERA_ONLY
+	if has_collision:
+		var empty_rcn := true                       # colNode->mChildren.empty(): RootCollisionNode bez dzieci
+		for cn in coll_nodes:
+			var top: bool = not extras_of(cn.get_parent()).get("mw_collision", false) if cn.get_parent() != null else true
+			if not top or cn is MeshInstance3D or cn.get_child_count() > 0:
+				empty_rcn = false
+		if empty_rcn:
+			has_collision = false
+			layer = MWCoords.LAYER_CAMERA_ONLY
 	for mi in meshes:
 		var ex := extras_of(mi)
 		var collision: bool = ex.get("mw_collision", false)
@@ -124,7 +143,7 @@ static func postprocess(root: Node) -> void:
 			var mex := extras_of(mi.mesh)
 			collision = mex.get("mw_collision", false)
 		if collision:
-			_add_static_collision(mi)
+			_add_static_collision(mi, layer)
 			mi.visible = false
 			mi.set_meta("mw_collision_only", true)
 			continue
@@ -133,7 +152,7 @@ static func postprocess(root: Node) -> void:
 		_fix_materials(mi, ex)
 		if not has_collision and mi.visible and mi.skin == null:
 			# brak RootCollisionNode ⇒ kolizja z całej widocznej geometrii (jak w grze)
-			_add_static_collision(mi)
+			_add_static_collision(mi, layer)
 	_walk(root, func(n: Node):
 		if n is Node3D and not (n is MeshInstance3D) and extras_of(n).get("mw_hidden", false):
 			(n as Node3D).visible = false
@@ -144,7 +163,20 @@ static func _walk(n: Node, f: Callable) -> void:
 	for c in n.get_children():
 		_walk(c, f)
 
-static func _add_static_collision(mi: MeshInstance3D) -> void:
+## Znacznik NC węzła głównego modelu (NiStringExtraData w extras.mw_strings): "NC", "NCC" albo "".
+## Przedrostek „NC” bez względu na wielkość liter, drugie C w „NCC” – wielką literą.
+static func nc_flag(root: Node) -> String:
+	var cands: Array = [root]                  # węzeł główny NIF (korzeń sceny glTF albo jego dziecko)
+	for c in root.get_children():
+		cands.append(c)
+	for n in cands:
+		for sv in extras_of(n).get("mw_strings", []):
+			var t := String(sv)
+			if t.to_upper().begins_with("NC"):
+				return "NCC" if t.length() > 2 and t[2] == "C" else "NC"
+	return ""
+
+static func _add_static_collision(mi: MeshInstance3D, layer := 1) -> void:
 	if mi.mesh == null:
 		return
 	var shape := mi.mesh.create_trimesh_shape()
@@ -152,6 +184,7 @@ static func _add_static_collision(mi: MeshInstance3D) -> void:
 		return
 	var body := StaticBody3D.new()
 	body.name = "Collision"
+	body.collision_layer = layer
 	var cs := CollisionShape3D.new()
 	cs.shape = shape
 	body.add_child(cs)

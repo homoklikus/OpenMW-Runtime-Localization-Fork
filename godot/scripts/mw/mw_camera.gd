@@ -14,15 +14,22 @@ extends Node
 ##  - obrót odroczony po podglądzie (deferredPreviewRotation = false – mDeferredRotationDisabled): kamera wraca za
 ##    gracza z prędkością min(Δ, (Δ + 1) · 3 · dt);
 ##  - celownik (updateCrosshair): tylko w pierwszej osobie (viewOverShoulder = false), nie w trybie GUI.
-## Ustawienia strony „Camera” z omw/camera/settings.lua (viewOverShoulder, previewIfStandStill, move360, head bobbing…)
-## mają wartości domyślne OpenMW (wyłączone) – port nie ma strony ustawień skryptów Lua, więc nie są przełączalne.
+## Ustawienia strony „Camera” (omw/camera/settings.lua; zakładka Scripts – mw_script_settings.gd): widok zza ramienia
+## i przesunięcie ogniskowej z przejściem (third_person.lua, Camera::updateFocalPointOffset), automatyczna zmiana
+## ramienia, oddalenie w ruchu, podgląd w bezruchu, obrót odroczony, kolizje z obiektami NC (ignoreNC), move360,
+## płynna zmiana widoku, automatyczna pierwsza osoba przy przeszkodzie (first_person_auto_switch.lua), kołysanie
+## głowy (head_bobbing.lua), maksymalna odległość.
 
 const UPM := 69.99125109                  # MWCoords.UNITS_PER_METER
 const HEIGHT := 124.0                     # Camera::mHeight
 const CAMERA_OBSTACLE_LIMIT := 5.0
 const FOCAL_OBSTACLE_LIMIT := 10.0
-const MIN_DISTANCE := 30.0                # camera.lua minDistance / maxDistance
-const MAX_DISTANCE := 800.0
+const MIN_DISTANCE := 30.0                # camera.lua minDistance
+const MAX_DISTANCE := 800.0               # domyślne maxDistance (ustawienie strony Camera)
+const COMBAT_OFFSET := Vector2(0, 15)     # third_person.lua combatOffset
+## Warstwy kolizji obiektów NC (BulletNifLoader: „NC” – VisualOnly, „NCC”/pusty RootCollisionNode – CameraOnly).
+const LAYER_CAMERA_ONLY := MWCoords.LAYER_CAMERA_ONLY
+const LAYER_VISUAL_ONLY := MWCoords.LAYER_VISUAL_ONLY
 const SWITCH_LIMIT := 0.25                # updatePOV switchLimit
 const PITCH_LIMIT := PI / 2.0 - 0.000001  # Camera::setPitch
 
@@ -50,7 +57,29 @@ var cam_position := Vector3.ZERO          # mPosition
 var tracked := Vector3.ZERO               # mTrackedPosition
 var queued := ""                          # mQueuedMode – zmiana z/na pierwszą osobę czeka na upperBodyReady
 var listener: AudioListener3D            # World::updateSoundListener poza pierwszą osobą
-var _no_tpp_last_frame := true
+var _no_tpp_last_frame := true           # third_person.lua noThirdPersonLastFrame
+# Camera: przesunięcie ogniskowej (mFocalPoint*), dodatkowe kąty i przesunięcie pierwszej osoby (Lua onUpdate je zeruje)
+var focal_current := Vector2.ZERO
+var focal_target := Vector2.ZERO
+var focal_speed_coef := 1.0
+var _skip_focal := true
+var _prev_extra := Vector2.ZERO
+var _prev_influence := 0.0
+var _prev_speed := Vector2.ZERO
+var _focal_speed := Vector2.ZERO
+var extra_pitch := 0.0                    # mExtraPitch/Yaw/Roll (kąty silnika, nie Lua)
+var extra_yaw := 0.0
+var extra_roll := 0.0
+var fp_offset := Vector3.ZERO             # mFirstPersonOffset (jednostki MW, z – w górę)
+var show_crosshair := true                # camera.showCrosshair
+var smoothed_speed := 0.0                 # camera.lua smoothedSpeed
+var tp_state := -1                        # third_person.lua state: 0 prawe ramię, 1 lewe, 2 walka, 3 pływanie
+var standing_preview := false             # third_person.standingPreview
+var move360_active := false
+var _forced_first := false                # first_person_auto_switch forcedFirstPerson
+var _bob_weight := 0.0                    # head_bobbing effectWeight
+var _bob_total := 0.0                     # head_bobbing totalMovement
+var collision_mask := 0xFFFFFFFF & ~LAYER_VISUAL_ONLY   # camera.setCollisionType (Default & ~Actor | Camera)
 var _exclude: Array[RID] = []
 var _exclude_t := 0.0
 var _sphere_cam := SphereShape3D.new()
@@ -107,6 +136,37 @@ func _paralyzed() -> bool:
 		return false
 	return float(main.magic.magnitude_of(main.combat.player_fighter(), main.magic.FX_PARALYZE)) > 0.0
 
+## Wartość ustawienia skryptu (storage.playerSection); bez okna ustawień – domyślna.
+func _s(group: String, key: String):
+	var ss = main.get("script_settings") if main != null else null
+	if ss != null:
+		return ss.get_value(group, key)
+	return preload("res://scripts/mw/mw_script_settings.gd").default_of(group, key)
+
+func _tp(key: String):
+	return _s("SettingsOMWCameraThirdPerson", key)
+
+func max_distance() -> float:
+	return float(_tp("maxDistance"))
+
+## Prędkość gracza (Actor.getCurrentSpeed) w j./s.
+func _current_speed() -> float:
+	return Vector2(actor.velocity.x, actor.velocity.z).length() * UPM
+
+func _stance_nothing() -> bool:
+	return main == null or not (bool(main.get("weapon_drawn")) or bool(main.get("magic_ready")))
+
+## Kierunek w poziomie dla kąta Lua (util.transform.rotateZ – zgodnie ze wskazówkami zegara).
+static func _lua_dir(a: float) -> Vector3:
+	return Basis(Vector3.UP, -a) * Vector3(0, 0, -1)
+
+## camera.getYaw()/getPitch() w Lua (kąty zgodne z rot gracza: odwrotność kątów silnika).
+func lua_yaw() -> float:
+	return -yaw
+
+func lua_pitch() -> float:
+	return -pitch
+
 # --- Camera::setMode / instantTransition / obrót odroczony -----------------------------------------------------
 
 func set_mode(new_mode: String, force := false) -> void:
@@ -151,10 +211,41 @@ func _upper_body_ready() -> bool:
 	return actor == null or not actor.has_method("upper_body_ready") or bool(actor.upper_body_ready())
 
 func instant_transition() -> void:
+	_skip_focal = true
 	deferred_disabled = false
 	deferred = Vector2.ZERO
-	_no_tpp_last_frame = true
 	rotate_to_player()
+
+## Camera::setFocalPointTargetOffset (camera.setFocalPreferredOffset).
+func set_focal_target(v: Vector2) -> void:
+	focal_target = v
+	_prev_speed = _focal_speed
+	_prev_influence = 1.0
+
+## Camera::updateFocalPointOffset.
+func _update_focal(dt: float) -> void:
+	if dt <= 0.0:
+		return
+	if _skip_focal:
+		_skip_focal = false
+		_prev_extra = Vector2.ZERO
+		_prev_influence = 0.0
+		focal_current = focal_target
+	var old := focal_current
+	if _prev_influence > 0.0:
+		focal_current -= _prev_extra
+		_prev_extra = _prev_extra / _prev_influence + _prev_speed * dt
+		_prev_influence = maxf(0.0, _prev_influence - dt * focal_speed_coef)
+		_prev_extra *= _prev_influence
+		focal_current += _prev_extra
+	var delta := focal_target - focal_current
+	if delta.length_squared() > 0.0:
+		var coef := dt * (1.0 + 5.0 / delta.length()) * focal_speed_coef * (1.0 - _prev_influence)
+		focal_current += delta * minf(coef, 1.0)
+	else:
+		_prev_extra = Vector2.ZERO
+		_prev_influence = 0.0
+	_focal_speed = (focal_current - old) / dt
 
 ## Camera::rotateCameraToTrackingPtr.
 func rotate_to_player() -> void:
@@ -211,6 +302,7 @@ func _update_pov(dt: float) -> void:
 	if Input.is_action_pressed("toggle_pov") and _allowed("viewswitch"):
 		preview_timer += dt
 		if primary == "third" or preview_timer >= SWITCH_LIMIT:
+			standing_preview = false
 			set_mode("preview")
 	elif preview_timer > 0.0:
 		if preview_timer <= SWITCH_LIMIT:
@@ -250,11 +342,11 @@ func zoom(delta: float) -> void:
 		return
 	if mode != "first":
 		var obstacle_delta := preferred_distance - camera_distance
-		if delta > 0.0 and base_distance == MIN_DISTANCE and mode != "preview":
+		if delta > 0.0 and base_distance == MIN_DISTANCE and (mode != "preview" or standing_preview):
 			primary = "first"
 			set_mode(primary)
 		elif delta > 0.0 or obstacle_delta < -delta:
-			base_distance = clampf(base_distance - delta - obstacle_delta, MIN_DISTANCE, MAX_DISTANCE)
+			base_distance = clampf(base_distance - delta - obstacle_delta, MIN_DISTANCE, max_distance())
 	elif delta < 0.0:
 		primary = "third"
 		set_mode(primary)
@@ -269,32 +361,44 @@ func _pad_zoom(dt: float) -> float:
 		return 0.0
 	return (Input.get_joy_axis(dev, JOY_AXIS_TRIGGER_RIGHT) - Input.get_joy_axis(dev, JOY_AXIS_TRIGGER_LEFT)) * 100.0 * dt
 
-## onFrame (camera.lua) + Camera::update.
+## onUpdate + onFrame (camera.lua i moduły: third_person, head_bobbing, move360, first_person_auto_switch)
+## + Camera::update.
 func frame(dt: float) -> void:
 	if actor == null or not is_instance_valid(actor):
 		return
 	var gui := _gui_or_paused()
 	if not queued.is_empty() and _upper_body_ready():
 		set_mode(queued)
+	var z := 0.0
 	if not gui and dt > 0.0:
+		# onUpdate
+		extra_pitch = 0.0
+		extra_yaw = 0.0
+		extra_roll = 0.0
+		fp_offset = Vector3.ZERO
+		_update_smoothed_speed(dt)
+		_pov_auto_switch()
+		# onFrame
+		_apply_settings()
 		_update_idle(dt)
 		if mode in ["first", "third"] and queued.is_empty():
 			primary = mode
 		if not _paralyzed():
 			_update_pov(dt)
 			_update_vanity(dt)
-		var z := zoom_input + _pad_zoom(dt)
+		_update_standing_preview()
+		_update_crosshair_flag()
+		z = zoom_input + _pad_zoom(dt)
 		zoom_input = 0.0
 		if z != 0.0:
 			zoom(z)
-		# third_person.update (viewOverShoulder = false): odległość = odległość bazowa
-		if mode == "first":
-			_no_tpp_last_frame = true
-		else:
-			preferred_distance = base_distance
-			_pref_camera_distance = base_distance
-			_no_tpp_last_frame = false
+		_third_person_update(dt)
+		_head_bobbing(dt)
+		if bool(_tp("slowViewChange")):
+			_pref_camera_distance = minf(camera_distance + dt * (100.0 + base_distance), preferred_distance)
+		_move360_frame(dt, z)
 		_apply_deferred(dt)
+		_update_focal(dt)                  # Camera::update: tylko bez pauzy
 	else:
 		zoom_input = 0.0
 	if mode in ["first", "third"]:
@@ -302,6 +406,217 @@ func frame(dt: float) -> void:
 	_update_position()
 	_update_crosshair(gui)
 	_update_listener()
+
+## updateSettings (camera.lua): obrót odroczony, rodzaj kolizji (ignoreNC), move360.
+func _apply_settings() -> void:
+	deferred_allowed = bool(_tp("deferredPreviewRotation"))
+	collision_mask = 0xFFFFFFFF if bool(_tp("ignoreNC")) else (0xFFFFFFFF & ~LAYER_VISUAL_ONLY)
+
+func _update_smoothed_speed(dt: float) -> void:
+	var sp := _current_speed()
+	sp = sp / (1.0 + sp / 500.0)
+	var md := 300.0 * dt
+	smoothed_speed += clampf(sp - smoothed_speed, -md, md)
+
+## updateStandingPreview: podgląd w bezruchu (previewIfStandStill) – broń schowana, prędkość 0.
+func _update_standing_preview() -> void:
+	if not bool(_tp("previewIfStandStill")) or move360_active or mode in ["first", "vanity"]:
+		if standing_preview and mode == "preview":
+			set_mode(primary)
+		standing_preview = false
+		return
+	var still := _current_speed() == 0.0 and _stance_nothing()
+	if still and mode == "third":
+		standing_preview = true
+		set_mode("preview")
+	elif not still and standing_preview:
+		standing_preview = false
+		set_mode(primary)
+
+## updateCrosshair: pierwsza osoba albo widok zza ramienia (trzecia osoba / podgląd w bezruchu).
+func _update_crosshair_flag() -> void:
+	show_crosshair = mode == "first" or (bool(_tp("viewOverShoulder")) and (mode == "third" or standing_preview))
+
+## third_person.lua: promień w poziomie (camera.getCollisionType) – odległość do przeszkody albo limit.
+func _ray(from: Vector3, angle: float, limit: float) -> float:
+	var to := from + _lua_dir(angle) * limit / UPM
+	var hit := _cast_ray(from, to, collision_mask)
+	return from.distance_to(hit.position) * UPM if not hit.is_empty() else limit
+
+func _cast_ray(from: Vector3, to: Vector3, mask: int) -> Dictionary:
+	var space := actor.get_world_3d().direct_space_state
+	_refresh_exclude(space)
+	var q := PhysicsRayQueryParameters3D.create(from, to, mask)
+	q.exclude = _exclude
+	return space.intersect_ray(q)
+
+func _try_switch_shoulder(default_state: int) -> void:
+	var lim_switch := 120.0
+	var lim_back := 300.0
+	var pos := tracked_position()
+	var r_right := _ray(pos, lua_yaw() + deg_to_rad(90.0), lim_back + 1.0)
+	var r_left := _ray(pos, lua_yaw() - deg_to_rad(90.0), lim_back + 1.0)
+	var r_rf := _ray(pos, lua_yaw() + deg_to_rad(30.0), lim_back + 1.0)
+	var r_lf := _ray(pos, lua_yaw() - deg_to_rad(30.0), lim_back + 1.0)
+	var d_right := minf(r_right, r_rf)
+	var d_left := minf(r_left, r_lf)
+	if d_left < lim_switch and d_right > lim_back:
+		tp_state = 0
+	elif d_right < lim_switch and d_left > lim_back:
+		tp_state = 1
+	elif d_right > lim_back and d_left > lim_back:
+		tp_state = default_state
+
+func _third_person_update(dt: float) -> void:
+	if mode == "first":
+		_no_tpp_last_frame = true
+		return
+	var shoulder: bool = bool(_tp("viewOverShoulder"))
+	if not shoulder:
+		preferred_distance = base_distance
+		_pref_camera_distance = base_distance
+		if _no_tpp_last_frame:
+			set_focal_target(Vector2.ZERO)
+			instant_transition()
+			_no_tpp_last_frame = false
+		return
+	var off := Vector2(float(_tp("shoulderOffsetX")), float(_tp("shoulderOffsetY")))
+	var default_state := 0 if off.x > 0.0 else 1
+	# updateState
+	var old := tp_state
+	if not _stance_nothing() and mode == "third":
+		tp_state = 2
+	elif bool(actor.get("swimming")):
+		tp_state = 3
+	elif old == 2 or old == 3 or old < 0:
+		tp_state = default_state
+	if (mode == "third" or _current_speed() > 0.0 or tp_state != old or _no_tpp_last_frame) and tp_state in [0, 1]:
+		if bool(_tp("autoSwitchShoulder")):
+			_try_switch_shoulder(default_state)
+		else:
+			tp_state = default_state
+	if old != tp_state or _no_tpp_last_frame:
+		if mode == "vanity":
+			focal_speed_coef = 0.2
+		elif (old == 2 or tp_state == 2) and (mode != "preview" or standing_preview):
+			focal_speed_coef = 5.0
+		else:
+			focal_speed_coef = 1.0
+		if tp_state == 0:
+			set_focal_target(Vector2(absf(off.x), off.y))
+		elif tp_state == 1:
+			set_focal_target(Vector2(-absf(off.x), off.y))
+		else:
+			set_focal_target(COMBAT_OFFSET)
+	# calculateDistance
+	var ss := smoothed_speed * smoothed_speed
+	preferred_distance = base_distance + maxf(lua_pitch(), 0.0) * 50.0 + ss / (ss + 300.0 * 300.0) * float(_tp("zoomOutWhenMoveCoef"))
+	if _no_tpp_last_frame:
+		_pref_camera_distance = preferred_distance
+		instant_transition()
+		_no_tpp_last_frame = false
+	else:
+		_pref_camera_distance = minf(preferred_distance, camera_distance + dt * (100.0 + base_distance))
+
+## head_bobbing.lua: łuk 60° na krok, przesunięcie w pionie i przechył w pierwszej osobie.
+func _head_bobbing(dt: float) -> void:
+	var g := "SettingsOMWCameraHeadBobbing"
+	var sp := _current_speed()
+	sp = sp / (1.0 + sp / 500.0)
+	_bob_total += sp * dt
+	if not bool(_s(g, "enabled")) or mode != "first":
+		_bob_weight = 0.0
+		return
+	if actor.is_on_floor():
+		_bob_weight = minf(1.0, _bob_weight + dt * 5.0)
+	else:
+		_bob_weight = maxf(0.0, _bob_weight - dt * 5.0)
+	var half_arc := deg_to_rad(30.0)
+	var arc_h := 1.0 - cos(half_arc)
+	var dbl := _bob_total / (float(_s(g, "step")) * 2.0)
+	dbl -= floorf(dbl)
+	var step_state := absf(dbl * 4.0 - 2.0) - 1.0
+	var effect := (1.0 - cos(step_state * half_arc)) / arc_h
+	var coef := minf(smoothed_speed / 300.0, 1.0) * _bob_weight
+	var z_off := (0.5 - effect) * coef * float(_s(g, "height"))
+	var roll := (1.0 if step_state > 0.0 else -1.0) * effect * coef * deg_to_rad(float(_s(g, "roll")))
+	fp_offset += Vector3(0, 0, z_off)
+	extra_roll -= roll                     # camera.setExtraRoll(lua) = −mExtraRoll
+
+## Przesunięcie oka pierwszej osoby w osiach postaci (calculateFirstPersonPosition: x/y obrócone o kąt widoku,
+## który w pierwszej osobie jest kątem postaci), metry.
+func first_person_offset() -> Vector3:
+	return MWCoords.mw_to_godot(fp_offset)
+
+## first_person_auto_switch.lua (onUpdate): przeszkoda tuż za graczem → pierwsza osoba, powrót gdy zniknie.
+func _pov_auto_switch() -> void:
+	if mode != "first":
+		_forced_first = false
+	if not bool(_tp("povAutoSwitch")):
+		if _forced_first:
+			set_mode("third", false)
+			_forced_first = false
+		return
+	if mode == "third" and camera_distance < 40.0 and absf(wrapf(lua_yaw() - (-actor.rotation.y), -PI, PI)) < deg_to_rad(10.0):
+		if _cast_backward() <= 40.0:
+			set_mode("first", true)
+			_forced_first = true
+		return
+	if _forced_first and _cast_backward() > 65.0:
+		set_mode("third", false)
+		_forced_first = false
+
+func _cast_backward() -> float:
+	var from := tracked_position()
+	var b := _view_basis()
+	var best := 66.0
+	for sx in [-30.0, 30.0]:
+		var to := from + b * Vector3(sx, 0, 65.0) / UPM
+		var hit := _cast_ray(from, to, 0xFFFFFFFF & ~(LAYER_CAMERA_ONLY | LAYER_VISUAL_ONLY))
+		if not hit.is_empty():
+			best = minf(best, from.distance_to(hit.position) * UPM)
+	return best
+
+## move360.lua (onFrame): przy schowanej broni kierunek ruchu niezależny od kamery – podgląd, postać obraca się
+## w stronę ruchu (move360TurnSpeed).
+func _move360_frame(dt: float, zoom_value: float) -> void:
+	var active: bool = bool(_tp("move360")) and _stance_nothing()
+	if active and not move360_active:
+		move360_active = true
+	elif not active and move360_active:
+		move360_active = false
+		if mode == "preview":
+			set_mode("third")
+	if not move360_active:
+		return
+	# processZoom3rdPerson
+	if _allowed("viewswitch") and _allowed("controls") and not Input.is_action_pressed("toggle_pov"):
+		if zoom_value > 0.0 and mode == "preview" and base_distance == MIN_DISTANCE:
+			actor.rotation.y = yaw                 # controls.yawChange = camera yaw − yaw gracza
+			set_mode("first")
+		elif zoom_value < 0.0 and mode == "first":
+			set_mode("preview")
+			base_distance = MIN_DISTANCE
+	if mode == "third":
+		set_mode("preview")
+	if mode == "preview" and not Input.is_action_pressed("toggle_pov"):
+		show_crosshair = focal_target.length() > 5.0
+
+## Sterowanie move360 (self.controls): ruch obrócony o różnicę kątów kamery i postaci, pochylenie z kamery,
+## obrót postaci ku kierunkowi ruchu. Wywoływane z kontrolera po odczycie wejścia.
+func move360_controls(a: CharacterBody3D, dt: float) -> void:
+	if not move360_active or mode != "preview" or Input.is_action_pressed("toggle_pov"):
+		return
+	var mv := Vector2(a.move_input.x, -a.move_input.y)          # (sideMovement, movement)
+	var yaw_delta := lua_yaw() - (-a.rotation.y)
+	mv = mv.rotated(-yaw_delta)
+	a.move_input = Vector2(mv.x, -mv.y)
+	if eye != null:
+		eye.rotation.x = clampf(pitch * cos(yaw_delta), -1.5, 1.5)
+	if mv.length() > 0.05:
+		var delta := atan2(mv.x, mv.y)
+		var max_delta := maxf(delta, 1.0) * float(_tp("move360TurnSpeed")) * dt
+		a.rotation.y -= clampf(delta, -max_delta, max_delta)     # controls.yawChange (Lua – zgodnie ze wskazówkami)
 
 ## World::updateSoundListener ([Sound] camera listener = false): w pierwszej osobie – kamera, inaczej gracz na
 ## wysokości 1,85 × połowy wysokości kształtu, z obrotem gracza.
@@ -320,10 +635,14 @@ func _update_listener() -> void:
 func _update_crosshair(gui: bool) -> void:
 	var hud = main.get("mw_hud") if main != null else null
 	if hud != null and hud.get("camera_crosshair") != null:
-		hud.camera_crosshair = mode == "first" and not gui
+		hud.camera_crosshair = show_crosshair and not gui
 
 func _view_basis() -> Basis:
-	return Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
+	return Basis(Vector3.UP, yaw + extra_yaw) * Basis(Vector3.RIGHT, pitch + extra_pitch)
+
+## Camera::getFocalPointOffset (x – w prawo w poziomie, y – w górę), w osiach Godota.
+func focal_point_offset() -> Vector3:
+	return Basis(Vector3.UP, yaw) * Vector3(focal_current.x, focal_current.y, 0) / UPM
 
 func _actor_scale() -> float:
 	# mHeightScale = skala węzła bazowego (skala odwołania × wzrost rasy – Npc::adjustScale przy renderowaniu)
@@ -365,6 +684,7 @@ func _sweep(shape: SphereShape3D, from: Vector3, motion: Vector3) -> float:
 	q.motion = motion
 	q.exclude = _exclude
 	q.collide_with_areas = false
+	q.collision_mask = collision_mask
 	var r := space.cast_motion(q)
 	return float(r[0]) if r.size() > 0 else 1.0
 
@@ -374,12 +694,16 @@ func _update_position() -> void:
 	if mode == "first":
 		cam_position = tracked
 		camera_distance = 0.0
+		eye.rotation.z = extra_roll
 		return
-	var focal := tracked
-	var focal_offset := Vector3(0, FOCAL_OBSTACLE_LIMIT / UPM, 0)      # przesunięcie ogniskowej 0 + 10 j. w górę
-	var f := _sweep(_sphere_focal, focal - focal_offset, focal_offset)
-	if f < 1.0:
-		focal = focal - focal_offset + focal_offset * f
+	eye.rotation.z = 0.0
+	var fpo := focal_point_offset()
+	var focal := tracked + fpo
+	var focal_offset := fpo + Vector3(0, FOCAL_OBSTACLE_LIMIT / UPM, 0)   # +10 j. – głowa ponad kształtem
+	if focal_offset.length() > 0.0:
+		var f := _sweep(_sphere_focal, focal - focal_offset, focal_offset)
+		if f < 1.0:
+			focal = focal - focal_offset + focal_offset * f
 	camera_distance = _pref_camera_distance
 	var b := _view_basis()
 	var offset := b.z * camera_distance / UPM                          # orient · (0, −d, 0): za kamerą
@@ -388,7 +712,7 @@ func _update_position() -> void:
 		camera_distance *= c
 		offset = b.z * camera_distance / UPM
 	cam_position = focal + offset
-	view.global_transform = Transform3D(b, cam_position)
+	view.global_transform = Transform3D(b * Basis(Vector3(0, 0, -1), extra_roll), cam_position)
 	view.fov = eye.fov
 	view.far = eye.far
 	view.near = eye.near
@@ -409,7 +733,7 @@ func load_data(d: Dictionary) -> void:
 	idle_timer = 0.0
 	idle_input = 0.0
 	if d.has("distance"):
-		base_distance = clampf(float(d.distance), MIN_DISTANCE, MAX_DISTANCE)
+		base_distance = float(d.distance)          # onLoad: bez przycinania (zoom przycina do maxDistance)
 	toggle_vanity_mode(false)
 	if mode == "preview":
 		set_mode("first" if first_person_view else "third")

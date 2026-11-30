@@ -140,10 +140,14 @@ func set_collision_box(half: Vector3, center: Vector3) -> void:
 
 ## Actor::getCurrentSpeed: ruch w bok (|x| > 2|y| – movementSettings.mIsStrafing bez turnToMovementDirection)
 ## × 0,75; ruch z animacji (anim_move_factor).
+## Movement::mSpeedFactor = min(|ruch|, 1) (CharacterController::update) – analogowy ruch z pada.
 func move_mult() -> float:
 	var m := anim_move_factor
 	if absf(move_input.x) > absf(move_input.y) * 2.0:
 		m *= 0.75
+	var l := move_input.length()
+	if l > 0.0 and l < 1.0:
+		m *= l
 	return m
 
 ## Baza kierunku latania: kamera, jeśli aktor ją ma (gracz), inaczej sam aktor.
@@ -176,6 +180,7 @@ func _adjust_position() -> void:
 	if no_gravity or swims:
 		return
 	var q := PhysicsRayQueryParameters3D.create(p, p - Vector3(0, MWCoords.CELL_SIZE * u, 0))
+	q.collision_mask = MWCoords.MASK_WORLD
 	q.exclude = [get_rid()]
 	var space := get_world_3d().direct_space_state
 	for i in 8:                                          # traceDown: tylko świat (inni aktorzy pomijani)
@@ -345,6 +350,7 @@ func _corpse_step(delta: float) -> void:
 	var space := get_world_3d().direct_space_state
 	var from := global_position + Vector3.UP * 0.5
 	var q := PhysicsRayQueryParameters3D.create(from, global_position + Vector3.DOWN * 1000.0)
+	q.collision_mask = MWCoords.MASK_WORLD
 	q.exclude = [get_rid()]
 	var hit := space.intersect_ray(q)
 	var ground: float = hit.position.y if not hit.is_empty() else -INF

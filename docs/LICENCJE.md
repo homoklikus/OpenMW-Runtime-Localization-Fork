@@ -47,6 +47,8 @@ Przeniesione pliki OpenMW (dane, nie kod):
   `files/data-mw/l10n`, w wydaniu OpenMW `resources/vfs-mw/l10n`) — GPLv3, © OpenMW contributors, bez zmian.
   Pliki gmst.yaml zawierają tylko identyfikatory GMST (np. „sOptions”), nie teksty gry; teksty są czytane
   w czasie działania z danych gry użytkownika.
+* `godot/l10n/OMWCamera/*.yaml`, `godot/l10n/OMWControls/*.yaml` (z `files/data/l10n`) — teksty stron
+  ustawień skryptów (zakładka Scripts), GPLv3, © OpenMW contributors, bez zmian.
 
 ## Zależności i narzędzia
 

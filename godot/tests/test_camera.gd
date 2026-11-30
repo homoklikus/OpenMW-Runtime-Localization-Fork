@@ -31,10 +31,20 @@ func _seconds(t: float) -> void:
 	await _frames(int(ceil(t * 60.0)))
 
 func _tap(pc) -> void:
+	# krótkie wciśnięcie przetworzone przez camera.lua (klatki w pauzie / trybie GUI nie liczą się – po śmierci
+	# pierwsze klatki mogą być w pauzie)
+	for i in 120:
+		if not pc._gui_or_paused():
+			break
+		await process_frame
 	Input.action_press("toggle_pov")
 	await _frames(2)
 	Input.action_release("toggle_pov")
 	await _frames(2)
+	for i in 120:
+		await process_frame
+		if pc.preview_timer == 0.0:
+			break
 
 func _meshes_visible(body) -> bool:
 	if body.model == null:
