@@ -2773,10 +2773,13 @@ func _process(_d: float) -> void:
 			audio.footsteps(player, moved, player.is_on_floor(), player.swimming, _player_step_sound)
 	_perf_mark("")
 	_update_torches(_d)
+	_perf_mark("torches")
 	_update_water_level()
+	_perf_mark("water")
 	_update_sound_world(_d)
+	_perf_mark("sound")
 	_update_map(_d)
-	_perf_mark("torches+water+sound+map")
+	_perf_mark("map")
 	if not get_tree().paused:
 		_update_player_rpg(_d)
 		_update_werewolf_view()
@@ -2948,12 +2951,35 @@ func _perf_tree_report() -> void:
 		var kinds_ms := {}
 		for i in mini(15, kk.size()):
 			kinds_ms[kk[i]] = snappedf(int(kinds[kk[i]]) / 1000.0 / _perf_n, 0.01)
-		print("MWGODOT_PERF_TREE ", JSON.stringify({"span_ms": snappedf(int(_perf_tree.get("span", 0)) / 1000.0 / _perf_n, 0.01),
+		var phase := {}
+		var ph: Dictionary = _perf_tree.get("phase", {})
+		for k in ph:
+			phase[k] = snappedf(int(ph[k]) / 1000.0 / _perf_n, 0.01)
+		print("MWGODOT_PERF_TREE ", JSON.stringify({"phase_ms": phase, "span_ms": snappedf(int(_perf_tree.get("span", 0)) / 1000.0 / _perf_n, 0.01),
 				"slots_ms": snappedf(sum / 1000.0 / _perf_n, 0.01), "kinds_ms": kinds_ms, "top_ms": top}))
 	call_deferred("_perf_tree_install")      # nie w trakcie przebiegu _process (sondy są w nim węzłami)
 
 func _perf_tree_install() -> void:
+	if not _perf_tree.has("hooked"):
+		_perf_tree.hooked = true
+		RenderingServer.frame_pre_draw.connect(_perf_frame_hook.bind(true))
+		RenderingServer.frame_post_draw.connect(_perf_frame_hook.bind(false))
+	_perf_tree.phase = {}
 	preload("res://scripts/mw/mw_perf_probe.gd").install(get_tree().root, _perf_tree)
+
+## Fazy klatki poza przebiegiem węzłów (--perf-tree): po przebiegu → przed rysowaniem, rysowanie (CPU), po
+## rysowaniu → początek następnego przebiegu (fizyka, wejście, oczekiwanie na GPU/V-Sync).
+func _perf_frame_hook(pre: bool) -> void:
+	var now := Time.get_ticks_usec()
+	var ph: Dictionary = _perf_tree.get("phase", {})
+	if pre:
+		if _perf_tree.has("frame_end"):
+			ph.after_pass = int(ph.get("after_pass", 0)) + now - int(_perf_tree.frame_end)
+		_perf_tree.pre = now
+	elif _perf_tree.has("pre"):
+		ph.draw = int(ph.get("draw", 0)) + now - int(_perf_tree.pre)
+		_perf_tree.post = now
+	_perf_tree.phase = ph
 
 ## Liczniki węzłów silnika poza skryptami (miksery animacji, szkielety, cząsteczki, światła) – do --perf.
 var _perf_ab_state := 0

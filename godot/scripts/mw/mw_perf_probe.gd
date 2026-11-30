@@ -8,8 +8,8 @@ extends Node
 ## process time outside that span is spent in deferred calls and notifications.
 
 const MIN_PROCESSING := 1        # a subtree is probed if it has at least this many processing nodes
-const MAX_DEPTH := 4
-const SPLIT_ABOVE := 8           # a child whose subtree has more processing nodes is split further
+const MAX_DEPTH := 8
+const SPLIT_ABOVE := 1           # a child whose subtree has more processing nodes is split further
 
 var label := ""
 var shared: Dictionary = {}      # {"t": last tick, "label": current slot label, "acc": {label: usec}}
@@ -20,6 +20,9 @@ func _ready() -> void:
 func _process(_d: float) -> void:
 	var now := Time.get_ticks_usec()
 	if label == "#begin":
+		if shared.has("post") and shared.has("phase"):
+			var ph: Dictionary = shared.phase
+			ph.between = int(ph.get("between", 0)) + now - int(shared.post)
 		shared.frame_begin = now
 	elif not String(shared.get("label", "")).is_empty():
 		var acc: Dictionary = shared.acc
