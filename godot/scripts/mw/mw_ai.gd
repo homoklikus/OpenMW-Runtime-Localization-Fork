@@ -794,9 +794,21 @@ func _idle_voice(n: CharacterBody3D, dt: float) -> void:
 ## PhysicsTaskScheduler::hasLineOfSight: promień na wysokości oczu z maską World | HeightMap | Door – aktorzy
 ## (także gracz i inni NPC między nimi) i pociski nie zasłaniają. Godot nie ma tu osobnych warstw, więc trafienia
 ## w aktorów są pomijane i promień jest powtarzany.
+## Punkt oczu aktora (PhysicsTaskScheduler::hasLineOfSight): środek kształtu kolizji
+## (getCollisionObjectPosition) + 0,9 × połowa wysokości (halfExtents.z).
+static func eye_point(a: Node3D) -> Vector3:
+	var col := a.get_node_or_null("Capsule") as CollisionShape3D
+	if col != null and col.shape is BoxShape3D:
+		var half := (col.shape as BoxShape3D).size.y * 0.5 * col.global_basis.get_scale().y
+		return col.global_position + Vector3(0, half * 0.9, 0)
+	return a.global_position + Vector3(0, 1.5, 0)
+
+## getLineOfSight: promień między oczami aktorów, tylko świat, teren i drzwi (bez aktorów i wody).
 func _los(a: Node3D, b: Node3D) -> bool:
-	var from := a.global_position + Vector3(0, 1.5, 0)
-	var to := b.global_position + Vector3(0, 1.5, 0)
+	if a == b:
+		return true
+	var from := eye_point(a)
+	var to := eye_point(b)
 	if from.is_equal_approx(to):
 		return true
 	var ex: Array = []

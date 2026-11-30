@@ -273,7 +273,7 @@ pozycje aktorów (AI wędrówki), bieżąca kondycja w długich przypadkach (cza
 
 **Nadal brakujące lub częściowe (zależności nie w zakresie etapu):** animacje śmierci i powalenia (czas `OnDeath`,
 `OnKnockout`), przerywanie snu stworzeniami, okno więzienia, model i nakładka wilkołaka, efekt Lewitacji
-i interwencje (flagi `Enable/Disable*` zapisywane), `SetAngle` w osiach X/Y,
+i interwencje (flagi `Enable/Disable*` zapisywane) (`SetAngle` X/Y – zrobione w etapie 10, roadmapa 3.2),
 fizyka zderzeń skryptowych bez Bullet (przybliżenie przez kolizje ruchu Godota). Funkcje z OpenMW nieużywane
 w skryptach gry nie są w tabeli (np. `ForceJump`, `ForceMoveJump`, `GetForceJump`, `HitAttemptOnMe` – zaimplementowane przy okazji).
 
@@ -353,7 +353,7 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `getstandingpc` | 13 | funkcja (wartość) | Częściowo zgodne | sonda nowej gry | — | — | jak GetStandingActor |
 | `modreputation` | 12 | instrukcja | Zweryfikowane | — | zgodne: misc2 | — | — |
 | `getpcsleep` | 11 | funkcja (wartość) | Zaimplementowane | test_mwscript_functions | — | odpoczynek (okno) | nieporównane z OpenMW |
-| `getdetected` | 10 | funkcja (wartość) | Częściowo zgodne | — | — | AI (wykrywanie) | jak getLOS; zasięg przetwarzania 7168 j. stały |
+| `getdetected` | 10 | funkcja (wartość) | Zgodne | — | — | test_los | obserwator-NPC: getLOS i awarenessCheck; inaczej sąsiedzi z graczem w [Game] actors processing range (etap 10, 3.3) |
 | `playbink` | 10 | instrukcja | Zweryfikowane | sonda nowej gry | — | — | sonda nowej gry (bez porównania funkcji osobno) |
 | `resurrect` | 10 | instrukcja | Zweryfikowane | test_mwscript_functions | zgodne: resurrect | stan aktora, koniec gry | — |
 | `setdelete` | 10 | instrukcja | Zaimplementowane | — | — | — | nieporównane z OpenMW |
@@ -366,7 +366,7 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `fadein` | 7 | instrukcja | Zweryfikowane | sonda nowej gry | — | — | sonda nowej gry (bez porównania funkcji osobno) |
 | `fadeout` | 7 | instrukcja | Zweryfikowane | sonda nowej gry | — | — | sonda nowej gry (bez porównania funkcji osobno) |
 | `modrestoration` | 7 | instrukcja | Zweryfikowane | — | zgodne: misc2 | — | — |
-| `setangle` | 7 | instrukcja | Częściowo zgodne | — | zgodne: move_scale | — | tylko oś Z; osie X/Y zgłaszane jako nieobsługiwane |
+| `setangle` | 7 | instrukcja | Zgodne | — | zgodne: move_scale | test_set_angle | x/y/z – odwrócona kolejność obrotu węzła, u/v/w – zwykła; aktor: X ±90°, węzeł tylko wokół Z; gracz: X – pochylenie kamery (etap 10, 3.2) |
 | `modfatigue` | 6 | instrukcja | Zweryfikowane | — | zgodne: stats_player, stats_npc | — | — |
 | `modresistfire` | 6 | instrukcja | Zweryfikowane | — | zgodne: misc2 | — | — |
 | `modresistfrost` | 6 | instrukcja | Zweryfikowane | — | zgodne: misc2 | — | — |
@@ -425,7 +425,7 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `enablelevitation` | 2 | instrukcja | Zaimplementowane | — | — | — | nieporównane z OpenMW |
 | `getcollidingpc` | 2 | funkcja (wartość) | Częściowo zgodne | — | — | — | zderzenie z ostatniego ruchu Godota (slide collisions) zamiast Bullet |
 | `getinterior` | 2 | funkcja (wartość) | Zweryfikowane | — | zgodne: misc2 | — | — |
-| `getlos` | 2 | funkcja (wartość) | Częściowo zgodne | — | — | fizyka (promień) | linia wzroku na wysokości 1,5 m (OpenMW – wysokość oczu aktora z Bullet) |
+| `getlos` | 2 | funkcja (wartość) | Zgodne | — | — | test_los | promień między oczami (środek kształtu + 0,9 × połowa wysokości, jak hasLineOfSight); kolizje Jolt zamiast Bullet (etap 10, 3.3) |
 | `getpcinjail` | 2 | funkcja (wartość) | Zaimplementowane | — | — | więzienie | nieporównane z OpenMW |
 | `getpcsneaking` | 2 | funkcja (wartość) | Zaimplementowane | test_mwscript_functions | — | skradanie | nieporównane z OpenMW |
 | `getpctraveling` | 2 | funkcja (wartość) | Zaimplementowane | — | — | podróże | nieporównane z OpenMW |

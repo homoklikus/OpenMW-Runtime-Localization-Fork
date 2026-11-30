@@ -80,7 +80,8 @@ func _mw_rot(t: Dictionary) -> Vector3:
 	if n == null:
 		return Vector3.ZERO
 	if n == main.player:
-		return Vector3(0, 0, -n.rotation.y)
+		var cam := n.get_node_or_null("Camera3D") as Node3D
+		return Vector3(-cam.rotation.x if cam != null else 0.0, 0, -n.rotation.y)
 	var sid := String(n.get_meta("mw_sid", ""))
 	var ov: Dictionary = main.state.refs.get(sid, {})
 	if ov.has("mw"):
@@ -136,11 +137,7 @@ func script_set_transform(t: Dictionary, fname: String, args: Array, c, vm) -> v
 			pos[ax] = vm._num(args, 1, c)
 			_move(t, pos, NAN)
 		"setangle":
-			var ax2 := int(vm.AXES.get(vm._str(args, 0).to_lower(), 2))
-			if ax2 == 2:
-				_move(t, pos, vm._num(args, 1, c))
-			else:
-				vm._unsupported("setangle x/y")
+			set_angle(t, vm._str(args, 0).to_lower(), vm._num(args, 1, c))
 		"position":
 			_move(t, Vector3(vm._num(args, 0, c), vm._num(args, 1, c), vm._num(args, 2, c)), vm._num(args, 3, c))
 		"positioncell":
@@ -153,6 +150,75 @@ func script_set_transform(t: Dictionary, fname: String, args: Array, c, vm) -> v
 				if not r.is_empty():
 					main.state.set_ref_mw(String(n.get_meta("mw_sid")), Vector3(r.mw.pos[0], r.mw.pos[1], r.mw.pos[2]),
 							Vector3(r.mw.rot[0], r.mw.rot[1], r.mw.rot[2]), ref_scale(t))
+
+## SetAngle (OpSetAngle → World::rotateObject): kąt osi w stopniach. Osie x/y/z – odwrócona kolejność obrotu
+## węzła jak SetAngle oryginału (RotationFlag_inverseOrder), u/v/w – zwykła (ZYX jak TESCS i reszta gry); inna oś
+## – nic. Aktor: X ograniczone do ±90°, Y i Z normalizowane, węzeł obracany tylko wokół Z (makeActorOsgQuat);
+## gracz: X to pochylenie kamery. Kolejność dotyczy tylko bieżącego węzła – po ponownym wczytaniu komórki obrót
+## zwykły z zapisanych kątów (addObject: makeDirectNodeRotation).
+func set_angle(t: Dictionary, axis: String, deg: float) -> void:
+	if t.is_empty():
+		return
+	var idx := {"x": 0, "y": 1, "z": 2, "u": 0, "v": 1, "w": 2}
+	if not idx.has(axis):
+		return
+	var inverse := axis in ["x", "y", "z"]
+	var n := _node(t)
+	var player: bool = String(t.get("sid", "")) == "player" or (n != null and n == main.player)
+	var rot := _mw_rot(t)
+	rot[int(idx[axis])] = deg_to_rad(deg)
+	if player or (n != null and n.has_meta("mw_actor")):
+		rot.x = clampf(rot.x, -PI / 2.0, PI / 2.0)
+		rot.y = _normalize_angle(rot.y)
+		rot.z = _normalize_angle(rot.z)
+	if player:
+		main.player.rotation.y = -rot.z
+		var cam := main.player.get_node_or_null("Camera3D") as Node3D
+		if cam != null:
+			cam.rotation.x = -rot.x
+		if main.get("look_diag") != null:
+			main.look_diag.mark("script")
+		return
+	var sid := String(t.get("sid", ""))
+	if sid.is_empty():
+		return
+	var p = _mw_pos(t)
+	var pos: Vector3 = p if p != null else _state_pos(sid)
+	if n != null:
+		if inverse and not n.has_meta("mw_actor"):
+			n.set_meta("mw_rot_inverse", true)
+		else:
+			n.remove_meta("mw_rot_inverse")
+	main.state.set_ref_mw(sid, pos, rot, ref_scale(t))
+
+## Misc::normalizeAngle: kąt w (−π, π].
+static func _normalize_angle(a: float) -> float:
+	var r := fmod(a, TAU)
+	if r > PI:
+		r -= TAU
+	elif r <= -PI:
+		r += TAU
+	return r
+
+func _state_pos(sid: String) -> Vector3:
+	var src: Dictionary = (main.state.refs.get(sid, {}) as Dictionary).get("mw", {})
+	if src.is_empty():
+		src = refindex_entry(sid).get("mw", {})
+	if src.is_empty():
+		return Vector3.ZERO
+	return Vector3(src.pos[0], src.pos[1], src.pos[2])
+
+## Węzeł przebudowany po zmianie stanu (main._on_ref_changed): obrót w odwróconej kolejności zostaje na węźle
+## (World::rotateObject obraca istniejący węzeł; inne zmiany stanu go nie odtwarzają).
+func keep_rotation_order(old: Node, nn: Node3D, sid: String) -> void:
+	if not old.has_meta("mw_rot_inverse"):
+		return
+	nn.set_meta("mw_rot_inverse", true)
+	var m: Dictionary = (main.state.refs.get(sid, {}) as Dictionary).get("mw", {})
+	if m.is_empty():
+		return
+	var s := float(m.get("scale", 1.0))
+	nn.basis = MWCoords.mw_rot_to_basis_inverse(Vector3(m.rot[0], m.rot[1], m.rot[2])).scaled(Vector3(s, s, s))
 
 ## Skala referencji (CellRef::getScale): nadpisanie stanu gry, potem dane komórki; gracz – 1.
 func ref_scale(t: Dictionary) -> float:

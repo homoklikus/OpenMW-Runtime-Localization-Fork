@@ -41,8 +41,8 @@ Priorytety: **P1** – widoczne w każdej sesji gry, **P2** – częste, **P3** 
 | # | Zadanie | Prio |
 |---|---|---|
 | 3.1 | Pozycja startowa AiWander względem adjustPosition – **zrobione**: własny AiReactionTimer wędrówki (deviate), start w pierwszym reactionTimeActions, w klatce adjustPosition sprzed postawienia (test_wander_start; OpenMW: ryba z odradzania nad wodą płynie w górę jak w porcie) | P2 |
-| 3.2 | SetAngle w osiach X/Y | P3 |
-| 3.3 | GetLOS z wysokości oczu aktora, GetDetected z [Game] actors processing range | P3 |
+| 3.2 | SetAngle w osiach X/Y – **zrobione**: osie x/y/z w odwróconej kolejności obrotu węzła (jak SetAngle oryginału), u/v/w – zwykłej; kolejność do ponownego wczytania; aktor: X ±90°, węzeł tylko wokół Z; gracz: X – pochylenie kamery (test_set_angle) | P3 |
+| 3.3 | GetLOS z wysokości oczu aktora, GetDetected z [Game] actors processing range – **zrobione**: oczy = środek kształtu kolizji + 0,9 × połowa wysokości (także AI: powitania, walka, świadkowie), zasięg GetDetected z ustawień, gracz wśród sąsiadów (test_los) | P3 |
 | 3.4 | Zakładka Scripts w opcjach: ustawienia omw/camera (view over shoulder, head bobbing, standing preview, move360) jako GDScript | P3 |
 | 3.5 | Menu kontrolera (controller menus) dla pada | P3 |
 | 3.6 | Wampiryzm (głowa wampira), wilkołactwo (rozmowy, ekwipunek, sen) – wspólnie z 2.4 | P3 |

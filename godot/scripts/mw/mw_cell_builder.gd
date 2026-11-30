@@ -157,6 +157,10 @@ func build_ref(r: Dictionary) -> Node3D:
 		n.collide = true
 	n.name = _safe_name(r.get("base", "ref") + "_" + String(r.get("sid", "")).get_slice("#", 1))
 	n.transform = MWCoords.ref_transform(r)
+	if is_actor and r.has("mw"):
+		# makeActorOsgQuat: węzeł aktora obrócony tylko wokół Z (kąty X/Y zostają w danych – GetAngle, kamera)
+		var sc := n.basis.get_scale().x
+		n.basis = Basis(Vector3.UP, -float(r.mw.rot[2])).scaled(Vector3(sc, sc, sc))
 	n.set_meta("mw_sid", r.get("sid", ""))
 	n.set_meta("mw_base", r.get("base", ""))
 	n.set_meta("mw_source", r.get("source", ""))

@@ -22,6 +22,11 @@ static func mw_rot_to_basis(rot: Vector3) -> Basis:
 	var r := _rx(-rot.x) * _ry(-rot.y) * _rz(-rot.z)
 	return _mw_basis_to_godot(r)
 
+## Odwrócona kolejność (makeInversedOrderObjectOsgQuat – SetAngle x/y/z jak w oryginalnym Morrowindzie):
+## R = Rz(-rz)·Ry(-ry)·Rx(-rx).
+static func mw_rot_to_basis_inverse(rot: Vector3) -> Basis:
+	return _mw_basis_to_godot(_rz(-rot.z) * _ry(-rot.y) * _rx(-rot.x))
+
 ## Basis Godota (bez skali) → kąty ESM (rx, ry, rz).
 static func basis_to_mw_rot(b: Basis) -> Vector3:
 	var r := _godot_basis_to_mw(b.orthonormalized())

@@ -1330,10 +1330,17 @@ func _state_function(fname: String, ref, args: Array, c: Ctx):
 			var on2: Node3D = _node_of(ob) if not ob.is_empty() else null
 			if on2 != null and String(on2.get_meta("mw_actor", "")) == "npc":
 				return 1.0 if m.ai._los(on2, an) and m.ai.awareness(an, on2) else 0.0
-			for nb in m.ai.actor_nodes():
-				if nb == an or m.combat.is_dead(m.combat.fighter_of(nb)):
+			# getObjectsInRange(pozycja aktora, [Game] actors processing range) – aktorzy z graczem; martwy
+			# obserwator odpada w awarenessCheck
+			var range_m := float(m.settings.get("actors_processing_range", 7168.0)) / MWCoords.UNITS_PER_METER \
+					if m.get("settings") is Dictionary else PROCESSING_RANGE_M
+			var neighbors: Array = m.ai.actor_nodes().duplicate()
+			if m.player != null and not neighbors.has(m.player):
+				neighbors.append(m.player)
+			for nb in neighbors:
+				if nb == an or (nb != m.player and m.combat.is_dead(m.combat.fighter_of(nb))):
 					continue
-				if (nb as Node3D).global_position.distance_to(an.global_position) > PROCESSING_RANGE_M:
+				if (nb as Node3D).global_position.distance_to(an.global_position) > range_m:
 					continue
 				if m.ai._los(nb, an) and m.ai.awareness(an, nb):
 					return 1.0

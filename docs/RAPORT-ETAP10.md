@@ -1484,6 +1484,33 @@ wcześniej pokazywał zawsze, a teraz z tym samym prawdopodobieństwem co OpenMW
 po zmianie nie uruchomiłem: maszyna wirtualna (2 rdzenie, 3 GB) kończy `ai_compare.gd` w Seyda Neen bez wyniku,
 a MCP Godota na RTX uruchamia tylko scenę główną – do powtórzenia przy porównaniach z sekcji 4.
 
+### 7.21l SetAngle w osiach X/Y (roadmapa 3.2)
+
+OpenMW (OpSetAngle → World::rotateObject): oś x/y/z ustawia kąt z flagą RotationFlag_inverseOrder – węzeł
+obrócony w odwróconej kolejności (makeInversedOrderObjectOsgQuat: Rz·Ry·Rx zamiast Rx·Ry·Rz), jak SetAngle
+oryginalnego Morrowinda; u/v/w – kolejność zwykła (jak TESCS i reszta gry); inna oś – nic. Kolejność dotyczy
+bieżącego węzła – po ponownym wczytaniu komórki addObject buduje obrót zwykły z zapisanych kątów. Aktor: X
+ograniczone do ±90°, Y i Z normalizowane, węzeł obracany tylko wokół Z (makeActorOsgQuat); gracz: X to
+pochylenie widoku.
+
+Port (`mw_script_host.set_angle`): wcześniej tylko Z (X/Y zgłaszane jako nieobsługiwane). Teraz wszystkie osie;
+kąty w stanie gry, odwrócona kolejność jako znacznik węzła (`mw_rot_inverse`) przenoszony przy przebudowie węzła
+po innych zmianach stanu (SetPos, zamek…), znikający przy ponownym wczytaniu komórki i przy u/v/w. Węzeł aktora
+(`mw_cell_builder`) obracany tylko wokół Z także z danych (wcześniej pełny obrót z rekordu). GetAngle x gracza
+zwraca pochylenie kamery (wcześniej 0). Test: test_set_angle (24).
+
+### 7.21m GetLOS z wysokości oczu, GetDetected z zasięgu przetwarzania (roadmapa 3.3)
+
+OpenMW: World::getLOS → PhysicsTaskScheduler::hasLineOfSight – promień między punktami
+getCollisionObjectPosition + (0, 0, 0,9 × halfExtents.z) obu aktorów, maska World | HeightMap | Door.
+Port liczył stałe 1,5 m nad pozycją (zła wysokość dla stworzeń i ras o innym wzroście). Teraz `MWAI.eye_point`:
+środek kształtu kolizji aktora („Capsule”, prostopadłościan z Bounding Box) + 0,9 × połowa jego wysokości – ten
+sam punkt w GetLOS, GetDetected i AI (powitania, walka, świadkowie przestępstw). Actors::isActorDetected bez
+obserwatora-NPC: getObjectsInRange(pozycja aktora, Settings::game().mActorsProcessingRange) – zasięg z ustawienia
+`actors_processing_range` (wcześniej stała 7168 j.), gracz wśród sąsiadów (wcześniej tylko aktorzy AI); martwy
+obserwator odpada w awarenessCheck. Test: test_los (9: punkt oczu NPC i stworzenia, ściana tuż poniżej/powyżej
+oczu, aktor pomiędzy nie zasłania, zasięg z ustawień).
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).

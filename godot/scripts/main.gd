@@ -4117,6 +4117,8 @@ func _on_ref_changed(sid: String) -> void:
 				for r in db.get_cell(key).get("refs", []):
 					if String(r.get("sid", "")) == sid:
 						var nn := builder.build_ref(state.apply_to_ref(r))
+						if script_host != null and nn != null:
+							script_host.keep_rotation_order(n, nn, sid)
 						refs_node.add_child(nn)
 						refs_node.move_child(nn, n.get_index())
 						n.free()

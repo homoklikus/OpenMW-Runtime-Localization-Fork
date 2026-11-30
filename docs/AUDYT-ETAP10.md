@@ -78,10 +78,10 @@ Po restarcie, w tej kolejności:
 | Luka | Port | Ocena |
 |---|---|---|
 | Cast/ExplodeSpell NPC (AiCast) | efekty od razu, bez animacji | razem z animacjami czarów – P2 |
-| SetAngle w osiach X/Y | tylko Z | małe – P3 |
+| SetAngle w osiach X/Y | **zrobione** (etap 10, roadmapa 3.2) | – |
 | GetCollidingPC/Actor, GetStandingActor, Hurt*Actor | z kolizji Godota (Jolt) zamiast Bullet | świadoma różnica silnika fizyki |
-| GetLOS na wysokości 1,5 m | OpenMW – wysokość oczu z Bullet | małe – P3 |
-| GetDetected – stały zasięg 7168 j. | OpenMW – [Game] actors processing range z ustawień (domyślnie 7168) | małe – P3 |
+| GetLOS na wysokości 1,5 m | **zrobione** (etap 10, roadmapa 3.3) – oczy z kształtu aktora | – |
+| GetDetected – stały zasięg 7168 j. | **zrobione** (etap 10, roadmapa 3.3) – zasięg z ustawień, gracz wśród sąsiadów | – |
 | Wampiryzm (głowa wampira), Wilkołactwo (rozmowy, ekwipunek, sen) | częściowo | Bloodmoon/etap mechaniki – P3 |
 | Pozycja startowa AiWander względem adjustPosition | otwarta kwestia | weryfikacja MCP (ai_compare) – P2 |
 
