@@ -3693,6 +3693,9 @@ func _update_distant(g: Vector2i, force: bool) -> void:
 			distant_land = null
 			settings["distant_terrain"] = false       # dane bez world/distant – bez dalekiego terenu
 			return
+		if arg("distant") == "mask":
+			distant_land.debug_color = Color(1, 0, 1)
+			distant_land.water_enabled = false
 		add_child(distant_land)
 	distant_land.visible = interior.is_empty()
 	if not interior.is_empty():

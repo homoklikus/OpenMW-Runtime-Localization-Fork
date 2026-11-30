@@ -56,12 +56,24 @@ func _write_pack(root: String) -> void:
 			f.store_buffer(h.to_byte_array())
 			var nrm := PackedByteArray()
 			nrm.resize(N * N * 3)
-			for k in N * N:
-				nrm[3 * k + 1] = 127
-			f.store_buffer(nrm)
 			var col := PackedByteArray()
 			col.resize(N * N * 3)
-			col.fill(255)
+			var sp := 128.0 / MWCoords.UNITS_PER_METER
+			for ly in N:
+				for lx in N:
+					var k := ly * N + lx
+					var gx := x * 64 + lx
+					var gy := y * 64 + ly
+					# normalna z różnic wysokości (Godot: x, y w górę, z = −północ)
+					var nv := Vector3(hgt(gx - 1, gy) - hgt(gx + 1, gy), 2.0 * sp, -(hgt(gx, gy - 1) - hgt(gx, gy + 1))).normalized()
+					nrm.encode_s8(3 * k, int(nv.x * 127))
+					nrm.encode_s8(3 * k + 1, int(nv.y * 127))
+					nrm.encode_s8(3 * k + 2, int(nv.z * 127))
+					var even := posmod(x + y, 2) == 0
+					col[3 * k] = 255 if even else 170
+					col[3 * k + 1] = 170 if even else 255
+					col[3 * k + 2] = 200
+			f.store_buffer(nrm)
 			f.store_buffer(col)
 			var tex := PackedByteArray()
 			tex.resize(512)

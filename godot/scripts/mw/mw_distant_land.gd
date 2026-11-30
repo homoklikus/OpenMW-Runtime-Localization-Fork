@@ -28,6 +28,7 @@ var water_level_m := -1.0 / MWCoords.UNITS_PER_METER
 var water_enabled := true
 var build_budget_ms := 8.0                      # budowa kawałków na klatkę (poza wymuszoną aktualizacją)
 var layer_mask := 1 << 13                       # Mask_Terrain
+var debug_color := Color(0, 0, 0, 0)
 
 var _bounds := Vector4i()                       # minx, miny, maxx, maxy (komórki)
 var _root_size := 1
@@ -535,7 +536,14 @@ func build_chunk(o: Vector2i, s: int, flags: int) -> Node3D:
 	arrays[Mesh.ARRAY_INDEX] = index_buffer(flags, N)
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, _material(cells, s))
+	if debug_color.a > 0.0:                             # diagnostyka (--distant=mask): jednolity kolor bez cieniowania
+		var dm := StandardMaterial3D.new()
+		dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		dm.albedo_color = debug_color
+		dm.disable_fog = true
+		mesh.surface_set_material(0, dm)
+	else:
+		mesh.surface_set_material(0, _material(cells, s))
 	var root := Node3D.new()
 	root.name = "Distant_%d_%d_%d" % [o.x, o.y, s]
 	root.position = MWCoords.mw_to_godot(Vector3(o.x * MWCoords.CELL_SIZE, o.y * MWCoords.CELL_SIZE, 0.0))
