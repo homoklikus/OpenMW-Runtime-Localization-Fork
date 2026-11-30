@@ -4323,10 +4323,23 @@ func write_scripts_report() -> void:
 ## Referencja z danych bazowych (wczytane komórki) – pozycja startowa dla skryptów.
 func base_ref(sid: String) -> Dictionary:
 	for key in loaded:
-		for r in db.get_cell(key).get("refs", []):
-			if String(r.get("sid", "")) == sid:
-				return r
+		var refs: Array = db.get_cell(key).get("refs", [])
+		# indeks sid → pierwsza referencja komórki (lista refs komórki nie zmienia się po zbudowaniu w MWWorldDB)
+		var e = _base_ref_index.get(key)
+		if not (e is Array and is_same(e[0], refs) and int(e[1]) == refs.size()):
+			var m := {}
+			for r in refs:
+				var s := String(r.get("sid", ""))
+				if not m.has(s):
+					m[s] = r
+			e = [refs, refs.size(), m]
+			_base_ref_index[key] = e
+		var hit = (e[2] as Dictionary).get(sid)
+		if hit != null:
+			return hit
 	return {}
+
+var _base_ref_index := {}
 
 ## PositionCell: przejście do wnętrza (albo świata zewnętrznego) i ustawienie gracza.
 func travel_to_cell(cell: String, mw_pos: Vector3, rot_z_deg: float) -> void:

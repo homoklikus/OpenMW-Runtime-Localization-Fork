@@ -51,10 +51,20 @@ func cell_index() -> Array:
 	return _index
 
 func find_cell(key: String) -> Dictionary:
-	for c in _index:
-		if c["key"] == key:
-			return c
-	return {}
+	# indeks klucz → wpis (pierwszy o danym kluczu, jak przegląd liniowy), odbudowywany przy zmianie listy
+	if not (is_same(_index_by_key_src, _index) and _index_by_key_size == _index.size()):
+		_index_by_key.clear()
+		for c in _index:
+			var k = c["key"]
+			if not _index_by_key.has(k):
+				_index_by_key[k] = c
+		_index_by_key_src = _index
+		_index_by_key_size = _index.size()
+	return _index_by_key.get(key, {})
+
+var _index_by_key := {}
+var _index_by_key_src = null
+var _index_by_key_size := -1
 
 func exterior_key(g: Vector2i) -> String:
 	return "ext:%d,%d" % [g.x, g.y]

@@ -51,6 +51,7 @@ func height_at(p: Vector3) -> float:
 	var c: Dictionary = cells[g]
 	var t: Dictionary = c["t"].duplicate()
 	t["heights_f32_b64"] = Marshalls.raw_to_base64(c["h"].to_byte_array())
+	t.erase(MWTerrain.HEIGHTS_CACHE)
 	var o := vertex_world(g, 0, 0)
 	return MWTerrain.height_at(t, p - o)
 
@@ -162,6 +163,7 @@ func terrain_dict(g: Vector2i) -> Dictionary:
 	var t: Dictionary = c["t"].duplicate()
 	var h: PackedFloat32Array = c["h"]
 	t["heights_f32_b64"] = Marshalls.raw_to_base64(h.to_byte_array())
+	t.erase(MWTerrain.HEIGHTS_CACHE)
 	t["normals_i8_b64"] = Marshalls.raw_to_base64(normals_i8(h))
 	t["texture_palette"] = c["palette"]
 	if (c["grid"] as PackedByteArray).size() == 256:

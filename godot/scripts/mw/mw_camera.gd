@@ -669,8 +669,13 @@ func _refresh_exclude(space: PhysicsDirectSpaceState3D) -> void:
 	var scene := actor.get_parent()
 	if scene == null:
 		return
-	for n in scene.find_children("*", "CharacterBody3D", true, false):
-		_exclude.append((n as CharacterBody3D).get_rid())
+	# aktorzy z listy AI (bez przeglądu całej sceny – dziesiątki tysięcy węzłów co 0,5 s); bez AI – pełny przegląd
+	var ai = scene.get("ai")
+	var bodies: Array = ai.actor_bodies() if ai != null and ai.has_method("actor_bodies") \
+			else scene.find_children("*", "CharacterBody3D", true, false)
+	for n in bodies:
+		if is_instance_valid(n) and n != actor:
+			_exclude.append((n as CharacterBody3D).get_rid())
 
 ## Część drogi [0, 1] do pierwszej przeszkody sferą (btCollisionWorld::convexSweepTest), 1 – bez przeszkody.
 func _sweep(shape: SphereShape3D, from: Vector3, motion: Vector3) -> float:

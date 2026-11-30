@@ -1821,6 +1821,30 @@ Wynik na RTX (ten sam punkt): przebieg węzłów 10,5 → 8,4 ms, main._process 
 (interpreter drzewa składni – kilkanaście µs na uruchomienie skryptu), magia ~1 ms, rysowanie CPU ~4 ms
 (~5500 wywołań rysowania), eksperymentalny mod first-fish ~1,1 ms (poza zakresem – mody nie są testowane).
 
+### 7.21y Optymalizacja – profiler funkcji i druga tura poprawek
+
+Nowe narzędzie: `godot/tools/profile_server.gd` – minimalny serwer zdalnego debugera Godota. Gra uruchomiona
+z `--remote-debug tcp://127.0.0.1:PORT` łączy się z nim, serwer włącza profiler „servers” i wypisuje czasy
+funkcji GDScript (wywołania, czas własny i całkowity na klatkę); przerwania przy błędach skryptów wznawia od razu.
+Profil na prawdziwych danych zrobiony lokalnie u użytkownika (Godot bez okna w maszynie Cowork – dane nie
+opuszczają komputera). Uwaga: czas własny funkcji rekurencyjnych (`_eval`, `_exec` interpretera MWScript)
+profiler zawyża – do interpretera służy pomiar `tests/bench_mwscript.gd` (µs na uruchomienie skryptu).
+
+Poprawki (bez zmiany zachowania):
+
+* `MWTerrain.height_at` – wysokości komórki dekodowane z base64 raz i zapamiętane (wcześniej ~190 µs na każde
+  wywołanie); edycja terenu usuwa zapamiętaną kopię;
+* `MWWorldDB.find_cell` – indeks klucz → wpis zamiast przeglądu listy wszystkich komórek;
+* `main.base_ref` – indeks sid → referencja dla każdej wczytanej komórki;
+* kamera (`_refresh_exclude`, co 0,5 s) – wykluczenia z listy aktorów AI zamiast `find_children` po całej
+  scenie (~26 tys. węzłów; skoki do ~9 ms w widoku z trzeciej osoby);
+* MWScript – rozpoznanie nazwy zmiennej (lokalna / globalna) zapamiętane dla pary skrypt–nazwa, rozbiór nazw
+  funkcji statystyk (Get/Set/Mod…) i flaga „zmienia efekty” zapamiętane dla nazwy funkcji.
+
+Wynik na RTX 5090 (Seyda Neen, ten sam punkt, okno aktywne): przebieg węzłów 8,4 → 6,3 ms, ~70 → ~90 FPS.
+Teraz największa część klatki to rysowanie po stronie CPU (~4,5 ms, ~5500 wywołań rysowania razem z kaskadami
+cieni), dalej AI ~1,5 ms, MWScript ~1,35 ms, magia ~1 ms.
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).

@@ -116,11 +116,23 @@ static func _material(t: Dictionary, data_root: String) -> ShaderMaterial:
 		m.set_shader_parameter("index_map", ImageTexture.create_from_image(im))
 	return m
 
+## Wysokości komórki zdekodowane raz (base64 → float32) i zapamiętane w jej słowniku; edycja terenu
+## (MWTerrainEditing) usuwa zapamiętaną kopię przy zmianie heights_f32_b64.
+const HEIGHTS_CACHE := "_heights_cache"
+
+static func heights(t: Dictionary) -> PackedFloat32Array:
+	var c = t.get(HEIGHTS_CACHE)
+	if c is PackedFloat32Array:
+		return c
+	var h := Marshalls.base64_to_raw(t["heights_f32_b64"]).to_float32_array()
+	t[HEIGHTS_CACHE] = h
+	return h
+
 ## Wysokość terenu (m) w punkcie lokalnym komórki – triangulacja taka jak siatki.
 static func height_at(t: Dictionary, local: Vector3) -> float:
 	var n: int = t["size"]
 	var sp: float = t["spacing_m"]
-	var h := Marshalls.base64_to_raw(t["heights_f32_b64"]).to_float32_array()
+	var h: PackedFloat32Array = heights(t)
 	var fx := clampf(local.x / sp, 0, n - 1.001)
 	var fy := clampf(-local.z / sp, 0, n - 1.001)
 	var i := int(fx)

@@ -125,6 +125,11 @@ func _refresh_actor_lists() -> void:
 				if n is CharacterBody3D:
 					_an_all.append(n)
 
+## Ciała aktorów (CharacterBody3D) we wczytanych komórkach, także wyłączonych – wykluczenia zapytań kamery.
+func actor_bodies() -> Array:
+	_refresh_actor_lists()
+	return _an_all.duplicate()
+
 ## Wszystkie odniesienia aktorów we wczytanych komórkach (także wyłączone) – jak przegląd Refs z has_meta.
 func actor_refs() -> Array:
 	_refresh_actor_lists()

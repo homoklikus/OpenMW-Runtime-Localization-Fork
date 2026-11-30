@@ -316,7 +316,7 @@ func _days_passed_base() -> float:
 
 func get_global(name: String) -> float:
 	var k := name.to_lower()
-	if game != null and game.get("envr") != null:
+	if (k == "gamehour" or k == "dayspassed") and game != null and game.get("envr") != null:
 		if k == "gamehour":
 			return float(game.envr.game_hour)
 		if k == "dayspassed" and not _global_rec(k).is_empty():
@@ -359,12 +359,28 @@ func calendar_add_days(n: int) -> void:
 	set_global("year", year)
 
 func _read_var(name: String, c: Ctx):
-	var k := name.to_lower()
-	if not _var_type(c.scr, k).is_empty():
-		return float(_locals(c.key).get(k, 0.0))
-	if not _global_rec(k).is_empty():
-		return get_global(k)
+	# rozpoznanie nazwy (zmienna lokalna skryptu / globalna / żadna) zapamiętane dla pary skrypt–nazwa; ważne,
+	# dopóki rekord skryptu ten sam (rekordy zmiennych globalnych się nie zmieniają)
+	var rec := script_rec(c.scr)
+	var ck := c.scr + "|" + name
+	var e = _var_kind.get(ck)
+	if not (e is Array and is_same(e[0], rec)):
+		var k := name.to_lower()
+		var kind := 0
+		if not String((rec.get("locals", {}) as Dictionary).get(k, "")).is_empty():
+			kind = 1
+		elif not _global_rec(k).is_empty():
+			kind = 2
+		e = [rec, kind, k]
+		_var_kind[ck] = e
+	match int(e[1]):
+		1:
+			return float(_locals(c.key).get(e[2], 0.0))
+		2:
+			return get_global(e[2])
 	return null
+
+var _var_kind := {}
 
 func _assign(target: Array, v, c: Ctx) -> void:
 	var fv := float(v) if (v is float or v is int) else 0.0
@@ -488,7 +504,9 @@ const DYN_LIST := ["health", "magicka", "fatigue"]
 
 ## Rodziny statystyk (statsextensions.cpp): Get/Set/Mod atrybutów i umiejętności, Get/Set/Mod/ModCurrent zdrowia,
 ## magii, kondycji, Get…GetRatio, Get/Set/Mod efektów (Resist*, WaterWalking…), Get/SetLevel. null – inna funkcja.
-func _stat_family(fname: String, ref, args: Array, c: Ctx):
+var _sf_cache := {}
+
+func _stat_family_parse(fname: String) -> Array:
 	var op := ""
 	var rest := ""
 	for pre in ["modcurrent", "get", "set", "mod"]:
@@ -497,7 +515,7 @@ func _stat_family(fname: String, ref, args: Array, c: Ctx):
 			rest = fname.substr(pre.length())
 			break
 	if op.is_empty():
-		return null
+		return []
 	var ratio := false
 	if op == "get" and rest.ends_with("getratio"):
 		rest = rest.trim_suffix("getratio")
@@ -518,9 +536,24 @@ func _stat_family(fname: String, ref, args: Array, c: Ctx):
 	elif rest == "level" and op in ["get", "set"]:
 		kind = "level"
 	else:
-		return null
+		return []
 	if (op == "modcurrent" or ratio) and kind != "dyn":
+		return []
+	return [op, kind, idx, ratio, rest]
+
+func _stat_family(fname: String, ref, args: Array, c: Ctx):
+	# rozbiór nazwy (Get/Set/Mod/ModCurrent + statystyka) zależy tylko od nazwy – zapamiętany
+	var pr = _sf_cache.get(fname)
+	if pr == null:
+		pr = _stat_family_parse(fname)
+		_sf_cache[fname] = pr
+	if (pr as Array).is_empty():
 		return null
+	var op: String = pr[0]
+	var kind: String = pr[1]
+	var idx: int = pr[2]
+	var ratio: bool = pr[3]
+	var rest: String = pr[4]
 	var f := _fighter(_target(ref, c))
 	var S = stats()
 	match kind:
@@ -756,17 +789,22 @@ func _fail(c: Ctx, msg: String, implicit_ref := false) -> void:
 
 var inactive := {}               # "skrypt|sid" → true (lokalny wyłączony po błędzie; czyszczone przy wczytaniu)
 
+var _fx_writes_cache := {}
 const _FX_WRITES := ["set", "mod", "add", "remove", "equip", "drop", "cast", "explode", "resurrect", "become", "undo"]
 
 func _call(ref, fname: String, args: Array, c: Ctx):
 	calls[fname] = int(calls.get(fname, 0)) + 1
 	# zmiany statystyk, czarów i ekwipunku ze skryptu – mapa efektów aktorów liczona od nowa (MWMagic.effects);
 	# także po wywołaniu: funkcja mogła odczytać mapę przed zapisem (SetResistFire: odczyt, potem zmiana podstawy)
-	var writes := false
-	for pre in _FX_WRITES:
-		if fname.begins_with(pre):
-			writes = true
-			break
+	var w = _fx_writes_cache.get(fname)
+	if w == null:
+		w = false
+		for pre in _FX_WRITES:
+			if fname.begins_with(pre):
+				w = true
+				break
+		_fx_writes_cache[fname] = w
+	var writes: bool = w
 	var mg = _magic_sys() if writes else null
 	if mg != null:
 		mg.invalidate_effects()
