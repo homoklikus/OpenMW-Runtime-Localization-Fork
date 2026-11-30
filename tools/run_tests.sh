@@ -169,6 +169,7 @@ run_gd test_keyboard_nav.gd --data="$WORK/actors_out" --project="$WORK/project_k
 run_gd test_gamepad.gd --data="$WORK/actors_out" --project="$WORK/project_gp" --pos=2300,2400,900 --scripts=0
 run_gd test_character.gd --data="$WORK/actors_out" --project="$WORK/project_character" --pos=2300,2400,900 --scripts=0
 run_gd test_scripts.gd --data="$WORK/actors_out" --project="$WORK/project_scripts" --pos=2000,2300,900
+run_gd test_small_feature_cull.gd --data="$WORK/actors_out" --project="$WORK/project_sfc" --pos=2000,2300,900
 run_gd test_mwscript_functions.gd --data="$WORK/actors_out" --project="$WORK/project_mwscript_fn" --pos=2300,2400,900
 run_gd test_dialogue.gd --data="$WORK/actors_out" --project="$WORK/project_dialogue" --pos=2300,2400,900
 run_gd test_progress.gd --data="$WORK/actors_out" --project="$WORK/project_progress" --pos=2300,2400,900 --scripts=0

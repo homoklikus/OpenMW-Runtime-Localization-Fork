@@ -2758,8 +2758,28 @@ func _capture_tick() -> void:
 		get_tree().quit(0 if err == OK else 4)
 
 var _last_pos := Vector3.ZERO
+const SmallFeatureCull := preload("res://scripts/mw/mw_small_feature_cull.gd")
+var _sfc_last := -1.0
+
+## Mnożnik promienia dla small feature culling z ustawień, rozmiaru okna i pola widzenia kamery widoku.
+func _sfc_factor() -> float:
+	var vs := get_viewport().get_visible_rect().size
+	var cam := get_viewport().get_camera_3d()
+	var fov := cam.fov if cam != null else float(settings.get("fov", 60))
+	return SmallFeatureCull.factor(bool(settings.get("small_feature_culling", true)),
+			float(settings.get("small_feature_culling_pixel_size", 2.0)), vs.y, vs.x, fov)
+
+func _update_small_feature_culling() -> void:
+	var f := _sfc_factor()
+	if is_equal_approx(f, _sfc_last):
+		return
+	_sfc_last = f
+	for key in loaded:
+		SmallFeatureCull.apply_all(loaded[key].get_node_or_null("Refs"), f)
+
 func _process(_d: float) -> void:
 	_perf_mark("")
+	_update_small_feature_culling()
 	if not get_tree().paused:
 		if player_body != null:
 			_update_weapon_anim()
@@ -2919,6 +2939,7 @@ func _perf_report(delta: float) -> void:
 			"gpu_ms": snappedf(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), 0.01),
 			"render_cpu_ms": snappedf(RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()), 0.01),
 			"draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+			"render_info": _perf_render_info(),
 			"focused": DisplayServer.window_is_focused(), "vsync": DisplayServer.window_get_vsync_mode(),
 			"max_fps": Engine.max_fps, "window": str(DisplayServer.window_get_size()),
 			"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), "engine": _perf_engine_counts()}))
@@ -2993,6 +3014,22 @@ func _perf_frame_hook(pre: bool) -> void:
 		ph.draw = int(ph.get("draw", 0)) + now - int(_perf_tree.pre)
 		_perf_tree.post = now
 	_perf_tree.phase = ph
+
+## Wywołania rysowania i obiekty osobno dla przebiegu widocznego i cieni (viewport_get_render_info).
+func _perf_render_info() -> Dictionary:
+	var vp := get_viewport().get_viewport_rid()
+	var out := {}
+	for t in [[RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, "visible"], [RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, "shadow"]]:
+		out[t[1]] = [RenderingServer.viewport_get_render_info(vp, t[0], RenderingServer.VIEWPORT_RENDER_INFO_OBJECTS_IN_FRAME),
+			RenderingServer.viewport_get_render_info(vp, t[0], RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME),
+			RenderingServer.viewport_get_render_info(vp, t[0], RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)]
+	var wr := get_node_or_null("WaterReflection")
+	if wr != null and wr.get("vp") is SubViewport:
+		var rv: RID = (wr.vp as SubViewport).get_viewport_rid()
+		out["reflection"] = [RenderingServer.viewport_get_render_info(rv, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_OBJECTS_IN_FRAME),
+			RenderingServer.viewport_get_render_info(rv, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME),
+			bool(wr.get("active"))]
+	return out
 
 ## Liczniki węzłów silnika poza skryptami (miksery animacji, szkielety, cząsteczki, światła) – do --perf.
 var _perf_ab_state := 0
@@ -3967,6 +4004,7 @@ func _load(key: String) -> void:
 	if n:
 		add_child(n)
 		loaded[key] = n
+		SmallFeatureCull.tag(n.get_node_or_null("Refs"), _sfc_factor())   # [Camera] small feature culling
 		# ClipCullNode: statyczne całkiem pod wodą poza kamerą odbicia
 		preload("res://scripts/mw/mw_water_reflection.gd").mark_submerged(n.get_node_or_null("Refs"), cell_water_m(key))
 		if navmesh != null:

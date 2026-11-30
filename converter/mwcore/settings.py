@@ -70,6 +70,11 @@ GAME_SCHEMA: list[Opt] = [
     # OpenMW [GUI] werewolf overlay = true (tylko w pliku ustawień)
     Opt("werewolf_overlay", "graphics", "bool", True, "Nakładka ekranu wilkołaka (pierwsza osoba)",
         "Werewolf overlay (first person)"),
+    # [Camera] small feature culling (OpenMW: obiekty mniejsze na ekranie niż N pikseli nie są rysowane)
+    Opt("small_feature_culling", "graphics", "bool", True, "Pomijanie drobnych obiektów (small feature culling)",
+        "Small feature culling"),
+    Opt("small_feature_culling_pixel_size", "graphics", "float", 2.0, "Próg pomijania drobnych obiektów [px]",
+        "Small feature culling pixel size [px]", lo=0.0, hi=50.0),
     Opt("fov", "controls", "int", 60, "Pole widzenia (pionowe) [°]", "Field of view (vertical) [°]", lo=40, hi=110),
     # [Camera] first person field of view (OpenMW: osobne pole widzenia rąk i broni, clamp 1–179)
     Opt("first_person_fov", "controls", "int", 60, "Pole widzenia rąk i broni (pierwsza osoba) [°]",

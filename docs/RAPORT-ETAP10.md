@@ -1845,6 +1845,24 @@ Wynik na RTX 5090 (Seyda Neen, ten sam punkt, okno aktywne): przebieg węzłów 
 Teraz największa część klatki to rysowanie po stronie CPU (~4,5 ms, ~5500 wywołań rysowania razem z kaskadami
 cieni), dalej AI ~1,5 ms, MWScript ~1,35 ms, magia ~1 ms.
 
+### 7.21z Small feature culling i podział wywołań rysowania
+
+Raport `--perf=1` ma teraz `render_info`: obiekty / wywołania rysowania / prymitywy osobno dla przebiegu
+widocznego, cieni i odbicia wody. W Seyda Neen na RTX 5090: widoczny ~2800 obiektów / ~2000 wywołań, cienie
+(4 kaskady przy „medium”) ~1550, odbicie wody ~1900 (512 px). Rysowanie CPU (~4,5 ms) to więc w ~⅓ odbicie.
+
+Brakująca funkcja OpenMW: `[Camera] small feature culling` (domyślnie włączone, 2 px) – obiekt, którego sfera
+otaczająca ma na ekranie promień poniżej progu, nie jest rysowany (osg::CullStack). `mw_small_feature_cull.gd`:
+siatki statyczne odniesień komórek dostają `visibility_range_end = r · (H/2) / (P · tan(fovy/2))`, liczone dla
+rogu ekranu (Godot mierzy odległość euklidesową, OSG głębokość – port nie ukrywa niczego, co OpenMW rysuje);
+przeliczane przy zmianie rozdzielczości, pola widzenia i ustawień. Nowe ustawienia: `small_feature_culling`,
+`small_feature_culling_pixel_size` (launcher). Na zewnątrz w Seyda Neen zysk jest znikomy (drobne przedmioty są
+głównie we wnętrzach, a w mieście obiekty są blisko). Ograniczenie: OpenMW stosuje w odbiciu i załamaniu wody
+osobny próg `[Water] small feature culling pixel size` (20 px przy 512 px – w odbiciu znika większość dalekich
+obiektów); w Godot zasięg widoczności jest wspólny dla wszystkich kamer, więc odbicie używa progu kamery głównej
+(rysuje więcej niż OpenMW). Dokładne odwzorowanie wymagałoby osobnego odrzucania dla kamery odbicia (np. w
+rozszerzeniu natywnym).
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).

@@ -62,10 +62,10 @@ Priorytety: **P1** – widoczne w każdej sesji gry, **P2** – częste, **P3** 
 ## 5. Optymalizacja (na końcu – rozpoczęta)
 
 Pomiar i dwie tury poprawek – RAPORT-ETAP10 7.21x i 7.21y (~62 → ~90 FPS w Seyda Neen na RTX 5090);
-profiler funkcji GDScript: `tools/profile_server.gd`. Dalsze kandydaty
+profiler funkcji GDScript: `tools/profile_server.gd`; small feature culling kamery (7.21z). Dalsze kandydaty
 według pomiaru: interpreter MWScript (wstępna kompilacja wyrażeń, pamięć podręczna rekordów zmiennych), AI
 (`ai.pkg.wander`, `ai.path.speeds`, `ai.idle_voice`), magia (`magic.actors.tick`), liczba wywołań rysowania
-(łączenie statycznych siatek), skoki pojedynczych klatek (`ai.wander.idle` do ~30 ms, start skryptów).
+(łączenie statycznych siatek; osobne small feature culling odbicia wody – 20 px, jak `[Water]`), skoki pojedynczych klatek (`ai.wander.idle` do ~30 ms, start skryptów).
 
 ## Zrobione w tym audycie
 
