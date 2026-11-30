@@ -88,10 +88,9 @@ func model_info(glb: String) -> Dictionary:
 	stats.models = _models.size()
 	return info
 
-## Węzeł obiektów kawałka (o – lewy dolny róg w komórkach, s – rozmiar) dla punktu widzenia p (jednostki MW).
-func build(o: Vector2i, s: int, p: Vector3) -> Node3D:
-	var root := Node3D.new()
-	root.name = "Objects_%d_%d_%d" % [o.x, o.y, s]
+## Instancje obiektów kawałka (o – lewy dolny róg w komórkach, s – rozmiar) dla punktu widzenia p (jednostki MW):
+## glb → [Transform3D].
+func groups_for(o: Vector2i, s: int, p: Vector3) -> Dictionary:
 	var types := TYPES_NEAR if s < 2 else TYPES_FAR
 	var ms := min_size * min_size_merge_factor if min_size_merge_factor > 0.0 else min_size
 	var groups := {}                                   # glb → [Transform3D]
@@ -120,6 +119,17 @@ func build(o: Vector2i, s: int, p: Vector3) -> Node3D:
 					groups[r[0]] = []
 				groups[r[0]].append(xf)
 	last_groups = groups
+	var n := 0
+	for g in groups:
+		n += (groups[g] as Array).size()
+	stats.instances += n
+	return groups
+
+## Węzeł obiektów jednego kawałka (MultiMesh na część modelu) – diagnostyka i testy.
+func build(o: Vector2i, s: int, p: Vector3) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Objects_%d_%d_%d" % [o.x, o.y, s]
+	var groups := groups_for(o, s, p)
 	for glb in groups:
 		var mi := model_info(glb)
 		var xfs: Array = groups[glb]
@@ -137,6 +147,82 @@ func build(o: Vector2i, s: int, p: Vector3) -> Node3D:
 			if part[2] != null:
 				mmi.material_override = part[2]
 			root.add_child(mmi)
-		stats.instances += xfs.size()
 	root.set_meta("mw_paged_instances", groups.values().reduce(func(a, v): return a + (v as Array).size(), 0))
 	return root
+
+# --- wspólne MultiMesh dla wszystkich kawałków --------------------------------------------------------------
+## Instancje modelu ze wszystkich rysowanych kawałków w jednym MultiMesh na część modelu (zamiast osobnych na
+## kawałek – liczba wywołań rysowania jak przy scalaniu w ObjectPaging, nie mnożona przez liczbę kawałków).
+var batch_root: Node3D = null
+var _chunk_groups := {}                      # klucz kawałka → glb → [Transform3D]
+var _dirty := {}                             # glb → true
+var _mmis := {}                              # glb → [MultiMeshInstance3D]
+
+func add_chunk(key: String, o: Vector2i, s: int, p: Vector3) -> void:
+	var g := groups_for(o, s, p)
+	_chunk_groups[key] = g
+	for glb in g:
+		_dirty[glb] = true
+
+func remove_chunk(key: String) -> void:
+	var g: Dictionary = _chunk_groups.get(key, {})
+	for glb in g:
+		_dirty[glb] = true
+	_chunk_groups.erase(key)
+
+func has_chunk(key: String) -> bool:
+	return _chunk_groups.has(key)
+
+func chunk_keys() -> Array:
+	return _chunk_groups.keys()
+
+## Przebudowa MultiMesh modeli zmienionych od ostatniego razu.
+func flush() -> void:
+	if batch_root == null or _dirty.is_empty():
+		return
+	for glb in _dirty:
+		var xfs := []
+		for k in _chunk_groups:
+			xfs.append_array((_chunk_groups[k] as Dictionary).get(glb, []))
+		var mi := model_info(glb)
+		var list: Array = _mmis.get(glb, [])
+		if xfs.is_empty():
+			for m in list:
+				(m as Node).queue_free()
+			_mmis.erase(glb)
+			continue
+		if list.is_empty():
+			for part in mi.parts:
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.mesh = part[0]
+				var mmi := MultiMeshInstance3D.new()
+				mmi.multimesh = mm
+				mmi.layers = layer_mask
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				if part[2] != null:
+					mmi.material_override = part[2]
+				batch_root.add_child(mmi)
+				list.append(mmi)
+			_mmis[glb] = list
+		for i in mi.parts.size():
+			var mm := (list[i] as MultiMeshInstance3D).multimesh
+			var pxf: Transform3D = mi.parts[i][1]
+			mm.instance_count = xfs.size()
+			for j in xfs.size():
+				mm.set_instance_transform(j, (xfs[j] as Transform3D) * pxf)
+	_dirty.clear()
+
+func batch_instances() -> int:
+	var n := 0
+	for glb in _mmis:
+		n += ((_mmis[glb] as Array)[0] as MultiMeshInstance3D).multimesh.instance_count
+	return n
+
+func clear_batches() -> void:
+	for glb in _mmis:
+		for m in _mmis[glb]:
+			(m as Node).queue_free()
+	_mmis.clear()
+	_chunk_groups.clear()
+	_dirty.clear()

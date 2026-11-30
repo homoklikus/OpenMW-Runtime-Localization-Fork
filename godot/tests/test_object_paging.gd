@@ -147,6 +147,24 @@ func _run() -> void:
 			if dl.pending() == 0:
 				break
 		check(dl.object_keys().size() == dl.chunk_keys().size(), "obiekty dla każdego kawałka (%d/%d)" % [dl.object_keys().size(), dl.chunk_keys().size()])
+		var sum := 0
+		for k in dl.object_keys():
+			for g in pg._chunk_groups[k]:
+				sum += (pg._chunk_groups[k][g] as Array).size()
+		check(pg.batch_instances() == sum and pg.batch_root.get_child_count() > 0,
+			"wspólne MultiMesh: jedna instancja na obiekt ze wszystkich kawałków (%d/%d)" % [pg.batch_instances(), sum])
+		var models_n := {}
+		for k in dl.object_keys():
+			for g in pg._chunk_groups[k]:
+				models_n[g] = true
+		var parts_n := 0
+		for g in models_n:
+			parts_n += (pg.model_info(g).parts as Array).size()
+		check(pg.batch_root.get_child_count() == parts_n, "MultiMesh na część modelu, nie na kawałek (%d/%d)" % [pg.batch_root.get_child_count(), parts_n])
+		# zmiana punktu widzenia poza dane: kawałki i ich obiekty usunięte
+		dl.update_view(MWCoords.mw_to_godot(Vector3(-40.5 * MWCoords.CELL_SIZE, 0.5 * MWCoords.CELL_SIZE, 0)), Vector4i(-42, -1, -39, 2), true)
+		await _frames(3)
+		check(dl.object_keys().is_empty() and pg.batch_instances() == 0, "kawałki poza widokiem – obiekty usunięte")
 		dl.queue_free()
 	print("RESULT ", JSON.stringify({"test": "object_paging", "checks": checks, "failures": failures,
 		"report": {"stats": pg.stats}}))

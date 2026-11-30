@@ -30,7 +30,6 @@ var build_budget_ms := 8.0                      # budowa kawałków na klatkę (
 var layer_mask := 1 << 13                       # Mask_Terrain
 var debug_color := Color(0, 0, 0, 0)
 var paging = null                               # mw_object_paging.gd ([Terrain] object paging) albo null
-var _objs := {}                                 # "x_y_s" → Node3D (obiekty kawałka)
 var _obj_queue: Array = []
 var _view_mw := Vector3.ZERO
 
@@ -341,14 +340,17 @@ func update_view(view_godot: Vector3, grid: Vector4i, force := false) -> void:
 	# najpierw bliskie (mniejsze) kawałki
 	_queue.sort_custom(func(a, b): return int(want[a].s) < int(want[b].s))
 	# ObjectPaging::getChunk: obiekty kawałka zapamiętane dla (środek, rozmiar) – niezależnie od zszywania terenu
-	for k in _objs.keys():
-		if not sel.has(k):
-			(_objs[k] as Node).queue_free()
-			_objs.erase(k)
 	_obj_queue = []
 	if paging != null:
+		if paging.batch_root == null:
+			paging.batch_root = Node3D.new()
+			paging.batch_root.name = "PagedObjects"
+			add_child(paging.batch_root)
+		for k in paging.chunk_keys():
+			if not sel.has(k):
+				paging.remove_chunk(k)
 		for k in sel:
-			if not _objs.has(k):
+			if not paging.has_chunk(k):
 				_obj_queue.append(k)
 		_obj_queue.sort_custom(func(a, b): return int(sel[a].s) < int(sel[b].s))
 	_sel = sel
@@ -359,6 +361,8 @@ func update_view(view_godot: Vector3, grid: Vector4i, force := false) -> void:
 func _process(_d: float) -> void:
 	if not _queue.is_empty() or not _obj_queue.is_empty():
 		_build_queue(build_budget_ms)
+	elif paging != null:
+		paging.flush()
 
 func _build_queue(budget_ms: float, objects := true) -> void:
 	var t0 := Time.get_ticks_usec()
@@ -377,18 +381,18 @@ func _build_queue(budget_ms: float, objects := true) -> void:
 	# obiekty po terenie (teren najpierw – bez dziur w krajobrazie)
 	while objects and _queue.is_empty() and not _obj_queue.is_empty() and (Time.get_ticks_usec() - t0) / 1000.0 <= budget_ms:
 		var ko: String = _obj_queue.pop_front()
-		if not _sel.has(ko) or _objs.has(ko):
+		if not _sel.has(ko) or paging.has_chunk(ko):
 			continue
-		var on: Node3D = paging.build(_sel[ko].o, int(_sel[ko].s), _view_mw)
-		add_child(on)
-		_objs[ko] = on
+		paging.add_chunk(ko, _sel[ko].o, int(_sel[ko].s), _view_mw)
+	if paging != null and objects and (_obj_queue.is_empty() or _queue.is_empty()):
+		paging.flush()                                 # MultiMesh po zmianach (raz na klatkę)
 	stats.chunks = _chunks.size()
 
 func pending() -> int:
 	return _queue.size() + _obj_queue.size()
 
 func object_keys() -> Array:
-	return _objs.keys()
+	return paging.chunk_keys() if paging != null else []
 
 func chunk_keys() -> Array:
 	return _chunks.keys()
@@ -399,9 +403,8 @@ func clear() -> void:
 	_chunks.clear()
 	_queue.clear()
 	_want.clear()
-	for k in _objs:
-		(_objs[k] as Node).queue_free()
-	_objs.clear()
+	if paging != null:
+		paging.clear_batches()
 	_obj_queue.clear()
 
 # --- budowa kawałka -------------------------------------------------------------------------------------------
