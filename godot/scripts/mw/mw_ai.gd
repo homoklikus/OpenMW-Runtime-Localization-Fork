@@ -663,7 +663,77 @@ func _sec(name: String, since: int) -> int:
 	_sec_us[name] = int(_sec_us.get(name, 0)) + now - since
 	return now
 
+## [Game] actors processing range (j.): AI, animacja i ruch tylko w tej odległości od gracza (Actors::update).
+func processing_range() -> float:
+	return float(main.settings.get("actors_processing_range", 7168.0)) if main.get("settings") != null else 7168.0
+
+var _out_of_range := false             # bieżący aktor poza zasięgiem przetwarzania (AiSequence::execute outOfRange)
+
+## Actors::update dla aktora: AI w zasięgu przetwarzania (poza nim – tylko pakiety alwaysActive, czyli AiTravel),
+## potem część ruchu/animacji: aktywny w zasięgu albo z aktywnym AiTravel (przytomny, niesparaliżowany); poza
+## zasięgiem niewidoczny (updateVisibility – maska węzła 0), nieaktywny – bez fizyki i animacji (setActorActive).
 func update_actor(n: CharacterBody3D, dt: float) -> void:
+	var in_range := mw_pos(n).distance_to(mw_pos(main.player)) <= processing_range()
+	_out_of_range = not in_range
+	_update_actor_ai(n, dt)
+	_out_of_range = false
+	var active := in_range
+	if not active and _alive(n) and not main.combat.knocked_down(main.combat.fighter_of(n)) \
+			and not (main.magic != null and main.magic.magnitude_of(main.combat.fighter_of(n), main.magic.FX_PARALYZE) > 0.0):
+		var pk: Array = ai_state(n).packages
+		active = not pk.is_empty() and String((pk[0] as Dictionary).get("type", "")) == "travel"
+	set_range_state(n, active, in_range)
+	if in_range:
+		# updateVisibility: od 90 % zasięgu aktor znika liniowo; CharacterController::setVisibility – Niewidzialność,
+		# Kameleon (min z obu)
+		var pr := processing_range()
+		var ratio := minf(1.0, 1.0 - maxf(0.0, (mw_pos(n).distance_to(mw_pos(main.player)) - pr * 0.9) / (pr * 0.1)))
+		apply_alpha(n.get_node_or_null("Model"), minf(ratio, actor_alpha(main.combat.fighter_of(n), false)))
+
+const FX_CHAMELEON := 40
+
+## CharacterController::setVisibility: Niewidzialność (modyfikator) – 0,05 (gracz 0,25), Kameleon × clamp(1 − k/100,
+## 0,25, 0,75).
+func actor_alpha(f: Dictionary, is_player: bool) -> float:
+	var a := 1.0
+	if main.magic == null or f.is_empty():
+		return a
+	if main.magic.magnitude_of(f, main.magic.FX_INVISIBILITY) > 0.0:
+		a = 0.25 if is_player else 0.05
+	var ch: float = main.magic.magnitude_of(f, FX_CHAMELEON)
+	if ch != 0.0:
+		a *= clampf(1.0 - ch / 100.0, 0.25, 0.75)
+	return a
+
+## Animation::setAlpha: przezroczystość całego modelu (GeometryInstance3D.transparency) i osłabienie światła
+## niesionego przez aktora (setActorFade).
+static func apply_alpha(model: Node, alpha: float) -> void:
+	if model == null:
+		return
+	if is_equal_approx(float(model.get_meta("mw_alpha", 1.0)), alpha):
+		return
+	model.set_meta("mw_alpha", alpha)
+	for g in model.find_children("*", "GeometryInstance3D", true, false):
+		(g as GeometryInstance3D).transparency = 1.0 - alpha
+	for l in model.find_children("*", "Light3D", true, false):
+		if not l.has_meta("mw_fade_energy"):
+			l.set_meta("mw_fade_energy", (l as Light3D).light_energy)
+		(l as Light3D).light_energy = float(l.get_meta("mw_fade_energy")) * alpha
+
+## Stan aktora wg zasięgu: nieaktywny – PROCESS_MODE_DISABLED (CollisionObject3D poza symulacją, animacje stoją),
+## poza zasięgiem – model ukryty.
+func set_range_state(n: Node, active: bool, visible_in_range: bool) -> void:
+	var mode := Node.PROCESS_MODE_INHERIT if active else Node.PROCESS_MODE_DISABLED
+	if n.process_mode != mode:
+		n.process_mode = mode
+	var hidden := not visible_in_range
+	if bool(n.get_meta("mw_range_hidden", false)) != hidden:
+		n.set_meta("mw_range_hidden", hidden)
+		var m := n.get_node_or_null("Model") as Node3D
+		if m != null:
+			m.visible = not hidden
+
+func _update_actor_ai(n: CharacterBody3D, dt: float) -> void:
 	var ta := Time.get_ticks_usec()
 	_update_awareness(n, dt)
 	_aw_us += Time.get_ticks_usec() - ta
@@ -678,19 +748,23 @@ func update_actor(n: CharacterBody3D, dt: float) -> void:
 		_stop(n)
 		return
 	ta = _sec("paralyze", ta)
+	var pk: Array = st.packages
+	var p: Dictionary = pk[0] if not pk.is_empty() else {}
+	if _out_of_range and (p.is_empty() or String(p.get("type", "")) != "travel"):
+		_stop(n)                               # AiSequence::execute(outOfRange): tylko pakiet alwaysActive
+		return
 	r.reaction = float(r.reaction) - dt
 	var react: bool = float(r.reaction) <= 0.0
 	if react:
 		r.reaction = REACTION
-	if react and not in_combat(n):
+	if react and not in_combat(n) and not _out_of_range:
 		_engage(n)
 	ta = _sec("engage", ta)
-	var pk: Array = st.packages
-	var p: Dictionary = pk[0] if not pk.is_empty() else {}
-	_update_greeting(n, r, p, dt, react)
-	ta = _sec("greeting", ta)
-	_idle_voice(n, dt)
-	ta = _sec("idle_voice", ta)
+	if not _out_of_range:
+		_update_greeting(n, r, p, dt, react)
+		ta = _sec("greeting", ta)
+		_idle_voice(n, dt)
+		ta = _sec("idle_voice", ta)
 	if p.is_empty():
 		st.last = -1
 		_stop(n)

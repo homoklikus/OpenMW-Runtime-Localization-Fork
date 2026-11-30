@@ -2781,6 +2781,10 @@ func _process(_d: float) -> void:
 	if not get_tree().paused:
 		_update_player_rpg(_d)
 		_update_werewolf_view()
+		if ai != null and player_body != null:              # setVisibility(1) gracza: Niewidzialność, Kameleon
+			var pa: float = ai.actor_alpha(combat.player_fighter(), true)
+			ai.apply_alpha(player_body.model, pa)
+			ai.apply_alpha(player_body.fp_model, pa)
 		_perf_mark("rpg")
 		_update_combat(_d)
 		_perf_mark("combat")
