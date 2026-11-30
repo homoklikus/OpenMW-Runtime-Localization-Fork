@@ -2915,11 +2915,45 @@ func _perf_report(delta: float) -> void:
 			"focused": DisplayServer.window_is_focused(), "vsync": DisplayServer.window_get_vsync_mode(),
 			"max_fps": Engine.max_fps, "window": str(DisplayServer.window_get_size()),
 			"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), "engine": _perf_engine_counts()}))
+	_perf_tree_report()
 	_perf_ab_step()
 	_perf_acc.clear()
 	_perf_n = 0
 	_perf_time = 0.0
 	_perf_worst = 0.0
+
+## --perf-tree=1: czas przebiegu _process w poddrzewach (sondy MWPerfProbe) – szuka kosztu poza main._process.
+var _perf_tree := {}
+
+func _perf_tree_report() -> void:
+	if arg("perf-tree", "0") == "0":
+		return
+	if _perf_tree.has("acc") and _perf_n > 0:
+		var acc: Dictionary = _perf_tree.acc
+		var keys := acc.keys()
+		keys.sort_custom(func(a, b): return int(acc[a]) > int(acc[b]))
+		var top := {}
+		var sum := 0
+		for k in keys:
+			sum += int(acc[k])
+		var kinds := {}                       # suma po rodzaju węzła (np. wszyscy aktorzy razem)
+		for k in keys:
+			var leaf: String = String(k).get_slice("/", String(k).get_slice_count("/") - 1)
+			var kind := leaf.get_slice(":", 1).get_slice("(", 0) if leaf.contains(":") else leaf
+			kinds[kind] = int(kinds.get(kind, 0)) + int(acc[k])
+		for i in mini(25, keys.size()):
+			top[keys[i]] = snappedf(int(acc[keys[i]]) / 1000.0 / _perf_n, 0.01)
+		var kk := kinds.keys()
+		kk.sort_custom(func(a, b): return int(kinds[a]) > int(kinds[b]))
+		var kinds_ms := {}
+		for i in mini(15, kk.size()):
+			kinds_ms[kk[i]] = snappedf(int(kinds[kk[i]]) / 1000.0 / _perf_n, 0.01)
+		print("MWGODOT_PERF_TREE ", JSON.stringify({"span_ms": snappedf(int(_perf_tree.get("span", 0)) / 1000.0 / _perf_n, 0.01),
+				"slots_ms": snappedf(sum / 1000.0 / _perf_n, 0.01), "kinds_ms": kinds_ms, "top_ms": top}))
+	call_deferred("_perf_tree_install")      # nie w trakcie przebiegu _process (sondy są w nim węzłami)
+
+func _perf_tree_install() -> void:
+	MWPerfProbe.install(get_tree().root, _perf_tree)
 
 ## Liczniki węzłów silnika poza skryptami (miksery animacji, szkielety, cząsteczki, światła) – do --perf.
 var _perf_ab_state := 0
