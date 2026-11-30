@@ -333,4 +333,5 @@ func _run() -> void:
 
 func _finish() -> void:
 	print("test_controller_craft: %d sprawdzeń, %d błędów" % [checks, failures.size()])
+	print("RESULT ", JSON.stringify({"checks": checks, "failures": failures, "test": "controller_craft"}))         # run_tests.sh
 	quit(1 if failures.size() > 0 else 0)

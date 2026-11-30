@@ -309,4 +309,5 @@ func _model(tag: String, empty_rcn: bool) -> Node3D:
 
 func _finish() -> void:
 	print("test_script_settings: %d sprawdzeń, %d błędów" % [checks, failures.size()])
+	print("RESULT ", JSON.stringify({"checks": checks, "failures": failures, "test": "script_settings"}))         # run_tests.sh
 	quit(1 if failures.size() > 0 else 0)

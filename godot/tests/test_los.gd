@@ -99,4 +99,5 @@ func con_exec(main, cmd: String) -> void:
 
 func _finish() -> void:
 	print("test_los: %d sprawdzeń, %d błędów" % [checks, failures.size()])
+	print("RESULT ", JSON.stringify({"checks": checks, "failures": failures, "test": "los"}))         # run_tests.sh
 	quit(1 if failures.size() > 0 else 0)

@@ -129,4 +129,5 @@ func _last_toast(main) -> String:
 
 func _finish() -> void:
 	print("test_werewolf_rules: %d sprawdzeń, %d błędów" % [checks, failures.size()])
+	print("RESULT ", JSON.stringify({"checks": checks, "failures": failures, "test": "werewolf_rules"}))         # run_tests.sh
 	quit(1 if failures.size() > 0 else 0)
