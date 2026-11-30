@@ -1,0 +1,2 @@
+GLOBAL: scripts/rlf_knock/global.lua
+NPC, CREATURE: scripts/rlf_knock/actor.lua
