@@ -1418,6 +1418,28 @@ Sprawdzenie: test_werewolf (32 sprawdzenia na danych syntetycznych); na danych g
 scenariusze MCP nie umieją jeszcze zmienić gracza w wilkołaka. Reszta wilkołactwa (rozmowy, sen, ekwipunek,
 fWereWolfRunMult, obciążenie) – punkt 3.6.
 
+### 7.21i Daleki teren (roadmapa 2.5, część 1 – teren)
+
+`[Terrain] distant terrain` (ustawienie `distant_terrain`, domyślnie wyłączone jak w OpenMW; `lod_factor` – `[Terrain]
+lod factor`). MWDistantLand odtwarza QuadTreeWorld: drzewo czwórkowe nad komórkami z terenem, węzeł rysowany, gdy
+`log2(rozmiar/minSize) ≤ log2(odległość/(komórka·minSize·lod factor))` (DefaultLodCallback, minSize 1/8, odległość
+do granic węzła z wysokościami), węzły przecinające aktywną siatkę – głębiej, dalej niż odległość widzenia –
+pominięte. Kawałek ma 65 × 65 wierzchołków z co 2^lod wierzchołka danych (getVertexLod), próbkowanych jak
+Storage::fillVertexBuffers + sampleCellGrid (granica komórek z komórki na zachód/południe, komórka bez terenu –
+wysokość domyślna −2048, fixNormal/fixColour/averageNormal), krawędzie zszyte z mniej dokładnymi sąsiadami
+(lodFlags, BufferCache::createIndexBuffer). Tekstury jak teren komórek, ze wspólną paletą (OpenMW dla kawałków ≥ 1
+komórki używa map złożonych 512 px – tu bezpośrednio warstwy, obraz z odległości ten sam). Nad kawałkami z terenem
+poniżej morza – woda. Różnice: najmniejszy kawałek to komórka (w aktywnej siatce port ma pełny teren komórek), węzły
+stykające się z aktywną siatką też idą głębiej (teren komórek nie jest zszywany).
+
+Dane: konwerter zapisuje `world/distant/land.{json,bin}` (wszystkie komórki z terenem, ~43 KB na komórkę); dane
+sprzed tej wersji – te same bloki składane w pamięci z `world/terrain` (dane gracza: 1436 komórek w 1,3 s).
+Na RTX gracza (Seyda Neen, odległość widzenia 1500 m): 63 kawałki w 0,3–0,5 s pod ekranem wczytywania, FPS bez
+zmian (~77). Poprawione po pierwszym uruchomieniu: punkt widzenia z oka gracza (bieżąca kamera widoku chwilowo
+bywała inną kamerą i wybór kawałków skakał). Sprawdzenie obrazu na danych gracza (`--distant=mask`) – niepełne:
+okno gry przestało dostawać klatki (prawdopodobnie zablokowany ekran), do powtórzenia. Obiekty na horyzoncie
+(ObjectPaging) – część 2.
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).
