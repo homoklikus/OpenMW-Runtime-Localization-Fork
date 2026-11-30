@@ -89,6 +89,7 @@ GAME_SCHEMA: list[Opt] = [
     Opt("menu_transparency", "game", "float", 0.84, "Przezroczystość menu", "Menu transparency", lo=0.0, hi=1.0),
     Opt("tooltip_delay", "game", "float", 0.0, "Opóźnienie podpowiedzi [s]", "Menu help delay [s]", lo=0.0, hi=1.0),
     Opt("difficulty", "game", "int", 0, "Poziom trudności", "Difficulty", lo=-100, hi=100),
+    Opt("allow_zooming", "game", "bool", False, "Przybliżanie map kółkiem myszy", "Allow map zooming"),   # [Map]
     Opt("actors_processing_range", "game", "int", 7168, "Zasięg przetwarzania aktorów", "Actors processing range",
         lo=3584, hi=7168),
     Opt("autosave", "game", "bool", True, "Autozapis przed odpoczynkiem", "Auto-save on resting"),

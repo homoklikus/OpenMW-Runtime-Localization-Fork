@@ -1391,7 +1391,7 @@ static func _wrap_size(index: int, mx: int, delta: int) -> int:
 func _map_buttons(_w) -> Dictionary:
 	var mw = main.map_window
 	var d := {"b": "#{Interface:Back}", "x": "#{Interface:Local}" if bool(mw.world_mode) else "#{Interface:World}", "y": "#{Interface:Center}"}
-	if mw.get("_scroll") != null and is_instance_valid(mw._scroll):
+	if not bool(main.settings.get("allow_zooming", false)):
 		d["dpad"] = "#{Interface:Move}"
 	return d
 
@@ -1409,14 +1409,11 @@ func _map_button(_w, b: int) -> bool:
 				mw.center_view()
 			_click_sound()
 		JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT:
-			var sc = mw.get("_scroll")
-			if sc != null and is_instance_valid(sc):
-				var st := roundi(100.0 * UI.ui_scale())
-				match b:
-					JOY_BUTTON_DPAD_UP: sc.scroll_vertical -= st
-					JOY_BUTTON_DPAD_DOWN: sc.scroll_vertical += st
-					JOY_BUTTON_DPAD_LEFT: sc.scroll_horizontal -= st
-					JOY_BUTTON_DPAD_RIGHT: sc.scroll_horizontal += st
+			# shiftMap(dx, dy): przesunięcie widoku o 100 (mapa okolicy i świata)
+			var st := 100.0 * UI.ui_scale()
+			var dv: Vector2 = {JOY_BUTTON_DPAD_UP: Vector2(0, st), JOY_BUTTON_DPAD_DOWN: Vector2(0, -st),
+				JOY_BUTTON_DPAD_LEFT: Vector2(st, 0), JOY_BUTTON_DPAD_RIGHT: Vector2(-st, 0)}[b]
+			mw.shift_map(dv)
 	return true
 
 # --- rozmowa, perswazja, dziennik (część 2b) ----------------------------------------------------------------

@@ -70,7 +70,7 @@ Po restarcie, w tej kolejności:
 | Luka | Port | Ocena |
 |---|---|---|
 | Zakładka Scripts w oknie opcji (ustawienia skryptów Lua: kamera – view over shoulder, head bobbing, standing preview, move360) | **zrobione** (etap 10, roadmapa 3.4): strony Camera i Controls w GDScript | – |
-| Sterowanie z pada w menu (controller menus) | **zrobione** (etap 10, roadmapa 3.5, cz. 1–2c): wszystkie okna, pasek, podpowiedzi pada; bez przewijania mapy okolicy | – |
+| Sterowanie z pada w menu (controller menus) | **zrobione** (etap 10, roadmapa 3.5, cz. 1–2c): wszystkie okna, pasek, podpowiedzi pada; mapa przesuwana krzyżakiem i myszą | – |
 | Rain Ripple Detail | pominięte | razem z kręgami deszczu |
 
 ### 3.3 Mechanika, AI, fizyka (częściowo zgodne)

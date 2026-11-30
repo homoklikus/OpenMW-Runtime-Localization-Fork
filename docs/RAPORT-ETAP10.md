@@ -1760,6 +1760,23 @@ Punkty 3.2–3.6 nie mają porównania automatycznego: API Lua OpenMW 0.51 nie u
 GetDetected), wykonania MWScript (SetAngle), przemiany w wilkołaka ani wejścia pada w menu; ustawienia skryptów
 kamery są w OpenMW skryptami Lua – port je przeniósł, porównanie byłoby tylko obrazem.
 
+### 7.21v Okno mapy: przeciąganie, przybliżanie, skala mapy świata (MapWindow)
+
+Ostatnia znana różnica okna mapy wobec OpenMW 0.51 (pozostała po 3.5 – krzyżak nie miał czego przesuwać):
+* MapWindow::onDragStart/onMouseDrag: lewym przyciskiem przesuwa się widok mapy okolicy (także znad znaczników)
+  i mapy świata; MapWindow::shiftMap – krzyżak pada o 100 (w górę – widok wyżej), pasek „Move” zawsze, gdy
+  przybliżanie wyłączone.
+* LocalMapBase::setPlayerPos → centerView: przesunięcie znika, gdy gracz się poruszy; przycisk Center (Y) wraca
+  na gracza także na mapie okolicy.
+* resizeGlobalMap: mapa świata w skali obrazu × mGlobalMapZoom (domyślnie 1, 18 px na komórkę) – port dopasowywał
+  ją do okna.
+* [Map] allow zooming (nowa opcja launchera, domyślnie wyłączona jak w OpenMW): kółko × 1,08 wokół kursora
+  (zoomOnCursor); mapa okolicy od max(18 × 4 / 512, widok / (512 × 3)) do 4 – poniżej przełącza na mapę świata
+  ×4, mapa świata od dopasowania do 4 – powyżej przełącza na mapę okolicy. Dotąd kółko przybliżało mapę świata
+  zawsze (×1,25 / ×0,8). Bez rozszerzania zasięgu mapy okolicy przy dalekim terenie (getLocalViewingDistance).
+
+Test: test_map (31, nowe sprawdzenia przeciągania, centerView, przybliżania i skali).
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).

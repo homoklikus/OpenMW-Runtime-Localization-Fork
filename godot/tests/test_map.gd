@@ -93,6 +93,44 @@ func _run() -> void:
 		if dm.has_meta("mw_tip") != lm.explored(dl.seg, dl.uv):
 			tips_ok = false
 	check(tips_ok, "podpowiedź znacznika drzwi tylko w odkrytej części mapy")
+	# przeciąganie mapy okolicy (onMouseDrag / shiftMap), środek przy ruchu gracza (setPlayerPos → centerView)
+	var pm0: Vector2 = mwin.player_marker_pos
+	var dm0: Vector2 = dms[0].position
+	var mv := InputEventMouseMotion.new()
+	mv.relative = Vector2(40, -25)
+	mv.button_mask = MOUSE_BUTTON_MASK_LEFT
+	mwin._view_input(mv)
+	check(mwin.local_offset == Vector2(40, -25) and mwin.player_marker_pos == pm0 + Vector2(40, -25)
+		and (dms[0] as Control).position == dm0 + Vector2(40, -25), "przeciąganie lewym przyciskiem przesuwa mapę okolicy")
+	mwin.set_world(false)
+	await _frames(1)
+	check(mwin.local_offset == Vector2(40, -25) and mwin.player_marker_pos.distance_to(pm0 + Vector2(40, -25)) < 0.5, "przesunięcie zostaje po odświeżeniu (gracz stoi)")
+	mwin.center_view()
+	check(mwin.local_offset == Vector2.ZERO and mwin.player_marker_pos.distance_to(pm0) < 0.5, "centerView – z powrotem na graczu")
+	mwin.shift_map(Vector2(0, 100))
+	main.player.global_position += Vector3(0.5, 0, 0)
+	mwin.set_world(false)
+	await _frames(1)
+	check(mwin.local_offset == Vector2.ZERO, "ruch gracza – widok znów na graczu")
+	main.player.global_position -= Vector3(0.5, 0, 0)
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel.pressed = true
+	mwin._view_input(wheel)
+	check(is_equal_approx(mwin.local_zoom, 1.0), "bez [Map] allow zooming kółko nie przybliża")
+	main.settings["allow_zooming"] = true
+	mwin.zoom_map(true, mwin._view.custom_minimum_size / 2.0)
+	await _frames(1)
+	check(is_equal_approx(mwin.local_zoom, 1.08) and is_equal_approx(mwin._seg_px, 512.0 * 1.08 * UI.ui_scale()), "allow zooming: kółko ×1,08 (%s)" % mwin.local_zoom)
+	for i in 60:
+		if mwin.world_mode:
+			break
+		mwin.zoom_map(false, mwin._view.custom_minimum_size / 2.0)
+	await _frames(2)
+	check(mwin.world_mode and is_equal_approx(mwin._zoom, 4.0), "oddalanie poniżej minimum – mapa świata ×4")
+	mwin._zoom = 1.0
+	main.settings["allow_zooming"] = false
+	mwin.local_zoom = 1.0
 	mwin.set_world(true)
 	await _frames(2)
 	check(mwin._world_tex != null and int(mwin._world_info.get("cell_px", 0)) == 18, "mapa świata z konwertera (18 px na komórkę)")
@@ -101,6 +139,8 @@ func _run() -> void:
 	var px: Vector2 = mwin._world_px(Vector3(0.5 * 8192, 0.5 * 8192, 0))
 	var mx: Array = mwin._world_info.max
 	check(px.distance_to(Vector2((0.5 - float(mwin._world_info.min[0])) * 18, (float(mx[1]) + 0.5) * 18)) < 0.01, "współrzędne mapy świata (północ u góry)")
+	check(mwin._world_rect.custom_minimum_size.distance_to(Vector2(mwin._world_tex.get_width(), mwin._world_tex.get_height()) * UI.ui_scale()) < 0.01,
+		"mapa świata w skali 1 (resizeGlobalMap, mGlobalMapZoom 1) – nie dopasowana do okna")
 	mwin.close()
 	await _frames(2)
 	check(not mwin.visible and not get_root().get_tree().paused, "zamknięcie mapy")
