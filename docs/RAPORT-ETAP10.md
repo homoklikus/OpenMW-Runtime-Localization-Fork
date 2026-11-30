@@ -1660,6 +1660,34 @@ Testy Godota z danymi testowymi (80 skryptów z tools/run_tests.sh, 6 równolegl
 headless): 80/80, przy czym test_death_anim, test_player_weapon_anim, test_werewolf i test_sound_world (zależne od
 tempa klatek) przeszły dopiero w powtórce pojedynczej; pytest konwertera – wszystkie.
 
+### 7.21s Wilkołactwo i wampiryzm poza wyglądem (roadmapa 3.6)
+
+* Odmowy aktywacji gracza-wilkołaka jak klasy OpenMW (FailedAction „sWerewolfRefusal” z losowym dźwiękiem
+  Store<Sound>::searchRandom): NPC – WolfNPC*, stworzenie – WolfCreature* (sprawdzane przed śmiercią – wilkołak
+  nie przeszukuje zwłok; dotąd port przeszukiwał i grał nieistniejący dźwięk „wolfnpc”), pojemnik –
+  WolfContainer*, przedmiot (defaultItemActivate, tylko przy dozwolonym ekwipunku – isAllowed, nie forceHide)
+  i książka – WolfItem*, aktywator – WolfActivator*; drzwi bez zmian. Skrypt z OnActivate dalej przejmuje
+  aktywację (odmowa dopiero przy „Activate”).
+* Npc::getName: NPC-wilkołak to „sWerewolfPopup” (podpowiedź, tytuł okna przeszukania); przy pełnej pomocy
+  podpowiedź „sWerewolfPopup (imię)”.
+* Npc::getEncumbrance: wilkołak – 0 (gracz i NPC); Npc::getMaxSpeed: bieg (bez skradania) bez dobytej broni ani
+  czaru × fWereWolfRunMult – także pływanie biegiem i lewitacja; NPC – broń dobyta w walce.
+* Npc::getSoundIdFromSndGen: biegnący wilkołak bez broni nie ma kroków (gra pętla WolfRun).
+* HUD::unsetSelectedWeapon: ikona walki wręcz wilkołaka icons\k\tx_werewolf_hand.dds.
+* ShowRestMenu z łóżkiem (obiekt skryptu albo jawne odwołanie) – MechanicsManager::sleepInBed: wilkołak
+  (sWerewolfRefusal), wrogowie (sNotifyMessage2), cudze łóżko (isAllowedToUse: aktywator ze skryptem „Bed…”
+  i nazwą; własność jak przy kradzieży) – przestępstwo OT_SleepingInOwnedBed (grzywna i reakcje jak wtargnięcie,
+  bez okrzyku „intruder”), zgłoszone – sNotifyMessage64 i bez okna; WaitDialog::setPtr z łóżkiem – odpoczynek
+  także w powietrzu i zawsze sen (także w komórce NoSleep). Dotąd ShowRestMenu otwierało zwykłe okno.
+* NpcAnimation::setVampire: AddSpell/RemoveSpell zmieniające wampiryzm żywego NPC (nie wilkołaka) przebudowują
+  jego wygląd (głowa wampira); stan zapamiętany przy złożeniu aktora.
+
+Test: test_werewolf_rules (23). Rozmowy wilkołaka (brak rozmowy z NPC, filtry Werewolf/PcWerewolfKills),
+przemiana, statystyki i wiedza świadków były już zgodne (test_mwscript_functions, test_werewolf).
+Testy Godota z danymi testowymi (81 skryptów, 6 równolegle, headless): 81/81, przy czym test_death_anim,
+test_knockdown, test_ai_cast, test_sound_world (tempo klatek) i test_werewolf_rules (stan pływania z poprzedniej
+klatki – test poprawiony) przeszły w powtórce pojedynczej.
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).

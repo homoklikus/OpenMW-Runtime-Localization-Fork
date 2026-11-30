@@ -1064,10 +1064,12 @@ func water_walking_castable(f: Dictionary) -> bool:
 
 var _wcache := {}          # sid → [zawartość (kopia), waga ekwipunku, rekord bazowy] (bez zapisu)
 
-## Actor::getEncumbrance: waga ekwipunku + Ciężar − Lekkość (≥ 0).
+## Actor::getEncumbrance: waga ekwipunku + Ciężar − Lekkość (≥ 0); Npc::getEncumbrance: wilkołak – 0.
 func encumbrance(f: Dictionary, fx := {}) -> float:
 	if f.kind == "player":
 		return main.player_weight()
+	if f.kind == "npc" and main.state.actors.has(String(f.sid)) and bool((main.state.actors[String(f.sid)] as Dictionary).get("werewolf", false)):
+		return 0.0
 	if fx.is_empty():
 		fx = effects(f)
 	var inv = main.interaction.inventory if main.interaction != null else null
@@ -1111,6 +1113,25 @@ func fly_speed(f: Dictionary, levitate: float, fx := {}) -> float:
 	x *= 1.0 - _gmst("fEncumberedMoveEffect", 0.3) * enc
 	return maxf(0.0, x)
 
+## Npc::getMaxSpeed: wilkołak biegnący (nie skradając się) bez dobytej broni ani czaru – × fWereWolfRunMult
+## (po wyborze prędkości lotu, pływania albo biegu). NPC: broń dobyta w walce.
+func werewolf_run_mult(f: Dictionary, n: Node) -> float:
+	return float(_gmst("fWereWolfRunMult", 1.3)) if werewolf_running_unarmed(f, n) else 1.0
+
+## Wilkołak biegnie (bez skradania) bez dobytej broni ani czaru (getActiveWeapon → None).
+func werewolf_running_unarmed(f: Dictionary, n: Node) -> bool:
+	if f.is_empty() or n == null or not bool(n.get("want_run")) or bool(n.get("want_sneak")):
+		return false
+	var wolf := false
+	var drawn := false
+	if f.kind == "player":
+		wolf = bool(main.player_stats().get("werewolf", false))
+		drawn = bool(main.weapon_drawn) or bool(main.magic_ready)
+	elif f.kind == "npc":
+		wolf = main.state.actors.has(String(f.sid)) and bool((main.state.actors[String(f.sid)] as Dictionary).get("werewolf", false))
+		drawn = main.ai != null and main.ai.in_combat(n)
+	return wolf and not drawn
+
 ## Co klatkę: skutki efektów w ruchu aktora (World::isFlying, isSlowFalling, PhysicsSystem – chodzenie po wodzie).
 func apply_movement(f: Dictionary, n: Node) -> void:
 	if f.is_empty() or n == null or not "levitate" in n:
@@ -1125,7 +1146,7 @@ func apply_movement(f: Dictionary, n: Node) -> void:
 		n.no_gravity = bool(n.can_fly) and not paralyzed and not dead
 	if "inert" in n:
 		n.inert = dead or paralyzed
-	n.levitate_speed = fly_speed(f, lev, fx) / MWCoords.UNITS_PER_METER if n.levitate else 0.0
+	n.levitate_speed = fly_speed(f, lev, fx) * werewolf_run_mult(f, n) / MWCoords.UNITS_PER_METER if n.levitate else 0.0
 	n.slow_fall = 1.0 - clampf(float(fx.get(str(FX_SLOW_FALL), 0.0)) * 0.005, 0.0, 1.0)
 	n.water_walk = float(fx.get(str(FX_WATER_WALKING), 0.0)) > 0.0 and bool(n.get("collide"))
 	# Światło (Animation::setLightEffect): 1 pkt = 1 stopa promienia (22 j.), zasięg × 3, tylko światło otoczenia

@@ -923,6 +923,8 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 				ast.spells.erase(spid)
 				if game.main.magic != null:
 					game.main.magic.sync_dynamic(fs)
+			if fs.kind == "npc":
+				game.main.update_vampire_visual(fs)
 			return null
 		"showmap", "filljournal":
 			if fname == "filljournal":
@@ -1134,7 +1136,7 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 			game.disable_menu("rest")
 			return null
 		"showrestmenu":
-			game.show_rest_menu()
+			game.show_rest_menu(_target(ref, c))
 			return null
 		"changeweather":
 			game.change_weather(_str(args, 0), int(_num(args, 1, c)))

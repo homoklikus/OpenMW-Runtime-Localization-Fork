@@ -210,6 +210,11 @@ func speeds(n: Node) -> Vector2:
 		var base: float = run if bool(n.get("want_run")) else walk
 		n.swim_speed = base * (1.0 + 0.01 * swift) * (float(_gmst("fSwimRunBase", 0.5)) + 0.01 * athl
 			* float(_gmst("fSwimRunAthleticsMult", 0.1))) / UNITS
+	if not creature and main.magic != null:
+		var wm: float = main.magic.werewolf_run_mult(f, n)        # wilkołak biegnący bez broni
+		run *= wm
+		if "swim_speed" in n:
+			n.swim_speed *= wm
 	return Vector2(walk, run)
 
 func _stop(n: CharacterBody3D) -> void:

@@ -15,6 +15,7 @@ const MURDER := "murder"
 const THEFT := "theft"
 const TRESPASS := "trespass"
 const PICKPOCKET := "pickpocket"
+const SLEEPING := "sleeping"           # OT_SleepingInOwnedBed
 
 var main
 var rng := RandomNumberGenerator.new()
@@ -255,7 +256,7 @@ func report(victim, type: String, faction := "", arg := 0) -> bool:
 	var disp := 0.0
 	var disp_victim := 0.0
 	match type:
-		TRESPASS:
+		TRESPASS, SLEEPING:
 			b = int(_gmst("iCrimeTresspass", 5))
 			fight = int(_gmst("iFightTrespass", 30))
 			fight_victim = fight

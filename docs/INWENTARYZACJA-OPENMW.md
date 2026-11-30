@@ -334,7 +334,7 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `geteffect` | 21 | funkcja (wartość) | Zaimplementowane | — | — | — | nieporównane z OpenMW |
 | `rotate` | 21 | instrukcja | Zaimplementowane | — | — | — | nieporównane z OpenMW |
 | `addtopic` | 20 | instrukcja | Zweryfikowane | sonda nowej gry | — | — | sonda nowej gry (bez porównania funkcji osobno) |
-| `becomewerewolf` | 18 | instrukcja | Częściowo zgodne | test_mwscript_functions | zgodne: werewolf | statystyki, ekwipunek, AI, przestępstwa | statystyki, szata, wiedza świadków i grzywna jak OpenMW; brak modelu wilkołaka, nakładki ekranu, pazurów |
+| `becomewerewolf` | 18 | instrukcja | Zaimplementowane | test_mwscript_functions, test_werewolf, test_werewolf_rules | zgodne: werewolf | statystyki, ekwipunek, AI, przestępstwa | statystyki, szata, wiedza świadków i grzywna jak OpenMW; model, nakładka i pazury (roadmapa 2.4); odmowy aktywacji z dźwiękami Wolf*, sWerewolfPopup, obciążenie 0, fWereWolfRunMult, sen tylko jako czekanie (roadmapa 3.6) |
 | `getspell` | 18 | funkcja (wartość) | Zweryfikowane | — | zgodne: misc2 | — | — |
 | `lock` | 18 | instrukcja | Zweryfikowane | — | zgodne: misc3 | — | — |
 | `aifollow` | 17 | instrukcja | Zweryfikowane | — | zgodne: misc3 | — | — |
@@ -391,7 +391,7 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `playloopsound3d` | 5 | instrukcja | Zaimplementowane | — | — | — | nieporównane z OpenMW |
 | `setfatigue` | 5 | instrukcja | Zweryfikowane | — | zgodne: stats_player, stats_npc | — | — |
 | `setflee` | 5 | instrukcja | Zweryfikowane | — | zgodne: misc2 | — | — |
-| `undowerewolf` | 5 | instrukcja | Częściowo zgodne | test_mwscript_functions | zgodne: werewolf_undo | statystyki, ekwipunek | jak BecomeWerewolf |
+| `undowerewolf` | 5 | instrukcja | Zaimplementowane | test_mwscript_functions, test_werewolf_rules | zgodne: werewolf_undo | statystyki, ekwipunek | jak BecomeWerewolf |
 | `aiescort` | 4 | instrukcja | Zweryfikowane | sonda nowej gry | — | — | sonda nowej gry (bez porównania funkcji osobno) |
 | `clearforcesneak` | 4 | instrukcja | Zaimplementowane | test_mwscript_functions | — | ruch aktora | nieporównane z OpenMW |
 | `enableteleporting` | 4 | instrukcja | Częściowo zgodne | test_mwscript_functions | — | — | Znakowanie/Przywołanie respektują flagę; Boska/Almsivi interwencja nie istnieją (magia) |
@@ -717,7 +717,7 @@ trafienia (0 %), tarcze żywiołów bez obrony atakującego (2,4 pkt na trafieni
 | 130 | BoundShield | Zaimplementowane | Zweryfikowane | przedmiot przywołany: ActionEquip bez zdejmowania broni dwuręcznej/tarczy | fx_bound_weapons: 0 różnic |
 | 131 | BoundGloves | Zaimplementowane | Zweryfikowane | przedmiot w ekwipunku na czas efektu | fx_bound: ekwipunek zgodny |
 | 132 | Corprus | Częściowo zgodne | Zweryfikowane | choroba jako trwały czar: Wyssanie/Wzmocnienie przy dodaniu, pogarszanie co 24 h znacznika czasu (DaysPassed) | fx_corprus: atrybuty po 2 dniach zgodne (dwa pogorszenia) |
-| 133 | Vampirism | Częściowo zgodne | Częściowo zgodne | dialogi, Obrażenia od słońca i Słabość na ogień ze zdolności, brak przestępstwa przy napaści na wampira, wielkość zostaje po śmierci; głowa wampira rasy i płci (getVampireHead) – etap 6 | fx_sun, fx_vampire_crime; głowa wampira – test syntetyczny, bez porównania obrazu z OpenMW |
+| 133 | Vampirism | Częściowo zgodne | Częściowo zgodne | dialogi, Obrażenia od słońca i Słabość na ogień ze zdolności, brak przestępstwa przy napaści na wampira, wielkość zostaje po śmierci; głowa wampira rasy i płci (getVampireHead) – etap 6; przebudowa wyglądu NPC przy zmianie wampiryzmu (setVampire, AddSpell/RemoveSpell; martwy zostaje) – etap 10, roadmapa 3.6 | fx_sun, fx_vampire_crime; głowa wampira – test syntetyczny, bez porównania obrazu z OpenMW |
 | 134 | SummonCenturionSphere | Brakujące | Zweryfikowane | pełny aktor z GMST (statystyki, odporności, zdolności, AI follow) | fx_summon_all: zgodne; różnice: OpenMW AI rzuca czary wzmacniające (zużycie magii), losowy ekwipunek z list, losowa wielkość regeneracji |
 | 135 | SunDamage | Brakujące | Zweryfikowane | zdrowie na zewnątrz × widoczność słońca | fx_sun: ~5/s w obu (Wampir: obrażenia od słońca) |
 | 136 | StuntedMagicka | Zaimplementowane | Zweryfikowane | brak odnowy magii we śnie (restoreDynamicStats), „do wyleczenia” bez magii (getHoursToRest) | ctl_rest_stunted (komórka -3,-9 – można spać): sen „do wyleczenia” 3 h z Zahamowaniem (magia bez zmian), 5 h bez (magia pełna) – 0 różnic |
@@ -780,7 +780,8 @@ siła ma naddatek. Stosunki (Tarcza, Słabość) porównywane w obrębie silnika
 wymagałoby zrzutów mapy lokalnej w obu silnikach (sondy Godota działają bez obrazu). Światło, Widzenie w ciemności,
 głowa wampira – tylko obraz. OpenMW po odczycie gry zwraca w Lua efekty bez atrybutu/umiejętności (klucze `17:nil`
 w migawce) – wartości statystyk zgodne z przebiegiem bez zapisu, różnica tylko w raporcie Lua. Głowa wampira nie jest
-przebudowywana w chwili zarażenia (OpenMW: setVampire → rebuild) – dopiero przy ponownym złożeniu aktora.
+przebudowywana w chwili zarażenia (OpenMW: setVampire → rebuild) – dopiero przy ponownym złożeniu aktora
+(poprawione w roadmapie 3.6: NPC przebudowany po AddSpell/RemoveSpell, gracz – po zmianie listy zaklęć).
 Test powalenia w Godocie używa obrażeń przed pancerzem (badania Morrowinda; OpenMW 0.51 – po pancerzu, uznane
 w OpenMW za błąd #9154) – świadoma różnica.
 

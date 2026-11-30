@@ -678,6 +678,13 @@ func focus_info(node: Node) -> Dictionary:
 	var t := String(b.get("type", ""))
 	var scr := String(_record_of(node).get("script", ""))
 	info["extra"] = _full_help_extra(node, scr, not t in ["NPC_", "CREA"])     # zastępuje linię skryptu z item_info
+	# Npc::getToolTipInfo: NPC-wilkołak przy pełnej pomocy – „sWerewolfPopup (imię)”
+	var dlg = main.get("dialogue")
+	if t == "NPC_" and dlg != null and dlg.is_werewolf_npc(String(node.get_meta("mw_sid", ""))):
+		var ma: Dictionary = dlg.make_actor(node)
+		var real: String = dlg.actor_name(ma, true)
+		if not String(ma.rec.get("name", "")).is_empty():
+			info["caption"] = String(info.get("caption", "")) + " (" + real + ")"
 	return info
 
 func _record_of(node: Node) -> Dictionary:

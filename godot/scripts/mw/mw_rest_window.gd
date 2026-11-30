@@ -102,13 +102,16 @@ func _t(gm: String, fb: String) -> String:
 		return fb
 	return main.dialogue.gmst_text(gm, fb)
 
-## Czy można odpoczywać i czy to sen (World::canRest + WaitDialog::setPtr).
-func rest_state() -> Dictionary:
+## Czy można odpoczywać i czy to sen (World::canRest + WaitDialog::setPtr). Łóżko (bed): odpoczynek także
+## w powietrzu, zawsze sen (ShowRestMenu z łóżka).
+func rest_state(bed: Node = null) -> Dictionary:
 	var p = main.player
 	if p == null:
 		return {"ok": false}
-	if p.swimming or (not p.is_on_floor() and p.collide) or p.fly:
+	if p.swimming or (bed == null and ((not p.is_on_floor() and p.collide) or p.fly)):
 		return {"ok": false, "message": _t("sNotifyMessage1", "You can't rest now.")}
+	if bed != null:
+		return {"ok": true, "sleep": true}
 	var can_sleep := not bool(main.player_stats().get("werewolf", false))     # WaitDialog::setCanRest – wilkołak czeka
 	# World::canRest: flaga komórki NoSleep (0x4) – także komórki zewnętrzne (np. miasta: Seyda Neen)
 	var key: String = ("int:" + main.interior.to_lower()) if not main.interior.is_empty() \
@@ -117,8 +120,8 @@ func rest_state() -> Dictionary:
 	can_sleep = can_sleep and (int(c.get("flags", 0)) & 0x4) == 0
 	return {"ok": true, "sleep": can_sleep}
 
-func open() -> bool:
-	var rs := rest_state()
+func open(bed: Node = null) -> bool:
+	var rs := rest_state(bed)
 	if not bool(rs.get("ok", false)):
 		if rs.has("message"):
 			main._toast(String(rs.message))

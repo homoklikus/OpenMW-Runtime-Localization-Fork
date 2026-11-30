@@ -235,6 +235,7 @@ func _npc_model(n: Node3D, base_id: String, sid: String) -> bool:
 	preload("res://scripts/mw/mw_water_reflection.gd").set_layers(am, 1 << 11)     # Mask_Actor
 	n.add_child(am)
 	n.set_meta("mw_actor", "npc")
+	n.set_meta("mw_vampire", actors.is_vampire(actors.record("npc", base_id.to_lower()), sid))    # NpcType przy złożeniu
 	actors.apply_collision_box(n, am)                   # kształt kolizji z Bounding Box szkieletu
 	var hz: float = actors.apply_race_scale(am)          # Npc::adjustScale – wzrost i waga rasy
 	if hz > 0.0 and n.get("render_half_z") != null:

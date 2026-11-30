@@ -579,8 +579,17 @@ func disable_menu(kind: String) -> void:
 	m[kind] = false
 	main.state.player["menus"] = m
 
-func show_rest_menu() -> void:
-	if main.rest_window != null and not main.rest_window.visible:
+## ShowRestMenu: z łóżkiem (obiekt skryptu albo jawne odwołanie) najpierw MechanicsManager::sleepInBed – gdy
+## odmówi (wilkołak, wrogowie, cudze łóżko na oczach świadków), okno się nie otwiera; z łóżkiem zawsze sen.
+func show_rest_menu(bed := {}) -> void:
+	if main.rest_window == null or main.rest_window.visible:
+		return
+	var node = bed.get("node")
+	if node is Node3D and is_instance_valid(node):
+		if main.sleep_in_bed(node):
+			return
+		main.rest_window.open(node)
+	else:
 		main.rest_window.open()
 
 const WEATHER_NAMES := ["clear", "cloudy", "foggy", "overcast", "rain", "thunder", "ash", "blight", "snow", "blizzard"]

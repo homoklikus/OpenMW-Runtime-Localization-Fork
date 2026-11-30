@@ -188,6 +188,7 @@ run_gd test_npc_weapon_anim.gd --data="$WORK/actors_out" --project="$WORK/projec
 run_gd test_ai_cast.gd --data="$WORK/actors_out" --project="$WORK/project_ai_cast" --pos=2300,2400,900 --scripts=0
 run_gd test_first_person.gd --data="$WORK/actors_out" --project="$WORK/project_first_person" --pos=2300,2400,900 --scripts=0
 run_gd test_werewolf.gd --data="$WORK/actors_out" --project="$WORK/project_werewolf" --pos=2300,2400,900 --scripts=0
+run_gd test_werewolf_rules.gd --data="$WORK/actors_out" --project="$WORK/project_werewolf_rules" --pos=2300,2400,300 --scripts=0
 run_gd test_distant_land.gd --out="$WORK/distant_land" --data="$WORK/actors_out"
 run_gd test_object_paging.gd --data="$WORK/actors_out" --project="$WORK/project_object_paging" --pos=2300,2400,900 --scripts=0
 run_gd test_swim_move.gd --data="$WORK/actors_out" --project="$WORK/project_swim_move" --pos=2300,2400,900 --scripts=0

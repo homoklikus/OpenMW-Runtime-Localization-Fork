@@ -216,10 +216,16 @@ func set_ai_setting(a: Dictionary, name: String, v: int) -> void:
 func talked_to_player(a: Dictionary) -> bool:
 	return bool(_ds().npcs.get(a.sid, {}).get("talked", false))
 
-func actor_name(a: Dictionary) -> String:
+func actor_name(a: Dictionary, real := false) -> String:
+	# Npc::getName: NPC-wilkołak – sWerewolfPopup
+	if not real and bool(a.get("npc", false)) and is_werewolf_npc(String(a.get("sid", ""))):
+		return gmst_text("sWerewolfPopup", "Werewolf")
 	var o: Dictionary = main.db.get_object(a.base)
 	var fb := String(a.rec.get("name", o.get("name", a.base)))
 	return main.loc.object_name(o, fb) if main.loc != null and not o.is_empty() else fb
+
+func is_werewolf_npc(sid: String) -> bool:
+	return not sid.is_empty() and main.state.actors.has(sid) and bool((main.state.actors[sid] as Dictionary).get("werewolf", false))
 
 func faction_reaction(f1: String, f2: String) -> int:
 	var ch: Dictionary = _ds().reactions.get(f1.to_lower(), {})

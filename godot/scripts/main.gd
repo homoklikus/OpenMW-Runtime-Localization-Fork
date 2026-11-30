@@ -758,6 +758,8 @@ var _swim_secs := 0.0
 
 ## Waga ekwipunku gracza (obciążenie); odświeżana po zmianie inwentarza.
 func player_weight() -> float:
+	if bool(player_stats().get("werewolf", false)):
+		return 0.0                             # Npc::getEncumbrance: wilkołak nic nie dźwiga
 	if _weight_cache < 0.0 and interaction != null:
 		var inv = interaction.inventory
 		_weight_cache = float(inv.total_weight(inv.contents("player", {})))
@@ -815,6 +817,10 @@ func _update_player_rpg(dt: float) -> void:
 	player.air_factor = float(mv.air_factor)
 	if player.want_sneak:                      # fSneakSpeedMultiplier (chód skradając się)
 		player.walk_speed *= float(combat._gmst("fSneakSpeedMultiplier", 0.75))
+	if magic != null:                          # wilkołak: bieg (także pływanie biegiem) × fWereWolfRunMult
+		var wm: float = magic.werewolf_run_mult(combat.player_fighter(), player)
+		player.run_speed *= wm
+		player.swim_speed *= wm
 	if (magic != null and magic.magnitude_of(combat.player_fighter(), magic.FX_PARALYZE) > 0.0) \
 			or bool(st.get("knocked_down", false)):
 		player.walk_speed = 0.0                    # paraliż / powalenie: bez ruchu i skoku (animacja – etap 10)
@@ -3295,19 +3301,17 @@ func activate(r: Node, force_default := false) -> bool:
 		scripts.activated[String(r.get_meta("mw_sid", ""))] = true
 		return true
 	if dialogue != null and dialogue.is_actor_node(r):
+		# Npc/Creature::activate: gracz-wilkołak nie rozmawia ani nie przeszukuje (sWerewolfRefusal, WolfNPC*/WolfCreature*)
+		var fa: Dictionary = combat.fighter_of(r) if combat != null else {}
+		var is_npc := String(r.get_meta("mw_actor", "")) == "npc" or String(fa.get("kind", "")) == "npc"
+		if bool(player_stats().get("werewolf", false)):
+			_werewolf_refusal("WolfNPC" if is_npc else "WolfCreature", r)
+			return true
 		if combat != null and combat.is_dead(combat.fighter_of(r)):
 			var f: Dictionary = combat.fighter_of(r)           # martwy aktor – przeszukanie (jak pojemnik)
 			if magic != null:
 				magic.disease_contact(combat.player_fighter(), f)   # ActionOpen: diseaseContact
 			menu_mode.open_container(f.sid, f.rec, dialogue.actor_name(dialogue.make_actor(r)), true)
-			return true
-		# Npc::activate: gracz-wilkołak nie rozmawia z NPC (sWerewolfRefusal, dźwięk WolfNPC); NPC-wilkołak też nie
-		var fa: Dictionary = combat.fighter_of(r) if combat != null else {}
-		var is_npc := String(r.get_meta("mw_actor", "")) == "npc" or String(fa.get("kind", "")) == "npc"
-		if bool(player_stats().get("werewolf", false)):          # Npc/Creature::activate: WolfNPC / WolfCreature
-			_toast(dialogue.gmst_text("sWerewolfRefusal", ""))
-			if audio != null:
-				audio.play("wolfnpc" if is_npc else "wolfcreature", (r as Node3D).global_position)
 			return true
 		var knocked: bool = not fa.is_empty() and combat.knocked_down(fa)
 		if not is_npc:
@@ -3331,6 +3335,24 @@ func activate(r: Node, force_default := false) -> bool:
 		return true
 	var at: Vector3 = (r as Node3D).global_position
 	var snap: Dictionary = interaction.snapshot(r)
+	if bool(player_stats().get("werewolf", false)):
+		# Container/Book/Activator::activate, Class::defaultItemActivate: wilkołak – sWerewolfRefusal z dźwiękiem
+		# WolfContainer*/WolfItem*/WolfActivator*; przedmiot – tylko przy dozwolonym ekwipunku (isAllowed, nie
+		# forceHide); drzwi bez zmian
+		var btype := String(interaction.base_of(r).get("type", ""))
+		match String(snap.kind):
+			"container":
+				if bool((state.player.get("menus", {}) as Dictionary).get("inventory", true)):
+					_werewolf_refusal("WolfContainer", r)
+				return true
+			"item":
+				if btype == "BOOK" or bool((state.player.get("menus", {}) as Dictionary).get("inventory", true)):
+					_werewolf_refusal("WolfItem", r)
+				return true
+			"":
+				if btype == "ACTI":
+					_werewolf_refusal("WolfActivator", r)
+					return true
 	# wytrych/sonda w ręce: próba na zamku/pułapce zamiast aktywacji (Security)
 	var tool: Dictionary = _equipment().get(str(EQ.SLOT_CARRIED_RIGHT), {})
 	var tool_it: Dictionary = interaction.inventory.item(String(tool.get("id", ""))) if not tool.is_empty() else {}
@@ -3372,6 +3394,58 @@ func activate(r: Node, force_default := false) -> bool:
 		_:
 			return false
 	return true
+
+## CharacterController::updateMagicEffects → NpcAnimation::setVampire: zmiana wampiryzmu żywego NPC (nie wilkołaka)
+## przebudowuje wygląd (głowa wampira); gracz – sygnatura w mw_player_body (reattachPlayerCamera).
+func update_vampire_visual(f: Dictionary) -> void:
+	var n = f.get("node")
+	if not (n is Node3D) or not is_instance_valid(n) or builder == null or builder.actors == null:
+		return
+	if combat != null and combat.is_dead(f):
+		return
+	var sid := String(f.get("sid", ""))
+	if state.actors.has(sid) and bool((state.actors[sid] as Dictionary).get("werewolf", false)):
+		return
+	var v: bool = builder.actors.is_vampire(builder.actors.record("npc", String((n as Node).get_meta("mw_base", "")).to_lower()), sid)
+	if v != bool((n as Node).get_meta("mw_vampire", false)) and builder.has_method("rebuild_npc"):
+		builder.rebuild_npc(n)
+
+## MechanicsManager::sleepInBed → true – odmowa (bez okna odpoczynku): wilkołak (sWerewolfRefusal), wrogowie w pobliżu
+## (sNotifyMessage2), cudze łóżko (isAllowedToUse: aktywator ze skryptem „Bed…” i nazwą) i zgłoszone przestępstwo
+## OT_SleepingInOwnedBed (sNotifyMessage64).
+func sleep_in_bed(bed: Node) -> bool:
+	if bool(player_stats().get("werewolf", false)):
+		_toast(dialogue.gmst_text("sWerewolfRefusal", "You cannot do this as a werewolf."))
+		return true
+	if rest_window != null and rest_window.enemies_nearby():
+		_toast(dialogue.gmst_text("sNotifyMessage2", "You can't rest with enemies nearby."))
+		return true
+	if crime == null:
+		return false
+	var b: Dictionary = interaction.base_of(bed)
+	var t := String(b.get("type", ""))
+	if t == "DOOR" or t in ["NPC_", "CREA"]:
+		return false
+	if t == "ACTI":
+		var arec: Dictionary = interaction.records.record("activator", String(bed.get_meta("mw_base", "")).to_lower())
+		if String(arec.get("name", b.get("name", ""))).is_empty():
+			return false                             # bez podpowiedzi (hasToolTip) – wolno
+		if not String(arec.get("script", b.get("script", ""))).to_lower().begins_with("bed"):
+			return false
+	var o: Dictionary = crime.ownership(interaction.extra_of(bed))
+	if not bool(o.owned):
+		return false
+	if crime.commit(o.victim, crime.SLEEPING, String(o.faction)):
+		_toast(dialogue.gmst_text("sNotifyMessage64", "You cannot sleep in someone else's bed."))
+		return true
+	return false
+
+## FailedAction("#{sWerewolfRefusal}") z losowym dźwiękiem o danym prefiksie (Store<Sound>::searchRandom) przy obiekcie.
+func _werewolf_refusal(sound_prefix: String, r: Node) -> void:
+	_toast(dialogue.gmst_text("sWerewolfRefusal", "You cannot do this as a werewolf.") if dialogue != null else "You cannot do this as a werewolf.")
+	var snd := random_sound(sound_prefix)
+	if audio != null and not snd.is_empty():
+		audio.play(snd, (r as Node3D).global_position if r is Node3D else null)
 
 ## ActionRead (etap 10): okno książki albo zwoju; node – referencja w świecie (przycisk „Weź”), null – z ekwipunku.
 ## W walce nie można czytać z ekwipunku (sInventoryMessage4). Pierwsze przeczytanie książki z umiejętnością

@@ -438,7 +438,8 @@ func update_weapon_spell() -> void:
 		weap_bar.value = mh if h < 0.0 else h
 		wname = main.interaction.item_name(String(it.get("kind", "")), String(we.id), it.get("rec", {}))
 	else:
-		weap_icon.texture = UI.texture("icons/k/stealth_handtohand")
+		# HUD::unsetSelectedWeapon: wilkołak – icons\k\tx_werewolf_hand.dds
+		weap_icon.texture = UI.texture("icons/k/tx_werewolf_hand" if bool(main.player_stats().get("werewolf", false)) else "icons/k/stealth_handtohand")
 		if weap_icon.texture == null:
 			weap_icon.texture = UI.texture("icons/handtohand")
 		weap_frame.texture = null
