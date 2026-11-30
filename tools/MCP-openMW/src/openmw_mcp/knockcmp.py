@@ -11,6 +11,7 @@ Uruchomienie bez restartu serwera MCP: plik `Raporty/mcp/knock/pending/request.j
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import time
@@ -71,9 +72,13 @@ def run(plan: dict, timeout: float = 300.0, popen=subprocess.Popen) -> dict:
     return {"status": status, "results": parse_log(log) if log.is_file() else [], "log": str(log)}
 
 
+_CONT = re.compile(r"(?:\r?\n)?\[\d\d:\d\d:\d\d\.\d+ \*\] ")    # dziennik OpenMW dzieli długie wiersze
+
+
 def parse_log(log: Path) -> list:
     res = []
-    for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+    text = _CONT.sub("", log.read_text(encoding="utf-8", errors="replace"))
+    for line in text.splitlines():
         if "RLF_KNOCK " not in line or "RLF_KNOCK DONE" in line:
             continue
         rest = line.split("RLF_KNOCK ", 1)[1]
@@ -90,10 +95,10 @@ def parse_log(log: Path) -> list:
 
 def summarize(results: list) -> dict:
     """Próbki [t, dolna grupa, tułów, kondycja, knockout, knockdown, czas] → liczby."""
-    e = next((x["data"] for x in results if x["kind"] == "samples"), None)
-    if e is None:
+    rows = [r for x in results if x["kind"] == "samples" for r in x["data"].get("samples", [])]
+    if not rows:
         return {"error": "brak próbek"}
-    s = sorted(e.get("samples", []), key=lambda r: float(r[0]))
+    s = sorted(rows, key=lambda r: float(r[0]))
     ko = [r for r in s if str(r[1]).lower() == "knockout"]
     out = {"samples": len(s), "knockout": bool(ko)}
     if not ko:

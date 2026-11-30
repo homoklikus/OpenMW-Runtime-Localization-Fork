@@ -67,7 +67,12 @@ local function update(dt)
         next_t = clock + (R.step or 0.1)
         if clock - t0 >= (R.duration or 20) then phase, next_t = 'collect', clock + 0.5 end
     elseif phase == 'collect' then
-        out('samples', victim.recordId, { samples = samples })
+        -- po 20 próbek w wierszu: dziennik OpenMW dzieli wiersze dłuższe niż ok. 4 KB i gubi znak na granicy
+        for i = 1, #samples, 20 do
+            local chunk = {}
+            for j = i, math.min(i + 19, #samples) do chunk[#chunk + 1] = samples[j] end
+            out('samples', victim.recordId, { samples = chunk })
+        end
         phase = 'done'
     elseif phase == 'done' then
         print('RLF_KNOCK DONE')

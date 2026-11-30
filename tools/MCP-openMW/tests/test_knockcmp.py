@@ -13,10 +13,11 @@ def _samples(t_ko, t_up, regen, f0=-20.0, step=0.1, total=10.0):
 
 def test_parse_log(tmp_path):
     log = tmp_path / "openmw.log"
-    log.write_text('a\nRLF_KNOCK meta "victim" {"recordId":"fargoth"}\nRLF_KNOCK samples "fargoth" {"samples":[[0,"idle","",-5,false,false,-1]]}\nRLF_KNOCK DONE\n')
+    log.write_text('a\nRLF_KNOCK meta "victim" {"recordId":"fargoth"}\nRLF_KNOCK samples "fargoth" {"samples":[[0,"idle","",-5,false,false,-1],'
+                   '\n[17:41:04.705 *] [1,"idle","",-4,false,false,-1]]}\nRLF_KNOCK DONE\n')
     r = knockcmp.parse_log(log)
     assert [x["kind"] for x in r] == ["meta", "samples"]
-    assert r[1]["data"]["samples"][0][1] == "idle"
+    assert r[1]["data"]["samples"][0][1] == "idle" and len(r[1]["data"]["samples"]) == 2   # wiersz podzielony
 
 
 def test_request_lua():
