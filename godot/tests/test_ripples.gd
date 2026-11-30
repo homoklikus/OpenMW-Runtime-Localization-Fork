@@ -50,6 +50,40 @@ func _run() -> void:
 	check(not r.step(1.0, Vector2.ZERO, 0.0) and r._positions.is_empty(), "pauza – bez kroku, emitery odrzucone")
 	r.queue_free()
 
+	# woda bez shadera: cząsteczki RippleSimulation
+	var RPP := load("res://scripts/mw/mw_ripple_particles.gd")
+	var pp = RPP.new()
+	root.add_child(pp)
+	var ftex: Array = []
+	for i in 4:
+		var img := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+		img.fill(Color(1, 1, 1, float(i + 1) / 4.0))
+		ftex.append(ImageTexture.create_from_image(img))
+	pp.setup(ftex, 3.0, 0.5, 2)
+	pp.water_y = 1.0
+	check(is_equal_approx(pp.frame_time, 0.075), "klatka kręgu co 0,3 / 4 s")
+	check(not pp.emit(Vector3(0, 1.0 + 25.0 / MWCoords.UNITS_PER_METER, 0)), "krąg tylko do 20 j. od wody")
+	check(pp.emit(Vector3(0, 1.0, 0)) and pp.alive() == 1, "krąg na wodzie")
+	pp.tick(1.5)
+	var mi: MeshInstance3D = pp.parts[0].node
+	var sz: float = mi.transform.basis.x.length() * MWCoords.UNITS_PER_METER
+	check(absf(sz - 97.5) < 0.1 and absf(float(mi.get_instance_shader_parameter("alpha")) - 0.35) < 0.001,
+		"po połowie życia: 97,5 j., alfa 0,35 (%s, %s)" % [sz, mi.get_instance_shader_parameter("alpha")])
+	check(absf(float(mi.global_position.y) - 1.01) < 0.001, "na wysokości wody")
+	check(pp._mat.get_shader_parameter("tex") == ftex[int(1.5 / 0.075) % 4], "FlipController: klatka z czasu")
+	pp.emit(Vector3(1, 1, 0))
+	pp.emit(Vector3(2, 1, 0))
+	pp.emit(Vector3(3, 1, 0))
+	check(pp.alive() == 3, "ponad Water_MaxNumberRipples – najstarszy użyty ponownie (%d)" % pp.alive())
+	pp.paused = true
+	var age0: float = pp.parts[0].age
+	pp.tick(10.0)
+	check(is_equal_approx(float(pp.parts[0].age), age0), "pauza – kręgi stoją")
+	pp.paused = false
+	pp.tick(3.1)
+	check(pp.alive() == 0, "po Water_RippleLifetime znika")
+	pp.queue_free()
+
 	var main := (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
 	await _frames(20)
@@ -75,6 +109,16 @@ func _run() -> void:
 		env.apply()
 		check(is_zero_approx(float(m.get_shader_parameter("rain"))), "czyste niebo – bez kręgów deszczu")
 		check(env.ripples != null, "symulacja kręgów aktorów przy wodzie z shaderem")
+	env.set_water_mode("simple")
+	env.apply()
+	await _frames(2)
+	check(env.ripple_particles != null, "woda bez shadera – kręgi z cząsteczek")
+	if env.ripple_particles != null and not env.ripple_particles.frames.is_empty():
+		var wl := float(env.ripple_particles.water_y)
+		env.emit_water_ripple(Vector3(main.player.global_position.x, wl, main.player.global_position.z))
+		check(env.ripple_particles.alive() >= 1, "pocisk w wodzie (Water::emitRipple) – krąg z cząsteczek")
+	env.set_water_mode("shader")
+	env.apply()
 	var pr: Dictionary = env.wm._precip(env.wm.idx("rain"))
 	check(bool(pr.get("ripples", false)), "Weather_Rain_Ripples przy opadach")
 	check(not bool(env.wm._precip(env.wm.idx("clear")).get("ripples", true)), "bez opadów – bez kręgów")

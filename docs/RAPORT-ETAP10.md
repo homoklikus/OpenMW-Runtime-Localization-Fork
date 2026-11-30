@@ -1777,6 +1777,20 @@ Ostatnia znana różnica okna mapy wobec OpenMW 0.51 (pozostała po 3.5 – krzy
 
 Test: test_map (31, nowe sprawdzenia przeciągania, centerView, przybliżania i skali).
 
+### 7.21w Kręgi na wodzie bez shadera (roadmapa 2.2, reszta)
+
+Woda bez shadera ([Water] shader = false) nie miała kręgów – RippleSimulation OpenMW 0.51 bez RipplesSurface
+rysuje je cząsteczkami: `mw_ripple_particles.gd` – płaskie cząsteczki na wysokości wody, tekstura
+textures/water/<Water_RippleTexture>NN.dds przełączana co 0,3 / Water_RippleFrameCount s (FlipController, czas
+klatek), rozmiar 15 → 180 j. i alfa 0,7 → 0 przez Water_RippleLifetime, obrót Water_RippleRotSpeed z losowego
+kąta, najwyżej Water_MaxNumberRipples (ponad – najstarsza użyta ponownie), bez zapisu głębi, oświetlenie
+otoczenia i rozproszone (materiał ambient 1, diffuse = kolor cząsteczki). Emitery jak RippleSimulation::update:
+aktor w wodzie i nie całkiem zanurzony albo chodzący po wodzie – krąg co 1,5 s albo po przesunięciu o ponad 10 j.
+(poza wodą licznik się zeruje); trafienie pocisku w wodę – Water::emitRipple (tylko do 20 j. od wody), obie
+odmiany wody przez `emit_water_ripple`. Przy zatrzymanym świecie kręgi stoją (Water::update(dt, paused)).
+
+Test: test_ripples (30, nowe sprawdzenia cząsteczek i przełączenia na wodę bez shadera).
+
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
 Mody – zgodnie z poleceniem nie testowane (kolejność: najpierw klasyczne GUI).

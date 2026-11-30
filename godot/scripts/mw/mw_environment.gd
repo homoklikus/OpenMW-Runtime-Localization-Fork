@@ -334,6 +334,74 @@ func apply() -> void:
 var rain_ripple_detail := 1
 ## Kręgi od aktorów (RippleSimulation + RipplesSurface) – mw_ripples.gd, tylko woda z shaderem.
 var ripples = null
+## Kręgi bez shadera wody (RippleSimulation – cząsteczki) – mw_ripple_particles.gd.
+var ripple_particles = null
+var _ripple_emitters := {}                 # id aktora → [czas do kolejnego kręgu, ostatnia pozycja (j. MW)]
+
+## Water::emitRipple (pociski trafiające w wodę i inne źródła): z shaderem – RipplesSurface, bez – cząsteczka.
+func emit_water_ripple(pos: Vector3) -> void:
+	if water_mode == "simple":
+		if ripple_particles != null:
+			ripple_particles.emit(pos)
+	elif ripples != null:
+		var rp := MWCoords.godot_to_mw(pos)
+		ripples.emit(Vector2(rp.x, rp.y))
+
+## RippleSimulation::update bez RipplesSurface: emiter (aktor w wodzie, nie całkiem zanurzony, albo chodzący po
+## wodzie) emituje krąg, gdy minęło 1,5 s albo przesunął się o ponad 10 j.; poza wodą licznik się zeruje.
+func _update_simple_ripples() -> void:
+	if main == null or main.get("player") == null or main.player == null or not is_inside_tree():
+		return
+	if ripple_particles == null:
+		ripple_particles = preload("res://scripts/mw/mw_ripple_particles.gd").new()
+		ripple_particles.name = "RippleParticles"
+		add_child(ripple_particles)
+		var name := wm.text("Water_RippleTexture")
+		if name.is_empty():
+			name = "ripple"
+		var fr := []
+		for i in clampi(int(wm.num("Water_RippleFrameCount", 4.0)), 0, 100):
+			var t := _tex("water/%s%02d.dds" % [name, i])
+			if t == null:
+				break
+			fr.append(t)
+		ripple_particles.setup(fr, wm.num("Water_RippleLifetime", 3.0), wm.num("Water_RippleRotSpeed", 0.5),
+			int(wm.num("Water_MaxNumberRipples", 75.0)))
+	var pl = main.player
+	var wy: float = float(pl.get("water_level")) if pl.get("water_level") != null else -INF
+	ripple_particles.water_y = wy if wy > -1e20 else 0.0
+	ripple_particles.paused = get_tree().paused                # Water::update(dt, paused)
+	var dt := get_process_delta_time()
+	if not ripple_particles.paused:
+		var emitters: Array = [pl]
+		if main.get("ai") != null and main.ai != null:
+			emitters.append_array(main.ai.actor_nodes())
+		var seen := {}
+		for a in emitters:
+			if not is_instance_valid(a) or a.get("height") == null:
+				continue
+			var id: int = (a as Node).get_instance_id()
+			seen[id] = true
+			var e: Array = _ripple_emitters.get(id, [0.0, Vector3.ZERO])
+			e[0] = float(e[0]) - dt
+			var aw: float = float(a.get("water_level")) if a.get("water_level") != null else wy
+			var pos: Vector3 = (a as Node3D).global_position
+			var cur := MWCoords.godot_to_mw(pos)
+			if not ripples_actor_emits(a, aw):
+				e[0] = 0.0
+			elif float(e[0]) <= 0.0 or cur.distance_to(e[1]) > 10.0:
+				e[1] = cur
+				e[0] = 1.5
+				ripple_particles.emit(Vector3(pos.x, ripple_particles.water_y, pos.z))
+			_ripple_emitters[id] = e
+		for id in _ripple_emitters.keys():
+			if not seen.has(id):
+				_ripple_emitters.erase(id)
+	ripple_particles.tick(dt)
+
+func ripples_actor_emits(a, water_y: float) -> bool:
+	return preload("res://scripts/mw/mw_ripples.gd").actor_emits((a as Node3D).global_position.y, float(a.height),
+		float(a.swim_height_scale), water_y, bool(a.get("on_water")))
 var _ripple_diag_t := 0.0
 
 ## Water::changeCell: węzeł wody zewnętrza w środku komórki gracza (getSceneNodeCoordinates).
@@ -1101,7 +1169,10 @@ func _update_water(r: Dictionary, to_sun: Vector3) -> void:
 			m.set_shader_parameter("frame_tex", _simple_frames[f])
 		m.set_shader_parameter("has_tex", 1.0 if not _simple_frames.is_empty() else 0.0)
 		m.set_shader_parameter("alpha", wm.num("Water_World_Alpha", 0.75))
+		_update_simple_ripples()
 		return
+	if ripple_particles != null:
+		ripple_particles.clear()                     # Water::updateWaterMaterial: z shaderem – RipplesSurface
 	var sun_col: Color = r.get("sun", Color.WHITE)
 	var vis := 0.0 if interior else wm.sun_visibility(float(r.get("glare", 0.0)), game_hour)
 	m.set_shader_parameter("sun_dir", to_sun)

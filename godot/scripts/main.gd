@@ -1438,9 +1438,8 @@ func _update_combat(dt: float) -> void:
 			var wp: Vector3 = from.lerp(to, wt)
 			if wall.is_empty() or from.distance_to(wp) < from.distance_to(wall.position):
 				wall = {"position": wp, "water": true}
-		if bool(wall.get("water", false)) and envr != null and envr.ripples != null:
-			var rp := MWCoords.godot_to_mw(wall.position)
-			envr.ripples.emit(Vector2(rp.x, rp.y))
+		if bool(wall.get("water", false)) and envr != null:
+			envr.emit_water_ripple(wall.position)          # Water::emitRipple (shader albo cząsteczki)
 		if p.has("bolt"):
 			if not hit_actor.is_empty() or not wall.is_empty() or p.life <= 0.0:
 				explode_bolt(p, wall.get("position", to) if hit_actor.is_empty() else to, hit_actor)
