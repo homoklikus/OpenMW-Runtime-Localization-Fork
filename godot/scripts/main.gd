@@ -3701,7 +3701,9 @@ func _update_distant(g: Vector2i, force: bool) -> void:
 	distant_land.visible = interior.is_empty()
 	if not interior.is_empty():
 		return
-	var cam := view_camera()
+	# punkt widzenia: oko gracza (kamera Camera3D gracza – nie bieżąca kamera widoku, którą chwilowo bywa kamera
+	# mapy lokalnej czy odbicia), odległość widzenia z ustawień
+	var cam := player.get_node_or_null("Camera3D") as Camera3D
 	var vp: Vector3 = cam.global_position if cam != null else player.global_position
 	distant_land.view_distance = (cam.far if cam != null else float(settings.get("view_distance", 1500))) * MWCoords.UNITS_PER_METER
 	distant_land.lod_factor = float(settings.get("lod_factor", 1.0))
