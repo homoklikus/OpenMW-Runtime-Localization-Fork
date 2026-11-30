@@ -1480,7 +1480,9 @@ Weryfikacja: test_wander_start (12: semantyka timera, zakres okresu i opóźnien
 postawieniem, start sprzed/po adjustPosition zależnie od opóźnienia). OpenMW 0.51 (`openmw_ai_compare_start`,
 Seyda Neen, 30 s): slaughterfish @0x95 z odradzania +54 j. – pierwsza próbka −140 j. (dno), ostatnia −38 j.
 (płynie w górę ku startowi), inne ryby pod wodą bez zmiany wysokości lub w poziomie – zachowanie, które port
-wcześniej pokazywał zawsze, a teraz z tym samym prawdopodobieństwem co OpenMW.
+wcześniej pokazywał zawsze, a teraz z tym samym prawdopodobieństwem co OpenMW. Strony portu na prawdziwych danych
+po zmianie nie uruchomiłem: maszyna wirtualna (2 rdzenie, 3 GB) kończy `ai_compare.gd` w Seyda Neen bez wyniku,
+a MCP Godota na RTX uruchamia tylko scenę główną – do powtórzenia przy porównaniach z sekcji 4.
 
 ### 7.22 Pozostałe punkty etapu (do wykonania)
 
