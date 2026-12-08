@@ -106,6 +106,8 @@ local function finish_actors()
     end
 end
 
+local function vec3(t) return util.vector3(t[1], t[2], t[3]) end
+
 local last_phase = nil
 local function update(dt)
     clock = clock + dt
@@ -141,12 +143,21 @@ local function update(dt)
             return
         end
         crime.v, crime.g = v, g
-        local at = v.position + forward(v) * (R.crime.distance or 100)
         local cn = v.cell.isExterior and '' or v.cell.name     -- zewnętrze: pusta nazwa (komórka z pozycji)
-        player:teleport(cn, at, { onGround = true })
-        local gd = g.position - at
-        gd = util.vector3(gd.x, gd.y, 0):normalize()
-        g:teleport(cn, at + gd * (R.crime.guard_distance or 400) + util.vector3(0, 0, 50), { onGround = true })
+        if R.crime.player_pos then
+            -- etap 10: pozycje napaści podane w żądaniu i sprawdzone przed testem (placement.gate) – te same w porcie
+            local pp, vp, gp = vec3(R.crime.player_pos), vec3(R.crime.victim_pos), vec3(R.crime.guard_pos)
+            local function face(from, to) return util.transform.rotateZ(math.atan2(to.x - from.x, to.y - from.y)) end
+            v:teleport(cn, vp, { onGround = true, rotation = face(vp, pp) })
+            player:teleport(cn, pp, { onGround = true, rotation = face(pp, vp) })
+            g:teleport(cn, gp, { onGround = true, rotation = face(gp, pp) })
+        else
+            local at = v.position + forward(v) * (R.crime.distance or 100)
+            player:teleport(cn, at, { onGround = true })
+            local gd = g.position - at
+            gd = util.vector3(gd.x, gd.y, 0):normalize()
+            g:teleport(cn, at + gd * (R.crime.guard_distance or 400) + util.vector3(0, 0, 50), { onGround = true })
+        end
         phase, next_t = 'commit', clock + 1.0
     elseif phase == 'commit' then
         local b0 = types.Player.getCrimeLevel(player)

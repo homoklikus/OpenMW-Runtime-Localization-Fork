@@ -608,6 +608,24 @@ def apply_queue(run_dir: Path, env=None) -> Optional[dict]:
     return {"shots": [s.id for s in shots], "profiles": profiles_list}
 
 
+def gate_plans(run_dir: Path, plans: list, env=None) -> Optional[dict]:
+    """Etap 10: kamera i postać każdego ujęcia sprawdzone przed uruchomieniem silników (placement.gate_shots)
+    na danych profilu OpenMW przebiegu. Wynik w run_dir/placement.json."""
+    from . import placement
+    prof = next((p["profile"] for p in plans if p.get("target") != "external"), None)
+    if prof is None or not plans:
+        return None
+    try:
+        if env is None:
+            from .environment import load_env
+            env = load_env()
+        rep = placement.gate_shots(placement.scene_for_profile(env, prof), plans[0]["shots"])
+    except Exception as e:  # noqa: BLE001
+        rep = {"ok": False, "rejected": [f"walidacja pozycji nie powiodła się: {e}"], "points": []}
+    (run_dir / "placement.json").write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
+    return rep
+
+
 def run_all(run_dir: Path, timeout: float = 300.0) -> dict:
     """Uruchamia kolejno plany z run_dir/*/plan.json (najpierw official, potem fork), potem porównuje pary."""
     queued = apply_queue(run_dir)
@@ -616,6 +634,14 @@ def run_all(run_dir: Path, timeout: float = 300.0) -> dict:
     order = {"official": 0, "fork": 1, "external": 2}
     plans = sorted((json.loads(p.read_text(encoding="utf-8")) for p in run_dir.glob("*/plan.json")),
                    key=lambda p: order.get(p["target"], 3))
+    gate = gate_plans(run_dir, plans)
+    if gate is not None and not gate["ok"]:
+        summary = {"run_dir": str(run_dir), "status": "rejected_positions", "rejected": gate["rejected"],
+                   "results": {}, "comparisons": [], "finished": dt.datetime.now().isoformat(timespec="seconds")}
+        (run_dir / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
+        (run_dir / "progress.json").write_text(json.dumps({"running": None, "finished": [], "rejected": True}),
+                                               encoding="utf-8")
+        return summary
     progress = run_dir / "progress.json"
     done = {}
     for plan in plans:

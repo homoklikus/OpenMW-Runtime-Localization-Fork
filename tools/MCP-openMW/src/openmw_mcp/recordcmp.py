@@ -329,23 +329,46 @@ def gmst_globals_sample(records_dir: Path, n: int, seed: int = 1) -> tuple[list,
     return rng.sample(gm, min(n, len(gm))), gv
 
 
+def _gated(run_dir: Path, plan: dict, kind: str, req: dict) -> Optional[dict]:
+    """Etap 10: pozycje testu sprawdzone przed uruchomieniem silnika (placement.gate) – bryła postaci nie może
+    zaczynać w geometrii. Wynik w run_dir/placement.json; przy odrzuceniu zwraca raport błędu (silnik nie startuje)."""
+    from . import placement
+    from .environment import load_env
+    try:
+        rep = placement.gate(placement.scene_for_profile(load_env(), plan["profile"]), kind, req)
+    except Exception as e:  # noqa: BLE001 – brak walidacji to błąd przebiegu, nie przepustka
+        rep = {"ok": False, "kind": kind, "rejected": [f"walidacja pozycji nie powiodła się: {e}"], "points": []}
+    (run_dir / "placement.json").write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
+    if rep["ok"]:
+        return None
+    out = {"status": "rejected_positions", "kind": kind, "rejected": rep["rejected"],
+           "finished": time.strftime("%Y-%m-%dT%H:%M:%S")}
+    (run_dir / "report.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    (run_dir / "progress.json").write_text(json.dumps({"running": False, "rejected": True}), encoding="utf-8")
+    return out
+
+
 def run_all(run_dir: Path, timeout: float = 240.0) -> dict:
     """Przebieg w tle: python -m openmw_mcp.recordcmp <run_dir>. Wejście: run_dir/params.json."""
     p = json.loads((run_dir / "params.json").read_text(encoding="utf-8"))
     plan = json.loads((Path(p["plan"])).read_text(encoding="utf-8"))
-    from . import aicmp, knockcmp, mechcmp, rangedcmp, swimcmp
+    from . import aicmp, knockcmp, mechcmp, placecmp, rangedcmp, swimcmp
+    preq = placecmp.pending_request(run_dir)      # pozycje testowe w silniku (etap 10, placecmp.py) – bez bramki:
+    if preq is not None:                          # przedmiotem testu są właśnie pozycje (także niepoprawne)
+        return placecmp.run_from_record_run(run_dir, plan, preq, max(timeout, 900.0))
     rreq = rangedcmp.pending_request(run_dir)     # porównanie walki dystansowej (etap 10 portu, rangedcmp.py)
     if rreq is not None:
-        return rangedcmp.run_from_record_run(run_dir, plan, rreq, max(timeout, 900.0))
+        return _gated(run_dir, plan, "ranged", rreq) or \
+            rangedcmp.run_from_record_run(run_dir, plan, rreq, max(timeout, 900.0))
     kreq = knockcmp.pending_request(run_dir)      # porównanie nokautu (roadmapa 1.2 portu, knockcmp.py)
     if kreq is not None:
-        return knockcmp.run_from_record_run(run_dir, plan, kreq)
+        return _gated(run_dir, plan, "knock", kreq) or knockcmp.run_from_record_run(run_dir, plan, kreq)
     sreq = swimcmp.pending_request(run_dir)       # porównanie pływania (roadmapa 1.1 portu, swimcmp.py)
     if sreq is not None:
-        return swimcmp.run_from_record_run(run_dir, plan, sreq)
+        return _gated(run_dir, plan, "swim", sreq) or swimcmp.run_from_record_run(run_dir, plan, sreq)
     areq = aicmp.pending_request(run_dir)         # porównanie zachowań AI (etap 8, aicmp.py)
     if areq is not None:
-        return aicmp.run_from_record_run(run_dir, plan, areq)
+        return _gated(run_dir, plan, "ai", areq) or aicmp.run_from_record_run(run_dir, plan, areq)
     mreq = mechcmp.pending_request(run_dir)       # porównanie wzorów RPG zamiast rekordów (etap 7, mechcmp.py)
     if mreq is not None:
         return mechcmp.run_from_record_run(run_dir, plan, mreq)

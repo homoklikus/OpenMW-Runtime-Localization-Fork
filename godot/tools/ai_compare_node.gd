@@ -108,12 +108,24 @@ func _run() -> void:
 		if v == null or g == null:
 			_out("crime", "assault", {"error": "victim or guard missing", "victim": v != null, "guard": g != null})
 		else:
-			var fwd := Vector3(-sin(v.rotation.y), 0, cos(v.rotation.y))        # MW: przód aktora
-			var at: Vector3 = ai.mw_pos(v) + Vector3(fwd.x, fwd.z, 0).normalized() * float(c.get("distance", 100))
-			main.player.global_position = MWCoords.mw_to_godot(at + Vector3(0, 0, 20))
-			var gd: Vector3 = (ai.mw_pos(g) - at)
-			gd.z = 0
-			g.global_position = MWCoords.mw_to_godot(at + gd.normalized() * float(c.get("guard_distance", 400)) + Vector3(0, 0, 20))
+			if c.has("player_pos"):
+				# etap 10: pozycje napaści z żądania (sprawdzone przed testem – placement.gate), te same co w OpenMW;
+				# teleport z onGround: aktorzy przez adjustPosition, gracz przez postawienie po teleporcie
+				var cpp := _v3(c.player_pos)
+				var cvp := _v3(c.victim_pos)
+				var cgp := _v3(c.guard_pos)
+				_teleport_actor(v, cvp, cpp)
+				_teleport_actor(g, cgp, cpp)
+				main.player.global_position = MWCoords.mw_to_godot(cpp)
+				main.player.rotation.y = _yaw_godot(cpp, cvp)
+				main._place_on_ground_frames = 2
+			else:
+				var fwd := Vector3(-sin(v.rotation.y), 0, cos(v.rotation.y))        # MW: przód aktora
+				var at: Vector3 = ai.mw_pos(v) + Vector3(fwd.x, fwd.z, 0).normalized() * float(c.get("distance", 100))
+				main.player.global_position = MWCoords.mw_to_godot(at + Vector3(0, 0, 20))
+				var gd: Vector3 = (ai.mw_pos(g) - at)
+				gd.z = 0
+				g.global_position = MWCoords.mw_to_godot(at + gd.normalized() * float(c.get("guard_distance", 400)) + Vector3(0, 0, 20))
 			await _seconds(1.0)
 			var b0: int = cr.bounty()
 			cr.on_assault(v)
@@ -135,3 +147,20 @@ func _run() -> void:
 	f.close()
 	print("AI_COMPARE ", results.size())
 	get_tree().quit(0)
+
+func _v3(a) -> Vector3:
+	return Vector3(float(a[0]), float(a[1]), float(a[2]))
+
+## Kurs w Godocie (rotation.y) dla aktora w `from` patrzącego na `to` (MW: yaw = atan2(dx, dy), Godot: −yaw).
+func _yaw_godot(from: Vector3, to: Vector3) -> float:
+	return -atan2(to.x - from.x, to.y - from.y)
+
+## teleport(..., {onGround = true}): pozycja, obrót, ponowne World::adjustPosition w następnym kroku fizyki.
+func _teleport_actor(n: Node3D, at: Vector3, look_at_mw: Vector3) -> void:
+	n.global_position = MWCoords.mw_to_godot(at)
+	n.rotation.y = _yaw_godot(at, look_at_mw)
+	if "position_adjusted" in n:
+		n.position_adjusted = false
+		n._adjust_wait = 1
+	if "velocity" in n:
+		n.velocity = Vector3.ZERO

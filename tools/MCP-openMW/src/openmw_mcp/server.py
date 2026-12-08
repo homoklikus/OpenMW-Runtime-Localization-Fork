@@ -1044,3 +1044,20 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+@tool
+def openmw_position_check(points: list, profile: str = "official-ref", propose: bool = False) -> dict:
+    """Etap 10: walidacja pozycji testowych przed uruchomieniem testu – bryła postaci (Bounding Box szkieletu,
+    teleport z onGround jak World::adjustPosition) i kamera diagnostyczna nie mogą być w geometrii kolizji
+    (OpenMW 0.51: BulletNifLoader, typy STAT/ACTI/DOOR/CONT/LIGH bez Carry). points: [{"id", "pos": [x, y, z],
+    "interior": "<wnętrze>" | "", "camera": [x, y, z]?, "on_ground": true}]. propose=True: najbliższy wolny punkt
+    (tylko dla testów, których przedmiotem nie jest dokładna pozycja aktora)."""
+    from . import placement
+    sc = _scene(profile)
+    out = []
+    for p in points:
+        r = placement.check_point(sc, p["pos"], p.get("interior", ""), p.get("camera"), p.get("on_ground", True),
+                                  propose=propose)
+        out.append({"id": p.get("id", ""), **r})
+    return {"ok": all(r["ok"] for r in out), "points": out}

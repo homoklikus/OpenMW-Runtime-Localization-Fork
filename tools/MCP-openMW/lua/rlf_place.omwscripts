@@ -1,0 +1,2 @@
+GLOBAL: scripts/rlf_place/global.lua
+PLAYER: scripts/rlf_place/player.lua

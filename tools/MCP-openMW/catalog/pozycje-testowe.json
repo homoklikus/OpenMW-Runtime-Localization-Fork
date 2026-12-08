@@ -1,0 +1,3600 @@
+{
+ "format": "mwgodot-test-positions",
+ "version": 1,
+ "about": "Pozycje testowe zweryfikowane walidatorem (openmw_mcp.placement, kolizja jak OpenMW 0.51: bryła aktora z Bounding Box base_anim.nif, teleport z onGround). Źródło punktów: cele drzwi (miejsca, w które gra sama stawia postać). 'engine' – wynik sprawdzenia w działającym OpenMW 0.51 i porcie (placecmp, 2026-12-08). Dane: Morrowind.esm, Tribunal.esm, Bloodmoon.esm.",
+ "scenario_points": [
+  {
+   "id": "SN-ai-start (zewn., teren)",
+   "openmw": {
+    "state": "wolna",
+    "feet_z": 22.3,
+    "push_xy": 0.0,
+    "moves": [
+     131.4,
+     133.8,
+     98.5,
+     99.4
+    ],
+    "free_dirs": 4
+   },
+   "godot": {
+    "state": "wolna",
+    "feet_z": 19.8,
+    "push_xy": 2.4,
+    "moves": [
+     133.6,
+     138.6,
+     103.8,
+     103.6
+    ],
+    "free_dirs": 4
+   },
+   "predicted": {
+    "ok": true,
+    "feet_z": 21.3,
+    "reasons": []
+   }
+  },
+  {
+   "id": "SN-knock (zewn.)",
+   "openmw": {
+    "state": "wolna",
+    "feet_z": 126.9,
+    "push_xy": 0.0,
+    "moves": [
+     130.8,
+     131.6,
+     99.7,
+     100.3
+    ],
+    "free_dirs": 4
+   },
+   "godot": {
+    "state": "wolna",
+    "feet_z": 122.2,
+    "push_xy": 5.2,
+    "moves": [
+     138.6,
+     138.4,
+     103.9,
+     102.9
+    ],
+    "free_dirs": 4
+   },
+   "predicted": {
+    "ok": true,
+    "feet_z": 125.9,
+    "reasons": []
+   }
+  },
+  {
+   "id": "SN-sonda-smierci (zewn.)",
+   "openmw": {
+    "state": "wolna",
+    "feet_z": 258.4,
+    "push_xy": 0.0,
+    "moves": [
+     132.6,
+     131.0,
+     98.8,
+     99.4
+    ],
+    "free_dirs": 4
+   },
+   "godot": {
+    "state": "wolna",
+    "feet_z": 256.9,
+    "push_xy": 0.5,
+    "moves": [
+     132.5,
+     138.5,
+     103.7,
+     103.8
+    ],
+    "free_dirs": 4
+   },
+   "predicted": {
+    "ok": true,
+    "feet_z": 257.4,
+    "reasons": []
+   }
+  },
+  {
+   "id": "SN-zrzuty-v3-gracz (zewn., przy budynku)",
+   "openmw": {
+    "state": "wolna",
+    "feet_z": 55.0,
+    "push_xy": 0.0,
+    "moves": [
+     132.3,
+     133.5,
+     99.5,
+     46.7
+    ],
+    "free_dirs": 4
+   },
+   "godot": {
+    "state": "wolna",
+    "feet_z": 52.5,
+    "push_xy": 1.6,
+    "moves": [
+     138.5,
+     135.0,
+     103.9,
+     52.1
+    ],
+    "free_dirs": 4
+   },
+   "predicted": {
+    "ok": true,
+    "feet_z": 54.0,
+    "reasons": []
+   }
+  },
+  {
+   "id": "SN-drzwi-statek (zewn., pomost)",
+   "openmw": {
+    "state": "wolna",
+    "feet_z": 231.5,
+    "push_xy": 0.0,
+    "moves": [
+     130.9,
+     132.3,
+     100.2,
+     98.4
+    ],
+    "free_dirs": 4
+   },
+   "godot": {
+    "state": "wolna",
+    "feet_z": 230.6,
+    "push_xy": 0.0,
+    "moves": [
+     107.3,
+     175.3,
+     101.0,
+     103.9
+    ],
+    "free_dirs": 4
+   },
+   "predicted": {
+    "ok": true,
+    "feet_z": 230.5,
+    "reasons": []
+   }
+  },
+  {
+   "id": "SN-ZLA-latarnia (w budynku)",
+   "openmw": {
+    "state": "wolna",
+    "feet_z": 152.6,
+    "push_xy": 0.0,
+    "moves": [
+     56.8,
+     0,
+     111.5,
+     40.8
+    ],
+    "free_dirs": 3
+   },
+   "godot": {
+    "state": "wypchnięta",
+    "feet_z": 154.9,
+    "push_xy": 34.9,
+    "moves": [
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "free_dirs": 0
+   },
+   "predicted": {
+    "ok": false,
+    "feet_z": 180.0,
+    "reasons": [
+     "bryła postaci po ustawieniu (stopy z=180.0) w geometrii: ex_common_house_tall_02 [STAT] meshes/x/ex_common_house_tall_02.nif"
+    ]
+   }
+  },
+  {
+   "id": "Arrille-zrzuty-v3 (wnętrze)",
+   "openmw": {
+    "state": "wolna",
+    "feet_z": 129,
+    "push_xy": 0.0,
+    "moves": [
+     67.1,
+     131.9,
+     99.9,
+     56.2
+    ],
+    "free_dirs": 4
+   },
+   "godot": {
+    "state": "wolna",
+    "feet_z": 129.4,
+    "push_xy": 0.0,
+    "moves": [
+     67.4,
+     71.3,
+     66.3,
+     56.6
+    ],
+    "free_dirs": 4
+   },
+   "predicted": {
+    "ok": true,
+    "feet_z": 128.0,
+    "reasons": []
+   }
+  },
+  {
+   "id": "Arrille-drzwi (wnętrze, parter)",
+   "openmw": {
+    "state": "wolna",
+    "feet_z": 129,
+    "push_xy": 0.0,
+    "moves": [
+     121.1,
+     105.9,
+     89.0,
+     99.1
+    ],
+    "free_dirs": 4
+   },
+   "godot": {
+    "state": "wolna",
+    "feet_z": 129.4,
+    "push_xy": 0.0,
+    "moves": [
+     60.9,
+     106.3,
+     89.3,
+     103.8
+    ],
+    "free_dirs": 4
+   },
+   "predicted": {
+    "ok": true,
+    "feet_z": 128.0,
+    "reasons": []
+   }
+  },
+  {
+   "id": "Arrille-drzwi-gora (wnętrze, inna wys.)",
+   "openmw": {
+    "state": "wolna",
+    "feet_z": -406.7,
+    "push_xy": 0.0,
+    "moves": [
+     134.9,
+     93.0,
+     98.1,
+     77.8
+    ],
+    "free_dirs": 4
+   },
+   "godot": {
+    "state": "wolna",
+    "feet_z": -407.6,
+    "push_xy": 0.0,
+    "moves": [
+     138.4,
+     93.2,
+     103.8,
+     78.2
+    ],
+    "free_dirs": 4
+   },
+   "predicted": {
+    "ok": true,
+    "feet_z": -407.7,
+    "reasons": []
+   }
+  },
+  {
+   "id": "Arrille-ZLA-stare (bez podłogi)",
+   "openmw": {
+    "state": "wypchnięta",
+    "feet_z": 129,
+    "push_xy": 330.5,
+    "moves": [
+     105.9,
+     121.1,
+     99.8,
+     88.9
+    ],
+    "free_dirs": 4
+   },
+   "godot": {
+    "state": "wolna",
+    "feet_z": -1081.9,
+    "push_xy": 0.0,
+    "moves": [
+     72.7,
+     72.7,
+     54.5,
+     54.5
+    ],
+    "free_dirs": 4
+   },
+   "predicted": {
+    "ok": false,
+    "feet_z": -8284.4,
+    "reasons": [
+     "brak podłoża pod postacią w zasięgu 8192 j."
+    ]
+   }
+  },
+  {
+   "id": "Balmora-drzwi-gora (zewn., dach/taras)",
+   "openmw": {
+    "state": "wolna",
+    "feet_z": 771.5,
+    "push_xy": 0.0,
+    "moves": [
+     99.0,
+     96.9,
+     56.5,
+     98.7
+    ],
+    "free_dirs": 4
+   },
+   "godot": {
+    "state": "wolna",
+    "feet_z": 770.5,
+    "push_xy": 0.0,
+    "moves": [
+     99.4,
+     96.1,
+     56.9,
+     103.8
+    ],
+    "free_dirs": 4
+   },
+   "predicted": {
+    "ok": true,
+    "feet_z": 770.5,
+    "reasons": []
+   }
+  },
+  {
+   "id": "Balmora-drzwi (zewn., ulica)",
+   "openmw": {
+    "state": "wolna",
+    "feet_z": 459.3,
+    "push_xy": 0.1,
+    "moves": [
+     132,
+     129.0,
+     98.4,
+     99.1
+    ],
+    "free_dirs": 4
+   },
+   "godot": {
+    "state": "wolna",
+    "feet_z": 458.3,
+    "push_xy": 0.0,
+    "moves": [
+     138.4,
+     134.6,
+     103.8,
+     103.8
+    ],
+    "free_dirs": 4
+   },
+   "predicted": {
+    "ok": true,
+    "feet_z": 458.3,
+    "reasons": []
+   }
+  },
+  {
+   "id": "Balmora-Mages-parter (wnętrze)",
+   "openmw": {
+    "state": "wolna",
+    "feet_z": 6.0,
+    "push_xy": 0.0,
+    "moves": [
+     130.8,
+     88.6,
+     60.9,
+     77.7
+    ],
+    "free_dirs": 4
+   },
+   "godot": {
+    "state": "wolna",
+    "feet_z": 5.0,
+    "push_xy": 0.0,
+    "moves": [
+     138.4,
+     90.2,
+     49.0,
+     77.6
+    ],
+    "free_dirs": 4
+   },
+   "predicted": {
+    "ok": true,
+    "feet_z": 5.0,
+    "reasons": []
+   }
+  },
+  {
+   "id": "Balmora-Mages-dol (wnętrze, niżej)",
+   "openmw": {
+    "state": "wolna",
+    "feet_z": -248.7,
+    "push_xy": 0.0,
+    "moves": [
+     133.0,
+     109.3,
+     62.7,
+     73.9
+    ],
+    "free_dirs": 4
+   },
+   "godot": {
+    "state": "wolna",
+    "feet_z": -249.7,
+    "push_xy": 0.0,
+    "moves": [
+     138.4,
+     109.6,
+     53.7,
+     56.9
+    ],
+    "free_dirs": 4
+   },
+   "predicted": {
+    "ok": true,
+    "feet_z": -249.7,
+    "reasons": []
+   }
+  },
+  {
+   "id": "Arena-Pit-gracz (wnętrze)",
+   "openmw": {
+    "state": "wolna",
+    "feet_z": -459.4,
+    "push_xy": 0.0,
+    "moves": [
+     131.4,
+     132.7,
+     100.5,
+     98.6
+    ],
+    "free_dirs": 4
+   },
+   "godot": {
+    "state": "wolna",
+    "feet_z": -460.4,
+    "push_xy": 0.0,
+    "moves": [
+     138.4,
+     138.4,
+     103.8,
+     103.8
+    ],
+    "free_dirs": 4
+   },
+   "predicted": {
+    "ok": true,
+    "feet_z": -460.4,
+    "reasons": []
+   }
+  },
+  {
+   "id": "Aldruhn-Mages (wnętrze)",
+   "openmw": {
+    "state": "wolna",
+    "feet_z": -127,
+    "push_xy": 0.0,
+    "moves": [
+     134.5,
+     111.7,
+     99.9,
+     100.9
+    ],
+    "free_dirs": 4
+   },
+   "godot": {
+    "state": "wolna",
+    "feet_z": -124.7,
+    "push_xy": 0.0,
+    "moves": [
+     138.4,
+     111.9,
+     103.8,
+     103.8
+    ],
+    "free_dirs": 4
+   },
+   "predicted": {
+    "ok": true,
+    "feet_z": -128.0,
+    "reasons": []
+   }
+  },
+  {
+   "id": "Mournhold-Bazaar (wnętrze-ulica)",
+   "openmw": {
+    "state": "wolna",
+    "feet_z": 26.0,
+    "push_xy": 0.0,
+    "moves": [
+     134.0,
+     109.2,
+     61.9,
+     96.5
+    ],
+    "free_dirs": 4
+   },
+   "godot": {
+    "state": "wolna",
+    "feet_z": 24.0,
+    "push_xy": 0.0,
+    "moves": [
+     138.4,
+     116.9,
+     49.0,
+     59.4
+    ],
+    "free_dirs": 4
+   },
+   "predicted": {
+    "ok": true,
+    "feet_z": 25.0,
+    "reasons": []
+   }
+  },
+  {
+   "id": "Mournhold-Bazaar-brama (wyżej)",
+   "openmw": {
+    "state": "wolna",
+    "feet_z": 297,
+    "push_xy": 0.0,
+    "moves": [
+     132.4,
+     92.5,
+     98.3,
+     99.3
+    ],
+    "free_dirs": 4
+   },
+   "godot": {
+    "state": "wolna",
+    "feet_z": 296.0,
+    "push_xy": 0.0,
+    "moves": [
+     138.4,
+     99.4,
+     103.8,
+     103.8
+    ],
+    "free_dirs": 4
+   },
+   "predicted": {
+    "ok": true,
+    "feet_z": 296.0,
+    "reasons": []
+   }
+  },
+  {
+   "id": "Frostmoth-mur (zewn., wysoko)",
+   "openmw": {
+    "state": "wolna",
+    "feet_z": 1491.3,
+    "push_xy": 0.7,
+    "moves": [
+     131.8,
+     105.9,
+     98.0,
+     55.2
+    ],
+    "free_dirs": 4
+   },
+   "godot": {
+    "state": "wolna",
+    "feet_z": 1490.4,
+    "push_xy": 0.0,
+    "moves": [
+     138.4,
+     106.2,
+     104.0,
+     55.4
+    ],
+    "free_dirs": 4
+   },
+   "predicted": {
+    "ok": true,
+    "feet_z": 1490.3,
+    "reasons": []
+   }
+  },
+  {
+   "id": "Frostmoth-dziedziniec (zewn.)",
+   "openmw": {
+    "state": "wolna",
+    "feet_z": 924.6,
+    "push_xy": 0.5,
+    "moves": [
+     134.0,
+     104.1,
+     98.2,
+     99.1
+    ],
+    "free_dirs": 4
+   },
+   "godot": {
+    "state": "wolna",
+    "feet_z": 923.5,
+    "push_xy": 0.0,
+    "moves": [
+     142.2,
+     105.0,
+     104.0,
+     103.3
+    ],
+    "free_dirs": 4
+   },
+   "predicted": {
+    "ok": true,
+    "feet_z": 923.6,
+    "reasons": []
+   }
+  },
+  {
+   "id": "Frostmoth-GQ-gora (wnętrze, piętro)",
+   "openmw": {
+    "state": "wolna",
+    "feet_z": 385,
+    "push_xy": 0.0,
+    "moves": [
+     132.6,
+     102.2,
+     98.5,
+     91.5
+    ],
+    "free_dirs": 4
+   },
+   "godot": {
+    "state": "wolna",
+    "feet_z": 384.0,
+    "push_xy": 0.0,
+    "moves": [
+     138.4,
+     102.5,
+     103.7,
+     77.3
+    ],
+    "free_dirs": 4
+   },
+   "predicted": {
+    "ok": true,
+    "feet_z": 384.0,
+    "reasons": []
+   }
+  },
+  {
+   "id": "RavenRock-NIEPEWNA-Garnas (skrypt)",
+   "openmw": {
+    "state": "wolna",
+    "feet_z": 1214.6,
+    "push_xy": 23.1,
+    "moves": [
+     0.1,
+     132.5,
+     100.6,
+     98.6
+    ],
+    "free_dirs": 3
+   },
+   "godot": {
+    "state": "wolna",
+    "feet_z": 1213.9,
+    "push_xy": 22.1,
+    "moves": [
+     0.0,
+     142.3,
+     104.0,
+     103.7
+    ],
+    "free_dirs": 3
+   },
+   "predicted": {
+    "ok": false,
+    "feet_z": 1329.8,
+    "reasons": [
+     "niepewne – bryła postaci przecina obiekt sterowany skryptem (stan włączenia zależy od gry): ex_colony_house02_3 [ACTI] meshes/x/ex_colony_house02.nif (Colony_E_3_F), colony flora_tree_bm_snow_04_s3 [ACTI] meshes/f/flora_tree_bm_snow_04.nif (Colony_D_2_F)"
+    ]
+   }
+  },
+  {
+   "id": "RavenRock-Bar (wnętrze)",
+   "openmw": {
+    "state": "wolna",
+    "feet_z": 64.6,
+    "push_xy": 0.0,
+    "moves": [
+     130.9,
+     77.6,
+     100.1,
+     98.2
+    ],
+    "free_dirs": 4
+   },
+   "godot": {
+    "state": "wolna",
+    "feet_z": 63.6,
+    "push_xy": 0.0,
+    "moves": [
+     138.4,
+     76.9,
+     103.8,
+     103.8
+    ],
+    "free_dirs": 4
+   },
+   "predicted": {
+    "ok": true,
+    "feet_z": 63.6,
+    "reasons": []
+   }
+  }
+ ],
+ "door_targets": [
+  {
+   "location": "Seyda Neen (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -8481.98,
+    -73626.83,
+    319.75
+   ],
+   "rotz": 0.7854,
+   "door": "chargen_shipdoor",
+   "from": "Imperial Prison Ship",
+   "feet_z": 230.5,
+   "ground": "chargen boat [ACTI] meshes/x/ex_de_ship.nif"
+  },
+  {
+   "location": "Seyda Neen (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -22711.14,
+    -67048.64,
+    -275.75
+   ],
+   "rotz": 2.9828,
+   "door": "ex_cave_door_01",
+   "from": "Nimawia Grotto",
+   "feet_z": -416.7,
+   "ground": "ex_bc_cave_entrance [STAT] meshes/x/ex_bc_cave_entrance.nif"
+  },
+  {
+   "location": "Seyda Neen (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -12414.83,
+    -70046.27,
+    426.64
+   ],
+   "rotz": 4.6832,
+   "door": "ex_nord_door_01",
+   "from": "Seyda Neen, Arrille's Tradehouse",
+   "feet_z": 331.5,
+   "ground": "ex_common_plat_cent [STAT] meshes/x/ex_common_plat_cent.nif"
+  },
+  {
+   "location": "Seyda Neen (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -11614.99,
+    -70114.55,
+    316.35
+   ],
+   "rotz": 1.6,
+   "door": "ex_nord_door_01",
+   "from": "Seyda Neen, Arrille's Tradehouse",
+   "feet_z": 223.9,
+   "ground": "teren"
+  },
+  {
+   "location": "Seyda Neen (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -11056.07,
+    -72286.27,
+    239.66
+   ],
+   "rotz": 5.4978,
+   "door": "chargen door exit",
+   "from": "Seyda Neen, Census and Excise Office",
+   "feet_z": 195.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Seyda Neen (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -9877.73,
+    -72420.78,
+    205.74
+   ],
+   "rotz": 2.3562,
+   "door": "ex_nord_door_01",
+   "from": "Seyda Neen, Census and Excise Office",
+   "feet_z": 125.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Seyda Neen (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -10739.62,
+    -72034.89,
+    232.0
+   ],
+   "rotz": 3.927,
+   "door": "ex_nord_door_01",
+   "from": "Seyda Neen, Census and Excise Office",
+   "feet_z": 152.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Seyda Neen (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -10198.94,
+    -71534.18,
+    232.0
+   ],
+   "rotz": 0.7854,
+   "door": "chargen exit door",
+   "from": "Seyda Neen, Census and Excise Office",
+   "feet_z": 152.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Seyda Neen (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -9887.87,
+    -71562.74,
+    250.28
+   ],
+   "rotz": 3.927,
+   "door": "ex_nord_door_01",
+   "from": "Seyda Neen, Census and Excise Warehouse",
+   "feet_z": 155.9,
+   "ground": "ex_nord_doorf_01 [STAT] meshes/x/ex_nord_doorf_01.nif"
+  },
+  {
+   "location": "Seyda Neen (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -9844.3,
+    -72455.94,
+    734.81
+   ],
+   "rotz": 2.3562,
+   "door": "ex_nord_door_01",
+   "from": "Seyda Neen, Census and Excise Warehouse",
+   "feet_z": 685.4,
+   "ground": "ex_common_balcony_01 [STAT] meshes/x/ex_common_balcony_01.nif"
+  },
+  {
+   "location": "Seyda Neen (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -11123.56,
+    -67827.64,
+    403.44
+   ],
+   "rotz": 5.0978,
+   "door": "ex_nord_door_01",
+   "from": "Seyda Neen, Draren Thiralas' House",
+   "feet_z": 313.1,
+   "ground": "teren"
+  },
+  {
+   "location": "Seyda Neen (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -11001.12,
+    -70352.76,
+    376.0
+   ],
+   "rotz": 3.927,
+   "door": "ex_nord_door_01",
+   "from": "Seyda Neen, Eldafire's House",
+   "feet_z": 273.3,
+   "ground": "teren"
+  },
+  {
+   "location": "Seyda Neen (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -13488.26,
+    -72070.91,
+    164.67
+   ],
+   "rotz": 2.8,
+   "door": "in_de_shack_door",
+   "from": "Seyda Neen, Erene Llenim's Shack",
+   "feet_z": 53.4,
+   "ground": "teren"
+  },
+  {
+   "location": "Seyda Neen (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -11868.37,
+    -67878.69,
+    436.05
+   ],
+   "rotz": 0.9,
+   "door": "ex_nord_door_01",
+   "from": "Seyda Neen, Fargoth's House",
+   "feet_z": 330.6,
+   "ground": "ex_nord_doorf_01 [STAT] meshes/x/ex_nord_doorf_01.nif"
+  },
+  {
+   "location": "Seyda Neen (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -14271.29,
+    -71772.64,
+    142.54
+   ],
+   "rotz": 3.827,
+   "door": "in_de_shack_door",
+   "from": "Seyda Neen, Fine-Mouth's Shack",
+   "feet_z": 49.9,
+   "ground": "teren"
+  },
+  {
+   "location": "Seyda Neen (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -13338.41,
+    -70938.97,
+    207.25
+   ],
+   "rotz": 1.327,
+   "door": "in_de_shack_door",
+   "from": "Seyda Neen, Foryn Gilnith's Shack",
+   "feet_z": 101.9,
+   "ground": "teren"
+  },
+  {
+   "location": "Seyda Neen (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -13014.39,
+    -70735.39,
+    125.4
+   ],
+   "rotz": 4.1124,
+   "door": "in_de_shack_door",
+   "from": "Seyda Neen, Indrele Rathryon's Shack",
+   "feet_z": 51.9,
+   "ground": "teren"
+  },
+  {
+   "location": "Seyda Neen (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -12104.0,
+    -74572.0,
+    364.0
+   ],
+   "rotz": 2.6,
+   "door": "ex_de_shack_door",
+   "from": "Seyda Neen, Lighthouse",
+   "feet_z": 272.9,
+   "ground": "ex_common_plat_cent [STAT] meshes/x/ex_common_plat_cent.nif"
+  },
+  {
+   "location": "Seyda Neen (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -12148.0,
+    -74128.0,
+    996.0
+   ],
+   "rotz": 5.5686,
+   "door": "ex_de_shack_door",
+   "from": "Seyda Neen, Lighthouse",
+   "feet_z": 867.0,
+   "ground": "ex_common_lighthouse [STAT] meshes/x/ex_common_lighthouse.nif"
+  },
+  {
+   "location": "Seyda Neen (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -11539.93,
+    -70970.71,
+    320.01
+   ],
+   "rotz": 1.5708,
+   "door": "ex_nord_door_01",
+   "from": "Seyda Neen, Terurise Girvayne's House",
+   "feet_z": 217.2,
+   "ground": "teren"
+  },
+  {
+   "location": "Seyda Neen (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -10690.57,
+    -70791.96,
+    338.72
+   ],
+   "rotz": 4.2124,
+   "door": "ex_nord_door_01",
+   "from": "Seyda Neen, Vodunius Nuccius' House",
+   "feet_z": 240.2,
+   "ground": "teren"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -14951.96,
+    -14824.31,
+    865.56
+   ],
+   "rotz": 0.0,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Astius Hanotepelus' House",
+   "feet_z": 770.5,
+   "ground": "ex_hlaalu_b_22 [STAT] meshes/x/ex_hlaalu_b_22.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -15437.0,
+    -15478.74,
+    571.46
+   ],
+   "rotz": 4.6827,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Astius Hanotepelus' House",
+   "feet_z": 449.9,
+   "ground": "ex_hlaalu_dsteps_03 [STAT] meshes/x/ex_hlaalu_dsteps_03.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -16670.16,
+    -12305.64,
+    546.52
+   ],
+   "rotz": 4.7124,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Balyn Omarel's House",
+   "feet_z": 458.3,
+   "ground": "ex_hlaalu_bal_02 [STAT] meshes/x/ex_hlaalu_bal_02.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -16357.74,
+    -12591.32,
+    803.03
+   ],
+   "rotz": 4.7124,
+   "door": "in_h_trapdoor_01",
+   "from": "Balmora, Balyn Omarel's House",
+   "feet_z": 704.4,
+   "ground": "ex_hlaalu_b_16 [STAT] meshes/x/ex_hlaalu_b_16.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -15262.94,
+    -12790.0,
+    540.72
+   ],
+   "rotz": 3.1416,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Caius Cosades' House",
+   "feet_z": 431.1,
+   "ground": "ex_hlaalu_dsteps_03 [STAT] meshes/x/ex_hlaalu_dsteps_03.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -23458.77,
+    -14495.95,
+    901.47
+   ],
+   "rotz": 2.3824,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Clagius Clanler: Outfitter",
+   "feet_z": 810.9,
+   "ground": "ex_hlaalu_dsteps_01 [STAT] meshes/x/ex_hlaalu_dsteps_01.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -24136.4,
+    -14911.28,
+    643.31
+   ],
+   "rotz": 2.9409,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Clagius Clanler: Outfitter",
+   "feet_z": 524.7,
+   "ground": "teren"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -21160.9,
+    -16810.27,
+    617.19
+   ],
+   "rotz": 3.1416,
+   "door": "in_hlaalu_door",
+   "from": "Balmora, Council Club",
+   "feet_z": 510.8,
+   "ground": "ex_hlaalu_dsteps_03 [STAT] meshes/x/ex_hlaalu_dsteps_03.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -22496.46,
+    -13326.18,
+    658.79
+   ],
+   "rotz": 1.5708,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Dorisa Darvel: Bookseller",
+   "feet_z": 567.9,
+   "ground": "ex_hlaalu_dsteps_03 [STAT] meshes/x/ex_hlaalu_dsteps_03.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -22783.59,
+    -13127.81,
+    916.53
+   ],
+   "rotz": 1.5708,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Dorisa Darvel: Bookseller",
+   "feet_z": 824.0,
+   "ground": "ex_hlaalu_b_14 [STAT] meshes/x/ex_hlaalu_b_14.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -24576.7,
+    -16072.12,
+    614.39
+   ],
+   "rotz": 1.0996,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Dralasa Nithryon: Pawnbroker",
+   "feet_z": 504.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -16538.52,
+    -14445.89,
+    318.78
+   ],
+   "rotz": 4.7124,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Dralcea Arethi's House",
+   "feet_z": 197.8,
+   "ground": "ex_hlaalu_dsteps_03 [STAT] meshes/x/ex_hlaalu_dsteps_03.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -18254.8,
+    -13565.16,
+    307.12
+   ],
+   "rotz": 4.7124,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Dralosa Athren's House",
+   "feet_z": 199.1,
+   "ground": "ex_hlaalu_dsteps_03 [STAT] meshes/x/ex_hlaalu_dsteps_03.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -18287.66,
+    -14864.49,
+    325.28
+   ],
+   "rotz": 4.7124,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Drarayne Thelas' House",
+   "feet_z": 168.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -17717.5,
+    -15264.85,
+    554.65
+   ],
+   "rotz": 3.1416,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Drarayne Thelas' Storage",
+   "feet_z": 468.8,
+   "ground": "ex_hlaalu_b_02 [STAT] meshes/x/ex_hlaalu_b_02.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -17579.92,
+    -16875.17,
+    828.34
+   ],
+   "rotz": 3.1416,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Dura gra-Bol's House",
+   "feet_z": 735.0,
+   "ground": "ex_hlaalu_b_01 [STAT] meshes/x/ex_hlaalu_b_01.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -17702.65,
+    -16274.01,
+    613.7
+   ],
+   "rotz": 0.0,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Dura gra-Bol's House",
+   "feet_z": 490.7,
+   "ground": "ex_hlaalu_b_01 [STAT] meshes/x/ex_hlaalu_b_01.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -18158.95,
+    -16227.06,
+    326.92
+   ],
+   "rotz": 4.7124,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Dura gra-Bol's House",
+   "feet_z": 180.3,
+   "ground": "ex_hlaalu_dsteps_03 [STAT] meshes/x/ex_hlaalu_dsteps_03.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -16288.0,
+    -11760.0,
+    528.0
+   ],
+   "rotz": 3.927,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Eastern Guard Tower",
+   "feet_z": 450.4,
+   "ground": "ex_hlaalu_b_15 [STAT] meshes/x/ex_hlaalu_b_15.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -21792.19,
+    -12087.35,
+    881.64
+   ],
+   "rotz": 4.7124,
+   "door": "in_hlaalu_door",
+   "from": "Balmora, Eight Plates",
+   "feet_z": 787.4,
+   "ground": "ex_hlaalu_bridge_06 [STAT] meshes/x/ex_hlaalu_bridge_06.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -21774.05,
+    -12078.0,
+    619.62
+   ],
+   "rotz": 4.7124,
+   "door": "in_hlaalu_door",
+   "from": "Balmora, Eight Plates",
+   "feet_z": 496.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -20267.59,
+    -12087.33,
+    563.74
+   ],
+   "rotz": 1.5708,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Fast Eddie's House",
+   "feet_z": 454.3,
+   "ground": "ex_hlaalu_bal_02 [STAT] meshes/x/ex_hlaalu_bal_02.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -22148.06,
+    -13731.99,
+    638.16
+   ],
+   "rotz": 4.7124,
+   "door": "in_hlaalu_door",
+   "from": "Balmora, Guild of Fighters",
+   "feet_z": 525.1,
+   "ground": "ex_hlaalu_bal_01 [STAT] meshes/x/ex_hlaalu_bal_01.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -22051.41,
+    -13729.0,
+    934.44
+   ],
+   "rotz": 4.7124,
+   "door": "in_hlaalu_door",
+   "from": "Balmora, Guild of Fighters",
+   "feet_z": 805.9,
+   "ground": "ex_hlaalu_bal_01 [STAT] meshes/x/ex_hlaalu_bal_01.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -21681.61,
+    -13123.93,
+    913.89
+   ],
+   "rotz": 0.0,
+   "door": "in_hlaalu_door",
+   "from": "Balmora, Guild of Fighters",
+   "feet_z": 807.0,
+   "ground": "ex_hlaalu_b_21 [STAT] meshes/x/ex_hlaalu_b_21.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -21589.61,
+    -14510.19,
+    934.44
+   ],
+   "rotz": 3.1416,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Guild of Mages",
+   "feet_z": 837.1,
+   "ground": "ex_hlaalu_b_11 [STAT] meshes/x/ex_hlaalu_b_11.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -22037.11,
+    -14007.13,
+    888.87
+   ],
+   "rotz": 4.7124,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Guild of Mages",
+   "feet_z": 788.1,
+   "ground": "ex_hlaalu_bal_02 [STAT] meshes/x/ex_hlaalu_bal_02.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -22066.81,
+    -14040.23,
+    621.36
+   ],
+   "rotz": 4.7124,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Guild of Mages",
+   "feet_z": 500.3,
+   "ground": "teren"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -18040.86,
+    -13256.0,
+    299.5
+   ],
+   "rotz": 4.7124,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Hecerinde's House",
+   "feet_z": 170.0,
+   "ground": "ex_hlaalu_dsteps_03 [STAT] meshes/x/ex_hlaalu_dsteps_03.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -24046.05,
+    -11361.78,
+    1359.19
+   ],
+   "rotz": 3.15,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Hlaalo Manor",
+   "feet_z": 1275.3,
+   "ground": "ex_hlaalu_b_09 [STAT] meshes/x/ex_hlaalu_b_09.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -24611.84,
+    -11419.97,
+    1050.44
+   ],
+   "rotz": 4.6832,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Hlaalo Manor",
+   "feet_z": 960.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -25588.63,
+    -12830.93,
+    1122.36
+   ],
+   "rotz": 1.5708,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Hlaalu Council Manor",
+   "feet_z": 960.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -25619.35,
+    -12567.5,
+    1104.26
+   ],
+   "rotz": 1.5708,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Hlaalu Council Manor",
+   "feet_z": 988.4,
+   "ground": "ex_hlaalu_dsteps_03 [STAT] meshes/x/ex_hlaalu_dsteps_03.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -26282.07,
+    -13289.28,
+    1362.15
+   ],
+   "rotz": 3.1416,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Hlaalu Council Manor",
+   "feet_z": 1269.8,
+   "ground": "ex_hlaalu_b_24 [STAT] meshes/x/ex_hlaalu_b_24.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -20229.07,
+    -12089.23,
+    303.41
+   ],
+   "rotz": 1.5708,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Itan's House",
+   "feet_z": 240.4,
+   "ground": "urn_02_food [CONT] meshes/o/contain_urn_02.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -20961.05,
+    -14630.08,
+    609.22
+   ],
+   "rotz": 2.7995,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Karlirah's House",
+   "feet_z": 519.6,
+   "ground": "ex_hlaalu_b_22 [STAT] meshes/x/ex_hlaalu_b_22.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -20536.18,
+    -13959.92,
+    313.89
+   ],
+   "rotz": 1.5708,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Karlirah's House",
+   "feet_z": 217.7,
+   "ground": "ex_hlaalu_dsteps_03 [STAT] meshes/x/ex_hlaalu_dsteps_03.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -22174.18,
+    -16896.69,
+    610.53
+   ],
+   "rotz": 3.1835,
+   "door": "in_hlaalu_door",
+   "from": "Balmora, Lucky Lockup",
+   "feet_z": 501.5,
+   "ground": "teren"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -22164.43,
+    -16866.01,
+    902.64
+   ],
+   "rotz": 3.1835,
+   "door": "in_hlaalu_door",
+   "from": "Balmora, Lucky Lockup",
+   "feet_z": 794.5,
+   "ground": "ex_hlaalu_bal_01 [STAT] meshes/x/ex_hlaalu_bal_01.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -22854.96,
+    -14102.64,
+    640.04
+   ],
+   "rotz": 3.1416,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Meldor: Armorer",
+   "feet_z": 533.0,
+   "ground": "ex_hlaalu_dsteps_03 [STAT] meshes/x/ex_hlaalu_dsteps_03.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -25572.14,
+    -9718.94,
+    1367.3
+   ],
+   "rotz": 1.5708,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Milie Hastien: Fine Clothier",
+   "feet_z": 1277.8,
+   "ground": "ex_hlaalu_b_10 [STAT] meshes/x/ex_hlaalu_b_10.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -25516.86,
+    -10150.06,
+    1122.24
+   ],
+   "rotz": 3.1416,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Milie Hastien: Fine Clothier",
+   "feet_z": 1012.6,
+   "ground": "ex_hlaalu_dsteps_03 [STAT] meshes/x/ex_hlaalu_dsteps_03.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -26639.65,
+    -11314.24,
+    1110.44
+   ],
+   "rotz": 1.5708,
+   "door": "in_hlaalu_door",
+   "from": "Balmora, Morag Tong Guild",
+   "feet_z": 1013.9,
+   "ground": "ex_hlaalu_dsteps_03 [STAT] meshes/x/ex_hlaalu_dsteps_03.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -24813.45,
+    -10220.51,
+    1374.29
+   ],
+   "rotz": 3.1416,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Nalcarya of White Haven: Fine Alchemist",
+   "feet_z": 1251.8,
+   "ground": "ex_hlaalu_bal_02 [STAT] meshes/x/ex_hlaalu_bal_02.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -24813.43,
+    -10272.7,
+    1077.41
+   ],
+   "rotz": 3.1416,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Nalcarya of White Haven: Fine Alchemist",
+   "feet_z": 960.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -25327.39,
+    -11000.13,
+    1367.63
+   ],
+   "rotz": 1.5708,
+   "door": "in_hlaalu_door",
+   "from": "Balmora, Nerano Manor",
+   "feet_z": 1266.9,
+   "ground": "ex_hlaalu_b_06 [STAT] meshes/x/ex_hlaalu_b_06.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -25793.49,
+    -11676.64,
+    1138.39
+   ],
+   "rotz": 3.1416,
+   "door": "in_hlaalu_door",
+   "from": "Balmora, Nerano Manor",
+   "feet_z": 969.6,
+   "ground": "ex_hlaalu_dsteps_03 [STAT] meshes/x/ex_hlaalu_dsteps_03.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -16710.49,
+    -14147.11,
+    318.45
+   ],
+   "rotz": 4.7124,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Nine Toes' House",
+   "feet_z": 168.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -16232.11,
+    -13426.43,
+    627.46
+   ],
+   "rotz": 6.2832,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Nine Toes' House",
+   "feet_z": 509.3,
+   "ground": "ex_hlaalu_b_17 [STAT] meshes/x/ex_hlaalu_b_17.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -21711.14,
+    -15687.87,
+    895.2
+   ],
+   "rotz": 3.0832,
+   "door": "in_hlaalu_door",
+   "from": "Balmora, Ra'Virr: Trader",
+   "feet_z": 802.3,
+   "ground": "ex_hlaalu_b_07 [STAT] meshes/x/ex_hlaalu_b_07.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -22377.68,
+    -15203.21,
+    641.39
+   ],
+   "rotz": 4.7124,
+   "door": "in_hlaalu_door",
+   "from": "Balmora, Ra'Virr: Trader",
+   "feet_z": 527.1,
+   "ground": "ex_hlaalu_dsteps_03 [STAT] meshes/x/ex_hlaalu_dsteps_03.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -16741.38,
+    -12319.23,
+    258.85
+   ],
+   "rotz": 4.7124,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Rarayn Radarys' House",
+   "feet_z": 163.5,
+   "ground": "teren"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -15120.04,
+    -14262.06,
+    790.36
+   ],
+   "rotz": 4.7124,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Rithleen's House",
+   "feet_z": 696.7,
+   "ground": "ex_hlaalu_bal_01 [STAT] meshes/x/ex_hlaalu_bal_01.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -16623.13,
+    -15619.3,
+    304.73
+   ],
+   "rotz": 0.0,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, South Wall Cornerclub",
+   "feet_z": 198.9,
+   "ground": "ex_hlaalu_dsteps_03 [STAT] meshes/x/ex_hlaalu_dsteps_03.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -16570.57,
+    -16058.94,
+    568.3
+   ],
+   "rotz": 4.7124,
+   "door": "in_hlaalu_door",
+   "from": "Balmora, South Wall Cornerclub",
+   "feet_z": 470.3,
+   "ground": "ex_hlaalu_b_10 [STAT] meshes/x/ex_hlaalu_b_10.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -22144.84,
+    -8464.15,
+    876.0
+   ],
+   "rotz": 3.1416,
+   "door": "in_velothismall_ndoor_01",
+   "from": "Balmora, Temple",
+   "feet_z": 776.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -22619.48,
+    -12104.36,
+    892.37
+   ],
+   "rotz": 1.5708,
+   "door": "in_hlaalu_door",
+   "from": "Balmora, The Razor Hole",
+   "feet_z": 787.4,
+   "ground": "ex_hlaalu_bridge_05 [STAT] meshes/x/ex_hlaalu_bridge_05.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -22592.66,
+    -12122.12,
+    643.51
+   ],
+   "rotz": 1.5708,
+   "door": "in_hlaalu_door",
+   "from": "Balmora, The Razor Hole",
+   "feet_z": 495.4,
+   "ground": "teren"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -21153.13,
+    -15875.0,
+    602.91
+   ],
+   "rotz": 3.1416,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Tsiya's House",
+   "feet_z": 523.1,
+   "ground": "ex_hlaalu_b_17 [STAT] meshes/x/ex_hlaalu_b_17.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -20682.41,
+    -15184.51,
+    321.0
+   ],
+   "rotz": 1.5708,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Tsiya's House",
+   "feet_z": 213.0,
+   "ground": "ex_hlaalu_dsteps_03 [STAT] meshes/x/ex_hlaalu_dsteps_03.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -15104.74,
+    -14256.36,
+    527.14
+   ],
+   "rotz": 4.7124,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Tyermaillin's House",
+   "feet_z": 419.4,
+   "ground": "teren"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -24938.32,
+    -13268.84,
+    1110.0
+   ],
+   "rotz": 0.0,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Tyravel Manor",
+   "feet_z": 994.7,
+   "ground": "ex_hlaalu_dsteps_03 [STAT] meshes/x/ex_hlaalu_dsteps_03.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -15250.32,
+    -13194.72,
+    557.74
+   ],
+   "rotz": 4.7124,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Vorar Helas' House",
+   "feet_z": 454.8,
+   "ground": "ex_hlaalu_dsteps_03 [STAT] meshes/x/ex_hlaalu_dsteps_03.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -14946.6,
+    -13405.65,
+    826.3
+   ],
+   "rotz": 4.7124,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Vorar Helas' House",
+   "feet_z": 715.9,
+   "ground": "ex_hlaalu_b_18 [STAT] meshes/x/ex_hlaalu_b_18.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -20437.47,
+    -13668.97,
+    303.1
+   ],
+   "rotz": 1.5708,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Vori's House",
+   "feet_z": 202.3,
+   "ground": "ex_hlaalu_dsteps_03 [STAT] meshes/x/ex_hlaalu_dsteps_03.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -23848.46,
+    -12256.12,
+    2041.98
+   ],
+   "rotz": 1.575,
+   "door": "in_h_trapdoor_01",
+   "from": "Balmora, Western Guard Tower North",
+   "feet_z": 1962.0,
+   "ground": "ex_hlaalu_b_13 [STAT] meshes/x/ex_hlaalu_b_13.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -23876.72,
+    -11809.34,
+    1334.0
+   ],
+   "rotz": 4.7124,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Western Guard Tower North",
+   "feet_z": 1254.0,
+   "ground": "ex_hlaalu_b_13 [STAT] meshes/x/ex_hlaalu_b_13.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -23866.38,
+    -13153.12,
+    2048.68
+   ],
+   "rotz": 1.5708,
+   "door": "in_h_trapdoor_01",
+   "from": "Balmora, Western Guard Tower South",
+   "feet_z": 1963.3,
+   "ground": "ex_hlaalu_b_15 [STAT] meshes/x/ex_hlaalu_b_15.nif"
+  },
+  {
+   "location": "Balmora (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -23863.94,
+    -13593.99,
+    1335.35
+   ],
+   "rotz": 4.7124,
+   "door": "in_hlaalu_loaddoor_01",
+   "from": "Balmora, Western Guard Tower South",
+   "feet_z": 1255.4,
+   "ground": "ex_hlaalu_b_15 [STAT] meshes/x/ex_hlaalu_b_15.nif"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -14371.96,
+    55861.41,
+    2445.87
+   ],
+   "rotz": 2.6562,
+   "door": "in_redoran_hut_door_01",
+   "from": "Ald-ruhn, Ald Skar Inn",
+   "feet_z": 2345.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -12682.0,
+    54457.0,
+    2450.0
+   ],
+   "rotz": 1.3003,
+   "door": "in_redoran_hut_door_01",
+   "from": "Ald-ruhn, Aryni Orethi's House",
+   "feet_z": 2360.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -10936.62,
+    56504.83,
+    2684.04
+   ],
+   "rotz": 4.8832,
+   "door": "in_redoran_hut_door_01",
+   "from": "Ald-ruhn, Bevene Releth: Clothier",
+   "feet_z": 2584.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -7308.79,
+    52845.8,
+    2450.0
+   ],
+   "rotz": 4.8082,
+   "door": "in_redoran_hut_door_01",
+   "from": "Ald-ruhn, Braynas Hlervu's House",
+   "feet_z": 2344.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -13092.74,
+    56807.41,
+    2676.0
+   ],
+   "rotz": 0.9774,
+   "door": "in_redoran_hut_door_01",
+   "from": "Ald-ruhn, Codus Callonus: Bookseller",
+   "feet_z": 2592.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -15077.45,
+    55837.92,
+    2451.07
+   ],
+   "rotz": 1.5708,
+   "door": "in_redoran_barrack_door",
+   "from": "Ald-ruhn, Council Club",
+   "feet_z": 2360.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -11446.5,
+    56934.74,
+    2685.17
+   ],
+   "rotz": 4.3832,
+   "door": "in_redoran_hut_door_01",
+   "from": "Ald-ruhn, Dandera Selaro: Smith",
+   "feet_z": 2592.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -13052.96,
+    56964.89,
+    2682.48
+   ],
+   "rotz": 2.2,
+   "door": "in_redoran_hut_door_01",
+   "from": "Ald-ruhn, Daynes Redothril: Pawnbroker",
+   "feet_z": 2592.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -9527.58,
+    53898.39,
+    2495.21
+   ],
+   "rotz": 0.0,
+   "door": "in_redoran_hut_door_01",
+   "from": "Ald-ruhn, Dravasa Andrethi's House",
+   "feet_z": 2369.7,
+   "ground": "teren"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -14442.0,
+    55387.0,
+    2454.91
+   ],
+   "rotz": 0.2007,
+   "door": "in_redoran_hut_door_01",
+   "from": "Ald-ruhn, Drinar Varyon's House",
+   "feet_z": 2360.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -7642.48,
+    52615.96,
+    2433.0
+   ],
+   "rotz": 5.8582,
+   "door": "in_redoran_hut_door_01",
+   "from": "Ald-ruhn, Galthragoth's House",
+   "feet_z": 2344.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -10823.57,
+    54296.24,
+    2454.25
+   ],
+   "rotz": 5.4978,
+   "door": "in_redoran_hut_door_01",
+   "from": "Ald-ruhn, Gildan's House",
+   "feet_z": 2358.3,
+   "ground": "teren"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -11917.13,
+    53863.2,
+    2468.35
+   ],
+   "rotz": 5.983,
+   "door": "in_redoran_hut_door_01",
+   "from": "Ald-ruhn, Gindrala Hleran's House",
+   "feet_z": 2376.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -14641.36,
+    51915.02,
+    2138.49
+   ],
+   "rotz": 0.0,
+   "door": "ex_redoran_hut_01_a",
+   "from": "Ald-ruhn, Guild of Fighters",
+   "feet_z": 2064.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -14801.89,
+    53102.43,
+    2304.0
+   ],
+   "rotz": 3.6268,
+   "door": "in_redoran_hut_door_01",
+   "from": "Ald-ruhn, Guild of Mages",
+   "feet_z": 2204.6,
+   "ground": "teren"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -11687.92,
+    54798.89,
+    2446.54
+   ],
+   "rotz": 4.009,
+   "door": "in_redoran_hut_door_01",
+   "from": "Ald-ruhn, Hanarai Assutlanipal's House",
+   "feet_z": 2354.7,
+   "ground": "teren"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -13698.0,
+    55511.0,
+    2452.0
+   ],
+   "rotz": 0.0873,
+   "door": "in_redoran_hut_door_01",
+   "from": "Ald-ruhn, Ienas Sarandas's House",
+   "feet_z": 2360.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -8681.0,
+    52845.0,
+    2436.0
+   ],
+   "rotz": 0.7994,
+   "door": "in_redoran_hut_door_01",
+   "from": "Ald-ruhn, Ilmiril's House",
+   "feet_z": 2344.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -8239.11,
+    52653.78,
+    2462.94
+   ],
+   "rotz": 6.0825,
+   "door": "in_redoran_hut_door_01",
+   "from": "Ald-ruhn, Pellecia Aurrus's House",
+   "feet_z": 2344.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -11344.82,
+    53822.77,
+    2480.57
+   ],
+   "rotz": 5.5332,
+   "door": "in_redoran_hut_door_01",
+   "from": "Ald-ruhn, Tauryon's House",
+   "feet_z": 2376.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -8472.11,
+    55149.73,
+    2851.77
+   ],
+   "rotz": 4.7124,
+   "door": "in_velothismall_ndoor_01",
+   "from": "Ald-ruhn, Temple",
+   "feet_z": 2768.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -13071.3,
+    51975.15,
+    2181.85
+   ],
+   "rotz": 5.1124,
+   "door": "in_redoran_hut_door_01",
+   "from": "Ald-ruhn, The Rat In The Pot",
+   "feet_z": 2102.9,
+   "ground": "teren"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -11671.76,
+    56385.71,
+    2699.95
+   ],
+   "rotz": 5.5832,
+   "door": "in_redoran_hut_door_01",
+   "from": "Ald-ruhn, Tiras Sadus: General Merchandise",
+   "feet_z": 2597.4,
+   "ground": "teren"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -13563.71,
+    43062.2,
+    2674.25
+   ],
+   "rotz": 1.5708,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Buckmoth Legion Fort, Interior",
+   "feet_z": 2590.0,
+   "ground": "ex_imp_kdoorframe_01 [STAT] meshes/x/ex_imp_kdoorframe_01.nif"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -13722.9,
+    42617.1,
+    3157.52
+   ],
+   "rotz": 1.5708,
+   "door": "in_impsmall_trapdoor_01a",
+   "from": "Buckmoth Legion Fort, Interior",
+   "feet_z": 3076.0,
+   "ground": "in_com_traptop_01 [DOOR] meshes/i/in_com_traptop_01.nif"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -13710.54,
+    43547.38,
+    3161.61
+   ],
+   "rotz": 1.5708,
+   "door": "in_impsmall_trapdoor_01a",
+   "from": "Buckmoth Legion Fort, Interior",
+   "feet_z": 3075.5,
+   "ground": "in_com_traptop_01 [DOOR] meshes/i/in_com_traptop_01.nif"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -12612.36,
+    41786.98,
+    3007.87
+   ],
+   "rotz": 0.0,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Buckmoth Legion Fort, Prison",
+   "feet_z": 2899.2,
+   "ground": "ex_imp_wall_arch_01 [STAT] meshes/x/ex_imp_wall_arch_01.nif"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -12594.14,
+    43937.48,
+    2992.73
+   ],
+   "rotz": 3.1416,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Buckmoth Legion Fort, Towers",
+   "feet_z": 2899.2,
+   "ground": "ex_imp_wall_arch_01 [STAT] meshes/x/ex_imp_wall_arch_01.nif"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -12520.05,
+    44270.4,
+    3663.19
+   ],
+   "rotz": 0.0,
+   "door": "in_impsmall_trapdoor_01a",
+   "from": "Buckmoth Legion Fort, Towers",
+   "feet_z": 3576.1,
+   "ground": "in_com_traptop_01 [DOOR] meshes/i/in_com_traptop_01.nif"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -12484.6,
+    44757.02,
+    3168.73
+   ],
+   "rotz": 0.0,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Buckmoth Legion Fort, Towers",
+   "feet_z": 3088.9,
+   "ground": "ex_imp_wall_corner_01 [STAT] meshes/x/ex_imp_wall_corner_01.nif"
+  },
+  {
+   "location": "Ald-ruhn (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -14728.05,
+    42894.4,
+    3618.84
+   ],
+   "rotz": 1.5708,
+   "door": "in_impsmall_trapdoor_01a",
+   "from": "Buckmoth Legion Fort, Towers",
+   "feet_z": 3543.3,
+   "ground": "in_com_traptop_01 [DOOR] meshes/i/in_com_traptop_01.nif"
+  },
+  {
+   "location": "Raven Rock (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -192018.53,
+    159651.41,
+    1129.91
+   ],
+   "rotz": 4.7124,
+   "door": "ex_colony_door04",
+   "from": "Raven Rock, Afer Flaccus' House",
+   "feet_z": 1008.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Raven Rock (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -196393.27,
+    161635.97,
+    949.97
+   ],
+   "rotz": 3.1416,
+   "door": "ex_colony_bardoor",
+   "from": "Raven Rock, Bar",
+   "feet_z": 840.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Raven Rock (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -201761.25,
+    159971.81,
+    1113.7
+   ],
+   "rotz": 1.5708,
+   "door": "ex_colony_door05_int_a",
+   "from": "Raven Rock, Factor's Estate",
+   "feet_z": 1064.7,
+   "ground": "colony terrain_rock_bm_60_f1 [ACTI] meshes/f/terrain_rock_bm_60.nif"
+  },
+  {
+   "location": "Raven Rock (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -193776.52,
+    161471.03,
+    1164.09
+   ],
+   "rotz": 3.0832,
+   "door": "ex_colony_door05_int_b",
+   "from": "Raven Rock, Factor's Estate",
+   "feet_z": 1030.7,
+   "ground": "teren"
+  },
+  {
+   "location": "Raven Rock (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -193645.39,
+    158856.95,
+    961.75
+   ],
+   "rotz": 1.6,
+   "door": "ex_colony_door05_int_c",
+   "from": "Raven Rock, Factor's Estate",
+   "feet_z": 862.3,
+   "ground": "teren"
+  },
+  {
+   "location": "Raven Rock (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -193831.59,
+    160008.03,
+    1004.36
+   ],
+   "rotz": 0.0,
+   "door": "ex_colony_door05",
+   "from": "Raven Rock, Gratian Caerellius' House",
+   "feet_z": 917.2,
+   "ground": "teren"
+  },
+  {
+   "location": "Raven Rock (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -198192.11,
+    160989.98,
+    1005.71
+   ],
+   "rotz": 1.5708,
+   "door": "ex_colony_minedoor",
+   "from": "Raven Rock, Mine Entrance",
+   "feet_z": 912.7,
+   "ground": "teren"
+  },
+  {
+   "location": "Raven Rock (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -202625.53,
+    159620.64,
+    1073.7
+   ],
+   "rotz": 1.5708,
+   "door": "ex_colony_door04",
+   "from": "Raven Rock, Sabinus Oranius' House",
+   "feet_z": 971.8,
+   "ground": "teren"
+  },
+  {
+   "location": "Raven Rock (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -196542.61,
+    159451.2,
+    862.47
+   ],
+   "rotz": 5.4978,
+   "door": "ex_colony_door04",
+   "from": "Raven Rock, Sados Relothan's House",
+   "feet_z": 755.3,
+   "ground": "teren"
+  },
+  {
+   "location": "Raven Rock (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -197355.33,
+    159749.47,
+    824.42
+   ],
+   "rotz": 5.4978,
+   "door": "ex_colony_door04",
+   "from": "Raven Rock, Smith",
+   "feet_z": 722.1,
+   "ground": "teren"
+  },
+  {
+   "location": "Raven Rock (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -202253.83,
+    158204.14,
+    908.26
+   ],
+   "rotz": 0.7236,
+   "door": "ex_colony_door02",
+   "from": "Raven Rock, SouthEast Storehouse",
+   "feet_z": 811.1,
+   "ground": "teren"
+  },
+  {
+   "location": "Fort Frostmoth (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -173439.25,
+    142713.94,
+    1017.6
+   ],
+   "rotz": 4.7124,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Fort Frostmoth, Armory",
+   "feet_z": 964.6,
+   "ground": "ex_imp_kdoorframe_01 [STAT] meshes/x/ex_imp_kdoorframe_01.nif"
+  },
+  {
+   "location": "Fort Frostmoth (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -172642.94,
+    142758.16,
+    1890.75
+   ],
+   "rotz": 6.2832,
+   "door": "in_impsmall_trapdoor_01a",
+   "from": "Fort Frostmoth, Armory",
+   "feet_z": 1780.4,
+   "ground": "ex_imp_keep_01 [STAT] meshes/x/ex_imp_keep_01.nif"
+  },
+  {
+   "location": "Fort Frostmoth (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -176121.52,
+    141352.56,
+    1589.27
+   ],
+   "rotz": 0.0,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Fort Frostmoth, Curtain Wall",
+   "feet_z": 1490.3,
+   "ground": "ex_imp_wall_01 [STAT] meshes/x/ex_imp_wall_01.nif"
+  },
+  {
+   "location": "Fort Frostmoth (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -176131.42,
+    144153.11,
+    1585.48
+   ],
+   "rotz": 3.1416,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Fort Frostmoth, Curtain Wall",
+   "feet_z": 1490.3,
+   "ground": "ex_imp_wall_01 [STAT] meshes/x/ex_imp_wall_01.nif"
+  },
+  {
+   "location": "Fort Frostmoth (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -175813.38,
+    144441.05,
+    1590.18
+   ],
+   "rotz": 1.5708,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Fort Frostmoth, Curtain Wall",
+   "feet_z": 1490.3,
+   "ground": "act_bm_wall_01 [ACTI] meshes/x/ex_imp_wall_01.nif"
+  },
+  {
+   "location": "Fort Frostmoth (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -175883.22,
+    144028.45,
+    1018.99
+   ],
+   "rotz": 1.5708,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Fort Frostmoth, Curtain Wall",
+   "feet_z": 923.6,
+   "ground": "teren"
+  },
+  {
+   "location": "Fort Frostmoth (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -175837.88,
+    141092.05,
+    1591.94
+   ],
+   "rotz": 1.5708,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Fort Frostmoth, Curtain Wall",
+   "feet_z": 1490.3,
+   "ground": "ex_imp_wall_01 [STAT] meshes/x/ex_imp_wall_01.nif"
+  },
+  {
+   "location": "Fort Frostmoth (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -174162.08,
+    141086.09,
+    1602.09
+   ],
+   "rotz": 4.6832,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Fort Frostmoth, Curtain Wall",
+   "feet_z": 1490.6,
+   "ground": "ex_imp_wall_tower_01 [STAT] meshes/x/ex_imp_wall_tower_01.nif"
+  },
+  {
+   "location": "Fort Frostmoth (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -173855.34,
+    141390.86,
+    1596.59
+   ],
+   "rotz": 0.0,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Fort Frostmoth, Curtain Wall",
+   "feet_z": 1490.3,
+   "ground": "ex_imp_wall_01 [STAT] meshes/x/ex_imp_wall_01.nif"
+  },
+  {
+   "location": "Fort Frostmoth (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -173778.7,
+    144123.09,
+    1591.91
+   ],
+   "rotz": 3.2,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Fort Frostmoth, Curtain Wall",
+   "feet_z": 1490.3,
+   "ground": "ex_imp_wall_01 [STAT] meshes/x/ex_imp_wall_01.nif"
+  },
+  {
+   "location": "Fort Frostmoth (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -174012.0,
+    143667.84,
+    1031.2
+   ],
+   "rotz": 4.6832,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Fort Frostmoth, Curtain Wall",
+   "feet_z": 925.6,
+   "ground": "teren"
+  },
+  {
+   "location": "Fort Frostmoth (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -174101.58,
+    141489.66,
+    1062.01
+   ],
+   "rotz": 4.7832,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Fort Frostmoth, Curtain Wall",
+   "feet_z": 961.0,
+   "ground": "teren"
+  },
+  {
+   "location": "Fort Frostmoth (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -174067.33,
+    144450.53,
+    1585.21
+   ],
+   "rotz": 5.2832,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Fort Frostmoth, Curtain Wall",
+   "feet_z": 1490.3,
+   "ground": "ex_imp_wall_01 [STAT] meshes/x/ex_imp_wall_01.nif"
+  },
+  {
+   "location": "Fort Frostmoth (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -175514.05,
+    143393.59,
+    1058.3
+   ],
+   "rotz": 1.5708,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Fort Frostmoth, General Quarters",
+   "feet_z": 962.6,
+   "ground": "ex_imp_kdoorframe_01 [STAT] meshes/x/ex_imp_kdoorframe_01.nif"
+  },
+  {
+   "location": "Fort Frostmoth (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -175490.56,
+    142115.34,
+    1073.86
+   ],
+   "rotz": 1.5708,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Fort Frostmoth, General Quarters",
+   "feet_z": 990.9,
+   "ground": "ex_imp_kdoorframe_01 [STAT] meshes/x/ex_imp_kdoorframe_01.nif"
+  },
+  {
+   "location": "Fort Frostmoth (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -174580.39,
+    143856.73,
+    1126.34
+   ],
+   "rotz": 3.1416,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Fort Frostmoth, Imperial Cult Shrine",
+   "feet_z": 1029.6,
+   "ground": "ex_imp_kdoorframe_01 [STAT] meshes/x/ex_imp_kdoorframe_01.nif"
+  },
+  {
+   "location": "Fort Frostmoth (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -174658.3,
+    144628.03,
+    1797.34
+   ],
+   "rotz": 4.7124,
+   "door": "in_impsmall_trapdoor_01a",
+   "from": "Fort Frostmoth, Imperial Cult Shrine",
+   "feet_z": 1717.4,
+   "ground": "ex_imp_keep_01 [STAT] meshes/x/ex_imp_keep_01.nif"
+  },
+  {
+   "location": "Arrille's Tradehouse",
+   "interior": "Seyda Neen, Arrille's Tradehouse",
+   "pos": [
+    -242.27,
+    -11.77,
+    217.92
+   ],
+   "rotz": 3.1416,
+   "door": "ex_common_door_01",
+   "from": "-2,-9",
+   "feet_z": 128.0,
+   "ground": "in_c_plain_room_corner [STAT] meshes/i/in_c_plain_room_corner.nif"
+  },
+  {
+   "location": "Arrille's Tradehouse",
+   "interior": "Seyda Neen, Arrille's Tradehouse",
+   "pos": [
+    -356.34,
+    -5662.29,
+    -319.11
+   ],
+   "rotz": 0.0,
+   "door": "ex_nord_door_01-back",
+   "from": "-2,-9",
+   "feet_z": -407.7,
+   "ground": "in_c_stone_corner [STAT] meshes/i/in_c_stone_corner.nif"
+  },
+  {
+   "location": "Census and Excise Office",
+   "interior": "Seyda Neen, Census and Excise Office",
+   "pos": [
+    -48.24,
+    -134.79,
+    270.06
+   ],
+   "rotz": 1.5708,
+   "door": "chargen customs door",
+   "from": "-2,-9",
+   "feet_z": 192.0,
+   "ground": "in_c_plain_room_entry [STAT] meshes/i/in_c_plain_room_entry.nif"
+  },
+  {
+   "location": "Census and Excise Office",
+   "interior": "Seyda Neen, Census and Excise Office",
+   "pos": [
+    673.07,
+    896.36,
+    272.0
+   ],
+   "rotz": 4.7124,
+   "door": "ex_nord_door_01",
+   "from": "-2,-9",
+   "feet_z": 192.0,
+   "ground": "in_c_plain_room_corner [STAT] meshes/i/in_c_plain_room_corner.nif"
+  },
+  {
+   "location": "Census and Excise Office",
+   "interior": "Seyda Neen, Census and Excise Office",
+   "pos": [
+    1173.07,
+    -391.41,
+    272.0
+   ],
+   "rotz": 3.1416,
+   "door": "chargen door captain",
+   "from": "-2,-9",
+   "feet_z": 192.0,
+   "ground": "in_c_plain_room_entry [STAT] meshes/i/in_c_plain_room_entry.nif"
+  },
+  {
+   "location": "Census and Excise Office",
+   "interior": "Seyda Neen, Census and Excise Office",
+   "pos": [
+    1175.26,
+    -610.65,
+    272.0
+   ],
+   "rotz": 0.0,
+   "door": "chargendoorjournal",
+   "from": "-2,-9",
+   "feet_z": 192.0,
+   "ground": "in_c_plain_room_entry [STAT] meshes/i/in_c_plain_room_entry.nif"
+  },
+  {
+   "location": "Balmora Guild of Mages",
+   "interior": "Balmora, Guild of Mages",
+   "pos": [
+    -253.5,
+    8.22,
+    97.34
+   ],
+   "rotz": 4.7124,
+   "door": "hlaalu_loaddoor_ 02",
+   "from": "-3,-2",
+   "feet_z": 5.0,
+   "ground": "in_hlaalu_hall_3way [STAT] meshes/i/in_hlaalu_hall_3way.nif"
+  },
+  {
+   "location": "Balmora Guild of Mages",
+   "interior": "Balmora, Guild of Mages",
+   "pos": [
+    -528.12,
+    -241.45,
+    109.45
+   ],
+   "rotz": 0.0,
+   "door": "hlaalu_loaddoor_ 02",
+   "from": "-3,-2",
+   "feet_z": 6.3,
+   "ground": "furn_de_rug_01 [STAT] meshes/f/furn_rug_01.nif"
+  },
+  {
+   "location": "Balmora Guild of Mages",
+   "interior": "Balmora, Guild of Mages",
+   "pos": [
+    -506.39,
+    -239.09,
+    -128.0
+   ],
+   "rotz": 0.0,
+   "door": "hlaalu_loaddoor_ 02",
+   "from": "-3,-2",
+   "feet_z": -249.7,
+   "ground": "furn_de_rug_02 [STAT] meshes/f/furn_rug_02.nif"
+  },
+  {
+   "location": "Balmora Guild of Fighters",
+   "interior": "Balmora, Guild of Fighters",
+   "pos": [
+    282.82,
+    256.0,
+    -32.89
+   ],
+   "rotz": 3.1416,
+   "door": "hlaalu_loaddoor_ 02",
+   "from": "-3,-2",
+   "feet_z": -123.0,
+   "ground": "in_hlaalu_hall_corner_01 [STAT] meshes/i/in_hlaalu_hall_corner_01.nif"
+  },
+  {
+   "location": "Balmora Guild of Fighters",
+   "interior": "Balmora, Guild of Fighters",
+   "pos": [
+    255.39,
+    242.33,
+    214.71
+   ],
+   "rotz": 3.1416,
+   "door": "hlaalu_loaddoor_ 02",
+   "from": "-3,-2",
+   "feet_z": 133.0,
+   "ground": "in_hlaalu_hall_3way [STAT] meshes/i/in_hlaalu_hall_3way.nif"
+  },
+  {
+   "location": "Balmora Guild of Fighters",
+   "interior": "Balmora, Guild of Fighters",
+   "pos": [
+    512.0,
+    256.0,
+    215.73
+   ],
+   "rotz": 4.7124,
+   "door": "hlaalu_loaddoor_ 02",
+   "from": "-3,-2",
+   "feet_z": 133.0,
+   "ground": "in_hlaalu_hall_3way [STAT] meshes/i/in_hlaalu_hall_3way.nif"
+  },
+  {
+   "location": "Balmora Guild of Fighters",
+   "interior": "Balmora, Guild of Fighters",
+   "pos": [
+    1105.92,
+    491.41,
+    -279.88
+   ],
+   "rotz": 4.7124,
+   "door": "in_h_trapdoor_01",
+   "from": "Balmora, Guild of Fighters",
+   "feet_z": -379.0,
+   "ground": "in_hlaalu_hall_center [STAT] meshes/i/in_hlaalu_hallway_center.nif"
+  },
+  {
+   "location": "Balmora Guild of Fighters",
+   "interior": "Balmora, Guild of Fighters",
+   "pos": [
+    1280.03,
+    436.97,
+    -567.38
+   ],
+   "rotz": 3.15,
+   "door": "ex_h_trapdoor_01",
+   "from": "Balmora, Guild of Fighters",
+   "feet_z": -655.6,
+   "ground": "in_hlaalu_hall_corner_01 [STAT] meshes/i/in_hlaalu_hall_corner_01.nif"
+  },
+  {
+   "location": "Caius Cosades' House",
+   "interior": "Balmora, Caius Cosades' House",
+   "pos": [
+    163.09,
+    -228.07,
+    192.0
+   ],
+   "rotz": 0.0,
+   "door": "hlaalu_loaddoor_ 02",
+   "from": "-2,-2",
+   "feet_z": 69.0,
+   "ground": "in_hlaalu_room_door2 [STAT] meshes/i/in_hlaalu_room_door2.nif"
+  },
+  {
+   "location": "Vivec Arena Pit",
+   "interior": "Vivec, Arena Pit",
+   "pos": [
+    1750.54,
+    2.34,
+    -13.86
+   ],
+   "rotz": 4.7124,
+   "door": "ex_v_cantondoor_01",
+   "from": "4,-11",
+   "feet_z": -97.2,
+   "ground": "in_v_arena_01 [STAT] meshes/i/in_v_arena_01.nif"
+  },
+  {
+   "location": "Vivec Arena Pit",
+   "interior": "Vivec, Arena Pit",
+   "pos": [
+    -1724.54,
+    -1.23,
+    -11.91
+   ],
+   "rotz": 1.5708,
+   "door": "ex_v_cantondoor_01",
+   "from": "4,-11",
+   "feet_z": -97.2,
+   "ground": "in_v_arena_01 [STAT] meshes/i/in_v_arena_01.nif"
+  },
+  {
+   "location": "Vivec Arena Pit",
+   "interior": "Vivec, Arena Pit",
+   "pos": [
+    11.16,
+    -748.94,
+    -376.12
+   ],
+   "rotz": 0.0,
+   "door": "in_velothismall_ndoor_01",
+   "from": "Vivec, Arena Waistworks",
+   "feet_z": -460.4,
+   "ground": "in_v_arena_01 [STAT] meshes/i/in_v_arena_01.nif"
+  },
+  {
+   "location": "Vivec Arena Pit",
+   "interior": "Vivec, Arena Pit",
+   "pos": [
+    15.8,
+    758.45,
+    -374.36
+   ],
+   "rotz": 3.1416,
+   "door": "in_velothismall_ndoor_01",
+   "from": "Vivec, Arena Waistworks",
+   "feet_z": -460.4,
+   "ground": "in_v_arena_01 [STAT] meshes/i/in_v_arena_01.nif"
+  },
+  {
+   "location": "Ald-ruhn Guild of Mages",
+   "interior": "Ald-ruhn, Guild of Mages",
+   "pos": [
+    -515.76,
+    -31.8,
+    0.0
+   ],
+   "rotz": 0.0,
+   "door": "ex_redoran_hut_01_a",
+   "from": "-2,6",
+   "feet_z": -128.0,
+   "ground": "in_r_guild_mage_01 [STAT] meshes/i/in_r_guild_mage_01.nif"
+  },
+  {
+   "location": "Mournhold Royal Palace",
+   "interior": "Mournhold, Royal Palace: Reception Area",
+   "pos": [
+    248.4,
+    -0.6,
+    488.29
+   ],
+   "rotz": 4.7124,
+   "door": "in_mh_door_02_throne1",
+   "from": "Mournhold, Royal Palace Throne Room",
+   "feet_z": 384.0,
+   "ground": "in_mh_int_entrance_01 [STAT] meshes/i/in_mh_int_entrance_01.nif"
+  },
+  {
+   "location": "Mournhold Royal Palace",
+   "interior": "Mournhold, Royal Palace: Reception Area",
+   "pos": [
+    -253.91,
+    -219.89,
+    -298.23
+   ],
+   "rotz": 5.4832,
+   "door": "in_mh_door_02",
+   "from": "Mournhold, Royal Palace: Basement",
+   "feet_z": -384.0,
+   "ground": "in_mh_int_corner_01 [STAT] meshes/i/in_mh_int_corner_01.nif"
+  },
+  {
+   "location": "Mournhold Royal Palace",
+   "interior": "Mournhold, Royal Palace: Reception Area",
+   "pos": [
+    22.26,
+    997.36,
+    -34.77
+   ],
+   "rotz": 3.1,
+   "door": "ex_mh_door_01",
+   "from": "Mournhold, Royal Palace: Courtyard",
+   "feet_z": -128.0,
+   "ground": "in_mh_int_entrance_01 [STAT] meshes/i/in_mh_int_entrance_01.nif"
+  },
+  {
+   "location": "Mournhold Royal Palace",
+   "interior": "Mournhold, Royal Palace: Reception Area",
+   "pos": [
+    -746.84,
+    -10.7,
+    481.41
+   ],
+   "rotz": 1.5,
+   "door": "in_mh_door_02",
+   "from": "Mournhold, Royal Palace: Helseth's Chambers",
+   "feet_z": 384.0,
+   "ground": "in_mh_int_entrance_01 [STAT] meshes/i/in_mh_int_entrance_01.nif"
+  },
+  {
+   "location": "Mournhold Royal Palace",
+   "interior": "Mournhold, Royal Palace: Reception Area",
+   "pos": [
+    -762.62,
+    1519.63,
+    -33.89
+   ],
+   "rotz": 3.1416,
+   "door": "in_mh_door_02",
+   "from": "Mournhold, Royal Palace: Legion Depot",
+   "feet_z": -128.0,
+   "ground": "in_mh_hall_01 [STAT] meshes/i/in_mh_hall_01.nif"
+  },
+  {
+   "location": "Mournhold Royal Palace",
+   "interior": "Mournhold, Royal Palace: Reception Area",
+   "pos": [
+    -514.39,
+    1521.22,
+    483.64
+   ],
+   "rotz": 3.1416,
+   "door": "in_mh_door_02",
+   "from": "Mournhold, Royal Palace: Legion Depot",
+   "feet_z": 384.0,
+   "ground": "in_mh_hall_01 [STAT] meshes/i/in_mh_hall_01.nif"
+  },
+  {
+   "location": "Mournhold Great Bazaar",
+   "interior": "Mournhold, Great Bazaar",
+   "pos": [
+    1651.94,
+    1267.39,
+    128.64
+   ],
+   "rotz": 2.8416,
+   "door": "in_mh_door_01",
+   "from": "Mournhold, Armory",
+   "feet_z": 25.0,
+   "ground": "ex_mh_doorjamb_02a [STAT] meshes/x/ex_mh_doorjamb_02.nif"
+  },
+  {
+   "location": "Mournhold Great Bazaar",
+   "interior": "Mournhold, Great Bazaar",
+   "pos": [
+    2101.56,
+    1389.54,
+    142.28
+   ],
+   "rotz": 2.8,
+   "door": "in_mh_door_01",
+   "from": "Mournhold, Bookseller",
+   "feet_z": 24.0,
+   "ground": "ex_mh_road_03 [STAT] meshes/x/ex_mh_road_03.nif"
+  },
+  {
+   "location": "Mournhold Great Bazaar",
+   "interior": "Mournhold, Great Bazaar",
+   "pos": [
+    1051.67,
+    -1136.87,
+    119.37
+   ],
+   "rotz": 0.2,
+   "door": "in_mh_door_01",
+   "from": "Mournhold, Clothier",
+   "feet_z": 31.3,
+   "ground": "ex_mh_doorjamb_02a [STAT] meshes/x/ex_mh_doorjamb_02.nif"
+  },
+  {
+   "location": "Mournhold Great Bazaar",
+   "interior": "Mournhold, Great Bazaar",
+   "pos": [
+    1184.33,
+    1144.23,
+    128.82
+   ],
+   "rotz": 2.8,
+   "door": "in_mh_door_01",
+   "from": "Mournhold, Magic Shop",
+   "feet_z": 27.3,
+   "ground": "ex_mh_doorjamb_02a [STAT] meshes/x/ex_mh_doorjamb_02.nif"
+  },
+  {
+   "location": "Mournhold Great Bazaar",
+   "interior": "Mournhold, Great Bazaar",
+   "pos": [
+    1494.47,
+    -1245.91,
+    134.56
+   ],
+   "rotz": 0.2,
+   "door": "in_mh_door_01",
+   "from": "Mournhold, Pawnbroker",
+   "feet_z": 32.4,
+   "ground": "ex_mh_doorjamb_02a [STAT] meshes/x/ex_mh_doorjamb_02.nif"
+  },
+  {
+   "location": "Mournhold Great Bazaar",
+   "interior": "Mournhold, Great Bazaar",
+   "pos": [
+    -502.96,
+    -2578.0,
+    378.29
+   ],
+   "rotz": 0.2745,
+   "door": "ex_mh_pav_gate_door",
+   "from": "Mournhold, Plaza Brindisi Dorom",
+   "feet_z": 296.0,
+   "ground": "ex_mh_road_03 [STAT] meshes/x/ex_mh_road_03.nif"
+  },
+  {
+   "location": "Mournhold Great Bazaar",
+   "interior": "Mournhold, Great Bazaar",
+   "pos": [
+    -504.0,
+    2496.0,
+    384.0
+   ],
+   "rotz": 2.8798,
+   "door": "ex_mh_pav_gate_door",
+   "from": "Mournhold, Temple Courtyard",
+   "feet_z": 296.0,
+   "ground": "ex_mh_road_03 [STAT] meshes/x/ex_mh_road_03.nif"
+  },
+  {
+   "location": "Mournhold Great Bazaar",
+   "interior": "Mournhold, Great Bazaar",
+   "pos": [
+    1966.03,
+    -1352.1,
+    110.21
+   ],
+   "rotz": 0.2,
+   "door": "in_mh_door_01",
+   "from": "Mournhold, Trader",
+   "feet_z": 32.3,
+   "ground": "ex_mh_doorjamb_02a [STAT] meshes/x/ex_mh_doorjamb_02.nif"
+  },
+  {
+   "location": "Mournhold Great Bazaar",
+   "interior": "Mournhold, Great Bazaar",
+   "pos": [
+    3026.43,
+    -3400.64,
+    392.01
+   ],
+   "rotz": 1.7,
+   "door": "in_m_sewer_trapdoor_01",
+   "from": "Old Mournhold: Bazaar Sewers",
+   "feet_z": 297.2,
+   "ground": "ex_mh_road_03 [STAT] meshes/x/ex_mh_road_03.nif"
+  },
+  {
+   "location": "Fort Frostmoth General Quarters",
+   "interior": "Fort Frostmoth, General Quarters",
+   "pos": [
+    514.83,
+    -489.36,
+    -37.46
+   ],
+   "rotz": 0.0,
+   "door": "ex_imp_loaddoor_03",
+   "from": "-22,17",
+   "feet_z": -128.0,
+   "ground": "in_impbig_4way_01 [STAT] meshes/i/in_impbig_4way_01.nif"
+  },
+  {
+   "location": "Fort Frostmoth General Quarters",
+   "interior": "Fort Frostmoth, General Quarters",
+   "pos": [
+    -2048.88,
+    -502.32,
+    -42.57
+   ],
+   "rotz": 0.0,
+   "door": "ex_imp_loaddoor_03",
+   "from": "-22,17",
+   "feet_z": -128.0,
+   "ground": "in_impbig_4way_01 [STAT] meshes/i/in_impbig_4way_01.nif"
+  },
+  {
+   "location": "Fort Frostmoth General Quarters",
+   "interior": "Fort Frostmoth, General Quarters",
+   "pos": [
+    -2048.0,
+    512.0,
+    768.0
+   ],
+   "rotz": 0.0,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Fort Frostmoth, Carius' Chambers",
+   "feet_z": 640.0,
+   "ground": "in_impsmall_spiral_01 [STAT] meshes/i/in_impsmall_spiral_01.nif"
+  },
+  {
+   "location": "Fort Frostmoth General Quarters",
+   "interior": "Fort Frostmoth, General Quarters",
+   "pos": [
+    -2668.09,
+    125.7,
+    -34.05
+   ],
+   "rotz": 1.5708,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Fort Frostmoth, Curtain Wall",
+   "feet_z": -128.0,
+   "ground": "in_impbig_4way_01 [STAT] meshes/i/in_impbig_4way_01.nif"
+  },
+  {
+   "location": "Fort Frostmoth General Quarters",
+   "interior": "Fort Frostmoth, General Quarters",
+   "pos": [
+    1140.16,
+    136.02,
+    -41.56
+   ],
+   "rotz": 4.7124,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Fort Frostmoth, Curtain Wall",
+   "feet_z": -128.0,
+   "ground": "in_impbig_4way_01 [STAT] meshes/i/in_impbig_4way_01.nif"
+  },
+  {
+   "location": "Fort Frostmoth General Quarters",
+   "interior": "Fort Frostmoth, General Quarters",
+   "pos": [
+    -2055.0,
+    518.65,
+    480.0
+   ],
+   "rotz": 0.0,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Fort Frostmoth, General Quarters, Upper Level",
+   "feet_z": 384.0,
+   "ground": "in_impsmall_spiral_01 [STAT] meshes/i/in_impsmall_spiral_01.nif"
+  },
+  {
+   "location": "Fort Frostmoth General Quarters",
+   "interior": "Fort Frostmoth, General Quarters",
+   "pos": [
+    503.31,
+    514.87,
+    473.65
+   ],
+   "rotz": 0.0,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Fort Frostmoth, General Quarters, Upper Level",
+   "feet_z": 384.0,
+   "ground": "in_impsmall_spiral_01 [STAT] meshes/i/in_impsmall_spiral_01.nif"
+  },
+  {
+   "location": "Fort Frostmoth General Quarters",
+   "interior": "Fort Frostmoth, General Quarters",
+   "pos": [
+    -2057.66,
+    510.11,
+    -292.79
+   ],
+   "rotz": 0.0,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Fort Frostmoth, Prison",
+   "feet_z": -384.0,
+   "ground": "in_impsmall_spiral_01 [STAT] meshes/i/in_impsmall_spiral_01.nif"
+  },
+  {
+   "location": "Fort Frostmoth General Quarters",
+   "interior": "Fort Frostmoth, General Quarters",
+   "pos": [
+    504.3,
+    522.9,
+    -300.96
+   ],
+   "rotz": 0.0,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Fort Frostmoth, Prison",
+   "feet_z": -384.0,
+   "ground": "in_impsmall_spiral_01 [STAT] meshes/i/in_impsmall_spiral_01.nif"
+  },
+  {
+   "location": "Fort Frostmoth General Quarters",
+   "interior": "Fort Frostmoth, General Quarters",
+   "pos": [
+    499.34,
+    523.93,
+    722.84
+   ],
+   "rotz": 0.0,
+   "door": "in_impsmall_loaddoor_01",
+   "from": "Fort Frostmoth, Supply Room",
+   "feet_z": 640.0,
+   "ground": "in_impsmall_spiral_01 [STAT] meshes/i/in_impsmall_spiral_01.nif"
+  },
+  {
+   "location": "Raven Rock Bar",
+   "interior": "Raven Rock, Bar",
+   "pos": [
+    667.8,
+    114.59,
+    153.54
+   ],
+   "rotz": 6.2832,
+   "door": "ex_colony_bardoor",
+   "from": "-24,19",
+   "feet_z": 63.6,
+   "ground": "bm_colony_bar-inn01.nif [STAT] meshes/i/bm_colony_bar-inn01.nif"
+  }
+ ],
+ "rejected": [
+  {
+   "location": "Raven Rock (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -192339.44,
+    161603.66,
+    1309.84
+   ],
+   "from": "Raven Rock, Garnas Uvalen's House",
+   "reasons": [
+    "niepewne – bryła postaci przecina obiekt sterowany skryptem (stan włączenia zależy od gry): ex_colony_house02_3 [ACTI] meshes/x/ex_colony_house02.nif (Colony_E_3_F), colony flora_tree_bm_snow_04_s3 [ACTI] meshes/f/flora_tree_bm_snow_04.nif (Colony_D_2_F)"
+   ]
+  },
+  {
+   "location": "Raven Rock (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -200227.39,
+    159516.62,
+    1008.37
+   ],
+   "from": "Raven Rock, Gidar Verothan's House",
+   "reasons": [
+    "niepewne – bryła postaci przecina obiekt sterowany skryptem (stan włączenia zależy od gry): ex_colony_house01_1 [ACTI] meshes/x/ex_colony_house01.nif (Colony_E_1_F), colony flora_tree_bm_snow_05_s1 [ACTI] meshes/f/flora_tree_bm_snow_05.nif (Colony_D_1_I)"
+   ]
+  },
+  {
+   "location": "Raven Rock (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -195410.3,
+    161721.83,
+    996.04
+   ],
+   "from": "Raven Rock, North Storehouse",
+   "reasons": [
+    "niepewne – bryła postaci przecina obiekt sterowany skryptem (stan włączenia zależy od gry): ex_colony_barn02_2 [ACTI] meshes/x/ex_colony_barn02.nif (Colony_E_2_F)"
+   ]
+  },
+  {
+   "location": "Raven Rock (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -195436.58,
+    159501.17,
+    905.44
+   ],
+   "from": "Raven Rock, Seler Favelnim's House",
+   "reasons": [
+    "niepewne – bryła postaci przecina obiekt sterowany skryptem (stan włączenia zależy od gry): ex_colony_house01_2 [ACTI] meshes/x/ex_colony_house01.nif (Colony_E_2_F)"
+   ]
+  },
+  {
+   "location": "Raven Rock (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -199167.62,
+    158800.73,
+    819.84
+   ],
+   "from": "Raven Rock, South Storehouse",
+   "reasons": [
+    "niepewne – bryła postaci przecina obiekt sterowany skryptem (stan włączenia zależy od gry): ex_colony_barn01_1 [ACTI] meshes/x/ex_colony_barn01.nif (Colony_E_1_F), colony flora_tree_bm_snow_02_s1 [ACTI] meshes/f/flora_tree_bm_snow_02.nif (Colony_D_1_I)"
+   ]
+  },
+  {
+   "location": "Raven Rock (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -200188.95,
+    161188.58,
+    1181.31
+   ],
+   "from": "Raven Rock, Trader",
+   "reasons": [
+    "niepewne – bryła postaci przecina obiekt sterowany skryptem (stan włączenia zależy od gry): ex_colony_sop01_2 [ACTI] meshes/x/ex_colony_sop01.nif (ColonyServTrader), colony terrain_rock_bm_65_t1 [ACTI] meshes/f/terrain_rock_bm_65.nif (ColonyServTraderDisable)"
+   ]
+  },
+  {
+   "location": "Raven Rock (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -198909.78,
+    159516.14,
+    815.32
+   ],
+   "from": "Raven Rock, Uryn Maren's House",
+   "reasons": [
+    "niepewne – bryła postaci przecina obiekt sterowany skryptem (stan włączenia zależy od gry): ex_colony_house02_1 [ACTI] meshes/x/ex_colony_house02.nif (Colony_E_1_F), colony terrain_rock_bm_60_s1 [ACTI] meshes/f/terrain_rock_bm_60.nif (Colony_D_1_I)"
+   ]
+  },
+  {
+   "location": "Raven Rock (zewnątrz)",
+   "interior": "",
+   "pos": [
+    -192830.2,
+    159928.2,
+    1156.21
+   ],
+   "from": "Raven Rock, Vacant House",
+   "reasons": [
+    "niepewne – bryła postaci przecina obiekt sterowany skryptem (stan włączenia zależy od gry): ex_colony_house01_3 [ACTI] meshes/x/ex_colony_house01.nif (Colony_E_3_F), colony terrain_rock_bm_64_s3 [ACTI] meshes/f/terrain_rock_bm_64.nif (Colony_D_2_F)"
+   ]
+  },
+  {
+   "location": "Census and Excise Office",
+   "interior": "Seyda Neen, Census and Excise Office",
+   "pos": [
+    -66.67,
+    340.66,
+    192.0
+   ],
+   "from": "-2,-9",
+   "reasons": [
+    "brak podłoża pod postacią w zasięgu 8192 j."
+   ]
+  }
+ ]
+}

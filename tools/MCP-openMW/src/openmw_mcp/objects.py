@@ -46,6 +46,7 @@ class Ref:
     file: int                                    # plik, który ostatni zapisał referencję
     cell: tuple
     moved_from: Optional[tuple] = None
+    dest: Optional[tuple] = None                 # drzwi: (pozycja, obrót, komórka docelowa – "" = zewnątrz)
 
 
 @dataclass
@@ -53,6 +54,10 @@ class WorldObjects:
     files: list = field(default_factory=list)
     bases: dict = field(default_factory=dict)            # id (małe) -> (typ, model, plik)
     cells: dict = field(default_factory=dict)            # (x, y) -> {refnum: Ref}
+    interiors: dict = field(default_factory=dict)        # nazwa (małe) -> {refnum: Ref} (etap 10: walidacja pozycji)
+    interior_names: dict = field(default_factory=dict)   # nazwa (małe) -> nazwa z pliku
+    light_flags: dict = field(default_factory=dict)      # id LIGH (małe) -> flagi LHDT (Carry = 0x2)
+    scripts: dict = field(default_factory=dict)          # id (małe) -> skrypt (SCRI) – stan włączenia z gry
     deleted: int = 0
     moved: int = 0
     overridden: int = 0
@@ -77,6 +82,8 @@ class WorldObjects:
                             parents.append(names.index(m) if m in names else -1)
                 elif t in MODEL_TYPES:
                     rid = model = None
+                    lflags = None
+                    script = None
                     dele = bool(struct.unpack_from("<I", data, start - 4)[0] & 0x20)
                     for st, so, sn in _subs(data, start, size):
                         if st == b"NAME" and rid is None:
@@ -85,12 +92,22 @@ class WorldObjects:
                             model = _z(data, so, sn)
                         elif st == b"DELE":
                             dele = True
+                        elif st == b"SCRI":
+                            script = _z(data, so, sn)
+                        elif st == b"LHDT" and t == b"LIGH" and sn >= 24:
+                            lflags = struct.unpack_from("<i", data, so + 20)[0]
                     if rid is None:
                         continue
                     if dele:
                         w.bases.pop(rid, None)
                     else:
                         w.bases[rid] = (t.decode(), model, fi)
+                        if lflags is not None:
+                            w.light_flags[rid] = lflags
+                        if script:
+                            w.scripts[rid] = script
+                        else:
+                            w.scripts.pop(rid, None)
                 elif t == b"CELL":
                     w._cell(data, start, size, fi, parents, where)
         return w
@@ -98,13 +115,17 @@ class WorldObjects:
     def _cell(self, data, start, size, fi, parents, where):
         subs = list(_subs(data, start, size))
         grid = None
+        cname = ""
         k = 0
         while k < len(subs):
             st, so, sn = subs[k]
+            if st == b"NAME" and not cname:
+                cname = _z(data, so, sn)
             if st == b"DATA" and sn == 12:
                 flags, cx, cy = struct.unpack_from("<Iii", data, so)
                 if flags & 1:
-                    return                                # komórka wewnętrzna
+                    self._interior(data, subs, k + 1, fi, parents, cname)   # komórka wewnętrzna
+                    return
                 grid = (cx, cy)
                 k += 1
                 break
@@ -135,6 +156,7 @@ class WorldObjects:
                 continue
             refnum = adjust(struct.unpack_from("<I", data, so)[0])
             rid, pos, rot, scale, dele = "", (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), 1.0, False
+            dest = None
             k += 1
             while k < len(subs) and subs[k][0] not in (b"FRMR", b"MVRF"):
                 st2, so2, sn2 = subs[k]
@@ -147,6 +169,11 @@ class WorldObjects:
                     pos, rot = v[:3], v[3:]
                 elif st2 == b"DELE":
                     dele = True
+                elif st2 == b"DODT" and sn2 == 24:
+                    v = struct.unpack_from("<6f", data, so2)
+                    dest = [v[:3], v[3:], ""]
+                elif st2 == b"DNAM" and dest is not None:
+                    dest[2] = _z(data, so2, sn2)
                 k += 1
             cell = moved_target or grid
             prev = where.get(refnum)
@@ -161,8 +188,55 @@ class WorldObjects:
                 self.deleted += 1
                 continue
             self.cells.setdefault(cell, {})[refnum] = Ref(refnum, rid, pos, rot, scale, fi, cell,
-                                                           moved_from=grid if cell != grid else None)
+                                                           moved_from=grid if cell != grid else None,
+                                                           dest=tuple(dest) if dest else None)
             where[refnum] = cell
+
+    def _interior(self, data, subs, k, fi, parents, name):
+        """Referencje komórki wewnętrznej (bez przenoszenia MVRF – w Morrowindzie tylko na zewnątrz)."""
+        key = name.lower()
+        self.interior_names.setdefault(key, name)
+        refs = self.interiors.setdefault(key, {})
+
+        def adjust(raw: int) -> tuple:
+            local = raw >> 24
+            if local and local <= len(parents):
+                return (raw & 0xFFFFFF, parents[local - 1])
+            return (raw, fi)
+
+        while k < len(subs):
+            st, so, sn = subs[k]
+            if st != b"FRMR":
+                k += 1
+                continue
+            refnum = adjust(struct.unpack_from("<I", data, so)[0])
+            rid, pos, rot, scale, dele = "", (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), 1.0, False
+            dest = None
+            k += 1
+            while k < len(subs) and subs[k][0] not in (b"FRMR", b"MVRF"):
+                st2, so2, sn2 = subs[k]
+                if st2 == b"NAME":
+                    rid = _z(data, so2, sn2).lower()
+                elif st2 == b"XSCL":
+                    scale = min(max(struct.unpack_from("<f", data, so2)[0], 0.5), 2.0)
+                elif st2 == b"DATA" and sn2 == 24:
+                    v = struct.unpack_from("<6f", data, so2)
+                    pos, rot = v[:3], v[3:]
+                elif st2 == b"DELE":
+                    dele = True
+                elif st2 == b"DODT" and sn2 == 24:
+                    v = struct.unpack_from("<6f", data, so2)
+                    dest = [v[:3], v[3:], ""]
+                elif st2 == b"DNAM" and dest is not None:
+                    dest[2] = _z(data, so2, sn2)
+                k += 1
+            if dele:
+                refs.pop(refnum, None)
+                continue
+            refs[refnum] = Ref(refnum, rid, pos, rot, scale, fi, ("int", key), dest=tuple(dest) if dest else None)
+
+    def interior_refs(self, name: str) -> list[Ref]:
+        return list(self.interiors.get(name.lower(), {}).values())
 
     def refs(self, cx: int, cy: int) -> list[Ref]:
         return list(self.cells.get((cx, cy), {}).values())
