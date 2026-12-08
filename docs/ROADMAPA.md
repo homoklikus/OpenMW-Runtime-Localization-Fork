@@ -62,6 +62,11 @@ Priorytety: **P1** – widoczne w każdej sesji gry, **P2** – częste, **P3** 
    porównania MCP (AI, mechanika, rekordy, pływanie, nokaut – zgodne), pomiary RTX 5090, naprawa pocisków
    i projectileHit/Npc::hit. Do zamknięcia etapu zostają: porównanie walki dystansowej z OpenMW (nowy scenariusz
    MCP), rzadki brak rozmowy strażnika po napaści (P2), scenariusze drzwi/ucieczki NPC i zadań dodatków na danych.
+5. **Końcowa weryfikacja P2 (2026-12-08, `RAPORT-ETAP10.md` § 11)**: walka dystansowa zgodna z OpenMW (14/14),
+   strażnik – przyczyna w scenariuszu, scenariusze drzwi/ucieczki/pogody/śmierci/dodatków wykonane, poprawki
+   (śmierć gracza, broń rzucana, pociski czarów, AiPursue, TGM), zrzuty OpenMW ↔ Godot (woda, oświetlenie, noc,
+   opady, wnętrze). Do zamknięcia etapu zostaje: brak cząstek śniegu i popiołu na obrazie portu (P2) oraz tryb
+   zrzutu z bronią w 1. osobie i czarem w narzędziu MCP (porównanie broni i efektów czarów; księżyce w kadrze).
 
 ## 5. Optymalizacja (na końcu – rozpoczęta)
 

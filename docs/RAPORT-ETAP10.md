@@ -2098,3 +2098,182 @@ właśnie poprawiona walka dystansowa nie ma porównania w działaniu z OpenMW, 
 (drzwi i ucieczka NPC, pogoda, dodatki) nie było uruchomionych na prawdziwych danych. Proponowana krótka iteracja:
 scenariusz MCP strzelania (łuk, broń rzucana, czar na cel), scenariusze drzwi/ucieczki i pogody na danych,
 ponowienie stage8 z napaścią kilka razy; po zgodnym wyniku – zamknięcie etapu 10.
+
+## 11. Końcowa weryfikacja otwartych problemów P2 (2026-12-08, po `d6261e2346`)
+
+Bez nowych podsystemów. Commity lokalne (bez push): `MCP: porównanie walki dystansowej z OpenMW 0.51…`,
+`Etap 10: walka dystansowa, śmierć gracza, TGM i pościg strażnika jak OpenMW 0.51`,
+`Scenariusze etapu 10: strażnik na poziomie gracza, diagnostyka napaści, cele konsoli i snu`,
+`Śmierć gracza tylko dla zbudowanej postaci (maksimum zdrowia > 0)`,
+`Wznowienie po śmierci przywraca zdrowie (CreatureStats::resurrect)`, dwa commity narzędzia zrzutów MCP
+(`MCP: zrzuty bez fokusu…`, `MCP: fallbacki Morrowind.ini i szybkie przejście pogody…`) oraz ten raport.
+
+### 11.1 Walka dystansowa – porównanie z działającym OpenMW 0.51 (MCP `rangedcmp`)
+
+Nowy scenariusz: oficjalne OpenMW (skrypty Lua `rlf_ranged`: globalny, gracza – celowanie `yawChange/pitchChange`
+i `controls.use`, ofiary – `I.Combat.addOnHitHandler`) i port (`godot/tools/ranged_compare.gd`) na tych samych
+danych i w tym samym miejscu: Arena w Vivek (płaska podłoga, bez pogody; na zewnątrz w Seyda Neen ofiara po
+teleporcie zsuwała się po stoku między trzema miejscami), guar bez AI, zdrowie odnawiane przed strzałem, gracz
+z ustalonymi atrybutami. 100 strzałów w 14 seriach. Oddzielone: kolizja (kontakt wg wysokości celowania 10–220 j.),
+szansa trafienia (Strzelectwo 40, 40 strzałów – odsetek z przedziałem ufności ~99 %, bez wymagania tej samej
+sekwencji losowań), obrażenia przed pancerzem (onHit) i utrata zdrowia, stan broni, amunicja gracza i ofiary,
+pociski w komórce po trafieniu/chybieniu. Wyniki: `Raporty/mcp/rekordy/2026-12-08-153731` (OpenMW),
+`.mwgodot-etap10-logi/runs/ranged*.json` (port, lokalnie).
+
+| Etap | Serie zgodne | Różnice |
+|---|---|---|
+| Przed poprawkami | 9/14 (po poprawce narzędzia: nowy łuk w każdej serii) | łuk nie tracił stanu przy strzale w świat (OpenMW −1); broń rzucana 2/8 kontaktów, 3 zamiast 6 PŻ, rzutka traciła stan, rozdzielała stos i po 2 rzutach znikała z ręki; kula ognia 0 zamiast ~11 PŻ |
+| Po poprawkach, przebieg 1 | 14/14 | strzały w ekwipunku ofiary 20/67 (OpenMW) wobec 10/67 – zgodne statystycznie |
+| Po poprawkach, przebieg 2 | 14/14 | 20/67 wobec 22/67 |
+
+Wartości po poprawkach: kontakt do 160 j. wysokości celowania tak, od 190 j. nie (oba silniki); szansa 19/40
+i 19/40; obrażenia łuku co do setnych (22,958 → 22,122 wraz ze stanem); zużycie łuku 2 przy trafieniu,
+1 przy chybieniu (1,35 / strzał w serii szansy w obu); nieświadomy cel ×1,468 (fCombatKODamageMult) w obu;
+kusza 22,49 / 22,71 (OpenMW: siła ataku kuszy z animacji 0,78, port 1,0 – część bełtu zależy od siły);
+broń rzucana 6,0 PŻ bez stanu w obu; kula ognia 11,13 / 11,11 PŻ. Przy okazji: w 0.51 projectileHit nie ma
+tarcz żywiołów (dodałem je w poprzedniej iteracji na podstawie gałęzi głównej OpenMW – cofnięte).
+
+Przy uruchamianiu OpenMW na ekranie użytkownika okno gry pojawiało się na ok. 8 i 10 min (15:27, 15:37) –
+mogło przejąć fokus i kursor; zgłoszone użytkownikowi.
+
+### 11.2 Strażnik po napaści (P2 z § 10)
+
+`tools/assault_diag.gd` – ten sam przebieg co krok stage8 (30 s zwykłej gry, gracz przed ofiarą, strażnik 6 m od
+gracza, napaść z rzutem 99), próbki co 0,1 s: pakiety AI strażnika i ofiary, droga, linia wzroku w obie strony,
+zasięg przetwarzania (7168 j., zawsze w zasięgu), walka, okno rozmowy, grzywna, czas gry, klatka; zdarzenia
+zmian stosu pakietów i otwarcia rozmowy.
+
+| Seria | Wynik | Obserwacja |
+|---|---|---|
+| 10 prób, kod `d6261e2346` | 10/10 rozmów (0,07–4,7 s) | w 4 próbach strażnik stał 1,4–2,5 m niżej niż gracz (scenariusz przenosił go po linii 3D od jego pozycji) i mimo to zagadywał – port nie sprawdzał różnicy wysokości jak AiPursue::execute (`abs(dz) < 100`); dwa razy linia wzroku blokowana ~3 s |
+| 2 próby po poprawce AiPursue | 1/2 | strażnik umieszczony 3,9 m niżej, pod pomostem w wodzie – nie może dojść, czeka (tak samo OpenMW) – to odtworzony mechanizm „braku rozmowy” |
+| 8 prób po poprawce i z ustawieniem strażnika na poziomie gracza | 8/8 (0,07–2,15 s) | – |
+
+Wniosek: pierwotnego przebiegu z § 10 (rozmowa nie zaczęła się w 25 s) nie udało się odtworzyć dokładnie; ustalony
+mechanizm, który daje ten objaw: ustawienie strażnika przez scenariusz w miejscu bez dojścia do gracza (błąd
+scenariusza – poprawiony). Przy okazji poprawiona różnica silnika (warunek wysokości w AiPursue). Diagnostyka
+zostaje w repozytorium (`tools/assault_diag.gd`).
+
+### 11.3 Scenariusze pominięte wcześniej (prawdziwe dane, RTX 5090, Godot bez okna)
+
+| Scenariusz | Wynik | Porównanie z OpenMW |
+|---|---|---|
+| Pogoda: ChangeWeather w Seyda Neen – deszcz, burza, popiół, zaraza, śnieg, czysto | 6/6; przejście = 1 / Transition_Delta s (66,7 / 33,3 / 28,6 / 25,0 / 66,7 / 66,7 s), deszcz 1286 cząstek/s, burza 2600/s i 3 błyski w 20 s, popiół/zaraza/śnieg – modele efektów, pętla dźwięku pogody | z kodem (updateWeatherTransitions); obrazu – nie (11.4) |
+| Śmierć gracza i wczytanie ostatniego zapisu | **przed poprawką 1/2 – gracz nie umierał** (zdrowie 0, gra trwała); po: 3/3 (pytanie po 1,7 s, „Tak” → stan z zapisu: pozycja, zdrowie, godzina) | z kodem (Actors::killDeadActors, askLoadRecent) |
+| Ucieczka i omijanie przeszkód: 3 NPC w Seyda Neen z Flee 100 | 3/3 uciekają (104 → 2608 / 4751 / 3851 j. w 15 s), omijanie przeszkody zarejestrowane, 0–6 s bez ruchu po dojściu daleko | nie |
+| NPC otwierający drzwi w pakiecie AI (Ald-ruhn, Gildia Magów, AiTravel przez in_r_s_door_01) | 3/5 – drzwi otwarte i przejście (1,3 / 3,3 / 10,2 s); 1 przejście bez drzwi na drodze; 1 cel nieosiągnięty w 25 s (start 1091 j., inne piętro – przyczyna nieustalona) | nie |
+| Tribunal: atak Mrocznego Bractwa (dbAttackScript), walka, łup, dziennik, teleport do Mournhold | zabójca przy śnie (GetPCSleep/WakeUpPC/PlaceAtPC), dwóch pokonanych, łup z ciała, TR_DBAttack 10 → 20 → 60, rozmowa z Asciene Rane („transport to Mournhold”) → Mournhold, Royal Palace: Reception Area. Ułatwienia scenariusza: TGM, poziom 30, miecz i Długie ostrze 100. Pierwsza próba: gracz zginął mimo TGM – efekty uszkadzające raniły w trybie boga (poprawione, test) | nie |
+| Bloodmoon: Fort Frostmoth, rozmowa, drzwi, Solstheim, Raven Rock | rozmowa z Falxem Cariusem (BM_Smugglers 20), drzwi → General Quarters → zewnątrz Solstheimu (komórka −22, 17), COC Raven Rock, Bar; wyjście z baru nie prowadzi „na zewnątrz” wprost (inne drzwi) | nie |
+
+Nie oznaczam dodatków jako zweryfikowanych – to fragmenty pokrywające konkretne mechaniki.
+
+**Regresja scenariusza etapu 8 na końcowym kodzie (Seyda Neen):** krok „ruch NPC wg pakietów” niezaliczony 2 z 6
+przebiegów (4 zaliczone, w tym 1 na kodzie sprzed zmian i 3 przy częściowym przywracaniu plików – zmiany tej
+iteracji nie są przyczyną). Ślad (`teleri.gd`, 3 przebiegi, 1 z objawem): Teleri Helvi (AiWander, promień 1000 j.)
+wybiera punkt 920 j. od startu, a droga z siatki nawigacji ma 57 punktów i prowadzi objazdem do 1875 j. od startu
+(na północ od brzegu i z powrotem). Pozostałe kroki stage8 zaliczone (powitanie, napaść – rozmowa po 1,1 s,
+Fight 100, zmiana komórki, zapis/odczyt). Hipoteza: siatka nawigacji portu omija płyciznę, którą OpenMW
+(DetourNavigator z wodą) przechodzi – nieporównane z OpenMW, otwarte (P2).
+
+### 11.4 Kontrola obrazu – zrzuty OpenMW 0.51 ↔ Godot (RTX 5090, bez przejmowania fokusu)
+
+Za zgodą użytkownika (wariant „A”). Narzędzie MCP zmienione tak, by nie zabierać klawiatury i myszy: OpenMW
+dostaje F12 wprost do swojego okna (`xdotool key --window`, bez `windowactivate`; zrzut silnika – metoda
+`engine-F12-nofocus` we wszystkich 9 ujęciach), kursor nieprzechwytywany (`grab cursor = false`), Godot z
+`--no-focus`. Okna obu silników nadal pojawiają się na ekranie na czas przebiegu (OpenMW ~2,5 min, Godot ~2 min).
+Rozdzielczość 3440×1440 w obu (okno w trybie okienkowym ma 3440×1331 – pasek tytułu/panel; porównanie na tym
+samym rozmiarze). Te same dane gracza, ta sama kamera (pionowe FOV 60°), godzina i pogoda.
+
+Poprawki warunków porównania po pierwszych przebiegach (przebiegi z błędnymi warunkami odrzucone):
+- kamera przy latarni stała 42 j. od ściany wieży, a postać testowa (OpenMW renderuje ją w trybie kamery
+  statycznej) stała pod kamerą i wchodziła w kadr; do tego `--start=Balmora` stawiał postać na 6 s w środku
+  komórki (zgłoszone przez użytkownika: „respi się w modelu”) → kamera z `openmw_view_suggest` (najbliższy obiekt
+  436 j., bez zasłonięcia), postać 150 j. za kamerą (najbliższy obiekt 63 j.), teleport postaci od pierwszej
+  klatki, ujęcie wnętrza z punktów siatki ścieżek parteru (poprzednie współrzędne trafiały poza pomieszczenie);
+- profil odniesienia OpenMW miał tylko domyślne fallbacki OpenMW (bez Morrowind.ini): brak parametrów burzy
+  popiołu (Transition_Delta = 0 – przejście nigdy się nie kończyło), księżyce 55/20 zamiast 94/40, inne tekstury
+  nieba śniegu; port używa wartości z Morrowind.ini gracza (`world/fallbacks.json`) → te same 528 wartości dopisane
+  do konfiguracji przebiegu OpenMW (bez zmiany profilu użytkownika);
+- przejście pogody w OpenMW trwa 1 / Transition_Delta sekund rzeczywistych (do 67 s), a pogoda regionu bywa
+  losowana na nowo → po ChangeWeather skrypt wywołuje `world.advanceTime(0.001)` (WeatherManager fast-forward,
+  jak po czekaniu) i ponawia ustawienie co 1 s; stan pogody w logu (`RLF_CAPTURE WEATHER`): 7/9 ujęć bez przejścia,
+  w 2 (burza, księżyce) losowanie regionu zaczęło nowe przejście < 1 s przed zrzutem (udział < 3 %);
+- Godot: zasięg widzenia jak profil OpenMW (32768 j. = 468,2 m) i daleki teren z obiektami (wcześniej 1500 m bez
+  dalekiego terenu – brak drzew na drugim brzegu).
+
+Wyniki (`Raporty/mcp/zrzuty/2026-12-08-192339-porownanie`; arkusze i metryki lokalnie w `.mwgodot-diag`,
+poza repozytorium; średnia różnica bezwzględna RGB 0–255):
+
+| Ujęcie | Różnica | Obserwacje (obiektywne: obecność elementów, jasność) |
+|---|---|---|
+| Woda, południe, czysto | 23 / 27 / 39 | geometria, odbicia i drugi brzeg zgodne; woda w porcie wyraźnie bardziej niebieska i z mocnym odblaskiem słońca, w OpenMW ciemniejsza, zielonkawa przy brzegu; niebo w porcie bardziej nasycone (92/104/122 wobec 115/127/139), mniej mgły w oddali |
+| Zmierzch 19:30 | 17 / 15 / 16 | barwa nieba i ziemi zgodna co do kierunku (pomarańcz); port jaśniejszy w cieniu (36/32/32 wobec 31/26/23) |
+| Noc 23:00 ×2 (gwiazdy, księżyce) | 6–7 | księżyce poza kadrem w obu silnikach (data/godzina) – **księżyce nieporównane**; gwiazdy w porcie większe i jaśniejsze, w OpenMW drobne z czerwonawą mgławicą, której w porcie nie widać; port nieco jaśniejszy |
+| Deszcz | 16 / 17 / 18 | krople i kręgi na wodzie w obu; niebo portu ciemniejsze (57 wobec 75) |
+| Burza | 14 / 14 / 16 | jw.; błysk nie trafił w żadne ujęcie |
+| Burza popiołu | 11 / 7 / 6 | barwa zgodna; w OpenMW znacznie gęstsza mgła i chmura pyłu, w porcie **brak widocznych cząstek popiołu** |
+| Śnieg | 20 / 21 / 24 | w OpenMW gęste płatki; w porcie **brak widocznych płatków** (węzeł efektu pogody utworzony – `effect=WeatherEffect` w logu – ale cząstek nie ma na obrazie) |
+| Wnętrze (Arrille, parter) | 8 / 5 / 3 | oświetlenie świec i ambient zgodne; drobne różnice w cieniach |
+
+Nie porównano: broni w pierwszej osobie i efektów czarów – scenariusz zrzutów steruje tylko kamerą, nie ma trybu
+z bronią w ręku ani rzucania czaru (wymaga rozszerzenia narzędzia). Nie zmieniałem obrazu portu – różnice
+zapisane jako otwarte (§ 11.6).
+
+### 11.5 Testy
+
+Zmienione podsystemy (chmura, Xvfb + lavapipe): test_combat (38), test_combat_ai (22), test_crime (37),
+test_magic (83), test_spell_vfx (41), test_npc_weapon_anim (23), test_player_weapon_anim (18),
+test_player_controls (51), test_enchanting (73), test_item_stacks (22), test_trade (34), test_death_anim (12),
+test_ripples (30), test_actors (43) – zaliczone; nowe sprawdzenia bez poprawek: 7 niezaliczonych (strzała
+w świat, broń rzucana ×2, kula ognia, śmierć gracza, TGM, pościg 3 m niżej). Pytest MCP (z test_rangedcmp) –
+zaliczone. Pełny zestaw na końcowym kodzie – 11.6.
+
+Pełny zestaw (`tools/run_tests.sh --keep-going`) wykrył dwie regresje kontroli śmierci gracza dodanej w tej
+iteracji – obie poprawione, z testem, który je wykazał:
+- test uruchamiający prawdziwego Godota z launchera: postać z danych testowych ma wszystkie statystyki 0,
+  więc „umierała” w pierwszej klatce i gra nie kończyła autotestu → śmierć tylko dla postaci z maksimum zdrowia > 0;
+- test_camera („Resurrect: zaległa zmiana widoku”): `resume_after_death` przy zdrowiu 0 – gracz ginął ponownie
+  w następnej klatce → wznowienie przywraca zdrowie do maksimum jak CreatureStats::resurrect (ścieżka OpResurrect
+  robiła to już wcześniej).
+
+Pełne przebiegi (chmura, Xvfb + lavapipe; pominięte jak w § 10 walidator glTF i GDExtension):
+
+| Kod | Wynik |
+|---|---|
+| `Śmierć gracza tylko dla zbudowanej postaci…` (przed ostatnią poprawką) | niezaliczony 1 test: test_camera (Resurrect) – reszta 107 testów Godota, pytest, launcher zaliczone |
+| końcowy (`Wznowienie po śmierci przywraca zdrowie…`) | **wszystkie zaliczone** – 108/108 testów Godota, pytest konwertera (23), launcher; 2793 s |
+
+Na RTX 5090 po ostatniej poprawce: sonda śmierci i wczytania zapisu na prawdziwych danych 3/3 (pytanie po 2,2 s).
+
+### 11.6 Podsumowanie i decyzja
+
+**Co porównano z działającym OpenMW 0.51 (MCP, te same dane):** walka dystansowa – łuk, kusza, broń rzucana,
+pocisk magiczny, cios w nieświadomy cel, kolizja wg wysokości celowania, szansa trafienia (statystycznie), obrażenia,
+zużycie broni, amunicja i pociski po trafieniu/chybieniu (11.1); obraz – woda, oświetlenie dnia, zmierzchu i wnętrza,
+niebo nocne z gwiazdami, deszcz, burza, burza popiołu, śnieg (11.4). Wcześniej w etapie 10: AI, mechanika, rekordy,
+pływanie, nokaut (§ 10.3).
+
+**Co sprawdzono tylko z kodem źródłowym 0.51 (bez uruchomienia OpenMW):** pościg strażnika (AiPursue – warunek
+wysokości), śmierć gracza i pytanie o wczytanie zapisu, TGM wobec efektów uszkadzających, przejścia pogody i opady
+(mechanika), ucieczka, otwieranie drzwi przez NPC, fragmenty zadań Tribunalu i Bloodmoon (11.2–11.3).
+
+**Nieporównane wcale:** księżyce (poza kadrem w obu silnikach), broń w pierwszej osobie i efekty czarów na obrazie
+(narzędzie zrzutów nie ma takiego trybu).
+
+**Pozostałe niezgodności i ryzyka:**
+
+| Klasa | Pozycja |
+|---|---|
+| Krytyczne | brak znanych |
+| Blokujące zwykłą rozgrywkę | brak znanych (śmierć gracza bez końca gry – P1 – naprawiona w tej iteracji) |
+| Do wyjaśnienia (P2) | śnieg i burza popiołu: na zrzucie portu brak cząstek efektu pogody (OpenMW: gęste płatki / pył), mniej mgły w burzy popiołu – sprawdzone tylko w trybie zrzutu (czas gry zatrzymany), w zwykłej grze nieustalone; NPC z AiWander (Teleri Helvi) idzie objazdem z siatki nawigacji ~1,9 × dalej niż promień wędrówki – nieporównane z OpenMW; NPC nie doszedł przez drzwi na inne piętro w 1 z 5 prób (Ald-ruhn) |
+| Kosmetyczne / drobne | woda za dnia bardziej niebieska i z silniejszym odblaskiem słońca, niebo bardziej nasycone i mniej zamglone; gwiazdy większe, brak czerwonawej mgławicy; niebo w deszczu i burzy ciemniejsze; kusza – siła ataku 1,0 zamiast ~0,78 z animacji (1 % obrażeń bełtu); wyjście z baru w Raven Rock innymi drzwiami niż oczekiwał scenariusz (nie sprawdzono w OpenMW) |
+| Ograniczenia Godota / środowiska | testy w chmurze na Xvfb + lavapipe nie są równoważne RTX 5090; okna OpenMW i Godota pojawiają się na ekranie użytkownika na czas zrzutów (bez przejmowania fokusu i kursora) |
+
+**Decyzja:** etap 10 **pozostaje otwarty w wąskim zakresie**: (1) brak cząstek śniegu i popiołu na obrazie portu –
+ustalić, czy dotyczy także zwykłej gry, i poprawić, jeśli tak; (2) porównanie broni w pierwszej osobie i efektów
+czarów wymaga trybu zrzutu z bronią/czarem w narzędziu MCP. Pozostałe punkty zadania są rozstrzygnięte: P2 z § 10
+zamknięte (walka dystansowa zgodna z OpenMW 14/14 serii; strażnik – mechanizm ustalony w scenariuszu, różnica
+AiPursue poprawiona, pierwotny objaw „nie udało się odtworzyć”), scenariusze pominięte wykonane na prawdziwych danych,
+pełny zestaw testów zaliczony na końcowym kodzie, brak znanych błędów P0/P1. Różnice kosmetyczne i P2 dotyczące AI
+(wędrówka, drzwi) nie blokują przejścia do pełnej walidacji rozgrywki Morrowind + Tribunal + Bloodmoon.

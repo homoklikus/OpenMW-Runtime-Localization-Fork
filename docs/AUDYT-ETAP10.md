@@ -120,3 +120,19 @@ Szczegóły i liczby: `RAPORT-ETAP10.md` § 10.
   naprawione z testami.
 * Nadal bez porównania w działaniu z OpenMW: walka dystansowa i cios krytyczny (brak scenariusza MCP),
   wygląd świata w tym etapie (zrzuty), drzwi i ucieczka NPC na prawdziwych danych, zadania Tribunalu i Bloodmoonu.
+
+## 6. Końcowa weryfikacja P2 (2026-12-08, `RAPORT-ETAP10.md` § 11)
+
+* Walka dystansowa porównana z działającym OpenMW 0.51 (nowy scenariusz MCP `rangedcmp`): 14/14 serii zgodnych
+  po poprawkach (broń rzucana, zużycie łuku przy chybieniu w świat, pociski czarów, bez tarcz żywiołów w 0.51).
+* Znaleziona i poprawiona niezgodność blokująca rozgrywkę: gracz nie umierał od ciosu, czaru ani SetHealth.
+* Strażnik po napaści: pierwotnego przebiegu nie odtworzono dokładnie; mechanizm objawu – ustawienie strażnika
+  przez scenariusz w miejscu bez dojścia (poprawione), przy okazji warunek wysokości w AiPursue.
+* Scenariusze na danych: pogoda (6/6), śmierć i wczytanie (3/3 po poprawce), ucieczka (3/3), drzwi (3/5),
+  fragmenty Tribunalu i Bloodmoonu (z prawdziwymi skryptami i przejściami komórek) – bez porównania z OpenMW.
+* Zrzuty OpenMW ↔ Godot (3440×1440, bez przejmowania fokusu): woda, oświetlenie, noc, deszcz, burza, popiół,
+  śnieg, wnętrze. Różnice: brak cząstek śniegu i popiołu w porcie (P2, do wyjaśnienia), woda/niebo/gwiazdy
+  (kosmetyczne). Księżyce, broń w 1. osobie i efekty czarów – nieporównane.
+* Nowe P2 (nieporównane z OpenMW): wędrówka NPC (Teleri Helvi, Seyda Neen) objazdem z siatki nawigacji ~1,9 ×
+  promienia AiWander – stage8 „ruch NPC” niezaliczony 2 z 6 przebiegów; NPC nie doszedł przez drzwi na inne piętro
+  w 1 z 5 prób (Ald-ruhn).

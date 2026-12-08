@@ -121,6 +121,7 @@ func _run() -> void:
 	var by_type := {}
 	var fell := 0
 	var outside := 0
+	var outside_list := []
 	var mobile := 0
 	var mobile_moved := 0
 	for n in ai.actor_nodes():
@@ -150,8 +151,11 @@ func _run() -> void:
 				var a3 := Vector2(float(anchor[0]), float(anchor[1]))
 				if Vector2(p.x, p.y).distance_to(a3) > dist + 400.0:
 					outside += 1
+					outside_list.append({"id": _base(n), "from_anchor": snappedf(Vector2(p.x, p.y).distance_to(a3), 1.0),
+						"wander_distance": dist, "moved": snappedf(d, 1.0), "start": _v(start[sid]), "anchor": [snappedf(float(anchor[0]), 1.0), snappedf(float(anchor[1]), 1.0)],
+						"pos": _v(p), "creature": String(n.get_meta("mw_actor", "")) == "creature"})
 	_step("ruch NPC wg pakietów (%.0f s)" % secs, fell == 0 and outside == 0 and (mobile == 0 or mobile_moved > 0),
-		{"actors": actors.size(), "by_package": by_type, "fell": fell, "wander_outside_range": outside,
+		{"actors": actors.size(), "by_package": by_type, "fell": fell, "wander_outside_range": outside, "outside": outside_list,
 		"wander_distance_gt0": mobile, "wander_distance_gt0_moved": mobile_moved})
 	# powitanie
 	var greeter: Node3D = null
