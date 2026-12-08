@@ -2201,7 +2201,7 @@ Poprawki warunków porównania po pierwszych przebiegach (przebiegi z błędnymi
 - Godot: zasięg widzenia jak profil OpenMW (32768 j. = 468,2 m) i daleki teren z obiektami (wcześniej 1500 m bez
   dalekiego terenu – brak drzew na drugim brzegu).
 
-Wyniki (`Raporty/mcp/zrzuty/2026-12-08-192339-porownanie`; arkusze i metryki lokalnie w `.mwgodot-diag`,
+Wyniki (`Raporty/mcp/zrzuty/2026-12-08-192339-porownanie`; metryki lokalnie w `.mwgodot-etap10-logi/p2`,
 poza repozytorium; średnia różnica bezwzględna RGB 0–255):
 
 | Ujęcie | Różnica | Obserwacje (obiektywne: obecność elementów, jasność) |
