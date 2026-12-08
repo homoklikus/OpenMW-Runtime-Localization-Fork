@@ -445,7 +445,10 @@ func tick(dt: float) -> void:
 func pursue(n: CharacterBody3D, p: Dictionary, dt: float) -> bool:
 	if bounty() <= 0 or main.combat.is_dead(main.combat.player_fighter()):
 		return true
-	var reached: bool = main.ai.path_to(n, main.ai.mw_pos(main.player), dt, 100.0, true)
+	# AiPursue::execute: dotarcie = koniec drogi (tolerancja 100 j.) i różnica wysokości < 100 j. – strażnik
+	# piętro niżej (pod pomostem, u stóp schodów) nie zatrzymuje gracza, dopóki nie dojdzie wyżej
+	var dest: Vector3 = main.ai.mw_pos(main.player)
+	var reached: bool = main.ai.path_to(n, dest, dt, 100.0, true) and absf(dest.z - main.ai.mw_pos(n).z) < 100.0
 	if reached and main.ai._los(main.player, n):
 		main.ai._stop(n)
 		if main.dialogue_window != null and not main.dialogue_window.visible:

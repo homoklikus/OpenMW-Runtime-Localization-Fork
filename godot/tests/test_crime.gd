@@ -101,6 +101,25 @@ func _run() -> void:
 	check(b1 >= 1, "strażnik widzi – grzywna %d" % b1)
 	check(_has_pursue(ai, watch), "strażnik dostaje pakiet pościgu")
 	check(bool(main.combat._actor_state(main.combat.fighter_of(watch)).get("alarmed", false)), "strażnik zaalarmowany")
+	# AiPursue: dotarcie wymaga różnicy wysokości < 100 j. – gracz 3 m nad strażnikiem (20 cm obok) nie jest
+	# zatrzymywany, choć droga się skończyła
+	main.player.set_physics_process(false)
+	watch.set_physics_process(false)
+	var pz: Vector3 = main.player.global_position
+	main.player.global_position = watch.global_position + Vector3(0.2, 3.0, 0)
+	var opened_high := false
+	for i in 30:
+		cr.pursue(watch, {}, 1.0 / 60.0)
+		opened_high = opened_high or (main.dialogue_window != null and main.dialogue_window.visible)
+		await process_frame
+	check(not opened_high, "pościg: gracz 3 m wyżej – strażnik nie zagaduje (różnica wysokości ≥ 100 j.)")
+	if main.dialogue_window != null and main.dialogue_window.visible:
+		main.dialogue_window.close(true)
+	main.player.global_position = pz
+	main.player.set_physics_process(true)
+	watch.set_physics_process(true)
+	if not _has_pursue(ai, watch):
+		ai.stack(watch, {"type": "pursue", "target": "player", "priority": 2}, false)
 	Engine.time_scale = 3.0
 	var talk := await _until(func(): return main.dialogue_window != null and main.dialogue_window.visible, 900)
 	check(talk >= 0, "strażnik podbiega i zagaduje gracza")

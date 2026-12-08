@@ -138,6 +138,46 @@ func _run() -> void:
 	check(bool(shot2.get("shot", false)) and main.projectiles.is_empty() and cb.health(crf) < hc,
 		"pocisk trafił kształt kolizji stworzenia nad modelem (%s → %s, model %.2f m)" % [hc, cb.health(crf), top])
 	main.player.set_physics_process(true)
+	# projectileHit bez celu (pocisk w ścianę/ziemię): łuk traci 1 punkt stanu (reduceWeaponCondition(0, false))
+	var bh0: float = cb.item_health(cb.weapon(me))
+	cb.projectile_miss(me, cb.weapon(me))
+	check(near(bh0 - cb.item_health(cb.weapon(me)), 1.0), "pocisk w świat: łuk −1 stanu (%s → %s)" % [bh0, cb.item_health(cb.weapon(me))])
+	# broń rzucana (weapon == projectile): obrażenia rzutu liczone dwa razy, bez stanu (brak HasHealth), stos zostaje
+	# w ręce po rzutach
+	inv.add("player", {}, "synth_dart", 5)
+	main.equip_item("synth_dart")
+	var dart: Dictionary = cb.weapon(me)
+	cb.set_health(gf, cb.max_health(gf))
+	var hd0: float = cb.health(gf)
+	var rd: Dictionary = cb.projectile_hit(me, gf, dart, dart, 1.0, 0)
+	var sf: float = float(cb._gmst("fDamageStrengthBase", 0.5)) + float(cb.attributes(me)[0]) * float(cb._gmst("fDamageStrengthMult", 0.1)) * 0.1
+	var exp_d := 2.0 * 3.0 * sf
+	check(bool(rd.get("success", false)) and near(hd0 - cb.health(gf), exp_d * exp_d / (exp_d + cb.armor_rating(gf)), 0.05),
+		"broń rzucana: 2 × (1..3 przy sile 1) × siła = %.2f przed pancerzem (%s)" % [exp_d, hd0 - cb.health(gf)])
+	check(near(cb.item_health(cb.weapon(me)), 50.0) and String(cb.weapon(me).get("id", "")) == "synth_dart", "broń rzucana bez zużycia stanu (%s)" % [cb.weapon(me).get("id")])
+	main.weapon_drawn = true
+	for k in 3:
+		main._attack_hold = main.ATTACK_WINDUP_SECONDS
+		main.player_attack()
+		for i in 5:
+			await process_frame
+	check(inv.count_of("player", {}, "synth_dart") == 2 and String(cb.weapon(me).get("id", "")) == "synth_dart",
+		"po 3 rzutach zostały 2 rzutki, nadal w ręce (%d, %s)" % [inv.count_of("player", {}, "synth_dart"), cb.weapon(me).get("id")])
+	for i in 60:
+		await process_frame
+		if main.projectiles.is_empty():
+			break
+	# pocisk czaru: trafiony aktor dostaje także efekty obszarowe (CastSpell::inflict RT_Target), rzucający
+	# w promieniu wybuchu nie (explodeSpell pomija rzucającego)
+	cb.set_health(gf, cb.max_health(gf))
+	var hp_me: float = cb.health(me)
+	var hg0: float = cb.health(gf)
+	main.player.global_position = g.global_position + Vector3(1.0, 0, 0)
+	main.explode_bolt({"att": me, "bolt": [{"effect": 14, "min": 10, "max": 10, "area": 10, "duration": 1, "range": 2}],
+		"source": {"id": "test_ball", "name": "Ball", "kind": "spell"}, "spell": {}}, g.global_position + Vector3(0, 1, 0), gf)
+	for i in 70:
+		await process_frame
+	check(cb.health(gf) < hg0 and near(cb.health(me), hp_me, 0.01), "kula ognia: trafiony cel traci zdrowie (%s → %s), rzucający w promieniu nie (%s → %s)" % [hg0, cb.health(gf), hp_me, cb.health(me)])
 	cb.test_roll = -1
 	# zapis stanu aktorów
 	var path := ProjectSettings.globalize_path("user://test_saves/walka.mwsave")
@@ -172,5 +212,24 @@ func _run() -> void:
 		check(not main.menu_mode.visible and main.state.is_enabled(vsid) == persistent, "Dispose of Corpse: ciało usunięte (trwałe zostaje)")
 	else:
 		check(false, "ponowne przeszukanie ciała")
+	# TGM (tryb boga): efekt ognia nie zabiera graczowi zdrowia (applyMagicEffect: !godmode)
+	var pg: Dictionary = cb.player_fighter()
+	pst.erase("knocked_down")
+	cb.set_health(pg, cb.max_health(pg))
+	main.god_mode = true
+	var hgod: float = cb.health(pg)
+	main.magic.inflict(pg, {}, {"id": "test_fire", "name": "Fire", "kind": "potion"}, [{"effect": 14, "min": 10, "max": 10, "duration": 1, "range": 0}])
+	for i in 70:
+		await process_frame
+	check(near(cb.health(pg), hgod, 0.01), "TGM: ogień nie rani gracza (%s → %s)" % [hgod, cb.health(pg)])
+	main.god_mode = false
+	# śmierć gracza od ciosu NPC kończy grę (Actors::killDeadActors → StateManager::endGame); wcześniej is_dead(gracz)
+	# wynikało ze zdrowia i ścieżka „zdrowie ≤ 0 i nie martwy” nigdy nie wywoływała śmierci gracza
+	var pkill: Dictionary = cb.player_fighter()
+	pst.erase("knocked_down")
+	var gw := _ref(main, "synth_villager_f")
+	cb.on_hit(pkill, cb.fighter_of(gw), {"health": 100000.0}, true)
+	await _frames(3)
+	check(main.game_state == "ended", "śmierć gracza od ciosu kończy grę (%s)" % main.game_state)
 	print("RESULT ", JSON.stringify({"checks": checks, "failures": failures}))
 	quit(1 if failures.size() > 0 else 0)

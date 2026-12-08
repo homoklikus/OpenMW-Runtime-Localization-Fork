@@ -1214,6 +1214,11 @@ func _caster_of(entry: Dictionary) -> Dictionary:
 ## applyActorMagicEffect – zmiany statystyk.
 func _actor_effect(f: Dictionary, entry: Dictionary, e: Dictionary, amount: float) -> void:
 	var id := int(e.effect)
+	# applyMagicEffect: tryb boga (TGM) – gracz bez obrażeń od efektów uszkadzających (ogień, mróz, prąd, trucizna,
+	# uszkodzenie zdrowia/magii/kondycji/atrybutu/umiejętności); efekty wysysające zostają (różnica opisana)
+	if f.kind == "player" and bool(main.get("god_mode")) and id in [FX_FIRE, FX_SHOCK, FX_FROST, FX_DAMAGE_HEALTH, FX_POISON,
+			FX_DAMAGE_MAGICKA, FX_DAMAGE_FATIGUE, FX_DAMAGE_ATTRIBUTE, FX_DAMAGE_SKILL]:
+		return
 	var p := pools(f) if id in [17, 21, 22, 26, 74, 78, 85, 89] else {}
 	match id:
 		FX_FIRE, FX_SHOCK, FX_FROST, FX_DAMAGE_HEALTH, FX_POISON:

@@ -1404,7 +1404,7 @@ func _shoot(att: Dictionary, w: Dictionary, wt: int, strength: float) -> Diction
 	nd.global_position = cam.global_position - cam.global_transform.basis.z * 0.5
 	_projectile_model(nd, ammo)
 	_orient_projectile(nd, -cam.global_transform.basis.z)
-	projectiles.append({"node": nd, "vel": -cam.global_transform.basis.z * speed, "att": att, "launcher": w if wt != 11 else {},
+	projectiles.append({"node": nd, "vel": -cam.global_transform.basis.z * speed, "att": att, "launcher": w,
 		"ammo": ammo, "strength": strength, "life": 10.0})
 	return {"success": true, "shot": true}
 
@@ -1456,6 +1456,8 @@ func _update_combat(dt: float) -> void:
 			combat.projectile_hit(p.att, hit_actor, p.launcher, p.ammo, float(p.strength))
 			_end_projectile(p)
 		elif not wall.is_empty() or p.life <= 0.0:
+			if not wall.is_empty():
+				combat.projectile_miss(p.att, p.launcher)   # projectileHit bez celu: zużycie łuku/kuszy
 			_end_projectile(p)
 		else:
 			nd.global_position = to
@@ -1611,7 +1613,7 @@ func npc_shoot(n: Node3D, target: Node3D, att: Dictionary, strength := 1.0) -> v
 	nd.global_position = from + dir * 0.6
 	_projectile_model(nd, ammo)
 	_orient_projectile(nd, vel)
-	projectiles.append({"node": nd, "vel": vel, "att": att, "launcher": w if wt != 11 else {}, "ammo": ammo,
+	projectiles.append({"node": nd, "vel": vel, "att": att, "launcher": w, "ammo": ammo,
 		"strength": clampf(strength, 0.0, 1.0), "life": 10.0, "shooter": n})
 
 ## Śmierć: aktor – stan, licznik zabitych (Dead w dialogach, GetDeadCount), OnDeath, ciało do przeszukania;
@@ -2128,12 +2130,13 @@ func _aim_bolt(nd: Node3D, dir: Vector3) -> void:
 
 ## Wybuch czaru (explodeSpell): efekty z obszarem na aktorów w promieniu obszar × 22 jednostki (stopy).
 func explode_bolt(p: Dictionary, at: Vector3, hit: Dictionary) -> void:
-	var direct := []
-	for e in p.bolt:
-		if int(e.get("area", 0)) <= 0:
-			direct.append(e)
-	if not hit.is_empty() and not direct.is_empty():
-		magic.bolt_hit(p.att, hit, p.source, direct, p.spell)
+	# CastSpell::inflict(cel, RT_Target): trafiony aktor dostaje wszystkie efekty zasięgu „cel”, także obszarowe;
+	# explodeSpell: efekty obszarowe dla aktorów w promieniu obszar × 22 j. od miejsca trafienia (pozycja aktora),
+	# z pominięciem rzucającego i trafionego celu, każdy aktor raz ze wszystkimi efektami, które go objęły
+	if not hit.is_empty():
+		magic.bolt_hit(p.att, hit, p.source, p.bolt, p.spell)
+	var skip := [String(p.att.get("sid", "")), String(hit.get("sid", ""))]
+	var per := {}
 	for e in p.bolt:
 		var area := int(e.get("area", 0))
 		if area <= 0:
@@ -2150,8 +2153,14 @@ func explode_bolt(p: Dictionary, at: Vector3, hit: Dictionary) -> void:
 				if n.has_meta("mw_actor") and not n.get_meta("mw_disabled", false) and (n as Node3D).global_position.distance_to(at) <= radius:
 					targets.append(combat.fighter_of(n))
 		for t in targets:
-			if not t.is_empty():
-				magic.bolt_hit(p.att, t, p.source, [e], p.spell)
+			var sid := String(t.get("sid", "")) if not t.is_empty() else ""
+			if sid.is_empty() or sid in skip:
+				continue
+			if not per.has(sid):
+				per[sid] = [t, []]
+			(per[sid][1] as Array).append(e)
+	for sid in per:
+		magic.bolt_hit(p.att, per[sid][0], p.source, per[sid][1], p.spell)
 	# model i dźwięk obszaru (explodeSpell); dźwięk trafienia gra playEffects przy nałożeniu efektu na cel
 	if spell_vfx != null:
 		spell_vfx.explode(p.bolt, at)
@@ -2844,6 +2853,11 @@ func _process(_d: float) -> void:
 	_perf_mark("map")
 	if not get_tree().paused:
 		_update_player_rpg(_d)
+		# Actors::update → killDeadActors: śmierć gracza z każdego źródła (cios, czar, skrypt SetHealth, choroba);
+		# is_dead(gracz) wynika z samego zdrowia, więc ścieżki „health ≤ 0 i nie martwy” nie widziały śmierci gracza
+		if game_state == "running" and not _death_handled and combat != null \
+				and float(player_stats().get("health", 1.0)) <= 0.0:
+			on_actor_died(combat.player_fighter(), {})
 		_update_werewolf_view()
 		if ai != null and player_body != null:              # setVisibility(1) gracza: Niewidzialność, Kameleon
 			var pa: float = ai.actor_alpha(combat.player_fighter(), true)

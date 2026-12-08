@@ -457,7 +457,7 @@ func weapon_damage(att: Dictionary, w: Dictionary, attack_type: int, strength: f
 
 func adjust_weapon_damage(dmg: float, att: Dictionary, w: Dictionary) -> float:
 	var mh := float(w.rec.get("health", 0))
-	if mh > 0.0:
+	if mh > 0.0 and main.interaction.inventory.has_item_health("weapon", w.rec):
 		dmg *= item_health(w) / mh
 	var at := attributes(att)
 	return dmg * (float(_gmst("fDamageStrengthBase", 0.5)) + float(at[A_STRENGTH]) * float(_gmst("fDamageStrengthMult", 0.1)) * 0.1)
@@ -492,7 +492,8 @@ func attack_fatigue(att: Dictionary, w: Dictionary, strength: float) -> float:
 
 func reduce_weapon_condition(att: Dictionary, damage: float, hit: bool) -> void:
 	var w := weapon(att)
-	if w.is_empty() or float(w.rec.get("health", 0)) <= 0.0:
+	# hasItemHealth: broń rzucana i amunicja bez wytrzymałości (WeaponType bez HasHealth) – stan się nie zmienia
+	if w.is_empty() or float(w.rec.get("health", 0)) <= 0.0 or not main.interaction.inventory.has_item_health("weapon", w.rec):
 		return
 	var x := maxf(1.0, float(_gmst("fWeaponDamageMult", 0.1)) * (damage if hit else 0.0))
 	var h := item_health(w)
@@ -847,8 +848,8 @@ func projectile_hit(att: Dictionary, vic: Dictionary, launcher: Dictionary, ammo
 	if not launcher.is_empty():
 		dmg = adjust_weapon_damage(dmg, att, launcher)
 	reduce_weapon_condition(att, dmg, true)
-	# resistNormalWeapon tylko dla broni rzucanej albo zwykłego łuku/kuszy (isNormalWeapon); applyWerewolfDamageMult
-	if launcher.is_empty() or is_normal_weapon(launcher):
+	# resistNormalWeapon tylko dla broni rzucanej (weapon == projectile) albo zwykłego łuku/kuszy (isNormalWeapon)
+	if launcher.is_empty() or String(launcher.get("id", "")) == String(ammo.get("id", "")) or is_normal_weapon(launcher):
 		dmg = resist_normal(vic, ammo, dmg)
 	dmg = werewolf_damage_mult(vic, ammo, dmg)
 	if att.kind == "player":
@@ -859,12 +860,11 @@ func projectile_hit(att: Dictionary, vic: Dictionary, launcher: Dictionary, ammo
 		dmg *= float(_gmst("fCombatKODamageMult", 1.5))
 		if not kd and main.audio != null:
 			main.audio.play("critical damage", vic.node.global_position if vic.get("node") is Node3D else null)
-	# applyOnStrikeEnchantment pocisku i tarcze żywiołów ofiary przed obrażeniami (onHit); niezaczarowany pocisk
+	# applyOnStrikeEnchantment pocisku przed obrażeniami (onHit); niezaczarowany pocisk
 	# trafiający NPC/stworzenie – z szansą fProjectileThrownStoreChance w jego ekwipunku
 	var ench := false
 	if main.magic != null and main.magic.main != null:
-		ench = main.magic.on_strike(att, vic, ammo, true)
-		elemental_shields(att, vic)
+		ench = main.magic.on_strike(att, vic, ammo, true)       # 0.51: bez tarcz żywiołów dla pocisków
 	var stored := false
 	if vic.kind != "player" and not ench and not String(ammo.get("id", "")).is_empty() \
 			and rng.randf() < float(_gmst("fProjectileThrownStoreChance", 25.0)) / 100.0:
@@ -875,6 +875,16 @@ func projectile_hit(att: Dictionary, vic: Dictionary, launcher: Dictionary, ammo
 	res["stored"] = stored
 	res["chance"] = chance
 	return res
+
+## projectileHit bez celu (pocisk trafił świat albo wodę): reduceWeaponCondition(0, false, łuk) – łuk/kusza traci
+## 1 punkt stanu, jeśli nadal jest w prawej ręce strzelającego (ProjectileManager: mBowId); broń rzucana – bez zmian.
+func projectile_miss(att: Dictionary, launcher: Dictionary) -> void:
+	if launcher.is_empty() or att.is_empty():
+		return
+	var w := weapon(att)
+	if w.is_empty() or String(w.id).get_slice("#", 0).to_lower() != String(launcher.get("id", "")).get_slice("#", 0).to_lower():
+		return
+	reduce_weapon_condition(att, 0.0, false)
 
 ## isNormalWeapon: bez flagi srebra i magii, bez zaklęcia (Enchanted weapons are magical – domyślnie tak).
 func is_normal_weapon(w: Dictionary) -> bool:

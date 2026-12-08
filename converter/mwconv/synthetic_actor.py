@@ -606,7 +606,10 @@ def _stage7_records() -> list:
                             W.sub("WPDT", struct.pack("<fiHHffH", 5.0, 50, 9, 200, 1.0, 1.0, 10) + bytes([1, 10, 0, 0, 0, 0]) + struct.pack("<i", 0))])
     arrow = W.record("WEAP", [W.sub("NAME", W.zs("synth_arrow")), W.sub("FNAM", W.zs("Strzala testowa")),
                               W.sub("WPDT", struct.pack("<fiHHffH", 0.1, 1, 12, 0, 1.0, 1.0, 0) + bytes([2, 6, 0, 0, 0, 0]) + struct.pack("<i", 0))])
-    return [athletics, merc, fire, bolt, bow, arrow, _trader()] + refusal + [_gmst(k, v) for k, v in {**GMST_STAGE7, **GMST_TRADE}.items()]
+    # broń rzucana (MarksmanThrown, typ 11): wytrzymałość w rekordzie, ale bez HasHealth – stan się nie zmienia
+    dart = W.record("WEAP", [W.sub("NAME", W.zs("synth_dart")), W.sub("FNAM", W.zs("Rzutka testowa")),
+                             W.sub("WPDT", struct.pack("<fiHHffH", 0.2, 5, 11, 50, 1.0, 1.0, 0) + bytes([1, 3, 0, 0, 0, 0]) + struct.pack("<i", 0))])
+    return [athletics, merc, fire, bolt, bow, arrow, dart, _trader()] + refusal + [_gmst(k, v) for k, v in {**GMST_STAGE7, **GMST_TRADE}.items()]
 
 
 GMST_MAGIC = {"fPotionStrengthMult": 0.5, "fPotionT1MagMult": 1.5, "fPotionT1DurMult": 0.5, "iAlchemyMod": 2,
