@@ -119,6 +119,31 @@ local function setHour(hour)
     if not ok then log('WARN gamehour ' .. tostring(err)) end
 end
 
+-- etap 10: pogoda ujęcia podtrzymywana w czasie ustalania – losowanie pogody regionu (co Weather_Hours_Between_
+-- Weather_Changes godzin gry, także po przestawieniu godziny) mogło zastąpić ustawioną pogodę; ponowne changeWeather
+-- przy już trwającym przejściu tylko ustawia ją w kolejce (WeatherManager::addWeatherTransition)
+local function applyWeather(shot)
+    if shot.interior or not shot.weather then return end
+    local cell = world.getExteriorCell(shot.cell[1], shot.cell[2])
+    if cell and cell.region then
+        local record = core.weather.records[shot.weather]
+        if record then
+            local ok, err = pcall(core.weather.changeWeather, cell.region, record)
+            if not ok then log('WARN weather ' .. tostring(err)) end
+        end
+    end
+end
+
+local function weatherState()
+    local ok, res = pcall(function()
+        local cur, nxt = core.weather.getCurrent(), core.weather.getNext()
+        return tostring(cur and cur.name) .. ' -> ' .. tostring(nxt and nxt.name)
+    end)
+    return ok and res or ('? ' .. tostring(res))
+end
+
+local lastWeatherApply = 0
+
 local function startShot(shot)
     if shot.interior then
         -- etap 10: ujęcie we wnętrzu (bez pogody)
@@ -148,6 +173,13 @@ return {
             local now = core.getRealTime()
             if phase == 'wait_player' then
                 log('START ' .. tostring(#S.shots))
+                -- etap 10: postać od razu na pozycję pierwszego ujęcia – start --start=<komórka> stawia ją
+                -- w środku komórki (często w modelu budynku) na czas initialDelay
+                local first = S.shots[1]
+                if first then
+                    local p = util.vector3(first.player[1], first.player[2], first.player[3])
+                    player:teleport(first.interior or '', p, { onGround = true })
+                end
                 phase = 'next'
                 deadline = now + S.initialDelay
             elseif phase == 'next' and now >= deadline then
@@ -159,11 +191,14 @@ return {
                     deadline = now + 1.0
                     return
                 end
-                world.setGameTimeScale(S.fastTimeScale)
+                world.setGameTimeScale(shot.timeScale or S.fastTimeScale)   -- pogoda: wolno, bez losowania nowej
                 startShot(shot)
                 log('SHOT ' .. shot.id)
                 phase = 'settle'
-                deadline = now + S.settleSeconds
+                deadline = now + (shot.settle or S.settleSeconds)   -- pogoda: przejście w czasie rzeczywistym
+            elseif phase == 'settle' and now < deadline and now - lastWeatherApply >= 1.0 then
+                lastWeatherApply = now
+                applyWeather(S.shots[index])
             elseif phase == 'settle' and now >= deadline then
                 dumpBounds(S.shots[index])
                 dumpEnabled(S.shots[index])
@@ -177,6 +212,7 @@ return {
             elseif (phase == 'render' or phase == 'capture') and #frozen > 0 and now < deadline then
                 holdActors(false)
             elseif phase == 'render' and now >= deadline then
+                log('WEATHER ' .. S.shots[index].id .. ' ' .. weatherState())
                 log('READY ' .. S.shots[index].id)
                 phase = 'capture'
                 deadline = now + S.captureSeconds

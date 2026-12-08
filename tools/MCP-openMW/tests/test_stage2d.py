@@ -51,3 +51,46 @@ def test_queue_replaces_shots(tmp_path):
     assert [x["id"] for x in sj["shots"]] == ["npc-a"] and sj["shots"][0]["actors"][0]["id"] == "a"
     assert not (zr / capture.QUEUE_NAME).exists() and (run_dir / capture.QUEUE_NAME).is_file()
     assert capture.apply_queue(run_dir, E()) is None
+
+
+def test_queue_options_no_focus_and_resolution(tmp_path, monkeypatch):
+    """Etap 10: kolejka ujęć z opcjami – 3440×1440, kursor nieprzechwytywany, zrzut bez aktywowania okna."""
+    class E:
+        cfg = {"profiles": {"ext": {"target": "external", "paths": {}, "command": ["true", "{shots}", "{out}"]}}}
+
+        def p(self, rel):
+            return Path(rel)
+
+    zr = tmp_path / "zrzuty"
+    run_dir = zr / "2026-01-01-porownanie"
+    shot = capture.Shot("c0_0", [0, 0], [0.0] * 3, [0.0] * 3, 0.0, 0.0)
+    capture.prepare(E(), "ext", [shot], run_dir)
+    from dataclasses import asdict
+    (zr / capture.QUEUE_NAME).write_text(json.dumps({"shots": [asdict(shot)],
+                                                     "options": {"resolution": [3440, 1440], "no_focus": True,
+                                                                 "port_settings": {"distant_terrain": True}}}))
+    capture.apply_queue(run_dir, E())
+    sj = json.loads((run_dir / "ext/shots.json").read_text())
+    assert sj["shots"][0]["port_settings"] == {"resolution": "3440x1440", "distant_terrain": True}
+    st = capture._options_settings({"resolution": [3440, 1440]})
+    assert st["Video"]["resolution x"] == "3440" and st["Input"]["grab cursor"] == "false"
+    assert capture.SETTINGS_OVERRIDES["Video"]["resolution x"] == "1920"          # domyślne bez zmian
+    calls = []
+    monkeypatch.setattr(capture, "_x", lambda cmd, timeout=10.0: calls.append(cmd) or
+                        type("R", (), {"returncode": 1, "stdout": "", "stderr": ""})())
+    sd = tmp_path / "shots"
+    sd.mkdir()
+    assert capture.grab("0x1", sd, tmp_path / "x.png", wait=0.3, no_focus=True) == "failed"
+    assert not any("windowactivate" in c for c in calls)
+    assert calls[0] == ["xdotool", "key", "--window", "0x1", "F12"]
+
+
+def test_shot_settle_in_scenario():
+    s = capture.Shot("w", [0, 0], [0.0] * 3, [0.0] * 3, 0.0, 0.0, weather="Rain", settle=75.0, timeScale=1.0)
+    lua = capture.scenario_lua([s], capture.DEFAULT_TIMING)
+    assert "settle = 75.0" in lua and "timeScale = 1.0" in lua
+    assert "settle" not in capture.scenario_lua([capture.Shot("c", [0, 0], [0.0] * 3, [0.0] * 3, 0.0, 0.0)],
+                                                capture.DEFAULT_TIMING).split("shots")[1]
+    g = (Path(capture.LUA_DIR) / "scripts/rlf_capture/global.lua").read_text()
+    assert "local first = S.shots[1]" in g
+    assert "shot.settle or S.settleSeconds" in g and "shot.timeScale or S.fastTimeScale" in g

@@ -28,6 +28,8 @@ SETTINGS_OVERRIDES = {
     "Video": {"resolution x": "1920", "resolution y": "1080", "window mode": "2", "vsync mode": "0"},
     "General": {"screenshot format": "png"},
     "Camera": {"field of view": "60"},
+    # kursor nie jest przechwytywany: okno silnika nie zabiera myszy użytkownikowi (etap 10, zrzuty bez fokusu)
+    "Input": {"grab cursor": "false"},
 }
 COPY_USER_FILES = ("world.cfg", "shaders.yaml", "input_v3.xml")
 
@@ -52,6 +54,10 @@ class Shot:
     interior: Optional[str] = None               # etap 10: nazwa komórki wnętrza (kamera i gracz w jej układzie)
     console: Optional[str] = None                # tylko profil zewnętrzny (OpenMWGodot): polecenia konsoli przed zrzutem
     port_settings: Optional[dict] = None         # tylko profil zewnętrzny: nadpisania ustawień portu dla ujęcia
+    settle: Optional[float] = None               # etap 10: własny czas ustalania [s] (przejście pogody w OpenMW
+                                                 # liczy się w sekundach rzeczywistych: 1 / Transition_Delta, do ~67 s)
+    timeScale: Optional[float] = None            # etap 10: skala czasu w czasie ustalania (pogoda: 1 – bez losowania
+                                                 # nowej pogody regionu co kilka godzin gry przy szybkim czasie)
 
 
 def repeat_shots(shots: list[Shot], repeat: int = 1) -> list[Shot]:
@@ -92,7 +98,7 @@ def scenario_lua(shots: list[Shot], timing: dict) -> str:
         d.pop("visibility", None)
         d.pop("console", None)
         d.pop("port_settings", None)
-        for k in ("fov", "actors", "dump_enabled", "interior"):
+        for k in ("fov", "actors", "dump_enabled", "interior", "settle", "timeScale"):
             if d.get(k) is None:
                 d.pop(k, None)
         lines.append("        " + _lua_value(d) + ",")
@@ -199,14 +205,31 @@ def _write_settings(path: Path, overrides: dict) -> None:
     path.write_text("\n".join(out), encoding="utf-8")
 
 
-def prepare_external(env, profile: str, shots: list[Shot], run_dir: Path) -> dict:
+def _options_settings(options: Optional[dict]) -> dict:
+    """Nadpisania settings.cfg z opcji kolejki ujęć (np. {"resolution": [3440, 1440]})."""
+    out = {sec: dict(kv) for sec, kv in SETTINGS_OVERRIDES.items()}
+    res = (options or {}).get("resolution")
+    if res:
+        out["Video"]["resolution x"], out["Video"]["resolution y"] = str(int(res[0])), str(int(res[1]))
+    return out
+
+
+def prepare_external(env, profile: str, shots: list[Shot], run_dir: Path, options: Optional[dict] = None) -> dict:
     """Profil "target": "external" – inny silnik (np. OpenMWGodot) z własnym programem zrzutów. MCP przekazuje
     listę ujęć (shots.json, ta sama konwencja kamery) i odbiera <katalog>/shot-<id>.png + result.json
     {"shots": [{"id", "file", "method"}], "errors": [...]}. Polecenie: "command" + {shots} {out} w "args"."""
     prof = env.cfg["profiles"][profile]
     base = run_dir / profile
     base.mkdir(parents=True, exist_ok=True)
-    (base / "shots.json").write_text(json.dumps({"shots": [asdict(s) for s in shots]}, ensure_ascii=False, indent=1),
+    shot_dicts = [asdict(s) for s in shots]
+    res = (options or {}).get("resolution")
+    common = dict((options or {}).get("port_settings") or {})    # np. zasięg widzenia jak profil OpenMW
+    if res:                                       # rozdzielczość portu jak OpenMW (ustawienia portu dla ujęcia)
+        common["resolution"] = f"{int(res[0])}x{int(res[1])}"
+    if common:
+        for d in shot_dicts:
+            d["port_settings"] = {**common, **(d.get("port_settings") or {})}
+    (base / "shots.json").write_text(json.dumps({"shots": shot_dicts}, ensure_ascii=False, indent=1),
                                      encoding="utf-8")
     subst = {"shots": str(base / "shots.json"), "out": str(base)}
     for k, v in prof.get("paths", {}).items():
@@ -241,10 +264,11 @@ def run_external(plan: dict, timeout: float, popen=subprocess.Popen) -> dict:
 
 
 def prepare(env, profile: str, shots: list[Shot], run_dir: Path, timing: Optional[dict] = None,
-            start_cell: str = "Balmora") -> dict:
+            start_cell: str = "Balmora", options: Optional[dict] = None) -> dict:
+    """options (kolejka ujęć): {"resolution": [w, h], "no_focus": true} – zrzut OpenMW bez aktywowania okna."""
     prof = env.cfg["profiles"][profile]
     if prof.get("target") == "external":
-        return prepare_external(env, profile, shots, run_dir)
+        return prepare_external(env, profile, shots, run_dir, options)
     eff = profiles.effective(env, profile)
     base = run_dir / profile
     cfg, data, ud = base / "cfg", base / "data", base / "userdata"
@@ -256,7 +280,7 @@ def prepare(env, profile: str, shots: list[Shot], run_dir: Path, timing: Optiona
     (data / "scripts/rlf_capture/scenario.lua").write_text(scenario_lua(shots, {**DEFAULT_TIMING, **(timing or {})}),
                                                            encoding="utf-8")
     (cfg / "openmw.cfg").write_text(f'data="{data}"\ncontent=rlf_capture.omwscripts\n', encoding="utf-8")
-    _write_settings(cfg / "settings.cfg", SETTINGS_OVERRIDES)
+    _write_settings(cfg / "settings.cfg", _options_settings(options))
     user_cfg = Path(eff["user_config_dir"])
     copied = []
     for name in COPY_USER_FILES:
@@ -266,7 +290,8 @@ def prepare(env, profile: str, shots: list[Shot], run_dir: Path, timing: Optiona
     cmd, cwd, run_env = engine_command(env, profile, cfg, ud, base, start_cell)
     plan = {"profile": profile, "target": eff["target"], "cmd": cmd, "cwd": cwd, "env": run_env,
             "run_dir": str(base), "log": str(cfg / "openmw.log"), "screenshots": str(ud / "screenshots"),
-            "copied_user_files": copied, "shots": [asdict(s) for s in shots]}
+            "copied_user_files": copied, "shots": [asdict(s) for s in shots],
+            "no_focus": bool((options or {}).get("no_focus"))}
     (base / "plan.json").write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
     return plan
 
@@ -359,9 +384,23 @@ def find_window(timeout: float = 15.0) -> Optional[str]:
     return None
 
 
-def grab(window: Optional[str], shots_dir: Path, dest: Path, wait: float = 5.0) -> str:
-    """F12 w oknie gry (zrzut silnika); gdy plik się nie pojawi — import -window. Zwraca użytą metodę."""
+def grab(window: Optional[str], shots_dir: Path, dest: Path, wait: float = 5.0, no_focus: bool = False) -> str:
+    """F12 w oknie gry (zrzut silnika); gdy plik się nie pojawi — import -window. Zwraca użytą metodę.
+    no_focus: okno nie jest aktywowane – F12 wysłany wprost do okna (XSendEvent, `key --window`), więc klawiatura
+    i mysz użytkownika zostają przy jego oknach; metoda z sufiksem „-nofocus”."""
     before = set(shots_dir.glob("*"))
+    if window and no_focus:
+        _x(["xdotool", "key", "--window", window, "F12"], 5)
+        end = time.time() + wait
+        while time.time() < end:
+            new = [p for p in set(shots_dir.glob("*")) - before if p.stat().st_size > 0]
+            if new:
+                time.sleep(0.5)
+                shutil.move(str(max(new, key=lambda p: p.stat().st_mtime)), dest)
+                return "engine-F12-nofocus"
+            time.sleep(0.2)
+        r = _x(["import", "-window", window, str(dest)], 15)
+        return "import-window-nofocus" if r.returncode == 0 and dest.is_file() else "failed"
     if window:
         _x(["xdotool", "windowactivate", "--sync", window], 5)
         time.sleep(0.3)
@@ -400,7 +439,8 @@ def run(plan: dict, timeout: float = 300.0, popen=subprocess.Popen, grabber=grab
                         sid = line.split(READY, 1)[1].strip()
                         window = window or window_finder()
                         dest = base / f"shot-{sid}.png"
-                        method = grabber(window, Path(plan["screenshots"]), dest)
+                        kw = {"no_focus": True} if plan.get("no_focus") else {}
+                        method = grabber(window, Path(plan["screenshots"]), dest, **kw)
                         results.append({"id": sid, "file": str(dest) if dest.is_file() else None, "method": method})
                     elif DONE in line:
                         status = "done"
@@ -548,7 +588,7 @@ def apply_queue(run_dir: Path, env=None) -> Optional[dict]:
         env = load_env()
     profiles_list = [json.loads(p.read_text(encoding="utf-8"))["profile"] for p in run_dir.glob("*/plan.json")]
     for prof in profiles_list:
-        prepare(env, prof, shots, run_dir, data.get("timing"))
+        prepare(env, prof, shots, run_dir, data.get("timing"), options=data.get("options"))
     q.replace(run_dir / QUEUE_NAME)
     return {"shots": [s.id for s in shots], "profiles": profiles_list}
 
