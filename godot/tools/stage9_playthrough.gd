@@ -76,10 +76,16 @@ func _escort_leader() -> Node3D:
 			return n
 	return null
 
+## Id z gwiazdką na końcu („db_assassin*”) – początek id (obiekty z list poziomowanych i skryptów).
+static func _id_match(id: String, pat: String) -> bool:
+	id = id.to_lower()
+	pat = pat.to_lower()
+	return id.begins_with(pat.trim_suffix("*")) if pat.ends_with("*") else id == pat
+
 func _find(base: String) -> Node3D:
 	for key in main.loaded:
 		for n in main.loaded[key].get_node("Refs").get_children():
-			if String(n.get_meta("mw_base", "")).to_lower() == base.to_lower() and not n.get_meta("mw_disabled", false):
+			if _id_match(String(n.get_meta("mw_base", "")), base) and not n.get_meta("mw_disabled", false):
 				return n
 	return null
 
@@ -96,7 +102,7 @@ func _door_to(dest: String) -> Node3D:
 			if not e.has("door_dest"):
 				continue
 			var dc := String(e.get("door_dest_cell", "")).to_lower()
-			if (dest == "ext" and dc.is_empty()) or (dest != "ext" and dc == dest.to_lower()):
+			if (dest == "ext" and dc.is_empty()) or (dest == "*" and not dc.is_empty()) or (dest != "ext" and dc == dest.to_lower()):
 				return n
 	return null
 
@@ -109,14 +115,14 @@ func _any_hostile() -> bool:
 func _alive(base: String) -> Array:
 	var out := []
 	for n in main.ai.actor_nodes():
-		if String(n.get_meta("mw_base", "")).to_lower() == base and not main.combat.is_dead(main.combat.fighter_of(n)):
+		if _id_match(String(n.get_meta("mw_base", "")), base) and not main.combat.is_dead(main.combat.fighter_of(n)):
 			out.append(n)
 	return out
 
 ## Czy któryś martwy aktor o tym id czeka jeszcze na koniec animacji śmierci (death_pending).
 func _dying(base: String) -> bool:
 	for n in main.ai.actor_refs():
-		if String(n.get_meta("mw_base", "")).to_lower() == base:
+		if _id_match(String(n.get_meta("mw_base", "")), base):
 			var a: Dictionary = main.state.actors.get(String(n.get_meta("mw_sid", "")), {})
 			if bool(a.get("dead", false)) and bool(a.get("death_pending", false)):
 				return true
@@ -240,6 +246,28 @@ func _run() -> void:
 			if main.combat.is_dead(main.combat.player_fighter()):
 				_ev("player_dead", {"cell": here})
 				break
+			# polecenia bez obiektu (komórka "*" – dowolna): console – polecenie konsoli (np. COC, Set), rest – sen
+			# n godzin oknem odpoczynku (GetPCSleep, skrypty snu), wait – s czasu rzeczywistego
+			if (String(g[0]) == "*" or here.begins_with(String(g[0]).to_lower())) and String(g[1]) in ["console", "rest", "wait"]:
+				match String(g[1]):
+					"console":
+						main.console.execute(String(g[2]))
+					"rest":
+						if main.rest_window.open():
+							main.rest_window.sleeping = true
+							main.rest_window.rest(int(g[2]))
+							var rw := 0
+							while main.rest_window.get("_rest") is Dictionary and not (main.rest_window._rest as Dictionary).is_empty() and rw < 3600:
+								await process_frame
+								rw += 1
+					"wait":
+						var tw := Time.get_ticks_msec()
+						while Time.get_ticks_msec() - tw < int(float(g[2]) * 1000.0):
+							await process_frame
+				_ev("goal", {"goal": goal_i, "action": g[1], "id": g[2]})
+				goal_i += 1
+				calm_t = 0.0
+				continue
 			if here.begins_with(String(g[0]).to_lower()) and String(g[1]) == "kill":
 				var pf0: Dictionary = main.combat.player_fighter()
 				if main.combat.health(pf0) < 0.7 * main.combat.max_health(pf0) and not _any_hostile():

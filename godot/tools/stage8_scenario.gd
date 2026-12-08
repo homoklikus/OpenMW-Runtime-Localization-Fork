@@ -65,6 +65,27 @@ func _snapshot(main) -> Dictionary:
 		out[sid] = {"base": _base(n), "pos": main.ai.mw_pos(n), "packages": pk.map(func(p): return String(p.get("type", "")))}
 	return out
 
+## Strażnik 6 m od gracza na tym samym poziomie: kierunek poziomy (od strażnika), wysokość z promienia w dół;
+## kierunek obracany co 45°, aż podłoże jest w ±1 m wysokości gracza. Wcześniej strażnik był przenoszony po linii
+## 3D od swojej pozycji – z dolnego terenu trafiał pod pomost Seyda Neen (w wodzie), skąd nie mógł dojść do gracza.
+func _place_guard(main, guard: Node3D) -> void:
+	var pp: Vector3 = main.player.global_position
+	var d0: Vector3 = guard.global_position - pp
+	d0.y = 0.0
+	d0 = d0.normalized() if d0.length() > 0.01 else Vector3.FORWARD
+	var space: PhysicsDirectSpaceState3D = main.player.get_world_3d().direct_space_state
+	for k in 8:
+		var dir := d0.rotated(Vector3.UP, k * PI / 4.0)
+		var top := pp + dir * 6.0 + Vector3(0, 3.0, 0)
+		var q := PhysicsRayQueryParameters3D.create(top, top - Vector3(0, 8.0, 0))
+		q.collision_mask = MWCoords.MASK_WORLD
+		q.exclude = [main.player.get_rid(), guard.get_rid()]
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty() and absf(hit.position.y - (pp.y - 0.3)) < 1.0:
+			guard.global_position = hit.position + Vector3(0, 0.1, 0)
+			return
+	guard.global_position = pp + d0 * 6.0
+
 func _run() -> void:
 	var main := (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
@@ -195,7 +216,7 @@ func _run() -> void:
 					victim = n
 	if guard != null and victim != null:
 		_before(main, victim, 100.0)
-		guard.global_position = main.player.global_position + (guard.global_position - main.player.global_position).normalized() * 6.0
+		_place_guard(main, guard)
 		_face(guard, main.player)
 		await _frames(5)
 		cr.test_roll = 99
