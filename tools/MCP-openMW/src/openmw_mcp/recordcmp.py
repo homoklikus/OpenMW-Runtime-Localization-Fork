@@ -333,7 +333,10 @@ def run_all(run_dir: Path, timeout: float = 240.0) -> dict:
     """Przebieg w tle: python -m openmw_mcp.recordcmp <run_dir>. Wejście: run_dir/params.json."""
     p = json.loads((run_dir / "params.json").read_text(encoding="utf-8"))
     plan = json.loads((Path(p["plan"])).read_text(encoding="utf-8"))
-    from . import aicmp, knockcmp, mechcmp, swimcmp
+    from . import aicmp, knockcmp, mechcmp, rangedcmp, swimcmp
+    rreq = rangedcmp.pending_request(run_dir)     # porównanie walki dystansowej (etap 10 portu, rangedcmp.py)
+    if rreq is not None:
+        return rangedcmp.run_from_record_run(run_dir, plan, rreq, max(timeout, 900.0))
     kreq = knockcmp.pending_request(run_dir)      # porównanie nokautu (roadmapa 1.2 portu, knockcmp.py)
     if kreq is not None:
         return knockcmp.run_from_record_run(run_dir, plan, kreq)

@@ -1,0 +1,3 @@
+GLOBAL: scripts/rlf_ranged/global.lua
+PLAYER: scripts/rlf_ranged/player.lua
+NPC, CREATURE: scripts/rlf_ranged/actor.lua
