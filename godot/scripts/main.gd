@@ -2198,6 +2198,10 @@ const DEATH_ANIM_SECONDS := 3.0         # bez grupy śmierci w szkielecie gracza
 func resume_after_death() -> void:
 	if game_state == "ended":
 		game_state = "running"
+	# CreatureStats::resurrect: zdrowie = maksimum – inaczej kontrola śmierci w _process zabiłaby gracza ponownie
+	if combat != null and float(player_stats().get("health", 1.0)) <= 0.0:
+		player_stats()["health"] = float(combat.max_health(combat.player_fighter()))
+		player_stats().erase("has_died")
 	_death_handled = false
 	if player_body != null:
 		player_body.revive()
