@@ -12,6 +12,16 @@ var report := {}
 var mat: ShaderMaterial
 var cam: Camera3D
 
+func _cube(c: Color) -> Cubemap:
+	var imgs: Array[Image] = []
+	for i in 6:
+		var im := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+		im.fill(c)
+		imgs.append(im)
+	var cm := Cubemap.new()
+	cm.create_from_images(imgs)
+	return cm
+
 func check(c: bool, m: String) -> void:
 	checks += 1
 	if not c:
@@ -105,7 +115,13 @@ func _run() -> void:
 	mat.set_shader_parameter("sky_color", Color.BLACK)
 	mat.set_shader_parameter("fog_color", Color.BLACK)
 	mat.set_shader_parameter("moon_atmo", PackedVector4Array([Vector4(0, 0, 0, 1.0), Vector4(0, 0, 0, 1)]))
-	mat.set_shader_parameter("night_fade", 1.0)
+	# nocne niebo z kopuły NIF (etap 10, mapy sześcienne zamiast gwiazd proceduralnych): baza – jednolicie
+	# białe „gwiazdy”, warstwy przed/za – przezroczyste; maska księżyca rysowana po nocnym niebie (SkyManager)
+	mat.set_shader_parameter("night_base", _cube(Color(1, 1, 1, 1)))
+	mat.set_shader_parameter("night_pre", _cube(Color(0, 0, 0, 0)))
+	mat.set_shader_parameter("night_top", _cube(Color(0, 0, 0, 0)))
+	mat.set_shader_parameter("has_night", 1.0)
+	mat.set_shader_parameter("night_opacity", 1.0)
 	img = await _shot()
 	var stars_in := 0
 	var stars_out := 0
@@ -121,7 +137,7 @@ func _run() -> void:
 	report["stars_in_shadow"] = stars_in
 	report["stars_top"] = stars_out
 	check(stars_out > 0 and stars_in == 0, "maska księżyca zasłania gwiazdy (w cieniu %d, poza %d)" % [stars_in, stars_out])
-	mat.set_shader_parameter("night_fade", 0.0)
+	mat.set_shader_parameter("night_opacity", 0.0)
 	# przezroczystość 0 – księżyca nie widać
 	mat.set_shader_parameter("sky_color", sky_c)
 	mat.set_shader_parameter("fog_color", sky_c)
