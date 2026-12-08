@@ -115,12 +115,19 @@ func _run() -> void:
 		inv.add("player", {}, "iron dagger", 1)
 		main.equip_item("iron dagger")
 		cb.test_roll = 50
+		# szansa trafienia jak w OpenMW (getHitChance) bywa ≤ 0 przy niskiej umiejętności nowej postaci i obronie
+		# doświadczonego NPC – wtedy chybienie jest poprawne; scenariusz sprawdza ścieżkę trafienia, więc umiejętność
+		# broni gracza 100
+		var wsk: int = cb.weapon_skill(cb.weapon(me))
+		var sk0: float = float((st.skills as Array)[wsk])
+		(st.skills as Array)[wsk] = 100
 		var h1: float = cb.health(target)
 		var r5: Dictionary = cb.melee(me, target, 2, 1.0, 0)
-		_step("trafienie bronią", bool(r5.get("success", false)) and cb.health(target) < h1, {"target": target.base, "chance": r5.get("chance"), "damage": r5.get("damage")})
+		_step("trafienie bronią", bool(r5.get("success", false)) and cb.health(target) < h1, {"target": target.base, "chance": r5.get("chance"), "damage": r5.get("damage"), "skill_before": sk0})
 		cb.set_health(target, 1.0)
 		var r6: Dictionary = cb.melee(me, target, 2, 1.0, 0)
 		cb.test_roll = -1
+		(st.skills as Array)[wsk] = sk0
 		var loot: Array = inv.contents(target.sid, target.rec)
 		_step("śmierć i przeszukanie", bool(r6.get("victim_dead", false)) and cb.is_dead(target), {"items_on_body": loot.size()})
 	# mikstura z danych

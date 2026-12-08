@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Pełny zestaw testów na danych syntetycznych (bez plików gry).
-#   tools/run_tests.sh [--godot /ścieżka/godot] [--no-render] [--work /tmp/mwgodot-test]
+#   tools/run_tests.sh [--godot /ścieżka/godot] [--no-render] [--work /tmp/mwgodot-test] [--keep-going]
+# --keep-going: niezaliczony test Godota nie przerywa przebiegu – lista niezaliczonych na końcu, kod wyjścia 1
+# (audyt: pełny obraz jednego przebiegu; bez ponawiania). Czasy testów: $WORK/timings.tsv.
 # Kroki: pytest → dane „Synthville” → konwersja → walidacja GLB (opcjonalnie, node) → testy Godota
 #        (import GLB, import edytorowy, świat + CS 2.0, ponowny import z nowym pluginem, GDExtension) → zrzuty.
 set -euo pipefail
@@ -8,11 +10,14 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GODOT="${GODOT:-godot}"
 WORK="/tmp/mwgodot-test"
 RENDER=1
+KEEP_GOING=0
+FAILED=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --godot) GODOT="$2"; shift 2;;
     --work) WORK="$2"; shift 2;;
     --no-render) RENDER=0; shift;;
+    --keep-going) KEEP_GOING=1; shift;;
     *) echo "nieznana opcja $1"; exit 2;;
   esac
 done
@@ -69,7 +74,14 @@ cp "$OUT"/meshes/synth/*.glb "$FIX/meshes/synth/"; cp "$OUT"/textures/*.png "$FI
 run_gd() {  # $1 = skrypt, reszta = argumenty
   local s="$1"; shift
   local log="$WORK/$(basename "$s" .gd).log"
-  "$GODOT" --headless --path "$ROOT/godot" -s "res://tests/$s" -- "$@" > "$log" 2>&1 || { grep -E "FAIL|RESULT|ERROR" "$log"; echo "BŁĄD: $s"; exit 1; }
+  local t0=$SECONDS rc=0
+  "$GODOT" --headless --path "$ROOT/godot" -s "res://tests/$s" -- "$@" > "$log" 2>&1 || rc=$?
+  printf '%s\t%s\t%d\n' "$s" "$rc" "$((SECONDS - t0))" >> "$WORK/timings.tsv"
+  if [[ $rc -ne 0 ]]; then
+    grep -E "FAIL|RESULT|ERROR" "$log" | head -40; echo "BŁĄD: $s (kod $rc)"
+    [[ $KEEP_GOING -eq 1 ]] || exit 1
+    FAILED+=("$s"); return 0
+  fi
   grep RESULT "$log" | cut -c1-400
   pass "$s"
 }
@@ -278,5 +290,8 @@ if [[ $RENDER == 1 ]]; then
     || { grep -E "FAIL|ERROR" "$WORK/moons_render.log" | head; echo "test_moons_render: BŁĄD"; exit 1; }
   grep RESULT "$WORK/moons_render.log"; pass "test_moons_render.gd"
   (cd "$ROOT/launcher" && QT_QPA_PLATFORM=offscreen $PY tools/screenshots.py "$WORK" >/dev/null 2>&1 && echo "SHOT launcher (Qt)") || true
+fi
+if [[ ${#FAILED[@]} -gt 0 ]]; then
+  echo -e "\n\e[31mNIEZALICZONE (${#FAILED[@]}): ${FAILED[*]}\e[0m  (wyniki: $WORK)"; exit 1
 fi
 echo -e "\n\e[32mWSZYSTKIE TESTY ZALICZONE\e[0m  (wyniki: $WORK)"

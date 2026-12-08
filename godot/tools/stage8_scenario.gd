@@ -205,11 +205,22 @@ func _run() -> void:
 		for p in ai.ai_state(guard).packages:
 			pursue = pursue or String(p.get("type", "")) == "pursue"
 		var b: int = cr.bounty()
-		var talk := await _until(func(): return main.dialogue_window != null and main.dialogue_window.visible, 25.0)
+		var gtrace := []                   # ślad strażnika (odległość, pakiet, ścieżka) co 1 s – do diagnozy
+		var gstart: Vector3 = ai.mw_pos(guard)
+		var talk := -1.0
+		for sec in 25:
+			var tk2 := await _until(func(): return main.dialogue_window != null and main.dialogue_window.visible, 1.0)
+			if tk2 >= 0.0:
+				talk = sec + tk2
+				break
+			gtrace.append({"d": snappedf(ai.mw_pos(guard).distance_to(ai.mw_pos(main.player)), 1.0),
+				"dz": snappedf(ai.mw_pos(guard).z - ai.mw_pos(main.player).z, 1.0),
+				"pk": String((ai.ai_state(guard).packages as Array).front().get("type", "")) if not (ai.ai_state(guard).packages as Array).is_empty() else "",
+				"path": (ai._rt(guard).get("path", []) as Array).size(), "combat": ai.in_combat(guard)})
 		var who := _base(dl.actor.get("node")) if talk >= 0.0 and dl.actor.get("node") is Node else ""
 		_step("napaść przy strażniku", b == int(cr._gmst("iCrimeAttack", 40)) and pursue and talk >= 0.0,
 			{"guard": _base(guard), "victim": _base(victim), "bounty": b, "pursue": pursue, "dialogue_after_s": talk, "dialogue_with": who,
-			"victim_in_combat": ai.in_combat(victim)})
+			"victim_in_combat": ai.in_combat(victim), "guard_start": _v(gstart), "player": _v(ai.mw_pos(main.player)), "guard_trace": gtrace})
 		if main.dialogue_window != null and main.dialogue_window.visible:
 			main.dialogue_window.close(true)
 		cr.pay_fine(false)
@@ -236,17 +247,21 @@ func _run() -> void:
 		var trace := []
 		var hit := -1.0
 		for k in 20:
-			var tk := await _until(func(): return cb.hits > h0 or cb.health(cb.player_fighter()) < hp0 - 0.5, 1.0)
+			# atak = trafienie bronią / utrata zdrowia albo rzucenie czaru (etap 10: NPC rzuca czary z animacją;
+			# czar może nie zadawać obrażeń – np. Blind, Sound – więc liczy się samo rzucenie, stan animacji 7)
+			var tk := await _until(func(): return cb.hits > h0 or cb.health(cb.player_fighter()) < hp0 - 0.5 \
+					or (fighter.has_meta("mw_weapon_anim") and int(fighter.get_meta("mw_weapon_anim").state) == 7), 1.0)
 			var rr: Dictionary = ai._rt(fighter)
 			trace.append({"d": snappedf(ai.mw_pos(fighter).distance_to(ai.mw_pos(main.player)), 1.0),
-				"act": String((rr.get("action", {}) as Dictionary).get("kind", "")), "los": ai._los(fighter, main.player),
+				"act": String((rr.get("action", {}) as Dictionary).get("kind", "")), "spell": String((rr.get("action", {}) as Dictionary).get("spell", "")),
+				"hp_loss": snappedf(hp0 - cb.health(cb.player_fighter()), 0.1), "los": ai._los(fighter, main.player),
 				"path": (rr.get("path", []) as Array).size()})
 			if tk >= 0.0:
 				hit = k + tk
 				break
 		ai.test_roll = -1
 		cb.test_roll = -1
-		_step("walka (Fight 100)", eng >= 0.0 and hit >= 0.0, {"npc": _base(fighter), "engage_s": eng, "first_hit_s": hit, "trace": trace})
+		_step("walka (Fight 100)", eng >= 0.0 and hit >= 0.0, {"npc": _base(fighter), "engage_s": eng, "first_attack_s": hit, "trace": trace})
 		ai.stop_combat(fighter)
 		dl.set_ai_setting(dl.make_actor(fighter), "fight", 0)
 		await _frames(5)

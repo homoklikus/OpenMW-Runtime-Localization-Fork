@@ -355,6 +355,16 @@ func _first(prefix: String) -> float:
 			return float(s2.substr(2, sp - 2))
 	return -1.0
 
+## Czas pierwszego zdarzenia „prefix stara → nowa” z nową wartością value (-1, gdy brak).
+func _first_to(prefix: String, value: float) -> float:
+	for e in events:
+		var s2 := String(e)
+		var sp := s2.find(" ")
+		var body := s2.substr(sp + 1)
+		if body.begins_with(prefix) and body.contains(" → ") and body.get_slice(" → ", 1).strip_edges() == str(value):
+			return float(s2.substr(2, sp - 2))
+	return -1.0
+
 ## Werdykt wg skryptów CharGen (OpenMW wykonuje te same skrypty – kolejność zdarzeń wynika z nich).
 func _verdict(rep: Dictionary) -> void:
 	if OS.get_environment("PROBE_GOAL") != "":
@@ -368,8 +378,13 @@ func _verdict(rep: Dictionary) -> void:
 		last = tt
 	var cells := events.filter(func(e): return String(e).contains(" cell: ")).map(func(e): return String(e).substr(String(e).find("cell: ")))
 	check(cells.size() == 6, "przejścia: statek → nabrzeże → urząd → podwórze → urząd → Seyda Neen (%d)" % cells.size())
-	check(_first("st:chargen boat guard 2: 10.0 → 30.0") > 0.0 and _first("st:chargen boat guard 2: 57.0 → -1.0") > _first("st:chargen boat guard 2: 10.0 → 30.0"),
-		"strażnik: dojście do gracza i eskorta na pokład (stany 30 → −1)")
+	# stany zmieniają się co uruchomienie skryptu (klatka), sonda próbkuje co klatkę fizyki – kilka przejść może
+	# trafić w jedną próbkę (10 → 30), a 60 trwa, dopóki gracz nie podejdzie (≤ 200 j.); liczy się kolejność
+	var g30 := _first_to("st:chargen boat guard 2: ", 30.0)
+	var g57 := _first_to("st:chargen boat guard 2: ", 57.0)
+	var gend := _first_to("st:chargen boat guard 2: ", -1.0)
+	check(g30 > 0.0 and g57 > g30 and gend >= g57,
+		"strażnik: dojście do gracza i eskorta na pokład (stany 30 → 57 → −1: %.1f %.1f %.1f)" % [g30, g57, gend])
 	check(_first("st:chargen dock guard: 50.0 → -1.0") > 0.0, "strażnik na nabrzeżu: menu rasy i koniec (−1)")
 	check(_first("item:chargen statssheet: 0 → 1") > 0.0 and _first("item:chargen statssheet: 1 → 0") > _first("item:chargen statssheet: 0 → 1"),
 		"arkusz: wzięty, oddany kapitanowi")

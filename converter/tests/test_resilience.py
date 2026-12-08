@@ -78,6 +78,13 @@ def test_lock_prevents_parallel_runs(tmp_path):
     # proces podobny do konwertera (w wierszu poleceń „mwconv”)
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)  # mwconv"])
     try:
+        # tuż po starcie /proc/<pid>/cmdline bywa jeszcze pusty (exec w toku) – sprawdzenie blokady widziałoby
+        # obcy proces; czekamy, aż proces będzie wyglądał jak konwerter (jak trwająca konwersja w praktyce)
+        cmd = Path(f"/proc/{child.pid}/cmdline")
+        for _ in range(200):
+            if not cmd.exists() or b"mwconv" in cmd.read_bytes():
+                break
+            time.sleep(0.01)
         lock.write_text(json.dumps({"pid": child.pid, "started": time.time()}))
         with pytest.raises(ConversionLocked):
             acquire_lock(out)

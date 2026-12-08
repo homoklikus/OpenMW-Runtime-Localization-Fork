@@ -113,6 +113,15 @@ func _alive(base: String) -> Array:
 			out.append(n)
 	return out
 
+## Czy któryś martwy aktor o tym id czeka jeszcze na koniec animacji śmierci (death_pending).
+func _dying(base: String) -> bool:
+	for n in main.ai.actor_refs():
+		if String(n.get_meta("mw_base", "")).to_lower() == base:
+			var a: Dictionary = main.state.actors.get(String(n.get_meta("mw_sid", "")), {})
+			if bool(a.get("dead", false)) and bool(a.get("death_pending", false)):
+				return true
+	return false
+
 ## Walka gracza: dobyta broń, zwrot do celu, ciosy co 0,7 s z pełną siłą (jak przytrzymanie przycisku).
 func _fight(target: Node3D) -> void:
 	if main.combat.weapon(main.combat.player_fighter()).is_empty():
@@ -174,6 +183,21 @@ func _run() -> void:
 					main.chargen.choose(kind, _arg(kind))
 			_ev("chargen_menu", {"step": st})
 			main.chargen._create()
+		# książka / zwój (BookWindow etapu 10): „Weź”, gdy dostępne, inaczej zamknięcie
+		if main.book_window != null and main.book_window.visible:
+			var tb = main.book_window.get("_take")
+			_ev("book", {"take": tb != null and tb.visible})
+			if tb != null and tb.visible:
+				main.book_window.take()
+			else:
+				main.book_window.close()
+		# pojemnik w trybie menu (etap 10: MenuMode z oknem pojemnika obok ekwipunku)
+		if main.menu_mode != null and main.menu_mode.visible and String(main.menu_mode.get("cont_sid")) != "":
+			var cs := String(main.menu_mode.cont_sid)
+			_ev("container", {"id": cs, "items": main.interaction.inventory.contents(cs, main.menu_mode.cont_rec).size()})
+			main.menu_mode.take_all()
+			if main.menu_mode.visible:
+				main.menu_mode.close()
 		if main.item_window != null and main.item_window.visible and main.item_window.mode == "container":
 			_ev("container", {"id": main.item_window.cont_sid, "items": main.interaction.inventory.contents(main.item_window.cont_sid, main.item_window.cont_rec).size()})
 			main.item_window._take_all()
@@ -227,7 +251,13 @@ func _run() -> void:
 					_ev("rest", {"hours": hours, "health": snappedf(main.combat.health(pf0), 0.1)})
 				var victims := _alive(String(g[2]))
 				if victims.is_empty():
-					_ev("goal", {"goal": goal_i, "action": "kill", "id": g[2], "done": true})
+					# jak gracz: czeka, aż ciało padnie (koniec animacji śmierci = notifyDied, licznik Dead) – wyjście
+					# z komórki wcześniej odkłada zliczenie do powrotu, także w OpenMW (Actors::killDeadActors)
+					var wait_f := 0
+					while _dying(String(g[2])) and wait_f < 600:
+						await process_frame
+						wait_f += 1
+					_ev("goal", {"goal": goal_i, "action": "kill", "id": g[2], "done": true, "death_wait_frames": wait_f})
 					goal_i += 1
 				else:
 					await _fight(victims[0])

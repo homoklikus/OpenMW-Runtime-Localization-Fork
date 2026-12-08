@@ -2403,10 +2403,23 @@ func vsync_mode_value() -> int:
 		return DisplayServer.VSYNC_DISABLED
 	return DisplayServer.VSYNC_ADAPTIVE if bool(settings.get("vsync_adaptive", false)) else DisplayServer.VSYNC_ENABLED
 
+## --no-focus=1: okno pomiarowe nie przyjmuje klawiatury ani myszy (bez fokusu, mysz przechodzi do okien pod
+## spodem, kursor nie jest przechwytywany) – sondy i pomiary nie zależą od pracy użytkownika przy komputerze.
+var _no_input_cached := -1
+
+func no_input_window() -> bool:
+	return not arg("no-focus").is_empty() and arg("no-focus") != "0"
+
 ## Tryb okna i rozdzielczość (SettingsWindow::onWindowModeChanged / onResolutionAccept).
 func apply_display() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
+	# --no-focus=1 (pomiary, sondy z oknem): okno nie przejmuje fokusu, więc nie przechwytuje klawiatury i myszy
+	# użytkownika pracującego obok
+	if no_input_window():
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS, true)
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_MOUSE_PASSTHROUGH, true)   # mysz przechodzi dalej
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	match String(settings.get("window_mode", "windowed")):
 		"fullscreen":
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -2778,6 +2791,13 @@ func _update_small_feature_culling() -> void:
 		SmallFeatureCull.apply_all(loaded[key].get_node_or_null("Refs"), f)
 
 func _process(_d: float) -> void:
+	if _no_input_cached == 1 and Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE   # okno pomiarowe nie przechwytuje kursora (--no-focus)
+	elif _no_input_cached < 0:
+		_no_input_cached = 1 if no_input_window() and DisplayServer.get_name() != "headless" else 0
+		if _no_input_cached == 1:
+			# okno bez fokusu: kompozytor bywa, że pomija zmianę rozmiaru sprzed zmapowania okna – ponownie po 1 s
+			get_tree().create_timer(1.0).timeout.connect(apply_display)
 	_perf_mark("")
 	_update_small_feature_culling()
 	if not get_tree().paused:
@@ -2893,6 +2913,7 @@ var _perf_acc := {}
 var _perf_time := 0.0
 var _perf_n := 0
 var _perf_worst := 0.0
+var _perf_frames := PackedFloat32Array()   # czasy klatek okresu raportu (p50/p95/p99)
 
 func _perf_mark(label: String) -> void:
 	if _perf_on < 0:
@@ -2926,12 +2947,18 @@ func _perf_report(delta: float) -> void:
 	_perf_n += 1
 	_perf_time += delta
 	_perf_worst = maxf(_perf_worst, delta * 1000.0)
+	_perf_frames.append(delta * 1000.0)
 	if _perf_time < 5.0:
 		return
 	var parts := {}
 	for k in _perf_acc:
 		parts[k] = [snappedf(_perf_acc[k][0] / _perf_n, 0.01), snappedf(_perf_acc[k][1], 0.01)]
-	print("MWGODOT_PERF ", JSON.stringify({"fps": snappedf(_perf_n / _perf_time, 0.1), "worst_frame_ms": snappedf(_perf_worst, 0.1),
+	var fr := _perf_frames.duplicate()
+	fr.sort()
+	var pct := func(q: float) -> float: return snappedf(fr[clampi(int(ceil(q * fr.size())) - 1, 0, fr.size() - 1)], 0.01)
+	var line := JSON.stringify({"fps": snappedf(_perf_n / _perf_time, 0.1), "worst_frame_ms": snappedf(_perf_worst, 0.1),
+			"frame_ms": {"mean": snappedf(_perf_time * 1000.0 / _perf_n, 0.01), "p50": pct.call(0.5), "p95": pct.call(0.95),
+				"p99": pct.call(0.99), "n": fr.size()},
 			"physics_ms": snappedf(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, 0.01),
 			"parts_avg_max_ms": parts, "pos": position_string(), "cells": loaded.size(),
 			# praca gry wobec dławienia prezentacji (okno w tle, kompozytor, V-Sync)
@@ -2942,7 +2969,14 @@ func _perf_report(delta: float) -> void:
 			"render_info": _perf_render_info(),
 			"focused": DisplayServer.window_is_focused(), "vsync": DisplayServer.window_get_vsync_mode(),
 			"max_fps": Engine.max_fps, "window": str(DisplayServer.window_get_size()),
-			"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), "engine": _perf_engine_counts()}))
+			"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), "engine": _perf_engine_counts()})
+	print("MWGODOT_PERF ", line)
+	if not arg("perf-out").is_empty():                  # --perf-out=plik: te same wiersze JSON do pliku (dopisywane)
+		var pf := FileAccess.open(arg("perf-out"), FileAccess.READ_WRITE if FileAccess.file_exists(arg("perf-out")) else FileAccess.WRITE)
+		if pf != null:
+			pf.seek_end()
+			pf.store_line(line)
+	_perf_frames.clear()
 	_perf_tree_report()
 	if scripts != null and not (scripts.perf_scr as Dictionary).is_empty():
 		var ps: Dictionary = scripts.perf_scr
