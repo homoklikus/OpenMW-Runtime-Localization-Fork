@@ -2855,8 +2855,9 @@ func _process(_d: float) -> void:
 		_update_player_rpg(_d)
 		# Actors::update → killDeadActors: śmierć gracza z każdego źródła (cios, czar, skrypt SetHealth, choroba);
 		# is_dead(gracz) wynika z samego zdrowia, więc ścieżki „health ≤ 0 i nie martwy” nie widziały śmierci gracza
+		# (maksimum > 0: postać zbudowana – dane bez ras/klas, np. test launchera, mają same zera)
 		if game_state == "running" and not _death_handled and combat != null \
-				and float(player_stats().get("health", 1.0)) <= 0.0:
+				and float(player_stats().get("health", 1.0)) <= 0.0 and combat.max_health(combat.player_fighter()) > 0.0:
 			on_actor_died(combat.player_fighter(), {})
 		_update_werewolf_view()
 		if ai != null and player_body != null:              # setVisibility(1) gracza: Niewidzialność, Kameleon
