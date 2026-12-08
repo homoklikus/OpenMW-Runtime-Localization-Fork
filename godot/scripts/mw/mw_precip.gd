@@ -34,6 +34,8 @@ var _mat: StandardMaterial3D = null
 var effect_index := -1
 var effect_node: Node3D = null
 var storm_dir := Vector3(0, 1, 0)   # MW
+const PREPROCESS_FPS := 4
+var _restore_fps := 0                # klatki do przywrócenia fixed_fps = 0 po symulacji wstępnej
 
 const MAX_DROPS := 4096
 
@@ -105,13 +107,17 @@ func _set_effect(idx: int) -> void:
 			# handleParticleInitialState: OpenMW startuje system ze stanem cząsteczek zapisanym w NIF (śnieg i pył
 			# są od razu w powietrzu); CPUParticles3D nie przyjmuje gotowego stanu – symulacja wstępna przez pełny czas
 			# życia daje stan ustalony (konwerter nie przenosi stanu z NIF)
+			# symulacja wstępna krokami 1/4 s (fixed_fps na czas pierwszej klatki): przy domyślnych 1/30 s śnieg
+			# (2000 cząstek × 33 s) to ~2 mln kroków w jednej klatce – zauważalny przestój przy zmianie pogody
 			for cp in inst.find_children("*", "CPUParticles3D", true, false):
+				(cp as CPUParticles3D).fixed_fps = PREPROCESS_FPS
 				(cp as CPUParticles3D).preprocess = (cp as CPUParticles3D).lifetime
 				var q := (cp as CPUParticles3D).mesh as PrimitiveMesh
 				if q != null and q.material != null:  # własny materiał (scena modelu w pamięci podręcznej – wspólna)
 					q = q.duplicate() as PrimitiveMesh
 					q.material = q.material.duplicate()
 					(cp as CPUParticles3D).mesh = q
+			_restore_fps = 2
 
 ## Oświetlenie cząsteczek pogody jak w OpenMW 0.51: system cząsteczek ma kolory wierzchołków, więc materiał NIF
 ## dostaje colorMode = AMBIENT_AND_DIFFUSE (nifloader.cpp, applyDrawableProperties(…, true)) – kolor cząsteczki
@@ -139,6 +145,11 @@ func _process(dt: float) -> void:
 	var cam_mw := MWCoords.godot_to_mw(camera.global_position)
 	global_position = camera.global_position
 	global_basis = Basis.IDENTITY
+	if _restore_fps > 0:
+		_restore_fps -= 1
+		if _restore_fps == 0 and effect_node != null:
+			for cp in effect_node.find_children("*", "CPUParticles3D", true, false):
+				(cp as CPUParticles3D).fixed_fps = 0
 	if effect_node != null:
 		effect_node.visible = not frozen
 		# SkyManager::update: obrót efektu z kierunku domyślnego (0, 1, 0) w kierunek burzy (blizzard: z (−1, 0, 0))
