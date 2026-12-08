@@ -1430,6 +1430,11 @@ func _update_combat(dt: float) -> void:
 		q.collision_mask = MWCoords.MASK_WORLD
 		q.exclude = [player.get_rid()] if shooter == player else ([(shooter as CollisionObject3D).get_rid()] if shooter is CollisionObject3D else [])
 		var wall := player.get_world_3d().direct_space_state.intersect_ray(q)
+		# ProjectileConvexCallback: pocisk trafia aktora, w którego obiekt kolizji (prostopadłościan z Bounding Box)
+		# uderzył – nie tylko gdy przecina wymiary modelu; bez tego strzała zatrzymana na kształcie aktora
+		# znikała bez trafienia (sprawdzone na danych: szczur, 2 z 3 strzał)
+		if hit_actor.is_empty() and not wall.is_empty():
+			hit_actor = _projectile_body_actor(wall.get("collider"), shooter)
 		# PhysicsSystem: płaszczyzna wody koliduje z pociskami (CollisionType_Water → setHitWater); trafienie
 		# w wodę – emitWaterRipple w miejscu trafienia (ProjectileManager::moveProjectiles)
 		var wl: float = float(player.water_level) if player != null else -INF
@@ -1506,6 +1511,19 @@ func _projectile_actor(a: Vector3, b: Vector3, shooter: Node = null) -> Dictiona
 				if not f.is_empty() and not combat.is_dead(f):
 					return f
 	return {}
+
+## Aktor, do którego należy obiekt kolizji trafiony przez pocisk (CollisionType_Actor); nie strzelający
+## (ProjectileConvexCallback: „don't hit the caster”), nie martwy ani wyłączony.
+func _projectile_body_actor(collider: Object, shooter: Node) -> Dictionary:
+	if collider == null or not is_instance_valid(collider):
+		return {}
+	if collider == player:
+		return combat.player_fighter() if shooter != player else {}
+	var r := MWTravel.ref_of(collider as Node)
+	if r == null or r == shooter or not r.has_meta("mw_actor") or r.get_meta("mw_disabled", false):
+		return {}
+	var f: Dictionary = combat.fighter_of(r)
+	return f if not f.is_empty() and not combat.is_dead(f) else {}
 
 func _end_projectile(p: Dictionary) -> void:
 	projectiles.erase(p)

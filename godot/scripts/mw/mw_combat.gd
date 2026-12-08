@@ -535,6 +535,7 @@ func melee(att: Dictionary, vic: Dictionary, attack_type: int, strength: float, 
 		damage = weapon_damage(att, w, attack_type, strength)
 		reduce_weapon_condition(att, damage, true)
 		damage = resist_normal(vic, w, damage)
+		damage = werewolf_damage_mult(vic, w, damage)
 	elif att.kind == "creature":                 # Creature::hit: obrażenia ataku z rekordu (zdrowie)
 		var atk: Array = att.rec.get("attack", [[0, 0], [0, 0], [0, 0]])
 		var pr: Array = atk[clampi(attack_type, 0, atk.size() - 1)] if not atk.is_empty() else [0, 0]
@@ -545,6 +546,13 @@ func melee(att: Dictionary, vic: Dictionary, attack_type: int, strength: float, 
 		health_dmg = bool(hd.health)
 	if att.kind == "player":
 		main.skill_used(weapon_skill(w), "weapon_hit")
+		# Npc::hit: cios gracza w nieświadomy cel (poza walką, awarenessCheck nieudany) – trafienie krytyczne
+		if _unaware_of_player(att, vic):
+			damage *= float(_gmst("fCombatCriticalStrikeMult", 4.0))
+			if main.dialogue != null:
+				main._toast(main.dialogue.gmst_text("sTargetCriticalStrike", "Critical Strike!"))
+			if health_dmg and main.audio != null:
+				main.audio.play("critical damage", vic.node.global_position if vic.get("node") is Node3D else null)
 	if helpless:
 		damage *= float(_gmst("fCombatKODamageMult", 1.5))
 	# Npc::hit / Creature::hit: zaklęcie broni przy uderzeniu i tarcze żywiołów ofiary – przed blokiem
@@ -829,6 +837,7 @@ func projectile_hit(att: Dictionary, vic: Dictionary, launcher: Dictionary, ammo
 	var skid := weapon_skill(launcher) if not launcher.is_empty() else SK_MARKSMAN
 	var chance := hit_chance(att, vic, skill(att, skid))
 	if (roll if roll >= 0 else roll100()) >= chance:
+		reduce_weapon_condition(att, 0.0, false)  # reduceWeaponCondition(damage, false, weapon) – także przy chybieniu
 		on_hit(vic, att, {}, false)
 		return {"success": false, "chance": chance}
 	var c1: Array = launcher.rec.get("chop", [0, 0]) if not launcher.is_empty() else [0, 0]
@@ -838,11 +847,54 @@ func projectile_hit(att: Dictionary, vic: Dictionary, launcher: Dictionary, ammo
 	if not launcher.is_empty():
 		dmg = adjust_weapon_damage(dmg, att, launcher)
 	reduce_weapon_condition(att, dmg, true)
-	dmg = resist_normal(vic, ammo, dmg)
+	# resistNormalWeapon tylko dla broni rzucanej albo zwykłego łuku/kuszy (isNormalWeapon); applyWerewolfDamageMult
+	if launcher.is_empty() or is_normal_weapon(launcher):
+		dmg = resist_normal(vic, ammo, dmg)
+	dmg = werewolf_damage_mult(vic, ammo, dmg)
 	if att.kind == "player":
 		main.skill_used(skid, "weapon_hit")
+	# powalony albo nieświadomy cel gracza: × fCombatKODamageMult; nieświadomy – dźwięk „critical damage”
+	var kd := knocked_down(vic)
+	if kd or _unaware_of_player(att, vic):
+		dmg *= float(_gmst("fCombatKODamageMult", 1.5))
+		if not kd and main.audio != null:
+			main.audio.play("critical damage", vic.node.global_position if vic.get("node") is Node3D else null)
+	# applyOnStrikeEnchantment pocisku i tarcze żywiołów ofiary przed obrażeniami (onHit); niezaczarowany pocisk
+	# trafiający NPC/stworzenie – z szansą fProjectileThrownStoreChance w jego ekwipunku
+	var ench := false
+	if main.magic != null and main.magic.main != null:
+		ench = main.magic.on_strike(att, vic, ammo, true)
+		elemental_shields(att, vic)
+	var stored := false
+	if vic.kind != "player" and not ench and not String(ammo.get("id", "")).is_empty() \
+			and rng.randf() < float(_gmst("fProjectileThrownStoreChance", 25.0)) / 100.0:
+		main.interaction.inventory.add(String(vic.sid), vic.get("rec", {}), String(ammo.id), 1)
+		stored = true
 	var res := on_hit(vic, att, {"health": dmg, "object": String(launcher.get("id", ammo.get("id", "")))}, true)
-	if main.magic != null and main.magic.main != null and not is_dead(vic):
-		res["enchanted"] = main.magic.on_strike(att, vic, ammo, true)
+	res["enchanted"] = ench
+	res["stored"] = stored
 	res["chance"] = chance
 	return res
+
+## isNormalWeapon: bez flagi srebra i magii, bez zaklęcia (Enchanted weapons are magical – domyślnie tak).
+func is_normal_weapon(w: Dictionary) -> bool:
+	return not w.is_empty() and not bool(w.rec.get("silver", false)) and not bool(w.rec.get("magical", false)) \
+		and String(w.rec.get("enchant", "")).is_empty()
+
+## applyWerewolfDamageMult: broń srebrna przeciw wilkołakowi (NPC albo gracz) × fWereWolfSilverWeaponDamageMult.
+func werewolf_damage_mult(vic: Dictionary, w: Dictionary, damage: float) -> float:
+	if damage == 0.0 or w.is_empty() or not String(vic.get("kind", "")) in ["npc", "player"]:
+		return damage
+	if not bool(w.rec.get("silver", false)):
+		return damage
+	var ww: bool = bool(main.player_stats().get("werewolf", false)) if vic.kind == "player" \
+		else (main.state.actors.has(vic.sid) and bool(_actor_state(vic).get("werewolf", false)))
+	return damage * float(_gmst("fWereWolfSilverWeaponDamageMult", 2.0)) if ww else damage
+
+## Npc::hit / projectileHit: atakuje gracz, cel nie walczy z nikim i nie zauważył gracza (awarenessCheck).
+func _unaware_of_player(att: Dictionary, vic: Dictionary) -> bool:
+	if att.get("kind", "") != "player" or vic.get("kind", "") == "player":
+		return false
+	if main.get("ai") == null or main.ai == null or not (vic.get("node") is Node) or not is_instance_valid(vic.node):
+		return false
+	return not main.ai.in_combat(vic.node) and not main.ai.awareness(main.player, vic.node)

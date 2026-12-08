@@ -34,6 +34,9 @@ func _until(cond: Callable, max_frames: int) -> int:
 		await process_frame
 	return -1
 
+static func near(a: float, b: float, eps := 0.01) -> bool:
+	return absf(a - b) <= eps
+
 func _near(main, n: Node3D, units: float) -> void:
 	var dir := -Vector3(sin(n.rotation.y), 0, cos(n.rotation.y))   # przed aktorem
 	main.player.global_position = n.global_position + dir * (units / MWCoords.UNITS_PER_METER)
@@ -154,6 +157,92 @@ func _run() -> void:
 	var burned := await _until(func(): return cb.health(cb.player_fighter()) < hb - 1.0, 900)
 	check(burned >= 0, "pocisk ognia NPC trafia gracza (%.1f → %.1f)" % [hb, cb.health(cb.player_fighter())])
 	main.magic.test_roll = -1
+	ai.stop_combat(t)
+	# Npc::hit: cios gracza w nieświadomy cel (poza walką, bez zauważenia) × fCombatCriticalStrikeMult;
+	# projectileHit: nieświadomy cel × fCombatKODamageMult; niezaczarowana strzała zostaje w ekwipunku celu
+	# z szansą fProjectileThrownStoreChance
+	var inv = main.interaction.inventory
+	var me: Dictionary = cb.player_fighter()
+	inv.add("player", {}, "synth_sword", 1)
+	main.equip_item("synth_sword")
+	var vv: Dictionary = cb.fighter_of(v)
+	ai.stop_combat(v)
+	# nieświadomość bez losowania: skradanie z umiejętnością 1000 (awarenessCheck: x ≫ 100)
+	var sk19: float = float((st.skills as Array)[19])
+	(st.skills as Array)[19] = 1000
+	_near(main, v, 120.0)
+	main.player.want_sneak = true
+	for i in 120:
+		await physics_frame
+		if main.player_sneaking():
+			break
+	if true:
+		cb.set_health(vv, cb.max_health(vv))
+		main.player.want_sneak = true             # sterowanie gracza odświeża zamiar skradania co klatkę fizyki
+		var unaware: bool = cb._unaware_of_player(me, vv)
+		var h0: float = cb.health(vv)
+		var r1: Dictionary = cb.melee(me, vv, 0, 1.0, 0)
+		var d_crit: float = h0 - cb.health(vv)
+		main.player.want_sneak = false
+		cb.set_health(vv, cb.max_health(vv))
+		var aware_now: bool = not cb._unaware_of_player(me, vv)
+		var r2: Dictionary = cb.melee(me, vv, 0, 1.0, 0)
+		var d_norm: float = cb.max_health(vv) - cb.health(vv)
+		var cm: float = float(cb._gmst("fCombatCriticalStrikeMult", 4.0))
+		check(unaware and aware_now and bool(r1.get("success", false)) and bool(r2.get("success", false))
+			and absf(d_crit / maxf(0.001, d_norm) - cm) < 0.25,
+			"trafienie krytyczne nieświadomego celu × %s (%.2f / %.2f)" % [cm, d_crit, d_norm])
+	ai.stop_combat(v)
+	main.unequip_slot(16)
+	inv.add("player", {}, "synth_bow", 1)
+	inv.add("player", {}, "synth_arrow", 5)
+	main.equip_item("synth_bow")
+	main.equip_item("synth_arrow")
+	var gw := _ref(main, "synth_villager_f")
+	var gwf: Dictionary = cb.fighter_of(gw)
+	ai.stop_combat(gw)
+	_near(main, gw, 120.0)
+	main.player.want_sneak = true
+	for i in 120:
+		await physics_frame
+		if main.player_sneaking():
+			break
+	var bow: Dictionary = cb.weapon(me)
+	var arrow: Dictionary = cb.equipment(me).get(18, {})
+	if true:
+		cb.set_health(gwf, cb.max_health(gwf))
+		main.player.want_sneak = true             # sterowanie gracza odświeża zamiar skradania co klatkę fizyki
+		var unaware_g: bool = cb._unaware_of_player(me, gwf)
+		cb.projectile_hit(me, gwf, bow, arrow, 1.0, 0)
+		var dp_u: float = cb.max_health(gwf) - cb.health(gwf)
+		main.player.want_sneak = false
+		cb.set_health(gwf, cb.max_health(gwf))
+		cb.projectile_hit(me, gwf, bow, arrow, 1.0, 0)
+		var dp_a: float = cb.max_health(gwf) - cb.health(gwf)
+		var km: float = float(cb._gmst("fCombatKODamageMult", 1.5))
+		check(unaware_g and ai.in_combat(gw) and absf(dp_u / maxf(0.001, dp_a) - km) < 0.1, "strzała w nieświadomy cel × %s (%.2f / %.2f)" % [km, dp_u, dp_a])
+	(st.skills as Array)[19] = sk19
+	var a0: int = inv.count_of(gwf.sid, gwf.rec, "synth_arrow")
+	var stored := 0
+	cb.rng.seed = 12345
+	for i in 200:
+		cb.set_health(gwf, cb.max_health(gwf))
+		if bool(cb.projectile_hit(me, gwf, bow, arrow, 0.1, 0).get("stored", false)):
+			stored += 1
+	var sc: float = float(cb._gmst("fProjectileThrownStoreChance", 25.0))
+	check(inv.count_of(gwf.sid, gwf.rec, "synth_arrow") - a0 == stored and absf(stored / 200.0 - sc / 100.0) < 0.08,
+		"strzały w ekwipunku celu: %d / 200 (szansa %s%%)" % [stored, sc])
+	# applyWerewolfDamageMult: srebro × fWereWolfSilverWeaponDamageMult tylko przeciw wilkołakowi (NPC i gracz)
+	var silver := {"id": "x", "rec": {"silver": true}}
+	var wm: float = float(cb._gmst("fWereWolfSilverWeaponDamageMult", 2.0))
+	var vvs: Dictionary = cb._actor_state(vv)
+	vvs["werewolf"] = true
+	check(near(cb.werewolf_damage_mult(vv, silver, 10.0), 10.0 * wm) and near(cb.werewolf_damage_mult(vv, {"id": "y", "rec": {}}, 10.0), 10.0)
+		and near(cb.werewolf_damage_mult(cb.fighter_of(c), silver, 10.0), 10.0), "srebro przeciw wilkołakowi × %s, zwykła broń i stworzenie bez zmian" % wm)
+	vvs.erase("werewolf")
+	st["werewolf"] = true
+	check(near(cb.werewolf_damage_mult(me, silver, 10.0), 10.0 * wm), "srebro przeciw graczowi-wilkołakowi")
+	st.erase("werewolf")
 	Engine.time_scale = 1.0
 	print("RESULT ", JSON.stringify({"checks": checks, "failures": failures}))
 	quit(1 if failures.size() > 0 else 0)

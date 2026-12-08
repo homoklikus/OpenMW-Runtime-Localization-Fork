@@ -112,6 +112,32 @@ func _run() -> void:
 		if main.projectiles.is_empty():
 			break
 	check(main.projectiles.is_empty() and cb.health(gf) < hg, "pocisk trafił NPC (%s → %s)" % [hg, cb.health(gf)])
+	# ProjectileConvexCallback: trafienie w obiekt kolizji aktora (prostopadłościan) ponad zarysem modelu też jest
+	# trafieniem – wcześniej strzała zatrzymywała się na kształcie i znikała bez obrażeń
+	var cr := _ref(main, "synth_creature")
+	var crf: Dictionary = cb.fighter_of(cr)
+	cr.set_physics_process(false)
+	var top: float = main._half_extents(cr).z * 2.0 / MWCoords.UNITS_PER_METER
+	cr.set_collision_box(Vector3(0.4, top + 0.6, 0.4), Vector3(0, top + 0.6, 0))
+	await physics_frame
+	await physics_frame
+	var hc: float = cb.health(crf)
+	var aim: Vector3 = cr.global_position + Vector3(0, top + 0.4, 0)
+	main.player.global_position = cr.global_position + Vector3(4.0, top + 0.4 - 1.6, 0.0)
+	main.player.set_physics_process(false)
+	await physics_frame
+	var pcam := main.player.get_node("Camera3D") as Camera3D
+	main.player.rotation.y = PI / 2.0
+	pcam.look_at(aim, Vector3.UP)
+	main._attack_hold = main.ATTACK_WINDUP_SECONDS
+	var shot2: Dictionary = main.player_attack()
+	for i in 30:
+		await process_frame
+		if main.projectiles.is_empty():
+			break
+	check(bool(shot2.get("shot", false)) and main.projectiles.is_empty() and cb.health(crf) < hc,
+		"pocisk trafił kształt kolizji stworzenia nad modelem (%s → %s, model %.2f m)" % [hc, cb.health(crf), top])
+	main.player.set_physics_process(true)
 	cb.test_roll = -1
 	# zapis stanu aktorów
 	var path := ProjectSettings.globalize_path("user://test_saves/walka.mwsave")
