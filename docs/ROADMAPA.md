@@ -67,6 +67,11 @@ Priorytety: **P1** – widoczne w każdej sesji gry, **P2** – częste, **P3** 
    (śmierć gracza, broń rzucana, pociski czarów, AiPursue, TGM), zrzuty OpenMW ↔ Godot (woda, oświetlenie, noc,
    opady, wnętrze). Do zamknięcia etapu zostaje: brak cząstek śniegu i popiołu na obrazie portu (P2) oraz tryb
    zrzutu z bronią w 1. osobie i czarem w narzędziu MCP (porównanie broni i efektów czarów; księżyce w kadrze).
+6. **Końcowe poprawki zgodności (2026-12-08, `RAPORT-ETAP10.md` § 12)**: walidacja pozycji testów jak kolizja
+   OpenMW (koniec „postaci w modelu”), niebo nocne z NIF i księżyce zgodne na zrzutach, cząsteczki (wypieczone
+   sceny, wiatr, rozmiar) – dym/śnieg/popiół na obrazie, nowe narzędzie MCP `fpcmp` (broń i czary w 1. osobie;
+   łuk i przerwana animacja po strzale naprawione). Otwarte P2: mgła zamieci i tryby mgły, gęstość śniegu (opady
+   wokół kamery), strzała na cięciwie, gotowość magii, efekt rzucania w 1. osobie, drzwi NPC w Ald-ruhn.
 
 ## 5. Optymalizacja (na końcu – rozpoczęta)
 

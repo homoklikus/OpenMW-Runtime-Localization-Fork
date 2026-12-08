@@ -2277,3 +2277,166 @@ zamknięte (walka dystansowa zgodna z OpenMW 14/14 serii; strażnik – mechaniz
 AiPursue poprawiona, pierwotny objaw „nie udało się odtworzyć”), scenariusze pominięte wykonane na prawdziwych danych,
 pełny zestaw testów zaliczony na końcowym kodzie, brak znanych błędów P0/P1. Różnice kosmetyczne i P2 dotyczące AI
 (wędrówka, drzwi) nie blokują przejścia do pełnej walidacji rozgrywki Morrowind + Tribunal + Bloodmoon.
+
+## 12. Końcowe poprawki zgodności z OpenMW 0.51 (2026-12-08, po `6a9b305f60`)
+
+Zakres: współrzędne testów, niebo nocne i księżyce, śnieg/popiół/mgła, narzędzie MCP dla broni i czarów
+w pierwszej osobie, nawigacja NPC. Wszystkie przebiegi na RTX 5090 użytkownika bez przejmowania wejścia: OpenMW bez
+`windowactivate` i z `grab cursor = false` (F12 wprost do okna), Godot z `--no-focus=1`; profil gry i zapisy
+użytkownika bez zmian (każdy przebieg ma własny katalog konfiguracji i danych). Zrzuty i dzienniki zostają lokalnie
+(`OpenMW RLF/Raporty/mcp/…`). Oznaczenia: **zweryfikowane** (porównane z działającym OpenMW), **zaimplementowane bez
+porównania**, **częściowo zgodne**, **niezgodne**, **nieprzetestowane**.
+
+### 12.1 Współrzędne testów – postać w modelu (zweryfikowane)
+
+Przyczyny zgłoszonego „respienia się w modelu”:
+- pozycje ujęć i scenariuszy wpisane ręcznie albo wyliczane jako środek komórki – bez sprawdzenia geometrii
+  (kamera przy latarni 42 j. od ściany; stare współrzędne Arrille poza podłogą; postać testowa pod kamerą w kadrze);
+- `--start=<komórka>` stawiał postać na ~6 s w środku komórki, zanim skrypt ją przeniósł;
+- pozycje przestępstwa w scenariuszu AI liczone w czasie działania silnika (różne w OpenMW i porcie).
+
+Naprawa (bez zmiany kolizji ani teleportu gry): moduł `placement.py` odtwarza kolizję OpenMW 0.51 dla punktu –
+BulletNifLoader (RootCollisionNode / kształty widoczne, ukryte, AvoidNode, NiCollisionSwitch, NC/NCC, markery),
+typy obiektów z kolizją (STAT, ACTI, DOOR, CONT, LIGH bez Carry), bryła aktora z węzła „Bounding Box”
+(`base_anim.nif`) i World::adjustPosition (z ≥ teren + 20, opadanie bryłą). Odrzucenie przed startem testu z powodem:
+bryła w geometrii (twarda albo „niepewna” – skryptowe etapy budowy Raven Rock), brak podłoża, pod terenem; kamera
+osobno (sześcian ±8 j., pod terenem, wewnątrz zamkniętej siatki). Bramka działa przed uruchomieniem silników
+(`gate_plans`, `_gated` dla ai/knock/ranged/swim/fp); test, którego przedmiotem jest sama pozycja (`placecmp`),
+nie jest korygowany, tylko raportowany. Postać 150 j. za kamerą, teleport od pierwszej klatki.
+
+Wyniki: katalog `catalog/pozycje-testowe.json` – 195 celów drzwi poprawnych, 9 odrzuconych; 23 punkty sprawdzone
+w obu silnikach (przebieg `rekordy/2026-12-08-200331`): wolne 22/23 w każdym, ten sam stan 21/23, przewidywanie
+walidatora zgodne z OpenMW 21/23 (różnice: skryptowe budynki Raven Rock – oznaczone jako niepewne); 20/20 punktów
+„dobrych” wolnych w OpenMW (stopy ±1 j.), w porcie ±5 j. AI z jawnymi pozycjami przestępstwa (`2026-12-08-200813`):
+27/27 aktorów dopasowanych, przestępstwo zgodne. Stare ujęcia i pozycje przestępstwa z czasu działania – odrzucane.
+
+### 12.2 Niebo nocne i księżyce (zweryfikowane – położenie; częściowo zgodne – chmury)
+
+Port rysował gwiazdy proceduralnie. Teraz jak SkyManager: kopuła `sky_night_02.nif` (inaczej `_01`), 7 kształtów
+(gwiazdozbiory mage/warrior/thief, gwiazdy, 3 warstwy mgławicy), ModVertexAlphaVisitor::Stars (alfa wierzchołka 1
+tylko przy czerwonym = 1), paintAtmosphereNight (tekstura × kolor przejścia × przezroczystość = mNightFade ×
+mGlareView, tylko w nocy), obrót mAtmosphereNightRoll (timeScale × dt × 2π / (3600 × 96)), kolejność rysowania.
+Kopuła wypiekana do trzech map sześciennych (warstwy przed/za bazą) i składana w shaderze nieba w gamma;
+test `render_night_sky.gd` (7 sprawdzeń: konwencja ścian, wartości, odcięcie alfa, próbkowanie, kierunek obrotu).
+Porównanie (`zrzuty/2026-12-08-201743`, ta sama data DaysPassed, godzina, pogoda, pozycja i kamera; obrót kopuły
+z dziennika OpenMW przekazany do portu): gwiazdy, gwiazdozbiory, mgławica i oba księżyce (dzień 13 21:00, dzień 3
+03:00) w tych samych miejscach kadru. Różnice: chmury – w porcie proceduralne zamiast `sky_clouds_01.nif`
+(geometria i kamera zgodne, materiał inny); kropkowana „linia” zgłoszona jako gwiazdozbiór była dymem z komina
+(12.3). Zmiana kolejności trzech warstw po porównaniu – bez ponownego zrzutu.
+
+### 12.3 Śnieg, burza popiołu, dym, mgła
+
+Problem dotyczył **zwykłej gry i trybu zrzutu** (te same modele i ten sam kod cząsteczek). Przyczyny:
+1. **Wypieczone sceny (.scn) zawierały cząsteczki z parametrami z chwili wypiekania** – poprawki kodu nie działały
+   na danych gracza. Teraz `MWModelCache` po wczytaniu sceny z CPUParticles3D ustawia parametry symulacji od nowa
+   z `extras` (`MWControllers.refresh_particles`; materiał i tekstura VRAM zostają) – bez ponownej konwersji.
+2. Wiatr NiGravity 62 × za silny (siła × SCALE × 100 zamiast GravityAffector: siła × 1,6 j./s²), wszystkie
+   modyfikatory się sumują; czworokąt o połowę za mały (OSG: bok = 2 × rozmiar); czas życia L + V·los, prędkość
+   speed ± var/2, prostopadłościan emisji ±wymiar/2 – jak ParticleShooter/BoxPlacer.
+3. **Kierunek wiatru w układzie węzła cząsteczek** (GravityAffector::beginOperate – rotateLocalToWorld): port
+   stosował go w układzie świata, więc chmury zamieci i pył (węzły obrócone o 90°) opadały na kamerę zamiast wiać
+   poziomo. Nowy skrypt `MWParticleGravity` obraca siłę przy każdej zmianie położenia (obiekt, efekt pogody obracany
+   w kierunku burzy).
+4. Stan początkowy z NIF (handleParticleInitialState) – zastąpiony symulacją wstępną przez czas życia, krokami
+   1/4 s (krokami 1/30 s śnieg – 2000 cząstek × 33 s – dawał długą klatkę przy zmianie pogody; wykryte w pełnym
+   zestawie testów: test_camera, test_gamepad i test_player_weapon_anim niezaliczone tylko w zestawie, bisekcją
+   wskazany commit cząsteczek, po poprawce zaliczone; obraz na RTX bez zmian – `zrzuty/2026-12-08-234838`).
+5. Oświetlenie cząsteczek pogody: kolor wierzchołków ⇒ AMBIENT_AND_DIFFUSE, tylko słońce (simpleLighting) –
+   port rysował pełną jasność; teraz ten sam mnożnik światła co deszcz + emissive materiału NIF (konwerter zapisuje
+   `material` cząsteczek; starsze dane – emissive 0).
+
+Wyniki (`zrzuty/2026-12-08-211128` wobec OpenMW `2026-12-08-203206`, mgła OpenMW przełączona na liniową jak
+w porcie): dym z komina – zwarty słup jak w OpenMW zamiast „gejzeru” (zgłoszenie użytkownika), nieco wyższy
+i bledszy (częściowo zgodne); śnieg – płatki widoczne w całym kadrze (wcześniej brak), rzadsze niż w OpenMW
+(częściowo zgodne: OpenMW trzyma cząsteczki opadów wokół kamery – WrapAroundOperator i przestrzeń względna kamery,
+port – w świecie); burza popiołu – obraz i barwa zgodne; zamieć – **niezgodna mgła**: w porcie gęstsza tuż przy
+kamerze. Mgła: wzór FogManager::configure taki sam (start = zasięg × (1 − głębokość), Blizzard 2,8 ⇒ start ujemny),
+ale Godot miesza mgłę w przestrzeni liniowej i przez smoothstep, OpenMW liniowo w gamma – przy dużej głębokości
+mgły ciemne obiekty zanikają w porcie szybciej (P2, otwarte). Profil odniesienia OpenMW ma też mgłę wykładniczą,
+radialną i mieszanie z niebem – port ich nie ma (P2; porównania prowadzone z mgłą liniową po obu stronach).
+Testy: `test_controllers` (26: wiatr × 1,6, czas życia, bok 2 × rozmiar, odświeżenie wypieczonej sceny, obrót
+wiatru z obiektem), `test_precip` (kolor cząsteczek pogody), konwerter `test_hard` (materiał cząsteczek).
+
+### 12.4 Broń i czary w pierwszej osobie – nowe narzędzie MCP `fpcmp` (zweryfikowane czasy; częściowo zgodny obraz)
+
+`fpcmp.py` + `lua/scripts/rlf_fp` (OpenMW) + `godot/tools/fp_compare.gd` (port): ta sama sprawdzona pozycja
+(bramka 12.1), godzina, pogoda, kamera; sterowanie z kodu (Lua `self.controls`, w porcie stan ataku) – bez wejścia
+użytkownika. Scenariusze: miecz jednoręczny, dwuręczny, łuk, kusza, broń rzucana, czar na siebie, dotyk i cel.
+Zrzut w klatce klucza tekstowego przy zatrzymanym czasie symulacji (setSimulationTimeScale(0) / Engine.time_scale
+= 0), dziennik kluczy (grupa, klucz, czas animacji) i stanu co 0,1 s (w porcie także położenie dłoni względem
+kamery i widoczność broni). Raport: klucze tylko po jednej stronie, różnice czasu między kluczami, arkusze obrazów.
+
+Wyniki końcowe (`rekordy/2026-12-08-210633`, 8 scenariuszy, 26 par zrzutów): czasy faz (dobycie, zamach,
+trafienie/wypuszczenie, dalsza część ataku, schowanie, rzut czaru): 26 z 35 par kluczy zgodnych do 0,03 s,
+28 do 0,055 s; wszystkie fazy broni (poza zdjęciem broni rzucanej po ostatnim nożu) do 0,05 s; 7 pozostałych –
+gotowość i odłożenie magii (6) oraz broń rzucana (1), opisane niżej. Zrzuty: 26/26 par w obu silnikach; położenie
+broni i rąk zgodne dla miecza, claymore, łuku, kuszy i broni rzucanej. Znalezione i naprawione:
+- **łuk niewidoczny w 1. osobie (i u NPC)** – szkielet nie ma „Weapon Bone Left”, port nie dołączał modelu;
+  OpenMW (NpcAnimation::updateParts) przechodzi na „Weapon Bone” – `attach_weapon_node`, `test_weapon_attach`;
+- **przerwana animacja po strzale z kuszy/łuku** – zużycie broni zmieniało egzemplarz („#c:…”), podpis wyglądu
+  gracza i przebudowę postaci (brak „shoot follow attach/stop”); podpis bez stanu egzemplarza – `equipment_key`;
+- narzędzie: skok animacji o czas zapisu PNG po zrzucie (zawyżał tempo faz po zrzucie) – klatka buforowa.
+Pozostałe różnice (P2): strzała nie jest nałożona na cięciwę w porcie (attachArrow); gotowość magii w 1. osobie
+– OpenMW 0 s (klucze „equip start” = „equip stop”), port 0,2 s; odłożenie magii – inna kolejność kluczy
+(OpenMW: „unequip start” zaraz po rzucie, port: po zmianie postawy); efekt rzucania (np. Fire Bite, Fireball) widoczny
+w porcie jako słup ognia z prawej u dołu kadru (przy ciele postaci 3. osoby), w OpenMW tylko płomienie na rękach;
+efekt na siebie (Hearth Heal) – podobny, w porcie jaśniejszy; broń rzucana – po ostatnim nożu brak „shoot follow
+attach/stop” przed zdjęciem broni. Blok – nieprzetestowany (wymaga atakującego przeciwnika).
+
+### 12.5 Nawigacja NPC
+
+AiWander (Teleri Helvi): porównanie z działającym OpenMW (przebieg AI 2026-12-08) – maks. oddalenie od startu
+918 j. w OpenMW i 830 j. w porcie przy promieniu 1000; Erene Llenim w OpenMW 526 j. przy promieniu 512.
+Kod 0.51: promień ogranicza **wybór celu** (punkty siatki ścieżek / losowy punkt w promieniu), nie trasę – trasa
+z navmesh (buildPathByNavMesh) może wyjść poza promień także w OpenMW. Różnica w kodzie: Wander w OpenMW używa
+flag nawigacji tylko „walk” (bez pływania, siatki ścieżek i drzwi) i kosztów obszarów z prędkością chodu, a siatka
+portu nie rozróżnia obszaru wody – objazd ~1,9 × promienia z wcześniejszego przebiegu (1 z 3) **nie został
+odtworzony** w porównaniu, więc portu nie zmieniano (częściowo zgodne, P2).
+Drzwi w Ald-ruhn (1 z 5 prób): **nieprzetestowane w tej iteracji** – porównanie siatki ścieżek, wyboru drzwi
+i przejścia komórki z OpenMW wymaga scenariusza MCP z NPC w pakiecie AiTravel przez drzwi (brak w narzędziu);
+pozostaje P2.
+
+### 12.6 Testy
+
+- Pełny `tools/run_tests.sh` w chmurze (Xvfb + lavapipe – nie równoważne RTX 5090) na końcowym kodzie
+  (`Opady: symulacja wstępna…`): **118/118 zaliczonych** (wcześniej 116; nowe: `render_night_sky`,
+  `test_weapon_attach`), w tym pytest konwertera i launchera. Przebieg pośredni wykrył 3 testy zależne od
+  klatek niezaliczone tylko w zestawie (camera, gamepad, player_weapon_anim) – przyczyna w kodzie portu (długa
+  klatka symulacji wstępnej opadów, 12.3), nie w testach; poprawione, testów nie zmieniano. `test_moons_render`
+  dostosowany do nocnego nieba z map sześciennych (gwiazdy nie są już proceduralne).
+- Testy MCP: `test_fpcmp` (4), `test_placement` (8).
+- RTX 5090 (prawdziwe dane): porównania MCP 12.1–12.4 – pozycje (23 punkty), AI (27 aktorów), niebo (2 ujęcia
+  nocne), pogoda i dym (4 ujęcia, ostatnio `zrzuty/2026-12-08-234838`), broń i czary (8 scenariuszy, 26 par
+  zrzutów, `rekordy/2026-12-08-210633`). Zrzuty i dzienniki zostają lokalnie.
+
+### 12.7 Klasyfikacja i otwarte problemy
+
+| Obszar | Ocena |
+|---|---|
+| Pozycje testowe (bramka przed startem) | zweryfikowane |
+| Niebo nocne: gwiazdy, gwiazdozbiory, mgławica, księżyce – położenie | zweryfikowane |
+| Chmury nieba (sky_clouds_01.nif) | częściowo zgodne |
+| Dym z kominów, burza popiołu | zweryfikowane (obraz) |
+| Śnieg | częściowo zgodne (gęstość) |
+| Mgła zamieci / mgła wykładnicza i radialna | niezgodne / niezaimplementowane |
+| Broń w 1. osobie – czasy faz i położenie broni | zweryfikowane |
+| Strzała na cięciwie, gotowość magii, efekt rzucania w 1. osobie | niezgodne (P2) |
+| Blok w 1. osobie | nieprzetestowane |
+| AiWander – zasięg trasy | częściowo zgodne (różnica nieodtworzona) |
+| NPC przez drzwi (Ald-ruhn) | nieprzetestowane w tej iteracji |
+
+P0 / P1: brak znanych. P2: mgła zamieci (mieszanie w przestrzeni liniowej) i brak trybów mgły z profilu
+odniesienia; gęstość śniegu (opady wokół kamery – WrapAroundOperator); strzała na cięciwie (attachArrow); gotowość
+i odłożenie magii w 1. osobie; efekt rzucania widoczny przy ciele postaci w 1. osobie; NPC przez drzwi na inne
+piętro (Ald-ruhn) – brak scenariusza porównawczego. P3: chmury proceduralne; kolejność warstw nieba bez ponownego
+zrzutu; wiatr punktowy NiGravity jak kierunkowy; broń rzucana po ostatnim nożu; jasność efektu na siebie.
+
+### 12.8 Rekomendacja
+
+Cele zadania zrealizowane poza dwoma punktami: przyczyna „respienia w modelu” usunięta i zabezpieczona bramką,
+niebo nocne i księżyce zgodne, cząsteczki pogody i dymu poprawione w zwykłej grze, narzędzie MCP dla broni i czarów
+działa i wykryło dwa błędy (naprawione), pełny zestaw testów zaliczony. Nie zamknięte: mgła zamieci (P2, wymaga
+własnego mieszania mgły w gamma albo przybliżenia krzywej) i porównanie drzwi NPC w Ald-ruhn (P2, nowy scenariusz
+MCP). Rekomendacja: **etap 10 można zamknąć z listą P2 powyżej jako znanymi różnicami**, jeśli mgła i drzwi NPC
+nie są warunkiem wejścia do pełnej walidacji rozgrywki; jeśli mają być – jedna krótka iteracja na te dwa punkty.
+Kolejny etap (mody) nie został rozpoczęty.

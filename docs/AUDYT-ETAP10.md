@@ -136,3 +136,20 @@ Szczegóły i liczby: `RAPORT-ETAP10.md` § 10.
 * Nowe P2 (nieporównane z OpenMW): wędrówka NPC (Teleri Helvi, Seyda Neen) objazdem z siatki nawigacji ~1,9 ×
   promienia AiWander – stage8 „ruch NPC” niezaliczony 2 z 6 przebiegów; NPC nie doszedł przez drzwi na inne piętro
   w 1 z 5 prób (Ald-ruhn).
+
+## 7. Końcowe poprawki zgodności (2026-12-08, `RAPORT-ETAP10.md` § 12)
+
+* Współrzędne testów: walidacja pozycji jak kolizja OpenMW 0.51 przed startem każdego testu (bryła aktora,
+  podłoże, teren, kamera osobno); odrzucone pozycje z powodem. W obu silnikach: 22/23 punktów wolnych, ten sam stan
+  21/23, przewidywanie zgodne z OpenMW 21/23 (różnice – skryptowe budynki Raven Rock, oznaczone jako niepewne).
+* Niebo nocne z kopuły NIF jak SkyManager (zamiast gwiazd proceduralnych) – położenie gwiazd, mgławicy i księżyców
+  zgodne na zrzutach; chmury nadal proceduralne (częściowo zgodne).
+* Cząsteczki: wypieczone sceny trzymały stare parametry (poprawki nie działały w grze), wiatr 62 × za silny i w złym
+  układzie współrzędnych, czworokąt o połowę mniejszy – naprawione; dym, śnieg i popiół na zrzutach jak w OpenMW
+  (śnieg rzadszy). Otwarte (P2): mgła zamieci gęstsza przy kamerze (mieszanie mgły w przestrzeni liniowej Godota),
+  brak mgły wykładniczej/radialnej, cząsteczki opadów w świecie zamiast wokół kamery.
+* Nowe narzędzie MCP `fpcmp`: broń i czary w pierwszej osobie w obu silnikach (zrzuty w klatce klucza, dziennik
+  kluczy). Naprawione: łuk niewidoczny w 1. osobie i u NPC, przerwana animacja po strzale (przebudowa postaci po
+  zużyciu broni). Otwarte (P2): strzała na cięciwie, czas gotowości magii, położenie efektu rzucania w 1. osobie.
+* AiWander: objazdu Teleri Helvi nie odtworzono w porównaniu z OpenMW (w OpenMW też trasa może wyjść poza promień) –
+  bez zmian. Drzwi w Ald-ruhn – nieporównane (brak scenariusza MCP).
