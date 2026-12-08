@@ -205,6 +205,20 @@ def _write_settings(path: Path, overrides: dict) -> None:
     path.write_text("\n".join(out), encoding="utf-8")
 
 
+def fallback_lines(path: Optional[str]) -> str:
+    """Wartości fallback (Morrowind.ini) z pliku fallbacks.json konwertera OpenMWGodot jako linie openmw.cfg
+    przebiegu (ostatni katalog konfiguracji wygrywa – ConfigurationManager łączy mapy fallback z pierwszeństwem
+    późniejszego pliku). Etap 10: profil odniesienia ma tylko domyślne fallbacki OpenMW (bez burzy popiołu, zarazy,
+    zamieci, z mniejszymi księżycami), a port – wartości z Morrowind.ini gracza; bez tego obraz pogody i księżyców
+    porównywałby różne dane wejściowe. Puste wartości pomijane (walidator OpenMW ich nie przyjmuje)."""
+    if not path:
+        return ""
+    values = json.loads(Path(path).read_text(encoding="utf-8")).get("values", {})
+    out = [f"fallback={k},{v}" for k, v in sorted(values.items())
+           if str(v).strip() and "\n" not in str(v) and "," not in str(k)]
+    return "\n".join(out) + ("\n" if out else "")
+
+
 def _options_settings(options: Optional[dict]) -> dict:
     """Nadpisania settings.cfg z opcji kolejki ujęć (np. {"resolution": [3440, 1440]})."""
     out = {sec: dict(kv) for sec, kv in SETTINGS_OVERRIDES.items()}
@@ -279,7 +293,8 @@ def prepare(env, profile: str, shots: list[Shot], run_dir: Path, timing: Optiona
         shutil.copy2(LUA_DIR / "scripts/rlf_capture" / f, data / "scripts/rlf_capture" / f)
     (data / "scripts/rlf_capture/scenario.lua").write_text(scenario_lua(shots, {**DEFAULT_TIMING, **(timing or {})}),
                                                            encoding="utf-8")
-    (cfg / "openmw.cfg").write_text(f'data="{data}"\ncontent=rlf_capture.omwscripts\n', encoding="utf-8")
+    (cfg / "openmw.cfg").write_text(f'data="{data}"\ncontent=rlf_capture.omwscripts\n'
+                                    + fallback_lines((options or {}).get("fallbacks_json")), encoding="utf-8")
     _write_settings(cfg / "settings.cfg", _options_settings(options))
     user_cfg = Path(eff["user_config_dir"])
     copied = []

@@ -130,13 +130,21 @@ local function applyWeather(shot)
         if record then
             local ok, err = pcall(core.weather.changeWeather, cell.region, record)
             if not ok then log('WARN weather ' .. tostring(err)) end
+            -- world.advanceTime → WeatherManager::advanceTime(h, incremental=false) → mFastForward: przejście
+            -- (także zakolejkowane) kończy się od razu, jak po czekaniu/podróży; bez tego przejście trwa
+            -- 1 / Transition_Delta sekund rzeczywistych (do ~67 s) i ujęcie łapie stan pośredni
+            local ok2, err2 = pcall(world.advanceTime, 0.001)
+            if not ok2 then log('WARN advanceTime ' .. tostring(err2)) end
+        else
+            log('WARN brak rekordu pogody ' .. tostring(shot.weather))
         end
     end
 end
 
 local function weatherState()
     local ok, res = pcall(function()
-        local cur, nxt = core.weather.getCurrent(), core.weather.getNext()
+        local cell = player.cell                   -- skrypt globalny: getCurrent/getNext wymagają komórki
+        local cur, nxt = core.weather.getCurrent(cell), core.weather.getNext(cell)
         return tostring(cur and cur.name) .. ' -> ' .. tostring(nxt and nxt.name)
     end)
     return ok and res or ('? ' .. tostring(res))
@@ -199,6 +207,7 @@ return {
             elseif phase == 'settle' and now < deadline and now - lastWeatherApply >= 1.0 then
                 lastWeatherApply = now
                 applyWeather(S.shots[index])
+                if S.shots[index].weather then log('WEATHER_T ' .. S.shots[index].id .. ' ' .. weatherState()) end
             elseif phase == 'settle' and now >= deadline then
                 dumpBounds(S.shots[index])
                 dumpEnabled(S.shots[index])

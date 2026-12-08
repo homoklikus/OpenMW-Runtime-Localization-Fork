@@ -94,3 +94,14 @@ def test_shot_settle_in_scenario():
     g = (Path(capture.LUA_DIR) / "scripts/rlf_capture/global.lua").read_text()
     assert "local first = S.shots[1]" in g
     assert "shot.settle or S.settleSeconds" in g and "shot.timeScale or S.fastTimeScale" in g
+
+
+def test_fallback_lines(tmp_path):
+    f = tmp_path / "fallbacks.json"
+    f.write_text(json.dumps({"format": "mwgodot-fallbacks", "version": 1,
+                             "values": {"Moons_Masser_Size": "94", "Weather_Ashstorm_Transition_Delta": ".035",
+                                        "Empty": "", "Weather_Blizzard_Ambient_Loop_Sound_ID": " Blizzard"}}))
+    lines = capture.fallback_lines(str(f)).splitlines()
+    assert "fallback=Moons_Masser_Size,94" in lines and "fallback=Weather_Ashstorm_Transition_Delta,.035" in lines
+    assert not any(l.startswith("fallback=Empty") for l in lines) and len(lines) == 3
+    assert capture.fallback_lines(None) == ""
