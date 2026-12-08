@@ -227,7 +227,8 @@ def make_hard_particles() -> bytes:
     # drugi system: NiRotatingParticles + NiBSPArrayController + bomba
     rv = np.zeros((3, 3), np.float32)
     rdata = nb.add("NiRotatingParticlesData", vertices=rv, normals=None, uvs=[], sizes=None)
-    rparts = nb.add("NiRotatingParticles", name="RotParticles", data=rdata, properties=[tp])
+    pmat = nb.add("NiMaterialProperty", name="ash", ambient=(0.5, 0.25, 0.0), emissive=(0.2, 0.1, 0.0))
+    rparts = nb.add("NiRotatingParticles", name="RotParticles", data=rdata, properties=[tp, pmat])
     bomb = nb.add("NiParticleBomb")
     bc = nb.add("NiBSPArrayController", target=rparts, emitter=emitter, particle_modifier=bomb, num_particles=3)
     nb.set(bomb, controller=bc)

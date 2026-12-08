@@ -94,9 +94,44 @@ func _run() -> void:
 	if parts.size() > 0:
 		var cp := parts[0] as CPUParticles3D
 		check(cp.get_parent() == by_mw(p, "Emitter"), "cząsteczki pod węzłem emitera")
-		check(cp.color_ramp != null and absf(cp.lifetime - 1.5) < 1e-4, "kolor + czas życia z NIF")
+		# ParticleShooter: czas życia lifetime + lifetime_random × los[0, 1] → 1,5 … 2,0 s (zmienność 0,5)
+		check(cp.color_ramp != null and absf(cp.lifetime - 2.0) < 1e-4 and absf(cp.randomness - 0.25) < 1e-4,
+			"kolor + czas życia z NIF (%s, losowość %s)" % [cp.lifetime, cp.randomness])
 		check((cp.mesh.surface_get_material(0) as BaseMaterial3D).blend_mode == BaseMaterial3D.BLEND_MODE_ADD, "mieszanie addytywne")
 		check(cp.gravity.length() > 0, "grawitacja z NiGravity")
+		# GravityAffector (wiatr): przyspieszenie = siła × 1,6 j./s² → 0,5 × 1,6 / 69,99 m/s² (etap 10: wcześniej ×100/70)
+		report["gravity_mps2"] = snappedf(cp.gravity.length(), 1e-5)
+		check(absf(cp.gravity.length() - 0.5 * 1.6 / MWCoords.UNITS_PER_METER) < 1e-4,
+			"grawitacja wiatru jak OpenMW: siła × 1,6 (%s m/s²)" % cp.gravity.length())
+		# osgParticle: bok czworokąta = 2 × rozmiar cząsteczki (rozmiar 8 j.)
+		var qs: Vector2 = (cp.mesh as QuadMesh).size
+		check(absf(qs.x - 2.0 * 8.0 / MWCoords.UNITS_PER_METER) < 1e-4, "bok cząsteczki = 2 × rozmiar (%s)" % qs)
+		# ParticleShooter: prędkość speed ± zmienność / 2
+		check(cp.initial_velocity_max - cp.initial_velocity_min <= cp.initial_velocity_max, "zakres prędkości")
+		# wypieczona scena (.scn) ze starszymi parametrami: refresh_particles() przywraca symulację z extras,
+		# materiał (tekstura VRAM) zostaje
+		var good_g := cp.gravity
+		var good_q: Vector2 = (cp.mesh as QuadMesh).size
+		var mat0 := cp.mesh.surface_get_material(0)
+		cp.gravity = good_g * 62.0
+		cp.lifetime = 0.1
+		(cp.mesh as QuadMesh).size = good_q * 0.5
+		var nref := MWControllers.refresh_particles(p)
+		report["particles_refreshed"] = nref
+		check(nref == 2 and cp.gravity.is_equal_approx(good_g) and absf(cp.lifetime - 2.0) < 1e-4
+			and (cp.mesh as QuadMesh).size.is_equal_approx(good_q) and cp.mesh.surface_get_material(0) == mat0,
+			"odświeżenie cząsteczek wypieczonej sceny (%d)" % nref)
+		# GravityAffector: kierunek wiatru w układzie węzła cząsteczek, obracany do świata razem z obiektem
+		var gl: Vector3 = cp.get("gravity_local")
+		check(gl != null and gl.length() > 0.0 and cp.gravity.is_equal_approx(cp.global_basis.orthonormalized() * gl),
+			"wiatr w układzie świata = obrót węzła × kierunek lokalny")
+		p.rotate_z(PI * 0.5)
+		await process_frame
+		report["gravity_rotated"] = cp.gravity
+		check(cp.gravity.is_equal_approx(cp.global_basis.orthonormalized() * gl) and not cp.gravity.is_equal_approx(good_g),
+			"obrót obiektu obraca wiatr (%s → %s)" % [good_g, cp.gravity])
+		p.rotate_z(-PI * 0.5)
+		await process_frame
 
 	var sk := cache.instantiate("meshes/synth/test_skinned.glb")
 	root.add_child(sk)

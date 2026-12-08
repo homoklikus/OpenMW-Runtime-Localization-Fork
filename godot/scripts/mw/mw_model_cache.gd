@@ -52,6 +52,7 @@ func get_scene(glb_rel: String) -> PackedScene:
 		ps = ResourceLoader.load(baked, "PackedScene", ResourceLoader.CACHE_MODE_REUSE) as PackedScene
 		if ps:
 			stats.baked = stats.get("baked", 0) + 1
+			ps = _refresh_baked_particles(ps)
 	if ps == null and FileAccess.file_exists(path):
 		var doc := GLTFDocument.new()
 		var state := GLTFState.new()
@@ -86,6 +87,29 @@ func get_scene(glb_rel: String) -> PackedScene:
 		stats.failed += 1
 	_cache[glb_rel] = ps
 	return ps
+
+## Wypieczona scena zawiera CPUParticles3D z parametrami kodu z chwili wypiekania (np. siła wiatru
+## 62× za duża przed etapem 10). Parametry symulacji ustawiane są od nowa z `extras`, bez ponownego wypiekania.
+func _refresh_baked_particles(ps: PackedScene) -> PackedScene:
+	var st := ps.get_state()
+	var has := false
+	for i in st.get_node_count():
+		if st.get_node_type(i) == &"CPUParticles3D":
+			has = true
+			break
+	if not has:
+		return ps
+	var root := ps.instantiate()
+	var n := MWControllers.refresh_particles(root)
+	var out := ps
+	if n > 0:
+		_own(root, root)
+		var fresh := PackedScene.new()
+		if fresh.pack(root) == OK:
+			out = fresh
+			stats.particles_refreshed = stats.get("particles_refreshed", 0) + n
+	root.free()
+	return out
 
 func instantiate(glb_rel: String) -> Node3D:
 	var ps := get_scene(glb_rel)

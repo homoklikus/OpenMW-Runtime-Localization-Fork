@@ -256,28 +256,90 @@ static func _load_tex(base_dir: String, uri) -> Texture2D:
 	return t
 
 # --- cząsteczki -----------------------------------------------------------------------------------
+const GRAVITY_SCRIPT := preload("res://scripts/mw/mw_particle_gravity.gd")
+
+## Obrót węzła względem korzenia modelu (iloczyn obrotów przodków; węzły poza drzewem sceny).
+static func _model_basis(n: Node) -> Basis:
+	var b := Basis.IDENTITY
+	var x: Node = n
+	while x != null:
+		if x is Node3D:
+			b = (x as Node3D).basis.orthonormalized() * b
+		x = x.get_parent()
+	return b
+
+## Wiatr (NiGravity) jest w układzie węzła systemu cząsteczek `n`; CPUParticles3D leży pod emiterem `holder`.
+## Zapis w układzie cząsteczek (gravity_local); MWParticleGravity obraca go do świata (GravityAffector).
+static func _gravity_to_local(cp: CPUParticles3D, n: Node, holder: Node) -> void:
+	var g_n := cp.gravity
+	var rel := _model_basis(holder).inverse() * _model_basis(n)
+	cp.set("gravity_local", rel * g_n)
+	cp.gravity = _model_basis(holder) * rel * g_n   # wartość przed wejściem do drzewa (układ modelu)
 static func _particles(n: Node, p: Dictionary, base_dir: String, by_name: Dictionary) -> bool:
 	var holder: Node = by_name.get(String(p.get("emitter", "")), n)
 	var cp := CPUParticles3D.new()
+	cp.set_script(GRAVITY_SCRIPT)
 	cp.name = "MWParticles"
+	configure_particles(cp, p)
+	_gravity_to_local(cp, n, holder)
+	var quad := cp.mesh as QuadMesh
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.no_depth_test = false
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	if p.get("blend", "alpha") == "add":
+		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	var tex := _load_tex(base_dir, p.get("texture"))
+	if tex:
+		mat.albedo_texture = tex
+	quad.material = mat
+	holder.add_child(cp)
+	cp.set_meta("mw_particles", true)
+	var em := timing(p)
+	em["emit_start"] = float(p.get("emit_start", 0.0))
+	em["emit_stop"] = float(p.get("emit_stop", 0.0))
+	cp.set_meta("mw_emit", em)                # czas efektu (MWVfx): emisja w zakresie emit_start–emit_stop
+	# overrideFx węzła cząsteczek albo przodka (emiter może leżeć gdzie indziej – tekstura należy do cząsteczek)
+	var up: Node = n
+	while up != null:
+		if MWModelCache.extras_of(up).get("mw_override_fx", false):
+			cp.set_meta("mw_override_fx", true)
+			break
+		up = up.get_parent()
+	return true
+
+## Parametry symulacji (bez materiału) z opisu konwertera. Wspólne dla nowych systemów i odświeżania
+## systemów zapisanych w wypieczonych scenach (.scn) starszą wersją kodu – patrz refresh_particles().
+static func configure_particles(cp: CPUParticles3D, p: Dictionary) -> void:
 	cp.amount = maxi(1, int(p.get("amount", 8)))
-	var life: float = maxf(0.05, float(p.get("lifetime", 1.0)))
+	if p.has("material"):
+		cp.set_meta("mw_material", p["material"])   # NiMaterialProperty (konwerter ≥ etap 10) – oświetlenie pogody
+	# ParticleShooter::shoot: czas życia = lifetime + lifetime_random × los[0, 1] (nie krótszy niż lifetime);
+	# CPUParticles3D: lifetime × (1 − randomness × los) – więc lifetime = L + V, randomness = V / (L + V)
+	var life0: float = maxf(0.05, float(p.get("lifetime", 1.0)))
+	var lvar: float = maxf(0.0, float(p.get("lifetime_random", 0.0)))
+	var life: float = life0 + lvar
 	cp.lifetime = life
-	cp.randomness = clampf(float(p.get("lifetime_random", 0.0)) / life, 0.0, 1.0)
+	cp.randomness = clampf(lvar / life, 0.0, 1.0)
 	if p.get("use_rate", false) and float(p.get("emit_rate", 0.0)) > 0.0:
 		cp.amount = clampi(int(ceil(float(p["emit_rate"]) * life)), 1, 4096)
 	cp.local_coords = false
 	var d: Array = p.get("direction", [0, 1, 0])
 	cp.direction = Vector3(d[0], d[1], d[2])
 	cp.spread = clampf(float(p.get("spread_deg", 0.0)), 0.0, 180.0)
+	# ParticleShooter: prędkość z zakresu speed ± speed_variation / 2 (handleParticleEmitter)
 	var sp: float = p.get("speed", 0.0)
 	var spr: float = p.get("speed_random", 0.0)
-	cp.initial_velocity_min = maxf(0.0, sp - spr)
-	cp.initial_velocity_max = sp + spr
+	cp.initial_velocity_min = maxf(0.0, sp - spr * 0.5)
+	cp.initial_velocity_max = sp + spr * 0.5
+	# BoxPlacer: zakres ±mEmitterDimensions / 2 (półwymiary prostopadłościanu = wymiary / 2)
 	var ext: Array = p.get("emission_box_extents", [0, 0, 0])
 	if ext[0] + ext[1] + ext[2] > 0.0:
 		cp.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-		cp.emission_box_extents = Vector3(ext[0], ext[1], ext[2])
+		cp.emission_box_extents = Vector3(ext[0], ext[1], ext[2]) * 0.5
 	cp.gravity = Vector3.ZERO
 	var size: float = maxf(0.01, float(p.get("size", 0.1)))
 	var curve := Curve.new()
@@ -286,8 +348,12 @@ static func _particles(n: Node, p: Dictionary, base_dir: String, by_name: Dictio
 	for m in p.get("modifiers", []):
 		match String(m.get("type", "")):
 			"gravity":
+				# GravityAffector::operate (wiatr): v += kierunek × siła × dt × 1,6 (j./s²) – wszystkie modyfikatory
+				# sumują się; „accel” – przyspieszenie w m/s² (konwerter ≥ etap 10), „force” w starszych danych
+				# zapisane jako siła × SCALE × 100 ⇒ przyspieszenie = force × 1,6 / 100
 				var g: Array = m["direction"]
-				cp.gravity = Vector3(g[0], g[1], g[2]) * float(m["force"])
+				var acc := float(m["accel"]) if m.has("accel") else float(m.get("force", 0.0)) * 0.016
+				cp.gravity += Vector3(g[0], g[1], g[2]).normalized() * acc
 			"growfade":
 				curve = Curve.new()
 				var grow := clampf(float(m["grow"]) / life, 0.0, 0.5)
@@ -317,36 +383,43 @@ static func _particles(n: Node, p: Dictionary, base_dir: String, by_name: Dictio
 		gr.offsets = offsets
 		gr.colors = cols
 		cp.color_ramp = gr
-	var quad := QuadMesh.new()
-	quad.size = Vector2(size, size)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.vertex_color_use_as_albedo = true
-	mat.no_depth_test = false
-	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	if p.get("blend", "alpha") == "add":
-		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	var tex := _load_tex(base_dir, p.get("texture"))
-	if tex:
-		mat.albedo_texture = tex
-	quad.material = mat
-	cp.mesh = quad
-	holder.add_child(cp)
-	cp.set_meta("mw_particles", true)
-	var em := timing(p)
-	em["emit_start"] = float(p.get("emit_start", 0.0))
-	em["emit_stop"] = float(p.get("emit_stop", 0.0))
-	cp.set_meta("mw_emit", em)                # czas efektu (MWVfx): emisja w zakresie emit_start–emit_stop
-	# overrideFx węzła cząsteczek albo przodka (emiter może leżeć gdzie indziej – tekstura należy do cząsteczek)
-	var up: Node = n
-	while up != null:
-		if MWModelCache.extras_of(up).get("mw_override_fx", false):
-			cp.set_meta("mw_override_fx", true)
-			break
-		up = up.get_parent()
-	return true
+	var quad := cp.mesh as QuadMesh
+	if quad == null:
+		quad = QuadMesh.new()
+		cp.mesh = quad
+	# osgParticle::ParticleSystem::single_pass_render: rogi czworokąta = pozycja ± oś × rozmiar × sqrt(detail = 1) –
+	# rozmiar to połowa boku (bok = 2 × rozmiar)
+	quad.size = Vector2(size, size) * 2.0
+
+## Systemy cząsteczek w wypieczonej scenie (.scn) mają parametry z wersji kodu z chwili wypiekania.
+## Ustawia je ponownie z `extras` (mw_particles) – materiał i tekstura (już skompresowana) zostają.
+## Kolejność: systemy wspólnego emitera w kolejności tworzenia przez apply(). Zwraca liczbę odświeżonych.
+static func refresh_particles(root: Node) -> int:
+	var nodes: Array[Node] = []
+	_collect(root, nodes)
+	var by_name := {}
+	for n in nodes:
+		var ex := MWModelCache.extras_of(n)
+		if ex.has("mw_name"):
+			by_name[String(ex["mw_name"])] = n
+	var used := {}
+	var count := 0
+	for n in nodes:
+		var ex := MWModelCache.extras_of(n)
+		if not ex.has("mw_particles"):
+			continue
+		var p: Dictionary = ex["mw_particles"]
+		var holder: Node = by_name.get(String(p.get("emitter", "")), n)
+		for c in holder.get_children():
+			if c is CPUParticles3D and c.has_meta("mw_particles") and not used.has(c):
+				used[c] = true
+				if c.get_script() == null:
+					c.set_script(GRAVITY_SCRIPT)
+				configure_particles(c, p)
+				_gravity_to_local(c, n, holder)
+				count += 1
+				break
+	return count
 
 # --- biblioteka animacji z .kf -------------------------------------------------------------------
 static func load_anim_json(path: String) -> Dictionary:

@@ -138,7 +138,10 @@ def particles(ctrl, node_block, emitter_name: str, texture_uri: str | None, blen
 def modifier_json(m, nif) -> dict | None:
     t = m.type
     if t == "NiGravity":
-        return {"type": "gravity", "force": float(m["force"]) * coords.SCALE * 100.0,  # przybliżenie skali siły
+        # GravityAffector::operate: v += kierunek × siła × dt × 1,6 (j./s²) → „accel” w m/s²; „force” – jak dawniej
+        # (siła × SCALE × 100) dla zgodności starszych odczytów
+        return {"type": "gravity", "force": float(m["force"]) * coords.SCALE * 100.0,
+                "accel": float(m["force"]) * 1.6 * coords.SCALE,
                 "kind": "point" if m["type"] == 1 else "wind",
                 "direction": [float(x) for x in coords.dir_to_godot(m["direction"])],
                 "position": [float(x) for x in coords.pos_to_godot(m["position"])], "decay": float(m["decay"])}

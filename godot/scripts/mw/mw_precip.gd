@@ -81,6 +81,7 @@ func set_weather(r: Dictionary, light: Color) -> void:
 	if _mat != null:
 		_mat.albedo_color = Color(light.r, light.g, light.b, alpha * 0.6)
 	_set_effect(int(r.get("particle_effect", -1)))
+	_light_effect(light, alpha)
 	storm_dir = r.get("storm_dir", Vector3(0, 1, 0))
 	if not rain:
 		pos.clear()
@@ -101,6 +102,36 @@ func _set_effect(idx: int) -> void:
 			effect_node.name = "WeatherEffect"
 			effect_node.add_child(inst)
 			add_child(effect_node)
+			# handleParticleInitialState: OpenMW startuje system ze stanem cząsteczek zapisanym w NIF (śnieg i pył
+			# są od razu w powietrzu); CPUParticles3D nie przyjmuje gotowego stanu – symulacja wstępna przez pełny czas
+			# życia daje stan ustalony (konwerter nie przenosi stanu z NIF)
+			for cp in inst.find_children("*", "CPUParticles3D", true, false):
+				(cp as CPUParticles3D).preprocess = (cp as CPUParticles3D).lifetime
+				var q := (cp as CPUParticles3D).mesh as PrimitiveMesh
+				if q != null and q.material != null:  # własny materiał (scena modelu w pamięci podręcznej – wspólna)
+					q = q.duplicate() as PrimitiveMesh
+					q.material = q.material.duplicate()
+					(cp as CPUParticles3D).mesh = q
+
+## Oświetlenie cząsteczek pogody jak w OpenMW 0.51: system cząsteczek ma kolory wierzchołków, więc materiał NIF
+## dostaje colorMode = AMBIENT_AND_DIFFUSE (nifloader.cpp, applyDrawableProperties(…, true)) – kolor cząsteczki
+## zastępuje ambient i diffuse materiału (także diffuse = (0, 0, 0, alfa) z AlphaFadera); SkyManager zostawia
+## tylko słońce (simpleLighting: endLight = 0). Kolor ≈ kolor cząsteczki × (otoczenie + słońce) + emissive NIF,
+## przybliżony bez oświetlenia Godota (liniowe światło portu przyciemniało płatki ~3×): ten sam mnożnik światła co
+## deszcz (`light` = otoczenie + słońce / 2 z mw_environment), alfa × alfa opadów (WeatherAlphaOperator).
+## Materiał z konwertera (mw_material); starsze dane – emissive 0. Wcześniej (do etapu 10) pełna jasność
+## niezależnie od pory dnia i pogody.
+func _light_effect(light: Color, a: float) -> void:
+	if effect_node == null:
+		return
+	for cp in effect_node.find_children("*", "CPUParticles3D", true, false):
+		var q := (cp as CPUParticles3D).mesh as PrimitiveMesh
+		var mat := q.material as StandardMaterial3D if q != null else null
+		if mat == null:
+			continue
+		var m: Dictionary = cp.get_meta("mw_material", {})
+		var me: Array = m.get("emissive", [0.0, 0.0, 0.0])
+		mat.albedo_color = Color(minf(light.r + me[0], 1.0), minf(light.g + me[1], 1.0), minf(light.b + me[2], 1.0), a)
 
 func _process(dt: float) -> void:
 	if camera == null or not is_instance_valid(camera):

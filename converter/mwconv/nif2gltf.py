@@ -335,7 +335,14 @@ class NifToGltf:
                     cd = self.nif.block(m.get("data", -1))
                     if cd is not None:
                         color_keys = ctl.keys_json(cd.get("keys"))
-        return ctl.particles(ctrl, b, emitter, tex_uri, blend, mods, color_keys)
+        out = ctl.particles(ctrl, b, emitter, tex_uri, blend, mods, color_keys)
+        mat = props.get("NiMaterialProperty")
+        if mat is not None:
+            # NiMaterialProperty cząsteczek: oświetlenie jak w OpenMW (efekty pogody – SkyManager::AlphaFader zeruje
+            # składową rozproszoną: kolor = otoczenie × ambient + emissive)
+            out["material"] = {k: [float(x) for x in mat[k]] for k in ("ambient", "diffuse", "emissive")}
+            out["material"]["alpha"] = float(mat.get("alpha", 1.0))
+        return out
 
     def _unique_name(self, n: str) -> str:
         if not hasattr(self, "_names"):

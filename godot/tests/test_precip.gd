@@ -83,5 +83,27 @@ func _run() -> void:
 	env.set_interior({"interior": true, "ambient": {}})
 	await _frames(2)
 	check(not pr.rain and pr.effect_index == -1, "wnętrze: bez opadów")
+	# cząsteczki pogody: światło sceny (jak deszcz) + emissive materiału NIF, alfa opadów
+	var fx := Node3D.new()
+	var cp := CPUParticles3D.new()
+	var qm := QuadMesh.new()
+	qm.material = StandardMaterial3D.new()
+	cp.mesh = qm
+	cp.set_meta("mw_material", {"ambient": [1.0, 1.0, 1.0], "emissive": [0.3, 0.3, 0.3]})
+	var cp2 := CPUParticles3D.new()
+	var qm2 := QuadMesh.new()
+	qm2.material = StandardMaterial3D.new()
+	cp2.mesh = qm2
+	fx.add_child(cp)
+	fx.add_child(cp2)
+	var old_fx = pr.effect_node
+	pr.effect_node = fx
+	pr._light_effect(Color(0.4, 0.3, 0.2), 0.7)
+	var c1: Color = (qm.material as StandardMaterial3D).albedo_color
+	var c2: Color = (qm2.material as StandardMaterial3D).albedo_color
+	check(c1.is_equal_approx(Color(0.7, 0.6, 0.5, 0.7)) and c2.is_equal_approx(Color(0.4, 0.3, 0.2, 0.7)),
+		"cząsteczki pogody: światło × kolor + emissive materiału NIF, alfa opadów (%s, %s)" % [c1, c2])
+	pr.effect_node = old_fx
+	fx.free()
 	print("RESULT ", JSON.stringify({"test": "precip", "checks": checks, "failures": failures}))
 	quit(0 if failures.is_empty() else 1)

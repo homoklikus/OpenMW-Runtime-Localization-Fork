@@ -105,7 +105,12 @@ def test_particles_extras():
     assert p["color_keys"]["values"][-1][3] == pytest.approx(0.0)
     kinds = {m["type"] for m in p["modifiers"]}
     assert {"gravity", "growfade", "color", "rotation"} <= kinds
-    assert node(doc, "RotParticles")["extras"]["mw_particles"]["amount"] == 3
+    rp = node(doc, "RotParticles")["extras"]["mw_particles"]
+    assert rp["amount"] == 3
+    # NiMaterialProperty cząsteczek (oświetlenie efektów pogody jak SkyManager::AlphaFader)
+    assert rp["material"]["ambient"] == pytest.approx([0.5, 0.25, 0.0])
+    assert rp["material"]["emissive"] == pytest.approx([0.2, 0.1, 0.0])
+    assert "material" not in p
 
 
 def test_skin_more_than_four_influences():
