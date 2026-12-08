@@ -112,12 +112,18 @@ local function dumpEnabled(shot)
     log('ENABLED ' .. shot.id .. ' ' .. n)
 end
 
-local function setHour(hour)
+local function setHour(hour, daysPassed)
     local ok, err = pcall(function()
-        world.mwscript.getGlobalVariables(player).gamehour = hour
+        local g = world.mwscript.getGlobalVariables(player)
+        if daysPassed then g.dayspassed = daysPassed end      -- etap 10: faza i położenie księżyców (TimeStamp::getDay)
+        g.gamehour = hour
     end)
     if not ok then log('WARN gamehour ' .. tostring(err)) end
 end
+
+-- etap 10: obrót kopuły nocy jak SkyManager::update (mAtmosphereNightRoll += timeScale × dt × 2π / (3600 × 96)) –
+-- odtworzony w skrypcie (API Lua go nie udostępnia) i przekazany do portu, by gwiazdy były w tym samym położeniu
+local nightRoll = 0
 
 -- etap 10: pogoda ujęcia podtrzymywana w czasie ustalania – losowanie pogody regionu (co Weather_Hours_Between_
 -- Weather_Changes godzin gry, także po przestawieniu godziny) mogło zastąpić ustawioną pogodę; ponowne changeWeather
@@ -174,7 +180,8 @@ end
 return {
     engineHandlers = {
         onPlayerAdded = function(p) player = p end,
-        onUpdate = function()
+        onUpdate = function(dt)
+            nightRoll = (nightRoll + core.getGameTimeScale() * (dt or 0) * 2 * math.pi / (3600 * 96)) % (2 * math.pi)
             if player == nil then
                 if world.players and world.players[1] then player = world.players[1] else return end
             end
@@ -214,7 +221,7 @@ return {
                 freezeActors(S.shots[index])
                 holdActors(true)
                 world.setGameTimeScale(0)
-                setHour(S.shots[index].hour)
+                setHour(S.shots[index].hour, S.shots[index].daysPassed)
                 player:sendEvent('RlfCaptureCamera', S.shots[index])
                 phase = 'render'
                 deadline = now + S.renderSeconds
@@ -222,6 +229,7 @@ return {
                 holdActors(false)
             elseif phase == 'render' and now >= deadline then
                 log('WEATHER ' .. S.shots[index].id .. ' ' .. weatherState())
+                log(string.format('ROLL %s %.6f', S.shots[index].id, nightRoll))
                 log('READY ' .. S.shots[index].id)
                 phase = 'capture'
                 deadline = now + S.captureSeconds

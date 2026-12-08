@@ -56,6 +56,7 @@ class Shot:
     port_settings: Optional[dict] = None         # tylko profil zewnętrzny: nadpisania ustawień portu dla ujęcia
     settle: Optional[float] = None               # etap 10: własny czas ustalania [s] (przejście pogody w OpenMW
                                                  # liczy się w sekundach rzeczywistych: 1 / Transition_Delta, do ~67 s)
+    daysPassed: Optional[int] = None             # etap 10: DaysPassed (faza i położenie księżyców) w obu silnikach
     timeScale: Optional[float] = None            # etap 10: skala czasu w czasie ustalania (pogoda: 1 – bez losowania
                                                  # nowej pogody regionu co kilka godzin gry przy szybkim czasie)
 
@@ -98,7 +99,7 @@ def scenario_lua(shots: list[Shot], timing: dict) -> str:
         d.pop("visibility", None)
         d.pop("console", None)
         d.pop("port_settings", None)
-        for k in ("fov", "actors", "dump_enabled", "interior", "settle", "timeScale"):
+        for k in ("fov", "actors", "dump_enabled", "interior", "settle", "timeScale", "daysPassed"):
             if d.get(k) is None:
                 d.pop(k, None)
         lines.append("        " + _lua_value(d) + ",")
@@ -225,6 +226,9 @@ def _options_settings(options: Optional[dict]) -> dict:
     res = (options or {}).get("resolution")
     if res:
         out["Video"]["resolution x"], out["Video"]["resolution y"] = str(int(res[0])), str(int(res[1]))
+    # dodatkowe ustawienia przebiegu OpenMW (np. {"Fog": {"exponential fog": "false"}} – mgła jak w porcie)
+    for sec, kv in ((options or {}).get("openmw_settings") or {}).items():
+        out.setdefault(sec, {}).update({k: str(v) for k, v in kv.items()})
     return out
 
 
@@ -608,6 +612,34 @@ def apply_queue(run_dir: Path, env=None) -> Optional[dict]:
     return {"shots": [s.id for s in shots], "profiles": profiles_list}
 
 
+ROLL = "RLF_CAPTURE ROLL "
+
+
+def parse_rolls(log: Path) -> dict:
+    """Obrót kopuły nocy OpenMW w chwili ujęcia (skrypt rlf_capture) – {id: radiany}."""
+    out = {}
+    for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+        if ROLL in line:
+            f = line.split(ROLL, 1)[1].split()
+            if len(f) == 2:
+                try:
+                    out[f[0]] = float(f[1])
+                except ValueError:
+                    pass
+    return out
+
+
+def inject_rolls(shots_json: Path, rolls: dict) -> None:
+    """Ujęcia portu dostają ten sam obrót gwiazd co OpenMW (star_roll), zanim silnik zewnętrzny wystartuje."""
+    d = json.loads(shots_json.read_text(encoding="utf-8"))
+    for s in d.get("shots", []):
+        if s.get("id") in rolls:
+            s["star_roll"] = rolls[s["id"]]
+    tmp = shots_json.with_suffix(".tmp")
+    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(shots_json)
+
+
 def gate_plans(run_dir: Path, plans: list, env=None) -> Optional[dict]:
     """Etap 10: kamera i postać każdego ujęcia sprawdzone przed uruchomieniem silników (placement.gate_shots)
     na danych profilu OpenMW przebiegu. Wynik w run_dir/placement.json."""
@@ -644,9 +676,14 @@ def run_all(run_dir: Path, timeout: float = 300.0) -> dict:
         return summary
     progress = run_dir / "progress.json"
     done = {}
+    rolls: dict = {}
     for plan in plans:
         progress.write_text(json.dumps({"running": plan["profile"], "finished": list(done)}), encoding="utf-8")
+        if plan.get("kind") == "external" and rolls:
+            inject_rolls(Path(plan["run_dir"]) / "shots.json", rolls)
         done[plan["profile"]] = run_external(plan, timeout) if plan.get("kind") == "external" else run(plan, timeout)
+        if plan.get("kind") != "external" and Path(plan["log"]).is_file():
+            rolls = rolls or parse_rolls(Path(plan["log"]))
     comparisons = []
     # odniesienie = pierwszy profil (oficjalny OpenMW, jeśli jest); porównanie z każdym kolejnym
     if len(plans) >= 2:

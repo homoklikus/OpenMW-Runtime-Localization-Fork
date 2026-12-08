@@ -289,6 +289,11 @@ if [[ $RENDER == 1 ]]; then
     > "$WORK/moons_render.log" 2>&1 \
     || { grep -E "FAIL|ERROR" "$WORK/moons_render.log" | head; echo "test_moons_render: BŁĄD"; exit 1; }
   grep RESULT "$WORK/moons_render.log"; pass "test_moons_render.gd"
+  # nocne niebo z kopuły OpenMW (sky_night_0x.nif): wypiekanie do mapy sześciennej, alfa wierzchołków, obrót
+  eval $XV "$GODOT" --path "$ROOT/godot" --resolution 256x256 -s res://tests/render_night_sky.gd \
+    > "$WORK/night_sky_render.log" 2>&1 \
+    || { grep -E "FAIL|ERROR" "$WORK/night_sky_render.log" | head; echo "render_night_sky: BŁĄD"; exit 1; }
+  grep RESULT "$WORK/night_sky_render.log"; pass "render_night_sky.gd"
   (cd "$ROOT/launcher" && QT_QPA_PLATFORM=offscreen $PY tools/screenshots.py "$WORK" >/dev/null 2>&1 && echo "SHOT launcher (Qt)") || true
 fi
 if [[ ${#FAILED[@]} -gt 0 ]]; then

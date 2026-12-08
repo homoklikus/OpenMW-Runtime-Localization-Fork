@@ -37,6 +37,10 @@ def godot_args(shot: dict, a, settings: Path, out: Path) -> list[str]:
         args.insert(args.index("--") + 1, f"--base={a.base}")
     if shot.get("console"):
         args.insert(args.index("--") + 1, f"--console={shot['console']}")     # np. "twa" – woda wyłączona
+    if shot.get("star_roll") is not None:
+        args.insert(args.index("--") + 1, f"--star-roll={float(shot['star_roll']):.6f}")   # etap 10: obrót gwiazd z OpenMW
+    if shot.get("daysPassed") is not None:
+        args.insert(args.index("--") + 1, f"--days-passed={int(shot['daysPassed'])}")     # etap 10: księżyce
     if shot.get("interior"):
         args.insert(args.index("--") + 1, f"--cell={shot['interior']}")    # etap 10: ujęcie we wnętrzu
     return args

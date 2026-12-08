@@ -2706,6 +2706,13 @@ func _apply_capture() -> void:
 		var cam2 := player.get_node_or_null("Camera3D") as Camera3D
 		if cam2:
 			cam2.fov = float(fov)
+	# etap 10: DaysPassed (faza i położenie księżyców) i obrót kopuły nocy z OpenMW (porównania zrzutów)
+	var dp := arg("days-passed")
+	if not dp.is_empty() and scripts != null:
+		scripts.set_global("dayspassed", float(dp))
+	var roll := arg("star-roll")
+	if not roll.is_empty():
+		envr.night_roll = float(roll)
 	var hour := arg("hour")
 	if not hour.is_empty():
 		envr.time_running = false

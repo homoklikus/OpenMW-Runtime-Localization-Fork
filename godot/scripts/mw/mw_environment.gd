@@ -47,6 +47,17 @@ uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
 uniform vec4 sun_disc = vec4(1.0);
 uniform float sun_radius = 0.22131;      // atan(225 / 1000): CelestialBody – bok 450 w odległości 1000
 uniform float night_fade = 0.0;
+// nocne niebo jak SkyManager (mAtmosphereNightNode): model sky_night_02.nif (albo _01) wyrenderowany do trzech
+// map sześciennych w kolejności rysowania kształtów (przed kopułą gwiazd, kopuła gwiazd, po niej) –
+// wartości kolorów w przestrzeni gamma przemnożone przez alfę (tekstura × alfa wierzchołka: 1 tylko gdy oryginalny
+// kolor wierzchołka ma czerwony = 1, ModVertexAlphaVisitor::Stars); nieprzezroczystość = mNightFade × mGlareView;
+// obrót o mAtmosphereNightRoll wokół osi pionowej (360° na 4 dni gry)
+uniform samplerCube night_pre : filter_linear;
+uniform samplerCube night_base : filter_linear;
+uniform samplerCube night_top : filter_linear;
+uniform float has_night = 0.0;
+uniform float night_opacity = 0.0;
+uniform float night_roll = 0.0;
 // księżyce (Moon, sky.frag paintMoon): 0 = Masser, 1 = Secunda
 uniform sampler2D moon0_phase : source_color, filter_linear;
 uniform sampler2D moon0_mask : source_color, filter_linear;
@@ -66,11 +77,20 @@ void sky() {
 	vec3 d = normalize(EYEDIR);
 	float h = d.y;
 	vec3 col = mix(fog_color, sky_color, smoothstep(-0.02, 0.35, h));
-	if (night_fade > 0.0 && h > 0.0) {
-		vec3 c = floor(d * 220.0);
-		float s = hash(c);
-		float star = step(0.9965, s) * (0.5 + 0.5 * hash(c + 3.1));
-		col += vec3(star) * night_fade * smoothstep(0.0, 0.25, h);
+	if (night_opacity > 0.0 && has_night > 0.5) {
+		// widok w układzie kopuły: obrót o −roll wokół osi pionowej (MW Z = Godot Y)
+		float rc = cos(night_roll), rs = sin(night_roll);
+		vec3 rd = vec3(d.x * rc - d.z * rs, d.y, d.x * rs + d.z * rc);
+		vec4 np = texture(night_pre, rd);
+		vec4 nb = texture(night_base, rd);
+		vec4 nt = texture(night_top, rd);
+		// sky.frag paintAtmosphereNight: alfa × opacity, mieszanie src·a + dst·(1 − a) w przestrzeni gamma,
+		// kształty w kolejności z modelu (kopuła gwiazd przykrywa wcześniejsze gwiazdozbiory)
+		vec3 g = gam(col);
+		g = np.rgb * night_opacity + g * (1.0 - np.a * night_opacity);
+		g = nb.rgb * night_opacity + g * (1.0 - nb.a * night_opacity);
+		g = nt.rgb * night_opacity + g * (1.0 - nt.a * night_opacity);
+		col = lin(g);
 	}
 	float cs = dot(d, sun_dir);
 	if (sun_disc.a > 0.0 && cs > cos(sun_radius * 1.6)) {
@@ -234,6 +254,8 @@ func _process_perf_impl(delta: float) -> void:
 		apply()
 
 func advance(hours: float) -> void:
+	# SkyManager::update: mAtmosphereNightRoll += timeScale × duration × 360° / (3600 × 96) – obrót z upływem czasu gry
+	night_roll = fmod(night_roll + hours * 3600.0 * TAU / (3600.0 * 96.0), TAU)
 	game_hour += hours
 	while game_hour >= 24.0:
 		game_hour -= 24.0
@@ -325,6 +347,12 @@ func apply() -> void:
 	sky_mat.set_shader_parameter("sun_disc", disc)
 	_apply_sunglare(to_sun, disc.a)
 	sky_mat.set_shader_parameter("night_fade", float(r.night_fade))
+	# SkyManager::updateWeather: nextStarsOpacity = mNightFade × mGlareView (węzeł nocy tylko w nocy)
+	var night_op := float(r.night_fade) * float(r.get("glare", 0.0)) if wm.is_night(game_hour) else 0.0
+	sky_mat.set_shader_parameter("night_opacity", night_op)
+	sky_mat.set_shader_parameter("night_roll", night_roll)
+	if night_op > 0.0 and _night_state == 0:
+		bake_night_sky()
 	_apply_moons(r)
 	_apply_precip(r)
 	_update_water(r, to_sun)
@@ -1191,3 +1219,136 @@ func _update_water(r: Dictionary, to_sun: Vector3) -> void:
 	m.set_shader_parameter("rain_detail", clampi(int(rain_ripple_detail), 0, 2))
 	m.set_shader_parameter("cell_origin", _cell_origin_mw())
 	_update_ripples(m)
+
+# --- nocne niebo: model kopuły OpenMW wyrenderowany do map sześciennych ------------------------------------------
+
+var night_roll := 0.0                  # SkyManager::mAtmosphereNightRoll (rad)
+var _night_state := 0                  # 0 – nie zaczęte, 1 – w toku, 2 – gotowe, −1 – niedostępne (brak modelu/okna)
+const NIGHT_CUBE := 1024
+const NIGHT_BAKE_SHADER := "shader_type spatial;
+render_mode unshaded, cull_disabled, depth_test_disabled, depth_draw_never, blend_mix, shadows_disabled, fog_disabled;
+uniform sampler2D tex : filter_linear_mipmap, repeat_enable;   // wartości z pliku (gamma), bez konwersji
+varying float va;
+void vertex() {
+	// ModVertexAlphaVisitor::Stars: alfa wierzchołka 1 tylko dla oryginalnego koloru z czerwonym = 1 (interpolowana)
+	va = COLOR.r > 0.9999 ? 1.0 : 0.0;
+}
+void fragment() {
+	vec4 t = texture(tex, UV);
+	ALBEDO = t.rgb;
+	ALPHA = t.a * va;
+}"
+
+## Kopuła nocy (sky_night_02.nif, bez niej sky_night_01.nif – SkyManager::create) renderowana raz do dwóch map
+## sześciennych: kształt z teksturą „tx_stars” (pierwsza warstwa) i reszta (gwiazdozbiory, mgławice). Kolory w
+## przestrzeni gamma z alfą (bufor HDR – bez konwersji sRGB); w niebie mieszane jak paintAtmosphereNight.
+func bake_night_sky() -> void:
+	if _night_state != 0:
+		return
+	_night_state = 1
+	var models = main.models if main != null and main.get("models") != null else null
+	var model: Node3D = null
+	if models != null and DisplayServer.get_name() != "headless":
+		model = models.instantiate("meshes/sky_night_02.glb")
+		if model == null:
+			model = models.instantiate("meshes/sky_night_01.glb")
+	if model == null:
+		_night_state = -1
+		return
+	# kopuła gwiazd: kształt z największą bryłą (cała półsfera, tekstura tx_stars); kształty przed nią w kolejności
+	# węzłów (gwiazdozbiory) i po niej (mgławice) – osobne mapy, by mieszanie z nieprzezroczystością było dokładne
+	var order := {}
+	var best := [null, -1.0]
+	var k := 0
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var m3 := mi as MeshInstance3D
+		order[String(m3.name)] = k
+		k += 1
+		if m3.mesh != null:
+			var sz: Vector3 = m3.mesh.get_aabb().size
+			if sz.x * sz.y * sz.z > float(best[1]):
+				best = [m3.name, sz.x * sz.y * sz.z]
+	var bi: int = order.get(String(best[0]), -1)
+	var pre_imgs := await _bake_dome(model, func(m3: MeshInstance3D, _si: int) -> bool: return order.get(String(m3.name), -1) < bi)
+	var base_imgs := await _bake_dome(model, func(m3: MeshInstance3D, _si: int) -> bool: return order.get(String(m3.name), -1) == bi)
+	var top_imgs := await _bake_dome(model, func(m3: MeshInstance3D, _si: int) -> bool: return order.get(String(m3.name), -1) > bi)
+	model.free()
+	if pre_imgs.size() != 6 or base_imgs.size() != 6 or top_imgs.size() != 6:
+		_night_state = -1
+		return
+	var cp := Cubemap.new()
+	cp.create_from_images(pre_imgs)
+	sky_mat.set_shader_parameter("night_pre", cp)
+	var cb := Cubemap.new()
+	cb.create_from_images(base_imgs)
+	var ct := Cubemap.new()
+	ct.create_from_images(top_imgs)
+	sky_mat.set_shader_parameter("night_base", cb)
+	sky_mat.set_shader_parameter("night_top", ct)
+	sky_mat.set_shader_parameter("has_night", 1.0)
+	_night_state = 2
+
+## Ścianki mapy sześciennej (konwencja OpenGL, jak samplerCube): kamera patrzy wzdłuż osi ściany, „góra” = −t ściany;
+## obraz kamery jest lustrzany względem ściany sześcianu (R = F × U = −s), więc odbicie w poziomie.
+const CUBE_FACES := [[Vector3.RIGHT, Vector3.UP], [Vector3.LEFT, Vector3.UP], [Vector3.UP, Vector3.FORWARD],
+	[Vector3.DOWN, Vector3.BACK], [Vector3.BACK, Vector3.UP], [Vector3.FORWARD, Vector3.UP]]
+
+func _bake_dome(model: Node3D, include: Callable) -> Array:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(NIGHT_CUBE, NIGHT_CUBE)
+	vp.transparent_bg = true
+	vp.use_hdr_2d = true
+	vp.own_world_3d = true
+	vp.msaa_3d = Viewport.MSAA_DISABLED
+	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	var holder := Node3D.new()
+	vp.add_child(holder)
+	var inst := model.duplicate() as Node3D
+	holder.add_child(inst)
+	var sh := Shader.new()
+	sh.code = NIGHT_BAKE_SHADER
+	var order := 0
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m3 := mi as MeshInstance3D
+		if m3.mesh == null:
+			continue
+		for si in m3.mesh.get_surface_count():
+			var src := m3.get_active_material(si)
+			var tex: Texture2D = (src as BaseMaterial3D).albedo_texture if src is BaseMaterial3D else null
+			var mat := ShaderMaterial.new()
+			mat.shader = sh
+			mat.set_shader_parameter("tex", tex)
+			mat.render_priority = order
+			order += 1
+			m3.set_surface_override_material(si, mat)
+			m3.visible = true
+			if tex == null or not include.call(m3, si):
+				m3.set_surface_override_material(si, _invisible_mat())
+	var cam := Camera3D.new()
+	cam.fov = 90.0
+	cam.near = 0.01
+	cam.far = 1000.0
+	holder.add_child(cam)
+	cam.current = true
+	add_child(vp)
+	var out := []
+	for f in CUBE_FACES:
+		cam.look_at_from_position(Vector3.ZERO, f[0], f[1])
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		var img := vp.get_texture().get_image()
+		if img == null or img.is_empty():
+			break
+		img.flip_x()
+		img.convert(Image.FORMAT_RGBA8)          # surowe wartości gamma (kwantyzacja, bez konwersji sRGB)
+		out.append(img)
+	vp.queue_free()
+	return out
+
+func _invisible_mat() -> Material:
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0, 0, 0, 0)
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return m
