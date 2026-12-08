@@ -1,0 +1,59 @@
+"""Etap 10: porównanie broni i czarów w pierwszej osobie (fpcmp.py) – parsowanie dzienników i ocena zdarzeń."""
+import json
+from pathlib import Path
+
+from openmw_mcp import fpcmp, placement
+
+ENGINE_LOG = """[20:00:01.000 I] RLF_FP KEY {"sc":"1h","t":0.700,"group":"weapononehand","key":"equip stop","time":0.733}
+[20:00:01.100 I] RLF_FP STATE {"ev":"s","sc":"1h","t":0.800,"stance":1,"group":"weapononehand","time":0.8,"use":0,"step":"ready"}
+[20:00:02.000 I] RLF_FP KEY {"sc":"1h","t":1.900,"group":"weapononehand","key":"chop max attack","time":2.100}
+[20:00:02.500 I] RLF_FP KEY {"sc":"1h","t":2.400,"group":"weapononehand","key":"chop hit","time":2.300}
+"""
+GODOT_LOG = """MWGODOT_FP KEY {"group":"WeaponOneHand","key":"equip stop","sc":"1h","t":0.69,"time":0.733}
+MWGODOT_FP KEY {"group":"WeaponOneHand","key":"chop max attack","sc":"1h","t":1.95,"time":2.1}
+MWGODOT_FP KEY {"group":"WeaponOneHand","key":"chop small follow start","sc":"1h","t":2.5,"time":2.4}
+MWGODOT_FP READY 1h-hit
+"""
+REQ = {"scenarios": [{"id": "1h", "kind": "weapon", "weapon": "iron dagger",
+                      "shots": [{"id": "drawn", "key": "equip stop"}, {"id": "hit", "key": "chop hit"}]}]}
+
+
+def test_parse_engine_and_godot():
+    e = fpcmp.parse_text(ENGINE_LOG)
+    assert [k["key"] for k in e["keys"]] == ["equip stop", "chop max attack", "chop hit"]
+    assert e["states"][0]["step"] == "ready"
+    g = fpcmp.parse_text(GODOT_LOG, "MWGODOT_FP")
+    assert len(g["keys"]) == 3
+
+
+def test_compare_reports_missing_and_timing():
+    e = fpcmp.parse_text(ENGINE_LOG)
+    e["shots"] = [{"id": "1h-drawn", "file": "a"}, {"id": "1h-hit", "file": "b"}]
+    g = fpcmp.parse_text(GODOT_LOG, "MWGODOT_FP")
+    g["shots"] = [{"id": "1h-hit", "file": "c"}]
+    rep = fpcmp.compare(REQ, e, g)["scenarios"][0]
+    s = rep["summary"]
+    assert s["keys_both"] == 2
+    assert s["only_openmw"] == ["chop hit"]               # klucz trafienia nie wystąpił w porcie – niezgodność
+    assert s["only_ours"] == ["chop small follow start"]
+    assert s["max_abs_anim_dt"] == 0.0
+    assert all(k["same_group"] for k in rep["keys"] if k["openmw"] and k["ours"])
+    assert s["shots_both"] == 1
+
+
+def test_fp_position_is_gated():
+    pts, errors = placement.request_points("fp", {"pos": [1, 2, 3]})
+    assert [p["id"] for p in pts] == ["gracz"] and not errors
+
+
+def test_request_lua(tmp_path):
+    plan = {"run_dir": str(tmp_path), "cmd": ["openmw", "--start=Balmora"]}
+    (tmp_path / "data").mkdir()
+    (tmp_path / "cfg").mkdir()
+    req = dict(REQ, pos=[1, 2, 3], yaw=0.5, start_cell="Seyda Neen", resolution=[800, 600])
+    p = fpcmp.prepare_from_plan(plan, req)
+    lua = (tmp_path / "data/scripts/rlf_fp/request.lua").read_text(encoding="utf-8")
+    assert lua.startswith("return {") and "resolution" not in lua and "iron dagger" in lua
+    assert "--start=Seyda Neen" in p["cmd"]
+    cfg = (tmp_path / "cfg/settings.cfg").read_text(encoding="utf-8")
+    assert "resolution x = 800" in cfg and "grab cursor = false" in cfg

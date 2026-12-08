@@ -1,0 +1,285 @@
+extends SceneTree
+## Broń i czary w pierwszej osobie (etap 10, MCP fpcmp.py; odpowiednik lua/scripts/rlf_fp): te same scenariusze
+## co w OpenMW – dobycie broni (stance), zamach do „<typ> max attack”, puszczenie (klucz „hit”/„release”),
+## schowanie; czar: gotowość, rzut (klucz „<zasięg> release”), lot pocisku. Zrzut okna na kluczu tekstowym z listy
+## sc.shots ({id, key, delay}) przy zatrzymanym czasie (Engine.time_scale = 0, jak setSimulationTimeScale(0)
+## w OpenMW). Wiersze MWGODOT_FP KEY/STATE: grupa, czas animacji, położenie dłoni względem kamery, broń widoczna.
+## Uruchamiane z oknem (render), bez fokusu:
+## godot --path godot -s res://tools/fp_compare.gd -- --data=DANE --settings=S.json --request=fp_request.json
+##     --out=KATALOG --no-focus=1
+
+var main
+var R: Dictionary
+var sc: Dictionary = {}
+var step := ""
+var t := 0.0
+var step_t := 0.0
+var taken := {}
+var pending := []
+var shot_queue := []
+var log_rows := []
+var keys := []
+var _wrapped = null
+var _log_acc := 0.0
+var _last_sig := ""
+
+func _init() -> void:
+	_run.call_deferred()
+
+func _arg(n: String, d := "") -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--" + n + "="):
+			return a.substr(n.length() + 3)
+	return d
+
+func _p(kind: String, row: Dictionary) -> void:
+	print("MWGODOT_FP ", kind, " ", JSON.stringify(row))
+	if kind == "KEY":
+		keys.append(row)
+	else:
+		log_rows.append(row)
+
+func _wait(sec: float) -> void:
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < int(sec * 1000.0):
+		await process_frame
+
+func _state(ev: String) -> Dictionary:
+	var wa = main.weapon_anim
+	var row := {"ev": ev, "sc": String(sc.get("id", "")), "t": snappedf(t, 0.001), "step": step,
+		"drawn": main.weapon_drawn, "magic": main.magic_ready}
+	if wa != null:
+		row.merge({"state": wa.state, "group": wa.group, "attack": wa.attack_type,
+			"time": snappedf(wa.la.current_time(wa.group), 0.001) if wa.group != "" else -1.0})
+	var b = main.player_body
+	if b != null:
+		row["rebuilds"] = b.rebuilds                  # przebudowy postaci (np. zmiana ekwipunku) – przerywają animacje
+	if b != null and b.fp_model != null:
+		var am = b.active_model()
+		row["view"] = "fp" if am == b.fp_model else "3rd"
+		var wf = am.find_child("MWWeapon", true, false) if am != null else null
+		row["weapon"] = "none" if wf == null else ("shown" if wf.is_visible_in_tree() else "hidden")
+		var sk := b.fp_model.get_node_or_null("Skeleton") as Skeleton3D
+		var cam := main.player.get_node_or_null("Camera3D") as Camera3D
+		if sk != null and cam != null:
+			for bn in ["Bip01 R Hand", "Bip01 L Hand"]:
+				var bi := sk.find_bone(bn)
+				if bi >= 0:
+					var hc: Vector3 = cam.global_transform.affine_inverse() * (sk.global_transform * sk.get_bone_global_pose(bi).origin)
+					row[bn.substr(6).replace(" ", "_")] = [snappedf(hc.x * MWCoords.UNITS_PER_METER, 0.1),
+						snappedf(hc.y * MWCoords.UNITS_PER_METER, 0.1), snappedf(hc.z * MWCoords.UNITS_PER_METER, 0.1)]
+	return row
+
+func _set_step(s: String) -> void:
+	step = s
+	step_t = 0.0
+	_p("STATE", _state("step"))
+
+func _shoot(id: String) -> void:
+	if taken.get(id, false) == true:
+		return
+	taken[id] = true
+	Engine.time_scale = 0.0                       # klatka klucza: animacje i pociski stoją do zrzutu
+	_p("STATE", _state("shot:" + id))
+	shot_queue.append(String(sc.id) + "-" + id)
+
+func _on_key(g: String, key: String, tm: float) -> void:
+	if sc.is_empty():
+		return
+	var k := key.to_lower()
+	_p("KEY", {"sc": sc.id, "t": snappedf(t, 0.001), "group": g, "key": k, "time": snappedf(tm, 0.001)})
+	for s in sc.get("shots", []):
+		if not taken.has(s.id) and k == String(s.key).to_lower():
+			if float(s.get("delay", 0.0)) > 0.0:
+				pending.append({"id": s.id, "at": t + float(s.delay)})
+				taken[s.id] = "pending"
+			else:
+				_shoot(s.id)
+	if step == "draw" and k == "equip stop":
+		_set_step("ready")
+	elif step == "windup" and k.ends_with("max attack"):
+		_set_step("hold")
+	elif step == "windup" and sc.get("kind") == "spell" and k.ends_with("release"):
+		_set_step("after")
+	elif step == "holster" and k == "unequip stop":
+		_set_step("end")
+
+func _hook_keys() -> void:
+	var wa = main.weapon_anim
+	if wa == null:
+		return
+	if _wrapped != null and wa.la.text_key_listener == _wrapped:
+		return
+	var orig: Callable = wa.la.text_key_listener
+	_wrapped = func(g: String, key: String, tm: float):
+		orig.call(g, key, tm)
+		_on_key(g, key, tm)
+	wa.la.text_key_listener = _wrapped
+
+func _begin(s: Dictionary) -> void:
+	sc = s
+	t = 0.0
+	taken = {}
+	pending = []
+	main.weapon_drawn = false
+	main.magic_ready = false
+	main._attack_hold = -1.0
+	if main.player_camera() != null and not main.player_camera().is_first_person():
+		main.player_camera().toggle_view_mode()
+	if s.get("kind") == "spell":
+		var st: Dictionary = main.player_stats()
+		var known: Array = st.get("spells", [])
+		if not String(s.spell).to_lower() in known:
+			known.append(String(s.spell).to_lower())
+			st["spells"] = known
+		main.select_magic("spell", String(s.spell))
+	else:
+		for id in [s.get("weapon", ""), s.get("ammo", "")]:
+			if String(id) != "":
+				main.console.execute('player->additem "%s" %d' % [id, 50 if id == s.get("ammo", "") else 1])
+				main.console.execute('player->equip "%s"' % id)
+	_set_step("equip")
+
+func _tick(dt: float) -> void:
+	_hook_keys()
+	if main.player_camera() != null:
+		main.player_camera().note_input()
+	var cam := main.player.get_node_or_null("Camera3D") as Camera3D
+	if cam != null:
+		cam.rotation.x = -float(R.get("pitch", 0.0))
+	var me: Dictionary = main.combat.player_fighter()
+	if sc.get("kind") == "spell":
+		main.magic.set_magicka(me, main.magic.max_magicka(me))
+	t += dt
+	step_t += dt
+	if main.player_body != null:
+		var sig: String = main.player_body.signature()
+		if sig != _last_sig:
+			_p("STATE", {"ev": "signature", "sc": sc.get("id", ""), "t": snappedf(t, 0.001), "sig": sig})
+			_last_sig = sig
+	for i in range(pending.size() - 1, -1, -1):
+		if t >= float(pending[i].at):
+			var id: String = pending[i].id
+			pending.remove_at(i)
+			taken.erase(id)
+			_shoot(id)
+			return
+	_log_acc += dt
+	if _log_acc >= 0.1:
+		_log_acc = 0.0
+		_p("STATE", _state("s"))
+	var spell: bool = sc.get("kind") == "spell"
+	match step:
+		"equip":
+			if step_t > 0.5:
+				if spell:
+					main.magic_ready = true
+				else:
+					main.weapon_drawn = true
+				_set_step("draw")
+		"draw":
+			if step_t > 6.0:
+				_p("STATE", _state("warn:brak equip stop"))
+				_set_step("ready")
+		"ready":
+			if step_t > 0.6:
+				if sc.get("attack", true) == false:
+					_set_step("wait")
+				elif spell:
+					main.weapon_anim.on_cast = func(): main.player_cast(0, true)    # rzut bez porażki, jak 100 % w OpenMW
+					if not main._player_cast_animated():
+						main.player_cast()
+					_set_step("windup")
+				else:
+					main._attack_hold = 0.0
+					_set_step("windup")
+		"windup":
+			if step_t > 8.0:
+				_p("STATE", _state("warn:brak max attack / release"))
+				main._attack_hold = -1.0
+				_set_step("after")
+		"hold":
+			if step_t > float(sc.get("hold", 0.3)):
+				main._attack_hold = -1.0
+				_set_step("after")
+		"after", "wait":
+			if step_t > (float(sc.get("after", 2.5)) if step == "after" else 1.5):
+				main.weapon_drawn = false
+				main.magic_ready = false
+				_set_step("holster")
+		"holster":
+			if step_t > 6.0:
+				_p("STATE", _state("warn:brak unequip stop"))
+				_set_step("end")
+		"end":
+			if step_t > 0.5 and pending.is_empty():
+				sc = {}
+
+func _capture(dir: String, id: String) -> void:
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var img := root.get_viewport().get_texture().get_image()
+	img.save_png(dir.path_join("shot-%s.png" % id))
+	print("MWGODOT_FP READY ", id)
+	# klatka po zrzucie jeszcze przy zatrzymanym czasie: jej delta obejmuje czas odczytu obrazu i zapisu PNG
+	# (inaczej animacje skoczyłyby o ten czas do przodu – pomiar fazy po zrzucie byłby zawyżony)
+	await process_frame
+	await process_frame
+	Engine.time_scale = 1.0
+
+func _run() -> void:
+	R = JSON.parse_string(FileAccess.get_file_as_string(_arg("request")))
+	var out_dir := _arg("out")
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	main = (load("res://main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
+	for i in 1500:
+		await process_frame
+		if main.game_state == "running" and main.loaded.size() > 0 and i > 90:
+			break
+	main.travel_to_cell(String(R.get("cell", "")), Vector3(R.pos[0], R.pos[1], R.pos[2]), rad_to_deg(float(R.get("yaw", 0.0))))
+	for i in 600:
+		await process_frame
+		if main.game_state == "running" and main._place_on_ground_frames <= 0 and i > 20:
+			break
+	main.envr.time_running = false
+	main.envr.game_hour = float(R.get("hour", 12.0))
+	main.envr.apply()
+	if R.has("weather"):
+		main.envr.forced_weather = main.envr.wm.canon(String(R.weather).to_lower())
+		main.envr.pick_weather()
+	if main.hud:
+		main.hud.visible = false
+	if main.mw_hud != null:
+		main.mw_hud.set_hud_visible(false)
+	var cam := main.player.get_node_or_null("Camera3D") as Camera3D
+	if cam != null and R.has("fov"):
+		cam.fov = float(R.fov)
+	await _wait(float(R.get("settle", 3.0)))
+	for s in R.scenarios:
+		_p("STATE", {"ev": "scenario", "sc": s.id})
+		_begin(s)
+		var t0 := Time.get_ticks_msec()
+		var last := Time.get_ticks_usec()
+		while not sc.is_empty():
+			await process_frame
+			var now := Time.get_ticks_usec()
+			var dt := (now - last) / 1e6 * Engine.time_scale
+			last = now
+			if not shot_queue.is_empty():
+				await _capture(out_dir, shot_queue.pop_front())
+				last = Time.get_ticks_usec()
+				continue
+			_tick(dt)
+			if Time.get_ticks_msec() - t0 > int(float(s.get("timeout", 40.0)) * 1000.0):
+				_p("STATE", _state("warn:timeout"))
+				main._attack_hold = -1.0
+				main.weapon_drawn = false
+				main.magic_ready = false
+				sc = {}
+		_p("STATE", {"ev": "end", "sc": s.id})
+		await _wait(1.5)
+	var f := FileAccess.open(out_dir.path_join("fp_godot.json"), FileAccess.WRITE)
+	f.store_string(JSON.stringify({"keys": keys, "states": log_rows}, " "))
+	f.close()
+	quit(0)

@@ -922,12 +922,21 @@ func _attach_weapon(sk: Skeleton3D, rec: Dictionary, model: Node = null) -> void
 	var gc = Glow.enchantment_color(rec, record)
 	if gc is Color:                         # ActorAnimation::updateHolsteredWeapon / showWeapon: zaklęta broń
 		Glow.apply(inst, gc, models.data_root)
-	if not attach_rigid(sk, inst, bone) and not (model != null and attach_to_node(model, inst, bone)):
-		# CreatureWeaponAnimation::updatePart: kości wg typu broni brak – „Weapon Bone”
-		if bone == "Weapon Bone" or model == null or not (attach_rigid(sk, inst, "Weapon Bone") or attach_to_node(model, inst, "Weapon Bone")):
-			inst.free()
-			return
+	if not attach_weapon_node(sk, inst, bone, model):
+		inst.free()
+		return
 	stats["weapons"] = int(stats.get("weapons", 0)) + 1
+
+## Dołączenie modelu broni: kość wg typu broni (weapontype.cpp mAttachBone, łuk – „Weapon Bone Left”), a gdy
+## szkielet jej nie ma – „Weapon Bone” (NpcAnimation::updateParts: sPartList[PRT_Weapon] jako zapas;
+## CreatureWeaponAnimation::updatePart). Etap 10: zapas także dla modelu pierwszej osoby i postaci bez `model`
+## (wcześniej łuk w base_anim / base_anim.1st – bez „Weapon Bone Left” – nie był dołączany wcale).
+static func attach_weapon_node(sk: Skeleton3D, inst: Node3D, bone: String, model: Node = null) -> bool:
+	if attach_rigid(sk, inst, bone) or (model != null and attach_to_node(model, inst, bone)):
+		return true
+	if bone == "Weapon Bone":
+		return false
+	return attach_rigid(sk, inst, "Weapon Bone") or (model != null and attach_to_node(model, inst, "Weapon Bone"))
 
 ## Węzeł modelu o nazwie NIF (extras.mw_name albo nazwa węzła) – kości stworzeń bywają zwykłymi węzłami.
 static func find_mw_node(model: Node, name: String) -> Node3D:
