@@ -1,4 +1,4 @@
-# Roadmapa portu OpenMWGodot (stan: 2026-11-28, po audycie etapu 10)
+# Roadmapa portu OpenMWGodot (stan: 2026-12-08, po stabilizacji etapu 10)
 
 Podstawa: `AUDYT-ETAP10.md`, `INWENTARYZACJA-OPENMW.md`. Zasada każdego kroku: przeniesienie z kodu OpenMW 0.51,
 test w `tools/run_tests.sh`, weryfikacja przez moduł MCP (OpenMW RLF) tam, gdzie da się porównać z OpenMW,
@@ -58,6 +58,10 @@ Priorytety: **P1** – widoczne w każdej sesji gry, **P2** – częste, **P3** 
    wilkołak) – API Lua OpenMW 0.51 nie daje dostępu do potrzebnych danych (wykrycie, wykonanie MWScript,
    przemiana w wilkołaka, wejście pada w menu), więc nie da się ich porównać automatycznie.
 3. Aktualizacja `INWENTARYZACJA-OPENMW.md` i raportu etapu; dopiero potem decyzja o etapie 11 (mody).
+4. **Stabilizacja (2026-12-08, `RAPORT-ETAP10.md` § 10)**: audyt testów, scenariusze na prawdziwych danych,
+   porównania MCP (AI, mechanika, rekordy, pływanie, nokaut – zgodne), pomiary RTX 5090, naprawa pocisków
+   i projectileHit/Npc::hit. Do zamknięcia etapu zostają: porównanie walki dystansowej z OpenMW (nowy scenariusz
+   MCP), rzadki brak rozmowy strażnika po napaści (P2), scenariusze drzwi/ucieczki NPC i zadań dodatków na danych.
 
 ## 5. Optymalizacja (na końcu – rozpoczęta)
 

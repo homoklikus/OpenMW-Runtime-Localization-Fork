@@ -1960,3 +1960,141 @@ test_anim_sounds i test_loading_render; Xvfb + lavapipe); 78/78 po cz. 36 (nowe 
 1. Potwierdzenie przez użytkownika z launchera: ekran ładowania, przejścia okno ↔ pełny ekran, wyśrodkowanie okna,
 2. (zamknięte w cz. 31: różnice listy kupca u Arrille wynikają z losowania list poziomowanych w pojemnikach kupca).
 Mody – dopiero po zamknięciu klasycznego GUI.
+
+## 10. Stabilizacja, testy regresji i zgodność z OpenMW 0.51 (2026-12-08)
+
+Punkt odniesienia: `9eb1091e8c` (GitHub). Bez nowych podsystemów; zmiany tylko tam, gdzie wykryto niezgodność
+albo błąd testu. Commity lokalne (bez push): `Etap 10 (stabilizacja): narzędzia audytu testów…`,
+`Etap 10: pociski trafiają kształt kolizji aktora; projectileHit i Npc::hit jak OpenMW`.
+
+### 10.1 Audyt testów (`tools/run_tests.sh`, chmura: Xvfb + lavapipe)
+
+Przebiegi pełnego zestawu (pytest konwertera, launcher Qt, import, 105 testów Godota z renderowaniem; pominięte
+tylko walidator glTF – brak `gltf-validator` – i GDExtension – biblioteka niezbudowana w chmurze):
+
+| Przebieg | Kod | Wynik |
+|---|---|---|
+| 1 | `add13ac` (= `9eb1091e8c`) + nieaktywna zmiana pomiaru | **zaliczony** – 105/105 Godot, pytest, launcher (2572 s testów Godota) |
+| 2 | `add13ac` + `--keep-going` w run_tests.sh | **zaliczony** – 105/105 (2752 s) |
+| 3 | jw. | **niezaliczony** – pytest `test_lock_prevents_parallel_runs` (błąd testu, niżej); dalsze kroki nie ruszyły (pytest przerywa przebieg) |
+| 3b | jw. | **przerwany przeze mnie** przy `test_combat` (zakończyłem procesy Godota poleceniem obejmującym też ten przebieg) – bez wyniku, nie jest to niezaliczenie testu |
+| F1, F2, F3 | końcowy kod (`dfe00d3`, bez zmian między przebiegami) | **wszystkie zaliczone** – po 105/105 testów Godota (3222 sprawdzenia w każdym), pytest, launcher; 2760 / 2669 / 2673 s testów Godota |
+
+Żaden test nie przeszedł dopiero po ponowieniu; ponowień i zmian limitów czasu nie było. Błędy testów (nie silnika):
+
+| Test | Przyczyna | Poprawka |
+|---|---|---|
+| `test_resilience::test_lock_prevents_parallel_runs` (1 z 3 przebiegów) | wyścig: test czytał `/proc/<pid>/cmdline` zaraz po `Popen`; w 71 z 300 prób cmdline był jeszcze pusty | czeka, aż cmdline zawiera `mwconv` (≤ 2 s) – nie dłuższy limit, tylko warunek gotowości |
+| `probe_newgame` (dane gracza) – strażnik przy łodzi | odczyt chwilowej wartości zmiennej skryptu zależał od tempa klatek | sprawdzenie kolejności stanów 30 → 57 → −1 (jak skrypt) |
+| `probe_newgame` z `--fixed-fps 60` | czas głosu (SayDone) płynie w czasie rzeczywistym, gra w stałym kroku – artefakt środowiska | sonda uruchamiana w czasie rzeczywistym (15/15) |
+| stage8 „walka (Fight 100)” | NPC (Processus Vitellius) rzuca czary bez obrażeń – założenie testu nieaktualne od animacji czarów | atak = cios albo rzucenie czaru |
+| stage7 „trafienie bronią” | umiejętność 5 wobec uniku NPC → szansa 0 (zgodnie z getHitChance) | umiejętność 100 na czas testu |
+| stage9 | okno książki (karta statystyk) i pojemnik w MenuMode z etapu 10; cel „kill” liczył śmierć przed końcem animacji (OpenMW: Result_DeathAnimJustFinished) | obsługa okien, czekanie na koniec animacji |
+
+Otwarte (P2): stage8 „napaść przy strażniku” – 1 z 4 przebiegów strażnik nie zaczął rozmowy w 25 s (pozostałe ~1,2 s);
+dodane śledzenie co sekundę, w kolejnych przebiegach się nie powtórzyło – przyczyna nieznana.
+
+### 10.2 Scenariusze na prawdziwych danych (RTX 5090 użytkownika, Godot przez `tools/probe_runner.tscn`)
+
+| Scenariusz | Wynik | Log | Porównanie z OpenMW |
+|---|---|---|---|
+| Nowa gra, kreator, statek, urząd celny (`probe_newgame`) | 15/15 (148 s) | `.mwgodot-etap10-logi/runs` (lokalnie, poza repozytorium) | wcześniejsze etapy (zrzuty, Xvfb); w tym etapie nie |
+| Kreator → Balmora, zapis; nowy proces: wczytanie → Caius, Gildia Wojowników, szczury (walka wręcz), odpoczynek (stage9 A+B) | zaliczone; dziennik A1_1 = 18, FG_RatHunt = 105 | jw. | nie |
+| Szybki zapis/odczyt, rotacja quicksave, zapis zabroniony przy oknie, menu w grze (pauza, Return), Nowa gra z menu w trakcie gry, wczytanie po nowej grze, powrót do menu bez gry i wczytanie (sonda `probe_quicksave`) | 12/12 ×2 (Gildia Wojowników), 12/12 (dom Caiusa); pierwszy przebieg 11/12 – błąd sondy (liczyła kopię `.bak` zapisu atomowego jako slot) | jw. | nie (scenariusz zapisu nie ma odpowiednika MCP) |
+| Seyda Neen (stage8): ruch NPC 38–42 aktorów, powitanie, napaść (grzywna 40, rozmowa strażnika ~1 s), Fight 100, zmiana komórki i powrót, zapis/odczyt | 4 przebiegi: 2 pełne, 1 błąd testu (walka), 1 flaky (napaść, 10.1) | jw. | **tak** – AI 30 s z przestępstwem (niżej) |
+| Arrille's Tradehouse (stage8 `--cell`): kradzież na oczach właściciela (grzywna = wartość 1, alarm 90, świadkowie), powitanie 0,29 s, Fight 100 (atak po 0,88 s), zmiana komórki, zapis/odczyt | 7/7 | jw. | nie |
+| Gildia Magów w Balmorze (stage7): usługi, zakup i rzucanie czarów, trening, handel, cios bronią, śmierć i łup, mikstura, awans, zapis/odczyt | zaliczone (po poprawce testu) | jw. | częściowo – mechanika (mechanics_compare, niżej) |
+| Łuk, czar na cel, czar dotykowy (sonda `probe_ranged`, szczur postawiony PlaceAtPC w Seyda Neen) | przed poprawką: 0–1 z 3 strzał z obrażeniami; po: każda strzała w żywy cel trafia (2/2, szczur 23 PŻ ginie), fireball 5,9–6,2, Fire Bite 11,6–18,9 | jw. | nie – brak scenariusza MCP dla strzelania |
+| Wilkołak (sonda na danych) | 9/10 – jedyna różnica to oczekiwanie sondy (FOV 150), dane mają General_Werewolf_FOV = 100 – silnik zgodny z danymi | jw. | nie (API Lua 0.51 nie daje przemiany) |
+| Woda: pływanie, nurkowanie, wynurzenie, wyjście z wody (MCP swim, 13 faz) | 0 faz z różnicami | `Raporty/mcp/rekordy/2026-12-08-105838` | **tak** |
+| Nokaut (MCP knock) | OpenMW 7,76 s ↔ port 7,65 s, odnowa kondycji 3,299 ↔ 3,3 j./s | `Raporty/mcp/rekordy/2026-12-08-105701` | **tak** |
+| Mournhold (Tribunal) – wczytanie Wielkiego Bazaru, 20 aktorów (pomiar wydajności) | działa | `.mwgodot-etap10-logi/perf` | nie |
+| Pogoda/czas: czyste niebo i godzina ustawiane w pomiarach; deszcz porównany wcześniej (roadmapa 1.8) | – | – | w tym etapie nie |
+
+Nieprzetestowane w tym etapie na prawdziwych danych: ucieczka i otwieranie drzwi przez NPC (tylko test_combat_ai
+i test_ai_mechanics na danych syntetycznych), zmiana pogody i opady, mechanika zadań Tribunalu i Bloodmoon poza
+wilkołakiem, śmierć gracza i odrodzenie przez wczytanie (test_death_anim – syntetyczne).
+
+### 10.3 Porównania z oficjalnym OpenMW 0.51 przez MCP (te same komórki, pozycje i dane)
+
+| Obszar | Wynik | Klasyfikacja |
+|---|---|---|
+| AI Seyda Neen 30 s z przestępstwem, `--scripts=0` | 24 dopasowanych aktorów, w ruchu 21/24 (strażnik doku jedzie wg skryptu chargen – bez skryptów nie rusza) | zgodne poza świadomie wyłączonymi skryptami |
+| AI jw., `--scripts=1` (`Raporty/mcp/ai/2026-12-08-105325`) | wynik „ok”: typy pakietów 25/25, zasięg wędrówki 22/22, w ruchu 24/25, przestępstwo zgodne (zauważenie, grzywna 40, pościg, walka ofiary) | **zgodne** |
+| Mechanika (`mechanika/2026-12-08-110152`) | 98 przypadków, 156 wartości, 0 niezgodnych | **zgodne** |
+| Rekordy i GMST (`rekordy/2026-12-08-110803`) | 2073 rekordy, 20 029 pól (17 typów + 300 GMST + 135 GLOB), 0 niezgodności | **zgodne** |
+| Pływanie, nokaut | jak w 10.2 | **zgodne** |
+| Walka dystansowa, cios krytyczny | poprawione wg kodu OpenMW (10.4), bez porównania w działaniu | nieprzetestowane z OpenMW |
+| Wygląd świata (zrzuty) | w tym etapie bez nowych ujęć; wcześniejsze porównania okien i deszczu (cz. 17, roadmapa 1.8) | nieprzetestowane w tym etapie |
+| Ograniczenia Godota | fizyka Jolt zamiast Bullet (GetCollidingPC/Actor), brak płaszczyzn obcinania StandardMaterial3D (odbicia), czas audio a stały krok (`--fixed-fps`) | ograniczenia silnika |
+
+### 10.4 Naprawione błędy (wykrycie → przyczyna → naprawa → dowód)
+
+| Błąd | Przyczyna | Naprawa | Dowód |
+|---|---|---|---|
+| Strzały znikały bez trafienia (dane: 2 z 3 strzał w szczura) | trafienie aktora liczone tylko z wymiarów modelu; promień świata zatrzymywał pocisk na prostopadłościanie kolizji aktora (Bounding Box) jak na ścianie | ProjectileConvexCallback: trafiony obiekt kolizji żywego aktora (nie strzelającego) jest celem – strzały, bełty, broń rzucana, pociski czarów, pociski NPC w gracza | test_combat „pocisk trafił kształt kolizji stworzenia nad modelem” – **bez poprawki niezaliczony** (10,0 → 10,0), z poprawką zaliczony; sonda na danych: przed 0–1/3, po 2/2 (cel ginie) |
+| projectileHit niepełny | port pomijał kroki combat.cpp | chybienie zużywa łuk; resistNormalWeapon tylko przy isNormalWeapon; srebro × fWereWolfSilverWeaponDamageMult; nieświadomy/powalony cel × fCombatKODamageMult i dźwięk „critical damage”; zaklęcie pocisku i tarcze żywiołów przed obrażeniami; pocisk w ekwipunku ofiary (fProjectileThrownStoreChance) | test_combat_ai: ×1,5 dla nieświadomego celu, 25 % ± 8 % strzał w ekwipunku (200 prób), srebro ×2 |
+| Brak trafienia krytycznego | Npc::hit: cios gracza w nieświadomy cel × fCombatCriticalStrikeMult nie był przeniesiony; srebro przeciw wilkołakowi wręcz też nie | dodane wg npc.cpp (komunikat sTargetCriticalStrike, dźwięk) | test_combat_ai: ×4 (skradanie z umiejętnością 1000 – nieświadomość bez losowania) |
+
+Regresje: pełny zestaw 3 × na końcowym kodzie (10.1, F1–F3) – bez niezaliczonych.
+
+### 10.5 Wydajność na RTX 5090 (Vulkan Forward+, okno bez fokusu `--no-focus`, `--perf`, 12–17 raportów)
+
+Stała kamera trybu zrzutu (czas zatrzymany), poza walką. Ujęcia sprzed poprawki `--no-focus` (okno przejmowało
+mysz i klawiaturę użytkownika) odrzucone.
+
+| Scena | Rozdz. | FPS | klatka ms | p95 | p99 | GPU ms | wywołania rysowania | najdroższe (ms) |
+|---|---|---|---|---|---|---|---|---|
+| Seyda Neen (kamera -10549,-69400) | 3440×1440 | 119,3 (powtórzenia: 110,6; 81,1*) | 8,41 | 10,41 | 12,07 | 0,63 | 4422 | AI+przestępstwa 1,79, skrypty 1,23, magia 0,88 |
+| jw. | 2560×1440 | 121,1 | 8,26 | 9,41 | 10,87 | 0,65 | 3946 | jw. |
+| jw. | 1280×720 | 122,1 / 118,5 | 8,19 / 8,47 | 9,21 / 9,99 | 10,77 / 12,08 | 0,45 / 0,39 | 3876 / 3893 | jw. |
+| jw. | 3440×1440 × skala 1,296 (≈ 3840×2160 pikseli) | 86,8 / 74,4* | 13,55 / 13,48 | 17,5 / 15,84 | 21,26 / 19,49 | 1,27 / 2,4 | 4432 | jw. |
+| Wnętrze gęste: Mournhold, Wielki Bazar (20 aktorów) | 3440×1440 | 167,9 | 5,97 | – | 7,78 | – | – | skrypty 1,44, AI 1,2 |
+| Walka: 5 najbliższych z Fight 100 (Seyda Neen) | 3440×1440 | 80,9 | 12,39 | 14,24 | 16,26 | – | – | AI+przestępstwa 3,32, magia 1,91 |
+| Gęsta roślinność (13000,-58000) | 3440×1440 | 95,3 | 10,5 | – | 14,86 | – | 6326 | – |
+| Woda z odbiciami | 3440×1440 | 139,9 | 7,15 | – | 9,15 | – | – | – |
+| Daleki teren / obiekty (kamera 3000 j. w górze) | 3440×1440 | 106,1 | 9,44 | 10,94 | 12,64 | 0,72 | 4453 | – |
+
+\* przebiegi z ogólnie wolniejszym CPU hosta (wszystkie części – AI, skrypty, render CPU – o ~35 % dłuższe, więcej
+aktywnych aktorów); powtórzenie zaraz potem dało 119,3 FPS. Rozrzut między przebiegami ±15 % – porównywać tylko
+serie wykonane razem.
+
+Wniosek: ograniczenie po stronie CPU (GPU ≤ 2,4 ms). Największe koszty: AI z przestępstwami (1,8–3,3 ms), skrypty
+(~1,2–1,6 ms), magia (0,9–1,9 ms). W tym etapie **bez nowych optymalizacji** – żaden pomiar nie pokazał regresji
+ani pojedynczego wąskiego gardła wartego zmiany bez ryzyka zachowania; poprzednie tury (7.21x–z) mają pomiary
+przed/po. Pociski (zmiana z 10.4) działają tylko przy lecącym pocisku – bez wpływu na pomiary bez walki dystansowej.
+
+### 10.6 Dokumentacja
+
+* `INWENTARYZACJA-OPENMW.md`: nagłówek (MCP działa od etapu 10 – dawna informacja o blokadzie X była nieaktualna),
+  wilkołactwo (model/nakładka/pazury są – wpis mówił, że ich brak), nowe wpisy: pociski, cios krytyczny.
+* `AUDYT-ETAP10.md` § 5: stan po stabilizacji; § 2 i § 3 oznaczone jako historyczne (blokada MCP usunięta,
+  większość luk z § 3 zamknięta w roadmapie).
+* `ROADMAPA.md`: punkt 0 i 4.
+
+### 10.7 Wyniki końcowe i rekomendacja
+
+**Testy:** końcowy kod – 3 kolejne pełne przebiegi zaliczone (3 × 105 testów Godota, 3222 sprawdzenia w każdym,
+pytest, launcher); na kodzie wyjściowym 2 przebiegi zaliczone, 1 niezaliczony przez wyścig w teście (poprawiony),
+1 przerwany przeze mnie. Zero testów zaliczonych dopiero po ponowieniu. Wyniki chmurowe (Xvfb + lavapipe) nie
+zastępują RTX 5090 – na RTX uruchamiane były scenariusze i pomiary z 10.2 i 10.5, nie cały zestaw.
+
+**Otwarte problemy:**
+
+| Prio | Problem |
+|---|---|
+| P0 | brak |
+| P1 | brak |
+| P2 | walka dystansowa i cios krytyczny – zmienione wg kodu OpenMW, ale bez porównania w działaniu (potrzebny scenariusz MCP strzelania) |
+| P2 | napaść przy strażniku: 1 z 4 przebiegów bez rozmowy strażnika w 25 s, przyczyna nieznana (śledzenie dodane, nie powtórzyło się) |
+| P2 | brak scenariuszy na prawdziwych danych: NPC otwierający drzwi, ucieczka, zmiana pogody i opady, zadania Tribunalu i Bloodmoonu, śmierć gracza i wczytanie |
+| P3 | wygląd świata – w tym etapie bez nowych ujęć porównawczych z OpenMW (kałuża, księżyce z AUDYT § 2 nadal bez zrzutu OpenMW) |
+| P3 | `run_tests.sh --keep-going` obejmuje testy Godota, pytest i launcher nadal przerywają przebieg |
+| P3 | wydajność: AI z przestępstwami do 3,3 ms w walce, ≈ 3840×2160 pikseli 74–87 FPS; rozrzut pomiarów hosta ±15 % |
+
+**Rekomendacja:** etapu 10 **jeszcze nie zamykać**. Nie ma błędów P0/P1, zestaw testów jest stabilny (3/3 na
+niezmienionym kodzie), a porównania z OpenMW w AI, mechanice, rekordach, pływaniu i nokaucie są zgodne. Jednak
+właśnie poprawiona walka dystansowa nie ma porównania w działaniu z OpenMW, a kilka scenariuszy z zakresu etapu
+(drzwi i ucieczka NPC, pogoda, dodatki) nie było uruchomionych na prawdziwych danych. Proponowana krótka iteracja:
+scenariusz MCP strzelania (łuk, broń rzucana, czar na cel), scenariusze drzwi/ucieczki i pogody na danych,
+ponowienie stage8 z napaścią kilka razy; po zgodnym wyniku – zamknięcie etapu 10.

@@ -1,6 +1,6 @@
 # Inwentaryzacja zgodności OpenMWGodot z OpenMW
 
-Stan na 2026-11-19 (etap 9: `RAPORT-ETAP9.md`; etap 8: `RAPORT-ETAP8.md`; etap 7 – interfejs: `AUDYT-ETAP7-UI.md`; wcześniej po etapach „pełny start gry”, „pięć okien tworzenia postaci” i „MWScript zgodny z OpenMW”). Cel: wierne odtworzenie OpenMW, zanim
+Stan na 2026-12-08 (etap 10 – stabilizacja: `RAPORT-ETAP10.md` § 10, `AUDYT-ETAP10.md` § 5; etap 9: `RAPORT-ETAP9.md`; etap 8: `RAPORT-ETAP8.md`; etap 7 – interfejs: `AUDYT-ETAP7-UI.md`; wcześniej po etapach „pełny start gry”, „pięć okien tworzenia postaci” i „MWScript zgodny z OpenMW”). Cel: wierne odtworzenie OpenMW, zanim
 zajmiemy się remasterem. OpenMW jest źródłem prawdy (fork `apps/openmw`, ten sam kod co oficjalne 0.51).
 
 ## Statusy
@@ -17,12 +17,11 @@ Priorytet: **P1** – psuje wierność od pierwszych minut gry, **P2** – zauwa
 
 Sposób sprawdzenia: przegląd kodu OpenMW, testy `tools/run_tests.sh` (dane syntetyczne), sondy na prawdziwych
 danych na VM użytkownika (tylko identyfikatory i liczby – bez tekstów gry). **Porównanie w działaniu z OpenMW
-przez MCP-openMW (`openmw_ai_compare_start`) nie działa**: serwer MCP działa w sesji pulpitu użytkownika i nie ma
-dostępu do ekranu X („Authorization required … x11 not available” – brak uprawnień do ekranu sesji, prawdopodobnie
-po zablokowaniu/ponownym logowaniu; nie ingerowaliśmy w sesję). **Obejście (od etapu startu gry):** oficjalne
-OpenMW 0.51.0 uruchamiane na VM na wirtualnym ekranie Xvfb (renderowanie programowe llvmpipe, bez dźwięku,
-glibc 2.39 i libstdc++ 14 z Ubuntu 24.04 tylko dla tego procesu, konfiguracja w /tmp – bez zmian w systemie
-i profilu użytkownika), sterowane przez XTest; Godot uruchamiany na tym samym Xvfb (renderer zgodności).
+przez MCP-openMW działa od etapu 10** (po poprawce autoryzacji XWayland w module OpenMW RLF): `openmw_ai_compare_start`,
+`openmw_mechanics_compare_start`, `openmw_record_compare_start` oraz scenariusze knock/swim – oficjalne OpenMW 0.51
+na ekranie użytkownika, port na RTX 5090 (wyniki porównań z 2026-12-08: `RAPORT-ETAP10.md` § 10). Wcześniejsze
+porównania (do etapu 9) szły obejściem: OpenMW 0.51.0 na Xvfb na VM (llvmpipe, bez dźwięku, konfiguracja w /tmp),
+sterowane przez XTest, i Godot na tym samym Xvfb.
 
 ## 1. Start gry i menu
 
@@ -890,7 +889,9 @@ w OpenMW za błąd #9154) – świadoma różnica.
 | Aresztowanie przez strażnika, grzywna, więzienie | Zaimplementowane | etap 10 cz. 11: World::goToJail, JailScreen (dni, umiejętności, przedmioty), test w RAPORT-ETAP10 § 7.5; bez sondy porównawczej z OpenMW |
 | Czas świata a zmienne skryptów (GameHour, DaysPassed, Day/Month/Year – DateTimeManager) | Zweryfikowane | fx_corprus, fx_sun: GameHour i DaysPassed jak OpenMW; kalendarz o północy |
 | Zmiana postawy świadków i ofiary za przestępstwo (reportCrime: trwała / modyfikator do spłaty, getFightDispositionBias) | Zweryfikowane | napaść czarem: fx_npc_ai (grzywna 40, postawa −10 jak OpenMW) |
-| Wilkołactwo (Bloodmoon) | Częściowo zgodne | od etapu MWScript: statystyki z GMST, szata, świadkowie i grzywna, brak rozmów/ekwipunku/snu, agresja NPC – porównane z OpenMW; brak modelu, nakładki ekranu i pazurów (punkt 4a) |
+| Wilkołactwo (Bloodmoon) | Zaimplementowane | statystyki z GMST, szata, świadkowie i grzywna, agresja NPC – porównane z OpenMW (etap MWScript); model, nakładka, pazury, odmowy aktywacji, sen, bieg (etap 10, roadmapa 2.4 i 3.6; test_werewolf, test_werewolf_rules). 2026-12-08 sonda na danych użytkownika: animacje 110 grup, mnożnik biegu 1,3, odmowy NPC i pojemnika, powrót do postaci – zgodne z kodem; FOV 100 z General_Werewolf_FOV w danych. Wyglądu i przemiany nie da się porównać automatycznie (API Lua 0.51) |
+| Pociski broni (strzały, bełty, broń rzucana) i czarów – trafienie aktora | Zaimplementowane | **naprawione 2026-12-08**: trafienie w obiekt kolizji aktora (ProjectileConvexCallback) – wcześniej strzała zatrzymana na prostopadłościanie aktora ponad zarysem modelu znikała bez obrażeń (na danych: 2 z 3 strzał w szczura); projectileHit: zużycie łuku przy chybieniu, isNormalWeapon, srebro przeciw wilkołakowi, nieświadomy/powalony cel × fCombatKODamageMult, zaklęcie i tarcze żywiołów przed obrażeniami, pocisk w ekwipunku ofiary (fProjectileThrownStoreChance); test_combat, test_combat_ai. Sonda na danych (Seyda Neen): strzały 2/2 trafiają żywy cel, czar na cel i dotykowy – obrażenia. Bez porównania w działaniu z OpenMW (brak scenariusza MCP dla strzelania) |
+| Cios gracza w nieświadomy cel (Npc::hit) | Zaimplementowane | **dodane 2026-12-08**: × fCombatCriticalStrikeMult, sTargetCriticalStrike, dźwięk „critical damage”; srebro przeciw wilkołakowi także wręcz; test_combat_ai. Bez porównania z OpenMW |
 | Choroby, wampiryzm | Częściowo zgodne | leczenie chorób NPC, Obrażenia od słońca, pogarszanie i Leczenie Korpusu (punkt 5); zarażanie od stworzeń bez porównania |
 | Sonda nowej gry (z komórką -1,-9 i bez niej) | Zweryfikowane | **naprawione 2026-11-19** (opis niżej, „Niestabilność sondy nowej gry”): przed – A (bez -1,-9) 0/10, B (z -1,-9) 4/10 na `cc3f6c4`; po – A 10/10, B 20/20 kolejnych przebiegów |
 | Odpoczynek: World::canRest – flaga NoSleep komórki także na zewnątrz (miasta), w takiej komórce tylko czekanie bez odnowy | Zweryfikowane | ctl_rest_nosleep (okno odpoczynku przez I.UI.setMode + Enter): Seyda Neen – „tylko czekanie”, zdrowie i magia bez zmian, GameHour +1 w obu; **naprawione:** Godot sprawdzał flagę tylko we wnętrzach |

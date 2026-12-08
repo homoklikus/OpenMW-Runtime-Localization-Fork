@@ -29,6 +29,9 @@ OnDeath; podsumowanie MWScript: 153 zweryfikowane, 17 częściowo, 81 zaimplemen
 
 ## 2. Moduł MCP (OpenMW RLF) – stan i co czeka na weryfikację
 
+> **Historyczne (2026-11-28).** Blokada usunięta – po restarcie serwera MCP porównania działają (AI, mechanika,
+> rekordy, pływanie, nokaut; wyniki z 2026-12-08 w `RAPORT-ETAP10.md` § 10.3). Stan bieżący: § 5.
+
 **Blokada:** `openmw_capture_start` i `openmw_record_compare_start` kończą się błędem OpenMW
 „Authorization required … x11 not available”. Serwer MCP startuje z sesji Wayland bez XAUTHORITY, a capture.py
 wymusza `SDL_VIDEODRIVER=x11` (XWayland). Poprawka w projekcie OpenMW RLF (za zgodą użytkownika, bez commita –
@@ -47,6 +50,9 @@ Po restarcie, w tej kolejności:
 | GetMasserPhase/GetSecundaPhase w kolejnych dniach | record_compare (skrypt z fazami) | zgodność dnia (DaysPassed) i godziny zmiany fazy w grze |
 
 ## 3. Luki według podsystemów (stan po audycie)
+
+> **Historyczne (2026-11-28).** Większość luk zamknięto później (animacje broni i czarów, pierwsza osoba, efekty
+> czarów, opady, odblask słońca, kręgi na wodzie, odbicia, daleki teren, wilkołak) – stan w `ROADMAPA.md`.
 
 ### 3.1 Obraz i animacja
 
@@ -99,3 +105,18 @@ woda (pływanie, wyjście z wody, tonięcie tylko NPC), kamera trzeciej osoby, p
   nieba i obecność księżyca w ujęciu, nie pełną zgodność obrazu.
 * Inwentaryzacja ma jeszcze miejsca opisane ogólnie (np. „Rozmowa, handel … Częściowo zgodne”) – audyt nie
   rozpisywał ich na nowo, tylko poprawił wpisy, których nieaktualność potwierdził kod portu.
+
+## 5. Stabilizacja (2026-12-08)
+
+Szczegóły i liczby: `RAPORT-ETAP10.md` § 10.
+
+* Audyt testów: brak testów przechodzących dopiero po ponowieniu; błędy testów (wyścig w teście blokady
+  konwertera, zależność od tempa klatek w sondzie nowej gry, nieaktualne założenia scenariuszy etapów 7–9)
+  poprawione warunkami, nie limitami czasu. Otwarte: rzadki brak rozmowy strażnika po napaści (1/4, P2).
+* Porównania MCP z OpenMW 0.51 (prawdziwe dane): AI z przestępstwem, mechanika (98 przypadków), rekordy
+  (20 029 pól), pływanie (13 faz), nokaut – zgodne.
+* Niezgodność znaleziona scenariuszem na danych i kodem combat.cpp / npc.cpp: pociski nie trafiały kształtu kolizji
+  aktora, projectileHit bez kilku kroków, brak trafienia krytycznego i mnożnika srebra przeciw wilkołakowi –
+  naprawione z testami.
+* Nadal bez porównania w działaniu z OpenMW: walka dystansowa i cios krytyczny (brak scenariusza MCP),
+  wygląd świata w tym etapie (zrzuty), drzwi i ucieczka NPC na prawdziwych danych, zadania Tribunalu i Bloodmoonu.
