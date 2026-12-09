@@ -33,7 +33,8 @@ var fog_radial := false
 var fog_sky_blending := false
 var fog_sky_blending_start := 0.8
 const FogEffect := preload("res://scripts/mw/mw_fog_effect.gd")
-var fog_fx = null              # mgła jak fog.glsl (kompozytor); null – mgła środowiska Godota
+var fog_fx = null
+var glare_fx = null                       # odblask słońca w przestrzeni wyświetlanej (mw_glare_effect.gd)              # mgła jak fog.glsl (kompozytor); null – mgła środowiska Godota
 var _cloud_offset := Vector2.ZERO
 var _cloud_timer := 0.0                 # SkyManager::mCloudAnimationTimer
 var _cloud_state := 0                   # kopuła chmur: 0 – nie wczytana, 1 – gotowa, −1 – brak (chmury proceduralne)
@@ -288,7 +289,8 @@ func _ready() -> void:
 	if FogEffect.supported() and RenderingServer.get_current_rendering_method() != "gl_compatibility":
 		fog_fx = FogEffect.new()
 		var comp := Compositor.new()
-		comp.compositor_effects = [fog_fx]
+		glare_fx = preload("res://scripts/mw/mw_glare_effect.gd").new()
+		comp.compositor_effects = [fog_fx, glare_fx]
 		world_env.compositor = comp
 		FogEffect.in_use = true          # mgła środowiska zostaje dla obiektów przezroczystych
 	add_child(world_env)
@@ -410,7 +412,9 @@ func apply() -> void:
 		for k in ["fog", "ambient", "sun"]:
 			r[k] = (r[k] as Color) + fc
 	var d_mw: Vector3 = wm.sun_direction_mw(game_hour)
-	var to_sun := Vector3(d_mw.x, d_mw.z, -d_mw.y).normalized()
+	var to_sun := Vector3(d_mw.x, d_mw.z, -d_mw.y).normalized()          # światło (−kierunek)
+	var dd: Vector3 = wm.sun_disc_direction_mw(game_hour)
+	var to_disc := Vector3(dd.x, dd.z, -dd.y).normalized()               # tarcza, poświata, błysk (z = 400 − |x|)
 	sun.visible = true
 	sun.look_at_from_position(Vector3.ZERO, -to_sun, Vector3.FORWARD if absf(to_sun.y) > 0.99 else Vector3.UP)
 	sun.light_color = r.sun
@@ -446,7 +450,7 @@ func apply() -> void:
 	var st := _tex("tx_sun_05.dds")
 	sky_mat.set_shader_parameter("sun_tex", st)
 	sky_mat.set_shader_parameter("has_sun_tex", 1.0 if st != null else 0.0)
-	sky_mat.set_shader_parameter("sun_dir", to_sun)
+	sky_mat.set_shader_parameter("sun_dir", to_disc)
 	var disc: Color = r.sun_disc
 	if wm.is_night(game_hour):
 		disc.a = 0.0                     # sunDisable w nocy
@@ -454,7 +458,7 @@ func apply() -> void:
 	# (Glare_View 0: pochmurno, deszcz, burze) tarcza znika
 	disc.a *= float(r.get("glare", 0.0))
 	sky_mat.set_shader_parameter("sun_disc", disc)
-	_apply_sunglare(to_sun, disc.a)
+	_apply_sunglare(to_disc, disc.a)
 	sky_mat.set_shader_parameter("night_fade", float(r.night_fade))
 	# SkyManager::updateWeather: nextStarsOpacity = mNightFade × mGlareView (węzeł nocy tylko w nocy)
 	var night_op := float(r.night_fade) * float(r.get("glare", 0.0)) if wm.is_night(game_hour) else 0.0
@@ -599,6 +603,7 @@ func _apply_sunglare(to_sun: Vector3, glare_view: float) -> void:
 		sunglare = preload("res://scripts/mw/mw_sunglare.gd").new()
 		sunglare.name = "SunGlare"
 		sunglare.main = main
+		sunglare.glare_fx = glare_fx
 		add_child(sunglare)
 		var img: Image = null
 		var p := data_root.path_join("textures/tx_sun_05.png")

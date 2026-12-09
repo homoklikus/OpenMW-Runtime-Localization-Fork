@@ -64,7 +64,7 @@ func _run() -> void:
 	var sg = env.sunglare
 	check(sg != null and sg.fader_color.r <= 1.0, "węzeł odblasku, kolor obcięty do 1")
 	var cam := main.get_viewport().get_camera_3d()
-	var d_mw: Vector3 = env.wm.sun_direction_mw(13.0)
+	var d_mw: Vector3 = env.wm.sun_disc_direction_mw(13.0)     # odblask liczony dla tarczy (setSunDirection)
 	var to_sun := Vector3(d_mw.x, d_mw.z, -d_mw.y).normalized()
 	# kamera prosto w słońce, bez przeszkód
 	main.player.global_position += Vector3(0, 300, 0)
@@ -88,6 +88,23 @@ func _run() -> void:
 	body.queue_free()
 	await _frames(3)
 	sg.update(cam, to_sun, 1.0, 1.0, true, 1.0)
+	# kwadrat błysku: skala w jego własnych osiach – bez rozciągnięcia przy dowolnym kierunku słońca
+	var low_sun := Vector3(0.95, 0.16, -0.27).normalized()
+	var cam_keep := cam.global_transform
+	cam.global_transform = Transform3D(Basis.looking_at(low_sun), cam.global_position)
+	for i in 3:
+		sg.update(cam, low_sun, 1.0, 1.0, true, 1.0)
+	var fb: Basis = sg._flash.global_transform.basis
+	check(sg._flash.visible and absf(fb.x.length() - fb.y.length()) < 1e-3 and absf(fb.x.dot(fb.y)) < 1e-3,
+		"błysk przy słońcu nisko – kwadrat, nie smuga (%s, %.3f / %.3f)" % [sg._flash.visible, fb.x.length(), fb.y.length()])
+	cam.global_transform = cam_keep
+	sg.update(cam, to_sun, 1.0, 1.0, true, 1.0)
+	# odblask w przestrzeni wyświetlanej (SRC_ALPHA, ONE bez sRGB): 0 + 0,07 → wyświetlane 0,07
+	var GE := preload("res://scripts/mw/mw_glare_effect.gd")
+	var b0: Color = GE.blend(Color(0, 0, 0), Color(0.07, 0.026, 0.01))
+	check(absf(pow(b0.r, 1.0 / 2.2) - 0.07) < 1e-4 and absf(pow(b0.g, 1.0 / 2.2) - 0.026) < 1e-4, "odblask dodawany w gamma (%s)" % b0)
+	var b1: Color = GE.blend(Color(0.9, 0.9, 0.9), Color(0.5, 0.0, 0.0))
+	check(absf(b1.r - 1.0) < 1e-4 and absf(b1.g - 0.9) < 1e-4, "obcięcie do 1 jak bufor 8-bitowy (%s)" % b1)
 	check(sg.ratio > 0.9 and sg._flash.visible and sg._glare.visible and sg.glare_alpha > 0.4, "błysk i odblask widoczne (%f, %f)" % [sg.ratio, sg.glare_alpha])
 	sg.update(cam, to_sun, 0.0, 1.0, true, 1.0)
 	check(not sg._flash.visible and not sg._glare.visible, "Glare_View 0 (pochmurno) – brak")

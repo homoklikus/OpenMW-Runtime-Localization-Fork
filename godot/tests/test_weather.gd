@@ -50,6 +50,15 @@ func _run() -> void:
 	var dusk: Vector3 = w.sun_direction_mw(20.0)
 	check(rise.x > 0.9 and dusk.x < -0.9, "wschód na wschodzie, zachód na zachodzie")
 	report["sun_elev_noon"] = rad_to_deg(asin(noon.z))
+	# RenderingManager::setSunDirection: tarcza na (−kierunek) z z = 400 − |x| – wyżej niż światło
+	var d12: Vector3 = w.sun_disc_direction_mw(12.0)
+	var l12: Vector3 = w.sun_direction_mw(12.0)
+	var x12 := 400.0 * (1.0 - 2.0 * 6.0 / 14.0)
+	check(d12.is_equal_approx(Vector3(x12, -75.0, 400.0 - x12).normalized()), "tarcza o 12:00: (400·orbita, −75, 400 − |x|) (%s)" % d12)
+	check(absf(rad_to_deg(asin(d12.z)) - 74.7) < 0.2 and absf(rad_to_deg(asin(l12.z)) - 46.7) < 0.2,
+		"tarcza ~74,7°, światło ~46,7° (%.1f / %.1f)" % [rad_to_deg(asin(d12.z)), rad_to_deg(asin(l12.z))])
+	var d7: Vector3 = w.sun_disc_direction_mw(7.0)
+	check(absf(rad_to_deg(asin(d7.z)) - rad_to_deg(asin(57.14 / Vector3(342.86, -75, 57.14).length()))) < 0.2, "tarcza o 7:00 nisko na wschodzie")
 	# przejścia
 	w.force(0)
 	w.add_transition(4)
@@ -94,6 +103,10 @@ func _run() -> void:
 	var to_sun: Vector3 = env.sun.global_transform.basis.z
 	check(absf(to_sun.y - sin(deg_to_rad(MWEnvironment.sun_elevation_deg(12.0)))) < 0.01 and to_sun.z > 0.0, "słońce w grze jak w MW (y %.2f, na południu)" % to_sun.y)
 	check(float(env.sky_mat.get_shader_parameter("sun_disc").a) > 0.9, "tarcza słońca widoczna w dzień")
+	var sd: Vector3 = env.sky_mat.get_shader_parameter("sun_dir")
+	var dd12: Vector3 = env.wm.sun_disc_direction_mw(env.game_hour)
+	check(sd.is_equal_approx(Vector3(dd12.x, dd12.z, -dd12.y).normalized()) and sd.y > to_sun.y + 0.1,
+		"tarcza na niebie wyżej niż kierunek światła (%.2f > %.2f)" % [sd.y, to_sun.y])
 	env.forced_weather = "foggy"
 	env.pick_weather()
 	check(env.env.fog_depth_begin < 1.0, "foggy: mgła od kamery")

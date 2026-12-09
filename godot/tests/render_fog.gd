@@ -114,6 +114,32 @@ func _run() -> void:
 	var fade := pow((10.5 - 10.0) / (10.5 - 8.4), 2.0)
 	want = Vector3(fogc.r, fogc.g, fogc.b).lerp(d0, fade)
 	check(absf(c.r - want.x) < 0.03 and absf(c.g - want.y) < 0.03, "sky blending %s / %s" % [c, want])
+	# odblask słońca (MWGlareEffect): czarne tło + 0,07 w przestrzeni wyświetlanej → wyświetlane 0,07, nie 0,29
+	fx.sky_blending = false
+	var gfx = preload("res://scripts/mw/mw_glare_effect.gd").new()
+	comp.compositor_effects = [fx, gfx]
+	gfx.add_color = Color(0.07, 0.026, 0.01)
+	gfx.active = true
+	await _frames(3)
+	var gsky := await _px(128, 20)
+	report["glare_sky"] = [snappedf(gsky.r, 0.001), snappedf(gsky.g, 0.001), snappedf(gsky.b, 0.001)]
+	check(absf(gsky.r - 0.07) < 0.015 and absf(gsky.g - 0.026) < 0.015, "odblask dodany w gamma (%s)" % gsky)
+	gfx.active = false
+	await _frames(3)
+	check((await _px(128, 20)).r < 0.02, "odblask wyłączony – tło bez zmian")
+	# błysk: biała tekstura z alfą 0,5 mieszana w gamma – na czarnym tle wyświetlane 0,5 (liniowo byłoby ~0,73)
+	var fimg := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	fimg.fill(Color(1, 1, 1, 0.5))
+	gfx.flash_tex = ImageTexture.create_from_image(fimg)
+	gfx.flash_center = Vector2(0.5, 0.5)
+	gfx.flash_half = Vector2(0.25, 0.25)
+	gfx.flash_opacity = 1.0
+	await _frames(3)
+	var fin := await _px(128, 100)
+	var fout := await _px(5, 20)
+	report["flash"] = [snappedf(fin.r, 0.001), snappedf(fout.r, 0.001)]
+	check(absf(fin.r - 0.5) < 0.03 and fout.r < 0.02, "błysk mieszany w gamma, tylko w kwadracie (%s / %s)" % [fin, fout])
+	gfx.flash_opacity = 0.0
 	# materiały sceny modelu: nieprzezroczyste bez mgły środowiska (liczy ją efekt), przezroczyste – z mgłą Godota
 	var root3 := Node3D.new()
 	for tr in [BaseMaterial3D.TRANSPARENCY_DISABLED, BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR, BaseMaterial3D.TRANSPARENCY_ALPHA]:

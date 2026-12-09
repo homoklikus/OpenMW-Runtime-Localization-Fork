@@ -242,8 +242,8 @@ func compute(hour: float) -> Dictionary:
 		result.precip_alpha = (f - th) / (1.0 - th)
 	return result
 
-## Kierunek DO słońca w układzie MW (x wschód, y północ, z góra): pozycja światła = −(−400·orbita, 75, −100).
-func sun_direction_mw(hour: float) -> Vector3:
+## Orbita słońca (WeatherManager::update): 1 → −1 od wschodu do zmierzchu (mNightStart), −1 → 1 nocą.
+func sun_orbit(hour: float) -> float:
 	var t := times()
 	var h := hour
 	var ns: float = t.night_start
@@ -251,12 +251,20 @@ func sun_direction_mw(hour: float) -> Vector3:
 		h += 24.0
 	if ns < t.sunrise:
 		ns += 24.0
-	var orbit := 0.0
 	if h < ns:
-		orbit = 1.0 - 2.0 * (h - t.sunrise) / (ns - t.sunrise)
-	else:
-		orbit = 2.0 * (h - ns) / (24.0 - (ns - t.sunrise)) - 1.0
-	return Vector3(400.0 * orbit, -75.0, 100.0).normalized()
+		return 1.0 - 2.0 * (h - t.sunrise) / (ns - t.sunrise)
+	return 2.0 * (h - ns) / (24.0 - (ns - t.sunrise)) - 1.0
+
+## Kierunek DO słońca w układzie MW (x wschód, y północ, z góra): pozycja światła = −(−400·orbita, 75, −100).
+func sun_direction_mw(hour: float) -> Vector3:
+	return Vector3(400.0 * sun_orbit(hour), -75.0, 100.0).normalized()
+
+## Kierunek DO tarczy słońca (MW): RenderingManager::setSunDirection – położenie = −kierunek światła, ale
+## z = 400 − |x| (tarcza, poświata i błysk wyżej niż światło; światło zostaje −kierunek, bo [Shaders] match
+## sunlight to sun = false). W południe tarcza ~75° nad horyzontem, światło ~47°.
+func sun_disc_direction_mw(hour: float) -> Vector3:
+	var x := 400.0 * sun_orbit(hour)
+	return Vector3(x, -75.0, 400.0 - absf(x)).normalized()
 
 ## Gęstość mgły pod wodą (Water_Underwater*Fog, przejścia jak mgła) – FogManager: początek = d × (1 − f).
 func underwater_fog(hour: float) -> float:

@@ -53,6 +53,7 @@ var _flash: MeshInstance3D
 var _glare: MeshInstance3D
 var _flash_mat: ShaderMaterial
 var _glare_mat: ShaderMaterial
+var glare_fx = null                       # MWGlareEffect – gdy jest, odblask dodawany w przestrzeni wyświetlanej
 
 func setup(sun_img: Image, flash_tex: Texture2D) -> void:
 	mask = mask_points(sun_img)
@@ -174,18 +175,41 @@ func update(cam: Camera3D, to_sun: Vector3, glare_view: float, tod_fade: float, 
 	var fp := flash_params(ratio)
 	flash_scale = fp.x
 	flash_opacity = fp.y * glare_view
-	if _flash != null:
-		_flash.visible = enabled and flash_scale > 0.0 and flash_opacity > 0.0 and cam != null
+	var flash_on := enabled and flash_scale > 0.0 and flash_opacity > 0.0 and cam != null
+	if glare_fx != null and _flash != null:
+		# błysk w efekcie kompozytora (mieszanie w przestrzeni wyświetlanej): środek i połowa boku na ekranie
+		_flash.visible = false
+		glare_fx.flash_opacity = 0.0
+		if flash_on and (-cam.global_transform.basis.z).dot(to_sun) > 0.0:
+			var vp := cam.get_viewport().get_visible_rect().size
+			var c0 := cam.global_position + to_sun * DIST
+			var half := QUAD_HALF * FLASH_SCALE * DIST * flash_scale
+			var sc := cam.unproject_position(c0)
+			var sx := cam.unproject_position(c0 + cam.global_transform.basis.x * half)
+			var sy := cam.unproject_position(c0 + cam.global_transform.basis.y * half)
+			glare_fx.flash_tex = _flash_mat.get_shader_parameter("tex")
+			glare_fx.flash_center = sc / vp
+			glare_fx.flash_half = Vector2((sx - sc).length() / vp.x, (sy - sc).length() / vp.y)
+			glare_fx.flash_opacity = flash_opacity
+	elif _flash != null:
+		_flash.visible = flash_on
 		if _flash.visible:
 			var c := cam.global_position
 			var w := 2.0 * QUAD_HALF * FLASH_SCALE * DIST * flash_scale
-			_flash.global_transform = Transform3D(Basis.looking_at(to_sun, Vector3.UP if absf(to_sun.y) < 0.99 else Vector3.RIGHT).scaled(Vector3(w, w, 1.0)), c + to_sun * DIST)
+			# skala w osiach kwadratu (Basis.scaled skaluje w osiach świata – kwadrat przy horyzoncie robił się smugą)
+			var fb := Basis.looking_at(to_sun, Vector3.UP if absf(to_sun.y) < 0.99 else Vector3.RIGHT) * Basis.from_scale(Vector3(w, w, 1.0))
+			_flash.global_transform = Transform3D(fb, c + to_sun * DIST)
 			_flash_mat.set_shader_parameter("opacity", flash_opacity)
 	var angle := 0.0
 	if cam != null:
 		angle = acos(clampf((-cam.global_transform.basis.z).dot(to_sun), -1.0, 1.0))
 	glare_alpha = glare_fade(angle, tod_fade, glare_view, ratio) if enabled else 0.0
-	if _glare != null:
+	if glare_fx != null:
+		glare_fx.active = glare_alpha > 0.0
+		glare_fx.add_color = Color(fader_color.r * glare_alpha, fader_color.g * glare_alpha, fader_color.b * glare_alpha)
+		if _glare != null:
+			_glare.visible = false
+	elif _glare != null:
 		_glare.visible = glare_alpha > 0.0
 		if _glare.visible:
 			_glare.global_position = cam.global_position - cam.global_transform.basis.z
