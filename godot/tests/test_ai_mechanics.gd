@@ -13,6 +13,7 @@ const PG := preload("res://scripts/mw/mw_pathgrid.gd")
 const ACTOR := preload("res://scripts/mw/mw_actor.gd")
 const DOORS := preload("res://scripts/mw/mw_doors.gd")
 const GS := preload("res://scripts/mw/mw_game_state.gd")
+const AI := preload("res://scripts/mw/mw_ai.gd")
 
 var failures: Array[String] = []
 var checks := 0
@@ -228,10 +229,101 @@ func _test_doors() -> void:
 	check(not doors.on_the_way(d, Vector3(300, 300, 60), Vector3(400, 300, 60)), "drzwi: odcinek obok nie przecina")
 	d.get_parent().get_parent().queue_free()
 
+# AiPackage::openDoors z kluczem: zamek zdjęty (set_lock) przebudowuje węzeł referencji (main._on_ref_changed),
+# a drzwi otwiera się już na nowym węźle (wcześniej aktywacja zwolnionego węzła – drzwi zostawały zamknięte)
+
+class KeyInteraction:
+	var main
+	var inventory = self
+	func snapshot(n: Node) -> Dictionary:
+		var sid := String(n.get_meta("mw_sid", ""))
+		return {"dest": {}, "trap": main.state.trap_of(sid, ""), "lock": main.state.lock_of(sid, 50),
+			"locked": main.state.is_locked(sid, 50), "extra": {"key": "test_key", "lock_level": 50}}
+	func unlock_sid(sid: String, extra: Dictionary) -> void:
+		main.state.unlock(sid, int(extra.get("lock_level", 0)))
+	func count_of(_sid: String, _rec: Dictionary, id: String) -> int:
+		return 1 if id == "test_key" else 0
+
+class KeyCombat:
+	func fighter_of(_n: Node) -> Dictionary:
+		return {"rec": {}}
+
+class KeyAI extends "res://scripts/mw/mw_ai.gd":
+	func _gmst(_id: String, def) -> Variant:
+		return def
+	func nearby_door(_n: Node3D, _d: float) -> Node3D:
+		return main.doors.node_of("door#1")
+
+class KeyMain extends FakeMain:
+	var doors
+	var interaction = KeyInteraction.new()
+	var combat = KeyCombat.new()
+	var rebuilt := 0
+	var build: Callable
+	var trap_cast: Array = []
+	func _trap_spell(id: String, victim: Dictionary = {}) -> void:
+		trap_cast.append(id)
+	func _on_ref_changed(sid: String) -> void:      # jak main._on_ref_changed: nowy węzeł, stary zwolniony
+		for key in loaded:
+			var refs: Node = loaded[key].get_node_or_null("Refs")
+			for n in refs.get_children():
+				if String(n.get_meta("mw_sid", "")) == sid:
+					var nn: Node3D = build.call()
+					refs.add_child(nn)
+					refs.remove_child(n)
+					n.free()
+					rebuilt += 1
+					return
+
+func _test_key_door() -> void:
+	var fm := KeyMain.new()
+	fm.interaction.main = fm
+	var d := _door_scene(fm)
+	var refs := d.get_parent()
+	fm.build = func() -> Node3D:
+		var nd: Node3D = _door_scene(FakeMain.new())
+		var cell := nd.get_parent().get_parent()
+		nd.get_parent().remove_child(nd)
+		cell.queue_free()
+		return nd
+	fm.state.ref_changed.connect(fm._on_ref_changed)
+	fm.doors = DOORS.new(fm)
+	var ai = KeyAI.new(fm)
+	await physics_frame
+	var u := MWCoords.UNITS_PER_METER
+	var leaf: Vector3 = fm.doors._leaf_world("door#1", d, Vector3.ZERO) * 0.5 * u
+	var perp := Vector3(-leaf.y, leaf.x, 0).normalized() * 40.0
+	var npc := Node3D.new()
+	refs.get_parent().add_child(npc)
+	npc.global_position = MWCoords.mw_to_godot(leaf + perp - Vector3(0, 0, 4))
+	var r := {"pkg": {"type": "travel"}, "path": [leaf - perp - Vector3(0, 0, 4)]}
+	ai.open_doors(npc, r)
+	var nd: Node3D = fm.doors.node_of("door#1")
+	check(fm.rebuilt == 1 and fm.state.lock_of("door#1", 50) == -50 and not fm.state.is_locked("door#1", 50),
+		"klucz NPC: zamek otwarty (poziom −50), węzeł przebudowany (%d)" % fm.rebuilt)
+	check(nd != null and is_instance_valid(nd) and fm.doors.state_of("door#1") == DOORS.OPENING,
+		"klucz NPC: drzwi otwierane na nowym węźle (stan %d)" % fm.doors.state_of("door#1"))
+	# pułapka bez zamka, NPC z kluczem: ActionTrap – czar na NPC, pułapka usunięta, drzwi zamknięte
+	fm.doors._set_state("door#1", DOORS.IDLE)
+	fm.doors.moving.clear()
+	fm.state.set_trap("door#1", "trap_test")
+	ai.open_doors(npc, r)
+	check(fm.trap_cast == ["trap_test"] and fm.state.trap_of("door#1", "") == "" and fm.doors.state_of("door#1") == DOORS.IDLE,
+		"pułapka (bez zamka): czar na NPC, drzwi nieotwarte (%s, stan %d)" % [fm.trap_cast, fm.doors.state_of("door#1")])
+	# zamek i pułapka, klucz: pułapka rozbrojona bez czaru, drzwi otwierane
+	fm.state.lock("door#1", 50)
+	fm.state.set_trap("door#1", "trap_test")
+	ai.open_doors(npc, r)
+	check(fm.trap_cast.size() == 1 and fm.state.trap_of("door#1", "") == "" and fm.doors.state_of("door#1") == DOORS.OPENING,
+		"zamek z pułapką i klucz: rozbrojenie bez czaru, drzwi otwierane (%s)" % [fm.trap_cast])
+	npc.queue_free()
+	refs.get_parent().queue_free()
+
 func _run() -> void:
 	_test_pathgrid()
 	await _test_steps()
 	await _test_doors()
+	await _test_key_door()
 	print("RESULT ", JSON.stringify({"checks": checks, "failures": failures}))
 	for f in failures:
 		print("  - ", f)

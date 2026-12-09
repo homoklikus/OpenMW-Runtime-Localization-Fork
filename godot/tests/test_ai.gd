@@ -118,6 +118,21 @@ func _run() -> void:
 	# regresja (strażnik ze statku): nowy pakiet ma własny PathFinder – stan drogi zakończonego pakietu nie
 	# może sprawić, że następny od razu uzna cel za osiągnięty
 	check((ai._rt(tr).path as Array).is_empty() and not bool(ai._rt(tr).get("path_built", false)), "nowy pakiet: wyczyszczona droga")
+	# Actors::updateMovementSpeed: AiTravel zwalnia w ostatnich 512 j. – max(0,7, 0,2 + 0,8 · d / 512)
+	check(is_equal_approx(ai.movement_speed_coef(600.0), 1.0) and is_equal_approx(ai.movement_speed_coef(448.0), 0.9)
+			and is_equal_approx(ai.movement_speed_coef(200.0), 0.7) and is_equal_approx(ai.movement_speed_coef(0.0), 0.7),
+		"updateMovementSpeed: współczynnik zwalniania przed celem")
+	var pk0: Dictionary = ai.ai_state(tr).packages[0]
+	var mi0: Vector2 = tr.move_input
+	tr.move_input = Vector2(0.0, -1.0)
+	var dd: float = ai.mw_pos(tr).distance_to(Vector3(2200.0, 2000.0, 900.0))
+	ai.update_movement_speed(tr, ai._rt(tr), pk0)
+	check(is_equal_approx(tr.move_input.length(), ai.movement_speed_coef(dd)) and tr.move_input.y < 0.0,
+		"AiTravel: ruch × %.2f w odległości %.0f j. (%s)" % [ai.movement_speed_coef(dd), dd, tr.move_input])
+	tr.move_input = Vector2(0.0, -1.0)
+	ai.update_movement_speed(tr, ai._rt(tr), {"type": "combat"})
+	check(tr.move_input == Vector2(0.0, -1.0), "pakiet bez zmiennej prędkości (walka) – ruch bez zmian")
+	tr.move_input = mi0
 	await _frames(30)
 	# niezmiennik zamiast liczby klatek: zakończony tylko u celu (pod obciążeniem 30 klatek to więcej czasu gry)
 	var trp: Vector3 = ai.mw_pos(tr)

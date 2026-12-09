@@ -644,7 +644,7 @@ func use_tool(node: Node, tool_id: String, kind: String, roll := -1) -> Dictiona
 		if x <= 0.0:
 			res.message = main.dialogue.gmst_text("sLockImpossible", "This lock is too complex.")
 		elif float(roll if roll >= 0 else _roll()) <= x:
-			main.state.set_lock(String(c.sid), 0)
+			ia.unlock_sid(String(c.sid), c.extra)            # Security::pickLock → CellRef::unlock
 			res.ok = true
 			res.sound = "Open Lock"
 			res.message = main.dialogue.gmst_text("sLockSuccess", "You picked the lock.")

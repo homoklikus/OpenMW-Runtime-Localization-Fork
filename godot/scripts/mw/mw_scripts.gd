@@ -1052,16 +1052,30 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 			return null
 		"getlocked":
 			var t5 := _target(ref, c)
-			return 1.0 if not t5.is_empty() and t5.get("node") != null and game.interaction.lock_level(t5.node) > 0 else 0.0
+			return 1.0 if not t5.is_empty() and t5.get("node") != null and game.interaction.is_locked(t5.node) else 0.0
 		"lock":
+			# OpLock: poziom bieżący (0 – nigdy nie ustawiony → 100), argument go zastępuje; drzwi obrotowe od razu
+			# zamknięte (activateDoor(Idle) – tylko polecenie skryptu, nie czar)
 			var t6 := _target(ref, c)
 			if not t6.is_empty():
-				state.set_lock(String(t6.sid), int(_num(args, 0, c, 100)) if args.size() > 0 else 100)
+				var base6 := int(game.interaction.extra_of(t6.node).get("lock_level", 0)) if t6.get("node") != null else 0
+				var lv6: int = state.lock_of(String(t6.sid), base6)
+				if lv6 == 0:
+					lv6 = 100
+				if args.size() > 0:
+					lv6 = int(_num(args, 0, c, 100))
+				state.lock(String(t6.sid), lv6)
+				var dn = game.main.doors.node_of(String(t6.sid)) if game.main.get("doors") != null and game.main.doors != null else null
+				if dn != null and MWTravel.door_destination(dn).is_empty() and String(game.interaction.kind_of(dn)) == "door":
+					game.main.doors.close_now(String(t6.sid))
 			return null
 		"unlock":
+			# OpUnlock: tylko zamknięte – CellRef::unlock (poziom −poziom)
 			var t7 := _target(ref, c)
 			if not t7.is_empty():
-				state.set_lock(String(t7.sid), 0)
+				var base7 := int(game.interaction.extra_of(t7.node).get("lock_level", 0)) if t7.get("node") != null else 0
+				if state.is_locked(String(t7.sid), base7):
+					state.unlock(String(t7.sid), base7)
 			return null
 		# --- przedmioty
 		"additem", "removeitem", "getitemcount":

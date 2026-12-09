@@ -90,7 +90,7 @@ func _object(id: String) -> Dictionary:
 		"enabled": _q(id, "getdisabled") == 0.0}
 	var n = vm.resolve(id).get("node")
 	if n != null and is_instance_valid(n) and String(main.interaction.kind_of(n)) in ["door", "container"]:
-		o["lock"] = main.interaction.lock_level(n)          # Lockable: poziom zamka, gdy zamknięty, inaczej 0
+		o["lock"] = main.interaction.lock_level(n) if main.interaction.is_locked(n) else 0   # Lockable: poziom zamka, gdy zamknięty, inaczej 0
 	return o
 
 func _snapshot(case: Dictionary) -> Dictionary:

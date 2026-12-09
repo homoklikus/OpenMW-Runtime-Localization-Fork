@@ -89,6 +89,18 @@ func process(dt: float) -> void:
 		if rotate_door(sid, n, int(moving[sid]), dt):
 			_set_state(sid, IDLE)
 			moving.erase(sid)
+			if main.get("navmesh") != null and main.navmesh != null:
+				main.navmesh.door_moved(n)            # bryła drzwi w nowym położeniu – siatka od nowa
+
+## World::activateDoor(door, Idle) (OpLock): ruch przerwany, obrót do zamknięcia od razu (rotateDoor, czas 1 s).
+func close_now(sid: String) -> void:
+	_set_state(sid, IDLE)
+	moving.erase(sid)
+	var n := node_of(sid)
+	if n != null:
+		rotate_door(sid, n, CLOSING, 1.0)
+		if main.get("navmesh") != null and main.navmesh != null:
+			main.navmesh.door_moved(n)
 
 ## Wznowienie ruchu po wczytaniu komórki (Door::insertObject).
 func resume_cell(key: String) -> void:

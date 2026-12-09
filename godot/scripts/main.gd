@@ -1582,11 +1582,11 @@ func ai_package(n: Node, p: Dictionary, dt: float) -> bool:
 	return true
 
 ## Pułapka (CastSpell z obiektu na aktywującego): wszystkie efekty czaru na gracza (z odpornością).
-func _trap_spell(id: String) -> void:
+func _trap_spell(id: String, victim: Dictionary = {}) -> void:
 	var sp: Dictionary = builder.actors.record("spell", id.to_lower())
 	if sp.is_empty():
 		return
-	var me: Dictionary = combat.player_fighter()
+	var me: Dictionary = victim if not victim.is_empty() else combat.player_fighter()
 	magic.inflict(me, {}, {"id": id, "name": String(sp.get("name", id)), "kind": "spell"},
 		sp.get("effects", []), sp)
 
@@ -2075,8 +2075,8 @@ func _lock_effect(node: Node, e: Dictionary, caster_is_player := true) -> bool:
 		if crime != null:
 			crime.unlock_attempted(interaction.extra_of(node), lvl > 0 or not interaction.trap(node).is_empty())
 		if lvl <= mag:
-			if lvl > 0:
-				state.set_lock(sid, 0)
+			if interaction.is_locked(node):
+				interaction.unlock_sid(sid, interaction.extra_of(node))
 				if caster_is_player:
 					_toast(dialogue.gmst_text("sMagicOpenSuccess", "The lock is open."), 2.0)
 				if audio != null:
@@ -2084,7 +2084,7 @@ func _lock_effect(node: Node, e: Dictionary, caster_is_player := true) -> bool:
 		elif audio != null:
 			audio.play("Open Lock Fail")
 	elif lvl < mag:
-		state.set_lock(sid, mag)
+		state.lock(sid, mag)                      # CellRef::lock (czar nie zamyka drzwi od razu)
 		if caster_is_player:
 			_toast(dialogue.gmst_text("sMagicLockSuccess", "The lock is closed."), 2.0)
 		if audio != null:
@@ -3462,7 +3462,7 @@ func activation_pick(cam: Camera3D) -> Node3D:
 		return r
 	if r.has_meta("mw_actor") or dialogue != null and dialogue.is_actor_node(r):
 		return null
-	if not MWTravel.door_destination(r).is_empty() and interaction != null and interaction.lock_level(r) <= 0 \
+	if not MWTravel.door_destination(r).is_empty() and interaction != null and not interaction.is_locked(r) \
 			and interaction.trap(r).is_empty():
 		return null
 	return r
@@ -3587,8 +3587,16 @@ func activate(r: Node, force_default := false) -> bool:
 	if String(snap.kind) == "item" and String(db.get_object(String(snap.base)).get("type", "")) == "BOOK":
 		return read_book(String(snap.base), r)     # ActionRead: okno z przyciskiem „Weź”
 	var res: Dictionary = interaction.activate(r)
-	if not String(snap.trap).is_empty() and String(interaction.trap(r)).is_empty() and magic != null:
-		_trap_spell(String(snap.trap))           # pułapka: czar na gracza (etap 7/8)
+	if not is_instance_valid(r):
+		# klucz/pułapka zmieniły stan referencji – _on_ref_changed przebudował jej węzeł (Door::activate działa dalej
+		# na tej samej referencji)
+		r = doors.node_of(String(snap.sid)) if doors != null else null
+		if r == null:
+			return true
+	if String(res.get("action", "")) == "trap" and magic != null:
+		_trap_spell(String(res.get("trap", snap.trap)))   # ActionTrap: czar pułapki na gracza (obiekt się nie otwiera)
+	if bool(res.get("disarmed", false)) and audio != null:
+		audio.play("Disarm Trap", at)            # klucz rozbraja pułapkę
 	if not String(res.get("message", "")).is_empty():
 		_toast(String(res["message"]))
 	if audio != null and not String(res.get("sound", "")).is_empty():
@@ -3604,7 +3612,7 @@ func activate(r: Node, force_default := false) -> bool:
 		"door":
 			if doors != null:
 				doors.activate(r)              # dźwięk otwarcia/zamknięcia wybiera Door::activate
-		"take", "locked":
+		"take", "locked", "trap":
 			pass
 		_:
 			return false

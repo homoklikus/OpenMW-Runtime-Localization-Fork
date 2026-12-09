@@ -3,7 +3,8 @@ extends RefCounted
 ##
 ## Dane bazowe z konwertera (world/…) są tylko do odczytu; tu żyją wyłącznie RÓŻNICE względem nich:
 ##   refs     sid → {"enabled": bool, "deleted": bool, "mw": {"pos": [x,y,z], "rot": [rx,ry,rz], "scale": s},
-##            "lock": poziom zamka (0 = otwarty), "trap": id czaru pułapki ("" = rozbrojona)}
+##            "lock": poziom zamka (> 0 zamknięty, < 0 otwarty po zamknięciu – CellRef::unlock, 0 – bez zamka),
+##            "locked": jawna flaga CellRef::isLocked, gdy różna od „poziom > 0”, "trap": id czaru pułapki ("" = rozbrojona)}
 ##            (sid = "<plik, który utworzył referencję>#<refnum>" – stabilny, niezależny od kolejności modów)
 ##   globals  zmienne globalne (GLOB; skrypty – etap 5)
 ##   time     {"day", "hour"}
@@ -97,7 +98,37 @@ func lock_of(sid: String, base_level: int) -> int:
 	return int(refs.get(sid, {}).get("lock", base_level))
 
 func set_lock(sid: String, level: int) -> void:
-	_entry(sid)["lock"] = level
+	var e := _entry(sid)
+	e["lock"] = level
+	e.erase("locked")                  # zamknięty ⇔ poziom > 0 (jak w danych)
+	ref_changed.emit(sid)
+
+## CellRef::isLocked: jawna flaga (gdy różna od „poziom > 0”), inaczej poziom > 0.
+func is_locked(sid: String, base_level: int) -> bool:
+	var e: Dictionary = refs.get(sid, {})
+	if e.has("locked"):
+		return bool(e["locked"])
+	return lock_of(sid, base_level) > 0
+
+## CellRef::lock: poziom i zamknięcie (także poziom ≤ 0 – Lock bez argumentu po otwarciu, OpLock).
+func lock(sid: String, level: int) -> void:
+	var e := _entry(sid)
+	e["lock"] = level
+	if level > 0:
+		e.erase("locked")
+	else:
+		e["locked"] = true
+	ref_changed.emit(sid)
+
+## CellRef::unlock: poziom = −poziom (podpowiedź „Unlocked”, Lock bez argumentu wraca do niego), otwarte.
+func unlock(sid: String, base_level: int) -> void:
+	var lv := -lock_of(sid, base_level)
+	var e := _entry(sid)
+	e["lock"] = lv
+	if lv > 0:
+		e["locked"] = false
+	else:
+		e.erase("locked")
 	ref_changed.emit(sid)
 
 func trap_of(sid: String, base_trap: String) -> String:
@@ -195,7 +226,7 @@ func dynamic_refs(cell_key: String) -> Array:
 func _compact(sid: String) -> void:
 	var e: Dictionary = refs.get(sid, {})
 	if bool(e.get("enabled", true)) and not e.has("mw") and not bool(e.get("deleted", false)) \
-			and not e.has("lock") and not e.has("trap") and not e.has("count"):
+			and not e.has("lock") and not e.has("locked") and not e.has("trap") and not e.has("count"):
 		refs.erase(sid)
 
 # --- zapis/odczyt -----------------------------------------------------------------------------------

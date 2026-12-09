@@ -94,12 +94,36 @@ func _run() -> void:
 	var r: Dictionary = it.activate(chest)
 	check(r.action == "locked" and String(r.message).is_empty() and r.get("sound") == "LockedChest"
 			and it.hint(chest).contains("Lock Level: 25"), "zamknięty pojemnik bez klucza: tylko dźwięk (FailedAction), w podpowiedzi #{sLockLevel} (%s)" % it.hint(chest))
-	main.state.set_lock(chest_sid, 0)
+	# Container::activate: zamknięty i z pułapką bez klucza – tylko dźwięk, pułapka się nie uruchamia
 	main.state.set_trap(chest_sid, "trap_fire00")
 	chest = _ref(main, "synth_chest")
 	r = it.activate(chest)
-	check(r.action == "open_container" and String(r.message).is_empty() and it.trap(_ref(main, "synth_chest")) == "",
-			"pułapka uruchomiona i rozbrojona (bez komunikatu – działa czar)")
+	check(r.action == "locked" and it.trap(_ref(main, "synth_chest")) == "trap_fire00",
+		"zamknięty z pułapką bez klucza: pułapka nie uruchomiona (%s)" % r.action)
+	# CellRef::unlock: poziom −25 (podpowiedź #{sUnlocked}), otwarty; Lock bez argumentu wraca do −25 i zamyka
+	it.unlock_sid(chest_sid, it.extra_of(_ref(main, "synth_chest")))
+	chest = _ref(main, "synth_chest")
+	check(main.state.lock_of(chest_sid, 0) == -25 and not it.is_locked(chest) and it.hint(chest).contains("Unlocked"),
+		"otwarcie zamka: poziom −25, „Unlocked” (%d, %s)" % [main.state.lock_of(chest_sid, 0), it.hint(chest)])
+	# ActionTrap: pułapka bez zamka – czar, pułapka znika, pojemnik się nie otwiera
+	r = it.activate(chest)
+	check(r.action == "trap" and r.get("sound") == "Disarm Trap Fail" and it.trap(_ref(main, "synth_chest")) == "",
+			"pułapka uruchomiona i usunięta, pojemnik zamknięty (%s)" % r.action)
+	chest = _ref(main, "synth_chest")
+	r = it.activate(chest)
+	check(r.action == "open_container", "druga aktywacja: pojemnik otwarty")
+	# aktywacja gracza: uruchomienie pułapki przebudowuje węzeł (set_trap → _on_ref_changed) – main.activate
+	# kontynuuje na nowym węźle (wcześniej odwołanie do zwolnionego węzła przerywało aktywację, czar nie działał)
+	main.state.set_trap(chest_sid, "trap_fire00")
+	chest = _ref(main, "synth_chest")
+	var act_ok: bool = main.activate(chest)
+	check(act_ok and not main.menu_mode.visible and it.trap(_ref(main, "synth_chest")) == "",
+		"aktywacja gracza z pułapką: czar, pułapka usunięta, bez okna pojemnika")
+	chest = _ref(main, "synth_chest")
+	act_ok = main.activate(chest)
+	check(act_ok and main.menu_mode.visible and main.menu_mode.cont_sid == chest_sid, "po pułapce: okno pojemnika")
+	main.menu_mode.close()
+	main.state.set_lock(chest_sid, 0)
 	# odłóż na ziemię → referencja dynamiczna, podniesienie jej z powrotem
 	it.inventory.add("player", {}, "misc_synth_spoon", 2)
 	var dsid: String = main.drop_item("misc_synth_spoon", 2)

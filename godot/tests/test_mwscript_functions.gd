@@ -97,6 +97,21 @@ func _run() -> void:
 	vf = main.combat.fighter_of(vil)
 	check(not main.combat.is_dead(vf) and near(S.dyn_current(vf, 0), S.dyn_modified(vf, 0)), "Resurrect: żywy, pełne zdrowie")
 
+	# --- Lock / Unlock / GetLocked (OpLock, OpUnlock, CellRef::lock/unlock)
+	var chest := _ref("synth_chest")
+	if chest != null:
+		var csid := String(main.interaction.sid_of(chest))
+		call_("synth_chest", "lock", [n_(30)])
+		check(near(call_("synth_chest", "getlocked"), 1.0) and main.state.lock_of(csid, 0) == 30, "Lock 30: zamknięty")
+		call_("synth_chest", "unlock")
+		check(near(call_("synth_chest", "getlocked"), 0.0) and main.state.lock_of(csid, 0) == -30,
+			"Unlock: otwarty, poziom −30 (CellRef::unlock) (%d)" % main.state.lock_of(csid, 0))
+		call_("synth_chest", "lock")
+		check(near(call_("synth_chest", "getlocked"), 1.0) and main.state.lock_of(csid, 0) == -30,
+			"Lock bez argumentu po otwarciu: poziom bieżący (−30), zamknięty – jak OpLock (%d)" % main.state.lock_of(csid, 0))
+		call_("synth_chest", "unlock")
+		check(main.state.lock_of(csid, 0) == 30 and near(call_("synth_chest", "getlocked"), 0.0), "Unlock: −(−30) = 30, otwarty")
+		main.state.set_lock(csid, 0)
 	# --- ruch i skala
 	var crate := _ref("synth_crate")
 	if crate == null:

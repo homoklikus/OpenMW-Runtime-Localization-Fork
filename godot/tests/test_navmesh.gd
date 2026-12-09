@@ -6,13 +6,18 @@ extends SceneTree
 
 const MAIN_SRC := """extends Node3D
 var db = null
+var doors = null
+var ai = null
 var loaded := {}
+func base_ref(s):
+	return {}
 """
 
 var fails := []
 var main: Node3D
 var nav
 const NavMesh := preload("res://scripts/mw/mw_navmesh.gd")
+const LAYER_ALL := 0xFFFFFFFF
 
 func _initialize() -> void:
 	_run()
@@ -92,6 +97,32 @@ func _run() -> void:
 	var r_ext: Dictionary = nav.find_path("ext:0,0", Vector3(1000, 1000, 0), Vector3(6000, 6000, 0))
 	_check(String(r_ext.status) == "ok", "droga w świecie: %s %s" % [String(r_ext.status), str(r_ext.path.slice(-2))])
 
+	# gotowość bez kolejnych zmian mapy: region potwierdzony w pierwszej iteracji, która go zawiera (wielokąt
+	# regionu jest najbliższy punktowi próbnemu) – duża mapa świata synchronizuje się sekundy, a reguła „dwie
+	# iteracje” czekała na zmianę, która mogła nie nadejść (AI w świecie bez siatki, prosto do celu)
+	var solo := _cell("int:solo")
+	_slab(solo, Vector3(0, 0, -8), Vector3(1500, 1500, 16))
+	nav.bake_cell("int:solo", solo)
+	var ok_s: bool = await _wait_baked(["int:solo"])
+	var sm: RID = nav._map_for("int:solo")
+	_check(ok_s and nav.ready_ok.has("int:solo") and NavigationServer3D.map_get_iteration_id(sm) <= int(nav.ready_iter["int:solo"]) + 1,
+		"gotowość regionu w pierwszej iteracji z regionem (iteracja %d, próg %d)" % [NavigationServer3D.map_get_iteration_id(sm), int(nav.ready_iter.get("int:solo", -1))])
+	nav.clear_cell("int:solo")
+	_check(not nav.has_cell("int:solo") and not nav.ready_ok.has("int:solo"), "zwolniona komórka bez gotowości")
+
+	# promień agenta jak OpenMW (default actor pathfind half extents, Aabb: max(x, y) · √2 = 41,4 j.): szczelina
+	# 90 j. w ścianie jest za wąska (port z promieniem 34,6 j. przeprowadzał NPC tam, gdzie OpenMW obchodzi)
+	_check(absf(NavMesh.AGENT_RADIUS * MWCoords.UNITS_PER_METER - 41.41) < 0.05, "promień agenta %.2f j." % (NavMesh.AGENT_RADIUS * MWCoords.UNITS_PER_METER))
+	var gap := _cell("int:gap")
+	_slab(gap, Vector3(0, 0, -8), Vector3(1200, 1200, 16))
+	_slab(gap, Vector3(-345, 0, 100), Vector3(600, 40, 200))     # ściana y = 0, szczelina x ∈ (−45, 45)
+	_slab(gap, Vector3(345, 0, 100), Vector3(600, 40, 200))
+	nav.bake_cell("int:gap", gap)
+	var ok_g: bool = await _wait_baked(["int:gap"])
+	var r_gap: Dictionary = nav.find_path("int:gap", Vector3(0, -300, 0), Vector3(0, 300, 0), LAYER_ALL)
+	_check(ok_g and String(r_gap.status) != "ok", "szczelina 90 j. nieprzejezdna dla agenta 41,4 j. (%s)" % String(r_gap.status))
+	nav.clear_cell("int:gap")
+
 	# 2. zwolnione wnętrze nie odpowiada; świat nadal tak
 	nav.clear_cell("int:test")
 	_check(String(nav.find_path("int:test", Vector3(0, 0, 0), Vector3(100, 0, 0)).status) == "not_found",
@@ -117,6 +148,111 @@ func _run() -> void:
 	var cp := MWCoords.godot_to_mw(NavigationServer3D.region_get_closest_point(rid, MWCoords.mw_to_godot(deck_pt)))
 	var on_deck := cp.distance_to(deck_pt) < 40.0
 	_check(on_deck, "siatka 0,0 bez pomostu z komórki 1,0 (geometria sąsiada pominięta): %s" % str(cp.round()))
+
+	# 3a. droga przez granicę komórek świata: ciągłe podłoże w dwóch komórkach – siatki kończą się na krawędzi
+	# komórki (ramka border_size poza kwadratem komórki, bez erozji o promień agenta) i łączą się wspólną krawędzią
+	nav.clear_all()
+	var ca := _cell("ext:2,0")
+	var cb := _cell("ext:3,0")
+	# teren jak mw_terrain: ciało „Collision” w węźle „Terrain_x_y” (środek komórki – poza zasięgiem sąsiada)
+	var ta := Node3D.new()
+	ta.name = "Terrain_2_0"
+	ca.add_child(ta)
+	var tb := Node3D.new()
+	tb.name = "Terrain_3_0"
+	cb.add_child(tb)
+	_slab(ta, Vector3(2 * 8192 + 4096, 4096, -8), Vector3(8192, 8192, 16))
+	_slab(tb, Vector3(3 * 8192 + 4096, 4096, -8), Vector3(8192, 8192, 16))
+	nav.bake_cell("ext:2,0", ca)
+	nav.bake_cell("ext:3,0", cb)
+	var ok_x: bool = await _wait_baked(["ext:2,0", "ext:3,0"])
+	for i in 30:
+		await physics_frame
+	var r_x: Dictionary = nav.find_path("ext:2,0", Vector3(2 * 8192 + 4000, 4000, 0), Vector3(3 * 8192 + 4000, 4000, 0))
+	_check(ok_x and String(r_x.status) == "ok", "droga przez granicę komórek: %s %s" % [String(r_x.status), str((r_x.path as Array).slice(-1))])
+	var edge_pt := Vector3(3 * 8192 - 5, 4000, 0)
+	var cpe := MWCoords.godot_to_mw(NavigationServer3D.region_get_closest_point(nav.regions["ext:2,0"], MWCoords.mw_to_godot(edge_pt)))
+	_check(Vector2(cpe.x - edge_pt.x, cpe.y - edge_pt.y).length() < 15.0, "siatka komórki sięga jej krawędzi: %s" % str(cpe.round()))
+	ca.queue_free()
+	cb.queue_free()
+	main.loaded.erase("ext:2,0")
+	main.loaded.erase("ext:3,0")
+
+	# 4. obszar wody (makenavmesh: płaszczyzna na poziomie pływania, AreaType_water): dwa brzegi i rów 150 j. pod
+	# wodą – dno za płytko pod płaszczyzną (brak prześwitu), więc przejście tylko obszarem wody. AiWander
+	# (Flag_walk – warstwa podłoża) nie przechodzi, AiTravel NPC (walk + swim) – tak.
+	nav.clear_all()
+	var dbs := GDScript.new()
+	dbs.source_code = "extends RefCounted\nfunc get_cell(k):\n\treturn {\"interior\": false}\n"
+	dbs.reload()
+	main.db = dbs.new()
+	var wc := _cell("ext:5,5")
+	var x0 := 5 * 8192.0
+	var y0 := 5 * 8192.0
+	# brzegi płycizny 40 j. pod wodą – w zasięgu stopnia od płaszczyzny pływania (−67,5), więc z nią połączone
+	_slab(wc, Vector3(x0 + 1800, y0 + 4096, -48), Vector3(3600, 8000, 16))                # brzeg zachodni
+	_slab(wc, Vector3(x0 + 8192 - 1800, y0 + 4096, -48), Vector3(3600, 8000, 16))         # brzeg wschodni
+	_slab(wc, Vector3(x0 + 4096, y0 + 4096, -158), Vector3(1000, 8000, 16))               # dno rowu (−150)
+	nav.bake_cell("ext:5,5", wc)
+	var ok_w: bool = await _wait_baked(["ext:5,5"])
+	_check(ok_w, "komórka z wodą nie wypieczona")
+	_check(nav.water_regions.has("ext:5,5"), "brak regionu obszaru wody")
+	var wa := Vector3(x0 + 1000, y0 + 4096, -40)
+	var wb := Vector3(x0 + 8192 - 1000, y0 + 4096, -40)
+	var r_walk: Dictionary = nav.find_path("ext:5,5", wa, wb, NavMesh.LAYER_GROUND)
+	var r_swim: Dictionary = nav.find_path("ext:5,5", wa, wb, NavMesh.LAYER_GROUND | NavMesh.LAYER_WATER)
+	_check(String(r_walk.status) == "partial", "chodzący przeszedł przez wodę: %s %s" % [String(r_walk.status), str((r_walk.path as Array).map(func(p): return (p as Vector3).round()))])
+	_check(String(r_swim.status) == "ok", "pływający nie przeszedł obszarem wody: %s" % String(r_swim.status))
+	var low := 1e9
+	for p in r_swim.path:
+		low = minf(low, (p as Vector3).z)
+	_check(low < -45.0 and low > -1.0 - NavMesh.AGENT_HALF_Z - 8.0, "droga schodzi z płycizny na poziom pływania (%.1f)" % low)
+	main.db = null
+
+	# 5. drzwi bez teleportu (scene.cpp + NavigatorImpl::addObject(DoorShapes)): zamknięte drzwi są przeszkodą
+	# siatki, przejście tylko połączeniem (warstwa drzwi) między punktami ±96 j. od drzwi; chodzący bez
+	# Flag_openDoor (AiWander) nie ma drogi, NPC w AiTravel – ma, przez oba końce połączenia.
+	nav.clear_all()
+	var stub := GDScript.new()
+	stub.source_code = "extends RefCounted\nfunc get_cell(k):\n\treturn {\"interior\": true}\nfunc get_object(b):\n\treturn {\"type\": \"DOOR\"} if b == \"testdoor\" else {}\nfunc base_rot(s):\n\treturn Vector3.ZERO\n"
+	stub.reload()
+	main.db = stub.new()
+	main.set("doors", stub.new())
+	var dc := _cell("int:drzwi")
+	_slab(dc, Vector3(0, 0, -8), Vector3(2000, 2000, 16))                     # podłoga
+	_slab(dc, Vector3(0, 560, 100), Vector3(20, 880, 200))                    # ściana północna (x = 0)
+	_slab(dc, Vector3(0, -560, 100), Vector3(20, 880, 200))                   # ściana południowa
+	var refs := Node3D.new()
+	refs.name = "Refs"
+	dc.add_child(refs)
+	var door := Node3D.new()
+	door.set_meta("mw_base", "testdoor")
+	door.set_meta("mw_sid", "t#1")
+	refs.add_child(door)
+	door.global_position = MWCoords.mw_to_godot(Vector3(0, 0, 0))
+	_slab(door, Vector3(0, 0, 100), Vector3(8, 240, 200))                     # skrzydło w otworze (cienkie w x)
+	nav.bake_cell("int:drzwi", dc)
+	var ok_d: bool = await _wait_baked(["int:drzwi"])
+	_check(ok_d, "wnętrze z drzwiami nie wypieczone")
+	_check((nav.door_links.get("int:drzwi", []) as Array).size() == 1, "brak połączenia drzwi")
+	for i in 3:
+		await physics_frame
+	var da := Vector3(-400, 0, 0)
+	var db := Vector3(400, 0, 0)
+	var rw: Dictionary = nav.find_path("int:drzwi", da, db, NavMesh.LAYER_GROUND)
+	var rt: Dictionary = nav.find_path("int:drzwi", da, db, NavMesh.LAYER_GROUND | NavMesh.LAYER_DOOR)
+	_check(String(rw.status) == "partial", "zamknięte drzwi nie są przeszkodą dla chodzącego bez Flag_openDoor: %s" % String(rw.status))
+	_check(String(rt.status) == "ok", "brak drogi przez połączenie drzwi: %s" % String(rt.status))
+	var near_a := false
+	var near_b := false
+	for pt in rt.path:
+		var v := pt as Vector3
+		if absf(v.x + 96.0) < 12.0 and absf(v.y) < 12.0:
+			near_a = true
+		if absf(v.x - 96.0) < 12.0 and absf(v.y) < 12.0:
+			near_b = true
+	_check(near_a and near_b, "droga bez końców połączenia ±96 j.: %s" % str(rt.path))
+	main.db = null
 
 	nav.clear_all()
 	print("RESULT ", JSON.stringify({"failures": fails, "bakes": nav.bakes}))

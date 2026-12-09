@@ -705,6 +705,7 @@ func _focus_info(node: Node) -> Dictionary:
 	var name: String = it.display_name(node)
 	var n: int = it.count_of_ref(node)
 	var lock: int = it.lock_level(node)
+	var locked: bool = it.is_locked(node) if it.has_method("is_locked") else lock > 0
 	var trapped := not String(it.trap(node)).is_empty()
 	var dlg = main.get("dialogue")
 	if dlg != null and dlg.is_actor_node(node):
@@ -723,10 +724,10 @@ func _focus_info(node: Node) -> Dictionary:
 			var d: Dictionary = MWTravel.door_destination(node)
 			if not d.is_empty():
 				text += "\n" + _t("sTo", "to") + "\n" + door_destination_name(d)
-			text += _lock_text(lock, trapped)
+			text += _lock_text(lock, trapped, locked)
 			return {"caption": name, "text": text} if not name.is_empty() else {}
 		"CONT":
-			return {"caption": name, "text": _lock_text(lock, trapped)} if not name.is_empty() else {}
+			return {"caption": name, "text": _lock_text(lock, trapped, locked)} if not name.is_empty() else {}
 		"ACTI":
 			return {"caption": name + count_string(n)} if not name.is_empty() else {}
 	if it.kind_of(node) == "item":
@@ -734,11 +735,12 @@ func _focus_info(node: Node) -> Dictionary:
 		return info
 	return {}
 
-func _lock_text(lock: int, trapped: bool) -> String:
+## Door/Container::getToolTipInfo: poziom ≠ 0 – zamknięty: #{sLockLevel}, otwarty: #{sUnlocked}.
+func _lock_text(lock: int, trapped: bool, locked := false) -> String:
 	var text := ""
-	if lock > 0:
+	if lock != 0 and locked:
 		text += "\n%s: %d" % [_t("sLockLevel", "Lock Level"), lock]
-	elif lock < 0:
+	elif lock != 0:
 		text += "\n" + _t("sUnlocked", "Unlocked")
 	if trapped:
 		text += "\n" + _t("sTrapped", "Trapped")

@@ -14,6 +14,7 @@ extends RefCounted
 const MWActorVisual := preload("res://scripts/mw/mw_actor_visual.gd")
 const WeaponAnim := preload("res://scripts/mw/mw_weapon_anim.gd")
 const PathgridScript := preload("res://scripts/mw/mw_pathgrid.gd")
+const NavmeshScript := preload("res://scripts/mw/mw_navmesh.gd")
 const TYPE_ID := {"wander": 0, "travel": 1, "escort": 2, "follow": 3, "activate": 4, "combat": 5, "pursue": 6,
 	"avoiddoor": 7, "face": 8, "cast": 9}
 const REACTION := 0.25                  # AiReactionTimer (s)
@@ -300,6 +301,25 @@ func is_pure_water_creature(n: Node) -> bool:
 	return bool(rec.get("swims", false)) and not bool(rec.get("bipedal", false)) \
 		and not bool(rec.get("flies", false)) and not bool(rec.get("walks", false))
 
+## AiPackage::getNavigatorFlags → warstwy siatki (mw_navmesh): 1 – podłoże (Flag_walk), 2 – obszar wody
+## (Flag_swim), 4 – połączenia przez drzwi (Flag_openDoor: aktor otwiera drzwi, pakiet inny niż AiWander). Pływanie: stworzenie tylko wodne albo pakiet inny niż AiWander i aktor umie pływać (NPC zawsze,
+## stworzenie „swims”); chodzenie: NPC albo stworzenie chodzące / dwunożne. AiWander nie wchodzi do wody.
+func nav_layers(n: Node, r: Dictionary) -> int:
+	var p = r.get("pkg")
+	var wander := p is Dictionary and String((p as Dictionary).get("type", "")) == "wander"
+	var is_npc := String(main.db.get_object(String(n.get_meta("mw_base", ""))).get("type", "")) == "NPC_"
+	var rec: Dictionary = {} if is_npc else main.builder.actors.record("creature", String(n.get_meta("mw_base", "")).to_lower())
+	var can_swim := is_npc or bool(rec.get("swims", false))
+	var can_walk := is_npc or bool(rec.get("walks", false)) or bool(rec.get("bipedal", false))
+	var layers := 0
+	if is_pure_water_creature(n) or (not wander and can_swim):
+		layers |= NavmeshScript.LAYER_WATER
+	if can_walk:
+		layers |= NavmeshScript.LAYER_GROUND
+	if not wander and can_open_doors(n):
+		layers |= NavmeshScript.LAYER_DOOR        # Flag_openDoor: połączenia przez drzwi
+	return layers if layers != 0 else NavmeshScript.LAYER_GROUND
+
 ## Class::isPureFlyingCreature: canFly i nie dwunożne, nie pływa, nie chodzi.
 func is_pure_flying_creature(n: Node) -> bool:
 	var rec: Dictionary = main.builder.actors.record("creature", String(n.get_meta("mw_base", "")).to_lower())
@@ -348,7 +368,7 @@ func path_to(n: CharacterBody3D, dest: Vector3, dt: float, tolerance := DEFAULT_
 				or String(r.get("path_cell", "")) != key or not bool(r.get("path_built", false)) \
 				or (not bool(r.get("path_nav", false)) and main.navmesh != null and main.navmesh.has_cell(key)):
 			_pt = _sec("path.react", _pt)
-			build_path_for(r, here, dest, key)
+			build_path_for(r, here, dest, key, n)
 			_pt = _sec("path.build", _pt)
 	_pt = _sec("path.react", _pt)
 	var sp := speeds(n)
@@ -411,12 +431,12 @@ static func path_distance(a: Vector3, b: Vector3, height := 128.0) -> float:
 
 ## PathFinder::buildPath: siatka nawigacji (Success) → siatka ścieżek → (brak navmesh) prosto do celu;
 ## koniec drogi dalej niż 100 j. od celu → cel dopisany (AiPackage::pathTo).
-func build_path_for(r: Dictionary, here: Vector3, dest: Vector3, key: String) -> void:
+func build_path_for(r: Dictionary, here: Vector3, dest: Vector3, key: String, n: Node = null) -> void:
 	var np: Array = []
 	var status := "not_found"
 	var nav = main.get("navmesh")
 	if nav != null:
-		var res: Dictionary = nav.find_path(key, here, dest)
+		var res: Dictionary = nav.find_path(key, here, dest, nav_layers(n, r) if n != null else 0xFFFFFFFF)
 		status = String(res.status)
 		if status == "ok":
 			np = res.path
@@ -857,7 +877,44 @@ func _update_actor_ai(n: CharacterBody3D, dt: float) -> void:
 		_stop(n)
 	elif TYPE_ID.get(t, 9) <= 4:
 		st.done = false
+	if not finished and not _out_of_range:
+		update_movement_speed(n, r, p)
 	_animate(n, r)
+
+## Actors::updateMovementSpeed (po AiSequence::execute, bez [Game] smooth movement): pakiety o zmiennej prędkości
+## (AiTravel, AiEscort, AiFollow, AiWander – mUseVariableSpeed) zwalniają w ostatnich 512 j. przed celem
+## getDestination(): ruch × max(0,7, 0,2 + 0,8 · odległość / 512).
+func update_movement_speed(n: CharacterBody3D, r: Dictionary, p: Dictionary) -> void:
+	if main.get("settings") != null and bool(main.settings.get("smooth_movement", false)):
+		return
+	var dest = package_destination(n, r, p)
+	if dest == null:
+		return
+	var mi: Vector2 = n.move_input
+	if mi == Vector2.ZERO:
+		return
+	n.move_input = mi * movement_speed_coef(mw_pos(n).distance_to(dest))
+
+static func movement_speed_coef(distance: float) -> float:
+	const DECELERATE_DIST := 512.0
+	if distance >= DECELERATE_DIST:
+		return 1.0
+	return maxf(0.7, 0.2 + 0.8 * distance / DECELERATE_DIST)
+
+## AiPackage::getDestination() dla pakietów z mUseVariableSpeed; null – pakiet bez zmiennej prędkości.
+## Brak celu (AiWander bez mHasDestination, AiFollow bez celu) – (0, 0, 0) jak w OpenMW.
+func package_destination(_n: Node, r: Dictionary, p: Dictionary):
+	match String(p.get("type", "")):
+		"travel", "escort":
+			return _vec(p.get("pos"))
+		"follow":
+			var t := _target_node(String(p.get("target", "")))
+			return mw_pos(t) if t != null else Vector3.ZERO
+		"wander":
+			if String(r.get("wstate", "")) == "walk" and (r.get("dest", Vector3.INF) as Vector3).is_finite():
+				return r.dest
+			return Vector3.ZERO
+	return null
 
 # --- powitanie ---------------------------------------------------------------------------------------------
 
@@ -1058,7 +1115,7 @@ func _wander_state(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, 
 				if r.has("current"):
 					allowed.append(r.current)
 				r.current = dest
-				build_path_for(r, mw_pos(n), dest, cell_key_at(mw_pos(n)))
+				build_path_for(r, mw_pos(n), dest, cell_key_at(mw_pos(n)), n)
 				if (r.path as Array).is_empty():
 					r.path = [dest]
 					r.path_built = true
@@ -1181,15 +1238,33 @@ func open_doors(n: Node3D, r: Dictionary) -> void:
 	var half_z := (float(n.capsule_height) * UNITS * 0.5) if n.get("capsule_height") != null else 64.0
 	if not main.doors.on_the_way(door, mw_pos(n) + Vector3(0, 0, half_z), (r.path[0] as Vector3) + Vector3(0, 0, half_z)):
 		return
-	if String(snap.get("trap", "")).is_empty() and int(snap.get("lock", 0)) <= 0:
+	var locked := bool(snap.get("locked", int(snap.get("lock", 0)) > 0))
+	var trap := String(snap.get("trap", ""))
+	if trap.is_empty() and not locked:
 		main.doors.activate(door)
 		return
 	var key := String((snap.get("extra", {}) as Dictionary).get("key", "")).to_lower()
 	if key.is_empty():
 		return
 	if main.interaction.inventory.count_of(String(n.get_meta("mw_sid", "")), main.combat.fighter_of(n).get("rec", {}), key) > 0:
-		main.state.set_lock(String(door.get_meta("mw_sid", "")), 0)        # Door::activate z kluczem
-		main.doors.activate(door)
+		# Door::activate (aktor z kluczem): zamek otwarty i pułapka rozbrojona; pułapka bez zamka – ActionTrap
+		# na NPC (pułapka znika, drzwi zostają zamknięte)
+		var dsid := String(door.get_meta("mw_sid", ""))
+		var at := door.global_position
+		if locked:
+			main.interaction.unlock_sid(dsid, snap.get("extra", {}))
+			if not trap.is_empty():
+				main.state.set_trap(dsid, "")
+				if main.get("audio") != null and main.audio != null:
+					main.audio.play("Disarm Trap", at)
+		elif not trap.is_empty():
+			main.state.set_trap(dsid, "")
+			if main.has_method("_trap_spell"):
+				main._trap_spell(trap, main.combat.fighter_of(n))
+			return
+		door = main.doors.node_of(dsid)            # zmiana zamka/pułapki przebudowuje węzeł (main._on_ref_changed)
+		if door != null:
+			main.doors.activate(door)
 
 ## World::rotateDoor → AiAvoidDoor: aktor, w którego stronę obracają się drzwi, usuwa się z drogi
 ## (tylko gdy już tego nie robi).

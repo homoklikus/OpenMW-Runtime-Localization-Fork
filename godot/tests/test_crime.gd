@@ -155,7 +155,9 @@ func _run() -> void:
 	var r3: Dictionary = cr.use_tool(chest, "synth_lockpick", "lockpick", 0)
 	await _frames(2)
 	chest = _ref(main, "synth_chest", "lock_level")
-	check(bool(r3.ok) and main.interaction.lock_level(chest) == 0, "wytrych otwiera zamek (%s)" % [r3])
+	# Security::pickLock → CellRef::unlock: otwarty, poziom −20 (podpowiedź „Unlocked”)
+	check(bool(r3.ok) and not main.interaction.is_locked(chest) and main.interaction.lock_level(chest) == -20,
+		"wytrych otwiera zamek (%s, poziom %d)" % [r3, main.interaction.lock_level(chest)])
 	# czar na zamek (applyMagicEffect): Zamknięcie 30 → poziom 30; Otwarcie 20 – bez zmian; Otwarcie 40 – otwiera;
 	# Zamknięcie 10 nie obniża poziomu 30
 	check(main._lock_effect(chest, {"effect": 12, "min": 30, "max": 30}, false), "Zamknięcie działa na skrzynię")
@@ -167,7 +169,8 @@ func _run() -> void:
 	check(main.interaction.lock_level(chest) == 30, "Zamknięcie 10 i Otwarcie 20 – poziom 30 bez zmian")
 	main._lock_effect(chest, {"effect": 13, "min": 40, "max": 40}, false)
 	chest = _ref(main, "synth_chest", "lock_level")
-	check(main.interaction.lock_level(chest) == 0, "Otwarcie 40 otwiera zamek 30")
+	check(not main.interaction.is_locked(chest) and main.interaction.lock_level(chest) == -30,
+		"Otwarcie 40 otwiera zamek 30 (poziom %d)" % main.interaction.lock_level(chest))
 	check(not main._lock_effect(vill, {"effect": 12, "min": 30, "max": 30}, false), "Zamknięcie na aktorze – efekt nieprawidłowy")
 	cr.pay_fine(false)
 	await _frames(30)

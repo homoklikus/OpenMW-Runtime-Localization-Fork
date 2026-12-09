@@ -106,6 +106,14 @@ func item_name(kind: String, id: String, rec: Dictionary) -> String:
 func lock_level(node: Node) -> int:
 	return state.lock_of(sid_of(node), int(extra_of(node).get("lock_level", 0)))
 
+## CellRef::isLocked
+func is_locked(node: Node) -> bool:
+	return state.is_locked(sid_of(node), int(extra_of(node).get("lock_level", 0)))
+
+## CellRef::unlock (klucz, wytrych, czar Otwarcie, Unlock)
+func unlock_sid(sid: String, extra: Dictionary) -> void:
+	state.unlock(sid, int(extra.get("lock_level", 0)))
+
 func trap(node: Node) -> String:
 	return state.trap_of(sid_of(node), String(extra_of(node).get("trap", "")))
 
@@ -123,13 +131,15 @@ func hint(node: Node) -> String:
 	var k := kind_of(node)
 	if k == "":
 		return ""
-	if k == "door" and MWTravel.door_destination(node).is_empty() and lock_level(node) <= 0:
+	if k == "door" and MWTravel.door_destination(node).is_empty() and not is_locked(node):
 		return ""                 # drzwi bez celu i bez zamka – nic do zrobienia (animacja otwierania – etap 10)
 	var name := display_name(node)
 	var n := count_of_ref(node)
 	var s := name + (" (%d)" % n if n > 1 else "")
-	if lock_level(node) > 0:
+	if is_locked(node):
 		s += "\n%s: %d" % [_gmst_s("sLockLevel", "Lock Level"), lock_level(node)]     # ToolTips: #{sLockLevel}
+	elif lock_level(node) != 0:
+		s += "\n" + _gmst_s("sUnlocked", "Unlocked")              # zamek otwarty (CellRef::unlock)
 	if trap(node) != "":
 		s += "\n" + _gmst_s("sTrapped", "Trapped")
 	return s
@@ -148,16 +158,16 @@ static func normalize_gold(id: String, count: int) -> Array:
 func snapshot(node: Node) -> Dictionary:
 	return {"sid": sid_of(node), "base": String(node.get_meta("mw_base", "")), "extra": extra_of(node),
 			"name": display_name(node), "kind": kind_of(node), "count": count_of_ref(node),
-			"lock": lock_level(node), "trap": trap(node), "dest": MWTravel.door_destination(node)}
+			"lock": lock_level(node), "locked": is_locked(node), "trap": trap(node), "dest": MWTravel.door_destination(node)}
 
 ## Zamek: klucz w inwentarzu gracza otwiera (OpenMW: „sKeyUsed”); bez klucza – „zamknięte” (wytrychy – etap 7).
 ## Zwraca {"ok": bool, "message": String}.
 func try_unlock(c: Dictionary) -> Dictionary:
-	if int(c.lock) <= 0:
+	if not bool(c.locked):
 		return {"ok": true, "message": ""}
 	var key := String(c.extra.get("key", "")).to_lower()
 	if not key.is_empty() and inventory.count_of(PLAYER, {}, key) > 0:
-		state.set_lock(c.sid, 0)
+		unlock_sid(String(c.sid), c.extra)
 		var kr: Dictionary = inventory.item(key).get("rec", {})
 		return {"ok": true, "message": String(kr.get("name", key)) + " " + _gmst_s("sKeyUsed", "used")}
 	return {"ok": false, "message": ""}          # Door/Container::activate: zamknięte – FailedAction bez komunikatu, tylko dźwięk
@@ -173,25 +183,36 @@ func trigger_trap(c: Dictionary) -> String:
 func activate(node: Node) -> Dictionary:
 	var c := snapshot(node)
 	match String(c.kind):
-		"door":
-			var tr := trigger_trap(c)
-			var u := try_unlock(c)
-			if not u.ok:
-				return {"action": "locked", "sound": "LockedDoor", "message": _join([tr, u.message])}
+		"door", "container":
+			# Door/Container::activate: zamknięte bez klucza – tylko dźwięk (pułapka się nie uruchamia); klucz
+			# otwiera zamek i rozbraja pułapkę („Disarm Trap”); pułapka bez zamka – ActionTrap (czar, pułapka znika,
+			# obiekt się nie otwiera; dźwięk „Disarm Trap Fail”)
+			var door := String(c.kind) == "door"
+			var trapped := not String(c.trap).is_empty()
+			var key_msg := ""
+			var disarmed := false
+			if bool(c.locked):
+				var u := try_unlock(c)
+				if not u.ok:
+					return {"action": "locked", "sound": "LockedDoor" if door else "LockedChest", "message": ""}
+				key_msg = u.message
+				if trapped:
+					state.set_trap(c.sid, "")
+					trapped = false
+					disarmed = true
+			if trapped:
+				trigger_trap(c)
+				return {"action": "trap", "trap": c.trap, "sound": "Disarm Trap Fail", "message": key_msg}
+			if not door:
+				return {"action": "open_container", "sid": c.sid, "base": c.base, "name": c.name,
+						"message": key_msg, "disarmed": disarmed}
 			if (c.dest as Dictionary).is_empty():
-				return {"action": "door", "message": _join([tr, u.message])}     # ActionDoor (drzwi obrotowe)
+				return {"action": "door", "message": key_msg, "disarmed": disarmed}     # ActionDoor (drzwi obrotowe)
 			var dr: Dictionary = records.record("door", String(c.base))
 			return {"action": "travel", "dest": c.dest, "sound": String(dr.get("open_sound", "")),
-					"message": _join([tr, u.message])}
+					"message": key_msg, "disarmed": disarmed}
 		"item":
 			return take_ref(c)
-		"container":
-			var tr2 := trigger_trap(c)
-			var u2 := try_unlock(c)
-			if not u2.ok:
-				return {"action": "locked", "sound": "LockedChest", "message": _join([tr2, u2.message])}
-			return {"action": "open_container", "sid": c.sid, "base": c.base, "name": c.name,
-					"message": _join([tr2, u2.message])}
 	return {"action": "none", "message": ""}
 
 static func _join(parts: Array) -> String:
