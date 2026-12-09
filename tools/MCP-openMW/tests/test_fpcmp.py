@@ -57,3 +57,18 @@ def test_request_lua(tmp_path):
     assert "--start=Seyda Neen" in p["cmd"]
     cfg = (tmp_path / "cfg/settings.cfg").read_text(encoding="utf-8")
     assert "resolution x = 800" in cfg and "grab cursor = false" in cfg
+
+
+def test_travel_parse_and_summary():
+    from openmw_mcp import travelcmp
+    text = """[10:00:00.000 I] RLF_TRAVEL DOORS 5
+[10:00:01.000 I] RLF_TRAVEL S {"trial":1,"t":0.25,"pos":[0,0,0],"dist":900.0,"pkg":"Travel","doors":[{"pos":[1,2,3],"state":"0","rotz":0}]}
+[10:00:02.000 I] RLF_TRAVEL S {"trial":1,"t":3.50,"pos":[0,0,0],"dist":400.0,"pkg":"Travel","doors":[{"pos":[1,2,3],"state":"1","rotz":0.5}]}
+[10:00:05.000 I] RLF_TRAVEL END {"trial":1,"t":9.00,"reached":true}
+"""
+    rows = travelcmp.parse_text(text, "RLF_TRAVEL")
+    s = travelcmp.summarize(rows)
+    assert s[0]["reached"] is True and s[0]["door_open_t"] == 3.5 and s[0]["closest"] == 400.0
+    pts, err = placement.request_points("travel", {"pos": [1, 1, 1], "actor_pos": [2, 2, 2], "dest": [3, 3, 3],
+                                                    "cell": "X"})
+    assert len(pts) == 3 and all(p["interior"] == "X" for p in pts)

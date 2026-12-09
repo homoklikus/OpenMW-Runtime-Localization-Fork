@@ -438,6 +438,10 @@ def request_points(kind: str, req: dict, scene=None) -> tuple[list, list]:
 
     if kind in ("ai", "knock", "ranged", "swim", "fp"):
         add("gracz", req.get("pos"))
+    if kind == "travel":
+        add("gracz", req.get("pos"))
+        add(f"aktor ({req.get('actor', '')})", req.get("actor_pos"))
+        add("cel AiTravel", req.get("dest"))
     if kind == "swim":
         add("gracz – punkt obserwacji", req.get("eye_pos"))
         if pts:

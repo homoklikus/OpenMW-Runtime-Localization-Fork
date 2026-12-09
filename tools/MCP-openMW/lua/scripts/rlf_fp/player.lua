@@ -118,6 +118,11 @@ return {
             self.controls.sideMovement = 0
             self.controls.use = use
             camera.setPitch(pitch)
+            -- nachylenie postaci jak przy sterowaniu myszą (playercontrols: controls.pitchChange) – szyja modelu
+            -- 1. osoby obraca się z rot[0] aktora (NpcAnimation::runAnimation), nie z samej kamery
+            pcall(function()
+                self.controls.pitchChange = pitch - self.rotation:getPitch()
+            end)
             if frozen then return end
             t = t + dt
             stepT = stepT + dt

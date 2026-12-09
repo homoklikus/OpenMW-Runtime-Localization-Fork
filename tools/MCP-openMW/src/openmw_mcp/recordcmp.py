@@ -352,10 +352,14 @@ def run_all(run_dir: Path, timeout: float = 240.0) -> dict:
     """Przebieg w tle: python -m openmw_mcp.recordcmp <run_dir>. Wejście: run_dir/params.json."""
     p = json.loads((run_dir / "params.json").read_text(encoding="utf-8"))
     plan = json.loads((Path(p["plan"])).read_text(encoding="utf-8"))
-    from . import aicmp, fpcmp, knockcmp, mechcmp, placecmp, rangedcmp, swimcmp
+    from . import aicmp, fpcmp, knockcmp, mechcmp, placecmp, rangedcmp, swimcmp, travelcmp
     preq = placecmp.pending_request(run_dir)      # pozycje testowe w silniku (etap 10, placecmp.py) – bez bramki:
     if preq is not None:                          # przedmiotem testu są właśnie pozycje (także niepoprawne)
         return placecmp.run_from_record_run(run_dir, plan, preq, max(timeout, 900.0))
+    treq = travelcmp.pending_request(run_dir)     # NPC przez drzwi w AiTravel (etap 10, travelcmp.py)
+    if treq is not None:
+        return _gated(run_dir, plan, "travel", treq) or \
+            travelcmp.run_from_record_run(run_dir, plan, treq, max(timeout, 900.0))
     freq = fpcmp.pending_request(run_dir)         # broń i czary w pierwszej osobie (etap 10, fpcmp.py)
     if freq is not None:
         return _gated(run_dir, plan, "fp", freq) or fpcmp.run_from_record_run(run_dir, plan, freq, max(timeout, 900.0))

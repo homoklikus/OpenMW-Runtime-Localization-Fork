@@ -1,0 +1,2 @@
+GLOBAL: scripts/rlf_travel/global.lua
+CUSTOM: scripts/rlf_travel/actor.lua

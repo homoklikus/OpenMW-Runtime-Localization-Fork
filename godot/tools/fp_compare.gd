@@ -53,12 +53,48 @@ func _state(ev: String) -> Dictionary:
 			"time": snappedf(wa.la.current_time(wa.group), 0.001) if wa.group != "" else -1.0})
 	var b = main.player_body
 	if b != null:
-		row["rebuilds"] = b.rebuilds                  # przebudowy postaci (np. zmiana ekwipunku) – przerywają animacje
+		row["rebuilds"] = b.rebuilds
+		row["want"] = main.player_weapon_type()
+		row["wtype"] = wa.weapon_type if wa != null else -99
+		row["ap_ok"] = wa != null and wa.la.ap == b.active_player()
+		row["ammo"] = b.active_model().find_children("MWAmmo", "Node3D", true, false).size() if b.active_model() != null else -1                  # przebudowy postaci (np. zmiana ekwipunku) – przerywają animacje
 	if b != null and b.fp_model != null:
 		var am = b.active_model()
 		row["view"] = "fp" if am == b.fp_model else "3rd"
 		var wf = am.find_child("MWWeapon", true, false) if am != null else null
 		row["weapon"] = "none" if wf == null else ("shown" if wf.is_visible_in_tree() else "hidden")
+		var cam1 := main.player.get_node_or_null("Camera3D") as Camera3D
+		if cam1 != null:                                   # diagnostyka efektów rzucania (Animation::addEffect – mInsert)
+			var inv := cam1.global_transform.affine_inverse()
+			var o: Vector3 = inv * main.player.global_position * MWCoords.UNITS_PER_METER
+			row["origin_cam"] = [snappedf(o.x, 0.1), snappedf(o.y, 0.1), snappedf(o.z, 0.1)]
+			var fxl := []
+			for fx in main.player.find_children("MWVfx*", "Node3D", true, false):
+				var fp: Vector3 = inv * (fx as Node3D).global_position * MWCoords.UNITS_PER_METER
+				var parts := []
+				for cp in (fx as Node).find_children("*", "CPUParticles3D", true, false):
+					var c3 := cp as CPUParticles3D
+					var pp: Vector3 = inv * c3.global_position * MWCoords.UNITS_PER_METER
+					var qm = (c3.mesh as PrimitiveMesh).material if c3.mesh is PrimitiveMesh else null
+					var tx = (qm as BaseMaterial3D).albedo_texture if qm is BaseMaterial3D else null
+					parts.append([String(c3.name), snappedf(pp.x, 1), snappedf(pp.y, 1), snappedf(pp.z, 1), c3.local_coords, c3.emitting,
+						(tx.resource_path if tx.resource_path != "" else ("img%dx%d" % [tx.get_width(), tx.get_height()])) if tx != null else "",
+						c3.has_meta("mw_override_fx")])
+				fxl.append({"parent": String((fx as Node).get_parent().name), "cam": [snappedf(fp.x, 0.1), snappedf(fp.y, 0.1), snappedf(fp.z, 0.1)],
+					"parts": parts.slice(0, 4)})
+			if not fxl.is_empty():
+				row["vfx"] = fxl.slice(0, 4)
+		var amn = am.find_children("MWAmmo", "Node3D", true, false) if am != null else []
+		var cam0 := main.player.get_node_or_null("Camera3D") as Camera3D
+		if not amn.is_empty() and cam0 != null:            # diagnostyka amunicji na cięciwie (attachArrow)
+			var an := amn[0] as Node3D
+			var meshes := an.find_children("*", "GeometryInstance3D", true, false)
+			var lp := cam0.global_transform.affine_inverse() * an.global_position * MWCoords.UNITS_PER_METER
+			row["ammo_info"] = {"parent": String(an.get_parent().name), "vis": an.is_visible_in_tree(),
+				"meshes": meshes.size(), "cam_local": [snappedf(lp.x, 0.1), snappedf(lp.y, 0.1), snappedf(lp.z, 0.1)],
+				"scale": snappedf(an.global_basis.get_scale().x, 0.001),
+				"layers": (meshes[0] as GeometryInstance3D).layers if not meshes.is_empty() else -1,
+				"aabb": str((meshes[0] as VisualInstance3D).get_aabb().size * MWCoords.UNITS_PER_METER) if not meshes.is_empty() else ""}
 		var sk := b.fp_model.get_node_or_null("Skeleton") as Skeleton3D
 		var cam := main.player.get_node_or_null("Camera3D") as Camera3D
 		if sk != null and cam != null:
