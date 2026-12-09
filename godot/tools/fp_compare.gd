@@ -172,7 +172,7 @@ func _begin(s: Dictionary) -> void:
 	else:
 		for id in [s.get("weapon", ""), s.get("ammo", "")]:
 			if String(id) != "":
-				main.console.execute('player->additem "%s" %d' % [id, 50 if id == s.get("ammo", "") else 1])
+				main.console.execute('player->additem "%s" %d' % [id, int(s.get("ammo_count", 50)) if id == s.get("ammo", "") else 1])
 				main.console.execute('player->equip "%s"' % id)
 	_set_step("equip")
 

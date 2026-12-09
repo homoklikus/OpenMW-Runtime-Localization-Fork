@@ -166,6 +166,52 @@ func _run() -> void:
 	la.update(0.02)
 	check(not la.has_state("weapononehand"), "po schowaniu – brak stanu broni")
 	check(not carried.is_empty() and carried.all(func(x): return x == true), "jednoręczna i schowana: lewa ręka widoczna (%s)" % str(carried))
+	# „Skip Thrown->H2H idle transition” (CharacterController::updateWeaponState): po rzucie ostatnim nożem
+	# (docelowo walka wręcz) koniec „shoot follow” → od razu walka wręcz, bez chowania noża i dobywania pięści;
+	# broń biała → walka wręcz normalnie przez „unequip”; łuk bez strzał zostaje łukiem
+	var tk := [[0.0, "equip start"], [0.2, "equip attach"], [0.4, "equip stop"], [0.4, "shoot start"],
+		[0.5, "shoot min attack"], [0.6, "shoot max attack"], [0.7, "shoot min hit"], [0.8, "shoot release"],
+		[0.85, "shoot follow start"], [1.0, "shoot follow attach"], [1.2, "shoot follow stop"], [1.2, "unequip start"],
+		[1.5, "unequip detach"], [1.7, "unequip stop"]]
+	lib.add_animation("throwweapon", _anim(1.7, tk))
+	lib.add_animation("handtohand", _anim(1.0, [[0.0, "equip start"], [0.4, "equip stop"], [0.5, "unequip start"], [0.9, "unequip stop"]]))
+	var la3 = L.new(ap, sk)
+	var wa3 = WA.new(la3)
+	var plays: Array = []
+	var orig_l: Callable = la3.text_key_listener
+	la3.text_key_listener = func(g, k, t):
+		plays.append("%s: %s" % [g, k])
+		if orig_l.is_valid():
+			orig_l.call(g, k, t)
+	var fr := 0
+	wa3.update(11, false)
+	while wa3.state != WA.EQUIPPED and fr < 400:
+		la3.update(0.02); wa3.update(11, false); fr += 1
+	wa3.update(11, true)
+	for i in 20:
+		la3.update(0.02); wa3.update(11, true)
+	wa3.update(11, false)                                    # zwolnienie – rzut ostatnim nożem
+	while wa3.state == WA.RELEASE and fr < 800:
+		la3.update(0.02); wa3.update(11, false); fr += 1
+	check(wa3.state == WA.ATTACK_END, "rzut: follow (%s)" % wa3.state)
+	while wa3.state == WA.ATTACK_END and fr < 800:
+		la3.update(0.02); wa3.update(-3, false); fr += 1   # nóż zużyty – docelowo walka wręcz
+	check(wa3.state == WA.EQUIPPED and wa3.weapon_type == -3 and wa3.group == "handtohand",
+		"po ostatnim nożu od razu walka wręcz (%s, %s, %s)" % [wa3.state, wa3.weapon_type, wa3.group])
+	for i in 30:
+		la3.update(0.02); wa3.update(-3, false)
+	check(not plays.has("throwweapon: unequip stop") and not plays.has("handtohand: equip start"),
+		"bez chowania noża i dobywania pięści (%s)" % str(plays.slice(-6)))
+	check(wa3.state == WA.EQUIPPED, "walka wręcz gotowa")
+	# broń biała → walka wręcz: zwykłe chowanie (bez skrótu)
+	var la4 = L.new(ap, sk)
+	var wa4 = WA.new(la4)
+	wa4.update(1, false)
+	while wa4.state != WA.EQUIPPED and fr < 1600:
+		la4.update(0.02); wa4.update(1, false); fr += 1
+	wa4.update(-3, false)
+	check(wa4.state == WA.UNEQUIPPING, "broń biała → walka wręcz przez chowanie (%s)" % wa4.state)
+
 	# WeaponAnimationTime: kontrolery modelu broni prowadzone czasem grupy (łuk: od początku grupy, klamra)
 	var AV := preload("res://scripts/mw/mw_actor_visual.gd")
 	var wm := Node3D.new()

@@ -232,6 +232,12 @@ func update(want: int, attacking: bool, speed := 1.0) -> void:
 			if weapon_type == 10 and on_arrow.is_valid():
 				on_arrow.call(true)
 			la.disable(group)
+			# „Skip Thrown->H2H idle transition” (np. po ostatnim nożu): koniec ataku bronią rzucaną, a docelowo
+			# walka wręcz – od razu walka wręcz, bez animacji chowania noża i dobywania pięści
+			if state == ATTACK_END and weapon_class(weapon_type) == 2 and want == W_HAND_TO_HAND:
+				weapon_type = want
+				group = long_group(want)
+				_show(false)
 			state = EQUIPPED
 		elif state == UNEQUIPPING:
 			la.disable(group)

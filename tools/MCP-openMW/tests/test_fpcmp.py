@@ -72,3 +72,21 @@ def test_travel_parse_and_summary():
     pts, err = placement.request_points("travel", {"pos": [1, 1, 1], "actor_pos": [2, 2, 2], "dest": [3, 3, 3],
                                                     "cell": "X"})
     assert len(pts) == 3 and all(p["interior"] == "X" for p in pts)
+
+
+def test_foreign_key_events_skipped():
+    """Klucz wieloliniowy KF: „spellcast: equip stop” wywołany startem idlespell (czas grupy przed kluczem)
+    nie jest końcem dobycia – liczy się zdarzenie z czasem grupy ≥ czasu klucza."""
+    rows = [
+        {"sc": "t", "t": 0.507, "group": "spellcast", "key": "equip start", "time": 191.34, "foreign": 0},
+        {"sc": "t", "t": 0.507, "group": "spellcast", "key": "equip stop", "time": 191.34, "foreign": 1},
+        {"sc": "t", "t": 0.701, "group": "spellcast", "key": "equip stop", "time": 191.533, "foreign": 0},
+    ]
+    rows += [
+        {"sc": "t", "t": 2.267, "group": "spellcast", "key": "unequip start", "time": 196.661, "ktime": 193.133},
+        {"sc": "t", "t": 4.542, "group": "spellcast", "key": "unequip start", "time": 193.140, "ktime": 193.133},
+    ]
+    ev = fpcmp._events(rows, "t")
+    assert ev["unequip start"]["t"] == 4.542
+    assert ev["equip stop"]["t"] == 0.701
+    assert ev["equip start"]["t"] == 0.507

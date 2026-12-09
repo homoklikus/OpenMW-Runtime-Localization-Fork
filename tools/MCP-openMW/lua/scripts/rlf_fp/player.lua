@@ -51,7 +51,15 @@ I.AnimationController.addTextKeyHandler('', function(group, key)
     local k = string.lower(key)
     local tm = -1
     pcall(function() tm = anim.getCurrentTime(self, group) or -1 end)
-    log(string.format('KEY {"sc":%s,"t":%.3f,"group":%s,"key":%s,"time":%.3f}', q(sc.id), t, q(group), q(k), tm))
+    -- klucz wieloliniowy w KF (np. „SpellCast: Equip Stop\r\nIdleSpell: Start”) wywołuje zdarzenia wszystkich
+    -- linii, gdy przechodzi przez niego dowolna grupa; zdarzenie grupy, która tego miejsca nie odtwarza (czas
+    -- grupy daleko od klucza albo grupa nieaktywna), jest obce – zapis z "foreign":1, bez wpływu na kroki i zrzuty
+    local kt = -1
+    pcall(function() kt = anim.getTextKeyTime(self, string.lower(group) .. ': ' .. k) or -1 end)
+    local foreign = (tm < 0) or (kt >= 0 and (tm < kt - 0.02 or tm > kt + 0.25))
+    log(string.format('KEY {"sc":%s,"t":%.3f,"group":%s,"key":%s,"time":%.3f,"ktime":%.3f,"foreign":%d}',
+        q(sc.id), t, q(group), q(k), tm, kt, foreign and 1 or 0))
+    if foreign then return end
     for _, s in ipairs(sc.shots or {}) do
         if not taken[s.id] and k == string.lower(s.key) then
             if (s.delay or 0) > 0 then

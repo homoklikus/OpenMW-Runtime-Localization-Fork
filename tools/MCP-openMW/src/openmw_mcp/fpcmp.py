@@ -153,9 +153,15 @@ def run_godot(env, req: dict, run_dir: Path, timeout: float = 600.0) -> dict:
 
 
 def _events(rows: list, sc: str) -> dict:
-    """Pierwsze wystąpienie każdego klucza scenariusza: czas od początku scenariusza i czas animacji."""
+    """Pierwsze wystąpienie każdego klucza scenariusza: czas od początku scenariusza i czas animacji.
+    Zdarzenia obce (foreign – linia klucza wieloliniowego wywołana przez inną grupę, rlf_fp) pomijane."""
     out = {}
     for r in rows:
+        if r.get("foreign"):
+            continue
+        kt = r.get("ktime", -1)
+        if kt is not None and kt >= 0 and not (kt - 0.02 <= r.get("time", -1) <= kt + 0.25):
+            continue                    # klucz odpalony przez inną grupę (czas grupy daleko od pozycji klucza)
         if r.get("sc") == sc and r["key"] not in out:
             out[r["key"]] = {"t": r["t"], "group": r["group"], "time": r["time"]}
     return out
