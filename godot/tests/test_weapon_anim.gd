@@ -177,12 +177,10 @@ func _run() -> void:
 	lib.add_animation("handtohand", _anim(1.0, [[0.0, "equip start"], [0.4, "equip stop"], [0.5, "unequip start"], [0.9, "unequip stop"]]))
 	var la3 = L.new(ap, sk)
 	var wa3 = WA.new(la3)
-	var plays: Array = []
-	var orig_l: Callable = la3.text_key_listener
-	la3.text_key_listener = func(g, k, t):
-		plays.append("%s: %s" % [g, k])
-		if orig_l.is_valid():
-			orig_l.call(g, k, t)
+	_plays.clear()
+	var plays: Array = _plays
+	_orig_listener = la3.text_key_listener
+	la3.text_key_listener = _record_key        # metoda zamiast lambdy (bez cyklu domknięcia – awaria przy wyjściu)
 	var fr := 0
 	wa3.update(11, false)
 	while wa3.state != WA.EQUIPPED and fr < 400:
@@ -241,3 +239,12 @@ func _run() -> void:
 	wm.free()
 	print("RESULT ", JSON.stringify({"test": "weapon_anim", "checks": checks, "failures": failures}))
 	quit(0 if failures.is_empty() else 1)
+
+var _plays: Array = []
+var _orig_listener := Callable()
+
+func _record_key(g, k, t) -> void:
+	_plays.append("%s: %s" % [g, k])
+	if _orig_listener.is_valid():
+		_orig_listener.call(g, k, t)
+
