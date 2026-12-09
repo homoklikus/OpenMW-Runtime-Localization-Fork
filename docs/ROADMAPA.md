@@ -72,6 +72,10 @@ Priorytety: **P1** – widoczne w każdej sesji gry, **P2** – częste, **P3** 
    sceny, wiatr, rozmiar) – dym/śnieg/popiół na obrazie, nowe narzędzie MCP `fpcmp` (broń i czary w 1. osobie;
    łuk i przerwana animacja po strzale naprawione). Otwarte P2: mgła zamieci i tryby mgły, gęstość śniegu (opady
    wokół kamery), strzała na cięciwie, gotowość magii, efekt rzucania w 1. osobie, drzwi NPC w Ald-ruhn.
+7. **Otwarte problemy etapu 10 (2026-12-09, `RAPORT-ETAP10.md` § 13)**: mgła jak fog.glsl w gamma (tryby
+   wykładniczy, radialny, sky blending), śnieg wokół kamery, strzała na cięciwie i kontrolery modelu broni, animacje
+   efektów czarów, chmury z kopuły sky_clouds_01, punktowe NiGravity, broń rzucana po ostatnim nożu, porównanie
+   AiTravel przez drzwi (`travelcmp`, zgodne). Pozostaje P3: gotowość magii (pomiar), słońce przy zachmurzeniu.
 
 ## 5. Optymalizacja (na końcu – rozpoczęta)
 

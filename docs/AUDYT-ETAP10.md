@@ -153,3 +153,12 @@ Szczegóły i liczby: `RAPORT-ETAP10.md` § 10.
   zużyciu broni). Otwarte (P2): strzała na cięciwie, czas gotowości magii, położenie efektu rzucania w 1. osobie.
 * AiWander: objazdu Teleri Helvi nie odtworzono w porównaniu z OpenMW (w OpenMW też trasa może wyjść poza promień) –
   bez zmian. Drzwi w Ald-ruhn – nieporównane (brak scenariusza MCP).
+
+## 8. Otwarte problemy z § 12.7 (2026-12-09, `RAPORT-ETAP10.md` § 13)
+
+Zamknięte P2: mgła zamieci i tryby mgły (efekt kompozytora jak fog.glsl, mieszanie w gamma), gęstość śniegu
+(WrapAroundOperator), strzała na cięciwie (attachArrow + kontrolery modelu broni z WeaponAnimationTime), efekt
+rzucania w 1. osobie (animacje ruchu węzłów efektów prowadzone czasem efektu), NPC przez drzwi w Ald-ruhn (nowe
+narzędzie MCP `travelcmp` – zachowanie zgodne). Zamknięte P3: chmury z sky_clouds_01.nif, niebo nocne po zmianie
+kolejności, punktowe NiGravity, broń rzucana po ostatnim nożu, jasność efektu na siebie. Gotowość magii – kod
+i dane zgodne, różnica pomiaru (P3). Testy 120/120 (Xvfb + lavapipe).

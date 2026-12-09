@@ -2440,3 +2440,120 @@ własnego mieszania mgły w gamma albo przybliżenia krzywej) i porównanie drzw
 MCP). Rekomendacja: **etap 10 można zamknąć z listą P2 powyżej jako znanymi różnicami**, jeśli mgła i drzwi NPC
 nie są warunkiem wejścia do pełnej walidacji rozgrywki; jeśli mają być – jedna krótka iteracja na te dwa punkty.
 Kolejny etap (mody) nie został rozpoczęty.
+
+## 13. Rozwiązanie otwartych problemów z § 12.7 (2026-12-09, po `5fda3a0`)
+
+Wszystkie porównania na RTX 5090 użytkownika z działającym OpenMW 0.51 (profil `official-ref`) przez MCP, okna bez
+przejmowania fokusu; testy w chmurze na Xvfb + lavapipe (nie są równoważne RTX 5090). Zrzuty i dzienniki zostają
+lokalnie (`Raporty/mcp/…`).
+
+### 13.1 P2 – mgła zamieci i tryby mgły (rozwiązane)
+
+Przyczyna: Godot mieszał mgłę liniowo, a OpenMW w przestrzeni gamma (fog.glsl, bez framebuffera sRGB); brakowało
+też trybów z profilu odniesienia (mgła wykładnicza, odległość radialna, mieszanie z niebem). Poprawka: efekt
+kompozytora `MWFogEffect` (RD compute, POST_SKY) liczy mgłę jak `fog.glsl` – liniowa/wykładnicza, osiowa/radialna,
+sky blending (`fade = clamp((far − d)/(far − far·start))²`) – i miesza w przestrzeni wyświetlanej; nieprzezroczyste
+materiały i teren bez mgły środowiska (`disable_fog`, `fog_disabled`), przezroczyste (drzewa) jak dotąd. Woda ma
+mgłę we własnym shaderze, a próbka refrakcji jest „odmgławiana” (OpenMW renderuje refrakcję bez mgły – inaczej mgła
+liczona dwa razy). Ustawienia `fog_exponential`, `fog_radial`, `fog_sky_blending`, `fog_sky_blending_start`.
+Dowód: zrzuty `zrzuty/2026-12-09-014443` – zamieć (średnia różnica RGB 9,8 / 10,3 / 12,2), mgła, burza popiołu
+(12,2 / 6,8 / 5,8) – bliskie obiekty widoczne jak w OpenMW, drzewa zamglone. Test `render_fog` (8 sprawdzeń).
+
+### 13.2 P2 – gęstość śniegu (rozwiązane)
+
+Śnieg jak WrapAroundOperator OpenMW: cząsteczki w prostopadłościanie 1024 × 1024 × 800 j. wokół kamery, przesuwane
+o ruch kamery i zawijane (`mw_wrap_particles.gd`, MultiMesh), stan początkowy równomierny; inne efekty pogody
+w układzie kamery (`local_coords`). Gęstość porównywalna (`zrzuty/2026-12-09-005152`, `…014443`).
+`test_precip` – 18 sprawdzeń.
+
+### 13.3 P2 – strzała na cięciwie (rozwiązane)
+
+Dwie przyczyny: brak attachArrow oraz **nieodtwarzane kontrolery modelu broni**. Łuk i kusza mają własne
+NiKeyframeController (cięciwa, „ArrowBone”), które OpenMW prowadzi czasem grupy broni (WeaponAnimationTime –
+broń dystansowa od początku grupy, pozostałe – czas bezwzględny); w porcie animacja glTF modelu broni stała w pozie
+spoczynkowej, więc strzała dołączona do „ArrowBone” leżała w łęczysku. Teraz: attachArrow/detachArrow na kluczach
+„shoot attach” / „shoot release” (kusza – po dobyciu i po ataku), amunicja na „Bip01 Arrow”, a gdy szkieletu brak –
+na „ArrowBone” modelu broni (jak NpcAnimation::getArrowBone), bez kolizji; kontrolery modelu broni ustawiane co
+klatkę na czas grupy (`drive_weapon_controllers`). Regresja z pierwszej wersji (model strzały z kolizją pchał
+gracza) znaleziona porównaniem i usunięta. Dowód: `rekordy/2026-12-09-012528` – strzała na naciągniętej cięciwie
+w tym samym miejscu co w OpenMW; czasy kluczy łuku i kuszy zgodne (≤ 0,03 s).
+
+### 13.4 P2 – efekt rzucania przy ciele postaci (rozwiązane) i P3 – jasność efektu na siebie (rozwiązane)
+
+Przyczyna wspólna: efekty czarów mają animacje ruchu węzłów (np. `magic_cast_dst` – 27 kanałów, emitery krążące
+wokół postaci), które MWVfx pomijał – emiter stał w jednym miejscu (pomiar: 26 j. w prawo, 40 j. przed kamerą,
+nieruchomo), stąd „słup ognia z prawej”. Teraz animacje glTF efektu dostają czas efektu (jak
+AssignControllerSourcesVisitor), a długość efektu obejmuje je (FindMaxControllerLengthVisitor). Drugi błąd:
+w scenach wypieczonych cząsteczki nie miały znacznika overrideFx, więc efekt na dłoniach (VFX_Hands) rysował
+gwiazdki zamiast tekstury efektu (ogień) – znacznik odtwarzany przy odświeżaniu cząsteczek. Narzędzie: skrypt
+`rlf_fp` ustawia także nachylenie postaci (`controls.pitchChange`) – szyja modelu 1. osoby w OpenMW obraca się
+z nachyleniem aktora, nie kamery; bez tego zrzuty OpenMW z kamerą w dół nie odpowiadały grze. Dowód:
+`rekordy/2026-12-09-013856`, `…014132` (kamera 57° w dół: ręce i ogień wokół postaci w tym samym miejscu),
+`…013444` (efekt na siebie Hearth Heal – podobna gęstość i jasność; poprzednio duża poświata).
+
+### 13.5 P2 – gotowość magii w 1. osobie (bez zmiany kodu – różnica pomiaru)
+
+Kod OpenMW 0.51 (updateWeaponState) i portu jest taki sam: grupa „spellcast” od „equip start” do „equip stop”.
+Dane są te same (luźny `Xbase_anim.1st.kf` z instalacji, klucze 191,33 → 191,53 s = 0,2 s; w porcie 0,0 → 0,2 s),
+a OpenMW w narzędziu loguje „equip stop” w tej samej klatce co „equip start” – prawdopodobnie efekt ścieżki Lua
+(`setStance`) użytej w scenariuszu, nie zwykłego przygotowania czaru klawiszem. Portu nie zmieniałem (zakaz
+dopasowywania do niepewnego pomiaru); różnica 0,2 s przesuwa dalsze klucze czaru o tyle samo. Pozostaje P3 do
+potwierdzenia scenariuszem z klawiszem.
+
+### 13.6 P2 – NPC przez drzwi w Ald-ruhn (zbadane – zgodne)
+
+Nowe narzędzie MCP `travelcmp` (skrypt Lua `rlf_travel` + `tools/travel_compare.gd`, uruchamiane przez
+`openmw_record_compare_start` z `Raporty/mcp/travel/pending`): NPC dostaje pakiet AiTravel, drzwi zamknięte,
+3 próby po 40 s, zapis położenia i stanu drzwi co 0,25 s. Gildia Magów w Ald-ruhn, Erranil → punkt za drzwiami
+(2568,6; 668; −384): w obu silnikach NPC dochodzi tą samą drogą do ~320 j. od celu i zatrzymuje się przed
+zamkniętymi drzwiami, których żaden silnik nie otwiera (próby 2–3: najbliżej 318,9 j. OpenMW / 326,5 j. port,
+trasa różni się o ≤ 30 j.). Próba 1 – gracz stał w miejscu startu NPC i blokował go w obu silnikach (artefakt
+scenariusza). Różnicy do poprawienia nie wykazano (`rekordy/2026-12-09-010821`).
+
+### 13.7 P3
+
+- **Chmury z `sky_clouds_01.nif`** (rozwiązane): kopuła z modelu – pierścienie wierzchołków (alfa jak
+  ModVertexAlphaVisitor::Clouds: 0 / 0,25098 / 1), UV liniowe z modelu (płaski rzut, dopasowanie najmniejszych
+  kwadratów; inny model – chmury proceduralne), przesuw v o mCloudAnimationTimer (`Cloud_Speed / 400` na sekundę,
+  zawijany przy 4), obrót w kierunku burzy, dwie warstwy (bieżąca × (1 − blend), następna × blend), kolor jak
+  paintClouds. Dowód: `zrzuty/2026-12-09-014443` „chmury” – ten sam wzór chmur na niebie; test `test_cloud_dome` (9).
+- **Niebo nocne po zmianie kolejności warstw** (zweryfikowane): ujęcie „noc” – gwiazdy, mgławica i chmury
+  w tych samych miejscach (średnia różnica 5,9 / 6,2 / 7,2).
+- **Punktowe NiGravity** (rozwiązane): GravityAffector Type_Point – przyciąganie do punktu (punkt w emiterze –
+  przyspieszenie radialne, przesunięty – kierunek do punktu z zanikiem `exp(−decay × odległość)`), wiatr z zanikiem.
+  Test w `test_controllers` (3 nowe sprawdzenia).
+- **Broń rzucana po ostatnim nożu** (rozwiązane): zużycie ostatniego noża zmieniało ekwipunek i przebudowywało
+  postać, co przerywało „shoot follow”. NpcAnimation::updateParts wymienia tylko części – teraz stan animacji
+  broni przechodzi do warstw nowego modelu (`MWAnimLayers.adopt`). Dowód: `rekordy/2026-12-09-013444` – „shoot follow
+  attach” 2,528 / 2,528 s, „shoot follow stop” 2,66 / 2,651 s. Pozostaje różnica końca chowania broni po rzucie
+  („unequip stop” OpenMW 4,85 s, port 3,34 s) – nieprzeanalizowana.
+- **Nowe spostrzeżenie** (P3): w ujęciu „chmury” port pokazuje słońce z poświatą (pomarańczowy odcień całego
+  kadru), a OpenMW w tym kierunku słońca nie rysuje – do sprawdzenia położenie/widoczność słońca przy zachmurzeniu.
+
+### 13.8 Testy
+
+Pełny `tools/run_tests.sh` w chmurze (Xvfb + lavapipe) na końcowym kodzie: **120/120 zaliczonych** (wcześniej 118;
+nowe `render_fog`, `test_cloud_dome`), w tym pytest konwertera i launchera; pytest MCP `test_fpcmp` + `test_placement` – 13. Nowe/rozszerzone: `render_fog`,
+`test_cloud_dome`, `test_precip` (zawijanie), `test_weapon_anim` (przebudowa w trakcie follow, kontrolery broni),
+`test_spell_vfx` (animacja węzłów efektu), `test_controllers` (punktowe NiGravity), `test_fpcmp` (parser travel).
+Przebieg pośredni wykrył błąd w kodzie (nie w teście): bez modelu `sky_clouds_01` (dane syntetyczne) brakujący plik
+liczył się jako błąd ładowania i gra kończyła się kodem 3 – teraz sprawdzanie istnienia pliku przed wczytaniem.
+
+### 13.9 Klasyfikacja i rekomendacja
+
+| Obszar | Ocena |
+|---|---|
+| Mgła zamieci, tryby mgły (wykładnicza, radialna, mieszanie z niebem) | zweryfikowane (obraz) |
+| Gęstość śniegu | zweryfikowane (obraz) |
+| Strzała na cięciwie (łuk), kontrolery modelu broni | zweryfikowane |
+| Efekt rzucania i efekt na siebie w 1. osobie | zweryfikowane (obraz, cząsteczki losowe) |
+| Gotowość magii w 1. osobie | niepotwierdzone (różnica pomiaru, kod zgodny) |
+| NPC przez drzwi (Ald-ruhn) | zweryfikowane – zgodne zachowanie |
+| Chmury z modelu kopuły, niebo nocne | zweryfikowane (obraz) |
+| Punktowe NiGravity | zaimplementowane (test), bez porównania obrazu |
+| Broń rzucana po ostatnim nożu | zweryfikowane (czasy kluczy follow) |
+
+P0 / P1 / P2: brak znanych. P3: gotowość magii (scenariusz z klawiszem), koniec chowania broni po ostatnim nożu,
+słońce przy zachmurzeniu (13.7). Wyniki z lavapipe nie są równoważne RTX 5090; porównania obrazu z RTX 5090 dotyczą
+wymienionych ujęć, nie pełnej zgodności sprzętowej. Rekomendacja: otwarte problemy P2 z § 12.7 zamknięte; pozostałe
+P3 mogą przejść do etapu walidacji rozgrywki. Kolejny etap nie został rozpoczęty.
