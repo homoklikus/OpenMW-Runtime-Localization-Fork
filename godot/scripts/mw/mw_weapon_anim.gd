@@ -40,6 +40,7 @@ var on_show_weapons: Callable
 var on_prepare_hit: Callable
 var on_hit: Callable
 var on_release: Callable
+var on_arrow: Callable                   # (bool) – attachArrow / detachArrow: amunicja na cięciwie (łuk, kusza)
 var on_cast: Callable                    # () – klucz „<self|touch|target> release” grupy spellcast (World::castSpell)
 var on_show_carried_left: Callable       # (bool) – showCarriedLeft: tarcza/pochodnia w lewej ręce
 var _carried_init := false
@@ -53,10 +54,18 @@ func _init(layers, bipedal := true) -> void:
 	la.text_key_listener = _text_key
 
 ## Nowy szkielet postaci (przebudowa po zmianie wyglądu/ekwipunku): warstwy nowego AnimationPlayera, stan
-## broni zostaje; animacja w toku przerwana – broń w gotowości (jak zmiana broni w trakcie ataku), schowana – bez zmian.
+## broni zostaje. NpcAnimation::updateParts wymienia tylko części modelu – animacja broni w toku trwa dalej
+## (np. „shoot follow” po rzucie ostatnim nożem, zanim broń zostanie zdjęta), więc jej stan przechodzi do
+## nowych warstw; gdy się nie da (inny szkielet bez grupy) – broń w gotowości, schowana – bez zmian.
 func rebind(layers) -> void:
+	var old = la
 	la = layers
 	la.text_key_listener = _text_key
+	if old != null and old != layers and not group.is_empty() and state != NONE and state != EQUIPPED \
+			and la.has_method("adopt") and la.adopt(old, group):
+		_carried_init = false
+		_show(weapons_shown)                                   # widoczność broni na nowym modelu jak przed przebudową
+		return
 	if state == UNEQUIPPING:
 		state = NONE
 		weapon_type = W_NONE
@@ -97,6 +106,10 @@ static func movement_group(ap: AnimationPlayer, base: String, t: int) -> String:
 			return fb
 	return base
 
+## Łuk albo kusza (WeaponType::Ranged z amunicją) – strzała/bełt na broni.
+static func is_ranged_launcher(t: int) -> bool:
+	return t == 9 or t == 10
+
 ## Czy szkielet ma grupę broni z kluczami (dane po konwerterze kf2anim-0.2.0).
 func supported(t: int) -> bool:
 	var g := long_group(t)
@@ -104,6 +117,20 @@ func supported(t: int) -> bool:
 
 func _play(start: String, stop: String, speed := 1.0, start_point := 0.0) -> bool:
 	return la.play(group, priority, Layers.MASK_ALL, false, speed, start, stop, start_point, 0)
+
+## WeaponAnimation::WeaponAnimationTime::getValue – czas kontrolerów modelu broni (np. cięciwa i „ArrowBone” łuku):
+## broń dystansowa (useRelativeDuration) – czas od początku grupy broni, pozostałe – czas bezwzględny w pliku
+## animacji (początek klipu grupy + czas w klipie); brak grupy lub stanu – 0.
+func controller_time() -> float:
+	if group.is_empty() or la == null:
+		return 0.0
+	var cur: float = la.current_time(group)
+	if cur < 0.0:
+		return 0.0
+	if weapon_class(weapon_type) == 1:
+		return cur
+	var a: Animation = la.ap.get_animation(group) if la.ap != null and la.ap.has_animation(group) else null
+	return cur + (float(a.get_meta("mw_clip_start", 0.0)) if a != null else 0.0)
 
 ## updateCarriedLeftVisible: lewa ręka (tarcza, pochodnia) widoczna, gdy typ broni nie ma flagi dwuręcznej.
 static func carried_left_visible(t: int) -> bool:
@@ -128,6 +155,8 @@ func update(want: int, attacking: bool, speed := 1.0) -> void:
 		la.disable(group)
 		state = UNEQUIPPING
 		_play("unequip start", "unequip stop")
+		if on_arrow.is_valid():
+			on_arrow.call(false)                           # detachArrow przy chowaniu broni
 		if la.key_time(group, "unequip detach") < 0.0:
 			_show(false)
 	var info: Dictionary = la.get_info(group) if not group.is_empty() else {}
@@ -199,6 +228,9 @@ func update(want: int, attacking: bool, speed := 1.0) -> void:
 		complete = float(info.get("complete", 1.0))
 	if not playing or complete >= 1.0:
 		if state == EQUIPPING or state == ATTACK_END or state == CASTING:
+			# kusza: bełt nakładany po dobyciu i po ataku (updateWeaponState – attachArrow przy amunicji)
+			if weapon_type == 10 and on_arrow.is_valid():
+				on_arrow.call(true)
 			la.disable(group)
 			state = EQUIPPED
 		elif state == UNEQUIPPING:
@@ -266,9 +298,15 @@ func _text_key(g: String, key: String, _t: float) -> void:
 				ready_to_hit = false
 				if on_hit.is_valid():
 					on_hit.call(strength, at)
+		"shoot attach", "shoot follow attach":
+			# CharacterController::handleTextKey: attachArrow (broń rzucana – tylko pokazanie broni)
+			if is_ranged_launcher(weapon_type) and on_arrow.is_valid():
+				on_arrow.call(true)
 		"shoot release":
 			if on_release.is_valid():
 				on_release.call(strength)
+			if is_ranged_launcher(weapon_type) and on_arrow.is_valid():
+				on_arrow.call(false)                       # releaseArrow: wystrzelona strzała odłączona
 		_:
 			if g == "spellcast" and state == CASTING and key == attack_type + " release":
 				if can_cast and on_cast.is_valid():

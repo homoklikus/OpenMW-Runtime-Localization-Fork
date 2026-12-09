@@ -135,6 +135,21 @@ func _run() -> void:
 	la.update(0.02)
 	wa.update(1, false)
 	check(absf(la.current_time("weapononehand") - 1.7) < 0.05, "siła 1 – large follow (%.2f)" % la.current_time("weapononehand"))
+	# przebudowa postaci w trakcie „follow” (np. rzut ostatnim nożem zmienia ekwipunek): NpcAnimation::updateParts
+	# nie przerywa animacji – stan grupy przechodzi do nowych warstw, broń zdejmowana dopiero po „follow stop”
+	var t_before: float = la.current_time("weapononehand")
+	var la2 = L.new(ap, sk)
+	wa.rebind(la2)
+	la = la2
+	check(wa.state == WA.ATTACK_END and absf(la.current_time("weapononehand") - t_before) < 1e-4,
+		"przebudowa w trakcie follow – animacja trwa (%s, %.2f)" % [wa.state, la.current_time("weapononehand")])
+	wa.update(-3, false)
+	check(wa.state == WA.ATTACK_END, "zmiana broni na walkę wręcz po ataku – czeka na koniec follow")
+	while wa.state == WA.ATTACK_END and frames < 800:
+		la.update(0.02)
+		wa.update(1, false)
+		frames += 1
+	check(la.current_time("weapononehand") < 0.0 or la.current_time("weapononehand") >= 1.79, "follow do końca na nowych warstwach")
 	while wa.state != WA.EQUIPPED and frames < 800:
 		la.update(0.02)
 		wa.update(1, false)
@@ -151,5 +166,32 @@ func _run() -> void:
 	la.update(0.02)
 	check(not la.has_state("weapononehand"), "po schowaniu – brak stanu broni")
 	check(not carried.is_empty() and carried.all(func(x): return x == true), "jednoręczna i schowana: lewa ręka widoczna (%s)" % str(carried))
+	# WeaponAnimationTime: kontrolery modelu broni prowadzone czasem grupy (łuk: od początku grupy, klamra)
+	var AV := preload("res://scripts/mw/mw_actor_visual.gd")
+	var wm := Node3D.new()
+	var wpn := Node3D.new()
+	wpn.name = "MWWeapon"
+	wm.add_child(wpn)
+	var arrow := Node3D.new()
+	arrow.name = "ArrowBone"
+	wpn.add_child(arrow)
+	var wap := AnimationPlayer.new()
+	wpn.add_child(wap)
+	var wanim := Animation.new()
+	wanim.length = 2.0
+	var tr := wanim.add_track(Animation.TYPE_POSITION_3D)
+	wanim.track_set_path(tr, NodePath("ArrowBone"))
+	wanim.position_track_insert_key(tr, 0.0, Vector3.ZERO)
+	wanim.position_track_insert_key(tr, 2.0, Vector3(2, 0, 0))
+	var wlib := AnimationLibrary.new()
+	wlib.add_animation("default", wanim)
+	wap.add_animation_library("", wlib)
+	root.add_child(wm)
+	check(AV.drive_weapon_controllers(wm, 0.5) == 1 and absf(arrow.position.x - 0.5) < 1e-3,
+		"kontroler broni w czasie grupy 0,5 s (%s)" % arrow.position)
+	AV.drive_weapon_controllers(wm, 5.0)
+	check(absf(arrow.position.x - 2.0) < 1e-3, "kontroler broni – klamra na końcu (%s)" % arrow.position)
+	check(wa.controller_time() == 0.0 or wa.state != WA.NONE, "brak grupy – czas 0")
+	wm.free()
 	print("RESULT ", JSON.stringify({"test": "weapon_anim", "checks": checks, "failures": failures}))
 	quit(0 if failures.is_empty() else 1)

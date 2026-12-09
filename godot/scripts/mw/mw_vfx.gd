@@ -67,6 +67,15 @@ func _setup(inst: Node, texture: Texture2D) -> void:
 					ap.stop()
 					_players.append([ap, an, c, a.length])
 					max_length = maxf(max_length, float(c.stop))
+				elif String(an) != "RESET" and not String(ap.name).begins_with("MWCtl_"):
+					# animacja glTF z NiKeyframeController (ruch węzłów – np. emitery krążące wokół postaci w
+					# efektach rzucania): ten sam czas efektu (AssignControllerSourcesVisitor), klamra do długości;
+					# FindMaxControllerLengthVisitor – długość efektu obejmuje także te kontrolery
+					ap.autoplay = ""
+					ap.stop()
+					var ck := {"frequency": 1.0, "phase": 0.0, "start": 0.0, "stop": a.length, "cycle": "clamp"}
+					_players.append([ap, an, ck, a.length])
+					max_length = maxf(max_length, a.length)
 		elif n is CPUParticles3D and n.has_meta("mw_emit"):
 			var cp := n as CPUParticles3D
 			var c2: Dictionary = cp.get_meta("mw_emit")

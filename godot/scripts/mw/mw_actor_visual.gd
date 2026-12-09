@@ -927,6 +927,43 @@ func _attach_weapon(sk: Skeleton3D, rec: Dictionary, model: Node = null) -> void
 		return
 	stats["weapons"] = int(stats.get("weapons", 0)) + 1
 
+## WeaponAnimation::attachArrow (NpcAnimation::getArrowBone): model amunicji na kości z typu amunicji
+## (strzała – „Bip01 Arrow”, bełt – „ArrowBone”) w szkielecie postaci, inaczej na węźle „ArrowBone” modelu broni.
+## ammo_id pusty – detachArrow. Węzeł „MWAmmo”. Zwraca, czy amunicja jest dołączona.
+func set_ammo(model: Node, ammo_id: String) -> bool:
+	if model == null:
+		return false
+	for old in model.find_children("MWAmmo", "Node3D", true, false):
+		old.queue_free()
+		old.name = "MWAmmo_old"
+	if ammo_id.is_empty() or db == null or models == null:
+		return false
+	var obj: Dictionary = db.get_object(ammo_id)
+	var glb := String(obj.get("glb", ""))
+	if glb.is_empty():
+		return false
+	var rec: Dictionary = record("weapon", ammo_id)
+	var bone := "Bip01 Arrow" if int(rec.get("weapon_type", 12)) == 12 else "ArrowBone"
+	var inst: Node3D = models.instantiate(glb)
+	if inst == null:
+		return false
+	inst.name = "MWAmmo"
+	MWCellBuilder._strip_collision(inst)   # model amunicji bez kolizji (inaczej pcha postać gracza)
+	var gc = Glow.enchantment_color(rec, record)
+	if gc is Color:                         # NpcAnimation::attachArrow: poświata zaklętej amunicji
+		Glow.apply(inst, gc, models.data_root)
+	var sk := model.find_child("Skeleton", true, false) as Skeleton3D
+	if sk != null and sk.find_bone(bone) >= 0:
+		attach_rigid(sk, inst, bone)
+		return true
+	var w := model.find_child("MWWeapon", true, false)
+	var ab := find_mw_node(w, "ArrowBone") if w != null else null
+	if ab == null:
+		inst.free()
+		return false
+	ab.add_child(inst)
+	return true
+
 ## Dołączenie modelu broni: kość wg typu broni (weapontype.cpp mAttachBone, łuk – „Weapon Bone Left”), a gdy
 ## szkielet jej nie ma – „Weapon Bone” (NpcAnimation::updateParts: sPartList[PRT_Weapon] jako zapas;
 ## CreatureWeaponAnimation::updatePart). Etap 10: zapas także dla modelu pierwszej osoby i postaci bez `model`
@@ -974,6 +1011,32 @@ static func set_weapon_visible(model: Node, on: bool) -> void:
 	var w := model.find_child("MWWeapon", true, false) as Node3D
 	if w != null:
 		w.visible = on
+
+## NpcAnimation::addControllers (PRT_Weapon – źródło WeaponAnimationTime): animacje własne modelu broni (glTF
+## „default” z kontrolerów NIF – cięciwa, ArrowBone łuku i kuszy) ustawiane na czas `t` grupy broni, nie
+## odtwarzane samodzielnie. Zwraca liczbę prowadzonych odtwarzaczy.
+static func drive_weapon_controllers(model: Node, t: float) -> int:
+	if model == null:
+		return 0
+	var w := model.find_child("MWWeapon", true, false)
+	if w == null:
+		return 0
+	var n := 0
+	for c in w.find_children("*", "AnimationPlayer", true, false):
+		var ap := c as AnimationPlayer
+		if String(ap.name).begins_with("MWCtl_"):
+			continue                                     # kontrolery widoczności/UV – własny czas
+		var lst := Array(ap.get_animation_list()).filter(func(x): return String(x) != "RESET")
+		if lst.is_empty():
+			continue
+		var an: String = "default" if ap.has_animation("default") else String(lst[0])
+		if ap.assigned_animation != an:
+			ap.play(an)
+		ap.pause()
+		var length := ap.get_animation(an).length
+		ap.seek(clampf(t, 0.0, length), true)            # ControllerFunction (klamra – bez zapętlenia)
+		n += 1
+	return n
 
 ## Stworzenie: model z biblioteką animacji z xname.kf (dołączoną przez MWModelCache) – bezczynność w pętli.
 func animate_creature(model: Node, seed: int = 0, anim_json := "", rec := {}, glb := "") -> bool:

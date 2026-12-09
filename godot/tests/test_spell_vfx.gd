@@ -257,5 +257,29 @@ func _run() -> void:
 		check(not Vfx.find(vn, "68").is_empty(), "efekt odbicia przypięty do celu")
 	else:
 		check(false, "brak NPC synth_villager w komórce testu")
+	# animacja glTF z NiKeyframeController (emiter krążący w efekcie rzucania): prowadzona czasem efektu,
+	# długość efektu obejmuje ją (FindMaxControllerLengthVisitor)
+	var km := Node3D.new()
+	var em := Node3D.new()
+	em.name = "Emitter"
+	km.add_child(em)
+	var kap := AnimationPlayer.new()
+	kap.name = "AnimationPlayer"
+	km.add_child(kap)
+	var ka := Animation.new()
+	ka.length = 1.5
+	var kt := ka.add_track(Animation.TYPE_POSITION_3D)
+	ka.track_set_path(kt, NodePath("Emitter"))
+	ka.position_track_insert_key(kt, 0.0, Vector3.ZERO)
+	ka.position_track_insert_key(kt, 1.5, Vector3(3, 0, 0))
+	var klib := AnimationLibrary.new()
+	klib.add_animation("default", ka)
+	kap.add_animation_library("", klib)
+	var kfx = Vfx.make(km, "kf", false)
+	root.add_child(kfx)
+	check(absf(float(kfx.max_length) - 1.5) < 1e-4, "długość efektu z animacji ruchu węzłów (%s)" % kfx.max_length)
+	kfx.advance(0.75)
+	check(absf(em.position.x - 1.5) < 1e-3, "emiter przesunięty czasem efektu (%s)" % em.position)
+	kfx.queue_free()
 	print("RESULT ", JSON.stringify({"test": "spell_vfx", "checks": checks, "failures": failures}))
 	quit(1 if failures.size() > 0 else 0)

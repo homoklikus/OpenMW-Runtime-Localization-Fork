@@ -134,6 +134,21 @@ func _text_key(st: Dictionary, group: String, k: Array) -> void:
 	if text_key_listener.is_valid():
 		text_key_listener.call(group, key, float(k[0]))
 
+## Przejęcie stanu grupy z warstw poprzedniego modelu tej samej postaci (przebudowa części – ten sam zestaw
+## animacji, więc czasy kluczy zgodne); bez ponownego wywołania kluczy tekstowych. Zwraca, czy przejęto.
+func adopt(other, group: String) -> bool:
+	group = group.to_lower()
+	var st = other.states.get(group) if other != null else null
+	if st == null or ap == null or not ap.has_animation(group):
+		return false
+	for g in states.keys():
+		if g != group and states[g].priority == st.priority:
+			states.erase(g)
+	states[group] = (st as Dictionary).duplicate(true)
+	_register()
+	_reset_active()
+	return true
+
 func disable(group: String) -> void:
 	if states.erase(group.to_lower()):
 		_reset_active()

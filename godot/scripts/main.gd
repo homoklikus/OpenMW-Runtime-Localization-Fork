@@ -404,6 +404,11 @@ func _ready() -> void:
 	envr.main = self
 	envr.data_root = data
 	envr.fog_distance = float(settings.get("view_distance", 1500))
+	# [Fog] OpenMW 0.51 (domyślnie wyłączone, jak settings-default.cfg)
+	envr.fog_exponential = bool(settings.get("fog_exponential", false))
+	envr.fog_radial = bool(settings.get("fog_radial", false))
+	envr.fog_sky_blending = bool(settings.get("fog_sky_blending", false))
+	envr.fog_sky_blending_start = clampf(float(settings.get("fog_sky_blending_start", 0.8)), 0.0, 1.0)
 	var regs = MWWorldDB._read_json(data.path_join("world/regions.json"))
 	if regs is Dictionary:
 		envr.regions = regs
@@ -857,6 +862,19 @@ var weapon_anim = null            # CharacterController::updateWeaponState posta
 var _weapon_model: Node = null
 
 ## Typ broni gracza do animacji (ESM::Weapon::Type, wręcz −3, schowana −1).
+## attachArrow / detachArrow gracza: amunicja z miejsca Ammunition na obu modelach (1. i 3. osoba).
+func _player_ammo(on: bool) -> void:
+	if player_body == null or builder == null or builder.actors == null:
+		return
+	var eq := _equipment()
+	var ammo := ""
+	if on and eq.has(18):
+		ammo = String((eq[18] as Dictionary).get("id", "")).get_slice("#", 0)
+	elif on and eq.has("18"):
+		ammo = String((eq["18"] as Dictionary).get("id", "")).get_slice("#", 0)
+	for m in [player_body.model, player_body.fp_model]:
+		builder.actors.set_ammo(m, ammo)
+
 func player_weapon_type() -> int:
 	if magic_ready:
 		return WeaponAnim.W_SPELL
@@ -889,6 +907,7 @@ func _update_weapon_anim() -> void:
 			ActorVisual.set_carried_left_visible(player_body.model, on)
 			ActorVisual.set_carried_left_visible(player_body.fp_model, on)
 		weapon_anim.on_cast = func(): player_cast(-1, true)
+		weapon_anim.on_arrow = func(on): _player_ammo(on)
 	if player_body.active_model() != _weapon_model:      # przebudowa postaci / zmiana widoku – widoczność broni od nowa
 		_weapon_model = player_body.active_model()
 		ActorVisual.set_weapon_visible(_weapon_model, weapon_anim.weapons_shown)
@@ -898,6 +917,9 @@ func _update_weapon_anim() -> void:
 	if bool(player_stats().get("knocked_down", false)) or game_state == "ended":
 		return                                       # powalenie / śmierć: bez zmian stanu broni
 	weapon_anim.update(want, _attack_hold >= 0.0, _player_weapon_speed())
+	var wct: float = weapon_anim.controller_time()            # WeaponAnimationTime: cięciwa i strzała łuku/kuszy
+	ActorVisual.drive_weapon_controllers(player_body.model, wct)
+	ActorVisual.drive_weapon_controllers(player_body.fp_model, wct)
 
 ## Animacje broni NPC (dwunożny, szkielet z grupami broni): kontroler w meta węzła; AI w walce co klatkę zgłasza
 ## typ broni (mw_want_weapon) – bez zgłoszenia przez 30 klatek broń jest chowana.
@@ -943,6 +965,7 @@ func _update_npc_weapon(n: Node) -> void:
 	var attacking := bool(n.get_meta("mw_attack", false))
 	var w: Dictionary = combat.weapon(combat.fighter_of(n))
 	wa.update(want, attacking, maxf(0.25, float(w.rec.get("speed", 1.0))) if not w.is_empty() else 1.0)
+	ActorVisual.drive_weapon_controllers(n.get_node_or_null("Model"), wa.controller_time())
 	if attacking:
 		var wu: float = wa._wind_up()
 		var keep: bool = wa.state > wa.EQUIPPED and wu < float(n.get_meta("mw_attack_strength", 1.0)) and wu != -1.0
