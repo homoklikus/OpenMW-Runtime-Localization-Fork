@@ -34,7 +34,10 @@ var fog_sky_blending := false
 var fog_sky_blending_start := 0.8
 const FogEffect := preload("res://scripts/mw/mw_fog_effect.gd")
 var fog_fx = null
-var glare_fx = null                       # odblask słońca w przestrzeni wyświetlanej (mw_glare_effect.gd)              # mgła jak fog.glsl (kompozytor); null – mgła środowiska Godota
+var glare_fx = null
+## [Shaders] match sunlight to sun (OpenMW, domyślnie false): światło (i odblask słońca na wodzie) z położenia
+## tarczy (z = 400 − |x|) zamiast z −kierunku orbity (RenderingManager::setSunDirection).
+var match_sunlight_to_sun := false                       # odblask słońca w przestrzeni wyświetlanej (mw_glare_effect.gd)              # mgła jak fog.glsl (kompozytor); null – mgła środowiska Godota
 var _cloud_offset := Vector2.ZERO
 var _cloud_timer := 0.0                 # SkyManager::mCloudAnimationTimer
 var _cloud_state := 0                   # kopuła chmur: 0 – nie wczytana, 1 – gotowa, −1 – brak (chmury proceduralne)
@@ -277,6 +280,9 @@ func _ready() -> void:
 	sky_mat.shader = sh
 	env.sky.sky_material = sky_mat
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	# OpenMW nie ma odbić otoczenia (IBL) na zwykłych modelach – światło: otoczenie + słońce + światła punktowe;
+	# odbicie nieba z tła Godota dodawało niebieskawą poświatę ścianom i terenowi
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_depth_curve = 1.0
@@ -415,6 +421,8 @@ func apply() -> void:
 	var to_sun := Vector3(d_mw.x, d_mw.z, -d_mw.y).normalized()          # światło (−kierunek)
 	var dd: Vector3 = wm.sun_disc_direction_mw(game_hour)
 	var to_disc := Vector3(dd.x, dd.z, -dd.y).normalized()               # tarcza, poświata, błysk (z = 400 − |x|)
+	if match_sunlight_to_sun:
+		to_sun = to_disc                                                  # sunlightPos = position
 	sun.visible = true
 	sun.look_at_from_position(Vector3.ZERO, -to_sun, Vector3.FORWARD if absf(to_sun.y) > 0.99 else Vector3.UP)
 	sun.light_color = r.sun
@@ -1066,7 +1074,7 @@ void fragment() {
 	bool above = cam.z > water_z;
 	vec2 wuv = p.xy / (8192.0 * 5.0) * 3.0;
 	float t = TIME;
-	vec3 n0 = nm(normal_coords(wuv, 0.05, 0.04, t, -0.015, -0.005, vec3(0.0)));
+	vec3 n0 = nm(normal_coords(wuv, 0.05, 0.04, t, -0.015, -0.005, vec3(0.0, 0.0, 1.0)));   // water.frag: previousNormal (0, 0, 1) – nie 0/0
 	vec3 n1 = nm(normal_coords(wuv, 0.1, 0.08, t, 0.02, 0.015, n0));
 	vec3 n2 = nm(normal_coords(wuv, 0.25, 0.07, t, -0.04, -0.03, n1));
 	vec3 n3 = nm(normal_coords(wuv, 0.5, 0.09, t, 0.03, 0.04, n2));
@@ -1255,6 +1263,13 @@ static func _water_material() -> ShaderMaterial:
 			const NM := "res://data/water_nm.png"
 			if ResourceLoader.exists(NM):            # zaimportowana (edytor, wydanie)
 				_nm_tex = load(NM) as Texture2D
+				# SceneManager::applyFilterSettings: mapa normalnych wody z mipmapami (bez nich fale w oddali
+				# migoczą i dają fałszywe odblaski); stary import bez mipmap – mipmapy tutaj
+				var im: Image = _nm_tex.get_image() if _nm_tex != null else null
+				if im != null and not im.has_mipmaps():
+					im.decompress()
+					im.generate_mipmaps()
+					_nm_tex = ImageTexture.create_from_image(im)
 			else:                                    # uruchomienie bez importu (testy)
 				var img := Image.load_from_file(ProjectSettings.globalize_path(NM))
 				if img != null and not img.is_empty():

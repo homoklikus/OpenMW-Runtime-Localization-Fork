@@ -241,7 +241,10 @@ def prepare_external(env, profile: str, shots: list[Shot], run_dir: Path, option
     base.mkdir(parents=True, exist_ok=True)
     shot_dicts = [asdict(s) for s in shots]
     res = (options or {}).get("resolution")
-    common = dict((options or {}).get("port_settings") or {})    # np. zasięg widzenia jak profil OpenMW
+    # ustawienia renderowania jak profil odniesienia (z nadpisaniami przebiegu OpenMW), potem jawne port_settings
+    common = profiles.port_render_settings(env, (options or {}).get("ref_profile", "official-ref"),
+                                           (options or {}).get("openmw_settings"))
+    common.update((options or {}).get("port_settings") or {})    # np. zasięg widzenia jak profil OpenMW
     if res:                                       # rozdzielczość portu jak OpenMW (ustawienia portu dla ujęcia)
         common["resolution"] = f"{int(res[0])}x{int(res[1])}"
     if common:

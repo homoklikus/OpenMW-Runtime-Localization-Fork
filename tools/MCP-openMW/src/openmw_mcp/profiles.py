@@ -375,3 +375,55 @@ def vfs_index(eff: dict, include_archives: bool = True) -> dict:
                 index.setdefault(key, []).append({"layer": prio, "kind": "dir", "root": path, "file": full})
     return {"layers": [{"priority": i, "kind": k, "path": p} for i, (k, p) in enumerate(layers)],
             "index": index, "errors": errors}
+
+
+# Ustawienia renderowania OpenMW, które port odwzorowuje własnymi kluczami settings.json (porównania obrazu
+# muszą używać tych samych wartości co profil odniesienia, np. [Shaders] match sunlight to sun = true).
+PORT_RENDER_KEYS = {
+    ("Shaders", "match sunlight to sun"): ("match_sunlight_to_sun", "bool"),
+    ("Fog", "exponential fog"): ("fog_exponential", "bool"),
+    ("Fog", "radial fog"): ("fog_radial", "bool"),
+    ("Fog", "sky blending"): ("fog_sky_blending", "bool"),
+    ("Fog", "sky blending start"): ("fog_sky_blending_start", "float"),
+    ("Shadows", "enable shadows"): ("shadows", "shadows"),       # port: "off" / jakość (medium)
+    ("Water", "refraction"): ("water_refraction", "bool"),
+    ("Water", "sunlight scattering"): ("sunlight_scattering", "bool"),
+    ("Water", "wobbly shores"): ("wobbly_shores", "bool"),
+    ("Water", "reflection detail"): ("water_reflection_detail", "int"),
+}
+
+
+def port_render_settings_from(merged: dict, overrides: Optional[dict] = None) -> dict:
+    """{klucz portu: wartość} z połączonych ustawień OpenMW (+ nadpisania przebiegu {sekcja: {klucz: wartość}})."""
+    layered = cfgparse.merge_settings(merged or {}, {s: {k: str(v) for k, v in kv.items()}
+                                                     for s, kv in (overrides or {}).items()})
+    out = {}
+    for (sec, key), (port_key, kind) in PORT_RENDER_KEYS.items():
+        v = cfgparse.setting(layered, sec, key)
+        if v is None:
+            continue
+        if kind == "bool":
+            out[port_key] = cfgparse.parse_bool(v)
+        elif kind == "shadows":
+            out[port_key] = "medium" if cfgparse.parse_bool(v) else "off"
+        elif kind == "int":
+            try:
+                out[port_key] = int(float(v))
+            except ValueError:
+                pass
+        else:
+            try:
+                out[port_key] = float(v)
+            except ValueError:
+                pass
+    return out
+
+
+def port_render_settings(env: Env, ref: str = "official-ref", overrides: Optional[dict] = None) -> dict:
+    """Jak wyżej dla profilu odniesienia; pusty słownik, gdy profilu nie da się rozwiązać."""
+    try:
+        merged = effective(env, ref)["settings"]["merged"]
+    except Exception:
+        return {}
+    return port_render_settings_from(merged, overrides)
+

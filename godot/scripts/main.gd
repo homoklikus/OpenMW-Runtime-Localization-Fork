@@ -409,6 +409,7 @@ func _ready() -> void:
 	envr.fog_radial = bool(settings.get("fog_radial", false))
 	envr.fog_sky_blending = bool(settings.get("fog_sky_blending", false))
 	envr.fog_sky_blending_start = clampf(float(settings.get("fog_sky_blending_start", 0.8)), 0.0, 1.0)
+	envr.match_sunlight_to_sun = bool(settings.get("match_sunlight_to_sun", false))   # [Shaders] match sunlight to sun
 	var regs = MWWorldDB._read_json(data.path_join("world/regions.json"))
 	if regs is Dictionary:
 		envr.regions = regs

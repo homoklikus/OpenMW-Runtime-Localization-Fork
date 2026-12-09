@@ -107,6 +107,26 @@ func _run() -> void:
 	var dd12: Vector3 = env.wm.sun_disc_direction_mw(env.game_hour)
 	check(sd.is_equal_approx(Vector3(dd12.x, dd12.z, -dd12.y).normalized()) and sd.y > to_sun.y + 0.1,
 		"tarcza na niebie wyżej niż kierunek światła (%.2f > %.2f)" % [sd.y, to_sun.y])
+	# water.frag: normal0 liczony z previousNormal (0, 0, 1) – (0, 0, 0) dawało 0/0 (NaN) we współrzędnych tekstury
+	# normalnych i zaburzało fale oraz odblaski słońca
+	var wsh: String = env.WATER_SHADER
+	var rx := RegEx.create_from_string("normal_coords\\([^;]*?(vec3\\([^)]*\\))\\)\\)")
+	var prevs: Array = []
+	for m in rx.search_all(wsh):
+		prevs.append(m.get_string(1))
+	check(not prevs.is_empty() and not prevs.has("vec3(0.0)") and prevs.has("vec3(0.0, 0.0, 1.0)"),
+		"woda: poprzednia normalna fal pierwszej warstwy (0, 0, 1) %s" % [prevs])
+	var wm_mat: ShaderMaterial = env._water_material()
+	var nmt = wm_mat.get_shader_parameter("normal_map") if wm_mat != null else null
+	check(nmt is Texture2D and (nmt as Texture2D).get_image().has_mipmaps(), "woda: mapa normalnych z mipmapami (applyFilterSettings)")
+	# [Shaders] match sunlight to sun = true: światło z położenia tarczy
+	env.match_sunlight_to_sun = true
+	env.apply()
+	var lm: Vector3 = env.sun.global_transform.basis.z
+	check(lm.is_equal_approx(sd), "match sunlight to sun – światło z tarczy (%s / %s)" % [lm, sd])
+	env.match_sunlight_to_sun = false
+	env.apply()
+	check((env.sun.global_transform.basis.z as Vector3).is_equal_approx(to_sun), "domyślnie światło z −kierunku orbity")
 	env.forced_weather = "foggy"
 	env.pick_weather()
 	check(env.env.fog_depth_begin < 1.0, "foggy: mgła od kamery")

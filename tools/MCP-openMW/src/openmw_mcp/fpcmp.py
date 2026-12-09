@@ -26,7 +26,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import capture
+from . import capture, profiles
 from .aicmp import _lua
 
 LUA_DIR = capture.LUA_DIR
@@ -42,7 +42,8 @@ def prepare_from_plan(plan: dict, req: dict) -> dict:
     shutil.copy2(LUA_DIR / "rlf_fp.omwscripts", data / "rlf_fp.omwscripts")
     for n in ("global.lua", "player.lua"):
         shutil.copy2(LUA_DIR / "scripts/rlf_fp" / n, data / "scripts/rlf_fp" / n)
-    lreq = {k: v for k, v in req.items() if k not in ("start_cell", "resolution", "godot_profile", "expect")}
+    lreq = {k: v for k, v in req.items() if k not in ("start_cell", "resolution", "godot_profile", "expect",
+                                                    "port_settings", "ref_profile")}
     (data / "scripts/rlf_fp/request.lua").write_text("return " + _lua(lreq) + "\n", encoding="utf-8")
     (base / "fp_request.json").write_text(json.dumps(req, ensure_ascii=False, indent=1), encoding="utf-8")
     (cfg / "openmw.cfg").write_text(f'data="{data}"\ncontent=rlf_fp.omwscripts\n', encoding="utf-8")
@@ -134,6 +135,8 @@ def run_godot(env, req: dict, run_dir: Path, timeout: float = 600.0) -> dict:
     sets = {"window_mode": "windowed", "resolution": f"{int(res[0])}x{int(res[1])}", "vsync": False,
             "scale_3d": 1.0, "shadows": "medium", "load_radius": 1, "view_distance": 468.2, "distant_terrain": True,
             "water": True, "grass": True, "sound": False}
+    sets.update(profiles.port_render_settings(env, req.get("ref_profile", "official-ref")))   # jak profil OpenMW
+    sets.update(req.get("port_settings") or {})
     sf = out / "settings.json"
     sf.write_text(json.dumps(sets), encoding="utf-8")
     cmd = godot_command(env, profile, rf, out, sf)

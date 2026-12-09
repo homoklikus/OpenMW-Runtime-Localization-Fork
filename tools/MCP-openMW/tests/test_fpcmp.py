@@ -90,3 +90,23 @@ def test_foreign_key_events_skipped():
     assert ev["unequip start"]["t"] == 4.542
     assert ev["equip stop"]["t"] == 0.701
     assert ev["equip start"]["t"] == 0.507
+
+
+def test_port_render_settings_follow_reference_profile():
+    """Port dostaje ustawienia renderowania profilu OpenMW (match sunlight to sun, mgła) + nadpisania przebiegu."""
+    from openmw_mcp import profiles
+    merged = {"Shaders": {"match sunlight to sun": "true"},
+              "Fog": {"exponential fog": "false", "radial fog": "true", "sky blending start": "0.7"}}
+    got = profiles.port_render_settings_from(merged)
+    assert got == {"match_sunlight_to_sun": True, "fog_exponential": False, "fog_radial": True,
+                   "fog_sky_blending_start": 0.7}
+    full = {**merged, "Shadows": {"enable shadows": "false"},
+            "Water": {"refraction": "true", "sunlight scattering": "true", "wobbly shores": "false",
+                      "reflection detail": "2"}}
+    got = profiles.port_render_settings_from(full)
+    assert got["shadows"] == "off" and got["water_refraction"] is True and got["sunlight_scattering"] is True
+    assert got["wobbly_shores"] is False and got["water_reflection_detail"] == 2
+    assert profiles.port_render_settings_from({"Shadows": {"enable shadows": "true"}})["shadows"] == "medium"
+    got = profiles.port_render_settings_from(merged, {"Fog": {"exponential fog": "true"}})
+    assert got["fog_exponential"] is True and got["match_sunlight_to_sun"] is True
+    assert profiles.port_render_settings_from({}) == {}
