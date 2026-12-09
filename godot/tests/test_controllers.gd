@@ -133,6 +133,34 @@ func _run() -> void:
 		p.rotate_z(-PI * 0.5)
 		await process_frame
 
+	# NiGravity punktowe (GravityAffector, ForceType::Point): przyciąganie do punktu; w początku emitera →
+	# przyspieszenie radialne, przesunięte → kierunek do punktu z zanikiem exp(−decay × odległość [j.])
+	var upm := MWCoords.UNITS_PER_METER
+	var gm := Node3D.new()
+	var gnode := Node3D.new()
+	gm.add_child(gnode)
+	var gcp := CPUParticles3D.new()
+	gcp.set_script(MWControllers.GRAVITY_SCRIPT)
+	gnode.add_child(gcp)
+	MWControllers.configure_particles(gcp, {"lifetime": 1.0, "modifiers": [
+		{"type": "gravity", "kind": "point", "accel": 0.5, "direction": [0, 1, 0], "position": [0, 0, 0], "decay": 0.0}]})
+	MWControllers._gravity_to_local(gcp, gnode, gnode)
+	check(gcp.gravity.length() < 1e-6 and absf(gcp.radial_accel_min + 0.5) < 1e-6 and absf(gcp.radial_accel_max + 0.5) < 1e-6,
+		"punktowe NiGravity w emiterze → przyciąganie radialne (%s)" % gcp.radial_accel_min)
+	MWControllers.configure_particles(gcp, {"lifetime": 1.0, "modifiers": [
+		{"type": "gravity", "kind": "point", "accel": 0.5, "direction": [0, 1, 0], "position": [100.0 / upm, 0, 0], "decay": 0.01}]})
+	MWControllers._gravity_to_local(gcp, gnode, gnode)
+	report["point_gravity"] = gcp.gravity
+	check(absf(gcp.radial_accel_min) < 1e-6 and gcp.gravity.normalized().is_equal_approx(Vector3.RIGHT)
+		and absf(gcp.gravity.length() - 0.5 * exp(-1.0)) < 1e-4,
+		"punktowe NiGravity przesunięte: kierunek do punktu, zanik exp(−0,01 × 100) (%s)" % gcp.gravity)
+	MWControllers.configure_particles(gcp, {"lifetime": 1.0, "modifiers": [
+		{"type": "gravity", "kind": "wind", "accel": 0.5, "direction": [0, -1, 0], "position": [0, 50.0 / upm, 0], "decay": 0.02}]})
+	MWControllers._gravity_to_local(gcp, gnode, gnode)
+	check(gcp.gravity.normalized().is_equal_approx(Vector3.DOWN) and absf(gcp.gravity.length() - 0.5 * exp(-1.0)) < 1e-4,
+		"wiatr z zanikiem: exp(−decay × odległość od płaszczyzny) (%s)" % gcp.gravity)
+	gm.free()
+
 	var sk := cache.instantiate("meshes/synth/test_skinned.glb")
 	root.add_child(sk)
 	var lib := sk.get_node_or_null("MWAnimations") as AnimationPlayer

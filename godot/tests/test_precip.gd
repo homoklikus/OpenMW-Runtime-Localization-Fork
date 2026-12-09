@@ -105,5 +105,38 @@ func _run() -> void:
 		"cząsteczki pogody: światło × kolor + emissive materiału NIF, alfa opadów (%s, %s)" % [c1, c2])
 	pr.effect_node = old_fx
 	fx.free()
+	# śnieg: WrapAroundOperator – ruch kamery odejmowany, położenia zawijane do 1024 × 1024 × 800 j. wokół kamery
+	var WP := preload("res://scripts/mw/mw_wrap_particles.gd")
+	var src := CPUParticles3D.new()
+	src.amount = 200
+	src.lifetime = 30.0
+	src.direction = Vector3.DOWN
+	src.initial_velocity_min = 0.8
+	src.initial_velocity_max = 0.9
+	src.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	src.emission_box_extents = Vector3(7, 0, 7)
+	var sq := QuadMesh.new()
+	sq.size = Vector2(0.2, 0.2)
+	sq.material = StandardMaterial3D.new()
+	src.mesh = sq
+	var wp = WP.new()
+	wp.setup(src, Vector3(0, 14.6, 0), Basis.IDENTITY)
+	var h: Vector3 = wp.half
+	check(h.is_equal_approx(Vector3(512, 400, 512) / MWCoords.UNITS_PER_METER), "zakres zawijania 1024 × 800 × 1024 j. (%s)" % h)
+	var p0: Vector3 = wp.pos[0]
+	wp.age[0] = 0.0
+	wp.step(0.1, Vector3(1.0, 0, 0))
+	var p1: Vector3 = wp.pos[0]
+	var wexp: Vector3 = wp._wrap(p0 + wp.vel[0] * 0.1 - Vector3(1.0, 0, 0))
+	check(p1.is_equal_approx(wexp), "cząsteczka stoi w świecie: przesunięcie o −ruch kamery (%s / %s)" % [p1, wexp])
+	for k in 50:
+		wp.step(0.5, Vector3(3.0, -2.0, 1.5))
+	var wrapped_ok := true
+	for q in wp.pos:
+		if absf(q.x) > h.x + 1e-3 or absf(q.y) > h.y + 1e-3 or absf(q.z) > h.z + 1e-3:
+			wrapped_ok = false
+	check(wrapped_ok, "wszystkie cząsteczki w zakresie zawijania wokół kamery")
+	wp.free()
+	src.free()
 	print("RESULT ", JSON.stringify({"test": "precip", "checks": checks, "failures": failures}))
 	quit(0 if failures.is_empty() else 1)

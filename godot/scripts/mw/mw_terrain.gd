@@ -86,7 +86,7 @@ static func build(t: Dictionary, data_root: String, with_collision := true) -> N
 
 static func _material(t: Dictionary, data_root: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = SHADER
+	m.shader = preload("res://scripts/mw/mw_fog_effect.gd").terrain_shader(SHADER)
 	var palette: Array = t.get("texture_palette", [])
 	if palette.is_empty():
 		palette = [""]

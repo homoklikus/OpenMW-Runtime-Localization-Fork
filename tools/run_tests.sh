@@ -95,6 +95,7 @@ run_gd test_water_creatures.gd
 run_gd test_swim_exit.gd
 run_gd test_navmesh.gd
 run_gd test_controllers.gd --data="$OUT"
+run_gd test_cloud_dome.gd
 run_gd test_weapon_attach.gd
 run_gd test_game.gd --data="$OUT" --project="$WORK/project_game"
 run_gd test_cs2.gd --data="$OUT" --project="$WORK/project_cs2"
@@ -290,6 +291,11 @@ if [[ $RENDER == 1 ]]; then
     > "$WORK/moons_render.log" 2>&1 \
     || { grep -E "FAIL|ERROR" "$WORK/moons_render.log" | head; echo "test_moons_render: BŁĄD"; exit 1; }
   grep RESULT "$WORK/moons_render.log"; pass "test_moons_render.gd"
+  # mgła jak fog.glsl OpenMW (efekt kompozytora): mieszanie w gamma, osiowa/radialna, liniowa/wykładnicza
+  eval $XV "$GODOT" --path "$ROOT/godot" --resolution 256x256 -s res://tests/render_fog.gd \
+    > "$WORK/fog_render.log" 2>&1 \
+    || { grep -E "FAIL|ERROR" "$WORK/fog_render.log" | head; echo "render_fog: BŁĄD"; exit 1; }
+  grep RESULT "$WORK/fog_render.log"; pass "render_fog.gd"
   # nocne niebo z kopuły OpenMW (sky_night_0x.nif): wypiekanie do mapy sześciennej, alfa wierzchołków, obrót
   eval $XV "$GODOT" --path "$ROOT/godot" --resolution 256x256 -s res://tests/render_night_sky.gd \
     > "$WORK/night_sky_render.log" 2>&1 \

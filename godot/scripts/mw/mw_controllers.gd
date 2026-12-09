@@ -275,6 +275,54 @@ static func _gravity_to_local(cp: CPUParticles3D, n: Node, holder: Node) -> void
 	var rel := _model_basis(holder).inverse() * _model_basis(n)
 	cp.set("gravity_local", rel * g_n)
 	cp.gravity = _model_basis(holder) * rel * g_n   # wartość przed wejściem do drzewa (układ modelu)
+	_positional_gravity(cp, n, holder)
+
+## Przekształcenie węzła względem korzenia modelu (z przesunięciem i skalą).
+static func _model_xform(n: Node) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var x: Node = n
+	while x != null:
+		if x is Node3D:
+			t = (x as Node3D).transform * t
+		x = x.get_parent()
+	return t
+
+## NiGravity zależne od położenia (GravityAffector::operate, OpenMW 0.51):
+## – punkt (ForceType::Point): v += normalize(pozycja − cząsteczka) × siła × 1,6 × exp(−decay × odległość) × dt;
+##   punkt w początku emitera → przyspieszenie radialne CPUParticles3D (radial_accel < 0 = przyciąganie),
+##   punkt przesunięty → stały kierunek od początku emitera do punktu (przybliżenie dla cząsteczek blisko emitera);
+## – wiatr z zanikiem (decay ≠ 0): współczynnik exp(−decay × odległość od płaszczyzny siły) liczony
+##   w początku emitera. Odległość w jednostkach Morrowinda.
+static func _positional_gravity(cp: CPUParticles3D, n: Node, holder: Node) -> void:
+	var lst: Array = cp.get_meta("mw_gravity_positional", [])
+	cp.radial_accel_min = 0.0
+	cp.radial_accel_max = 0.0
+	if lst.is_empty():
+		return
+	var to_h := _model_xform(holder).affine_inverse() * _model_xform(n)
+	var gl: Vector3 = cp.get("gravity_local")
+	var radial := 0.0
+	for e in lst:
+		var pa: Array = e["position"]
+		var da: Array = e["direction"]
+		var pos_h := to_h * Vector3(pa[0], pa[1], pa[2])
+		var acc := float(e["accel"])
+		var decay := float(e["decay"])
+		if String(e["kind"]) == "point":
+			var d := pos_h.length()
+			if d < 1e-3:
+				radial -= acc
+			else:
+				var f := exp(-decay * d * MWCoords.UNITS_PER_METER) if decay != 0.0 else 1.0
+				gl += pos_h / d * acc * f
+		else:
+			var dir_h := (to_h.basis * Vector3(da[0], da[1], da[2])).normalized()
+			var dist := absf(dir_h.dot(pos_h)) * MWCoords.UNITS_PER_METER
+			gl += dir_h * acc * exp(-decay * dist)
+	cp.set("gravity_local", gl)
+	cp.gravity = _model_basis(holder) * gl
+	cp.radial_accel_min = radial
+	cp.radial_accel_max = radial
 static func _particles(n: Node, p: Dictionary, base_dir: String, by_name: Dictionary) -> bool:
 	var holder: Node = by_name.get(String(p.get("emitter", "")), n)
 	var cp := CPUParticles3D.new()
@@ -302,14 +350,18 @@ static func _particles(n: Node, p: Dictionary, base_dir: String, by_name: Dictio
 	em["emit_start"] = float(p.get("emit_start", 0.0))
 	em["emit_stop"] = float(p.get("emit_stop", 0.0))
 	cp.set_meta("mw_emit", em)                # czas efektu (MWVfx): emisja w zakresie emit_start–emit_stop
-	# overrideFx węzła cząsteczek albo przodka (emiter może leżeć gdzie indziej – tekstura należy do cząsteczek)
+	_mark_override_fx(cp, n)
+	return true
+
+## overrideFx węzła cząsteczek `n` albo przodka (emiter może leżeć gdzie indziej – tekstura należy do cząsteczek):
+## znacznik na CPUParticles3D pod emiterem, by MWVfx podmienił teksturę (overrideFirstRootTexture).
+static func _mark_override_fx(cp: CPUParticles3D, n: Node) -> void:
 	var up: Node = n
 	while up != null:
 		if MWModelCache.extras_of(up).get("mw_override_fx", false):
 			cp.set_meta("mw_override_fx", true)
-			break
+			return
 		up = up.get_parent()
-	return true
 
 ## Parametry symulacji (bez materiału) z opisu konwertera. Wspólne dla nowych systemów i odświeżania
 ## systemów zapisanych w wypieczonych scenach (.scn) starszą wersją kodu – patrz refresh_particles().
@@ -341,6 +393,7 @@ static func configure_particles(cp: CPUParticles3D, p: Dictionary) -> void:
 		cp.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 		cp.emission_box_extents = Vector3(ext[0], ext[1], ext[2]) * 0.5
 	cp.gravity = Vector3.ZERO
+	var positional: Array = []
 	var size: float = maxf(0.01, float(p.get("size", 0.1)))
 	var curve := Curve.new()
 	curve.add_point(Vector2(0, 1))
@@ -353,7 +406,11 @@ static func configure_particles(cp: CPUParticles3D, p: Dictionary) -> void:
 				# zapisane jako siła × SCALE × 100 ⇒ przyspieszenie = force × 1,6 / 100
 				var g: Array = m["direction"]
 				var acc := float(m["accel"]) if m.has("accel") else float(m.get("force", 0.0)) * 0.016
-				cp.gravity += Vector3(g[0], g[1], g[2]).normalized() * acc
+				if String(m.get("kind", "wind")) == "point" or float(m.get("decay", 0.0)) != 0.0:
+					positional.append({"kind": String(m.get("kind", "wind")), "direction": g,
+						"position": m.get("position", [0, 0, 0]), "accel": acc, "decay": float(m.get("decay", 0.0))})
+				else:
+					cp.gravity += Vector3(g[0], g[1], g[2]).normalized() * acc
 			"growfade":
 				curve = Curve.new()
 				var grow := clampf(float(m["grow"]) / life, 0.0, 0.5)
@@ -368,6 +425,7 @@ static func configure_particles(cp: CPUParticles3D, p: Dictionary) -> void:
 				cp.angular_velocity_min = rad_to_deg(float(m["speed"]))
 				cp.angular_velocity_max = rad_to_deg(float(m["speed"]))
 	cp.scale_amount_curve = curve
+	cp.set_meta("mw_gravity_positional", positional)   # NiGravity punktowe / z zanikiem – _positional_gravity()
 	var ck = p.get("color_keys")
 	if ck is Dictionary:
 		var gr := Gradient.new()
@@ -417,6 +475,7 @@ static func refresh_particles(root: Node) -> int:
 					c.set_script(GRAVITY_SCRIPT)
 				configure_particles(c, p)
 				_gravity_to_local(c, n, holder)
+				_mark_override_fx(c, n)                  # sceny wypieczone przed znacznikiem – overrideFirstRootTexture
 				count += 1
 				break
 	return count
@@ -446,6 +505,7 @@ static func attach_anim_library(root: Node, doc: Dictionary) -> AnimationPlayer:
 			if c.get("loop_start") != null:
 				a.loop_mode = Animation.LOOP_LINEAR
 			a.set_meta("mw_keys", sound_keys(doc, float(c["start"]), float(c["stop"])))
+			a.set_meta("mw_clip_start", float(c["start"]))     # WeaponAnimationTime (czas bezwzględny broni białej)
 			# klucze grupy (start, hit, stop…) – MWAnimLayers (ataki stworzeń: klucz „hit”)
 			a.set_meta("mw_text_keys", group_text_keys(doc, String(name), float(c["start"]), float(c["stop"])))
 			lib.add_animation(String(name), a)

@@ -35,6 +35,9 @@ var effect_index := -1
 var effect_node: Node3D = null
 var storm_dir := Vector3(0, 1, 0)   # MW
 const PREPROCESS_FPS := 4
+const WrapParticles := preload("res://scripts/mw/mw_wrap_particles.gd")
+var _wraps: Array = []
+var _prev_cam_g := Vector3.INF
 var _restore_fps := 0                # klatki do przywrócenia fixed_fps = 0 po symulacji wstępnej
 
 const MAX_DROPS := 4096
@@ -97,6 +100,10 @@ func _set_effect(idx: int) -> void:
 	if effect_node != null:
 		effect_node.queue_free()
 		effect_node = null
+	for w in _wraps:
+		if is_instance_valid(w):
+			w.queue_free()
+	_wraps.clear()
 	if EFFECTS.has(idx) and models != null:
 		var inst: Node3D = models.instantiate(EFFECTS[idx])
 		if inst != null:
@@ -118,6 +125,25 @@ func _set_effect(idx: int) -> void:
 					q.material = q.material.duplicate()
 					(cp as CPUParticles3D).mesh = q
 			_restore_fps = 2
+			# SkyManager: efekt pod CameraRelativeTransform – cząsteczki w układzie kamery (przesuwają się z nią);
+			# śnieg dodatkowo WrapAroundOperator (ruch kamery odejmowany, zawijanie wokół kamery)
+			_wraps.clear()
+			for cp in inst.find_children("*", "CPUParticles3D", true, false):
+				var c := cp as CPUParticles3D
+				if idx == 8:
+					var rel := global_transform.affine_inverse() * c.global_transform
+					var w := WrapParticles.new()
+					w.name = "Wrap_" + c.name
+					w.setup(c, rel.origin, rel.basis)
+					c.emitting = false
+					c.visible = false
+					add_child(w)
+					_wraps.append(w)
+				else:
+					c.local_coords = true
+					c.set_notify_transform(true)
+					if c.has_method("_update_gravity"):
+						c.call("_update_gravity")
 
 ## Oświetlenie cząsteczek pogody jak w OpenMW 0.51: system cząsteczek ma kolory wierzchołków, więc materiał NIF
 ## dostaje colorMode = AMBIENT_AND_DIFFUSE (nifloader.cpp, applyDrawableProperties(…, true)) – kolor cząsteczki
@@ -150,6 +176,13 @@ func _process(dt: float) -> void:
 		if _restore_fps == 0 and effect_node != null:
 			for cp in effect_node.find_children("*", "CPUParticles3D", true, false):
 				(cp as CPUParticles3D).fixed_fps = 0
+	var cg := camera.global_position
+	var cdelta := Vector3.ZERO if _prev_cam_g == Vector3.INF else cg - _prev_cam_g
+	_prev_cam_g = cg
+	for w in _wraps:
+		w.visible = not frozen
+		if not frozen:
+			w.step(dt, cdelta)
 	if effect_node != null:
 		effect_node.visible = not frozen
 		# SkyManager::update: obrót efektu z kierunku domyślnego (0, 1, 0) w kierunek burzy (blizzard: z (−1, 0, 0))

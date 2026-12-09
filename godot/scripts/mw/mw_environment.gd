@@ -27,7 +27,16 @@ var main = null                       # gra (stan: ModRegion)
 var data_root := ""
 var wm = WeatherScript.new()          # stan pogody (OpenMW WeatherManager)
 var fog_distance := 7168.0 / MWCoords.UNITS_PER_METER   # koniec mgły (m) – ustawia gra (odległość widzenia)
+# [Fog] OpenMW (ustawienia portu fog_exponential / fog_radial / fog_sky_blending / fog_sky_blending_start)
+var fog_exponential := false
+var fog_radial := false
+var fog_sky_blending := false
+var fog_sky_blending_start := 0.8
+const FogEffect := preload("res://scripts/mw/mw_fog_effect.gd")
+var fog_fx = null              # mgła jak fog.glsl (kompozytor); null – mgła środowiska Godota
 var _cloud_offset := Vector2.ZERO
+var _cloud_timer := 0.0                 # SkyManager::mCloudAnimationTimer
+var _cloud_state := 0                   # kopuła chmur: 0 – nie wczytana, 1 – gotowa, −1 – brak (chmury proceduralne)
 var _tex_cache := {}
 var _weather_started := false
 var _interior_cell := {}
@@ -41,6 +50,15 @@ uniform float has_a = 0.0;
 uniform float has_b = 0.0;
 uniform float cloud_blend = 0.0;
 uniform vec2 cloud_offset = vec2(0.0);
+// kopuła chmur sky_clouds_01.nif (SkyManager: mCloudMesh / mNextCloudMesh): profil pierścieni (promień, wysokość,
+// alfa wierzchołków – ModVertexAlphaVisitor::Clouds: najniższy 0, drugi 0,25098, reszta 1) i liniowe UV modelu
+// (rzut płaski w poziomie) z przesuwem v o mCloudAnimationTimer; obrót kopuły w kierunku burzy
+uniform int cloud_rings = 0;
+uniform vec3 cloud_ring[12];
+uniform vec3 cloud_u = vec3(0.0);
+uniform vec3 cloud_v = vec3(0.0);
+uniform float cloud_timer = 0.0;
+uniform float cloud_yaw = 0.0;
 uniform sampler2D sun_tex : source_color, filter_linear;
 uniform float has_sun_tex = 0.0;
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
@@ -117,7 +135,49 @@ void sky() {
 		vec3 src = gam(mk.rgb) * gam(moon_atmo[i].rgb) * ma + gam(ph.rgb) * gam(moon_blend[i]) * ph.a * moon_atmo[i].a;
 		col = lin(src + gam(col) * (1.0 - ma));
 	}
-	if (h > 0.0) {
+	if (h > 0.0 && cloud_rings >= 2) {
+		// przecięcie promienia z kopułą (pierścienie od wierzchołka na zewnątrz, odcinki profilu liniowe)
+		float yc = cos(cloud_yaw), ys = sin(cloud_yaw);
+		vec3 rd = vec3(d.x * yc - d.z * ys, d.y, d.x * ys + d.z * yc);
+		float hl = length(rd.xz);
+		vec2 hit = vec2(0.0);
+		float va = -1.0;
+		for (int i = 0; i < 11; i++) {
+			if (i + 1 >= cloud_rings)
+				break;
+			vec3 a = cloud_ring[i];
+			vec3 b = cloud_ring[i + 1];
+			float dr = b.x - a.x, dz = b.y - a.y;
+			float det = dr * rd.y - hl * dz;
+			if (abs(det) < 1e-6)
+				continue;
+			float t = (dr * a.y - a.x * dz) / det;
+			float sg = (hl * a.y - rd.y * a.x) / det;
+			if (t > 0.0 && sg >= -1e-4 && sg <= 1.0001) {
+				hit = rd.xz * t;
+				va = mix(a.z, b.z, clamp(sg, 0.0, 1.0));
+				break;
+			}
+		}
+		if (va >= 0.0) {
+			vec2 uv = vec2(dot(cloud_u, vec3(hit, 1.0)), dot(cloud_v, vec3(hit, 1.0)) + cloud_timer);
+			// sky.frag paintClouds: kolor tekstury × emisja (mgła + 0,13), przejście do koloru mgły wg alfy wierzchołka,
+			// alfa tekstury × alfa wierzchołka × nieprzezroczystość warstwy; mieszanie w przestrzeni gamma
+			vec3 em = min(gam(fog_color) + vec3(0.13), vec3(1.0));
+			vec3 g = gam(col);
+			if (has_a > 0.5) {
+				vec4 ca = texture(clouds_a, uv);
+				vec3 rgb = mix(gam(fog_color), clamp(gam(ca.rgb) * em, 0.0, 1.0), va);
+				g = mix(g, rgb, ca.a * va * (1.0 - cloud_blend));
+			}
+			if (has_b > 0.5 && cloud_blend > 0.0) {
+				vec4 cb = texture(clouds_b, uv);
+				vec3 rgb = mix(gam(fog_color), clamp(gam(cb.rgb) * em, 0.0, 1.0), va);
+				g = mix(g, rgb, cb.a * va * cloud_blend);
+			}
+			col = lin(g);
+		}
+	} else if (h > 0.0) {
 		vec2 uv = d.xz / (h + 0.18) * 0.45 + cloud_offset;
 		vec4 ca = has_a > 0.5 ? texture(clouds_a, uv) : vec4(0.0);
 		vec4 cb = has_b > 0.5 ? texture(clouds_b, uv) : ca;
@@ -156,6 +216,40 @@ func _night_eye_add() -> Color:
 ## Compatibility stosuje tablicę w innym miejscu potoku (tablica tożsamościowa zmienia czernie) – tam bez korekcji.
 static var _gamma_lut: ImageTexture = null
 
+## Mgła (FogManager::configure → fog.glsl): kolor i zakres w m. Kolor wyświetlany jak dotąd w porcie
+## (wewnętrznie srgb_to_linear, na ekranie x^(1/2,2) – LUT apply_gamma_space). Efekt kompozytora i woda mieszają
+## w przestrzeni wyświetlanej; bez RenderingDevice – mgła środowiska Godota (liniowo, przybliżenie).
+func set_fog(color: Color, begin: float, end: float) -> void:
+	env.fog_light_color = color
+	env.fog_depth_begin = begin
+	env.fog_depth_end = end
+	env.fog_density = 1.0
+	var lin := color.srgb_to_linear()
+	var disp := Color(pow(lin.r, 1.0 / 2.2), pow(lin.g, 1.0 / 2.2), pow(lin.b, 1.0 / 2.2))
+	if fog_fx != null:
+		fog_fx.fog_color = disp
+		fog_fx.fog_start = begin
+		fog_fx.fog_end = end
+		fog_fx.far = fog_distance
+		fog_fx.exponential = fog_exponential
+		fog_fx.radial = fog_radial
+		fog_fx.sky_blending = fog_sky_blending
+		fog_fx.sky_blending_start = fog_sky_blending_start
+	_fog_uniforms = {"fog_disp": Vector3(disp.r, disp.g, disp.b),
+		"fog_range": Vector4(begin, end, fog_distance, fog_distance * fog_sky_blending_start),
+		"fog_flags": Vector4(1.0 if fog_exponential else 0.0, 1.0 if fog_radial else 0.0,
+			1.0 if fog_sky_blending else 0.0, 1.0)}      # woda: zawsze własna mgła (fog_disabled w shaderze)
+	_fog_uniforms["fog_unfog"] = fog_fx != null
+	for m in [_water_mat, _simple_mat]:
+		if m != null:
+			_apply_fog_uniforms(m)
+
+static var _fog_uniforms := {}
+
+static func _apply_fog_uniforms(m: ShaderMaterial) -> void:
+	for k in _fog_uniforms:
+		m.set_shader_parameter(k, _fog_uniforms[k])
+
 static func apply_gamma_space(e: Environment) -> void:
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
 		return
@@ -191,6 +285,12 @@ func _ready() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	apply_gamma_space(env)
 	world_env.environment = env
+	if FogEffect.supported() and RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		fog_fx = FogEffect.new()
+		var comp := Compositor.new()
+		comp.compositor_effects = [fog_fx]
+		world_env.compositor = comp
+		FogEffect.in_use = true          # mgła środowiska zostaje dla obiektów przezroczystych
 	add_child(world_env)
 	sun = DirectionalLight3D.new()
 	sun.name = "Sun"
@@ -248,6 +348,11 @@ func _process_perf_impl(delta: float) -> void:
 			if main != null and main.get("audio") != null:
 				main.audio.play(snd)
 		_cloud_offset += Vector2(1.0, 0.35) * float(wm.result.get("cloud_speed", 1.0)) * delta * 0.004
+		# SkyManager::update: mCloudAnimationTimer += czas × Cloud_Speed / 400 (bez [Weather] timescale clouds),
+		# zawijany przy 4
+		_cloud_timer = fposmod(_cloud_timer + delta * float(wm.result.get("cloud_speed", 1.0)) / 400.0, 4.0)
+		if sky_mat != null:
+			sky_mat.set_shader_parameter("cloud_timer", _cloud_timer)
 	if time_running and not interior:
 		advance(delta * TIMESCALE / 3600.0)
 	elif not interior:
@@ -315,15 +420,11 @@ func apply() -> void:
 	env.ambient_light_energy = 1.0
 	env.background_mode = Environment.BG_SKY if sky_enabled else Environment.BG_COLOR
 	env.background_color = r.fog
-	env.fog_light_color = r.fog
 	var depth: float = r.fog_depth
 	if depth <= 0.0:
-		env.fog_depth_begin = 0.0
-		env.fog_depth_end = 1e6
+		set_fog(r.fog, 0.0, 1e6)
 	else:
-		env.fog_depth_begin = fog_distance * (1.0 - depth)
-		env.fog_depth_end = fog_distance
-	env.fog_density = 1.0
+		set_fog(r.fog, fog_distance * (1.0 - depth), fog_distance)
 	sky_mat.set_shader_parameter("sky_color", r.sky)
 	sky_mat.set_shader_parameter("fog_color", r.fog)
 	var ca := _tex(String(r.cloud_texture))
@@ -334,6 +435,14 @@ func apply() -> void:
 	sky_mat.set_shader_parameter("has_b", 1.0 if cb != null else 0.0)
 	sky_mat.set_shader_parameter("cloud_blend", float(r.get("cloud_blend", 0.0)))
 	sky_mat.set_shader_parameter("cloud_offset", _cloud_offset)
+	if _cloud_state == 0:
+		setup_cloud_dome()
+	# Weather::mStormDirection: kopuła obracana z kierunku domyślnego (północ) w kierunek burzy (popiół, zaraza)
+	var sdir := Vector3(0, 1, 0)
+	if int(r.get("particle_effect", -1)) in [6, 7] and main != null and main.get("player") != null and main.player != null:
+		var pp := MWCoords.godot_to_mw(main.player.global_position)
+		sdir = Vector3(pp.x - 25000.0, pp.y - 70000.0, 0.0).normalized()
+	sky_mat.set_shader_parameter("cloud_yaw", cloud_yaw_for(sdir))
 	var st := _tex("tx_sun_05.dds")
 	sky_mat.set_shader_parameter("sun_tex", st)
 	sky_mat.set_shader_parameter("has_sun_tex", 1.0 if st != null else 0.0)
@@ -625,12 +734,9 @@ func _apply_underwater() -> void:
 	var w := wm.num("Water_UnderwaterColorWeight", 0.85)
 	var uc := wm.colour("Water_UnderwaterColor")
 	var fc := env.fog_light_color
-	env.fog_light_color = Color(uc.r * w + fc.r * (1.0 - w), uc.g * w + fc.g * (1.0 - w), uc.b * w + fc.b * (1.0 - w))
 	var f := wm.num("Water_UnderwaterIndoorFog", 3.0) if interior else wm.underwater_fog(game_hour)
 	var d := minf(fog_distance, 7168.0 / MWCoords.UNITS_PER_METER)
-	env.fog_depth_begin = d * (1.0 - f)
-	env.fog_depth_end = d
-	env.fog_density = 1.0
+	set_fog(Color(uc.r * w + fc.r * (1.0 - w), uc.g * w + fc.g * (1.0 - w), uc.b * w + fc.b * (1.0 - w)), d * (1.0 - f), d)
 	if interior:
 		env.background_color = env.fog_light_color
 
@@ -749,15 +855,11 @@ func set_interior(cell: Dictionary) -> void:
 		sun.light_energy = 1.0
 		sun.look_at_from_position(Vector3.ZERO, INTERIOR_SUN_DIR, Vector3.UP)
 		env.ambient_light_energy = 1.0
-		env.fog_light_color = env.background_color
 		var dens := clampf(float(a.get("fog_density", 0.0)), 0.0, 1.0)
 		if dens <= 0.0:
-			env.fog_depth_begin = 0.0
-			env.fog_depth_end = 1e6
+			set_fog(env.background_color, 0.0, 1e6)
 		else:
-			env.fog_depth_begin = fog_distance * (1.0 - dens)
-			env.fog_depth_end = fog_distance
-		env.fog_density = 1.0
+			set_fog(env.background_color, fog_distance * (1.0 - dens), fog_distance)
 		sun.visible = true
 		sun.shadow_enabled = false
 		_update_water({}, Vector3.UP)
@@ -778,7 +880,7 @@ func set_interior(cell: Dictionary) -> void:
 ##   powtórzenie na 8192 × 150 / 900 j., przezroczystość Water_World_Alpha, oświetlenie słońcem i otoczeniem.
 ## Współrzędne liczone w układzie świata – sąsiednie komórki łączą się bez szwów.
 const WATER_SHADER := "shader_type spatial;
-render_mode unshaded, cull_disabled, blend_mix, depth_draw_never;
+render_mode unshaded, cull_disabled, blend_mix, depth_draw_never, fog_disabled;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform sampler2D normal_map : repeat_enable, filter_linear_mipmap;
@@ -788,6 +890,23 @@ uniform vec4 sun_spec = vec4(1.0);
 uniform vec3 ambient = vec3(0.5);
 uniform vec3 sky_color = vec3(0.37, 0.53, 0.8);
 uniform vec3 fog_color = vec3(0.8, 0.88, 1.0);
+uniform vec3 fog_disp = vec3(0.5);       // kolor mgły wyświetlany (gamma) – set_fog
+uniform vec4 fog_range = vec4(0.0, 1e6, 468.0, 374.0);   // start, koniec, far, start sky blending (m)
+uniform vec4 fog_flags = vec4(0.0);     // wykładnicza, radialna, sky blending, włączona (efekt kompozytora)
+uniform bool fog_unfog = false;     // dno w teksturze ekranu z mgłą efektu – odwrócić
+vec3 apply_fog_disp(vec3 x, vec3 vpos) {
+	if (fog_flags.w < 0.5) return x;
+	float dist = fog_flags.y > 0.5 ? length(vpos) : abs(vpos.z);
+	float s = fog_range.x, e = fog_range.y;
+	float f = fog_flags.x > 0.5 ? 1.0 - exp(-2.0 * max(0.0, dist - s / 2.0) / max(e - s / 2.0, 1e-6))
+		: clamp((dist - s) / max(e - s, 1e-6), 0.0, 1.0);
+	vec3 g = mix(pow(max(x, vec3(0.0)), vec3(1.0 / 2.2)), fog_disp, f);
+	if (fog_flags.z > 0.5) {
+		float fade = clamp((fog_range.z - dist) / max(fog_range.z - fog_range.w, 1e-6), 0.0, 1.0);
+		g = mix(fog_disp, g, fade * fade);
+	}
+	return pow(g, vec3(2.2));
+}
 uniform float rain = 0.0;               // rainIntensity: przezroczystość opadów × kręgi pogody (Weather_Rain_Ripples)
 uniform int rain_detail = 1;            // [Water] rain ripple detail: 0 – same pierścienie, 1 – rzadkie, 2 – gęste
 uniform vec2 cell_origin = vec2(0.0);   // środek komórki gracza (j. MW) – position.xy w water.vert (węzeł wody komórki)
@@ -996,7 +1115,21 @@ void fragment() {
 			off = vec2(0.0);
 		ddist = max(lin_depth(SCREEN_UV - off, INV_PROJECTION_MATRIX) - surf, 0.0);
 		ddist = mix(ddist, real_depth, min(surf / REFR_FOG_DISTORT_DISTANCE, 1.0));
-		vec3 raw_refr = to_srgb(textureLod(screen_tex, SCREEN_UV - off, 0.0).rgb);
+		vec3 scr = textureLod(screen_tex, SCREEN_UV - off, 0.0).rgb;
+		if (fog_unfog && above) {
+			// OpenMW: kamera załamania bez mgły (water.cpp – fog start/end 10⁷), mgła raz na powierzchni wody;
+			// w porcie dno w teksturze ekranu ma już mgłę efektu kompozytora – odwrócenie jej dla dna
+			float lz = lin_depth(SCREEN_UV - off, INV_PROJECTION_MATRIX) / upm;
+			float bd = fog_flags.y > 0.5 ? lz * length(VERTEX) / max(-VERTEX.z, 1e-4) : lz;
+			float s0 = fog_range.x, e0 = fog_range.y;
+			float fb = fog_flags.x > 0.5 ? 1.0 - exp(-2.0 * max(0.0, bd - s0 / 2.0) / max(e0 - s0 / 2.0, 1e-6))
+				: clamp((bd - s0) / max(e0 - s0, 1e-6), 0.0, 1.0);
+			if (fb < 0.98) {
+				vec3 gd = (pow(max(scr, vec3(0.0)), vec3(1.0 / 2.2)) - fog_disp * fb) / (1.0 - fb);
+				scr = pow(clamp(gd, 0.0, 1.0), vec3(2.2));
+			}
+		}
+		vec3 raw_refr = to_srgb(scr);
 		vec3 refraction = raw_refr;
 		if (!above) {
 			refraction = clamp(refraction * 1.5, 0.0, 1.0);
@@ -1028,7 +1161,7 @@ void fragment() {
 		col = mix(water_color, reflection, (1.0 + fresnel) * 0.5) + specular * ss.rgb + rain_spec;
 		alpha_out = clamp(fresnel * 6.0 + specular, 0.0, 1.0);
 	}
-	ALBEDO = to_linear(clamp(col, 0.0, 1.0));
+	ALBEDO = apply_fog_disp(to_linear(clamp(col, 0.0, 1.0)), VERTEX);   // fog.glsl w water.frag
 	ALPHA = alpha_out;
 	if (debug_solid) {
 		ALBEDO = vec3(1.0, 0.0, 1.0);
@@ -1046,6 +1179,22 @@ void fragment() {
 
 const SIMPLE_WATER_SHADER := "shader_type spatial;
 render_mode cull_disabled, blend_mix, depth_draw_never, diffuse_lambert, specular_disabled;
+uniform vec3 fog_disp = vec3(0.5);       // kolor mgły wyświetlany (gamma) – set_fog
+uniform vec4 fog_range = vec4(0.0, 1e6, 468.0, 374.0);   // start, koniec, far, start sky blending (m)
+uniform vec4 fog_flags = vec4(0.0);     // wykładnicza, radialna, sky blending, włączona (efekt kompozytora)
+vec3 apply_fog_disp(vec3 x, vec3 vpos) {
+	if (fog_flags.w < 0.5) return x;
+	float dist = fog_flags.y > 0.5 ? length(vpos) : abs(vpos.z);
+	float s = fog_range.x, e = fog_range.y;
+	float f = fog_flags.x > 0.5 ? 1.0 - exp(-2.0 * max(0.0, dist - s / 2.0) / max(e - s / 2.0, 1e-6))
+		: clamp((dist - s) / max(e - s, 1e-6), 0.0, 1.0);
+	vec3 g = mix(pow(max(x, vec3(0.0)), vec3(1.0 / 2.2)), fog_disp, f);
+	if (fog_flags.z > 0.5) {
+		float fade = clamp((fog_range.z - dist) / max(fog_range.z - fog_range.w, 1e-6), 0.0, 1.0);
+		g = mix(fog_disp, g, fade * fade);
+	}
+	return pow(g, vec3(2.2));
+}
 uniform sampler2D frame_tex : source_color, repeat_enable, filter_linear_mipmap;
 uniform float has_tex = 0.0;
 uniform float alpha = 0.75;
@@ -1065,6 +1214,10 @@ void fragment() {
 	ALBEDO = c.rgb;
 	ALPHA = c.a * alpha;
 	ROUGHNESS = 1.0;
+	if (fog_flags.w > 0.5) {               // mgła środowiska wyłączona – po oświetleniu przez FOG (przybliżenie)
+		float dist = fog_flags.y > 0.5 ? length(VERTEX) : abs(VERTEX.z);
+		FOG = vec4(pow(fog_disp, vec3(2.2)), clamp((dist - fog_range.x) / max(fog_range.y - fog_range.x, 1e-6), 0.0, 1.0));
+	}
 }"
 
 static var water_mode := "shader"      # „shader” albo „simple” (ustawienie gry „water”)
@@ -1084,6 +1237,7 @@ static func _water_material() -> ShaderMaterial:
 			_simple_mat.shader = sh
 			_simple_mat.render_priority = -1
 			_simple_mat.set_shader_parameter("upm", MWCoords.UNITS_PER_METER)
+			_apply_fog_uniforms(_simple_mat)
 		return _simple_mat
 	if _water_mat == null:
 		var sh := Shader.new()
@@ -1103,6 +1257,7 @@ static func _water_material() -> ShaderMaterial:
 					_nm_tex = ImageTexture.create_from_image(img)
 		_water_mat.set_shader_parameter("normal_map", _nm_tex)
 		_apply_water_features(_water_mat)
+		_apply_fog_uniforms(_water_mat)
 	return _water_mat
 
 ## Klatki prostej wody: textures/water/<Water_SurfaceTexture>NN (Water_SurfaceFrameCount, FPS z fallbacków).
@@ -1219,6 +1374,118 @@ func _update_water(r: Dictionary, to_sun: Vector3) -> void:
 	m.set_shader_parameter("rain_detail", clampi(int(rain_ripple_detail), 0, 2))
 	m.set_shader_parameter("cell_origin", _cell_origin_mw())
 	_update_ripples(m)
+
+# --- kopuła chmur ---------------------------------------------------------------------------------------------------
+
+## Kąt obrotu kopuły chmur wokół pionu (Godot): makeRotate(defaultDirection = (0, 1, 0) MW, kierunek burzy).
+## Shader obraca kierunek widoku o ten kąt (odwrotność obrotu kopuły).
+static func cloud_yaw_for(storm_dir_mw: Vector3) -> float:
+	var g := Vector3(storm_dir_mw.x, 0.0, -storm_dir_mw.y)      # osie Godota; północ MW (+Y) = (0, 0, −1)
+	if g.length() < 1e-6:
+		return 0.0
+	return atan2(-g.x, -g.z)                        # R_y(kąt) · (0, 0, −1) = kierunek burzy
+
+## Profil kopuły z modelu sky_clouds_01 (Settings models skyclouds): pierścienie wierzchołków wg wysokości
+## (promień średni, wysokość względem środka nieba, alfa: najniższy 0, drugi 0,25098, pozostałe 1 – jak
+## ModVertexAlphaVisitor::Clouds dla indeksów 49–64 i 33–48) oraz UV dopasowane liniowo do położenia poziomego
+## (kopuła Morrowinda ma płaski rzut UV). Zwraca {} gdy model nie pasuje (wtedy chmury proceduralne).
+static func cloud_dome_profile(model: Node3D) -> Dictionary:
+	var pts := []                                    # [x, y, z, u, v] w układzie modelu
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var m3 := mi as MeshInstance3D
+		if m3.mesh == null:
+			continue
+		var xf := model.global_transform.affine_inverse() * m3.global_transform if m3.is_inside_tree() else _rel_xform(model, m3)
+		for si in m3.mesh.get_surface_count():
+			var arr := m3.mesh.surface_get_arrays(si)
+			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var uvs = arr[Mesh.ARRAY_TEX_UV]
+			if uvs == null or (uvs as PackedVector2Array).size() != vs.size():
+				continue
+			for i in vs.size():
+				var p := xf * vs[i]
+				pts.append([p.x, p.y, p.z, uvs[i].x, uvs[i].y])
+	if pts.size() < 8:
+		return {}
+	# pierścienie: wysokości z tolerancją 1 cm
+	var levels := []
+	for p in pts:
+		var found := false
+		for L in levels:
+			if absf(float(L.y) - float(p[1])) < 0.01:
+				L.n += 1
+				L.r += Vector2(p[0], p[2]).length()
+				found = true
+				break
+		if not found:
+			levels.append({"y": float(p[1]), "n": 1, "r": Vector2(p[0], p[2]).length()})
+	if levels.size() < 2 or levels.size() > 12:
+		return {}
+	levels.sort_custom(func(a, b): return float(a.y) > float(b.y))      # od wierzchołka w dół
+	var rings := []
+	for i in levels.size():
+		var L: Dictionary = levels[i]
+		var va := 1.0
+		if i == levels.size() - 1:
+			va = 0.0
+		elif i == levels.size() - 2:
+			va = 0.25098
+		rings.append(Vector3(float(L.r) / float(L.n), float(L.y), va))
+	# UV = a + b·x + c·z (najmniejsze kwadraty, równania normalne 3 × 3)
+	var m := Basis()
+	var bu := Vector3.ZERO
+	var bv := Vector3.ZERO
+	var ata := [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+	for p in pts:
+		var row := [float(p[0]), float(p[2]), 1.0]
+		for a in 3:
+			for b in 3:
+				ata[a][b] += row[a] * row[b]
+			bu[a] += row[a] * float(p[3])
+			bv[a] += row[a] * float(p[4])
+	m = Basis(Vector3(ata[0][0], ata[1][0], ata[2][0]), Vector3(ata[0][1], ata[1][1], ata[2][1]), Vector3(ata[0][2], ata[1][2], ata[2][2]))
+	if absf(m.determinant()) < 1e-9:
+		return {}
+	var inv := m.inverse()
+	var cu := inv * bu
+	var cv := inv * bv
+	var err := 0.0
+	for p in pts:
+		err = maxf(err, absf(cu.x * p[0] + cu.y * p[2] + cu.z - p[3]) + absf(cv.x * p[0] + cv.y * p[2] + cv.z - p[4]))
+	if err > 0.05:
+		return {}                                    # UV nie jest rzutem płaskim (model z modu) – chmury proceduralne
+	return {"rings": rings, "u": cu, "v": cv, "uv_error": err}
+
+static func _rel_xform(root: Node, n: Node) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var x: Node = n
+	while x != null and x != root:
+		if x is Node3D:
+			t = (x as Node3D).transform * t
+		x = x.get_parent()
+	return t
+
+func setup_cloud_dome() -> void:
+	_cloud_state = -1
+	var models = main.models if main != null and main.get("models") != null else null
+	if models == null or sky_mat == null:
+		return
+	var rel := "meshes/sky_clouds_01.glb"
+	if not FileAccess.file_exists(MWModelCache.resolve_root(models.data_root, rel).path_join(rel)):
+		return                                       # brak modelu (dane syntetyczne) – chmury proceduralne, bez błędu ładowania
+	var model: Node3D = models.instantiate(rel)
+	if model == null:
+		return
+	var prof := cloud_dome_profile(model)
+	model.free()
+	if prof.is_empty():
+		return
+	var rings: Array = prof.rings
+	sky_mat.set_shader_parameter("cloud_rings", rings.size())
+	sky_mat.set_shader_parameter("cloud_ring", PackedVector3Array(rings))
+	sky_mat.set_shader_parameter("cloud_u", prof.u)
+	sky_mat.set_shader_parameter("cloud_v", prof.v)
+	_cloud_state = 1
 
 # --- nocne niebo: model kopuły OpenMW wyrenderowany do map sześciennych ------------------------------------------
 

@@ -80,6 +80,8 @@ func get_scene(glb_rel: String) -> PackedScene:
 			errors.append("%s: błąd GLTF %d" % [glb_rel, err])
 	else:
 		errors.append("%s: brak pliku" % glb_rel)
+	if ps:
+		preload("res://scripts/mw/mw_fog_effect.gd").opaque_without_env_fog(ps)
 	stats.load_ms += (Time.get_ticks_usec() - t0) / 1000.0
 	if ps:
 		stats.loaded += 1

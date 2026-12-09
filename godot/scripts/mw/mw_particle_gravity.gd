@@ -20,5 +20,8 @@ func _update_gravity() -> void:
 	if gravity_local == Vector3.ZERO:
 		gravity = Vector3.ZERO
 		return
+	if local_coords:                       # cząsteczki w układzie węzła (efekty pogody – układ kamery)
+		gravity = gravity_local
+		return
 	var b := global_basis.orthonormalized() if is_inside_tree() else basis.orthonormalized()
 	gravity = b * gravity_local

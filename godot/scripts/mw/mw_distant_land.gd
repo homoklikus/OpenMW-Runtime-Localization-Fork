@@ -625,7 +625,7 @@ func _fix_normal(wx: int, wy: int, lx: int, ly: int) -> Vector3:
 ## Materiał terenu kawałka: indeksy wspólnej palety w siatce 16·s × 16·s kafli (R8; paleta ponad 255 – R16F).
 func _material(cells: Array, s: int) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = SHADER
+	m.shader = preload("res://scripts/mw/mw_fog_effect.gd").terrain_shader(SHADER)
 	var t := 16 * s
 	var lay := layers()
 	var img: Image

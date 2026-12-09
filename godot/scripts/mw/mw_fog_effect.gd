@@ -1,0 +1,178 @@
+class_name MWFogEffect
+extends CompositorEffect
+## Mgła jak OpenMW 0.51 (files/shaders/compatibility/fog.glsl, applyFogAtDist) jako efekt kompozytora po niebie
+## (przed obiektami przezroczystymi – woda ma mgłę we własnym shaderze):
+##   odległość: radialna (length(pos), [Fog] radial fog) albo wzdłuż osi widoku (|pos.z|),
+##   liniowa: clamp((d − start) / (end − start)), wykładnicza ([Fog] exponential fog):
+##   1 − exp(−2 · max(0, d − start / 2) / (end − start / 2)),
+##   mieszanie z kolorem mgły w przestrzeni wyświetlanej (OpenMW liczy w gamma, bez sRGB) – mgła Godota miesza w
+##   przestrzeni liniowej i przez smoothstep, przez co przy dużej głębokości (zamieć 2,8) ciemne obiekty znikały
+##   przy samej kamerze; sky blending ([Fog] sky blending): (far − d) / (far − far · start), do kwadratu – zanik
+##   w kolor horyzontu nieba (w porcie: kolor mgły – horyzont nieba portu ma kolor mgły).
+## Przestrzeń wyświetlana portu: wartość wewnętrzna x jest pokazywana jako x^(1/2,2) (LUT apply_gamma_space).
+## Piksele nieba (głębia 0 – odwrócona Z) bez mgły, jak w OpenMW (niebo poza fog.glsl).
+
+var fog_color := Color(0.5, 0.5, 0.5)    # kolor wyświetlany (gamma)
+var fog_start := 0.0                       # m
+var fog_end := 1.0e6                       # m
+var far := 468.0                           # m – zasięg widzenia (sky blending)
+var exponential := false
+var radial := false
+var sky_blending := false
+var sky_blending_start := 0.8
+var active := true
+
+var _rd: RenderingDevice
+var _shader: RID
+var _pipeline: RID
+var _sampler: RID
+
+const SHADER := """
+#version 450
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+layout(rgba16f, set = 0, binding = 0) uniform image2D color_image;
+layout(set = 0, binding = 1) uniform sampler2D depth_tex;
+layout(push_constant, std430) uniform Params {
+	mat4 inv_proj;
+	vec4 fog_color;       // rgb – kolor wyświetlany, a – nieużywane
+	vec4 range;           // start, end, far, sky blending start (m)
+	vec4 flags;           // exponential, radial, sky blending, szerokość
+	vec4 size;            // szerokość, wysokość
+} p;
+void main() {
+	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+	if (px.x >= int(p.size.x) || px.y >= int(p.size.y)) return;
+	vec2 uv = (vec2(px) + 0.5) / p.size.xy;
+	float depth = texture(depth_tex, uv).r;
+	if (depth <= 0.0) return;               // niebo (odwrócona głębia: 0 – nieskończoność)
+	vec4 ndc = vec4(uv * 2.0 - 1.0, depth, 1.0);
+	vec4 view = p.inv_proj * ndc;
+	vec3 pos = view.xyz / view.w;
+	float dist = p.flags.y > 0.5 ? length(pos) : abs(pos.z);
+	float s = p.range.x, e = p.range.y;
+	float f;
+	if (p.flags.x > 0.5)
+		f = 1.0 - exp(-2.0 * max(0.0, dist - s / 2.0) / max(e - s / 2.0, 1e-6));
+	else
+		f = clamp((dist - s) / max(e - s, 1e-6), 0.0, 1.0);
+	vec4 c = imageLoad(color_image, px);
+	vec3 g = pow(max(c.rgb, vec3(0.0)), vec3(1.0 / 2.2));
+	g = mix(g, p.fog_color.rgb, f);
+	if (p.flags.z > 0.5) {
+		float fade = clamp((p.range.z - dist) / max(p.range.z - p.range.w, 1e-6), 0.0, 1.0);
+		fade *= fade;
+		g = mix(p.fog_color.rgb, g, fade);
+	}
+	c.rgb = pow(g, vec3(2.2));
+	imageStore(color_image, px, c);
+}
+"""
+
+func _init() -> void:
+	effect_callback_type = EFFECT_CALLBACK_TYPE_POST_SKY
+	RenderingServer.call_on_render_thread(_init_compute)
+
+## true, gdy mgła obiektów nieprzezroczystych idzie przez ten efekt: ich materiały mają wtedy wyłączoną mgłę
+## środowiska (disable_fog / fog_disabled), a obiekty przezroczyste zostają przy mgle środowiska Godota (efekt
+## działa po niebie, przed przezroczystymi – mieszanie liniowe, przybliżenie; zakres jak OpenMW).
+static var in_use := false
+static var _terrain_shader: Shader = null
+
+## Shader terenu bez mgły środowiska, gdy mgłę liczy efekt (inaczej – oryginał).
+static func terrain_shader(base: Shader) -> Shader:
+	if not in_use:
+		return base
+	if _terrain_shader == null:
+		_terrain_shader = Shader.new()
+		_terrain_shader.code = base.code.replace("render_mode ", "render_mode fog_disabled, ")
+	return _terrain_shader
+
+## Materiały nieprzezroczyste sceny modelu (PackedScene – zasoby wspólne dla wszystkich instancji): mgła
+## środowiska wyłączona (liczy ją efekt kompozytora w przestrzeni wyświetlanej).
+static func opaque_without_env_fog(ps: PackedScene) -> void:
+	if not in_use or ps == null:
+		return
+	var st := ps.get_state()
+	for i in st.get_node_count():
+		for j in st.get_node_property_count(i):
+			var v = st.get_node_property_value(i, j)
+			if v is Mesh:
+				for si in (v as Mesh).get_surface_count():
+					_no_fog((v as Mesh).surface_get_material(si))
+			elif v is Material:
+				_no_fog(v)
+
+static func _no_fog(m) -> void:
+	if m is BaseMaterial3D:
+		var bm := m as BaseMaterial3D
+		if bm.transparency in [BaseMaterial3D.TRANSPARENCY_DISABLED, BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR,
+				BaseMaterial3D.TRANSPARENCY_ALPHA_HASH]:
+			bm.disable_fog = true
+
+## Efekt działa tylko z RenderingDevice (Forward+ / Mobile); w trybie zgodności – mgła środowiska.
+static func supported() -> bool:
+	return RenderingServer.get_rendering_device() != null
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _rd != null:
+		for r in [_pipeline, _shader, _sampler]:
+			if r.is_valid():
+				_rd.free_rid(r)
+
+func _init_compute() -> void:
+	_rd = RenderingServer.get_rendering_device()
+	if _rd == null:
+		return
+	var src := RDShaderSource.new()
+	src.language = RenderingDevice.SHADER_LANGUAGE_GLSL
+	src.source_compute = SHADER
+	var spirv := _rd.shader_compile_spirv_from_source(src)
+	if not spirv.compile_error_compute.is_empty():
+		push_error("MWFogEffect: " + spirv.compile_error_compute)
+		return
+	_shader = _rd.shader_create_from_spirv(spirv)
+	_pipeline = _rd.compute_pipeline_create(_shader)
+	var ss := RDSamplerState.new()
+	ss.min_filter = RenderingDevice.SAMPLER_FILTER_NEAREST
+	ss.mag_filter = RenderingDevice.SAMPLER_FILTER_NEAREST
+	_sampler = _rd.sampler_create(ss)
+
+func _render_callback(callback_type: int, render_data: RenderData) -> void:
+	if not active or _rd == null or not _pipeline.is_valid() or callback_type != EFFECT_CALLBACK_TYPE_POST_SKY:
+		return
+	var buffers := render_data.get_render_scene_buffers() as RenderSceneBuffersRD
+	var scene := render_data.get_render_scene_data()
+	if buffers == null or scene == null:
+		return
+	var size := buffers.get_internal_size()
+	if size.x == 0 or size.y == 0:
+		return
+	for view in buffers.get_view_count():
+		var color := buffers.get_color_layer(view)
+		var depth := buffers.get_depth_layer(view)
+		var u0 := RDUniform.new()
+		u0.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
+		u0.binding = 0
+		u0.add_id(color)
+		var u1 := RDUniform.new()
+		u1.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
+		u1.binding = 1
+		u1.add_id(_sampler)
+		u1.add_id(depth)
+		var set := UniformSetCacheRD.get_cache(_shader, 0, [u0, u1])
+		var proj: Projection = scene.get_view_projection(view).inverse()
+		var pc := PackedFloat32Array()
+		for c in 4:
+			var col: Vector4 = proj[c]
+			pc.append_array([col.x, col.y, col.z, col.w])
+		pc.append_array([fog_color.r, fog_color.g, fog_color.b, 1.0])
+		pc.append_array([fog_start, fog_end, far, far * sky_blending_start])
+		pc.append_array([1.0 if exponential else 0.0, 1.0 if radial else 0.0, 1.0 if sky_blending else 0.0, 0.0])
+		pc.append_array([float(size.x), float(size.y), 0.0, 0.0])
+		var bytes := pc.to_byte_array()
+		var list := _rd.compute_list_begin()
+		_rd.compute_list_bind_compute_pipeline(list, _pipeline)
+		_rd.compute_list_bind_uniform_set(list, set, 0)
+		_rd.compute_list_set_push_constant(list, bytes, bytes.size())
+		_rd.compute_list_dispatch(list, (size.x + 7) / 8, (size.y + 7) / 8, 1)
+		_rd.compute_list_end()
