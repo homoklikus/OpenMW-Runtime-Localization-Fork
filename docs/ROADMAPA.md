@@ -77,6 +77,11 @@ Priorytety: **P1** – widoczne w każdej sesji gry, **P2** – częste, **P3** 
    efektów czarów, chmury z kopuły sky_clouds_01, punktowe NiGravity, broń rzucana po ostatnim nożu, porównanie
    AiTravel przez drzwi (`travelcmp`, zgodne). Pozostaje P3: gotowość magii (pomiar), słońce przy zachmurzeniu.
 
+8. **Bezwarunkowe domknięcie niezgodności (2026-12-09, `RAPORT-ETAP10.md` § 14)**: gotowość magii (narzędzie),
+   broń rzucana i amunicja, słońce i woda jak profil OpenMW, NPC i drzwi (siatka z drzwiami i wodą, granice
+   komórek, zwalnianie, klucze, zamki i pułapki). Otwarte przed zamknięciem etapu: czas synchronizacji mapy
+   nawigacji świata, jasność ścian/nieba w ujęciach wody, porównanie AiWander.
+
 ## 5. Optymalizacja (na końcu – rozpoczęta)
 
 Pomiar i dwie tury poprawek – RAPORT-ETAP10 7.21x i 7.21y (~62 → ~90 FPS w Seyda Neen na RTX 5090);

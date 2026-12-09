@@ -162,3 +162,14 @@ rzucania w 1. osobie (animacje ruchu węzłów efektów prowadzone czasem efektu
 narzędzie MCP `travelcmp` – zachowanie zgodne). Zamknięte P3: chmury z sky_clouds_01.nif, niebo nocne po zmianie
 kolejności, punktowe NiGravity, broń rzucana po ostatnim nożu, jasność efektu na siebie. Gotowość magii – kod
 i dane zgodne, różnica pomiaru (P3). Testy 120/120 (Xvfb + lavapipe).
+
+## 9. Bezwarunkowe domknięcie niezgodności (2026-12-09, `RAPORT-ETAP10.md` § 14)
+
+Rozwiązane: gotowość magii (błąd narzędzia – klucze wieloliniowe), broń rzucana po ostatnim nożu (pominięcie
+przejścia Thrown→H2H) i amunicja, słońce (położenie tarczy, odblask i błysk w gamma), woda (match sunlight to sun,
+NaN w pierwszej warstwie fal, mipmapy, bez IBL, ustawienia profilu w MCP), NPC i drzwi (siatka z drzwiami i wodą,
+zwalnianie przed celem, klucz NPC na przebudowanym węźle, pułapki i zamki jak CellRef/Door::activate, promień agenta,
+łączenie siatek na granicy komórek, gotowość regionu). Scenariusze t1–t5 zgodne z OpenMW. Wykryte i otwarte:
+synchronizacja mapy nawigacji świata 25–100 s, jasność ścian/nieba w ujęciach wody, porównanie AiWander (narzędzie
+OpenMW zapisuje niepełną listę aktorów) (`test_camera` zależny od czasu – naprawiony w teście). Etapu nie zamykać do ich rozwiązania.
+

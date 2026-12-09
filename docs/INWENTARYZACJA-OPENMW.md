@@ -983,6 +983,16 @@ graczem” – potem 9 kolejnych zaliczeń, możliwa niestabilność czasowa tes
 nie sondą na innych danych gry; zmiana silnika fizyki może wpływać na zachowanie w miejscach nieobjętych testami;
 na VM biblioteka GDExtension nie wczytuje się (glibc 2.38), sonda działa na ścieżce GDScript.
 
+### Etap 10 § 14 (2026-12-09): nawigacja, drzwi, zamki
+
+* DetourNavigator: drzwi bez teleportu – przeszkoda + połączenie ±iMaxActivateDist/2 (Flag_openDoor), obszar wody
+  (Flag_swim), warstwy wg pakietu; promień agenta z `default actor pathfind half extents` (Aabb: max(x, y)·√2);
+  siatki komórek świata stykają się na krawędziach (ramka poza kwadratem, teren sąsiadów); gotowość regionu
+  w pierwszej iteracji mapy z regionem. Otwarte: czas synchronizacji mapy świata w Godocie (25–100 s).
+* `Actors::updateMovementSpeed` – zwalnianie pakietów o zmiennej prędkości w 512 j. przed celem.
+* `CellRef::lock/unlock` (poziom −poziom, isLocked), OpLock/OpUnlock, `Door/Container::activate` (pułapka bez zamka –
+  ActionTrap, klucz rozbraja), `AiPackage::openDoors` z kluczem i pułapką.
+
 ### Odchylenia od OpenMW (świadome, udokumentowane)
 
 * Siatka nawigacji: OpenMW buduje kafelki navmesh na żądanie dla każdego rozmiaru aktora; my – jedną siatkę na

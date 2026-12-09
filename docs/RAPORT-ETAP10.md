@@ -2557,3 +2557,139 @@ P0 / P1 / P2: brak znanych. P3: gotowość magii (scenariusz z klawiszem), konie
 słońce przy zachmurzeniu (13.7). Wyniki z lavapipe nie są równoważne RTX 5090; porównania obrazu z RTX 5090 dotyczą
 wymienionych ujęć, nie pełnej zgodności sprzętowej. Rekomendacja: otwarte problemy P2 z § 12.7 zamknięte; pozostałe
 P3 mogą przejść do etapu walidacji rozgrywki. Kolejny etap nie został rozpoczęty.
+
+## 14. Bezwarunkowe domknięcie wykrytych niezgodności (2026-12-09, po `8951043064`)
+
+Zakres: cztery pozycje zlecenia (gotowość magii, broń rzucana, słońce, NPC i drzwi) oraz wszystkie problemy wykryte
+przy ich badaniu. Porównania: OpenMW 0.51 (profil `official-ref`) ↔ port na RTX 5090, prawdziwe dane, bez przejmowania
+fokusu, klawiatury i myszy; pozycje aktorów i kamery sprawdzone `openmw_position_check` przed testem. Wyniki i zrzuty
+lokalnie w `Raporty/mcp/…` (bez kopiowania zasobów gry do repozytorium).
+
+### 14.1 Gotowość magii w 1. osobie (rozwiązane – błąd narzędzia)
+
+Przyczyna: klucze tekstowe z kilkoma liniami w jednym kluczu KF („SpellCast: Equip Stop\r\nIdleSpell: Start”) – OpenMW
+wywołuje zdarzenia wszystkich linii, gdy przez klucz przechodzi inna grupa. Narzędzie `rlf_fp` brało „equip stop”
+z innej grupy (0,507 s). Poprawka w narzędziu: czas klucza z `anim.getTextKeyTime`, zdarzenie spoza okna
+[kt − 0,02; kt + 0,25] oznaczane jako obce (`foreign`), `fpcmp` je pomija; test `test_foreign_key_events_skipped`.
+Mechaniki portu nie zmieniano. Wynik (`rekordy/2026-12-09-105239`): „spellcast: equip stop” 0,700 s OpenMW / 0,696 s
+port; wszystkie 6 scenariuszy – klucze w ≤ 0,042 s. „start”/„loop start” tylko po stronie OpenMW to klucze grupy
+bezczynności (port loguje tylko warstwę broni) – wyjaśnione.
+
+### 14.2 Broń rzucana i amunicja (rozwiązane)
+
+Sekwencja kluczy: po rzucie ostatnim nożem OpenMW kończy „shoot follow” i od razu przechodzi do walki wręcz
+(`updateWeaponState`, „Skip Thrown->H2H idle transition”) – bez „unequip” noża i „equip” pięści; port chował broń.
+Poprawka w `mw_weapon_anim.gd` (koniec ATTACK_END dla klasy Thrown i docelowo HandToHand → od razu walka wręcz);
+testy w `test_weapon_anim` (rzut → pięści bez chowania, broń biała → przez chowanie). Wynik (`105239`): nóż i gwiazdka
+– koniec gotowości pięści 4,843/4,839 s i 4,849/4,838 s; ostatnia strzała i ostatni bełt – te same klucze w obu
+silnikach; po strzale łuk zostaje w ręku bez strzały w obu. Dodatkowo naprawiona awaria testu przy wyjściu (kod 134 –
+domknięcie lambdy tworzyło cykl), commit osobny.
+
+### 14.3 Słońce pod chmurami, wschód i zachód (rozwiązane)
+
+Przyczyny (port): tarcza słońca rysowana w kierunku światła zamiast położenia `RenderingManager::setSunDirection`
+(z = 400 − |x| – tarcza ok. 75° nad horyzontem, światło 47°), odblask i błysk mieszane w przestrzeni liniowej
+(zbyt jasny, pomarańczowy kadr) i rozmazany czworokąt błysku. Poprawki: kierunek tarczy jak OpenMW, odblask
+(addytywny, gamma) i błysk (alfa) w efekcie kompozytora w przestrzeni wyświetlanej. Zrzuty `zrzuty/2026-12-09-105716`,
+`…110711`, `…111621`: pełne zachmurzenie w południe – słońca nie widać w żadnym silniku; częściowe i czyste niebo,
+wschód – błysk w tym samym miejscu; zachód – w obu silnikach kadr zasłaniają mury (ujęcie bez słońca). Testy
+`test_weather`, `test_sunglare`, `render_fog`.
+
+### 14.4 Woda i światło – wykryte przy 14.3 (rozwiązane)
+
+1. Profil `official-ref` ma `[Shaders] match sunlight to sun = true` – światło i odblaski wody z położenia tarczy.
+   Port: ustawienie `match_sunlight_to_sun`. Narzędzia MCP przekazują teraz portowi ustawienia renderowania profilu
+   odniesienia (`profiles.port_render_settings`: match sunlight to sun, mgła, cienie, załamanie, rozpraszanie,
+   chwiejne brzegi, szczegół odbić) – wcześniej port w porównaniach miał cienie i wodę bez załamania, a OpenMW nie.
+2. Shader wody: pierwsza warstwa fal z previousNormal (0, 0, 0) → 0/0 (NaN) we współrzędnych tekstury normalnych
+   (water.frag: (0, 0, 1)); mapa normalnych bez mipmap (applyFilterSettings ją ma). Odblaski słońca na wodzie są
+   teraz w obu silnikach (liczba zależy od fazy fal – losowa).
+3. Odbicia otoczenia (IBL) z nieba na zwykłych modelach – OpenMW ich nie ma; dawały niebieskawą poświatę.
+   Wyłączone (`reflected_light_source`).
+Zrzuty: `zrzuty/2026-12-09-114549` (przed), `…115333`, `…132332`, `…132832` (po). Trawa na brzegu przed: 45/48/26
+(OpenMW) vs 65/71/56, po: 61/65/35. Testy `test_weather` (light z tarczy, warstwa fal, mipmapy), `test_fpcmp`
+(ustawienia profilu).
+
+### 14.5 NPC i drzwi (rozwiązane w scenariuszach t1–t5)
+
+Kod OpenMW: `AiPackage::openDoors` (nie dla AiWander; drzwi na odcinku do następnego punktu, w stożku ±60°,
+w zasięgu iMaxActivateDist; bez zamka i pułapki albo z kluczem), drzwi w siatce nawigacji (scene.cpp: przeszkoda +
+połączenie ±96 j., Flag_openDoor), `Door::activate`. Narzędzie `travelcmp` (pakiet AiTravel, 3–4 próby, zapis co
+0,25 s) – Pelagiad, South Wall i granica komórek przy Pelagiad.
+
+| Scenariusz | OpenMW | Port (po poprawkach) |
+|---|---|---|
+| t1 drzwi zamknięte (`rekordy/…-115655`) | otwiera 0,26–0,51 s, cel 1,26–1,51 s (4/4) | otwiera 0,5 s, cel 1,25–1,26 s (4/4) |
+| t2 drzwi otwarte (`…-120219`) | bez aktywacji, cel 1,25–1,26 s | bez aktywacji, cel 1,25–1,26 s |
+| t3 zamek bez klucza (`…-122106`) | stoi przed drzwiami x ≈ 412,9 (3/3) | stoi x ≈ 412,3 (3/3) |
+| t4 zamek z kluczem (`…-124354`) | otwiera, cel 1,26–1,51 s (4/4) | otwiera 0,5 s, cel 1,26 s (4/4) |
+| t5 granica komórek (`…-132022`) | objazd murów na NE i E, wraca SW | ta sama trasa (siatka: 61 punktów, ten sam objazd) |
+
+Naprawione w porcie (każde z testem regresji):
+- siatka nawigacji z drzwiami (przeszkoda + połączenie, warstwa drzwi) i obszarem wody (warstwa pływania), warstwy
+  wg pakietu (`test_navmesh` 4–5);
+- zwalnianie przed celem `Actors::updateMovementSpeed` (AiTravel/Escort/Follow/Wander: ruch × max(0,7; 0,2 + 0,8·d/512)
+  w ostatnich 512 j.) – OpenMW 123,2 j./s = 0,7 × 176,1; port było 176 j./s, teraz 121 j./s średnio (`test_ai`);
+- NPC z kluczem: `set_lock` przebudowuje węzeł drzwi, a AI aktywowała zwolniony węzeł – drzwi zostawały zamknięte;
+  teraz drzwi z nowego węzła (`test_ai_mechanics`);
+- gracz: aktywacja pojemnika/drzwi z pułapką przerywała się na zwolnionym węźle (czar pułapki nie działał) –
+  `main.activate` bierze nowy węzeł (`test_interaction`);
+- `Door/Container::activate`: zamknięte bez klucza – pułapka się nie uruchamia; klucz rozbraja pułapkę („Disarm
+  Trap”); pułapka bez zamka – ActionTrap (czar, pułapka znika, obiekt się nie otwiera); NPC z kluczem – to samo
+  (pułapka na NPC);
+- zamki jak `CellRef`: otwarcie = poziom −poziom (podpowiedź „Unlocked”), `isLocked` osobno, `Lock` bez argumentu –
+  poziom bieżący, drzwi obrotowe od razu zamknięte (OpLock), `Unlock` tylko zamkniętych (`test_mwscript_functions`,
+  `test_crime`, `test_interaction`);
+- promień agenta siatki z `[Game] default actor pathfind half extents` (41,4 j.; było 34,6 j. – port przechodził
+  szczeliną przy murze w Pelagiad, której OpenMW nie uznaje);
+- siatki komórek świata kończyły się ~100 j. przed krawędzią (ramka border_size wewnątrz komórki, teren sąsiada
+  z zachodu i południa pomijany) – NPC nie przechodził granicy komórek; teraz ramka poza kwadratem i teren sąsiadów
+  (`test_navmesh` 3a – droga przez granicę);
+- gotowość regionu siatki: reguła „dwie iteracje mapy” czekała na zmianę, która mogła nie nadejść (AI w świecie bez
+  siatki, prosto do celu przez mur) – teraz pierwsza iteracja zawierająca region (`test_navmesh`);
+- narzędzie: otwieranie drzwi na start próby jak `activateDoor(d, stan)`, odświeżanie węzłów drzwi po zmianie zamka.
+
+### 14.6 Testy
+
+Regresje zmienionych podsystemów (Xvfb + lavapipe): `test_weather` 57, `test_sunglare` 24, `render_fog` 11,
+`test_weapon_anim` 37, `test_navmesh` (wszystkie), `test_ai` 27, `test_ai_mechanics` 23, `test_interaction` 39,
+`test_crime` 37, `test_mwscript_functions` 41, `test_tooltips` 50, `test_magic` 83, `test_water_game` 22; pytest MCP
+(w tym `test_fpcmp`). Pełny `tools/run_tests.sh --keep-going`: wynik w § 14.8. `test_camera` był zależny od czasu
+klatki (krótkie wciśnięcie „toggle_pov” pod obciążeniem pełnego przebiegu przekraczało switchLimit 0,25 s i stawało
+się długim – podgląd); test spowalnia czas gry na czas wciśnięcia – naprawione w teście, kod bez zmian.
+
+### 14.7 Otwarte (wykryte, nierozwiązane w tym przebiegu)
+
+- **Synchronizacja mapy nawigacji świata trwa 25–100 s** po wczytaniu komórek (pomiar w `travelcmp`: iteracja mapy
+  Godota co ~25 s przy 9–18 regionach). Do tego czasu AI w świecie używa siatki ścieżek (jak OpenMW przed
+  wygenerowaniem kafelków, ale OpenMW robi to w kilka sekund). Wyłączenie łączenia krawędzi (edge connections)
+  przyspiesza, ale rozłącza siatki komórek – potrzebna inna metoda (kafelki mniejsze niż komórka albo wspólna
+  krawędź). Wpływ na grę: NPC w świecie przez pierwsze sekundy po wejściu chodzą po siatce ścieżek.
+- **Jasność ścian w cieniu i nieba w ujęciach wody**: przy świetle z tarczy (75°) pionowe ściany w porcie jaśniejsze
+  (33/35/35 vs 20/23/21), niebo ciemniejsze (111/148/209 vs 142/175/227) – `zrzuty/2026-12-09-132832`. Nieprzeanalizowane.
+- **AiWander Teleri Helvi**: porównanie `rekordy/2026-12-09-133133` – OpenMW zapisał tylko 13 aktorów (bez mieszkańców
+  Seyda Neen), port 44; porównanie trasy niemożliwe. Port: Teleri – maks. odsunięcie 1974 j. przy promieniu 1000
+  (siatka ścieżek). Błąd narzędzia (lista aktorów po stronie OpenMW) do zbadania; objazd nadal niepotwierdzony.
+
+### 14.8 Wynik pełnego przebiegu i rekomendacja
+
+Pełny `tools/run_tests.sh --keep-going` (Xvfb + lavapipe, kod po commitach § 14): **119/120**; jedyny niezaliczony –
+`test_camera` (czas klatki, opisany w § 14.6), po poprawce testu zaliczony w osobnych przebiegach (45/45). Wyniki
+z lavapipe nie są równoważne RTX 5090; porównania z OpenMW 0.51 na RTX 5090 dotyczą wymienionych scenariuszy i ujęć.
+
+| Obszar | Ocena |
+|---|---|
+| Gotowość magii w 1. osobie | rozwiązane (narzędzie), zweryfikowane |
+| Broń rzucana, gwiazdki, strzały, bełty | rozwiązane, zweryfikowane |
+| Słońce (zachmurzenie, wschód, zachód) | rozwiązane, zweryfikowane (obraz) |
+| Woda i światło jak profil OpenMW | rozwiązane, zweryfikowane (obraz; odblaski losowe) |
+| NPC i drzwi: otwarte, zamknięte, zamek, klucz, granica komórek | rozwiązane, zweryfikowane (t1–t5) |
+| Zamki i pułapki (CellRef, Door/Container::activate) | rozwiązane (kod OpenMW + testy) |
+| Synchronizacja mapy nawigacji świata (25–100 s) | **otwarte** |
+| Jasność ścian/nieba w ujęciach wody | **otwarte** |
+| AiWander Teleri Helvi | **niezweryfikowane** (narzędzie: niepełna lista aktorów OpenMW) |
+
+Rekomendacja: **etapu 10 nie zamykać.** Wszystkie cztery pozycje zlecenia są rozwiązane i potwierdzone porównaniem,
+ale w trakcie wykryto trzy kolejne niezgodności (§ 14.7), których w tym przebiegu nie usunięto. Kolejny etap nie
+został rozpoczęty.
+

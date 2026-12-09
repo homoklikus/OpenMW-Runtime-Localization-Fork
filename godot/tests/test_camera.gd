@@ -37,10 +37,15 @@ func _tap(pc) -> void:
 		if not pc._gui_or_paused():
 			break
 		await process_frame
+	# krótkie = poniżej switchLimit (0,25 s czasu gry): czas gry spowolniony na czas wciśnięcia, żeby długie klatki
+	# pod obciążeniem (pełny przebieg testów) nie zamieniały go w długie (podgląd)
+	var ts := Engine.time_scale
+	Engine.time_scale = 0.01
 	Input.action_press("toggle_pov")
 	await _frames(2)
 	Input.action_release("toggle_pov")
 	await _frames(2)
+	Engine.time_scale = ts
 	for i in 120:
 		await process_frame
 		if pc.preview_timer == 0.0:
