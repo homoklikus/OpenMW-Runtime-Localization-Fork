@@ -2693,3 +2693,39 @@ Rekomendacja: **etapu 10 nie zamykać.** Wszystkie cztery pozycje zlecenia są r
 ale w trakcie wykryto trzy kolejne niezgodności (§ 14.7), których w tym przebiegu nie usunięto. Kolejny etap nie
 został rozpoczęty.
 
+## 15. Kontynuacja: otwarte pozycje § 14.7 (2026-12-14/15, po `f68035d733`)
+
+### 15.1 AiWander Teleri Helvi (rozwiązane – błąd narzędzia; zachowanie zgodne)
+
+Przyczyna niepełnej listy aktorów po stronie OpenMW: dziennik OpenMW dzieli wiadomości dłuższe niż ~4 KB
+(„[czas *] ”) i gubi przy tym znak – rekordy aktorów z 121 próbkami nie dawały się odczytać (13 z 42). Diagnostyka
+(`rlf_ai`, wpis „skipped”): 43 aktywnych aktorów, żaden pominięty. Poprawka: długie rekordy w kawałkach `RLF_AIC`,
+`aicmp.parse_log` je składa (test `test_parse_log_joins_chunks`). Dwie serie po 120 s (`rekordy/2026-12-14-235308`,
+`…-235918`, wyniki `report_v2.json`): pakiety 28/28 i 26/26, promień wędrówki 25/25 i 23/23, ruch 28/28 i 26/26.
+Teleri Helvi (promień 1000): OpenMW 1965 i 934 j., port 1632 i 1491 j. – wyjście poza promień występuje także w OpenMW
+(trasa po siatce ścieżek), więc objazd jest zgodny z OpenMW; różnice pojedynczych prób są losowe.
+
+### 15.2 Synchronizacja mapy nawigacji świata (rozwiązane)
+
+Przyczyna (kod Godota `NavMapBuilder3D::_build_step_edge_connection_margin_connections`): każda wolna krawędź mapy
+porównywana z każdą (O(n²)); w mapie świata wolne są wszystkie krawędzie wokół przeszkód. Poprawka: wielokąty przy
+krawędzi komórki świata w regionach brzegowych (z łączeniem krawędzi), reszta w regionach wewnętrznych (bez);
+regiony z jednego wypieku łączą się wspólnymi krawędziami. Pomiar `travelcmp` (granica komórek przy Pelagiad):
+gotowość siatki komórki aktora i celu 0,9–4,2 s (było 33–100 s), iteracje mapy co 0,2–0,9 s; trasa jak OpenMW
+(objazd murów na NE i E, port ok. 60 j. dalej od narożnika – inny podział wielokątów niż kafelki Recast w OpenMW).
+Przy tym wykryte i naprawione: przejście przez drzwi, teleport i wczytanie gry nie usuwały siatek zwolnionych komórek
+(9 regionów Balmory zostawało w mapie po przejściu do Pelagiad) – `navmesh.clear_cell` także tam; test
+`test_transition` (bez poprawki 4 niezaliczone sprawdzenia).
+
+### 15.3 Jasność ścian i nieba w ujęciach wody (zbadane – różnica modelu oświetlenia; decyzja)
+
+Sonda `tests/probe_light.gd` (materiał modelu portu wobec wzoru `objects.frag`: tekstura × clamp(otoczenie + słońce ×
+N·L) w przestrzeni gamma): przy dziennym otoczeniu (137/140/160) różnica ≤ 10 % (port bez obcięcia do 1 przy pełnym
+świetle: 0,549 wobec 0,501); przy słabym otoczeniu (40/40/40) i świetle pod kątem 75–85° port jaśniejszy o 43–66 %
+(0,297 wobec 0,207; 0,204 wobec 0,123). Przyczyna: Godot liczy oświetlenie liniowo (suma świateł w przestrzeni
+liniowej), OpenMW w przestrzeni gamma; korekcja LUT zmienia tylko kodowanie wyjścia. Lambert zamiast Burleya zmienia
+wynik o ≤ 6 %. Ściana z ujęcia `woda-plaska` (dzienne otoczenie) tym nie jest wyjaśniona – w ujęciu portu kamera
+stoi nieco inaczej (paralaksa bliskich obiektów ~30 px), więc mierzony obszar obejmuje inną część muru; jasność nieba
+(port ciemniejszy o ~30/255) – niewyjaśniona. Odwzorowanie oświetlenia w gamma wymaga własnego shadera dla wszystkich
+modeli (zastąpienie StandardMaterial3D) – zmiana architektury renderowania, do decyzji użytkownika.
+
