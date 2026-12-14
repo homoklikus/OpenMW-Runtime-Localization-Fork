@@ -74,12 +74,18 @@ func _run() -> void:
 	var t_nav := Time.get_ticks_msec()
 	var akey: String = main.ai.cell_key_at(main.ai.mw_pos(actor))
 	var iters := []
-	while main.navmesh != null and not main.navmesh.has_cell(akey) and Time.get_ticks_msec() - t_nav < 120000:
+	# komórka aktora i komórka celu (droga może prowadzić przez obie), bez wypieków w toku
+	var dkey: String = main.ai.cell_key_at(_v3(R.dest)) if R.has("dest") else akey
+	if R.has("actor_pos"):
+		akey = main.ai.cell_key_at(_v3(R.actor_pos))    # aktor jest przenoszony tam na start każdej próby
+	while main.navmesh != null and (not main.navmesh.has_cell(akey) or not main.navmesh.has_cell(dkey)
+			or not main.navmesh.pending.is_empty()) and Time.get_ticks_msec() - t_nav < 120000:
 		var d := _nav_diag(akey)
 		if iters.is_empty() or int(iters.back()[1]) != int(d.get("iter", -1)):
 			iters.append([Time.get_ticks_msec() - t_nav, int(d.get("iter", -1))])
 		await process_frame
-	_emit("NAV", {"key": akey, "ready": main.navmesh != null and main.navmesh.has_cell(akey),
+	_emit("NAV", {"key": akey, "dest_key": dkey, "ready": main.navmesh != null and main.navmesh.has_cell(akey) and main.navmesh.has_cell(dkey),
+		"regions": main.navmesh.regions.keys() if main.navmesh != null else [], "loaded": main.loaded.keys(),
 		"wait_ms": Time.get_ticks_msec() - t_nav, "iters": iters, "diag": _nav_diag(akey)})
 	# diagnostyka siatki: najbliższe punkty siatki dla punktów próbnych i droga start → cel (warstwy NPC)
 	if main.navmesh != null and not R.get("nav_probe", []).is_empty():

@@ -35,7 +35,21 @@ local function enc(v, d)
     return '{' .. table.concat(parts, ',') .. '}'
 end
 
-local function out(kind, id, t) print('RLF_AI ' .. kind .. ' ' .. enc(id) .. ' ' .. enc(t)) end
+-- dziennik OpenMW dzieli wiadomości dłuższe niż ~4 KB („[czas *] ”) i gubi przy tym znak – długie rekordy
+-- wypisywane w kawałkach „RLF_AIC <nr> <i> <n> <fragment>”, składanych przez aicmp.parse_log
+local chunk_seq = 0
+local function out(kind, id, t)
+    local s = kind .. ' ' .. enc(id) .. ' ' .. enc(t)
+    if #s <= 3000 then
+        print('RLF_AI ' .. s)
+        return
+    end
+    chunk_seq = chunk_seq + 1
+    local n = math.ceil(#s / 3000)
+    for i = 1, n do
+        print(string.format('RLF_AIC %d %d %d %s', chunk_seq, i, n, s:sub((i - 1) * 3000 + 1, i * 3000)))
+    end
+end
 
 local player = nil
 local clock, phase, next_t, samples_left = 0, 'start', 0, 0
@@ -122,6 +136,14 @@ local function update(dt)
         player:teleport(R.cell or '', util.vector3(R.pos[1], R.pos[2], R.pos[3]), { onGround = true })
         phase, next_t = 'settle', clock + (R.settle or 3)
     elseif phase == 'settle' then
+        -- diagnostyka: aktorzy aktywnych komórek pominięci przez list() (wyłączeni / nieważni)
+        local skipped = {}
+        for _, a in ipairs(world.activeActors) do
+            if a ~= player and not (a:isValid() and a.enabled) then
+                skipped[#skipped + 1] = { a.recordId, a:isValid() and a.enabled or false, v3(a.position) }
+            end
+        end
+        out('skipped', 'actors', { total = #world.activeActors, skipped = skipped })
         samples_left = math.floor((R.duration or 30) / (R.step or 1)) + 1
         phase, next_t = 'sample', clock
     elseif phase == 'sample' then

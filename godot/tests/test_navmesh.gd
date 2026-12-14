@@ -171,8 +171,17 @@ func _run() -> void:
 	var r_x: Dictionary = nav.find_path("ext:2,0", Vector3(2 * 8192 + 4000, 4000, 0), Vector3(3 * 8192 + 4000, 4000, 0))
 	_check(ok_x and String(r_x.status) == "ok", "droga przez granicę komórek: %s %s" % [String(r_x.status), str((r_x.path as Array).slice(-1))])
 	var edge_pt := Vector3(3 * 8192 - 5, 4000, 0)
-	var cpe := MWCoords.godot_to_mw(NavigationServer3D.region_get_closest_point(nav.regions["ext:2,0"], MWCoords.mw_to_godot(edge_pt)))
+	var cpe := Vector3.INF
+	for rr in [nav.regions["ext:2,0"]] + nav.rim_regions.get("ext:2,0", []):
+		var c := MWCoords.godot_to_mw(NavigationServer3D.region_get_closest_point(rr, MWCoords.mw_to_godot(edge_pt)))
+		if c.distance_to(edge_pt) < cpe.distance_to(edge_pt):
+			cpe = c
 	_check(Vector2(cpe.x - edge_pt.x, cpe.y - edge_pt.y).length() < 15.0, "siatka komórki sięga jej krawędzi: %s" % str(cpe.round()))
+	# łączenie wolnych krawędzi tylko w regionach brzegowych (O(n²) w Godocie – mapa świata synchronizowała się minutami)
+	var rims: Array = nav.rim_regions.get("ext:2,0", [])
+	_check(not rims.is_empty() and rims.all(func(x): return NavigationServer3D.region_get_use_edge_connections(x))
+			and not NavigationServer3D.region_get_use_edge_connections(nav.regions["ext:2,0"]),
+		"regiony brzegowe z łączeniem krawędzi, wewnętrzny bez (%d brzegowych)" % rims.size())
 	ca.queue_free()
 	cb.queue_free()
 	main.loaded.erase("ext:2,0")

@@ -44,3 +44,20 @@ def test_leveled_spawn_not_missing():
     ours = [{"kind": "meta", "id": "cells", "data": {"grids": [[-2, -10]], "spawn_points": [[-8750, -81460]]}}]
     rep = aicmp.compare(eng, ours)
     assert rep["actors"]["missing_in_ours"] == [] and rep["actors"]["leveled_spawn_differs"]["openmw_only"] == ["slaughterfish_small"]
+
+
+def test_parse_log_joins_chunks(tmp_path):
+    """Długie rekordy (dziennik OpenMW dzieli > 4 KB i gubi znak) – kawałki RLF_AIC składane w jeden rekord."""
+    from openmw_mcp import aicmp
+    import json as _json
+    body = _json.dumps({"recordId": "teleri helvi", "idles": [""] * 900})
+    s = 'actor "0x1" ' + body
+    lines = [f"[00:00:00.000 I] Global[scripts/rlf_ai/global.lua]:\tRLF_AIC 1 {i + 1} {(len(s) + 2999) // 3000} {s[i * 3000:(i + 1) * 3000]}"
+             for i in range((len(s) + 2999) // 3000)]
+    lines.insert(1, '[00:00:00.000 I] Global[scripts/rlf_ai/global.lua]:\tRLF_AI actor "0x2" {"recordId": "rat"}')
+    log = tmp_path / "openmw.log"
+    log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    res = aicmp.parse_log(log)
+    ids = sorted(r["data"]["recordId"] for r in res)
+    assert ids == ["rat", "teleri helvi"]
+    assert len(next(r for r in res if r["id"] == "0x1")["data"]["idles"]) == 900

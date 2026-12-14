@@ -58,6 +58,11 @@ func _transition(main, name: String, action: Callable, expect_fade: bool) -> voi
 		"%s: odsłonięcie po gotowości (klatki %d, zagnieżdżenie %d)" % [name, frames, main.loading.nested])
 	check(main.player.is_physics_processing(), "%s: gracz postawiony na podłożu przed odsłonięciem" % name)
 	check(not main.loaded.is_empty(), "%s: nowe komórki wczytane" % name)
+	if main.navmesh != null:
+		# siatki nawigacji tylko wczytanych komórek (po przejściu stare regiony zostawały w mapie świata)
+		var stale: Array = main.navmesh.regions.keys().filter(func(k): return not main.loaded.has(k)) \
+				+ main.navmesh.pending.keys().filter(func(k): return not main.loaded.has(k))
+		check(stale.is_empty(), "%s: brak siatek nawigacji zwolnionych komórek %s" % [name, str(stale)])
 	if expect_fade:
 		await _frames(2)
 		check(main.fader.alpha < 1.0 and (main.fader.is_empty() or main.fader._queue[0].target == 0.0),

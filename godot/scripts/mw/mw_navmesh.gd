@@ -32,6 +32,7 @@ const AGENT_HALF_Z := 66.5                       # połowa wysokości aktora (j.
 var main
 var regions := {}             # klucz komórki → RID regionu (podłoże)
 var water_regions := {}       # klucz komórki → RID regionu obszaru wody (LAYER_WATER)
+var rim_regions := {}         # klucz komórki → [RID] regionów brzegowych (wielokąty przy krawędzi komórki świata)
 var door_links := {}          # klucz komórki → [RID połączeń drzwi]
 var pending := {}             # klucz → true (wypiekanie w toku)
 var ready_iter := {}          # klucz → numer iteracji mapy, od którego region może być w niej widoczny
@@ -236,6 +237,51 @@ func _split_water(nm: NavigationMesh, swim_y: float) -> Array:
 		(water if is_water else ground).append(i)
 	return [ground, water]
 
+func _region(m: RID, layers: int, mesh: NavigationMesh, edge_connections: bool) -> RID:
+	var r := NavigationServer3D.region_create()
+	NavigationServer3D.region_set_map(r, m)
+	NavigationServer3D.region_set_navigation_layers(r, layers)
+	NavigationServer3D.region_set_use_edge_connections(r, edge_connections)
+	NavigationServer3D.region_set_navigation_mesh(r, mesh)
+	return r
+
+func _free_rims(key: String) -> void:
+	for rr in rim_regions.get(key, []):
+		NavigationServer3D.free_rid(rr)
+	rim_regions.erase(key)
+
+## Kwadrat komórki świata (Godot; obszar wypieku bez ramki border_size); pusty dla wnętrz.
+static func _cell_square(nm: NavigationMesh) -> AABB:
+	var box: AABB = nm.filter_baking_aabb
+	if box.size == Vector3.ZERO or nm.border_size <= 0.0:
+		return AABB()
+	return box.grow(-nm.border_size)
+
+## [wewnętrzne, brzegowe]: brzegowy wielokąt ma wierzchołek w odległości ≤ 2 komórek wypieku od krawędzi kwadratu.
+static func _rim_split(nm: NavigationMesh, polys: Array, square: AABB) -> Array:
+	if square.size == Vector3.ZERO:
+		return [polys, []]
+	var inner := []
+	var rim := []
+	var verts := nm.get_vertices()
+	var eps := 2.0 * nm.cell_size
+	var x0 := square.position.x
+	var x1 := square.end.x
+	var z0 := square.position.z
+	var z1 := square.end.z
+	for i in polys:
+		var on_rim := false
+		for vi in nm.get_polygon(i):
+			var v: Vector3 = verts[vi]
+			if v.x - x0 <= eps or x1 - v.x <= eps or v.z - z0 <= eps or z1 - v.z <= eps:
+				on_rim = true
+				break
+		if on_rim:
+			rim.append(i)
+		else:
+			inner.append(i)
+	return [inner, rim]
+
 static func _sub_mesh(nm: NavigationMesh, polys: Array) -> NavigationMesh:
 	var out := nm.duplicate() as NavigationMesh
 	out.clear_polygons()
@@ -325,20 +371,31 @@ func _baked(key: String, nm: NavigationMesh, swim_y := NAN, links := []) -> void
 		water_regions.erase(key)
 	NavigationServer3D.map_set_cell_size(m, nm.cell_size)
 	NavigationServer3D.map_set_cell_height(m, nm.cell_height)
-	var ground_nm := nm
+	_free_rims(key)
+	var ground_idx: Array = range(nm.get_polygon_count())
+	var water_idx: Array = []
 	if not is_nan(swim_y):
 		var parts := _split_water(nm, swim_y)
-		if not (parts[1] as Array).is_empty():
-			ground_nm = _sub_mesh(nm, parts[0])
-			var wr := NavigationServer3D.region_create()
-			NavigationServer3D.region_set_map(wr, m)
-			NavigationServer3D.region_set_navigation_layers(wr, LAYER_WATER)
-			NavigationServer3D.region_set_navigation_mesh(wr, _sub_mesh(nm, parts[1]))
-			water_regions[key] = wr
-	var r := NavigationServer3D.region_create()
-	NavigationServer3D.region_set_map(r, m)
-	NavigationServer3D.region_set_navigation_layers(r, LAYER_GROUND)
-	NavigationServer3D.region_set_navigation_mesh(r, ground_nm)
+		ground_idx = parts[0]
+		water_idx = parts[1]
+	# Łączenie wolnych krawędzi w promieniu (edge connections) porównuje w Godocie każdą wolną krawędź mapy z każdą
+	# (O(n²)); w mapie świata wolne są też wszystkie krawędzie wokół przeszkód – synchronizacja trwała 25–100 s.
+	# Potrzebne jest tylko na styku komórek: wielokąty przy krawędzi komórki świata trafiają do regionów brzegowych
+	# (z łączeniem), reszta do regionów wewnętrznych (bez); oba z jednego wypieku łączą się wspólnymi krawędziami.
+	var square := _cell_square(nm)
+	var ground_parts := _rim_split(nm, ground_idx, square)
+	var water_parts := _rim_split(nm, water_idx, square)
+	var rims := []
+	if not (water_idx as Array).is_empty():
+		var wr := _region(m, LAYER_WATER, _sub_mesh(nm, water_parts[0]), false)
+		water_regions[key] = wr
+		if not (water_parts[1] as Array).is_empty():
+			rims.append(_region(m, LAYER_WATER, _sub_mesh(nm, water_parts[1]), true))
+	var ground_nm := _sub_mesh(nm, ground_parts[0] if not (ground_parts[0] as Array).is_empty() else ground_parts[1])
+	var r := _region(m, LAYER_GROUND, ground_nm, (ground_parts[0] as Array).is_empty() and square.size != Vector3.ZERO)
+	if not (ground_parts[0] as Array).is_empty() and not (ground_parts[1] as Array).is_empty():
+		rims.append(_region(m, LAYER_GROUND, _sub_mesh(nm, ground_parts[1]), true))
+	rim_regions[key] = rims
 	regions[key] = r
 	_free_links(key)
 	var lst := []
@@ -369,6 +426,7 @@ func _baked(key: String, nm: NavigationMesh, swim_y := NAN, links := []) -> void
 	bakes += 1
 
 func clear_cell(key: String) -> void:
+	_free_rims(key)
 	pending.erase(key)
 	ready_iter.erase(key)
 	ready_ok.erase(key)

@@ -91,9 +91,30 @@ def run(plan: dict, timeout: float = 300.0, popen=subprocess.Popen) -> dict:
     return {"status": status, "results": parse_log(log) if log.is_file() else [], "log": str(log)}
 
 
+def _joined_lines(text: str) -> list:
+    """Linie RLF_AI, w tym złożone z kawałków RLF_AIC <nr> <i> <n> <fragment> (długie rekordy – dziennik OpenMW
+    dzieli wiadomości dłuższe niż ~4 KB i gubi przy tym znak)."""
+    out, parts = [], {}
+    for line in text.splitlines():
+        if "RLF_AIC " in line:
+            seq, i, n, frag = (line.split("RLF_AIC ", 1)[1].split(" ", 3) + ["", "", "", ""])[:4]
+            try:
+                seq_i, i_i, n_i = int(seq), int(i), int(n)
+            except ValueError:
+                continue
+            got = parts.setdefault(seq_i, {})
+            got[i_i] = frag
+            if len(got) == n_i:
+                out.append("RLF_AI " + "".join(got[k] for k in range(1, n_i + 1)))
+                del parts[seq_i]
+        elif "RLF_AI " in line:
+            out.append(line)
+    return out
+
+
 def parse_log(log: Path) -> list:
     res = []
-    for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in _joined_lines(log.read_text(encoding="utf-8", errors="replace")):
         if "RLF_AI " not in line or "RLF_AI DONE" in line or "RLF_AI PHASE" in line:
             continue
         rest = line.split("RLF_AI ", 1)[1]

@@ -3834,6 +3834,8 @@ func travel(dest: Dictionary) -> void:
 		events.cell_unloaded.emit(key)
 		loaded[key].hide()                    # stara scena znika od razu (zwolnienie po klatce – queue_free)
 		loaded[key].queue_free()
+		if navmesh != null:
+			navmesh.clear_cell(key)           # siatka komórki z mapy (wcześniej zostawała po przejściu/teleporcie)
 	loaded.clear()
 	var t: Transform3D = dest["transform"]
 	if String(dest.get("cell_key", "")) != "":
@@ -4397,6 +4399,8 @@ func _apply_state() -> void:
 	for key in loaded.keys():
 		events.cell_unloaded.emit(key)
 		loaded[key].free()
+		if navmesh != null:
+			navmesh.clear_cell(key)
 	loaded.clear()
 	var inter := String(pl.get("interior", ""))
 	interior = inter
