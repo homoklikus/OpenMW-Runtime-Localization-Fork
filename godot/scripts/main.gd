@@ -2224,7 +2224,9 @@ func _player_died() -> void:
 		var fat_out: bool = st.has("fatigue") and float(st.fatigue) < 0.0
 		var kd := bool(st.get("knocked_down", false))
 		t = player_body.play_death(player != null and bool(player.swimming), kd and not fat_out, kd and fat_out)
-	get_tree().create_timer(t if t > 0.0 else DEATH_ANIM_SECONDS, true, false, true).timeout.connect(ask_load_recent)
+	# czas animacji śmierci – czas gry (skala czasu jak animacje; wcześniej czas rzeczywisty: przy długich klatkach
+	# pytanie o wczytanie pojawiało się przed końcem animacji liczonej w klatkach – test_camera w pełnym przebiegu)
+	get_tree().create_timer(t if t > 0.0 else DEATH_ANIM_SECONDS, true, false, false).timeout.connect(ask_load_recent)
 
 const DEATH_ANIM_SECONDS := 3.0         # bez grupy śmierci w szkielecie gracza
 

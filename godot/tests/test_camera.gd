@@ -210,6 +210,10 @@ func _run() -> void:
 	check(pc.mode == "third" and is_equal_approx(pc.base_distance, 333.0), "wczytanie zapisu z trzecią osobą i odległością")
 	pc.load_data({"first_person": true, "distance": 192.0})
 	# --- śmierć: kamera trzeciej osoby, zmiana na pierwszą w kolejce do końca animacji śmierci ---
+	# czas gry spowolniony od śmierci do sprawdzenia kolejki: animacja śmierci (≥ 3 s czasu gry) kończy się pytaniem
+	# o wczytanie (tryb GUI – wciśnięcia ignorowane); pod obciążeniem pełnego przebiegu klatki są długie
+	var ts_death := Engine.time_scale
+	Engine.time_scale = 0.01
 	main._player_died()
 	await _frames(2)
 	check(pc.mode == "third" and body.dead, "śmierć: World::useDeathCamera – trzecia osoba")
@@ -217,6 +221,7 @@ func _run() -> void:
 	await _tap(pc)                            # trzecia → podgląd → (krótko) pierwsza – w kolejce
 	check(pc.mode != "first" and pc.queued == "first", "po śmierci zmiana na pierwszą osobę czeka (upperBodyReady) – %s/%s" % [pc.mode, pc.queued])
 	main.resume_after_death()
+	Engine.time_scale = ts_death
 	await _frames(2)
 	check(pc.mode == "first" and pc.queued.is_empty(), "Resurrect: zaległa zmiana widoku wykonana (%s)" % pc.mode)
 	print("RESULT ", JSON.stringify({"test": "camera", "ok": failures.is_empty(), "checks": checks, "failures": failures}))
