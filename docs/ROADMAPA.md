@@ -88,6 +88,12 @@ Priorytety: **P1** – widoczne w każdej sesji gry, **P2** – częste, **P3** 
    wnętrza, światła, przedmioty). Otwarte przed zamknięciem etapu: mgła na dalekich obiektach, niebo nocne,
    migotanie świateł, tryb Emissive w konwerterze, MWLit etap 2 (postacie, wyposażenie, stworzenia).
 
+10. **Migracja na Godot 4.8-stable (2026-12-15, `RAPORT-MIGRACJA-GODOT-4.8.md`)**: osobny etap techniczny bez nowych
+    funkcji; 4.8 wersją bazową (launcher, `run_tests.sh`, profil MCP `openmwgodot`), porównania z 4.7.2 przez profil
+    `openmwgodot-47`, powrót: tag `godot-4.7.2-baza`. Przy walidacji usunięte: wyczerpywanie puli zadań Jolt przez
+    wypieki nawigacji, brak „Bounding Box” w danych syntetycznych, niestabilny `test_gamepad` na 4.8. Dalej: domknięcie
+    oświetlenia i pozostałych prac etapu 10 (pkt 9).
+
 ## 5. Optymalizacja (na końcu – rozpoczęta)
 
 Pomiar i dwie tury poprawek – RAPORT-ETAP10 7.21x i 7.21y (~62 → ~90 FPS w Seyda Neen na RTX 5090);

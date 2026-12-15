@@ -1,7 +1,8 @@
 # MWGodot — eksperyment: Morrowind na Godot 4
 
 Eksperymentalny remaster Morrowinda: **oryginalna gra jest źródłem danych**, a silnik działa na
-nowoczesnych formatach (glTF 2.0, JSON, PNG) w Godot 4.8 (wersja bazowa; zgodny wstecz z 4.5–4.7). Razem z grą powstaje **Construction Set 2.0**
+nowoczesnych formatach (glTF 2.0, JSON, PNG) w Godot 4.8 (wersja bazowa od 15.12.2026, `docs/RAPORT-MIGRACJA-GODOT-4.8.md`; powrót: tag
+`godot-4.7.2-baza`). Razem z grą powstaje **Construction Set 2.0**
 jako wtyczka edytora Godota.
 
 > Projekt nie zawiera żadnych danych Bethesdy. Gracz wskazuje własną, legalną instalację Morrowinda,
@@ -20,7 +21,8 @@ docs/        ARCHITEKTURA.md, LAUNCHER.md, DEBIAN13.md, LICENCJE.md, RAPORT-SESJ
 Szybki start (Debian 13, szczegóły w `docs/DEBIAN13.md`):
 
 ```bash
-GODOT=godot ./tools/run_tests.sh                     # wszystko na danych syntetycznych (Godot 4.8)
+./tools/run_tests.sh                                 # wszystko na danych syntetycznych (Godot 4.8: godot w PATH
+                                                     # albo najnowszy Godot_v4* obok projektu; --godot ŚCIEŻKA)
 ./tools/install_launcher.sh && openmwgodot           # launcher: wykryj Morrowinda → konwertuj → graj
 cd converter && python3 -m mwconv convert --openmw-cfg ~/.config/openmw/openmw.cfg \
     --cell Balmora --out ~/.local/share/mwgodot/mwdata  # Twoja instalacja → dane lokalne

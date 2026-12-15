@@ -96,10 +96,48 @@ gry) i zmienny między ujęciami; GPU 4.8 ≤ 4.7.
 
 ## 7. Decyzja
 
-**Godot 4.8-stable może zostać nową wersją bazową.** Wszystkie testy automatyczne zaliczone, obraz i czas GPU
+**Godot 4.8-stable może zostać nową wersją bazową.** Decyzja przyjęta przez użytkownika 15.12.2026 – integracja w § 8. Wszystkie testy automatyczne zaliczone, obraz i czas GPU
 na RTX 5090 zgodne z 4.7.2 w granicy rozrzutu animacji (wnętrza identyczne), scenariusze na prawdziwych danych bez
 różnic, brak regresji wymagających poprawek w kodzie gry (jedyna zmiana projektu: wyłączenie nowego skrótu pełnego
 ekranu). Przyjęcie: commit „Godot 4.8 wersją bazową” na gałęzi `migracja-godot-4.8` (profil MCP `openmwgodot` →
 `Godot_v4.8-stable_linux.x86_64` obok projektu, profil porównawczy `openmwgodot-47`, dokumentacja), scalenie gałęzi
 i przeniesienie binarki z `.mwgodot-godot48/` do katalogu głównego repozytorium. Do tego czasu gałąź `OpenMWGoDot`
 działa na 4.7.2 bez zmian.
+
+## 8. Integracja z `OpenMWGoDot` (2026-12-15)
+
+- Stan wyjściowy: oba drzewa robocze czyste (poza plikami generowanymi), gałąź `migracja-godot-4.8` zawierała wszystkie
+  commity `OpenMWGoDot` (z oświetleniem etapu 10 § 16). Punkt powrotu: lokalny tag `godot-4.7.2-baza` (`90df2aec71`).
+- Scalenie `--no-ff` (commit integracyjny), historia gałęzi zachowana.
+- Binarka: `Godot_v4.8-stable_linux.x86_64` w katalogu głównym repozytorium (ignorowana przez Gita, `/Godot_v4*`),
+  SHA-512 zgodna z wydaniem; obok zostaje `Godot_v4.7.2-stable_linux.x86_64`. Launcher wybiera najnowszą binarkę obok
+  projektu (4.8), `tools/run_tests.sh` bez `--godot` i bez `godot` w PATH – tak samo. Profil MCP `openmwgodot` → 4.8,
+  `openmwgodot-47` → 4.7.2 z drzewa roboczego `.mwgodot-godot47/repo` (tag `godot-4.7.2-baza`, własny katalog danych
+  użytkownika). Serwer MCP wczytuje profile przy starcie – nowe nazwy są widoczne po ponownym uruchomieniu aplikacji.
+- Serwer MCP Godota (`godot-openmwgodot`, konfiguracja aplikacji Claude) nadal wskazuje binarkę 4.7.2 – do zmiany
+  w jego konfiguracji (`GODOT_PATH`) poza repozytorium.
+
+### 8.1 Błędy wykryte i usunięte podczas walidacji
+
+| Problem | Przyczyna | Poprawka |
+|---|---|---|
+| „Jolt Physics job system exceeded the maximum number of jobs” (4.7.2 i 4.8, raz na każdy przebieg bez okna z wczytywaniem świata – testy, `travel_compare`) | wypieki siatek nawigacji (NavMeshGenerator3D na wątkach wysokiego priorytetu) zajmowały wszystkie wątki puli; zadania JoltJobSystem czekały, pula 2048 zadań się wyczerpywała, krok fizyki stał do końca wypieków. Potwierdzone: z wypiekami na wątkach niskiego priorytetu ostrzeżenie znika | `mw_navmesh`: najwyżej max(1, rdzenie − 1) wypieków naraz, reszta w kolejce; test w `test_navmesh`; `run_tests.sh` traktuje to ostrzeżenie jako błąd. Pełny przebieg: 0 ostrzeżeń (wcześniej 21) |
+| `get_meta('mw_half_extents')` – błąd w `test_werewolf` | syntetyczny `base_anim.nif` bez węzła „Bounding Box” (prawdziwy go ma) – sprawdzenie kolizji wilkołaka porównywało null z null | szkielet syntetyczny z prostopadłościanem 29,4 × 28,7 × 66,5 j.; test sprawdza obecność i niezmienność półwymiarów |
+| `test_gamepad` niestabilny na 4.8 (2/6 niezaliczonych; 4.7.2: 0/6) | `move_input` gracza liczony w `_physics_process`, test czekał klatki procesu – bez okna w 4.8 klatki procesu bywają szybsze niż takty fizyki | test czeka na takty fizyki; 4.8: 0/10 niezaliczonych |
+| AiWander dla wybranej wersji Godota wymagał ręcznego startu portu przez MCP Godota (stała binarka 4.7.2) | narzędzie | `aicmp`: strona portu z profilu (`godot_profile`), porównanie w `report.json`; test |
+
+### 8.2 Walidacja scalonego kodu
+
+- `tools/run_tests.sh --keep-going` (Godot 4.8, chmura, Xvfb + lavapipe) na drzewie scalenia: **wszystkie testy
+  zaliczone**, 0 ostrzeżeń Jolt.
+- RTX 5090 (MCP, scalony kod, profil `openmwgodot` = 4.8): GDExtension ładuje się na hoście bez błędów; CS 2.0 –
+  edytor 4.8 wczytuje wtyczkę, `project.godot` bez zmian; brak błędów skryptów i shaderów.
+- Zrzuty (`zrzuty/2026-12-15-171302`): dzień, świt, noc, deszcz, zachmurzenie, wnętrza – różnica do porannego 4.8
+  i 4.7.2 tylko w animowanej wodzie i kroplach (0,1–3,5), wnętrza 0,02–0,07; do OpenMW jak wcześniej. Wydajność
+  w tej samej sesji (`…-172553`): dzień p50 11,7–12,1 ms (4.8) wobec 12,1–12,9 ms (4.7.2), GPU 1,23–1,29 wobec
+  1,21–1,32 ms; wnętrze 2,5 wobec 3,0 ms.
+- FPP (`rekordy/2026-12-15-173024`): 10/10 ujęć, klucze animacji w tych samych grupach co OpenMW, największa różnica
+  czasu 0,039 s.
+- AiWander (`…-173525`, 4.8): pakiety 27/27, promień 24/24, ruch 27/27, wszyscy w promieniu – zgodne z OpenMW;
+  4.7.2 (`…-174026`): 28/28, 25/25, 28/28, jeden aktor poza promieniem także w OpenMW (Teleri, § 15.1 raportu
+  etapu 10).
