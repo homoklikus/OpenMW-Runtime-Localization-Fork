@@ -252,6 +252,7 @@ run_gd test_anim_sounds.gd --data="$WORK/actors_out" --project="$WORK/project_an
 
 if ls "$ROOT/godot/bin/"libmw_native* >/dev/null 2>&1; then
   run_gd test_gdextension.gd
+run_gd test_engine_settings.gd
 else
   echo "(GDExtension niezbudowane – pominięto; patrz docs/DEBIAN13.md)"
 fi
