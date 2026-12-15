@@ -256,3 +256,15 @@ def test_x11_env_finds_xwayland_auth(tmp_path):
     assert capture.x11_env({}, runtime_dir=empty, home=empty) == {"DISPLAY": ":0"}
     # plan silnika nadpisuje (SDL_VIDEODRIVER) – uzupełnienie X11 pod spodem
     assert capture.engine_env({"SDL_VIDEODRIVER": "x11"})["SDL_VIDEODRIVER"] == "x11"
+
+
+def test_geometry_check_clamped_window(tmp_path):
+    """Okno OpenMW przycięte przez menedżer okien (3440×1440 → 3440×1331): ujęcie nieporównywalne."""
+    Image = pytest.importorskip("PIL.Image")
+    Image.new("RGB", (344, 133)).save(tmp_path / "a.png")
+    Image.new("RGB", (344, 133)).save(tmp_path / "b.png")
+    r = capture.compare(tmp_path / "a.png", tmp_path / "b.png", tmp_path / "s.png", requested=[344, 144])
+    assert r["comparable"] is False and "przycięte" in r["geometry"]["problems"][0]
+    r = capture.compare(tmp_path / "a.png", tmp_path / "b.png", tmp_path / "s.png", requested=[344, 133])
+    assert r["comparable"] is True
+    assert capture.geometry_check({"a": (100, 50), "b": (100, 40)}, None)["ok"] is False

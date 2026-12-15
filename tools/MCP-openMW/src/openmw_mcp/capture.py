@@ -258,7 +258,7 @@ def prepare_external(env, profile: str, shots: list[Shot], run_dir: Path, option
     cmd = [str(c).format(**subst) for c in prof["command"]]
     plan = {"profile": profile, "target": "external", "kind": "external", "cmd": cmd, "cwd": str(base), "env": {},
             "run_dir": str(base), "log": str(base / "stdout.log"), "screenshots": str(base),
-            "shots": [asdict(s) for s in shots]}
+            "shots": [asdict(s) for s in shots], "resolution": list(res) if res else None}
     (base / "plan.json").write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
     return plan
 
@@ -313,7 +313,9 @@ def prepare(env, profile: str, shots: list[Shot], run_dir: Path, timing: Optiona
     plan = {"profile": profile, "target": eff["target"], "cmd": cmd, "cwd": cwd, "env": run_env,
             "run_dir": str(base), "log": str(cfg / "openmw.log"), "screenshots": str(ud / "screenshots"),
             "copied_user_files": copied, "shots": [asdict(s) for s in shots],
-            "no_focus": bool((options or {}).get("no_focus"))}
+            "no_focus": bool((options or {}).get("no_focus")),
+            "resolution": list((options or {}).get("resolution") or [int(SETTINGS_OVERRIDES["Video"]["resolution x"]),
+                                                                     int(SETTINGS_OVERRIDES["Video"]["resolution y"])])}
     (base / "plan.json").write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
     return plan
 
@@ -548,12 +550,30 @@ def _vegetation_ratio(img) -> float:
     return veg / max(n, 1)
 
 
-def compare(a: Path, b: Path, out: Path, labels=("official", "fork")) -> dict:
+def geometry_check(sizes: dict, requested: Optional[list], tol: int = 4) -> dict:
+    """Etap 10: ujęcia porównywalne tylko przy rozmiarze obrazu równym żądanej rozdzielczości. OpenMW w oknie
+    (window mode 2) liczy rzut dla żądanej wysokości, a menedżer okien przycina okno do obszaru roboczego
+    (3440×1440 → 3440×1331 pod panelem KDE): zrzut obejmuje wtedy węższy kąt (pionowo 56,2° zamiast 60°), port
+    renderuje pełne 60° w przyciętym oknie – obraz OpenMW powiększony o 1440/1331 (2026-12-15, mur Pelagiadu)."""
+    bad = []
+    if requested:
+        for k, (w, h) in sizes.items():
+            if abs(w - int(requested[0])) > tol or abs(h - int(requested[1])) > tol:
+                bad.append(f"{k}: obraz {w}x{h} ≠ żądane {int(requested[0])}x{int(requested[1])} "
+                           "(okno przycięte – zmniejsz rozdzielczość do obszaru roboczego ekranu)")
+    vals = list(sizes.values())
+    if len(vals) >= 2 and any(abs(v[0] - vals[0][0]) > tol or abs(v[1] - vals[0][1]) > tol for v in vals[1:]):
+        bad.append(f"różne rozmiary ujęć: {sizes}")
+    return {"ok": not bad, "problems": bad}
+
+
+def compare(a: Path, b: Path, out: Path, labels=("official", "fork"), requested: Optional[list] = None) -> dict:
     try:
         from PIL import Image, ImageChops, ImageDraw, ImageStat
     except ImportError:
         return {"error": "brak Pillow — zainstaluj: .venv/bin/pip install -e '.[capture]'"}
     ia, ib = Image.open(a).convert("RGB"), Image.open(b).convert("RGB")
+    geom = geometry_check({labels[0]: ia.size, labels[1]: ib.size}, requested)
     if ia.size != ib.size:
         ib = ib.resize(ia.size)
     diff = ImageChops.difference(ia, ib)
@@ -569,7 +589,7 @@ def compare(a: Path, b: Path, out: Path, labels=("official", "fork")) -> dict:
     va, vb = _vegetation_ratio(ia), _vegetation_ratio(ib)
     return {"sheet": str(out), "size": [w, h], "mean_abs_diff_rgb": [round(x, 2) for x in stat.mean],
             "vegetation_ratio": {labels[0]: round(va, 4), labels[1]: round(vb, 4)},
-            "vegetation_delta": round(vb - va, 4)}
+            "vegetation_delta": round(vb - va, 4), "geometry": geom, "comparable": geom["ok"]}
 
 
 # --- przebieg w tle: python -m openmw_mcp.capture <run_dir> ---------------------------------------------
@@ -698,7 +718,8 @@ def run_all(run_dir: Path, timeout: float = 300.0) -> dict:
             for sid in sorted(set(fa) & set(fb)):
                 name = f"compare-{sid}.png" if len(plans) == 2 else f"compare-{sid}-{b}.png"
                 comparisons.append({"id": sid, "pair": [a, b],
-                                    **compare(Path(fa[sid]), Path(fb[sid]), run_dir / name, labels=(a, b))})
+                                    **compare(Path(fa[sid]), Path(fb[sid]), run_dir / name, labels=(a, b),
+                                              requested=plans[0].get("resolution"))})
     summary = {"run_dir": str(run_dir), "results": done, "comparisons": comparisons,
                "finished": dt.datetime.now().isoformat(timespec="seconds")}
     (run_dir / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
