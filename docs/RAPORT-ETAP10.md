@@ -2729,3 +2729,120 @@ stoi nieco inaczej (paralaksa bliskich obiektów ~30 px), więc mierzony obszar 
 (port ciemniejszy o ~30/255) – niewyjaśniona. Odwzorowanie oświetlenia w gamma wymaga własnego shadera dla wszystkich
 modeli (zastąpienie StandardMaterial3D) – zmiana architektury renderowania, do decyzji użytkownika.
 
+
+Uzupełnienie (2026-12-15, § 16.1): wniosek o paralaksie był błędny – różnica wynikała z przyciętego okna OpenMW
+(powiększenie 1440/1331), a nie z położenia kamery.
+
+## 16. Oświetlenie jak OpenMW 0.51, jasność nieba, scenariusz muru, `test_camera` (2026-12-15)
+
+Zgoda użytkownika (2026-12-15) na własny model oświetlenia zgodny z OpenMW 0.51 – najpierw prototyp na modelach
+reprezentatywnych, porównanie z działającym OpenMW, potem stopniowe wdrożenie z zachowaniem wariantów materiałów.
+Wszystkie porównania: RTX 5090 użytkownika, OpenMW 0.51 (profil `official-ref`) i port w trybie zrzutu MCP bez
+przejmowania fokusu, 3400×1300, pionowe FOV 60°, identyczne kamera, godzina, pogoda i ustawienia profilu.
+
+### 16.1 Scenariusz porównania muru (rozwiązane)
+
+Diagnostyka kamery portu (`MWGODOT_SHOT_CAMERA` przed zrzutem) pokazała położenie, kurs, pochylenie i FOV dokładnie
+jak w żądaniu. Rejestracja obrazów (SIFT + RANSAC, przekształcenie podobieństwa): skala 0,9243 względem środka kadru,
+przesunięcie ≈ 0 – jednorodne powiększenie, niezależne od głębi (nie paralaksa). OpenMW uruchamiany w oknie 3440×1440
+dostawał od menedżera okien obszar 3440×1331 (panel KDE), a rzut liczył dla 1440 wierszy: zrzut obejmował pionowo
+56,2° zamiast 60° (1331/1440 = 0,9243). Ściana z ujęcia to wieża `ex_common_tower_thatch` w Seyda Neen (komórka −2,−9).
+Poprawka w narzędziu (`capture.geometry_check`): porównanie wymaga obrazów o żądanym rozmiarze (tolerancja 4 px), inaczej
+`comparable: false` z opisem; plan zapisuje żądaną rozdzielczość; kolejka ujęć używa 3400×1300 (mieści się w obszarze
+roboczym). Po poprawce: skala 1,0000, przesunięcie < 0,1 px, mediana błędu dopasowania 0,18 px – mierzone obszary
+obejmują tę samą powierzchnię w obu silnikach. Test `test_geometry_check_clamped_window`.
+
+### 16.2 Model oświetlenia MWLit
+
+Odczytane ze źródeł OpenMW 0.51 (`objects.vert/frag`, `terrain.vert`, `groundcover.vert`, `lib/light/lighting.glsl`,
+`lightutil.cpp`, `nifloader.cpp`): domyślnie oświetlenie na wierzchołek; `shaded = diffuse × Σ punktowe + ambient ×
+otoczenie + emisja`, `lit = shaded + diffuse × słońce × max(N·L, 0)`, oba obcięte do [0, 1]; we fragmencie tekstura ×
+mix(shaded, lit, cień), potem poświata i mgła – wszystko w przestrzeni gamma. Światło punktowe: tłumienie z
+LightAttenuation (domyślnie liniowe 3/r), zanik od 0,75 promienia, promień = max(r, 16) × 1,75, odcięcie poza promieniem.
+Kolory wierzchołków – AmbientAndDiffuse. Teren: kolory wierzchołków jako ambient i diffuse, mieszanie warstw w gamma.
+Groundcover: lambert obustronny z przyciemnieniem pod kątem patrzenia, bez kolorów materiału.
+
+Implementacja (`shaders/mw_lighting.gdshaderinc`, `mw_lit.gd`, `mw_lit_lights.gd`, `shaders/mw_terrain_lit.gdshader`):
+ALBEDO = 0, EMISSION = część bez słońca podniesiona do 2,2 (potok portu: wartość liniowa L wyświetlana jako L^(1/2,2)),
+udział słońca przez `light()` światła kierunkowego × ATTENUATION (cienie Godota działają). Światła punktowe (do 64
+najbliższych kamerze) w teksturze globalnej. Odkryte przy tym: Godot importuje COLOR_0 z glTF bez konwersji, a
+StandardMaterial3D i dotychczasowy shader terenu mnożyły liniowe albedo przez surowe kolory wierzchołków – port był
+jaśniejszy na powierzchniach z kolorami wierzchołków. Warianty materiałów: alfa (nieprzezroczysty bez zapisu ALPHA –
+zapis przenosił materiał do przebiegu przezroczystego rysowanego po wodzie, zanurzone skały były widoczne nad taflą;
+test, mieszanie, addytywny) × strona × mgła, pierwsza osoba (fp_clip/fp_fov). Pozostają StandardMaterial3D: billboardy,
+kontrolery materiału, NiUVController (animacja uv1_offset), nietypowe mieszanie, materiały bez cieniowania.
+Test `render_lit` (18 sprawdzeń: wzór OpenMW przy kątach słońca 0–95° i otoczeniu 40/137, światło punktowe i poza
+promieniem, warianty) dodany do `tools/run_tests.sh`.
+
+### 16.3 Porównanie z OpenMW (zweryfikowane – obraz, RTX 5090)
+
+Średnie RGB obszarów (0–255), OpenMW / port StandardMaterial3D / port MWLit (`zrzuty/2026-12-15-071115`, `…-071710`):
+
+| Ujęcie | Mur | Teren | Kadłub | Żagiel |
+|---|---|---|---|---|
+| Południe | 23/27/25 · 36/38/38 · **23/26/25** | 34/32/15 · 43/41/25 · **35/32/16** | 26/26/24 · 30/31/29 · **25/26/24** | 77/78/70 · 81/82/74 · **76/77/69** |
+| Świt (6:00) | 12/19/25 · 17/24/36 · **12/19/25** | 5/6/4 · 8/10/10 · **5/6/4** | 7/7/8 · 9/10/10 · **7/7/8** | 34/47/59 · 33/46/62 · **33/47/59** |
+| Noc (23:00) | 5/7/7 · 10/11/11 · **5/6/6** | 6/7/6 · 9/12/13 · **6/7/6** | 8/10/12 · 10/12/16 · **7/9/11** | 17/19/18 · 21/23/22 · **17/19/18** |
+
+Średnia różnica całego kadru: południe 11,4 → 7,6, świt 5,3 → 3,4, noc 6,3 → 4,5; wnętrze Census and Excise Office
+(28 źródeł światła: świece, żyrandole, latarnie, ogień) 3,7 → 1,9 i 3,3 → 2,5 (dwa ujęcia). Powtarzalność OpenMW między
+dwoma identycznymi ujęciami: 2,3. Pozostała część różnicy kadru to niebo, mgła na dalekich obiektach i woda (§ 16.8).
+
+### 16.4 Zgodność z efektami i wydajność (RTX 5090)
+
+Sprawdzone na obrazie: cienie słońca (ATTENUATION), odbicia wody, mgła (efekt kompozytora), alfa test roślinności,
+światła punktowe we wnętrzu, pierwsza osoba (uniformy fp_clip/fp_fov), NiUVController (materiał bez zmian, test).
+Pomiar w trybie zrzutu (`MWGODOT_SHOT_PERF`: druga połowa 240 klatek przed zrzutem, `zrzuty/2026-12-15-072450`):
+
+| Ujęcie | GPU [ms] seria 1 / 2: StdMat → MWLit | Wywołania rysowania | Czas klatki p50 [ms] (seria 1) |
+|---|---|---|---|
+| Dzień | 0,99 / 0,91 → 0,98 / 1,07 | 5084 → 3701 | 10,4 → 10,4 |
+| Dzień z cieniami | 1,05 / 1,26 → 0,97 / 1,32 | 5656 → 4138 | 10,6 → 9,7 |
+| Wnętrze | 0,39 → 0,33 | 364 → 357 | 6,3 → 6,9 (seria 2: 2,8 → 2,4) |
+
+Klatka ograniczona przez CPU (logika gry), GPU bez istotnej zmiany, wywołań rysowania o 27 % mniej. Wyniki z Xvfb/
+lavapipe nie są równoważne RTX 5090; pomiar RTX dotyczy ujęć z trybu zrzutu.
+
+### 16.5 Wdrożenie – etap 1
+
+Domyślnie `lighting_model = "openmw"` dla kategorii porównanych z OpenMW (`MWLit.PHASE1`): teren i roślinność gruntowa,
+`meshes/x/` i `meshes/i/` (budowle i wnętrza), `meshes/f/` (flora, skały), `meshes/l/` (światła), `meshes/m/`,
+`meshes/o/` (przedmioty, pojemniki). Postacie, pancerze, ubrania, broń i stworzenia – nadal StandardMaterial3D do
+porównania ujęciami postaci (etap 2). `"lighting_model": "godot"` przywraca poprzedni materiał, `"lighting_models"`
+wybiera kategorie (pusta lista – wszystkie). Kontrola na RTX z ustawieniami domyślnymi (`zrzuty/2026-12-15-073140`):
+mur 23/26/25 (OpenMW 23/27/25), teren 35/32/16 (34/32/15), noc 5/6/6 (5/7/7), bez błędów shaderów i skryptów.
+
+### 16.6 Jasność nieba (~30/255) – przyczyna potwierdzona, poprawka w shaderze nieba
+
+Przyczyna: port mieszał kolor nieba z kolorem mgły liniowo (`smoothstep(−0,02; 0,35)` od wysokości kierunku).
+OpenMW rysuje walec `sky_atmosphere.nif` (promień ≈ 1587 j., pierścienie na 100 i 800 j., alfa wierzchołków 1 u góry
+i 0 u dołu – ModVertexAlphaVisitor::Atmosphere) kolorem nieba nad kolorem czyszczenia = kolor mgły, w gamma. Przy 20,7°
+nad horyzontem (górny pas kadru) alfa OpenMW = 0,72 – przewidywane niebo bez chmur 126/161/218, port dawał czysty
+kolor nieba 95/135/203; różnica w kanale R ~30/255, zgodna z pomiarem. Modele (MWLit) nie mają z tym związku.
+Poprawka: shader nieba liczy przecięcie kierunku z walcem odczytanym z modelu (`atmosphere_cylinder`, test w
+`test_cloud_dome`). Po poprawce (`…-071710`, pasy po 130 wierszy od góry): OpenMW 113/134/165 i 112/129/152, port
+112/133/164 i 114/130/154. W nocy zostaje różnica +7/255 (§ 16.8).
+
+### 16.7 `test_camera` w pełnym przebiegu (rozwiązane)
+
+Przyczyna: pytanie o wczytanie po śmierci (askLoadRecent) liczone timerem w czasie rzeczywistym; przy długich klatkach
+okno pytania (tryb GUI) otwierało się w trakcie krótkiego wciśnięcia zmiany widoku. Odtworzone: `--frame-delay 900`
+– przed poprawką FAIL (tryb podglądu, pusta kolejka, GUI aktywne po 113 s rzeczywistych), po poprawce 45/45. Poprawka
+w grze: animacja śmierci w czasie gry (jak animacje); test spowalnia czas gry od śmierci do sprawdzenia kolejki.
+
+### 16.8 Wykryte i otwarte (etap 10 pozostaje otwarty)
+
+- Mgła na dalekich obiektach słabsza w porcie (drzewa na horyzoncie w dzień: 143/160/181 wobec 155/172/193 w OpenMW;
+  w nocy odwrotnie – mgła jaśniejsza); dotyczy obu materiałów, więc nie MWLit.
+- Niebo nocne jaśniejsze o ~7/255 po poprawce walca atmosfery.
+- Kontrolery migotania i pulsowania świateł (flicker/pulse) nieodwzorowane w porcie.
+- Konwerter nie zapisuje trybu oświetlenia materiału (lightmode Emissive) ani kolorów wierzchołków w trybie Emission –
+  wymaga ponownej konwersji danych użytkownika (nie wykonano).
+- MWLit etap 2: postacie, pancerze, ubrania, broń, stworzenia – porównanie ujęciami postaci przed włączeniem.
+
+### 16.9 Testy
+
+Po każdej poprawce testy regresji (render_lit, test_cloud_dome, render_night_sky, test_camera, test_distant_land,
+pytest MCP 151). Pełny `tools/run_tests.sh --keep-going` (chmura, Xvfb + lavapipe) na końcowym kodzie: **121/121
+zaliczonych** (120 + nowy `render_lit`), w tym `test_camera` i `test_start_game`. Przebieg pośredni przed poprawką
+timera śmierci: 119/120 (`test_camera`). Wyniki z lavapipe nie są równoważne RTX 5090.

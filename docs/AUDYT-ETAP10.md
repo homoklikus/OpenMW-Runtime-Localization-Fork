@@ -173,3 +173,15 @@ zwalnianie przed celem, klucz NPC na przebudowanym węźle, pułapki i zamki jak
 synchronizacja mapy nawigacji świata 25–100 s, jasność ścian/nieba w ujęciach wody, porównanie AiWander (narzędzie
 OpenMW zapisuje niepełną listę aktorów) (`test_camera` zależny od czasu – naprawiony w teście). Etapu nie zamykać do ich rozwiązania.
 
+
+## 10. AiWander, nawigacja świata, oświetlenie jak OpenMW 0.51 (2026-12-14/15, `RAPORT-ETAP10.md` § 15–16)
+
+Rozwiązane: porównanie AiWander (narzędzie – dzielenie długich rekordów; pakiety i promień zgodne), synchronizacja
+mapy nawigacji świata (0,9–4,2 s zamiast 33–100 s; siatki zwolnionych komórek usuwane), scenariusz porównania muru
+(okno OpenMW przycięte przez menedżer okien – kontrola geometrii w narzędziu, skala po poprawce 1,0000), jasność nieba
+(walec atmosfery jak SkyManager, mieszanie z mgłą w gamma), `test_camera` w pełnym przebiegu (timer śmierci w czasie
+gry). Nowy model oświetlenia MWLit (gamma, na wierzchołek, jak objects/terrain/groundcover OpenMW 0.51): mur, teren,
+kadłub, żagiel w dzień/świt/noc i wnętrze z 28 światłami ≤ 2/255 od OpenMW; GPU bez zmian, wywołań rysowania −27 %;
+wdrożony domyślnie dla terenu, roślinności, budowli, wnętrz, świateł i przedmiotów (etap 1). Otwarte: mgła na
+dalekich obiektach, niebo nocne +7/255, flicker/pulse świateł, tryb Emissive w konwerterze, MWLit dla postaci
+i wyposażenia (etap 2). Etapu nie zamykać do ich rozwiązania.

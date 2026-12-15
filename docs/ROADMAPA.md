@@ -82,6 +82,12 @@ Priorytety: **P1** – widoczne w każdej sesji gry, **P2** – częste, **P3** 
    komórek, zwalnianie, klucze, zamki i pułapki). Otwarte przed zamknięciem etapu: czas synchronizacji mapy
    nawigacji świata, jasność ścian/nieba w ujęciach wody, porównanie AiWander.
 
+9. **AiWander, nawigacja świata, oświetlenie (2026-12-14/15, `RAPORT-ETAP10.md` § 15–16)**: AiWander zgodny,
+   synchronizacja siatki świata w sekundach, scenariusz muru (kontrola geometrii ujęć), niebo (walec atmosfery),
+   `test_camera`, model oświetlenia MWLit zgodny z OpenMW 0.51 – etap 1 wdrożenia (teren, roślinność, budowle,
+   wnętrza, światła, przedmioty). Otwarte przed zamknięciem etapu: mgła na dalekich obiektach, niebo nocne,
+   migotanie świateł, tryb Emissive w konwerterze, MWLit etap 2 (postacie, wyposażenie, stworzenia).
+
 ## 5. Optymalizacja (na końcu – rozpoczęta)
 
 Pomiar i dwie tury poprawek – RAPORT-ETAP10 7.21x i 7.21y (~62 → ~90 FPS w Seyda Neen na RTX 5090);
