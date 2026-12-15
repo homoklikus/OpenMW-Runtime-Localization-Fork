@@ -1,4 +1,5 @@
 extends Node3D
+const MWLit := preload("res://scripts/mw/mw_lit.gd")
 ## Gra: strumieniowanie komórek wokół gracza z przekonwertowanych danych.
 ## Argumenty (po "--"): --data=KATALOG  --project=KATALOG  --cell="Nazwa wnętrza"  --pos=x,y,z (MW)
 ## Domyślne wartości: ustawienia projektu mwgodot/*.
@@ -414,6 +415,15 @@ func _ready() -> void:
 	if regs is Dictionary:
 		envr.regions = regs
 	add_child(envr)
+	# oświetlenie modeli jak OpenMW (MWLit): „lighting_model” = "openmw" (domyślnie) | "godot" (StandardMaterial3D);
+	# „lighting_models” – podciągi ścieżek modeli objętych materiałem MWLit (puste – wszystkie; domyślnie etap 1
+	# wdrożenia: teren, roślinność, budowle, wnętrza, światła i przedmioty – MWLit.PHASE1)
+	MWLit.mode = String(settings.get("lighting_model", "openmw"))
+	MWLit.only_models = PackedStringArray(settings.get("lighting_models", MWLit.PHASE1))
+	lit_lights = preload("res://scripts/mw/mw_lit_lights.gd").new()
+	lit_lights.name = "LitLights"
+	lit_lights.envr = envr
+	add_child(lit_lights)
 	_setup_hud()
 	script_settings = preload("res://scripts/mw/mw_script_settings.gd").new()
 	script_settings.setup(self, player_storage_path())
@@ -2431,6 +2441,19 @@ func _apply_light_settings() -> void:
 	var changed := fe != MWCellBuilder.light_fade_end or fs != MWCellBuilder.light_fade_start
 	MWCellBuilder.light_fade_end = fe
 	MWCellBuilder.light_fade_start = fs
+	# LightAttenuation (Fallback::Map; brakujące – domyślne Morrowind.ini) dla tłumienia świateł MWLit
+	var fa: Dictionary = MWCellBuilder.att_fallback
+	for pair in [["UseConstant", "use_constant", "b"], ["ConstantValue", "constant", "f"], ["UseLinear", "use_linear", "b"],
+			["LinearMethod", "linear_method", "i"], ["LinearValue", "linear", "f"], ["LinearRadiusMult", "linear_radius_mult", "f"],
+			["UseQuadratic", "use_quadratic", "b"], ["QuadraticMethod", "quadratic_method", "i"], ["QuadraticValue", "quadratic", "f"],
+			["QuadraticRadiusMult", "quadratic_radius_mult", "f"], ["OutQuadInLin", "out_quad_in_lin", "b"]]:
+		var v := fallback("LightAttenuation_" + String(pair[0])).strip_edges()
+		if v.is_empty():
+			continue
+		match String(pair[2]):
+			"b": fa[pair[1]] = v.to_int() != 0
+			"i": fa[pair[1]] = v.to_int()
+			_: fa[pair[1]] = v.to_float()
 	if changed:
 		for l in get_tree().root.find_children("*", "OmniLight3D", true, false):
 			MWCellBuilder.apply_light_fade(l)
@@ -2804,6 +2827,35 @@ func _wolf_diag_tick(dt: float) -> void:
 		out[pair[0]] = d
 	print("MWGODOT_WOLF ", JSON.stringify(out))
 
+## Czas klatki w trybie zrzutu (druga połowa klatek przed zrzutem – po wczytaniu): średnia, percentyle, GPU –
+## porównanie wydajności wariantów (np. oświetlenie MWLit) przy identycznej kamerze, bez sterowania oknem.
+var _shot_ft := PackedFloat32Array()
+var _shot_gpu := 0.0
+
+func _shot_perf_tick(delta: float) -> void:
+	var n := int(arg("shot-frames", "120"))
+	if arg("screenshot").is_empty():
+		return
+	if _frames == n / 2:
+		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	elif _frames > n / 2 and _frames <= n:
+		_shot_ft.append(delta * 1000.0)
+		_shot_gpu += RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
+
+func _shot_perf_line() -> String:
+	if _shot_ft.is_empty():
+		return "{}"
+	var fr := _shot_ft.duplicate()
+	fr.sort()
+	var tot := 0.0
+	for f in fr:
+		tot += f
+	var pct := func(q: float) -> float: return snappedf(fr[clampi(int(ceil(q * fr.size())) - 1, 0, fr.size() - 1)], 0.01)
+	return JSON.stringify({"n": fr.size(), "mean_ms": snappedf(tot / fr.size(), 0.01), "p50": pct.call(0.5),
+		"p95": pct.call(0.95), "p99": pct.call(0.99), "max": snappedf(fr[fr.size() - 1], 0.01),
+		"gpu_ms": snappedf(_shot_gpu / fr.size(), 0.01),
+		"draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)})
+
 func _capture_tick() -> void:
 	var shot := arg("screenshot")
 	if shot.is_empty() or _frames != int(arg("shot-frames", "120")):
@@ -2822,8 +2874,17 @@ func _capture_tick() -> void:
 			print("MWGODOT_PRECIP rain=", pr.rain, " drops=", pr.pos.size(), " drawn=", pr._mm.multimesh.visible_instance_count,
 				" rate=", snappedf(pr.rate, 0.1), " alpha=", snappedf(pr.alpha, 0.01),
 				" effect=", pr.effect_node.name if pr.get("effect_node") != null else "", " weather=", envr.weather, " flash=", snappedf(envr.flash, 0.01))
+	# kamera w chwili zrzutu (MW): porównania z OpenMW wymagają identycznego położenia i kierunku
+	var vcam := get_viewport().get_camera_3d()
+	if vcam != null:
+		var cp := MWCoords.godot_to_mw(vcam.global_position)
+		var fw := -vcam.global_transform.basis.z
+		print("MWGODOT_SHOT_CAMERA ", JSON.stringify({"pos": [snappedf(cp.x, 0.1), snappedf(cp.y, 0.1), snappedf(cp.z, 0.1)],
+			"yaw": snappedf(atan2(fw.x, -fw.z), 0.0001), "pitch": snappedf(-asin(clampf(fw.y, -1.0, 1.0)), 0.0001),
+			"fov": vcam.fov, "keep_aspect": vcam.keep_aspect, "requested": arg("camera")}))
 	DirAccess.make_dir_recursive_absolute(shot.get_base_dir())
 	var err := img.save_png(shot)
+	print("MWGODOT_SHOT_PERF ", _shot_perf_line())
 	print("MWGODOT_SHOT ", shot, " ", img.get_width(), "x", img.get_height(), " err=", err,
 		" flora=", JSON.stringify(builder.flora.stats if builder.flora else {}))
 	var sp := arg("save")
@@ -2870,6 +2931,7 @@ func _process(_d: float) -> void:
 			_combat_diag_tick(_d)
 	_perf_mark("weapon+anim_layers")
 	_frames += 1
+	_shot_perf_tick(_d)
 	if game_state == "nogame":
 		return
 	if player != null and audio != null:
@@ -4745,6 +4807,8 @@ func swish_sound(f: Dictionary) -> String:
 			if not w.is_empty():
 				return w
 	return "Weapon Swish"
+
+var lit_lights: Node = null            # MWLitLights – dane świateł dla materiałów MWLit
 
 ## Wartość Fallback::Map (world/fallbacks.json gracza, brakujące – domyślne OpenMW).
 func fallback(key: String) -> String:

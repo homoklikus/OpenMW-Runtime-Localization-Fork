@@ -301,6 +301,11 @@ if [[ $RENDER == 1 ]]; then
     > "$WORK/night_sky_render.log" 2>&1 \
     || { grep -E "FAIL|ERROR" "$WORK/night_sky_render.log" | head; echo "render_night_sky: BŁĄD"; exit 1; }
   grep RESULT "$WORK/night_sky_render.log"; pass "render_night_sky.gd"
+  # oświetlenie jak OpenMW 0.51 (MWLit): wzór objects.vert/frag w przestrzeni gamma, światła punktowe, warianty
+  eval $XV "$GODOT" --path "$ROOT/godot" --resolution 128x128 -s res://tests/render_lit.gd \
+    > "$WORK/lit_render.log" 2>&1 \
+    || { grep -E "FAIL|ERROR" "$WORK/lit_render.log" | head; echo "render_lit: BŁĄD"; exit 1; }
+  grep RESULT "$WORK/lit_render.log" | cut -c1-300; pass "render_lit.gd"
   (cd "$ROOT/launcher" && QT_QPA_PLATFORM=offscreen $PY tools/screenshots.py "$WORK" >/dev/null 2>&1 && echo "SHOT launcher (Qt)") || true
 fi
 if [[ ${#FAILED[@]} -gt 0 ]]; then

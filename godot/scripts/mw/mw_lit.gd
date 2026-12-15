@@ -1,0 +1,215 @@
+
+extends RefCounted
+## Materiał oświetlany jak OpenMW 0.51 (shaders/mw_lighting.gdshaderinc): oświetlenie na wierzchołek w przestrzeni
+## gamma, tekstura × światło, emisja i mapa poświaty po oświetleniu, alfa (mieszanie, addytywne, test).
+## Wyjście: EMISSION = część bez słońca, część słońca przez light() kierunkowego (ATTENUATION – cień Godota).
+## Warianty: tryb alfa × strona × mgła (efekt kompozytora dla nieprzezroczystych). Materiały, których shader nie
+## obsługuje (billboard, kontrolery materiału, nietypowe mieszanie), zostają StandardMaterial3D.
+
+const SHADER_TEMPLATE := """shader_type spatial;
+render_mode %s, %s, %s, specular_disabled, ambient_light_disabled%s;
+#include "res://shaders/mw_lighting.gdshaderinc"
+
+uniform sampler2D tex_albedo : filter_linear_mipmap, repeat_enable;
+uniform bool has_tex = false;
+uniform sampler2D tex_glow : filter_linear_mipmap, repeat_enable;
+uniform bool has_glow = false;
+uniform vec4 mat_diffuse = vec4(1.0);     // NiMaterialProperty: diffuse (rgb) i alfa
+uniform vec3 mat_ambient = vec3(1.0);
+uniform vec3 mat_emission = vec3(0.0);
+uniform int vc_mode = 0;                  // 0 – bez kolorów wierzchołków, 1 – AmbientAndDiffuse
+uniform vec3 uv1_scale = vec3(1.0);
+uniform vec3 uv1_offset = vec3(0.0);
+uniform float alpha_ref = 0.5;
+uniform bool groundcover = false;         // shader groundcover OpenMW (roślinność gruntowa)
+%s
+varying vec3 v_shaded;
+varying vec3 v_lit;
+varying float v_alpha;
+varying vec3 f_sun;                       // fragment → light(): udział słońca (liniowo)
+
+void vertex() {
+%s
+	UV = UV * uv1_scale.xy + uv1_offset.xy;
+	vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 wn = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+	vec3 dcol = vc_mode == 1 ? COLOR.rgb : mat_diffuse.rgb;
+	vec3 acol = vc_mode == 1 ? COLOR.rgb : mat_ambient;
+	v_alpha = vc_mode == 1 ? COLOR.a * mat_diffuse.a : mat_diffuse.a;
+	vec3 sh;
+	vec3 li;
+	if (groundcover)
+		mw_groundcover_lighting(wpos, wn, normalize(wpos - CAMERA_POSITION_WORLD), sh, li);
+	else
+		mw_vertex_lighting(wpos, wn, dcol, acol, mat_emission, sh, li);
+	v_shaded = sh;
+	v_lit = li;
+}
+
+void fragment() {
+	vec4 t = has_tex ? texture(tex_albedo, UV) : vec4(1.0);
+	vec3 glow = has_glow ? texture(tex_glow, UV).rgb : vec3(0.0);
+	vec3 shaded = mw_to_scene(t.rgb * v_shaded + glow);
+	vec3 lit = mw_to_scene(t.rgb * v_lit + glow);
+	ALBEDO = vec3(0.0);
+	%s%s
+}
+
+void light() {
+	if (LIGHT_IS_DIRECTIONAL)
+		SPECULAR_LIGHT += f_sun * ATTENUATION;
+}
+"""
+
+static var _shaders := {}
+
+## Kod shadera dla wariantu: alpha – "opaque" | "test" | "blend" | "add"; cull – "back" | "front" | "disabled".
+static func shader_code(alpha: String, cull: String, fog_effect: bool) -> String:
+	var blend := "blend_add" if alpha == "add" else "blend_mix"
+	var depth := "depth_draw_opaque" if alpha in ["opaque", "test"] else "depth_draw_never"
+	var fog := ", fog_disabled" if fog_effect and alpha in ["opaque", "test"] else ""
+	# słońce: przez light() kierunkowego (cień Godota) – gdy w scenie nie ma światła kierunkowego, od razu w emisji
+	var out := "if (mw_sun_dir.w > 0.5) { EMISSION = shaded; f_sun = lit - shaded; } else { EMISSION = lit; f_sun = vec3(0.0); }"
+	# nieprzezroczysty: bez zapisu ALPHA (zapis – nawet 1,0 – przenosi materiał do przebiegu przezroczystego Godota,
+	# rysowanego po wodzie: zanurzone skały widoczne nad taflą, ujęcie mur-mwlit 2026-12-15)
+	var at := ""
+	if alpha == "test":
+		at = "\n\tALPHA = t.a * v_alpha;\n\tALPHA_SCISSOR_THRESHOLD = alpha_ref;"
+	elif alpha != "opaque":
+		at = "\n\tALPHA = t.a * v_alpha;"
+	# pierwsza osoba (MWFirstPerson: fp_clip / fp_fov – jak use_z_clip_scale / use_fov_override w BaseMaterial3D)
+	const FP := preload("res://scripts/mw/mw_first_person.gd")
+	return SHADER_TEMPLATE % [blend, "cull_" + cull, depth, fog, FP.SHADER_UNIFORMS, FP.SHADER_VERTEX, out, at]
+
+static func shader(alpha: String, cull: String, fog_effect: bool) -> Shader:
+	var key := "%s|%s|%s" % [alpha, cull, fog_effect]
+	if not _shaders.has(key):
+		var sh := Shader.new()
+		sh.code = shader_code(alpha, cull, fog_effect)
+		_shaders[key] = sh
+	return _shaders[key]
+
+## Czy materiał da się zastąpić (warianty obsługiwane przez shader).
+static func supported(bm: BaseMaterial3D, ex: Dictionary) -> bool:
+	if bm == null or bm.billboard_mode != BaseMaterial3D.BILLBOARD_DISABLED:
+		return false
+	if not (ex.get("mw_mat_controllers", []) as Array).is_empty():
+		return false
+	if bm.blend_mode not in [BaseMaterial3D.BLEND_MODE_MIX, BaseMaterial3D.BLEND_MODE_ADD]:
+		return false
+	if bm.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+		return false
+	return true
+
+## ShaderMaterial z materiału glTF (NiMaterialProperty w extras mw_material; nifloader.cpp: diffuse/ambient domyślnie
+## 1, kolory wierzchołków – AmbientAndDiffuse, gdy siatka je ma).
+static func from_material(bm: BaseMaterial3D, ex: Dictionary, has_vc: bool, fog_effect: bool) -> ShaderMaterial:
+	var alpha := "opaque"
+	if bm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
+		alpha = "test"
+	elif bm.blend_mode == BaseMaterial3D.BLEND_MODE_ADD:
+		alpha = "add"
+	elif bm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+		alpha = "blend"
+	var cull := "back"
+	if bm.cull_mode == BaseMaterial3D.CULL_DISABLED:
+		cull = "disabled"
+	elif bm.cull_mode == BaseMaterial3D.CULL_FRONT:
+		cull = "front"
+	var sm := ShaderMaterial.new()
+	sm.shader = shader(alpha, cull, fog_effect)
+	var mat: Dictionary = ex.get("mw_material", {})
+	var dif: Array = mat.get("diffuse", [1.0, 1.0, 1.0])
+	var amb: Array = mat.get("ambient", [1.0, 1.0, 1.0])
+	var emi: Array = mat.get("emissive", [0.0, 0.0, 0.0])
+	var a: float = float(mat.get("alpha", 1.0))
+	if mat.is_empty():
+		a = bm.albedo_color.a
+	sm.set_shader_parameter("mat_diffuse", Vector4(float(dif[0]), float(dif[1]), float(dif[2]), a))
+	sm.set_shader_parameter("mat_ambient", Vector3(float(amb[0]), float(amb[1]), float(amb[2])))
+	sm.set_shader_parameter("mat_emission", Vector3(float(emi[0]), float(emi[1]), float(emi[2])))
+	sm.set_shader_parameter("vc_mode", 1 if has_vc and bool(ex.get("mw_vertex_colors", true)) else 0)
+	if bm.albedo_texture != null:
+		sm.set_shader_parameter("tex_albedo", bm.albedo_texture)
+		sm.set_shader_parameter("has_tex", true)
+	if bm.emission_enabled and bm.emission_texture != null:
+		sm.set_shader_parameter("tex_glow", bm.emission_texture)
+		sm.set_shader_parameter("has_glow", true)
+	sm.set_shader_parameter("uv1_scale", bm.uv1_scale)
+	sm.set_shader_parameter("uv1_offset", bm.uv1_offset)
+	sm.set_shader_parameter("alpha_ref", bm.alpha_scissor_threshold)
+	sm.render_priority = bm.render_priority
+	sm.set_meta("mw_lit", true)
+	if bm.has_meta("extras"):
+		sm.set_meta("extras", bm.get_meta("extras"))
+	return sm
+
+## Tryb oświetlenia modeli: "godot" (StandardMaterial3D) albo "openmw" (MWLit); only_models – podciągi ścieżek
+## modeli (małe litery) objętych MWLit w prototypie (puste – wszystkie).
+static var mode := "godot"
+static var only_models := PackedStringArray()
+## Etap 1 wdrożenia (2026-12-15): kategorie porównane z OpenMW 0.51 na RTX 5090 (dzień, świt, noc, wnętrze z wieloma
+## światłami – zgodność ≤ 2/255 w mierzonych obszarach): teren i roślinność gruntowa, budowle i elementy wnętrz
+## (meshes/x, meshes/i), flora i skały (meshes/f), światła (meshes/l), przedmioty (meshes/m, meshes/o).
+## Postacie, pancerze, ubrania, broń i stworzenia – nadal StandardMaterial3D do porównania ujęciami postaci.
+const PHASE1 := ["terrain", "flora", "meshes/x/", "meshes/i/", "meshes/f/", "meshes/l/", "meshes/m/", "meshes/o/"]
+static var stats := {"converted": 0, "kept": 0}
+
+static func enabled_for(glb_rel: String) -> bool:
+	if mode != "openmw":
+		return false
+	if only_models.is_empty():
+		return true
+	var p := glb_rel.to_lower()
+	for s in only_models:
+		if p.contains(String(s).to_lower()):
+			return true
+	return false
+
+## Materiały powierzchni siatek modelu (zasoby wspólne sceny – zmiana obejmuje wszystkie instancje).
+static func apply_packed(ps: PackedScene, glb_rel: String) -> void:
+	if ps == null or not enabled_for(glb_rel):
+		return
+	var inst := ps.instantiate()
+	if inst == null:
+		return
+	apply_node(inst)
+	inst.free()
+
+static func apply_node(root: Node) -> void:
+	var fog_fx: bool = preload("res://scripts/mw/mw_fog_effect.gd").in_use
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null or not (mi.mesh is ArrayMesh) or mi.has_meta("mw_collision_only"):
+			continue
+		if _has_uv_controller(mi):
+			stats.kept += mi.mesh.get_surface_count()     # NiUVController animuje uv1_offset materiału BaseMaterial3D
+			continue
+		for s in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(s)
+			if m is ShaderMaterial and m.has_meta("mw_lit"):
+				continue
+			var bm := m as BaseMaterial3D
+			var ex: Dictionary = bm.get_meta("extras", {}) if bm != null and bm.has_meta("extras") else {}
+			if not supported(bm, ex):
+				stats.kept += 1
+				continue
+			var has_vc: bool = (mi.mesh.surface_get_format(s) & Mesh.ARRAY_FORMAT_COLOR) != 0
+			mi.mesh.surface_set_material(s, from_material(bm, ex, has_vc, fog_fx))
+			stats.converted += 1
+
+static func _has_uv_controller(mi: Node) -> bool:
+	var ex = mi.get_meta("extras") if mi.has_meta("extras") else {}
+	if not (ex is Dictionary):
+		return false
+	for c in (ex as Dictionary).get("mw_controllers", []):
+		if c is Dictionary and String(c.get("type", "")) == "uv":
+			return true
+	return false
+
+## Shader terenu: oświetlany jak OpenMW (mw_terrain_lit), gdy tryb „openmw” obejmuje teren („terrain” na liście
+## lub lista pusta); inaczej podany (dotychczasowy).
+static func terrain_base(base: Shader) -> Shader:
+	if enabled_for("terrain"):
+		return preload("res://shaders/mw_terrain_lit.gdshader")
+	return base

@@ -1,5 +1,6 @@
 class_name MWModelCache
 extends RefCounted
+const MWLit := preload("res://scripts/mw/mw_lit.gd")
 ## Wczytywanie modeli GLB w czasie działania (GLTFDocument) z katalogu danych gracza.
 ## Wyeksportowana gra nie może importować zasobów edytorem, dlatego przekonwertowane dane
 ## (poza res://) ładujemy dynamicznie i przetwarzamy wg znaczników `extras` z konwertera:
@@ -82,6 +83,7 @@ func get_scene(glb_rel: String) -> PackedScene:
 		errors.append("%s: brak pliku" % glb_rel)
 	if ps:
 		preload("res://scripts/mw/mw_fog_effect.gd").opaque_without_env_fog(ps)
+		MWLit.apply_packed(ps, glb_rel)
 	stats.load_ms += (Time.get_ticks_usec() - t0) / 1000.0
 	if ps:
 		stats.loaded += 1

@@ -285,6 +285,41 @@ static func configure_light(ol: OmniLight3D, radius_units: float, color: Color) 
 	ol.light_energy = pow(r / 3.0, GAMMA)
 	ol.light_specular = 0.0
 	ol.shadow_enabled = false
+	# dane dla materiałów MWLit (oświetlenie jak OpenMW w przestrzeni gamma, MWLitLights): kolor, promień
+	# z mnożnikiem, tłumienie configureLight (stałe, liniowe, kwadratowe – na jednostkę MW)
+	var ru := maxf(radius_units, 16.0)
+	ol.set_meta("mw_color", color)
+	ol.set_meta("mw_radius_lit", ru * LIGHT_RADIUS_MULT)
+	ol.set_meta("mw_attenuation", attenuation(ru))
+	ol.set_meta("mw_base_energy", ol.light_energy)
+	ol.add_to_group("mw_point_lights")
+
+## lightutil.cpp configureLight z wartościami LightAttenuation (Morrowind.ini: UseConstant 0, UseLinear 1,
+## LinearMethod 1, LinearValue 3, LinearRadiusMult 1, UseQuadratic 0): (stałe, liniowe, kwadratowe).
+static var att_fallback := {"use_constant": false, "constant": 0.0, "use_linear": true, "linear": 3.0,
+	"linear_method": 1, "linear_radius_mult": 1.0, "use_quadratic": false, "quadratic": 0.0,
+	"quadratic_method": 2, "quadratic_radius_mult": 1.0, "out_quad_in_lin": false}
+
+static func attenuation(radius_units: float, exterior := true) -> Vector3:
+	var f := att_fallback
+	var c := float(f.constant) if bool(f.use_constant) else 0.0
+	var l := 0.0
+	var q := 0.0
+	if bool(f.use_linear):
+		var lm := int(f.linear_method)
+		l = float(f.linear) if lm == 0 else 0.01
+		var rl := radius_units * float(f.linear_radius_mult)
+		if rl > 0.0 and (lm == 1 or lm == 2):
+			l = float(f.linear) / pow(rl, float(lm))
+	if bool(f.use_quadratic) and (not bool(f.out_quad_in_lin) or exterior):
+		var qm := int(f.quadratic_method)
+		q = float(f.quadratic) if qm == 0 else 0.01
+		var rq := radius_units * float(f.quadratic_radius_mult)
+		if rq > 0.0 and (qm == 1 or qm == 2):
+			q = float(f.quadratic) / pow(rq, float(qm))
+	if c == 0.0 and l == 0.0 and q == 0.0:
+		c = 1.0
+	return Vector3(c, l, q)
 
 ## Kolizje modelu aktora (siatki bez szkieletu dostają StaticBody3D w MWModelCache) – usuwane: kapsuła aktora
 ## stała w nich i była wypychana (NPC „dryfowały”).

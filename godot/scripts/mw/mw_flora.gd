@@ -1,4 +1,5 @@
 extends RefCounted
+const MWLit := preload("res://scripts/mw/mw_lit.gd")
 ## Roślinność (groundcover) – rysowanie roślin wyliczonych przez konwerter (mwconv/flora.py, port forka OpenMW RLF:
 ## groundcover z wtyczek, flora proceduralna, reguły Remirosa). Jak w OpenMW: bez kolizji, instancjonowane
 ## (MultiMesh na model i komórkę), wymuszony test alfa (próg 128/255), bez cieni, ograniczony zasięg widoczności.
@@ -127,6 +128,15 @@ func _model_parts(glb: String) -> Array:
 			var mesh := _up_normals(m.mesh)
 			for si in mesh.get_surface_count():
 				var mat = mesh.surface_get_material(si)
+				if mat is ShaderMaterial and (mat as ShaderMaterial).has_meta("mw_lit"):
+					# model już z MWLit (MWModelCache) – wariant groundcover: test alfa 128/255, bez kolorów wierzchołków
+					var gm := (mat as ShaderMaterial).duplicate() as ShaderMaterial
+					gm.shader = MWLit.shader("test", "back", preload("res://scripts/mw/mw_fog_effect.gd").in_use)
+					gm.set_shader_parameter("alpha_ref", 128.0 / 255.0)
+					gm.set_shader_parameter("vc_mode", 0)
+					gm.set_shader_parameter("groundcover", true)
+					mesh.surface_set_material(si, gm)
+					continue
 				if mat is BaseMaterial3D:
 					var bm := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
 					bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
@@ -136,6 +146,12 @@ func _model_parts(glb: String) -> Array:
 					# kolor wierzchołków w modelach Remirosa to znacznik wiatru MGE XE (np. kamienie: 0,1,1 = bez
 					# kołysania), nie kolor – shader groundcover OpenMW go nie używa (wcześniej: turkusowe kamienie)
 					bm.vertex_color_use_as_albedo = false
+					if MWLit.enabled_for("flora") or MWLit.enabled_for(glb):
+						# groundcover jak OpenMW (MWLit): test alfa 128/255, bez kolorów wierzchołków i materiału
+						var sm: ShaderMaterial = MWLit.from_material(bm, {}, false, preload("res://scripts/mw/mw_fog_effect.gd").in_use)
+						sm.set_shader_parameter("groundcover", true)
+						mesh.surface_set_material(si, sm)
+						continue
 					mesh.surface_set_material(si, bm)
 			out.append([mesh, _relative(m, scene)])
 		scene.free()

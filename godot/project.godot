@@ -83,3 +83,23 @@ mw_water_clip_y={
 "type": "float",
 "value": -100000.0
 }
+mw_sun_dir={
+"type": "vec4",
+"value": Vector4(0, 1, 0, 0)
+}
+mw_sun_diffuse={
+"type": "vec4",
+"value": Vector4(1, 1, 1, 1)
+}
+mw_ambient={
+"type": "vec4",
+"value": Vector4(0.5, 0.5, 0.5, 1)
+}
+mw_lights={
+"type": "sampler2D",
+"value": ""
+}
+mw_light_count={
+"type": "int",
+"value": 0
+}
