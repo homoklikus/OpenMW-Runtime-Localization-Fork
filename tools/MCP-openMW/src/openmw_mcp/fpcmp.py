@@ -144,7 +144,10 @@ def run_godot(env, req: dict, run_dir: Path, timeout: float = 600.0) -> dict:
         log.write("$ " + " ".join(cmd) + "\n")
         log.flush()
         try:
-            code = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=timeout).returncode
+            # środowisko X11 jak przy zrzutach (capture.engine_env): bez niego Godot przechodził na Waylanda – okno
+            # mogło przejąć fokus, a zasłonięte przestawało rysować (zawieszenie na frame_post_draw, 2026-12-15)
+            code = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=timeout,
+                                  env=capture.engine_env({})).returncode
             status = "done" if code == 0 else f"process exited ({code})"
         except subprocess.TimeoutExpired:
             status = "timeout"

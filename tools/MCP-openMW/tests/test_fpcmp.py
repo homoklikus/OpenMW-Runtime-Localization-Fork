@@ -110,3 +110,21 @@ def test_port_render_settings_follow_reference_profile():
     got = profiles.port_render_settings_from(merged, {"Fog": {"exponential fog": "true"}})
     assert got["fog_exponential"] is True and got["match_sunlight_to_sun"] is True
     assert profiles.port_render_settings_from({}) == {}
+
+
+def test_run_godot_uses_x11_environment(tmp_path, monkeypatch):
+    """Port w pierwszej osobie startuje ze środowiskiem X11 zrzutów (bez niego – Wayland: fokus, zawieszenie)."""
+    from types import SimpleNamespace
+    from openmw_mcp import capture, profiles
+    env = SimpleNamespace(cfg={"profiles": {"openmwgodot": {"paths": {"godot": "g", "project": "p", "data": "d"}}}},
+                          p=lambda v: v)
+    monkeypatch.setattr(profiles, "port_render_settings", lambda e, ref: {})
+    monkeypatch.setattr(capture, "x11_env", lambda: {"XAUTHORITY": "/run/user/1000/xauth_test", "DISPLAY": ":1"})
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen.update(kw.get("env") or {})
+        return SimpleNamespace(returncode=0)
+    monkeypatch.setattr(fpcmp.subprocess, "run", fake_run)
+    fpcmp.run_godot(env, {"scenarios": []}, tmp_path)
+    assert seen.get("XAUTHORITY") == "/run/user/1000/xauth_test" and seen.get("DISPLAY") == ":1"
