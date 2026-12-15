@@ -40,6 +40,13 @@ var probe := {}               # klucz → punkt (Godot) wielokąta regionu – s
 var ready_ok := {}            # klucz → true: region potwierdzony w mapie
 var enabled := true
 var bakes := 0                # liczba ukończonych (testy, diagnostyka)
+## Wypieki w toku w puli wątków i kolejka czekających. Wypiek zajmuje wątek wysokiego priorytetu na cały czas
+## (NavMeshGenerator3D); gdy zajęte były wszystkie, zadania Jolt (JoltJobSystem – ta sama pula) czekały, pula 2048
+## zadań fizyki się wyczerpywała i krok fizyki stał do końca wypieków („Jolt Physics job system exceeded the maximum
+## number of jobs”, 2026-12-15). Co najmniej jeden wątek zostaje wolny dla fizyki.
+var max_running := maxi(1, OS.get_processor_count() - 1)
+var running := 0
+var _queue: Array = []           # [klucz, NavigationMesh, źródło, swim_y, łącza] – w kolejności zleceń
 var _maps := {}               # przestrzeń świata → RID mapy nawigacji
 
 func _init(game_main) -> void:
@@ -176,7 +183,8 @@ func bake_cell(key: String, root: Node3D, rebake_neighbors := true) -> void:
 	var swim_y := _add_water(key, nm, src, root)
 	var links := _door_link_points(root)
 	pending[key] = [nm, src]                  # zasoby muszą żyć do końca wypieku w tle
-	NavigationServer3D.bake_from_source_geometry_data_async(nm, src, _baked.bind(key, nm, swim_y, links))
+	_queue.append([key, nm, src, swim_y, links])
+	_start_queued()
 	if rebake_neighbors:
 		for k in _neighbors(key):
 			if regions.has(k) or pending.has(k):
@@ -359,6 +367,19 @@ func door_moved(n: Node) -> void:
 			bake_cell(key, root, false)
 			return
 
+func _start_queued() -> void:
+	while running < max_running and not _queue.is_empty():
+		var q: Array = _queue.pop_front()
+		if not pending.has(q[0]) or pending[q[0]][0] != q[1]:
+			continue                                 # zwolniona albo zlecona od nowa przed startem
+		running += 1
+		NavigationServer3D.bake_from_source_geometry_data_async(q[1], q[2], _bake_done.bind(q[0], q[1], q[3], q[4]))
+
+func _bake_done(key: String, nm: NavigationMesh, swim_y := NAN, links := []) -> void:
+	running = maxi(0, running - 1)
+	_baked(key, nm, swim_y, links)
+	_start_queued()
+
 func _baked(key: String, nm: NavigationMesh, swim_y := NAN, links := []) -> void:
 	if not pending.has(key) or pending[key][0] != nm:
 		return                                   # komórka zwolniona albo wypiekana od nowa
@@ -443,6 +464,7 @@ func clear_all() -> void:
 	for k in regions.keys():
 		clear_cell(k)
 	pending.clear()
+	_queue.clear()
 	for ws in _maps:
 		NavigationServer3D.free_rid(_maps[ws])
 	_maps.clear()

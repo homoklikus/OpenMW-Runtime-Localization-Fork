@@ -263,6 +263,28 @@ func _run() -> void:
 	_check(near_a and near_b, "droga bez końców połączenia ±96 j.: %s" % str(rt.path))
 	main.db = null
 
+	# wypieki ograniczone do max_running naraz (wolny wątek puli dla zadań Jolt), reszta w kolejce w kolejności;
+	# komórka zwolniona przed startem wypieku nie jest wypiekana
+	nav.max_running = 1
+	var qk := ["int:q1", "int:q2", "int:q3"]
+	for k in qk:
+		var c := _cell(k)
+		_slab(c, Vector3(0, 0, -8), Vector3(800, 800, 16))
+		nav.bake_cell(k, c)
+	_check(nav.running == 1 and nav._queue.size() == 2, "jeden wypiek w toku, dwa w kolejce (%d, %d)" % [nav.running, nav._queue.size()])
+	nav.clear_cell("int:q3")
+	var max_seen := 0
+	var done := false
+	for i in 900:
+		await physics_frame
+		max_seen = maxi(max_seen, nav.running)
+		if nav.has_cell("int:q1") and nav.has_cell("int:q2") and nav.running == 0:
+			done = true
+			break
+	_check(done and max_seen <= 1, "kolejka wypieków: q1, q2 gotowe, najwyżej 1 naraz (%s, %d)" % [done, max_seen])
+	_check(not nav.has_cell("int:q3") and nav._queue.is_empty(), "zwolniona przed startem – bez wypieku")
+	nav.max_running = maxi(1, OS.get_processor_count() - 1)
+
 	nav.clear_all()
 	print("RESULT ", JSON.stringify({"failures": fails, "bakes": nav.bakes}))
 	quit(0 if fails.is_empty() else 1)
