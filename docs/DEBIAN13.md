@@ -15,14 +15,17 @@ sudo apt install nodejs npm
 Konwerter potrzebuje tylko Pythona ≥ 3.10, numpy i Pillow ≥ 10.1 (w trixie: 3.13 / 2.2 / 11.1).
 Blender **nie** jest potrzebny, GPU też nie.
 
-Projekt działa na Godocie **4.5.1 i 4.7.1** (oba przetestowane pełnym zestawem testów). Godot nie jest
-pakietem Debiana — użyj oficjalnej binarki (lub Flatpaka `org.godotengine.Godot`), np. 4.7.1:
+Wersja bazowa projektu: **Godot 4.8-stable** (migracja 2026-12-15, `docs/RAPORT-MIGRACJA-GODOT-4.8.md`; pełny zestaw
+testów zaliczony także na 4.7.2). Godot nie jest pakietem Debiana — użyj oficjalnej binarki (lub Flatpaka
+`org.godotengine.Godot`) i sprawdź sumę SHA-512 z tej samej strony wydania:
 
 ```bash
 mkdir -p ~/opt/godot && cd ~/opt/godot
-wget https://github.com/godotengine/godot/releases/download/4.7.1-stable/Godot_v4.7.1-stable_linux.x86_64.zip
-unzip Godot_v4.7.1-stable_linux.x86_64.zip && ln -sf "$PWD/Godot_v4.7.1-stable_linux.x86_64" ~/.local/bin/godot
-godot --version   # 4.7.1.stable.official
+wget https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+wget https://github.com/godotengine/godot/releases/download/4.8-stable/SHA512-SUMS.txt
+grep Godot_v4.8-stable_linux.x86_64.zip SHA512-SUMS.txt | sha512sum -c -
+unzip Godot_v4.8-stable_linux.x86_64.zip && ln -sf "$PWD/Godot_v4.8-stable_linux.x86_64" ~/.local/bin/godot
+godot --version   # 4.8.stable.official.6b1d9928d
 ```
 
 Prościej: połóż plik `Godot_v4.x…_linux.x86_64` (z prawem wykonania) w katalogu głównym projektu. Launcher

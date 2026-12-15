@@ -68,7 +68,8 @@ func _run() -> void:
 	for c in vn.get_children():
 		if c is CollisionShape3D:
 			shape_before = (c as CollisionShape3D).shape
-	var he_before = vn.get_node("Model").get_meta("mw_half_extents", null)
+	check(vn.get_node("Model").has_meta("mw_half_extents"), "NPC: półwymiary kolizji z „Bounding Box” szkieletu")
+	var he_before = vn.get_node("Model").get_meta("mw_half_extents", Vector3.ZERO)
 	var f: Dictionary = main.combat.fighter_of(vn)
 	main.scripts.set_werewolf(f, true)
 	await _frames(2)
@@ -86,7 +87,8 @@ func _run() -> void:
 	check(skin_mesh != null and skin_mesh.skin != null and skin_mesh.get_node_or_null(skin_mesh.skeleton) is Skeleton3D,
 		"tułów przepięty na szkielet wilkołaka")
 	check(absf(_idle_spine_deg(wm) - 30.0) < 1.0, "animacje z xskin.kf (idle: kręgosłup 30°, %s)" % _idle_spine_deg(wm))
-	check(wm.get_meta("mw_half_extents", null) == he_before, "kolizja z modelu klasy (base_anim) bez zmian")
+	check(wm.has_meta("mw_half_extents") and wm.get_meta("mw_half_extents", Vector3.ZERO) == he_before,
+		"kolizja z modelu klasy (base_anim) bez zmian (%s)" % str(he_before))
 	var shape_after = null
 	for c in vn.get_children():
 		if c is CollisionShape3D:

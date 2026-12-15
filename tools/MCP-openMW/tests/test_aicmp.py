@@ -61,3 +61,22 @@ def test_parse_log_joins_chunks(tmp_path):
     ids = sorted(r["data"]["recordId"] for r in res)
     assert ids == ["rat", "teleri helvi"]
     assert len(next(r for r in res if r["id"] == "0x1")["data"]["idles"]) == 900
+
+
+def test_run_godot_port_leg(tmp_path):
+    """Strona portu z profilu (godot_profile): ai_compare.tscn bez okna, pozycja i żądanie jak OpenMW."""
+    import json
+    from types import SimpleNamespace
+    env = SimpleNamespace(cfg={"profiles": {"openmwgodot": {"paths": {"godot": "/g", "project": "/p", "data": "/d"}}}},
+                          p=lambda v: v)
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen["cmd"] = cmd
+        out = next(a for a in cmd if a.startswith("--out=")).split("=", 1)[1]
+        open(out, "w").write(json.dumps({"results": [{"kind": "actor", "id": "a", "data": {}}]}))
+        return SimpleNamespace(returncode=0)
+    r = aicmp.run_godot(env, {"godot_profile": "openmwgodot", "pos": [1.5, 2, 3]}, tmp_path, run=fake_run)
+    assert r["status"] == "done" and len(r["results"]) == 1
+    assert seen["cmd"][:5] == ["/g", "--headless", "--path", "/p", "res://tools/ai_compare.tscn"]
+    assert "--pos=1.5,2,3" in seen["cmd"] and "--data=/d" in seen["cmd"]

@@ -8,7 +8,7 @@ Wersja launchera: 0.1.0 · warstwa danych `mwcore` 0.3.0 · konwerter `mwconv` 0
 |---|---|---|---|
 | A | **Launcher** (Qt 6 / PySide6) | `launcher/openmwgodot_launcher/` | `launcher/openmwgodot-launcher` lub `openmwgodot` po instalacji |
 | B | **Konwerter** `mwconv` (CLI, działa bez launchera) | `converter/mwconv/` | `python3 -m mwconv convert|verify|clean|scan|inspect` |
-| C | **Runtime** (gra, Godot 4.5–4.7) | `godot/` (`res://main.tscn`) | proces Godota uruchamiany przez „Graj” |
+| C | **Runtime** (gra, Godot 4.8; zgodny z 4.5–4.7) | `godot/` (`res://main.tscn`) | proces Godota uruchamiany przez „Graj” |
 | D | **Construction Set 2.0** (wtyczka edytora Godota) | `godot/addons/mw_cs2/` | proces `godot -e` uruchamiany przyciskiem |
 | E | **Wspólna warstwa danych** `mwcore` | `converter/mwcore/` | biblioteka (launcher, testy, przyszłe narzędzia) |
 

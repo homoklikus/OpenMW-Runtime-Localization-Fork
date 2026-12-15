@@ -1,12 +1,12 @@
 #!/bin/bash
 # mwscript_case.sh PRZYPADEK.json ETAP [ekran] – jeden etap porównania MWScript (dzielone na krótkie wywołania):
 #   compile | omw | omw-base | godot | godot-base | diff | all
-# Zmienne: OMW=/tmp/omwx  DATA=/tmp/s9_out  GODOT=…/Godot_v4.7.2-stable_linux.x86_64  OUT=/tmp/mwcmp
+# Zmienne: OMW=/tmp/omwx  DATA=/tmp/s9_out  GODOT=…/Godot_v4.8-stable_linux.x86_64  OUT=/tmp/mwcmp
 set -euo pipefail
 CASE="$1"; STEP="$2"; DISP="${3:-71}"
 HERE="$(cd "$(dirname "$0")" && pwd)"; REPO="$(cd "$HERE/../.." && pwd)"
 OMW="${OMW:-/tmp/omwx}"; DATA="${DATA:-/tmp/s9_out}"; OUT="${OUT:-/tmp/mwcmp}"
-GODOT="${GODOT:-$REPO/Godot_v4.7.2-stable_linux.x86_64}"
+GODOT="${GODOT:-$REPO/Godot_v4.8-stable_linux.x86_64}"
 N="$(basename "$CASE" .json)"; mkdir -p "$OUT"
 PY=(python3 "$HERE/mwscript_compare.py")
 case "$STEP" in

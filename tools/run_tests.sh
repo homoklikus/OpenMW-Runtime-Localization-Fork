@@ -22,6 +22,11 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 PY="${PYTHON:-python3}"
+# bez --godot i bez `godot` w PATH: najnowsza binarka Godot_v4* obok projektu (jak launcher – wersja bazowa 4.8)
+if [[ "$GODOT" == godot ]] && ! command -v godot >/dev/null; then
+  CAND="$(ls -1 "$ROOT"/Godot_v4*_linux.x86_64 2>/dev/null | sort -V | tail -1 || true)"
+  [[ -n "$CAND" ]] && GODOT="$CAND"
+fi
 # ścieżka do Godota jako pełna – kroki testów wchodzą do podkatalogów (converter/, launcher/)
 if [[ "$GODOT" == */* ]]; then
   [[ -x "$GODOT" ]] || { echo "Nie znaleziono Godota: $GODOT"; exit 2; }
@@ -252,6 +257,7 @@ run_gd test_anim_sounds.gd --data="$WORK/actors_out" --project="$WORK/project_an
 
 if ls "$ROOT/godot/bin/"libmw_native* >/dev/null 2>&1; then
   run_gd test_gdextension.gd
+run_gd test_engine_settings.gd
 else
   echo "(GDExtension niezbudowane – pominięto; patrz docs/DEBIAN13.md)"
 fi
@@ -307,6 +313,12 @@ if [[ $RENDER == 1 ]]; then
     || { grep -E "FAIL|ERROR" "$WORK/lit_render.log" | head; echo "render_lit: BŁĄD"; exit 1; }
   grep RESULT "$WORK/lit_render.log" | cut -c1-300; pass "render_lit.gd"
   (cd "$ROOT/launcher" && QT_QPA_PLATFORM=offscreen $PY tools/screenshots.py "$WORK" >/dev/null 2>&1 && echo "SHOT launcher (Qt)") || true
+fi
+# fizyka nie może czekać na pulę zadań Jolt (wypieki nawigacji zajmujące wszystkie wątki puli – mw_navmesh.max_running)
+if grep -l "Jolt Physics job system exceeded" "$WORK"/*.log 2>/dev/null | head -5 | grep -q .; then
+  echo "BŁĄD: ostrzeżenie Jolt o wyczerpaniu puli zadań w: $(grep -l "Jolt Physics job system exceeded" "$WORK"/*.log | xargs -n1 basename | tr '\n' ' ')"
+  FAILED+=("jolt_job_pool")
+  [[ $KEEP_GOING -eq 1 ]] || exit 1
 fi
 if [[ ${#FAILED[@]} -gt 0 ]]; then
   echo -e "\n\e[31mNIEZALICZONE (${#FAILED[@]}): ${FAILED[*]}\e[0m  (wyniki: $WORK)"; exit 1

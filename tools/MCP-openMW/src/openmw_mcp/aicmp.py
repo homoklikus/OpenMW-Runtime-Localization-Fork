@@ -240,6 +240,33 @@ def compare(engine: list, ours: list) -> dict:
     return rep
 
 
+def run_godot(env, req: dict, run_dir: Path, timeout: float = 600.0, run=subprocess.run) -> dict:
+    """Strona portu (gdy żądanie ma \"godot_profile\"): res://tools/ai_compare.tscn bez okna, ta sama pozycja
+    i żądanie co OpenMW; wynik w <profil>/ai_godot.json (jak przy ręcznym uruchomieniu przez MCP Godota)."""
+    profile = req["godot_profile"]
+    out = Path(run_dir) / profile
+    out.mkdir(parents=True, exist_ok=True)
+    rf = out / "ai_request.json"
+    rf.write_text(json.dumps(req, ensure_ascii=False, indent=1), encoding="utf-8")
+    paths = {k: str(env.p(v)) for k, v in env.cfg["profiles"][profile].get("paths", {}).items()}
+    pos = ",".join(str(v) for v in req.get("pos", [0, 0, 0]))
+    cmd = [paths["godot"], "--headless", "--path", paths["project"], "res://tools/ai_compare.tscn", "--",
+           f"--data={paths['data']}", f"--pos={pos}", f"--request={rf}", f"--out={out / 'ai_godot.json'}",
+           "--scripts=1"]
+    with open(out / "stdout.log", "w", encoding="utf-8") as log:
+        log.write("$ " + " ".join(cmd) + "\n")
+        log.flush()
+        try:
+            code = run(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=timeout).returncode
+            status = "done" if code == 0 else f"process exited ({code})"
+        except subprocess.TimeoutExpired:
+            status = "timeout"
+    res = out / "ai_godot.json"
+    results = json.loads(res.read_text(encoding="utf-8")).get("results", []) if res.is_file() else []
+    text = (out / "stdout.log").read_text(encoding="utf-8", errors="replace")
+    return {"status": status, "results": results, "errors": [l for l in text.splitlines() if "SCRIPT ERROR" in l][:20]}
+
+
 def run_from_record_run(run_dir: Path, plan: dict, req: dict, timeout: float = 300.0) -> dict:
     plan = prepare_from_plan(plan, req)
     (run_dir / "progress.json").write_text(json.dumps({"running": True, "mode": "ai"}), encoding="utf-8")
@@ -247,6 +274,14 @@ def run_from_record_run(run_dir: Path, plan: dict, req: dict, timeout: float = 3
     (run_dir / "ai_engine.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
     rep = {"mode": "ai", "status": res["status"], "engine_results": len(res["results"]),
            "finished": time.strftime("%Y-%m-%dT%H:%M:%S"), "engine_file": str(run_dir / "ai_engine.json")}
+    if req.get("godot_profile"):                   # strona portu automatycznie (np. porównanie wersji Godota)
+        from .environment import load_env
+        (run_dir / "progress.json").write_text(json.dumps({"running": True, "mode": "ai", "engine": "godot"}),
+                                               encoding="utf-8")
+        ours = run_godot(load_env(), req, run_dir, max(timeout, 600.0))
+        rep["ours"] = {"status": ours["status"], "results": len(ours["results"]), "errors": ours["errors"]}
+        if res["results"] and ours["results"]:
+            rep["compare"] = compare(res["results"], ours["results"])
     (run_dir / "report.json").write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
     (run_dir / "progress.json").write_text(json.dumps({"running": False, "mode": "ai"}), encoding="utf-8")
     return rep

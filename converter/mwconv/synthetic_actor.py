@@ -88,7 +88,10 @@ def make_skeleton(female: bool = False) -> bytes:
     idx = _bones(nb)
     man = _shape(nb, "Tri Mannequin", (40, 20, 150), (0, 0, 75))      # „manekin” – w grze ukryty
     tk = nb.add("NiTextKeyExtraData", keys=[(0.0, "Idle: Start"), (2.0, "Idle: Stop")])
-    nb.set(root, children=[idx["Bip01"], man], extra=tk)
+    # „Bounding Box” jak w base_anim.nif gry (BulletNifLoader::findBoundingBox – półwymiary kolizji aktora,
+    # getHalfExtents/poziom pływania); bez niego testy aktorów nie sprawdzały mw_half_extents (test_werewolf)
+    bb = nb.add("NiNode", name="Bounding Box", bounds={"center": (0.0, 0.0, 66.5), "extents": (29.4, 28.7, 66.5)})
+    nb.set(root, children=[idx["Bip01"], man, bb], extra=tk)
     return nb.to_bytes()
 
 

@@ -23,6 +23,13 @@ func _frames(n: int) -> void:
 	for i in n:
 		await process_frame
 
+## move_input gracza liczony w _physics_process (MWActor → MWPlayerController.control): bez okna klatki procesu
+## bywają szybsze niż takty fizyki (Godot 4.8 – test niestabilny przy czekaniu na klatki procesu)
+func _physics(n: int) -> void:
+	await process_frame
+	for i in n:
+		await physics_frame
+
 func _btn(b: JoyButton, pressed := true) -> void:
 	var e := InputEventJoypadButton.new()
 	e.button_index = b
@@ -86,7 +93,7 @@ func _run() -> void:
 	check(_has_joy("jump", "axis", JOY_AXIS_TRIGGER_LEFT) and MWInput.binding_code("jump") == KEY_E, "przywrócenie domyślnych – pad zostaje")
 	# 2. w grze: ruch lewą gałką (strefa martwa), akcja z przycisku
 	_axis(JOY_AXIS_LEFT_Y, -1.0)
-	await _frames(2)
+	await _physics(2)
 	check(Input.get_action_strength("move_forward") > 0.9 and main.player.move_input.y < -0.9, "lewa gałka – ruch do przodu (%s)" % main.player.move_input)
 	_axis(JOY_AXIS_LEFT_Y, -0.05)
 	await _frames(2)
