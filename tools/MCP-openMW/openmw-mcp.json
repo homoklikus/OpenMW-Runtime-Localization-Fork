@@ -47,20 +47,20 @@
       "description": "OpenMWGodot (Godot 4): tryb zrzutu gry na danych z konwertera gracza (OpenMWGoDot/tools/capture_godot.py)",
       "paths": {
         "tool": "@mcp/../capture_godot.py",
-        "godot": "@mcp/../../Godot_v4.7.2-stable_linux.x86_64",
+        "godot": "@mcp/../../Godot_v4.8-stable_linux.x86_64",
         "project": "@mcp/../../godot",
         "data": "../MorrowindGoDot/base"
       },
       "command": ["python3", "{tool}", "--shots", "{shots}", "--out", "{out}", "--godot", "{godot}",
                   "--project", "{project}", "--data", "{data}"]
     },
-    "openmwgodot-48": {
+    "openmwgodot-47": {
       "target": "external",
-      "description": "OpenMWGodot na Godot 4.8-stable (migracja 4.7 → 4.8): gałąź migracja-godot-4.8 w osobnym drzewie roboczym .mwgodot-godot48/repo i binarka w .mwgodot-godot48/ – porównanie z profilem openmwgodot (4.7.2)",
+      "description": "OpenMWGodot na poprzedniej wersji bazowej Godot 4.7.2 (porównania po migracji na 4.8): drzewo robocze ostatniego commitu 4.7 w .mwgodot-godot47/repo, binarka Godot_v4.7.2-stable_linux.x86_64 obok projektu",
       "paths": {
         "tool": "@mcp/../capture_godot.py",
-        "godot": "@mcp/../../.mwgodot-godot48/Godot_v4.8-stable_linux.x86_64",
-        "project": "@mcp/../../.mwgodot-godot48/repo/godot",
+        "godot": "@mcp/../../Godot_v4.7.2-stable_linux.x86_64",
+        "project": "@mcp/../../.mwgodot-godot47/repo/godot",
         "data": "../MorrowindGoDot/base"
       },
       "command": ["python3", "{tool}", "--shots", "{shots}", "--out", "{out}", "--godot", "{godot}",
