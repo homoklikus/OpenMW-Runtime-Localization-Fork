@@ -54,6 +54,18 @@
       "command": ["python3", "{tool}", "--shots", "{shots}", "--out", "{out}", "--godot", "{godot}",
                   "--project", "{project}", "--data", "{data}"]
     },
+    "openmwgodot-48": {
+      "target": "external",
+      "description": "OpenMWGodot na Godot 4.8-stable (migracja 4.7 → 4.8): gałąź migracja-godot-4.8 w osobnym drzewie roboczym .mwgodot-godot48/repo i binarka w .mwgodot-godot48/ – porównanie z profilem openmwgodot (4.7.2)",
+      "paths": {
+        "tool": "@mcp/../capture_godot.py",
+        "godot": "@mcp/../../.mwgodot-godot48/Godot_v4.8-stable_linux.x86_64",
+        "project": "@mcp/../../.mwgodot-godot48/repo/godot",
+        "data": "../MorrowindGoDot/base"
+      },
+      "command": ["python3", "{tool}", "--shots", "{shots}", "--out", "{out}", "--godot", "{godot}",
+                  "--project", "{project}", "--data", "{data}"]
+    },
     "official-ref": {
       "target": "official",
       "description": "Oficjalne OpenMW 0.51.0 (Flatpak), profil referencyjny (OpenMW/scripts/run-reference.sh)",
