@@ -58,6 +58,10 @@ uniform vec2 cloud_offset = vec2(0.0);
 // alfa wierzchołków – ModVertexAlphaVisitor::Clouds: najniższy 0, drugi 0,25098, reszta 1) i liniowe UV modelu
 // (rzut płaski w poziomie) z przesuwem v o mCloudAnimationTimer; obrót kopuły w kierunku burzy
 uniform int cloud_rings = 0;
+// walec atmosfery sky_atmosphere.nif (SkyManager: mAtmosphereDay, ModVertexAlphaVisitor::Atmosphere: alfa 1 w górnym
+// pierścieniu, 0 w dolnym, pokrywa górna 1): kolor nieba (sky.frag paintAtmosphere) nad kolorem czyszczenia = kolor
+// mgły, mieszanie w przestrzeni gamma; (promień, wysokość dolnego, wysokość górnego pierścienia), x = 0 – brak modelu
+uniform vec3 atmo_cyl = vec3(0.0);
 uniform vec3 cloud_ring[12];
 uniform vec3 cloud_u = vec3(0.0);
 uniform vec3 cloud_v = vec3(0.0);
@@ -99,6 +103,12 @@ void sky() {
 	vec3 d = normalize(EYEDIR);
 	float h = d.y;
 	vec3 col = mix(fog_color, sky_color, smoothstep(-0.02, 0.35, h));
+	if (atmo_cyl.x > 0.0) {
+		float hl = max(length(d.xz), 1e-6);
+		float ya = h * atmo_cyl.x / hl;              // wysokość przecięcia ze ścianą walca
+		float a = clamp((ya - atmo_cyl.y) / max(atmo_cyl.z - atmo_cyl.y, 1e-6), 0.0, 1.0);
+		col = lin(mix(gam(fog_color), gam(sky_color), a));
+	}
 	if (night_opacity > 0.0 && has_night > 0.5) {
 		// widok w układzie kopuły: obrót o −roll wokół osi pionowej (MW Z = Godot Y)
 		float rc = cos(night_roll), rs = sin(night_roll);
@@ -1485,11 +1495,53 @@ static func _rel_xform(root: Node, n: Node) -> Transform3D:
 		x = x.get_parent()
 	return t
 
+## Walec atmosfery z modelu sky_atmosphere (Settings models skyatmosphere): (promień średni, wysokość dolnego
+## i górnego pierścienia) względem środka nieba; Vector3.ZERO, gdy model nie jest walcem z dwoma pierścieniami.
+static func atmosphere_cylinder(model: Node3D) -> Vector3:
+	var ys := {}
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var m3 := mi as MeshInstance3D
+		if m3.mesh == null:
+			continue
+		var xf := model.global_transform.affine_inverse() * m3.global_transform if m3.is_inside_tree() else _rel_xform(model, m3)
+		for si in m3.mesh.get_surface_count():
+			var vs: PackedVector3Array = m3.mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]
+			for v in vs:
+				var p := xf * v
+				var r := Vector2(p.x, p.z).length()
+				if r < 1e-3:
+					continue                         # środek pokrywy
+				var k := snappedf(p.y, 0.01)
+				if not ys.has(k):
+					ys[k] = [0.0, 0]
+				ys[k][0] += r
+				ys[k][1] += 1
+	if ys.size() != 2:
+		return Vector3.ZERO
+	var keys := ys.keys()
+	keys.sort()
+	var r := (float(ys[keys[0]][0]) + float(ys[keys[1]][0])) / float(int(ys[keys[0]][1]) + int(ys[keys[1]][1]))
+	return Vector3(r, float(keys[0]), float(keys[1]))
+
+func setup_atmosphere() -> void:
+	var models = main.models if main != null and main.get("models") != null else null
+	if models == null or sky_mat == null:
+		return
+	var rel := "meshes/sky_atmosphere.glb"
+	if not FileAccess.file_exists(MWModelCache.resolve_root(models.data_root, rel).path_join(rel)):
+		return
+	var model: Node3D = models.instantiate(rel)
+	if model == null:
+		return
+	sky_mat.set_shader_parameter("atmo_cyl", atmosphere_cylinder(model))
+	model.free()
+
 func setup_cloud_dome() -> void:
 	_cloud_state = -1
 	var models = main.models if main != null and main.get("models") != null else null
 	if models == null or sky_mat == null:
 		return
+	setup_atmosphere()
 	var rel := "meshes/sky_clouds_01.glb"
 	if not FileAccess.file_exists(MWModelCache.resolve_root(models.data_root, rel).path_join(rel)):
 		return                                       # brak modelu (dane syntetyczne) – chmury proceduralne, bez błędu ładowania

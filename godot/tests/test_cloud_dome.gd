@@ -67,5 +67,26 @@ func _run() -> void:
 	var east := Basis(Vector3.UP, yaw) * Vector3(0, 0, -1)
 	check(east.is_equal_approx(Vector3(1, 0, 0)), "obrót kopuły na wschód (%s)" % east)
 	model.free()
+	# walec atmosfery (sky_atmosphere.nif: 16-kąt, r ≈ 1586,8 j., pierścienie na 100 i 800 j., pokrywa z wierzchołkiem
+	# w środku): (promień, dolny, górny) – podstawa mieszania koloru nieba z kolorem mgły (ModVertexAlphaVisitor::Atmosphere)
+	var cv := PackedVector3Array()
+	cv.append(MWCoords.mw_to_godot(Vector3(0, 0, 800)))
+	for z in [800.0, 100.0]:
+		for k in 16:
+			var a := TAU * k / 16.0
+			cv.append(MWCoords.mw_to_godot(Vector3(1586.8 * sin(a), 1586.8 * cos(a), z)))
+	var carr := []
+	carr.resize(Mesh.ARRAY_MAX)
+	carr[Mesh.ARRAY_VERTEX] = cv
+	var cm := ArrayMesh.new()
+	cm.add_surface_from_arrays(Mesh.PRIMITIVE_POINTS, carr)
+	var cyl := Node3D.new()
+	var cmi := MeshInstance3D.new()
+	cmi.mesh = cm
+	cyl.add_child(cmi)
+	var at := Env.atmosphere_cylinder(cyl)
+	check(absf(at.x * upm - 1586.8) < 0.5 and absf(at.y * upm - 100.0) < 0.1 and absf(at.z * upm - 800.0) < 0.1,
+		"walec atmosfery r = 1586,8, pierścienie 100 / 800 (%s)" % str(at * upm))
+	cyl.free()
 	print("RESULT ", JSON.stringify({"test": "cloud_dome", "checks": checks, "failures": failures}))
 	quit(0 if failures.is_empty() else 1)
