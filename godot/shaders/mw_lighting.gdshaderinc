@@ -9,6 +9,11 @@ global uniform vec4 mw_sun_diffuse;    // kolor słońca (gamma)
 global uniform vec4 mw_ambient;        // otoczenie sceny = ambient słońca (gamma)
 global uniform sampler2D mw_lights : filter_nearest, repeat_disable;
 global uniform int mw_light_count;
+// Mgła fog.glsl (MWEnvironment.set_fog): kolor wyświetlany (gamma), start/koniec/far/start sky blending (m),
+// flagi: wykładnicza, radialna, sky blending, w – mgła w shaderze (efekt kompozytora w użyciu).
+global uniform vec4 mw_fog_disp;
+global uniform vec4 mw_fog_range;
+global uniform vec4 mw_fog_flags;
 
 const float MW_UPM = 69.99125;         // jednostki MW na metr (MWCoords.UNITS_PER_METER)
 
@@ -76,4 +81,24 @@ void mw_vertex_lighting(vec3 wpos, vec3 wnrm, vec3 dcol, vec3 acol, vec3 ecol, o
 // Wyjście: kolor gamma → wartość liniowa sceny (korekcja MWEnvironment.apply_gamma_space wyświetla L^(1/2,2)).
 vec3 mw_to_scene(vec3 g) {
 	return pow(max(g, vec3(0.0)), vec3(2.2));
+}
+
+// fog.glsl applyFogAtDist dla wartości liniowej sceny x (wyświetlana x^(1/2,2)); vpos – przestrzeń widoku (m).
+// additive – ADDITIVE_BLENDING (objects.frag): kolor × (1 − mgła) zamiast mieszania z kolorem mgły; sky blending –
+// zanik w kolor mgły (horyzont nieba portu), jak efekt kompozytora.
+vec3 mw_apply_fog(vec3 x, vec3 vpos, bool additive) {
+	if (mw_fog_flags.w < 0.5)
+		return x;
+	float dist = mw_fog_flags.y > 0.5 ? length(vpos) : abs(vpos.z);
+	float s = mw_fog_range.x, e = mw_fog_range.y;
+	float f = mw_fog_flags.x > 0.5 ? 1.0 - exp(-2.0 * max(0.0, dist - s / 2.0) / max(e - s / 2.0, 1e-6))
+		: clamp((dist - s) / max(e - s, 1e-6), 0.0, 1.0);
+	vec3 g = pow(max(x, vec3(0.0)), vec3(1.0 / 2.2));
+	g = additive ? g * (1.0 - f) : mix(g, mw_fog_disp.rgb, f);
+	if (mw_fog_flags.z > 0.5) {
+		float fade = clamp((mw_fog_range.z - dist) / max(mw_fog_range.z - mw_fog_range.w, 1e-6), 0.0, 1.0);
+		fade *= fade;
+		g = additive ? g * fade : mix(mw_fog_disp.rgb, g, fade);
+	}
+	return pow(g, vec3(2.2));
 }

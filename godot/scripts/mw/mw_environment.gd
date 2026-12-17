@@ -46,10 +46,12 @@ var _weather_started := false
 var _interior_cell := {}
 
 const SKY_SHADER := "shader_type sky;
-uniform vec3 sky_color : source_color = vec3(0.37, 0.53, 0.8);
-uniform vec3 fog_color : source_color = vec3(0.8, 0.88, 1.0);
-uniform sampler2D clouds_a : source_color, repeat_enable, filter_linear_mipmap;
-uniform sampler2D clouds_b : source_color, repeat_enable, filter_linear_mipmap;
+// kolory i tekstury nieba – wartości gamma jak w OpenMW (bez dekodowania sRGB: krzywa sRGB przy czerni podnosiła
+// kolor mgły nocy 9/10/11 do 17/18/19 na ekranie portu, wyświetlającego L^(1/2,2))
+uniform vec3 sky_color = vec3(0.64, 0.75, 0.9);
+uniform vec3 fog_color = vec3(0.9, 0.94, 1.0);
+uniform sampler2D clouds_a : repeat_enable, filter_linear_mipmap;
+uniform sampler2D clouds_b : repeat_enable, filter_linear_mipmap;
 uniform float has_a = 0.0;
 uniform float has_b = 0.0;
 uniform float cloud_blend = 0.0;
@@ -67,7 +69,7 @@ uniform vec3 cloud_u = vec3(0.0);
 uniform vec3 cloud_v = vec3(0.0);
 uniform float cloud_timer = 0.0;
 uniform float cloud_yaw = 0.0;
-uniform sampler2D sun_tex : source_color, filter_linear;
+uniform sampler2D sun_tex : filter_linear;
 uniform float has_sun_tex = 0.0;
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
 uniform vec4 sun_disc = vec4(1.0);
@@ -85,16 +87,16 @@ uniform float has_night = 0.0;
 uniform float night_opacity = 0.0;
 uniform float night_roll = 0.0;
 // księżyce (Moon, sky.frag paintMoon): 0 = Masser, 1 = Secunda
-uniform sampler2D moon0_phase : source_color, filter_linear;
-uniform sampler2D moon0_mask : source_color, filter_linear;
-uniform sampler2D moon1_phase : source_color, filter_linear;
-uniform sampler2D moon1_mask : source_color, filter_linear;
+uniform sampler2D moon0_phase : filter_linear;
+uniform sampler2D moon0_mask : filter_linear;
+uniform sampler2D moon1_phase : filter_linear;
+uniform sampler2D moon1_mask : filter_linear;
 uniform vec3 moon_dir[2];
 uniform vec3 moon_u[2];
 uniform vec3 moon_v[2];
 uniform float moon_half[2];          // połowa boku kwadratu / odległość
-uniform vec4 moon_atmo[2];           // kolor nieba (liniowy), przezroczystość (atmosphereFade)
-uniform vec3 moon_blend[2];          // kolor księżyca (liniowy) × mieszanie cienia (moonBlend)
+uniform vec4 moon_atmo[2];           // kolor nieba (gamma), przezroczystość (atmosphereFade)
+uniform vec3 moon_blend[2];          // kolor księżyca (gamma) × mieszanie cienia (moonBlend)
 uniform float moon_on[2];
 vec3 gam(vec3 x) { return pow(max(x, vec3(0.0)), vec3(1.0 / 2.2)); }
 vec3 lin(vec3 x) { return pow(max(x, vec3(0.0)), vec3(2.2)); }
@@ -102,12 +104,14 @@ float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.
 void sky() {
 	vec3 d = normalize(EYEDIR);
 	float h = d.y;
-	vec3 col = mix(fog_color, sky_color, smoothstep(-0.02, 0.35, h));
+	vec3 fogc = lin(fog_color);
+	vec3 skyc = lin(sky_color);
+	vec3 col = mix(fogc, skyc, smoothstep(-0.02, 0.35, h));
 	if (atmo_cyl.x > 0.0) {
 		float hl = max(length(d.xz), 1e-6);
 		float ya = h * atmo_cyl.x / hl;              // wysokość przecięcia ze ścianą walca
 		float a = clamp((ya - atmo_cyl.y) / max(atmo_cyl.z - atmo_cyl.y, 1e-6), 0.0, 1.0);
-		col = lin(mix(gam(fog_color), gam(sky_color), a));
+		col = lin(mix(fog_color, sky_color, a));
 	}
 	if (night_opacity > 0.0 && has_night > 0.5) {
 		// widok w układzie kopuły: obrót o −roll wokół osi pionowej (MW Z = Godot Y)
@@ -131,7 +135,7 @@ void sky() {
 		vec2 uv = vec2(dot(d, t1), dot(d, t2)) / tan(sun_radius) * 0.5 + 0.5;
 		vec4 st = has_sun_tex > 0.5 ? texture(sun_tex, uv) : vec4(1.0, 1.0, 1.0, 1.0 - smoothstep(0.35, 0.5, length(uv - 0.5)));
 		if (uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0)
-			col = mix(col, st.rgb * sun_disc.rgb, st.a * sun_disc.a);
+			col = lin(mix(gam(col), st.rgb * sun_disc.rgb, st.a * sun_disc.a));
 	}
 	for (int i = 0; i < 2; i++) {
 		float cm = dot(d, moon_dir[i]);
@@ -146,7 +150,7 @@ void sky() {
 		// premultiplied: maska w kolorze nieba (alfa maski) + faza (dodawana), dst × (1 − alfa maski) – w przestrzeni
 		// gamma jak OpenMW (bez framebuffera sRGB; port: wartość liniowa L wyświetlana jako L^(1/2,2))
 		float ma = mk.a * moon_atmo[i].a;
-		vec3 src = gam(mk.rgb) * gam(moon_atmo[i].rgb) * ma + gam(ph.rgb) * gam(moon_blend[i]) * ph.a * moon_atmo[i].a;
+		vec3 src = mk.rgb * moon_atmo[i].rgb * ma + ph.rgb * moon_blend[i] * ph.a * moon_atmo[i].a;
 		col = lin(src + gam(col) * (1.0 - ma));
 	}
 	if (h > 0.0 && cloud_rings >= 2) {
@@ -177,16 +181,16 @@ void sky() {
 			vec2 uv = vec2(dot(cloud_u, vec3(hit, 1.0)), dot(cloud_v, vec3(hit, 1.0)) + cloud_timer);
 			// sky.frag paintClouds: kolor tekstury × emisja (mgła + 0,13), przejście do koloru mgły wg alfy wierzchołka,
 			// alfa tekstury × alfa wierzchołka × nieprzezroczystość warstwy; mieszanie w przestrzeni gamma
-			vec3 em = min(gam(fog_color) + vec3(0.13), vec3(1.0));
+			vec3 em = min(fog_color + vec3(0.13), vec3(1.0));
 			vec3 g = gam(col);
 			if (has_a > 0.5) {
 				vec4 ca = texture(clouds_a, uv);
-				vec3 rgb = mix(gam(fog_color), clamp(gam(ca.rgb) * em, 0.0, 1.0), va);
+				vec3 rgb = mix(fog_color, clamp(ca.rgb * em, 0.0, 1.0), va);
 				g = mix(g, rgb, ca.a * va * (1.0 - cloud_blend));
 			}
 			if (has_b > 0.5 && cloud_blend > 0.0) {
 				vec4 cb = texture(clouds_b, uv);
-				vec3 rgb = mix(gam(fog_color), clamp(gam(cb.rgb) * em, 0.0, 1.0), va);
+				vec3 rgb = mix(fog_color, clamp(cb.rgb * em, 0.0, 1.0), va);
 				g = mix(g, rgb, cb.a * va * cloud_blend);
 			}
 			col = lin(g);
@@ -198,10 +202,10 @@ void sky() {
 		vec4 c = mix(ca, cb, cloud_blend);
 		float a = c.a * smoothstep(0.0, 0.15, h);
 		// OpenMW: emisja chmur = mgła + 0,13 i mieszanie – w przestrzeni gamma (jak sky.frag bez framebuffera sRGB)
-		vec3 em = min(gam(fog_color) + vec3(0.13), vec3(1.0));
-		col = lin(mix(gam(col), clamp(gam(c.rgb) * em, 0.0, 1.0), a));
+		vec3 em = min(fog_color + vec3(0.13), vec3(1.0));
+		col = lin(mix(gam(col), clamp(c.rgb * em, 0.0, 1.0), a));
 	} else {
-		col = fog_color;
+		col = fogc;
 	}
 	COLOR = col;
 }"
@@ -234,12 +238,12 @@ static var _gamma_lut: ImageTexture = null
 ## (wewnętrznie srgb_to_linear, na ekranie x^(1/2,2) – LUT apply_gamma_space). Efekt kompozytora i woda mieszają
 ## w przestrzeni wyświetlanej; bez RenderingDevice – mgła środowiska Godota (liniowo, przybliżenie).
 func set_fog(color: Color, begin: float, end: float) -> void:
-	env.fog_light_color = color
+	fog_color_mw = color
+	env.fog_light_color = gamma_color(color)
 	env.fog_depth_begin = begin
 	env.fog_depth_end = end
 	env.fog_density = 1.0
-	var lin := color.srgb_to_linear()
-	var disp := Color(pow(lin.r, 1.0 / 2.2), pow(lin.g, 1.0 / 2.2), pow(lin.b, 1.0 / 2.2))
+	var disp := Color(color.r, color.g, color.b)
 	if fog_fx != null:
 		fog_fx.fog_color = disp
 		fog_fx.fog_start = begin
@@ -254,11 +258,25 @@ func set_fog(color: Color, begin: float, end: float) -> void:
 		"fog_flags": Vector4(1.0 if fog_exponential else 0.0, 1.0 if fog_radial else 0.0,
 			1.0 if fog_sky_blending else 0.0, 1.0)}      # woda: zawsze własna mgła (fog_disabled w shaderze)
 	_fog_uniforms["fog_unfog"] = fog_fx != null
+	# MWLit przezroczyste (mw_apply_fog): te same parametry jako zmienne globalne shaderów
+	RenderingServer.global_shader_parameter_set("mw_fog_disp", Vector4(disp.r, disp.g, disp.b, 1.0))
+	RenderingServer.global_shader_parameter_set("mw_fog_range", _fog_uniforms["fog_range"])
+	var ff: Vector4 = _fog_uniforms["fog_flags"]
+	ff.w = 1.0 if fog_fx != null else 0.0
+	RenderingServer.global_shader_parameter_set("mw_fog_flags", ff)
 	for m in [_water_mat, _simple_mat]:
 		if m != null:
 			_apply_fog_uniforms(m)
 
 static var _fog_uniforms := {}
+## Kolor mgły gry (gamma, jak FogManager) – ostatni ustawiony przez set_fog.
+var fog_color_mw := Color(0.5, 0.5, 0.5)
+
+## Kolor gry (gamma, OpenMW wyświetla go bez zmian) jako kolor Godota (sRGB, dekodowany do liniowej wartości sceny):
+## wartość sceny c^2,2 – na ekranie portu (L^(1/2,2)) dokładnie c. Bez tej zamiany krzywa sRGB podnosi ciemne kolory
+## (tło i mgła nocy 9/255 → 17/255).
+static func gamma_color(c: Color) -> Color:
+	return Color(pow(maxf(c.r, 0.0), 2.2), pow(maxf(c.g, 0.0), 2.2), pow(maxf(c.b, 0.0), 2.2), c.a).linear_to_srgb()
 
 static func _apply_fog_uniforms(m: ShaderMaterial) -> void:
 	for k in _fog_uniforms:
@@ -441,14 +459,17 @@ func apply() -> void:
 	env.ambient_light_color = r.ambient + _night_eye_add()
 	env.ambient_light_energy = 1.0
 	env.background_mode = Environment.BG_SKY if sky_enabled else Environment.BG_COLOR
-	env.background_color = r.fog
+	env.background_color = gamma_color(r.fog)
 	var depth: float = r.fog_depth
 	if depth <= 0.0:
 		set_fog(r.fog, 0.0, 1e6)
 	else:
 		set_fog(r.fog, fog_distance * (1.0 - depth), fog_distance)
-	sky_mat.set_shader_parameter("sky_color", r.sky)
-	sky_mat.set_shader_parameter("fog_color", r.fog)
+	# Vector3/Vector4, nie Color: kolor przypisany do uniformu bywa dekodowany jak sRGB – shader nieba bierze gamma
+	var skc: Color = r.sky
+	var fgc: Color = r.fog
+	sky_mat.set_shader_parameter("sky_color", Vector3(skc.r, skc.g, skc.b))
+	sky_mat.set_shader_parameter("fog_color", Vector3(fgc.r, fgc.g, fgc.b))
 	var ca := _tex(String(r.cloud_texture))
 	var cb := _tex(String(r.get("next_cloud_texture", "")))
 	sky_mat.set_shader_parameter("clouds_a", ca)
@@ -475,7 +496,7 @@ func apply() -> void:
 	# SkyManager::updateRain…: mSun->adjustTransparency(mGlareView × mSunDiscColor.a) – przy zachmurzeniu
 	# (Glare_View 0: pochmurno, deszcz, burze) tarcza znika
 	disc.a *= float(r.get("glare", 0.0))
-	sky_mat.set_shader_parameter("sun_disc", disc)
+	sky_mat.set_shader_parameter("sun_disc", Vector4(disc.r, disc.g, disc.b, disc.a))
 	_apply_sunglare(to_disc, disc.a)
 	sky_mat.set_shader_parameter("night_fade", float(r.night_fade))
 	# SkyManager::updateWeather: nextStarsOpacity = mNightFade × mGlareView (węzeł nocy tylko w nocy)
@@ -708,7 +729,7 @@ func _apply_moons(r: Dictionary) -> void:
 	var atmo := []
 	var blend := []
 	var on := []
-	var sky_c: Color = (r.sky as Color).srgb_to_linear()       # tablice uniformów bez source_color – kolor liniowy
+	var sky_c: Color = r.sky                                    # wartości gamma (sky.frag)
 	for i in 2:
 		var st: Dictionary = moon_states[i]
 		var axes: Array = WeatherScript.MoonModel.direction_mw(st)
@@ -721,7 +742,7 @@ func _apply_moons(r: Dictionary) -> void:
 		# CelestialBody: bok 450 × Size / 125 w odległości 1000
 		halfs.append(0.5 * 450.0 * ms[i].size / 125.0 / 1000.0)
 		atmo.append(Vector4(sky_c.r, sky_c.g, sky_c.b, float(st.alpha) * float(r.get("glare", 0.0))))
-		var mc := wm.colour("Moons_Script_Color").srgb_to_linear() if i == 1 and moon_red else Color.WHITE
+		var mc := wm.colour("Moons_Script_Color") if i == 1 and moon_red else Color.WHITE
 		blend.append(Vector3(mc.r, mc.g, mc.b) * float(st.shadow_blend))
 		on.append(1.0 if ph != null and mk != null else 0.0)
 		sky_mat.set_shader_parameter("moon%d_phase" % i, ph)
@@ -756,12 +777,12 @@ func _apply_underwater() -> void:
 		return
 	var w := wm.num("Water_UnderwaterColorWeight", 0.85)
 	var uc := wm.colour("Water_UnderwaterColor")
-	var fc := env.fog_light_color
+	var fc := fog_color_mw
 	var f := wm.num("Water_UnderwaterIndoorFog", 3.0) if interior else wm.underwater_fog(game_hour)
 	var d := minf(fog_distance, 7168.0 / MWCoords.UNITS_PER_METER)
 	set_fog(Color(uc.r * w + fc.r * (1.0 - w), uc.g * w + fc.g * (1.0 - w), uc.b * w + fc.b * (1.0 - w)), d * (1.0 - f), d)
 	if interior:
-		env.background_color = env.fog_light_color
+		env.background_color = gamma_color(fog_color_mw)
 
 ## WeatherManager::write (ESM::WeatherState): region, czas do zmiany, przejście (bieżąca, następna, w kolejce,
 ## mTransitionFactor) – zapis gry.
@@ -868,7 +889,8 @@ func set_interior(cell: Dictionary) -> void:
 		var amb: Array = a.get("ambient_rgb", [60, 60, 60])
 		var fog: Array = a.get("fog_rgb", [20, 20, 20])
 		env.background_mode = Environment.BG_COLOR
-		env.background_color = Color8(fog[0], fog[1], fog[2])
+		var fog_c := Color8(fog[0], fog[1], fog[2])
+		env.background_color = gamma_color(fog_c)
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		env.ambient_light_color = interior_ambient(Color8(amb[0], amb[1], amb[2])) + _night_eye_add()
 		# RenderingManager::configureAmbient: we wnętrzu słońce w kolorze „sunlight” komórki, stały kierunek
@@ -880,9 +902,9 @@ func set_interior(cell: Dictionary) -> void:
 		env.ambient_light_energy = 1.0
 		var dens := clampf(float(a.get("fog_density", 0.0)), 0.0, 1.0)
 		if dens <= 0.0:
-			set_fog(env.background_color, 0.0, 1e6)
+			set_fog(fog_c, 0.0, 1e6)
 		else:
-			set_fog(env.background_color, fog_distance * (1.0 - dens), fog_distance)
+			set_fog(fog_c, fog_distance * (1.0 - dens), fog_distance)
 		sun.visible = true
 		sun.shadow_enabled = false
 		_update_water({}, Vector3.UP)
@@ -1393,10 +1415,10 @@ func _update_water(r: Dictionary, to_sun: Vector3) -> void:
 	var amb: Color = env.ambient_light_color
 	m.set_shader_parameter("ambient", Vector3(amb.r, amb.g, amb.b))
 	var sky: Color = r.get("sky", Color(0.37, 0.53, 0.8))
-	var fog: Color = r.get("fog", env.fog_light_color)
+	var fog: Color = r.get("fog", fog_color_mw)
 	if interior:
-		sky = env.background_color
-		fog = env.background_color
+		sky = fog_color_mw
+		fog = fog_color_mw
 	m.set_shader_parameter("sky_color", Vector3(sky.r, sky.g, sky.b))
 	m.set_shader_parameter("fog_color", Vector3(fog.r, fog.g, fog.b))
 	# RenderingManager: setRainIntensity(getRainRipplesEnabled ? getPrecipitationAlpha : 0) – także fale i brzegi

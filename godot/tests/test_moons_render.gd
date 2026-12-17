@@ -70,9 +70,9 @@ func _run() -> void:
 	root.add_child(cam)
 	cam.make_current()
 	var sky_c := Color(0.2, 0.3, 0.5)
-	var sky_l := sky_c.srgb_to_linear()      # jak MWEnvironment._apply_moons
-	mat.set_shader_parameter("sky_color", sky_c)
-	mat.set_shader_parameter("fog_color", sky_c)
+	var sky_l := sky_c                       # jak MWEnvironment._apply_moons: wartości gamma
+	mat.set_shader_parameter("sky_color", Vector3(sky_c.r, sky_c.g, sky_c.b))
+	mat.set_shader_parameter("fog_color", Vector3(sky_c.r, sky_c.g, sky_c.b))
 	mat.set_shader_parameter("night_fade", 0.0)
 	mat.set_shader_parameter("sun_disc", Color(1, 1, 1, 0))
 	# Masser: kąt 45°, oś 35° – faza: prawa połowa biała; maska: całe koło (kolor biały → × kolor nieba)
@@ -112,8 +112,8 @@ func _run() -> void:
 	check(cl.r > 0.9 and cl.g > 0.9 and cl.b > 0.9, "oświetlona połowa fazy (biała) %s" % cl.to_html(false))
 	check(absf(cd.r - co.r) < 0.03 and absf(cd.b - co.b) < 0.03, "cień tarczy w kolorze nieba (maska × kolor nieba) %s / %s" % [cd.to_html(false), co.to_html(false)])
 	# gwiazdy zasłonięte przez maskę: noc – niebo czarne, maska w kolorze nieba (czarna) kryje gwiazdy
-	mat.set_shader_parameter("sky_color", Color.BLACK)
-	mat.set_shader_parameter("fog_color", Color.BLACK)
+	mat.set_shader_parameter("sky_color", Vector3.ZERO)
+	mat.set_shader_parameter("fog_color", Vector3.ZERO)
 	mat.set_shader_parameter("moon_atmo", PackedVector4Array([Vector4(0, 0, 0, 1.0), Vector4(0, 0, 0, 1)]))
 	# nocne niebo z kopuły NIF (etap 10, mapy sześcienne zamiast gwiazd proceduralnych): baza – jednolicie
 	# białe „gwiazdy”, warstwy przed/za – przezroczyste; maska księżyca rysowana po nocnym niebie (SkyManager)
@@ -139,23 +139,21 @@ func _run() -> void:
 	check(stars_out > 0 and stars_in == 0, "maska księżyca zasłania gwiazdy (w cieniu %d, poza %d)" % [stars_in, stars_out])
 	mat.set_shader_parameter("night_opacity", 0.0)
 	# przezroczystość 0 – księżyca nie widać
-	mat.set_shader_parameter("sky_color", sky_c)
-	mat.set_shader_parameter("fog_color", sky_c)
+	mat.set_shader_parameter("sky_color", Vector3(sky_c.r, sky_c.g, sky_c.b))
+	mat.set_shader_parameter("fog_color", Vector3(sky_c.r, sky_c.g, sky_c.b))
 	mat.set_shader_parameter("moon_atmo", PackedVector4Array([Vector4(sky_l.r, sky_l.g, sky_l.b, 0.0), Vector4(0, 0, 0, 1)]))
 	img = await _shot()
 	cl = _px(img, int(lit.x), int(lit.y))
 	check(absf(cl.r - co.r) < 0.03, "przezroczystość 0 – księżyc niewidoczny %s" % cl.to_html(false))
 	# czerwony (TurnMoonRed na tym kwadracie): faza × Moons_Script_Color
 	mat.set_shader_parameter("moon_atmo", PackedVector4Array([Vector4(sky_l.r, sky_l.g, sky_l.b, 1.0), Vector4(0, 0, 0, 1)]))
-	mat.set_shader_parameter("moon_blend", PackedVector3Array([Vector3(1.0, Color8(255, 20, 20).srgb_to_linear().g, Color8(255, 20, 20).srgb_to_linear().b), Vector3.ONE]))
+	var red := Color8(255, 20, 20)            # Moons_Script_Color (gamma)
+	mat.set_shader_parameter("moon_blend", PackedVector3Array([Vector3(red.r, red.g, red.b), Vector3.ONE]))
 	img = await _shot()
 	cl = _px(img, int(lit.x), int(lit.y))
 	# premultiplied jak paintMoon: maska (kolor nieba) + faza × kolor (dodawana)
-	var rl := Color8(255, 20, 20).srgb_to_linear()
 	# w przestrzeni gamma (L^(1/2,2)) jak OpenMW; test bez tablicy gamma – wynik liniowy kodowany sRGB
-	var gs := Vector3(pow(sky_l.r, 1 / 2.2), pow(sky_l.g, 1 / 2.2), pow(sky_l.b, 1 / 2.2))
-	var gr := Vector3(pow(rl.r, 1 / 2.2), pow(rl.g, 1 / 2.2), pow(rl.b, 1 / 2.2))
-	var eg := (gs + gr).clamp(Vector3.ZERO, Vector3.ONE)
+	var eg := (Vector3(sky_c.r, sky_c.g, sky_c.b) + Vector3(red.r, red.g, red.b)).clamp(Vector3.ZERO, Vector3.ONE)
 	var ex := Color(pow(eg.x, 2.2), pow(eg.y, 2.2), pow(eg.z, 2.2)).linear_to_srgb()
 	check(cl.r > 0.95 and absf(cl.g - ex.g) < 0.03 and absf(cl.b - ex.b) < 0.03, "faza w kolorze skryptu %s (oczekiwane %s)" % [cl.to_html(false), ex.to_html(false)])
 	report["checks"] = checks

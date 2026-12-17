@@ -138,5 +138,41 @@ func _run() -> void:
 	var c3 := await _px(64, 64)
 	check(absf(c3.r - t * 20.0 / 255.0) < 0.01, "poza promieniem światła: %.3f" % c3.r)
 	ol.queue_free()
+	# 3. przezroczyste (blend / add) z mgłą fog.glsl w shaderze (efekt kompozytora działa przed nimi): wykładnicza,
+	# start 0, koniec 10 m, ściana 3 m – f = 1 − exp(−0,6); mieszanie w gamma z kolorem mgły (add: × (1 − f))
+	var fogd := Vector3(0.6, 0.7, 0.8)
+	RenderingServer.global_shader_parameter_set("mw_fog_disp", Vector4(fogd.x, fogd.y, fogd.z, 1.0))
+	RenderingServer.global_shader_parameter_set("mw_fog_range", Vector4(0.0, 10.0, 1000.0, 800.0))
+	RenderingServer.global_shader_parameter_set("mw_fog_flags", Vector4(1.0, 0.0, 0.0, 1.0))
+	var f := 1.0 - exp(-2.0 * 3.0 / 10.0)
+	check(MW.shader_code("blend", "back", true).contains("mw_apply_fog(lit, VERTEX, false)"), "blend: mgła w shaderze")
+	check(MW.shader_code("add", "back", true).contains("mw_apply_fog(lit, VERTEX, true)"), "add: mgła addytywna")
+	check(not MW.shader_code("opaque", "back", true).contains("mw_apply_fog"), "opaque: mgła w efekcie kompozytora")
+	var bb := bm.duplicate() as StandardMaterial3D
+	bb.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	am.surface_set_material(0, MWLit.from_material(bb, bm.get_meta("extras"), false, true))
+	for sun_on in [false, true]:
+		env.ambient_light_color = Color8(60, 60, 60)
+		sun.light_color = Color8(255, 252, 238) if sun_on else Color(0, 0, 0)
+		sun.look_at_from_position(Vector3.ZERO, -Vector3(sin(deg_to_rad(60.0)), 0, cos(deg_to_rad(60.0))), Vector3.UP)
+		await _frames(4)
+		var cf := await _px(64, 64)
+		var lg: float = t * clampf(60.0 / 255.0 + (0.5 if sun_on else 0.0), 0.0, 1.0)
+		var er: float = lerpf(lg, fogd.x, f)
+		var eb: float = lerpf(lg, fogd.z, f)
+		report["fog_blend_%s" % sun_on] = [snappedf(cf.r, 0.003), snappedf(er, 0.003), snappedf(cf.b, 0.003), snappedf(eb, 0.003)]
+		check(absf(cf.r - er) < 0.012 and absf(cf.b - eb) < 0.012,
+			"blend z mgłą (słońce %s): %s / OpenMW r %.3f b %.3f" % [sun_on, cf, er, eb])
+	var ba := bm.duplicate() as StandardMaterial3D
+	ba.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ba.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	am.surface_set_material(0, MWLit.from_material(ba, bm.get_meta("extras"), false, true))
+	sun.light_color = Color(0, 0, 0)
+	await _frames(4)
+	var ca := await _px(64, 64)
+	var ea: float = t * 60.0 / 255.0 * (1.0 - f)
+	report["fog_add"] = [snappedf(ca.r, 0.003), snappedf(ea, 0.003)]
+	check(absf(ca.r - ea) < 0.012, "add z mgłą: %.3f / OpenMW %.3f" % [ca.r, ea])
+	RenderingServer.global_shader_parameter_set("mw_fog_flags", Vector4(0.0, 0.0, 0.0, 0.0))
 	print("RESULT ", JSON.stringify({"test": "render_lit", "checks": checks, "failures": failures, "report": report}))
 	quit(1 if failures.size() > 0 else 0)

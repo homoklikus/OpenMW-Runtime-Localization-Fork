@@ -113,7 +113,7 @@ func _run() -> void:
 	env.wm.current = env.wm.idx("overcast")
 	env.wm.next_w = -1
 	env.apply()
-	var disc: Color = env.sky_mat.get_shader_parameter("sun_disc")
+	var disc: Vector4 = env.sky_mat.get_shader_parameter("sun_disc")
 	check(is_zero_approx(disc.a), "pochmurno – tarcza niewidoczna (%s)" % str(disc))
 	_end()
 

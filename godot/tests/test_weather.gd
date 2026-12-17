@@ -155,7 +155,7 @@ func _run() -> void:
 	var dmax: float = minf(fd, 7168.0 / MWCoords.UNITS_PER_METER)
 	check(absf(env.env.fog_depth_end - dmax) < 0.01 and env.env.fog_depth_begin < 0.0, "pod wodą: mgła do 7168 j., gęsta przy kamerze (%.1f–%.1f)" % [env.env.fog_depth_begin, env.env.fog_depth_end])
 	var uc := w.colour("Water_UnderwaterColor")
-	check(env.env.fog_light_color.b < 0.5 and absf(env.env.fog_light_color.g - (uc.g * 0.85 + w.calc(0, 12.0).fog.g * 0.15)) < 0.02, "pod wodą: kolor Water_UnderwaterColor × 0,85")
+	check(env.fog_color_mw.b < 0.5 and absf(env.fog_color_mw.g - (uc.g * 0.85 + w.calc(0, 12.0).fog.g * 0.15)) < 0.02, "pod wodą: kolor Water_UnderwaterColor × 0,85")
 	env.set_underwater(false)
 	check(absf(env.env.fog_depth_end - land_end) < 0.01, "nad wodą: mgła lądowa")
 	check(is_equal_approx(w.underwater_fog(12.0), 2.5) and is_equal_approx(w.underwater_fog(23.5), 4.0), "gęstość mgły pod wodą wg pory dnia")

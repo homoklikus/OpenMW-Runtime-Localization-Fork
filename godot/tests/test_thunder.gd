@@ -79,12 +79,12 @@ func _run() -> void:
 	env.flash = 0.0
 	env.apply()
 	var amb0: Color = env.env.ambient_light_color
-	var fog0: Color = env.env.fog_light_color
+	var fog0: Color = env.fog_color_mw
 	var sun0: Color = env.sun.light_color
 	env.flash = 0.5
 	env.apply()
 	check(is_equal_approx(env.env.ambient_light_color.r, amb0.r + 0.5), "błysk + do światła otoczenia")
-	check(is_equal_approx(env.env.fog_light_color.g, fog0.g + 0.5), "błysk + do koloru mgły")
+	check(is_equal_approx(env.fog_color_mw.g, fog0.g + 0.5), "błysk + do koloru mgły")
 	check(is_equal_approx(env.sun.light_color.b, sun0.b + 0.5), "błysk + do koloru słońca")
 	env.flash = 0.0
 	env.apply()

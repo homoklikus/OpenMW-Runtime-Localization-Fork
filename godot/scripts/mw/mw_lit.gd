@@ -67,9 +67,15 @@ static var _shaders := {}
 static func shader_code(alpha: String, cull: String, fog_effect: bool) -> String:
 	var blend := "blend_add" if alpha == "add" else "blend_mix"
 	var depth := "depth_draw_opaque" if alpha in ["opaque", "test"] else "depth_draw_never"
-	var fog := ", fog_disabled" if fog_effect and alpha in ["opaque", "test"] else ""
+	var fog := ", fog_disabled" if fog_effect else ""
 	# słońce: przez light() kierunkowego (cień Godota) – gdy w scenie nie ma światła kierunkowego, od razu w emisji
 	var out := "if (mw_sun_dir.w > 0.5) { EMISSION = shaded; f_sun = lit - shaded; } else { EMISSION = lit; f_sun = vec3(0.0); }"
+	if fog_effect and alpha in ["blend", "add"]:
+		# przezroczyste: efekt kompozytora działa przed nimi – mgła fog.glsl w shaderze (przestrzeń wyświetlana).
+		# Odwzorowanie mgły T jest nieliniowe, a cień słońca dochodzi w light(): EMISSION = T(shaded),
+		# słońce = T(lit) − T(shaded) – dokładnie przy pełnym słońcu i w pełnym cieniu, pomiędzy liniowo.
+		var add := "true" if alpha == "add" else "false"
+		out = ("shaded = mw_apply_fog(shaded, VERTEX, %s); lit = mw_apply_fog(lit, VERTEX, %s);\n\t" % [add, add]) + out
 	# nieprzezroczysty: bez zapisu ALPHA (zapis – nawet 1,0 – przenosi materiał do przebiegu przezroczystego Godota,
 	# rysowanego po wodzie: zanurzone skały widoczne nad taflą, ujęcie mur-mwlit 2026-12-15)
 	var at := ""

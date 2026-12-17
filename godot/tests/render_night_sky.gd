@@ -97,8 +97,8 @@ func _run() -> void:
 		var sh := Shader.new()
 		sh.code = MWEnvironment.SKY_SHADER
 		mat.shader = sh
-		mat.set_shader_parameter("sky_color", Color(0, 0, 0))
-		mat.set_shader_parameter("fog_color", Color(0, 0, 0))
+		mat.set_shader_parameter("sky_color", Vector3.ZERO)
+		mat.set_shader_parameter("fog_color", Vector3.ZERO)
 		mat.set_shader_parameter("night_pre", ce)
 		mat.set_shader_parameter("night_base", ce)
 		mat.set_shader_parameter("night_top", cb)

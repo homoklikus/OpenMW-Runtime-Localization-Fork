@@ -104,6 +104,15 @@ func _run() -> void:
 	# 6. niebo (tło) bez mgły
 	var sky := await _px(128, 20)
 	check(sky.r < 0.02, "niebo bez mgły (%s)" % sky)
+	# 6a. kolor gry (gamma) jako tło – MWEnvironment.gamma_color: mgła nocy 9/10/11 wyświetlana 9/10/11 jak OpenMW
+	# (bez zamiany krzywa sRGB przy czerni dawała 17/18/19)
+	env.background_color = ENV.gamma_color(Color8(9, 10, 11))
+	await _frames(3)
+	var nsky := await _px(128, 20)
+	report["night_fog_bg"] = [roundi(nsky.r * 255.0), roundi(nsky.g * 255.0), roundi(nsky.b * 255.0)]
+	check(absi(roundi(nsky.r * 255.0) - 9) <= 1 and absi(roundi(nsky.b * 255.0) - 11) <= 1, "tło w kolorze gry 9/10/11 (%s)" % str(report["night_fog_bg"]))
+	env.background_color = Color(0, 0, 0)
+	await _frames(3)
 	# 7. sky blending: far 10,5 m, start 0,8 ⇒ zanik (10,5 − 10) / (10,5 − 8,4) = 0,24², reszta w kolor nieba
 	fx.fog_end = 1.0e6
 	fx.sky_blending = true
