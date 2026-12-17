@@ -72,7 +72,8 @@ uniform float cloud_yaw = 0.0;
 uniform sampler2D sun_tex : filter_linear;
 uniform float has_sun_tex = 0.0;
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
-uniform vec4 sun_disc = vec4(1.0);
+uniform vec4 sun_disc = vec4(1.0);      // a – przezroczystość tarczy (Glare_View × Sun_Disc_*_Color.a); rgb nieużywane
+                                        // w sky.frag (SunUpdater: kolor tylko w emisji, którą paintSun pomija)
 uniform float sun_radius = 0.22131;      // atan(225 / 1000): CelestialBody – bok 450 w odległości 1000
 uniform float night_fade = 0.0;
 // nocne niebo jak SkyManager (mAtmosphereNightNode): model sky_night_02.nif (albo _01) wyrenderowany do trzech
@@ -135,7 +136,7 @@ void sky() {
 		vec2 uv = vec2(dot(d, t1), dot(d, t2)) / tan(sun_radius) * 0.5 + 0.5;
 		vec4 st = has_sun_tex > 0.5 ? texture(sun_tex, uv) : vec4(1.0, 1.0, 1.0, 1.0 - smoothstep(0.35, 0.5, length(uv - 0.5)));
 		if (uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0)
-			col = lin(mix(gam(col), st.rgb * sun_disc.rgb, st.a * sun_disc.a));
+			col = lin(mix(gam(col), st.rgb, st.a * sun_disc.a));   // sky.frag paintSun: tekstura, alfa × diffuse.a
 	}
 	for (int i = 0; i < 2; i++) {
 		float cm = dot(d, moon_dir[i]);
@@ -1633,9 +1634,13 @@ func bake_night_sky() -> void:
 			if sz.x * sz.y * sz.z > float(best[1]):
 				best = [m3.name, sz.x * sz.y * sz.z]
 	var bi: int = order.get(String(best[0]), -1)
-	var pre_imgs := await _bake_dome(model, func(m3: MeshInstance3D, _si: int) -> bool: return order.get(String(m3.name), -1) < bi)
-	var base_imgs := await _bake_dome(model, func(m3: MeshInstance3D, _si: int) -> bool: return order.get(String(m3.name), -1) == bi)
-	var top_imgs := await _bake_dome(model, func(m3: MeshInstance3D, _si: int) -> bool: return order.get(String(m3.name), -1) > bi)
+	# rozdzielczość ściany: gęstość tekseli mapy w środku ściany (N/2 na radian) nie mniejsza niż gęstość pikseli
+	# ekranu (H / (2·tg(fov/2)) na radian) – przy 1024 gwiazdy tx_stars (512², powtarzana) były ~2× powiększone
+	# i rozmyte (zrzut m-noc 2026-12-17: najjaśniejszy piksel gwiazdy 69 wobec 134 w OpenMW)
+	var base_n := night_cube_size()
+	var pre_imgs := await _bake_dome(model, func(m3: MeshInstance3D, _si: int) -> bool: return order.get(String(m3.name), -1) < bi, NIGHT_CUBE)
+	var base_imgs := await _bake_dome(model, func(m3: MeshInstance3D, _si: int) -> bool: return order.get(String(m3.name), -1) == bi, base_n)
+	var top_imgs := await _bake_dome(model, func(m3: MeshInstance3D, _si: int) -> bool: return order.get(String(m3.name), -1) > bi, NIGHT_CUBE)
 	model.free()
 	if pre_imgs.size() != 6 or base_imgs.size() != 6 or top_imgs.size() != 6:
 		_night_state = -1
@@ -1657,9 +1662,24 @@ func bake_night_sky() -> void:
 const CUBE_FACES := [[Vector3.RIGHT, Vector3.UP], [Vector3.LEFT, Vector3.UP], [Vector3.UP, Vector3.FORWARD],
 	[Vector3.DOWN, Vector3.BACK], [Vector3.BACK, Vector3.UP], [Vector3.FORWARD, Vector3.UP]]
 
-func _bake_dome(model: Node3D, include: Callable) -> Array:
+## Bok ściany mapy gwiazd: ≥ H / tg(fov/2) dla bieżącego okna i kamery (wielokrotność 256, 1024–4096).
+func night_cube_size() -> int:
+	var h := 1080.0
+	var fov := 60.0
+	if is_inside_tree() and get_viewport() != null:
+		h = float(get_viewport().get_visible_rect().size.y)
+		var cam := get_viewport().get_camera_3d()
+		if cam != null:
+			fov = cam.fov
+	return cube_size_for(h, fov)
+
+static func cube_size_for(h: float, fov_deg: float) -> int:
+	var need := h / tan(deg_to_rad(clampf(fov_deg, 10.0, 170.0)) * 0.5)
+	return clampi(int(ceil(need / 256.0)) * 256, NIGHT_CUBE, 4096)     # wielokrotność 256 (pamięć: 6 × N² × 4 B)
+
+func _bake_dome(model: Node3D, include: Callable, size := NIGHT_CUBE) -> Array:
 	var vp := SubViewport.new()
-	vp.size = Vector2i(NIGHT_CUBE, NIGHT_CUBE)
+	vp.size = Vector2i(size, size)
 	vp.transparent_bg = true
 	vp.use_hdr_2d = true
 	vp.own_world_3d = true

@@ -140,5 +140,9 @@ func _run() -> void:
 		var p2 := root.get_viewport().get_texture().get_image().get_pixel(128, 128)
 		report["sky_rotated"] = [snappedf(p2.r, 0.01), snappedf(p2.g, 0.01)]
 		check(absf(p2.r - 0.4) < 0.05, "po obrocie punkt w kierunku obróconym jak kopuła OpenMW (%s)" % p2)
+	# rozdzielczość mapy gwiazd wg ekranu (gęstość tekseli ≥ gęstość pikseli w środku ściany)
+	var E := preload("res://scripts/mw/mw_environment.gd")
+	check(E.cube_size_for(1300.0, 60.0) == 2304 and E.cube_size_for(1080.0, 60.0) == 2048 and E.cube_size_for(500.0, 60.0) == 1024,
+		"bok mapy gwiazd: 1300 px / 60° → 2304, 1080 px → 2048, 500 px → 1024")
 	print("RESULT ", JSON.stringify({"checks": checks, "failures": failures, "report": report}))
 	quit(1 if failures.size() > 0 else 0)
