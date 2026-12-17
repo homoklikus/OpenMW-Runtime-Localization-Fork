@@ -2022,6 +2022,12 @@ func _rebuild_doll() -> void:
 		_doll.process_mode = Node.PROCESS_MODE_ALWAYS
 		_doll.rotation.y = PI                      # przodem do kamery
 		_doll_vp.add_child(_doll)
+		# MWLit: światło i otoczenie podglądu (CharacterPreview – Inventory_Directional*), nie świata gry
+		var MWLitS := preload("res://scripts/mw/mw_lit.gd")
+		var pp := MWLitS.preview_params(func(k: String) -> String: return String(main.fallback(k)) if main.has_method("fallback") else "")
+		MWLitS.set_preview_lighting(_doll, pp.to_light, pp.diffuse, pp.ambient)
+		light.look_at_from_position(Vector3.ZERO, -pp.to_light, Vector3.UP if absf(pp.to_light.y) < 0.99 else Vector3.FORWARD)
+		e.ambient_light_color = pp.ambient
 
 # --- magia ----------------------------------------------------------------------------------------------
 

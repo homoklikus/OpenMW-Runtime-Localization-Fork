@@ -599,6 +599,9 @@ func _update_preview() -> void:
 		return
 	_doll.process_mode = Node.PROCESS_MODE_ALWAYS
 	preview_vp.add_child(_doll)
+	# MWLit: światło i otoczenie podglądu (CharacterPreview), nie świata gry
+	var pp := preload("res://scripts/mw/mw_lit.gd").preview_params(_fb_value)
+	preload("res://scripts/mw/mw_lit.gd").set_preview_lighting(_doll, pp.to_light, pp.diffuse, pp.ambient)
 	_apply_angle()
 
 ## setAngle: pochylenie 6° i obrót wokół osi pionowej.

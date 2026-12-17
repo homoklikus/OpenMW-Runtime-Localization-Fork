@@ -78,6 +78,20 @@ void mw_vertex_lighting(vec3 wpos, vec3 wnrm, vec3 dcol, vec3 acol, vec3 ecol, o
 	lit = clamp(s + dcol * mw_sun_diffuse.rgb * max(dot(wnrm, normalize(mw_sun_dir.xyz)), 0.0), 0.0, 1.0);
 }
 
+// CharacterPreview (podgląd postaci w ekwipunku i kreatorze): jedno światło kierunkowe i otoczenie modelu oświetlenia
+// (Inventory_Directional*), bez świateł punktowych i mgły – zamiast zmiennych globalnych świata.
+void mw_preview_lighting(vec3 wnrm, vec3 dcol, vec3 acol, vec3 ecol, vec3 to_light, vec3 diffuse, vec3 ambient,
+		out vec3 shaded, out vec3 lit) {
+	if (dcol == vec3(0.0) && acol == vec3(0.0)) {
+		shaded = clamp(ecol, 0.0, 1.0);
+		lit = shaded;
+		return;
+	}
+	vec3 s = acol * ambient + ecol;
+	shaded = clamp(s, 0.0, 1.0);
+	lit = clamp(s + dcol * diffuse * max(dot(wnrm, normalize(to_light)), 0.0), 0.0, 1.0);
+}
+
 // Wyjście: kolor gamma → wartość liniowa sceny (korekcja MWEnvironment.apply_gamma_space wyświetla L^(1/2,2)).
 vec3 mw_to_scene(vec3 g) {
 	return pow(max(g, vec3(0.0)), vec3(2.2));

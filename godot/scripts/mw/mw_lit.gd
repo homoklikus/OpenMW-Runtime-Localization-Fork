@@ -22,6 +22,11 @@ uniform vec3 uv1_scale = vec3(1.0);
 uniform vec3 uv1_offset = vec3(0.0);
 uniform float alpha_ref = 0.5;
 uniform bool groundcover = false;         // shader groundcover OpenMW (roślinność gruntowa)
+// podgląd postaci (MWLit.set_preview_lighting): w > 0,5 – światło i otoczenie podglądu zamiast świata
+instance uniform vec4 mwi_light_dir = vec4(0.0);
+instance uniform vec4 mwi_light_diffuse = vec4(0.0);
+instance uniform vec4 mwi_ambient = vec4(0.0);
+varying float v_preview;
 %s
 varying vec3 v_shaded;
 varying vec3 v_lit;
@@ -38,7 +43,11 @@ void vertex() {
 	v_alpha = vc_mode == 1 ? COLOR.a * mat_diffuse.a : mat_diffuse.a;
 	vec3 sh;
 	vec3 li;
-	if (groundcover)
+	v_preview = mwi_light_dir.w;
+	if (mwi_light_dir.w > 0.5)
+		mw_preview_lighting(wn, dcol, acol, vc_mode == 2 ? COLOR.rgb : mat_emission, mwi_light_dir.xyz,
+			mwi_light_diffuse.rgb, mwi_ambient.rgb, sh, li);
+	else if (groundcover)
 		mw_groundcover_lighting(wpos, wn, normalize(wpos - CAMERA_POSITION_WORLD), sh, li);
 	else
 		mw_vertex_lighting(wpos, wn, dcol, acol, vc_mode == 2 ? COLOR.rgb : mat_emission, sh, li);
@@ -69,13 +78,15 @@ static func shader_code(alpha: String, cull: String, fog_effect: bool) -> String
 	var depth := "depth_draw_opaque" if alpha in ["opaque", "test"] else "depth_draw_never"
 	var fog := ", fog_disabled" if fog_effect else ""
 	# słońce: przez light() kierunkowego (cień Godota) – gdy w scenie nie ma światła kierunkowego, od razu w emisji
-	var out := "if (mw_sun_dir.w > 0.5) { EMISSION = shaded; f_sun = lit - shaded; } else { EMISSION = lit; f_sun = vec3(0.0); }"
+	# podgląd postaci (v_preview): całe światło w emisji – bez cieni jak CharacterPreview (disableShadowsForStateSet)
+	# i bez światła kierunkowego świata gry w light()
+	var out := "if (mw_sun_dir.w > 0.5 && v_preview < 0.5) { EMISSION = shaded; f_sun = lit - shaded; } else { EMISSION = lit; f_sun = vec3(0.0); }"
 	if fog_effect and alpha in ["blend", "add"]:
 		# przezroczyste: efekt kompozytora działa przed nimi – mgła fog.glsl w shaderze (przestrzeń wyświetlana).
 		# Odwzorowanie mgły T jest nieliniowe, a cień słońca dochodzi w light(): EMISSION = T(shaded),
 		# słońce = T(lit) − T(shaded) – dokładnie przy pełnym słońcu i w pełnym cieniu, pomiędzy liniowo.
 		var add := "true" if alpha == "add" else "false"
-		out = ("shaded = mw_apply_fog(shaded, VERTEX, %s); lit = mw_apply_fog(lit, VERTEX, %s);\n\t" % [add, add]) + out
+		out = ("if (v_preview < 0.5) { shaded = mw_apply_fog(shaded, VERTEX, %s); lit = mw_apply_fog(lit, VERTEX, %s); }\n\t" % [add, add]) + out
 	# nieprzezroczysty: bez zapisu ALPHA (zapis – nawet 1,0 – przenosi materiał do przebiegu przezroczystego Godota,
 	# rysowanego po wodzie: zanurzone skały widoczne nad taflą, ujęcie mur-mwlit 2026-12-15)
 	var at := ""
@@ -174,6 +185,50 @@ static func from_material(bm: BaseMaterial3D, ex: Dictionary, has_vc: bool, fog_
 ## modeli (małe litery) objętych MWLit w prototypie (puste – wszystkie).
 static var mode := "godot"
 static var only_models := PackedStringArray()
+## CharacterPreview (OpenMW characterpreview.cpp): podgląd postaci oświetlony światłem kierunkowym podglądu
+## (Inventory_DirectionalDiffuse, kierunek do światła w układzie świata podglądu) i otoczeniem modelu oświetlenia
+## (Inventory_DirectionalAmbient) – bez świateł punktowych, słońca i mgły świata (zmienne globalne MWLit dotyczą
+## świata gry). Ustawia parametry instancji na wszystkich geometriach z materiałem MWLit pod `root`.
+static func set_preview_lighting(root: Node, to_light: Vector3, diffuse: Color, ambient: Color) -> int:
+	var n := 0
+	var geoms: Array = root.find_children("*", "GeometryInstance3D", true, false)
+	if root is GeometryInstance3D:
+		geoms.append(root)
+	var d := to_light.normalized()
+	for g in geoms:
+		var gi := g as GeometryInstance3D
+		if not _uses_mwlit(gi):
+			continue
+		gi.set_instance_shader_parameter("mwi_light_dir", Vector4(d.x, d.y, d.z, 1.0))
+		gi.set_instance_shader_parameter("mwi_light_diffuse", Vector4(diffuse.r, diffuse.g, diffuse.b, 1.0))
+		gi.set_instance_shader_parameter("mwi_ambient", Vector4(ambient.r, ambient.g, ambient.b, 1.0))
+		n += 1
+	return n
+
+## Parametry światła podglądu z fallbacków Morrowind.ini (Inventory_Directional*): fb(klucz) → tekst wartości.
+## to_light – kierunek do światła w osiach Godota: MW (−cos az · sin alt, sin az · sin alt, cos alt) → (x, z, −y).
+static func preview_params(fb: Callable) -> Dictionary:
+	var f := func(k: String, d: float) -> float:
+		var v := String(fb.call(k))
+		return float(v) if v.is_valid_float() else d
+	var az := deg_to_rad(f.call("Inventory_DirectionalRotationX", 110.0))
+	var alt := deg_to_rad(f.call("Inventory_DirectionalRotationY", 90.0))
+	var mw := Vector3(-cos(az) * sin(alt), sin(az) * sin(alt), cos(alt))
+	return {"to_light": Vector3(mw.x, mw.z, -mw.y).normalized(),
+		"diffuse": Color(f.call("Inventory_DirectionalDiffuseR", 1.0), f.call("Inventory_DirectionalDiffuseG", 1.0), f.call("Inventory_DirectionalDiffuseB", 1.0)),
+		"ambient": Color(f.call("Inventory_DirectionalAmbientR", 0.0), f.call("Inventory_DirectionalAmbientG", 0.0), f.call("Inventory_DirectionalAmbientB", 0.0))}
+
+static func _uses_mwlit(gi: GeometryInstance3D) -> bool:
+	if gi.material_override != null:
+		return gi.material_override.has_meta("mw_lit")
+	if gi is MeshInstance3D and (gi as MeshInstance3D).mesh != null:
+		var mi := gi as MeshInstance3D
+		for s in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(s)
+			if m != null and m.has_meta("mw_lit"):
+				return true
+	return false
+
 ## Tekstura bazowa materiału (StandardMaterial3D albo MWLit) – nakładki i podglądy biorą ją z obu rodzajów.
 static func albedo_texture(m: Material) -> Texture2D:
 	if m is BaseMaterial3D:

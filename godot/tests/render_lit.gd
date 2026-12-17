@@ -202,5 +202,18 @@ func _run() -> void:
 		var cv := await _px(64, 64)
 		report["vc_" + String(cs[0])] = [snappedf(cv.r, 0.003), snappedf(float(cs[3]), 0.003)]
 		check(absf(cv.r - float(cs[3])) < 0.012, "kolory wierzchołków %s: %.3f / OpenMW %.3f" % [cs[0], cv.r, cs[3]])
+	# 5. podgląd postaci (CharacterPreview): światło i otoczenie podglądu zamiast zmiennych globalnych świata
+	mi.mesh = am
+	am.surface_set_material(0, sm)
+	sun.light_color = Color(0, 0, 0)
+	env.ambient_light_color = Color8(0, 0, 0)               # świat: ciemno
+	var pr := deg_to_rad(60.0)
+	var to_l := Vector3(sin(pr), 0, cos(pr))
+	MWLit.set_preview_lighting(mi, to_l, Color(1.0, 0.9, 0.8), Color(0.2, 0.2, 0.2))
+	await _frames(4)
+	var cpv := await _px(64, 64)
+	var epv: float = t * clampf(0.2 + 1.0 * cos(pr), 0.0, 1.0)
+	report["preview"] = [snappedf(cpv.r, 0.003), snappedf(epv, 0.003)]
+	check(absf(cpv.r - epv) < 0.015, "podgląd postaci: światło podglądu %.3f / OpenMW %.3f" % [cpv.r, epv])
 	print("RESULT ", JSON.stringify({"test": "render_lit", "checks": checks, "failures": failures, "report": report}))
 	quit(1 if failures.size() > 0 else 0)
