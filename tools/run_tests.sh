@@ -102,6 +102,13 @@ run_gd test_navmesh.gd
 run_gd test_controllers.gd --data="$OUT"
 run_gd test_cloud_dome.gd
 run_gd test_light_controller.gd
+mkdir -p "$WORK/no_data"
+run_gd test_no_data.gd --data="$WORK/no_data"
+if grep -q "SCRIPT ERROR" "$WORK/test_no_data.log"; then   # błędy skryptu w pętli gry bez danych świata
+  grep -m3 -A3 "SCRIPT ERROR" "$WORK/test_no_data.log"; echo "BŁĄD: test_no_data.gd (błędy skryptu)"
+  [[ $KEEP_GOING -eq 1 ]] || exit 1
+  FAILED+=("test_no_data.gd")
+fi
 run_gd test_weapon_attach.gd
 run_gd test_game.gd --data="$OUT" --project="$WORK/project_game"
 run_gd test_cs2.gd --data="$OUT" --project="$WORK/project_cs2"

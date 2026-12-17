@@ -174,5 +174,33 @@ func _run() -> void:
 	report["fog_add"] = [snappedf(ca.r, 0.003), snappedf(ea, 0.003)]
 	check(absf(ca.r - ea) < 0.012, "add z mgłą: %.3f / OpenMW %.3f" % [ca.r, ea])
 	RenderingServer.global_shader_parameter_set("mw_fog_flags", Vector4(0.0, 0.0, 0.0, 0.0))
+	# 4. tryby kolorów wierzchołków (applyMaterialProperties): Emission – kolor wierzchołka jako emisja;
+	# LightMode Emissive – diffuse i ambient 0 (tylko emisja materiału); brak kolorów w trybie AmbDif – diffuse 1
+	var qa := q.get_mesh_arrays()
+	var nv: int = (qa[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	var cols := PackedColorArray()
+	cols.resize(nv)
+	cols.fill(Color(0.2, 0.4, 0.6, 1.0))
+	qa[Mesh.ARRAY_COLOR] = cols
+	var vm := ArrayMesh.new()
+	vm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, qa)
+	mi.mesh = vm
+	sun.light_color = Color(0, 0, 0)
+	env.ambient_light_color = Color8(60, 60, 60)
+	var cases := [
+		["emission", {"mw_color_mode": "emission"}, true, t * clampf(60.0 / 255.0 * 0.5 + 0.2, 0.0, 1.0)],
+		["amb_diff", {"mw_color_mode": "amb_diff"}, true, t * (0.2 * 60.0 / 255.0 + 0.1)],
+		["light_emissive", {"mw_color_mode": "off", "mw_light_emissive": true}, true, t * 0.1],
+		["vc_missing", {"mw_color_mode": "off", "mw_vc_missing": "amb_diff"}, false, t * (60.0 / 255.0 + 0.1)],
+	]
+	for cs in cases:
+		var ex4: Dictionary = (cs[1] as Dictionary).duplicate()
+		ex4["mw_material"] = {"diffuse": [0.8, 0.8, 0.8], "ambient": [0.5, 0.5, 0.5], "emissive": [0.1, 0.0, 0.0], "alpha": 1.0}
+		ex4["mw_vertex_colors"] = bool(cs[2])
+		vm.surface_set_material(0, MWLit.from_material(bm, ex4, bool(cs[2]), false))
+		await _frames(4)
+		var cv := await _px(64, 64)
+		report["vc_" + String(cs[0])] = [snappedf(cv.r, 0.003), snappedf(float(cs[3]), 0.003)]
+		check(absf(cv.r - float(cs[3])) < 0.012, "kolory wierzchołków %s: %.3f / OpenMW %.3f" % [cs[0], cv.r, cs[3]])
 	print("RESULT ", JSON.stringify({"test": "render_lit", "checks": checks, "failures": failures, "report": report}))
 	quit(1 if failures.size() > 0 else 0)

@@ -4311,6 +4311,8 @@ func _update_torches(delta: float) -> void:
 	if _torch_timer < 1.0 or builder == null or builder.actors == null:
 		return
 	_torch_timer = 0.0
+	if envr == null:                    # bez danych świata (_ready kończy się przed utworzeniem środowiska)
+		return
 	var t := use_torches()
 	if t == builder.actors.torches:
 		return

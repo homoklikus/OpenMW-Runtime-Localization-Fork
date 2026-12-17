@@ -42,7 +42,34 @@ C4[:3, :3] = coords.M * coords.SCALE
 C4_INV = np.linalg.inv(C4)
 
 
+def vertex_color_mode(prop: Optional[dict], has_colors: bool) -> dict:
+    """NiVertexColorProperty → tryb jak applyMaterialProperties OpenMW 0.51: bez właściwości – AMBIENT_AND_DIFFUSE,
+    gdy siatka ma kolory; SrcIgnore – OFF; SrcEmissive – EMISSION; SrcAmbDif – AMBIENT_AND_DIFFUSE albo (tryb
+    oświetlenia Emissive) OFF z diffuse i ambient 0. Bez kolorów wierzchołków tryb wymagający kolorów daje kolor
+    domyślny (ambient i diffuse = 1 albo emisja = 1) i OFF. Wynik: mode (off/amb_diff/emission – z kolorami),
+    light_emissive, missing (tryb, którego kolorów brakowało)."""
+    mode = "amb_diff" if has_colors else "off"
+    light_emissive = False
+    if prop is not None:
+        vm = int(prop.get("vertex_mode", 2))
+        if vm == 0:
+            mode = "off"
+        elif vm == 1:
+            mode = "emission"
+        else:
+            if int(prop.get("lighting_mode", 1)) == 0:
+                mode = "off"
+                light_emissive = True
+            else:
+                mode = "amb_diff"
+    missing = None
+    if not has_colors:
+        if mode in ("amb_diff", "emission") and prop is not None:
+            missing = mode
+        mode = "off"
+    return {"mode": mode, "light_emissive": light_emissive, "missing": missing}
 @dataclass
+
 class TextureRef:
     uri: str              # ścieżka względem pliku GLB (np. "../textures/tx_wood.png")
     has_alpha: bool = False
@@ -424,14 +451,10 @@ class NifToGltf:
 
         material = None
         if not collision:
-            vc_prop = props.get("NiVertexColorProperty")
-            vmode = vc_prop["vertex_mode"] if vc_prop is not None else 2
-            if d.get("colors") is not None:
-                if vmode == 2:
-                    attrs["COLOR_0"] = self.g.accessor(np.clip(d["colors"], 0, 1).astype(np.float32), FLOAT, ARRAY_BUFFER)
-                elif vmode == 1:
-                    self.rep.note("lossy", f"{name}: kolory wierzchołków w trybie emisji – pominięte w glTF")
-            material = self._material(props, name, has_vc="COLOR_0" in attrs)
+            vc = vertex_color_mode(props.get("NiVertexColorProperty"), d.get("colors") is not None)
+            if vc["mode"] != "off":
+                attrs["COLOR_0"] = self.g.accessor(np.clip(d["colors"], 0, 1).astype(np.float32), FLOAT, ARRAY_BUFFER)
+            material = self._material(props, name, has_vc="COLOR_0" in attrs, vc=vc)
 
         skin_inst = self.nif.block(b.get("skin", -1))
         if skin_inst is not None and not collision:
@@ -573,7 +596,7 @@ class NifToGltf:
         self.rep.note("lossy", "tekstura wewnętrzna (NiPixelData) osadzona w GLB jako PNG")
         return idx
 
-    def _material(self, props: dict, shape: str, has_vc: bool) -> int:
+    def _material(self, props: dict, shape: str, has_vc: bool, vc: Optional[dict] = None) -> int:
         mat = props.get("NiMaterialProperty")
         texp = props.get("NiTexturingProperty")
         alpha = props.get("NiAlphaProperty")
@@ -655,6 +678,14 @@ class NifToGltf:
         if zbuf is not None:
             ex["mw_zbuffer"] = {"test": bool(zbuf["flags"] & 1), "write": bool(zbuf["flags"] & 2)}
         ex["mw_vertex_colors"] = has_vc
+        if vc is not None:
+            # applyMaterialProperties (OpenMW nifloader.cpp): tryb koloru wierzchołków materiału (off / amb_diff /
+            # emission), tryb oświetlenia Emissive (diffuse i ambient 0) i kolor domyślny bez kolorów wierzchołków
+            ex["mw_color_mode"] = vc["mode"]
+            if vc["light_emissive"]:
+                ex["mw_light_emissive"] = True
+            if vc["missing"]:
+                ex["mw_vc_missing"] = vc["missing"]
         mctl = []
         if mat is not None:
             for c in controller_chain(self.nif, mat.get("controller", -1)):

@@ -235,7 +235,9 @@ static func _fix_materials(mi: MeshInstance3D, node_extras: Dictionary) -> void:
 		var bm := m as BaseMaterial3D
 		var ex := extras_of(bm)
 		# Godot 4.7 nie włącza już sam kolorów wierzchołków z glTF – ustawiamy jawnie (4.5 robił to automatycznie)
-		if (mi.mesh.surface_get_format(s) & Mesh.ARRAY_FORMAT_COLOR) and ex.get("mw_vertex_colors", true):
+		# (kolory w trybie emisji – mw_color_mode „emission” – tylko w MWLit, nie jako albedo)
+		if (mi.mesh.surface_get_format(s) & Mesh.ARRAY_FORMAT_COLOR) and ex.get("mw_vertex_colors", true) \
+				and String(ex.get("mw_color_mode", "amb_diff")) == "amb_diff":
 			bm.vertex_color_use_as_albedo = true
 		var bmode: String = ex.get("mw_blend_mode", "")
 		if bmode.ends_with("/ONE"):

@@ -177,3 +177,47 @@ def test_ref_rotation_roundtrip_and_sign():
     # rz = +90°: obrót zgodny z ruchem wskazówek zegara widziany z góry: +X → -Y
     R = coords.mw_ref_rotation((0, 0, math.pi / 2))
     assert R @ [1, 0, 0] == pytest.approx([0, -1, 0], abs=1e-12)
+
+
+def _vc_shape(vc_mode, light_mode, colors=True):
+    """Skrzynka z NiMaterialProperty i (opcjonalnie) NiVertexColorProperty – tryby kolorów wierzchołków."""
+    from mwconv.nif.writer import NifBuilder
+    from mwconv.synthetic import box
+    nb = NifBuilder()
+    root = nb.add("NiNode", name="vc_test")
+    V, N, UV, T = box((64, 64, 64), (0, 0, 32))
+    col = np.tile(np.array([[0.2, 0.4, 0.6, 1.0]], np.float32), (len(V), 1)) if colors else None
+    d = nb.add("NiTriShapeData", vertices=V, normals=N, uvs=[UV], triangles=T, colors=col)
+    mat = nb.add("NiMaterialProperty", name="m", ambient=(0.5, 0.5, 0.5), diffuse=(0.7, 0.6, 0.5),
+                 specular=(0, 0, 0), emissive=(0.1, 0.0, 0.0), glossiness=10.0, alpha=0.8)
+    props = [mat]
+    if vc_mode is not None:
+        props.append(nb.add("NiVertexColorProperty", name="", vertex_mode=vc_mode, lighting_mode=light_mode))
+    sh = nb.add("NiTriShape", name="tri vc", data=d, properties=props)
+    nb.set(root, children=[sh])
+    return nb.to_bytes()
+
+
+@pytest.mark.parametrize("vc_mode,light_mode,colors,mode,emissive,missing,has_color", [
+    (None, 1, True, "amb_diff", False, None, True),       # bez właściwości: AMBIENT_AND_DIFFUSE z kolorami
+    (None, 1, False, "off", False, None, False),          # bez właściwości i bez kolorów: OFF
+    (0, 1, True, "off", False, None, False),              # SrcIgnore
+    (1, 1, True, "emission", False, None, True),          # SrcEmissive: kolory jako emisja
+    (2, 1, True, "amb_diff", False, None, True),          # SrcAmbDif + EmiAmbDif
+    (2, 0, True, "off", True, None, False),               # SrcAmbDif + Emissive: OFF, diffuse/ambient 0
+    (2, 1, False, "off", False, "amb_diff", False),       # brak kolorów: ambient/diffuse = 1
+    (1, 1, False, "off", False, "emission", False),       # brak kolorów: emisja = 1
+])
+def test_vertex_color_modes_like_openmw(vc_mode, light_mode, colors, mode, emissive, missing, has_color):
+    from mwconv.nif2gltf import vertex_color_mode
+    prop = None if vc_mode is None else {"vertex_mode": vc_mode, "lighting_mode": light_mode}
+    r = vertex_color_mode(prop, colors)
+    assert (r["mode"], r["light_emissive"], r["missing"]) == (mode, emissive, missing)
+    nif, doc, binc, rep = conv(_vc_shape(vc_mode, light_mode, colors), "vc.nif")
+    i, n = node_by_name(doc, "tri vc")
+    prim = doc["meshes"][n["mesh"]]["primitives"][0]
+    ex = doc["materials"][prim["material"]]["extras"]
+    assert ("COLOR_0" in prim["attributes"]) == has_color
+    assert ex["mw_color_mode"] == mode
+    assert ex.get("mw_light_emissive", False) == emissive
+    assert ex.get("mw_vc_missing") == missing

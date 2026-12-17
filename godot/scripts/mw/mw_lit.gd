@@ -17,7 +17,7 @@ uniform bool has_glow = false;
 uniform vec4 mat_diffuse = vec4(1.0);     // NiMaterialProperty: diffuse (rgb) i alfa
 uniform vec3 mat_ambient = vec3(1.0);
 uniform vec3 mat_emission = vec3(0.0);
-uniform int vc_mode = 0;                  // 0 – bez kolorów wierzchołków, 1 – AmbientAndDiffuse
+uniform int vc_mode = 0;                  // 0 – bez kolorów wierzchołków, 1 – AmbientAndDiffuse, 2 – Emission
 uniform vec3 uv1_scale = vec3(1.0);
 uniform vec3 uv1_offset = vec3(0.0);
 uniform float alpha_ref = 0.5;
@@ -41,7 +41,7 @@ void vertex() {
 	if (groundcover)
 		mw_groundcover_lighting(wpos, wn, normalize(wpos - CAMERA_POSITION_WORLD), sh, li);
 	else
-		mw_vertex_lighting(wpos, wn, dcol, acol, mat_emission, sh, li);
+		mw_vertex_lighting(wpos, wn, dcol, acol, vc_mode == 2 ? COLOR.rgb : mat_emission, sh, li);
 	v_shaded = sh;
 	v_lit = li;
 }
@@ -131,10 +131,28 @@ static func from_material(bm: BaseMaterial3D, ex: Dictionary, has_vc: bool, fog_
 	var a: float = float(mat.get("alpha", 1.0))
 	if mat.is_empty():
 		a = bm.albedo_color.a
-	sm.set_shader_parameter("mat_diffuse", Vector4(float(dif[0]), float(dif[1]), float(dif[2]), a))
-	sm.set_shader_parameter("mat_ambient", Vector3(float(amb[0]), float(amb[1]), float(amb[2])))
-	sm.set_shader_parameter("mat_emission", Vector3(float(emi[0]), float(emi[1]), float(emi[2])))
-	sm.set_shader_parameter("vc_mode", 1 if has_vc and bool(ex.get("mw_vertex_colors", true)) else 0)
+	var d3 := Vector3(float(dif[0]), float(dif[1]), float(dif[2]))
+	var a3 := Vector3(float(amb[0]), float(amb[1]), float(amb[2]))
+	var e3 := Vector3(float(emi[0]), float(emi[1]), float(emi[2]))
+	var vc_mode := 1 if has_vc and bool(ex.get("mw_vertex_colors", true)) else 0
+	# applyMaterialProperties (konwerter: mw_color_mode / mw_light_emissive / mw_vc_missing; dane sprzed
+	# 2026-12-17 bez tych pól – kolory wierzchołków AmbientAndDiffuse jak dotąd)
+	if ex.has("mw_color_mode") and has_vc:
+		vc_mode = {"off": 0, "amb_diff": 1, "emission": 2}.get(String(ex["mw_color_mode"]), vc_mode)
+	if bool(ex.get("mw_light_emissive", false)):          # LightMode_Emissive: diffuse (0, 0, 0, a), ambient 0
+		d3 = Vector3.ZERO
+		a3 = Vector3.ZERO
+	match String(ex.get("mw_vc_missing", "")):            # tryb z kolorami bez kolorów: kolor domyślny
+		"amb_diff":
+			d3 = Vector3.ONE
+			a3 = Vector3.ONE
+			a = 1.0
+		"emission":
+			e3 = Vector3.ONE
+	sm.set_shader_parameter("mat_diffuse", Vector4(d3.x, d3.y, d3.z, a))
+	sm.set_shader_parameter("mat_ambient", a3)
+	sm.set_shader_parameter("mat_emission", e3)
+	sm.set_shader_parameter("vc_mode", vc_mode)
 	if bm.albedo_texture != null:
 		sm.set_shader_parameter("tex_albedo", bm.albedo_texture)
 		sm.set_shader_parameter("has_tex", true)
