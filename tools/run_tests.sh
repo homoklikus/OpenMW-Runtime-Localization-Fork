@@ -101,6 +101,7 @@ run_gd test_swim_exit.gd
 run_gd test_navmesh.gd
 run_gd test_controllers.gd --data="$OUT"
 run_gd test_cloud_dome.gd
+run_gd test_light_controller.gd
 run_gd test_weapon_attach.gd
 run_gd test_game.gd --data="$OUT" --project="$WORK/project_game"
 run_gd test_cs2.gd --data="$OUT" --project="$WORK/project_cs2"

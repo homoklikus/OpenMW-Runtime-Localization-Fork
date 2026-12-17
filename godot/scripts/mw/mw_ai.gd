@@ -779,6 +779,10 @@ static func apply_alpha(model: Node, alpha: float) -> void:
 	for g in model.find_children("*", "GeometryInstance3D", true, false):
 		(g as GeometryInstance3D).transparency = 1.0 - alpha
 	for l in model.find_children("*", "Light3D", true, false):
+		if l.has_meta("mw_base_energy"):              # MWCellBuilder.configure_light: zanikanie tylko z kontrolerem
+			l.set_meta("mw_fade", alpha)
+			MWCellBuilder.apply_light_energy(l)
+			continue
 		if not l.has_meta("mw_fade_energy"):
 			l.set_meta("mw_fade_energy", (l as Light3D).light_energy)
 		(l as Light3D).light_energy = float(l.get_meta("mw_fade_energy")) * alpha

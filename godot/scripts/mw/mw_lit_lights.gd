@@ -2,7 +2,8 @@ extends Node
 ## Dane oświetlenia dla materiałów MWLit (shaders/mw_lighting.gdshaderinc), co klatkę:
 ## - słońce i otoczenie z MWEnvironment (kolory gamma jak w rekordach pogody / komórki),
 ## - światła punktowe (grupa „mw_point_lights”, MWCellBuilder.configure_light): najbliższe kamerze, do MAX_LIGHTS,
-##   z wygaszaniem [Shaders] maximum light distance / light fade start (LightManager) i zanikaniem aktora (AI).
+##   z wygaszaniem [Shaders] maximum light distance / light fade start (LightManager), zanikaniem aktora (AI)
+##   i jasnością kontrolera migotania/pulsowania (MWCellBuilder.update_light_controller, co klatkę).
 ## Tekstura mw_lights: wiersz na światło, 3 teksele: (położenie m, promień j. MW), (diffuse gamma, stałe),
 ## (liniowe, kwadratowe, 0, 0).
 
@@ -20,7 +21,13 @@ func _ready() -> void:
 	RenderingServer.global_shader_parameter_set("mw_lights", tex)
 	process_priority = 1000            # po ruchu kamery i świateł
 
-func _process(_dt: float) -> void:
+## Czas symulacji (LightController: FrameStamp::getSimulationTime – stoi w pauzie, jak _process tego węzła).
+var sim_time := 0.0
+
+func _process(dt: float) -> void:
+	sim_time += dt
+	for l in get_tree().get_nodes_in_group(MWCellBuilder.CONTROLLED_LIGHTS):
+		MWCellBuilder.update_light_controller(l as Light3D, sim_time)
 	update_sun()
 	update_lights()
 
@@ -64,8 +71,8 @@ func update_lights() -> void:
 	count = mini(cand.size(), MAX_LIGHTS)
 	for i in count:
 		var l: OmniLight3D = cand[i][1]
-		var base_e: float = float(l.get_meta("mw_base_energy", l.light_energy))
-		var k: float = float(cand[i][2]) * (l.light_energy / base_e if base_e > 0.0 else 1.0)
+		# LightController: mDiffuseColor (zwykłe) albo × mBrightness × actorFade (migoczące, pulsujące)
+		var k: float = float(cand[i][2]) * MWCellBuilder.light_mult(l)
 		var c: Color = l.get_meta("mw_color", l.light_color)
 		var att: Vector3 = l.get_meta("mw_attenuation", Vector3(0.0, 0.0, 0.0))
 		var p := l.global_position

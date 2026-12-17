@@ -217,12 +217,19 @@ func build_ref(r: Dictionary) -> Node3D:
 		stats.no_model += 1
 	# światła ujemne (np. „dark_128”) pomijane jak w OpenMW przy oświetleniu shaderami (lightmanager.cpp:
 	# „Ignore negative lights”) – w Godocie dawały czarne plamy, których OpenMW nie rysuje
-	if with_lights and base.has("light") and not bool((base["light"] as Dictionary).get("negative", false)):
+	# OffDefault (Light::insertObjectRendering → insertModel(allowLight = false)): bez światła i bez cząsteczek
+	# modelu (Animation: RemoveParticlesVisitor – płomień zgaszonej świecy)
+	var off_default := base.has("light") and bool((base["light"] as Dictionary).get("off_default", false))
+	if off_default:
+		for cp in n.find_children("*", "CPUParticles3D", true, false):
+			cp.get_parent().remove_child(cp)
+			cp.free()
+	if with_lights and base.has("light") and not off_default and not bool((base["light"] as Dictionary).get("negative", false)):
 		var L: Dictionary = base["light"]
 		var ol := OmniLight3D.new()
 		ol.name = "Light"
 		var col: Array = L.get("color", [255, 255, 255])
-		configure_light(ol, float(L.get("radius", 256)), Color8(int(col[0]), int(col[1]), int(col[2])))
+		configure_light(ol, float(L.get("radius", 256)), Color8(int(col[0]), int(col[1]), int(col[2])), int(L.get("flags", 0)))
 		n.add_child(ol)
 	return n
 
@@ -261,6 +268,7 @@ func rebuild_npc(n: Node3D) -> bool:
 ## z kodowaniem sRGB na końcu. Ten sam udział na ekranie daje w Godocie natężenie I^2,2 – stąd zanik
 ## d^-2,2 (omni_attenuation 2,2) i energia (r/3)^2,2 [m]; okno zanikania Godota przy zasięgu R.
 const LIGHT_RADIUS_MULT := 1.75
+const CONTROLLED_LIGHTS := "mw_controlled_lights"
 const GAMMA := 2.2
 
 ## [Shaders] maximum light distance (8192 j., 0 – bez wygaszania) i light fade start (0,85): LightManager – światło
@@ -276,7 +284,69 @@ static func apply_light_fade(ol: Light3D) -> void:
 		ol.distance_fade_length = maxf(light_fade_end / MWCoords.UNITS_PER_METER - b, 0.001)
 		ol.distance_fade_shadow = ol.distance_fade_begin + ol.distance_fade_length
 
-static func configure_light(ol: OmniLight3D, radius_units: float, color: Color) -> void:
+## Typ kontrolera światła (lightutil.cpp createLightSource – ustawiane kolejno, wygrywa ostatni): flagi LIGH
+## Flicker 0x08, FlickerSlow 0x40, Pulse 0x80, PulseSlow 0x100.
+enum LightType { NORMAL, FLICKER, FLICKER_SLOW, PULSE, PULSE_SLOW }
+
+static func light_type(flags: int) -> int:
+	if flags & 0x100:
+		return LightType.PULSE_SLOW
+	if flags & 0x80:
+		return LightType.PULSE
+	if flags & 0x40:
+		return LightType.FLICKER_SLOW
+	if flags & 0x8:
+		return LightType.FLICKER
+	return LightType.NORMAL
+
+## Mnożnik koloru światła (gamma): LightController – światło zwykłe (LT_Normal) w pełnym kolorze, migoczące
+## i pulsujące: jasność kontrolera (mw_flicker) × zanikanie aktora (mw_fade, Animation::setAlpha → setActorFade;
+## zanikanie działa tylko w tej gałęzi kontrolera).
+static func light_mult(ol: Light3D) -> float:
+	if not ol.has_meta("mw_ctrl"):
+		return 1.0
+	return float(ol.get_meta("mw_flicker", 1.0)) * float(ol.get_meta("mw_fade", 1.0))
+
+## Energia światła Godota z mnożnika (wartość gamma → energia × m^2,2, jak energia (r/3)^2,2 w configure_light).
+## Materiały MWLit biorą mnożnik wprost (MWLitLights).
+static func apply_light_energy(ol: Light3D) -> void:
+	var base := float(ol.get_meta("mw_base_energy", ol.light_energy))
+	ol.light_energy = base * pow(light_mult(ol), GAMMA)
+
+## LightController::operator() (components/sceneutil/lightcontroller.cpp): migotanie i pulsowanie co klatkę wg
+## czasu symulacji – jasność dąży do fazy o (ticki × prędkość), ticki = 15 Hz, wygładzone 0,25/0,75; po dojściu
+## do fazy: migotanie – nowa faza 0,25 + los × 0,75, pulsowanie – przełączenie 1 ↔ 0,25. Prędkość 0,1 (Flicker,
+## Pulse) albo 0,05 (wolne). Stan w meta światła „mw_ctrl”.
+static func update_light_controller(ol: Light3D, time: float) -> void:
+	var st: Dictionary = ol.get_meta("mw_ctrl", {})
+	if st.is_empty():
+		return
+	var typ := int(st.type)
+	if typ == LightType.NORMAL:
+		return
+	if float(st.start) < 0.0:
+		st.start = time
+	var t := time - float(st.start)
+	st.ticks = (t - float(st.last)) * 15.0 * 0.25 + float(st.ticks) * 0.75
+	st.last = t
+	var speed := 0.1 if typ in [LightType.FLICKER, LightType.PULSE] else 0.05
+	var b := float(st.brightness)
+	var ph := float(st.phase)
+	if b >= ph:
+		b -= float(st.ticks) * speed
+	else:
+		b += float(st.ticks) * speed
+	if absf(b - ph) < speed:
+		if typ in [LightType.FLICKER, LightType.FLICKER_SLOW]:
+			ph = 0.25 + randf() * 0.75
+		else:
+			ph = 1.0 if ph <= 0.5 else 0.25
+	st.brightness = b
+	st.phase = ph
+	ol.set_meta("mw_flicker", b)
+	apply_light_energy(ol)
+
+static func configure_light(ol: OmniLight3D, radius_units: float, color: Color, flags := 0) -> void:
 	apply_light_fade(ol)
 	var r := maxf(radius_units, 16.0) / MWCoords.UNITS_PER_METER
 	ol.light_color = color
@@ -293,6 +363,14 @@ static func configure_light(ol: OmniLight3D, radius_units: float, color: Color) 
 	ol.set_meta("mw_attenuation", attenuation(ru))
 	ol.set_meta("mw_base_energy", ol.light_energy)
 	ol.add_to_group("mw_point_lights")
+	var typ := light_type(flags)
+	if typ != LightType.NORMAL:
+		# LightController: faza 0,25 + los × 0,75, jasność początkowa 0,675 (od pierwszej klatki – nie 1)
+		ol.set_meta("mw_ctrl", {"type": typ, "phase": 0.25 + randf() * 0.75, "brightness": 0.675,
+			"start": -1.0, "last": 0.0, "ticks": 0.0})
+		ol.set_meta("mw_flicker", 0.675)
+		apply_light_energy(ol)
+		ol.add_to_group(CONTROLLED_LIGHTS)
 
 ## lightutil.cpp configureLight z wartościami LightAttenuation (Morrowind.ini: UseConstant 0, UseLinear 1,
 ## LinearMethod 1, LinearValue 3, LinearRadiusMult 1, UseQuadratic 0): (stałe, liniowe, kwadratowe).

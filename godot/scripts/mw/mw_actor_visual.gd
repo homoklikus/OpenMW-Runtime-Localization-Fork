@@ -901,7 +901,7 @@ func _add_held_light(sk: Skeleton3D, rec: Dictionary) -> void:
 	var l := OmniLight3D.new()
 	l.name = "HeldLight"
 	var col: Array = rec.get("color", [255, 200, 120, 0])
-	MWCellBuilder.configure_light(l, float(rec.get("radius", 128)), Color8(int(col[0]), int(col[1]), int(col[2])))
+	MWCellBuilder.configure_light(l, float(rec.get("radius", 128)), Color8(int(col[0]), int(col[1]), int(col[2])), int(rec.get("flags", 0)))
 	att.add_child(l)
 	stats["held_lights"] = int(stats.get("held_lights", 0)) + 1
 
