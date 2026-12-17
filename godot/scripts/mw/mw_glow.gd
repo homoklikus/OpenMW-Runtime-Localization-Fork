@@ -111,6 +111,15 @@ static func _glow_material(base: Material, color: Color, arr: Texture2DArray) ->
 				sc = bm.alpha_scissor_threshold
 			BaseMaterial3D.TRANSPARENCY_ALPHA, BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS:
 				mode = 2
+	elif base is ShaderMaterial and base.has_meta("mw_lit"):          # MWLit (mw_lit.gd)
+		cull_off = String(base.get_meta("mw_lit_cull", "back")) == "disabled"
+		tex = preload("res://scripts/mw/mw_lit.gd").albedo_texture(base)
+		match String(base.get_meta("mw_lit_alpha", "opaque")):
+			"test":
+				mode = 1
+				sc = float((base as ShaderMaterial).get_shader_parameter("alpha_ref"))
+			"blend", "add":
+				mode = 2
 	if tex == null:
 		mode = 0
 	var g := ShaderMaterial.new()
@@ -126,6 +135,10 @@ static func _glow_material(base: Material, color: Color, arr: Texture2DArray) ->
 	if base is BaseMaterial3D and (base as BaseMaterial3D).use_z_clip_scale:
 		g.set_shader_parameter("fp_clip", (base as BaseMaterial3D).z_clip_scale)
 		g.set_shader_parameter("fp_fov", (base as BaseMaterial3D).fov_override if (base as BaseMaterial3D).use_fov_override else 0.0)
+		g.set_meta("mw_fp", base.get_meta("mw_fp", []))
+	elif base is ShaderMaterial and base.has_meta("mw_fp"):
+		g.set_shader_parameter("fp_clip", (base as ShaderMaterial).get_shader_parameter("fp_clip"))
+		g.set_shader_parameter("fp_fov", (base as ShaderMaterial).get_shader_parameter("fp_fov"))
 		g.set_meta("mw_fp", base.get_meta("mw_fp", []))
 	return g
 

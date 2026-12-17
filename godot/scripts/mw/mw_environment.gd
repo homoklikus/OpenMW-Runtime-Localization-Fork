@@ -1675,7 +1675,7 @@ func _bake_dome(model: Node3D, include: Callable) -> Array:
 			continue
 		for si in m3.mesh.get_surface_count():
 			var src := m3.get_active_material(si)
-			var tex: Texture2D = (src as BaseMaterial3D).albedo_texture if src is BaseMaterial3D else null
+			var tex: Texture2D = preload("res://scripts/mw/mw_lit.gd").albedo_texture(src)
 			var mat := ShaderMaterial.new()
 			mat.shader = sh
 			mat.set_shader_parameter("tex", tex)

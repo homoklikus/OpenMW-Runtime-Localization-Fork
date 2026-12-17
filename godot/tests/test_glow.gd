@@ -81,6 +81,38 @@ func _run() -> void:
 	check(Glow.count(holder) == 3 and (_glow_of(a).get_shader_parameter("glow_color") as Color).is_equal_approx(Color(0, 1, 0)), "ponowna poświata zastępuje, nie dokłada")
 	Glow.remove(holder)
 	check(Glow.count(holder) == 0, "removeTexture")
+	# materiał bazowy MWLit (etap 2 oświetlenia – postacie i ekwipunek): tekstura, test alfa, strona, pierwsza osoba
+	var MWLit := preload("res://scripts/mw/mw_lit.gd")
+	var lm := _mesh(BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR)
+	var lbm := lm.mesh.surface_get_material(0) as StandardMaterial3D
+	lbm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var lsm := MWLit.from_material(lbm, {}, false, false)
+	lsm.set_shader_parameter("fp_clip", 0.5)
+	lsm.set_shader_parameter("fp_fov", 55.0)
+	lsm.set_meta("mw_fp", [55.0, 0.5])
+	(lm.mesh as BoxMesh).material = lsm
+	holder.add_child(lm)
+	check(MWLit.albedo_texture(lsm) == lbm.albedo_texture, "MWLit: tekstura bazowa (albedo_texture)")
+	Glow.apply(lm, Color(1, 0, 0), "/nonexistent")
+	var gl := _glow_of(lm)
+	check(gl != null and gl.get_shader_parameter("base_tex") == lbm.albedo_texture and int(gl.get_shader_parameter("alpha_mode")) == 1
+		and is_equal_approx(float(gl.get_shader_parameter("scissor")), 0.3), "poświata na MWLit: tekstura i test alfa materiału")
+	check(gl != null and gl.shader.code.contains("cull_disabled") and is_equal_approx(float(gl.get_shader_parameter("fp_fov")), 55.0),
+		"poświata na MWLit: obie strony, FOV pierwszej osoby")
+	Glow.remove(holder)
+	lm.free()
+	# MWLit obejmuje wszystkie modele poza efektami i niebem (EXCLUDED)
+	var old_mode: String = MWLit.mode
+	var old_only: PackedStringArray = MWLit.only_models
+	MWLit.mode = "openmw"
+	MWLit.only_models = PackedStringArray()
+	check(MWLit.enabled_for("meshes/b/b_n_dark elf_m_head_01.glb") and MWLit.enabled_for("meshes/r/mudcrab.glb")
+		and MWLit.enabled_for("meshes/a/a_iron_cuirass.glb") and MWLit.enabled_for("meshes/w/w_dagger_iron.glb"),
+		"MWLit: postacie, stworzenia, pancerze, broń")
+	check(not MWLit.enabled_for("meshes/e/magic_cast_dst.glb") and not MWLit.enabled_for("meshes/sky_night_02.glb"),
+		"MWLit: bez efektów zaklęć i modeli nieba")
+	MWLit.mode = old_mode
+	MWLit.only_models = old_only
 	Glow.apply(holder, Color(0, 0, 1), "/nonexistent", 0.2)
 	check(Glow.count(holder) == 3, "poświata czasowa nałożona")
 	await create_timer(0.4).timeout

@@ -57,7 +57,7 @@ func apply_first_person() -> void:
 				for si in (mi.mesh.get_surface_count() if mi.mesh != null else 0):
 					var mat := mi.get_active_material(si)
 					tot += 1
-					ok += 1 if FirstPerson.is_applied(mat, first_person_fov()) and mat is BaseMaterial3D else 0
+					ok += 1 if FirstPerson.is_applied(mat, first_person_fov()) and FirstPerson._capable(mat) else 0
 			print("MWGODOT_FP ", JSON.stringify({"changed": n, "surfaces": tot, "applied": ok, "fov": first_person_fov(),
 				"world_fov": (actor.get_node_or_null("Camera3D") as Camera3D).fov if actor.get_node_or_null("Camera3D") != null else 0.0,
 				"clip": FirstPerson.Z_CLIP, "visible": fp_model.visible}))

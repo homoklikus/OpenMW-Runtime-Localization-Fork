@@ -164,6 +164,8 @@ static func from_material(bm: BaseMaterial3D, ex: Dictionary, has_vc: bool, fog_
 	sm.set_shader_parameter("alpha_ref", bm.alpha_scissor_threshold)
 	sm.render_priority = bm.render_priority
 	sm.set_meta("mw_lit", true)
+	sm.set_meta("mw_lit_alpha", alpha)          # tryb alfa i strona – dla nakładek (poświata zaklęć, mw_glow)
+	sm.set_meta("mw_lit_cull", cull)
 	if bm.has_meta("extras"):
 		sm.set_meta("extras", bm.get_meta("extras"))
 	return sm
@@ -172,6 +174,18 @@ static func from_material(bm: BaseMaterial3D, ex: Dictionary, has_vc: bool, fog_
 ## modeli (małe litery) objętych MWLit w prototypie (puste – wszystkie).
 static var mode := "godot"
 static var only_models := PackedStringArray()
+## Tekstura bazowa materiału (StandardMaterial3D albo MWLit) – nakładki i podglądy biorą ją z obu rodzajów.
+static func albedo_texture(m: Material) -> Texture2D:
+	if m is BaseMaterial3D:
+		return (m as BaseMaterial3D).albedo_texture
+	if m is ShaderMaterial and m.has_meta("mw_lit") and (m as ShaderMaterial).get_shader_parameter("has_tex") == true:
+		return (m as ShaderMaterial).get_shader_parameter("tex_albedo")
+	return null
+
+## Modele zawsze przy StandardMaterial3D: efekty zaklęć (meshes/e/ – MWVfx podmienia teksturę i włącza białe
+## otoczenie na materiałach Godota) i modele nieba (meshes/sky_* – wypiekane do map nieba własnym shaderem).
+const EXCLUDED := ["meshes/e/", "meshes/sky_"]
+
 ## Etap 1 wdrożenia (2026-12-15): kategorie porównane z OpenMW 0.51 na RTX 5090 (dzień, świt, noc, wnętrze z wieloma
 ## światłami – zgodność ≤ 2/255 w mierzonych obszarach): teren i roślinność gruntowa, budowle i elementy wnętrz
 ## (meshes/x, meshes/i), flora i skały (meshes/f), światła (meshes/l), przedmioty (meshes/m, meshes/o).
@@ -182,9 +196,12 @@ static var stats := {"converted": 0, "kept": 0}
 static func enabled_for(glb_rel: String) -> bool:
 	if mode != "openmw":
 		return false
+	var p := glb_rel.to_lower()
+	for e in EXCLUDED:
+		if p.begins_with(e) or p.contains("/" + e):
+			return false
 	if only_models.is_empty():
 		return true
-	var p := glb_rel.to_lower()
 	for s in only_models:
 		if p.contains(String(s).to_lower()):
 			return true

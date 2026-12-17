@@ -104,11 +104,6 @@ run_gd test_cloud_dome.gd
 run_gd test_light_controller.gd
 mkdir -p "$WORK/no_data"
 run_gd test_no_data.gd --data="$WORK/no_data"
-if grep -q "SCRIPT ERROR" "$WORK/test_no_data.log"; then   # błędy skryptu w pętli gry bez danych świata
-  grep -m3 -A3 "SCRIPT ERROR" "$WORK/test_no_data.log"; echo "BŁĄD: test_no_data.gd (błędy skryptu)"
-  [[ $KEEP_GOING -eq 1 ]] || exit 1
-  FAILED+=("test_no_data.gd")
-fi
 run_gd test_weapon_attach.gd
 run_gd test_game.gd --data="$OUT" --project="$WORK/project_game"
 run_gd test_cs2.gd --data="$OUT" --project="$WORK/project_cs2"
@@ -321,6 +316,14 @@ if [[ $RENDER == 1 ]]; then
     || { grep -E "FAIL|ERROR" "$WORK/lit_render.log" | head; echo "render_lit: BŁĄD"; exit 1; }
   grep RESULT "$WORK/lit_render.log" | cut -c1-300; pass "render_lit.gd"
   (cd "$ROOT/launcher" && QT_QPA_PLATFORM=offscreen $PY tools/screenshots.py "$WORK" >/dev/null 2>&1 && echo "SHOT launcher (Qt)") || true
+fi
+# błędy skryptu w dowolnym teście (test może przejść mimo błędu poza sprawdzanym miejscem – np. pętla gry)
+if grep -l "SCRIPT ERROR" "$WORK"/*.log 2>/dev/null | head -5 | grep -q .; then
+  for f in $(grep -l "SCRIPT ERROR" "$WORK"/*.log); do
+    echo "BŁĄD: błędy skryptu w $(basename "$f"):"; grep -m2 -A2 "SCRIPT ERROR" "$f"
+  done
+  FAILED+=("script_errors")
+  [[ $KEEP_GOING -eq 1 ]] || exit 1
 fi
 # fizyka nie może czekać na pulę zadań Jolt (wypieki nawigacji zajmujące wszystkie wątki puli – mw_navmesh.max_running)
 if grep -l "Jolt Physics job system exceeded" "$WORK"/*.log 2>/dev/null | head -5 | grep -q .; then

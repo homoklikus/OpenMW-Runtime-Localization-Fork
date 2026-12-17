@@ -416,10 +416,11 @@ func _ready() -> void:
 		envr.regions = regs
 	add_child(envr)
 	# oświetlenie modeli jak OpenMW (MWLit): „lighting_model” = "openmw" (domyślnie) | "godot" (StandardMaterial3D);
-	# „lighting_models” – podciągi ścieżek modeli objętych materiałem MWLit (puste – wszystkie; domyślnie etap 1
-	# wdrożenia: teren, roślinność, budowle, wnętrza, światła i przedmioty – MWLit.PHASE1)
+	# „lighting_models” – podciągi ścieżek modeli objętych materiałem MWLit (puste – wszystkie, domyślnie od etapu 2
+	# wdrożenia 2026-12-17: także postacie, ubrania, pancerze, broń i stworzenia; bez efektów i modeli nieba –
+	# MWLit.EXCLUDED; MWLit.PHASE1 – lista etapu 1)
 	MWLit.mode = String(settings.get("lighting_model", "openmw"))
-	MWLit.only_models = PackedStringArray(settings.get("lighting_models", MWLit.PHASE1))
+	MWLit.only_models = PackedStringArray(settings.get("lighting_models", []))
 	lit_lights = preload("res://scripts/mw/mw_lit_lights.gd").new()
 	lit_lights.name = "LitLights"
 	lit_lights.envr = envr
