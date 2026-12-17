@@ -2846,3 +2846,116 @@ Po każdej poprawce testy regresji (render_lit, test_cloud_dome, render_night_sk
 pytest MCP 151). Pełny `tools/run_tests.sh --keep-going` (chmura, Xvfb + lavapipe) na końcowym kodzie: **121/121
 zaliczonych** (120 + nowy `render_lit`), w tym `test_camera` i `test_start_game`. Przebieg pośredni przed poprawką
 timera śmierci: 119/120 (`test_camera`). Wyniki z lavapipe nie są równoważne RTX 5090.
+
+## 17. Domknięcie oświetlenia (2026-12-17, po migracji na Godot 4.8, od `fc38e76302`)
+
+Wszystkie pozycje z § 16.8 rozwiązane; przy weryfikacji wykryte i naprawione dwa dalsze błędy (woda nocą, gra
+bez danych). Porównania na RTX 5090 gracza przez MCP `openmw-rlf` (profil `openmwgodot` = Godot 4.8), te same
+ujęcia co w § 16 (`zrzuty/2026-12-15-171302` – stan wyjściowy).
+
+### 17.1 Mgła na dalekich obiektach (rozwiązane)
+
+Przyczyna: efekt kompozytora (`MWFogEffect`) działa po niebie, przed obiektami przezroczystymi, więc liście drzew
+(NiAlphaProperty z mieszaniem – `flora_bc_tree_*`: liście i mech BLEND, kora nieprzezroczysta) dostawały mgłę
+środowiska Godota: liniową, w przestrzeni liniowej, bez wzoru wykładniczego. Kora (nieprzezroczysta) była
+zamglona poprawnie – zgadzało się to z obrazem (ciemne liście na jasnym pniu). Poprawka: warianty `blend`/`add`
+MWLit liczą mgłę fog.glsl w shaderze (`mw_apply_fog`: wykładnicza/radialna, mieszanie w gamma, ADDITIVE_BLENDING
+– kolor × (1 − mgła)); parametry jako zmienne globalne shaderów (`mw_fog_*`, `MWEnvironment.set_fog`). Cień słońca
+dochodzi w `light()`, a mgła jest nieliniowa: EMISSION = T(bez słońca), słońce = T(ze słońcem) − T(bez słońca) –
+dokładnie przy pełnym słońcu i w pełnym cieniu. Obraz (`…-222509`): liście środkowego drzewa 158/176/197 (OpenMW)
+wobec 160/178/199 (port; przed poprawką widocznie ciemniejsze). Test: `render_lit` (blend, add, ze słońcem i bez).
+
+### 17.2 Niebo i mgła nocą +7/255 (rozwiązane)
+
+Przyczyna: kolory gry (gamma, OpenMW wyświetla je bez zmian) trafiały do Godota jako kolory sRGB – dekodowane
+krzywą sRGB, a port wyświetla wartość sceny jako L^(1/2,2). Przy czerni krzywe się rozchodzą: mgła nocy
+Weather_Clear_Fog_Night_Color 9/10/11 wychodziła 17,4/18,4/19,4 (pomiar przy horyzoncie: 17/18/19, OpenMW
+9/10/11) – jaśniejsze niebo i jaśniejsza mgła na obiektach. Poprawka: `MWEnvironment.gamma_color` (tło, mgła
+środowiska), kolor mgły efektu i wody = wartość gry, shader nieba bez `source_color` (kolory nieba i mgły, chmury,
+słońce, księżyce – wartości gamma; parametry jako Vector3/Vector4, bo kolor przypisany do uniformu bywa
+dekodowany). Po poprawce (`…-223202`): horyzont nocą 9/10/11 = OpenMW, drzewa 9/11/11 = OpenMW. Test:
+`render_fog` (tło 9/10/11), `test_moons_render`, `render_night_sky`.
+
+### 17.3 Migotanie i pulsowanie świateł (rozwiązane)
+
+`LightController` OpenMW 0.51: typ z flag LIGH (Flicker 0x08, FlickerSlow 0x40, Pulse 0x80, PulseSlow 0x100 –
+ustawiane kolejno, wygrywa ostatni), jasność początkowa 0,675, faza 0,25 + los × 0,75, 15 tików/s wygładzone
+(0,25/0,75), prędkość 0,1 albo 0,05, po dojściu do fazy: migotanie – nowa faza, pulsowanie – 1 ↔ 0,25; czas
+symulacji (stoi w pauzie). Port: `MWCellBuilder.update_light_controller` co klatkę w `MWLitLights`; MWLit – kolor
+× jasność, materiały Godota – energia × jasność^2,2. Przy okazji zgodność z OpenMW: zanikanie aktora (setActorFade)
+działa tylko w gałęzi kontrolera (zwykłe światło LT_Normal zawsze w pełnym kolorze) oraz światła OffDefault
+(Light::insertObjectRendering → insertModel bez światła, RemoveParticlesVisitor) – bez światła i płomienia (np.
+`light_de_candle_06_off`). Dane: 58 świateł FlickerSlow, 2 PulseSlow, 1 Flicker, 23 zwykłe, 4 OffDefault w danych
+profilu. Test: `test_light_controller` (23: typy, zakresy, okresy pulsowania, energia, zanikanie, OffDefault).
+
+### 17.4 Tryby kolorów wierzchołków w konwerterze (rozwiązane)
+
+Konwerter zapisuje NiVertexColorProperty jak applyMaterialProperties: `mw_color_mode` (off / amb_diff / emission
+– kolory w trybie emisji są teraz zapisywane), `mw_light_emissive` (LightMode Emissive: diffuse i ambient 0),
+`mw_vc_missing` (tryb wymagający kolorów bez kolorów – kolor domyślny 1). MWLit stosuje wszystkie trzy (vc_mode 2 –
+emisja z kolorów), materiały Godota biorą kolory jako albedo tylko w trybie amb_diff. Skan danych gracza
+(Morrowind, Tribunal, Bloodmoon BSA – 7320 NIF, odczyt bez zapisu): 553 × SrcIgnore (głowy itd. – bez zmian),
+1 × SrcEmissive (`sky_clouds_01_no_tex.nif`, nieużywany), 0 × LightMode Emissive przy SrcAmbDif – dane
+podstawowe po ponownej konwersji wyglądałyby tak samo; zmiana dotyczy modów. Konwersji danych gracza nie
+uruchamiałem. Testy: `test_nif` (8 przypadków), `render_lit` (4 tryby wobec wzoru OpenMW).
+
+### 17.5 MWLit etap 2 – postacie, ubrania, pancerze, broń, stworzenia (wdrożone)
+
+Porównanie ujęciami postaci (OpenMW 0.51 ↔ port StandardMaterial3D ↔ port MWLit, ta sama klatka, aktor zamrożony):
+
+| Ujęcie | Wynik |
+|---|---|
+| Wnętrze z migoczącymi świecami (Arrille's Tradehouse: Arrille, Raflod; `…-231120`) | MWLit wyraźnie bliżej: skóra i ubrania cieplejsze i jaśniejsze jak w OpenMW, StandardMaterial3D płaski i ciemniejszy |
+| Dzień (Seyda Neen, 4 NPC; `…-230012`) | MWLit co najmniej tak samo blisko (Indrele: MAD środka 5,67 → 4,42; Eldafire: jasność 77,9 OpenMW, 75,2 → 77,5) |
+| Noc (te same NPC; `…-231120`) | MWLit i StandardMaterial3D podobnie blisko OpenMW |
+| Błotny krab – dzień z dwóch stron, noc (`…-232113`) | bez różnicy na niekorzyść |
+
+Różnice pozy i położenia (aktor nad wodą, inny NPC w kadrze, drugi krab) wynikają z narzędzia/AI, nie z oświetlenia.
+Domyślnie MWLit obejmuje teraz wszystkie modele poza `MWLit.EXCLUDED`: efektami zaklęć (`meshes/e/` – MWVfx
+podmienia tekstury i włącza białe otoczenie na materiałach Godota) i modelami nieba (`meshes/sky_*` – wypiekane
+własnym shaderem). Dostosowane: poświata zaklęć na materiale MWLit (tekstura, test alfa, strona, FOV pierwszej
+osoby), wypiekanie nocnego nieba (`MWLit.albedo_texture`), przezroczystość aktora (`GeometryInstance3D.transparency`
+działa z MWLit – sprawdzone). Pierwsza osoba (`rekordy/2026-12-17-233950`, fpcmp): wszystkie 10 ujęć, klucze
+animacji w tych samych grupach co w OpenMW, bez błędów skryptów. Test: `test_glow` (+4).
+
+### 17.6 Woda nocą (wykryte przy weryfikacji – rozwiązane)
+
+Shader wody przeliczał scenę i kolory krzywą sRGB (`to_srgb`/`to_linear`), a port wyświetla L^(1/2,2): ciemne
+wartości (kolor wody × otoczenie, dno) wychodziły jaśniejsze – nocą szara, matowa tafla bez odbić (16/255 wobec
+7/255). Teraz potęga 2,2 jak reszta portu. Test: `render_water_gamma` (kolor wody 6/8/8 przy słabym otoczeniu –
+przed poprawką 14/16/17).
+
+### 17.7 Gra bez danych świata (wykryte przy weryfikacji – rozwiązane)
+
+Uruchomienie bez danych (komunikat „No world data”) dawało błąd skryptu w każdej klatce (aktualizacja pochodni
+bez środowiska). Poprawka w `main._update_torches`; test `test_no_data`. `run_tests.sh` uznaje teraz każdy
+„SCRIPT ERROR” w logach testów za niezaliczenie (wcześniej test mógł przejść mimo błędu poza sprawdzanym miejscem;
+pełny przebieg przed tą zmianą – 0 logów z błędami).
+
+### 17.8 Obraz po wszystkich zmianach (RTX 5090, MAD wobec OpenMW 0.51)
+
+| Ujęcie | 2026-12-15 (`…-171302`) | 2026-12-17 (`…-233405`, wnętrza `…-232629`) |
+|---|---|---|
+| Dzień | 4,46 | 3,66 |
+| Świt | 3,22 | 1,23 |
+| Noc | 4,43 | 0,92 |
+| Deszcz | 5,86 | 5,81 |
+| Chmury | 3,56 | 2,84 |
+| Wnętrze 1 / 2 | 1,82 / 2,25 | 1,57 / 2,20 |
+
+Deszcz: różnica w kroplach i kręgach (losowe). Bez błędów skryptów i shaderów w logach portu.
+
+### 17.9 Zauważone, poza oświetleniem (otwarte)
+
+Efekt rzucania ognia w 1. osobie przy kamerze poziomej (`rekordy/2026-12-17-233950/compare-target-start.jpg`) jest
+w porcie większy i bliżej kamery niż w OpenMW; ten sam obraz w przebiegu z 2026-12-15 – nie jest to skutek zmian
+oświetlenia (efekty zaklęć zostały przy materiałach Godota). § 13.4 sprawdzał kamerę skierowaną w dół. Do
+zbadania jako następna pozycja etapu 10.
+
+### 17.10 Testy
+
+`tools/run_tests.sh --keep-going` (chmura, Xvfb + lavapipe) na końcowym kodzie (z poprawką wody): **126/126
+zaliczonych**, bez błędów skryptów i ostrzeżeń puli Jolt; wcześniej na kodzie z MWLit etap 2 – 125/125. Przebieg
+pośredni wykrył dwa testy niedostosowane do nowych typów uniformów (`test_sunglare`, `test_moons` – tarcza słońca
+jako Vector4, kolor księżyca jako gamma) – poprawione testy, nie gra. Wyniki lavapipe nie są równoważne RTX 5090;
+obraz na RTX – § 17.8.

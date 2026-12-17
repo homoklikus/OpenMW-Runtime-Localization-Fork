@@ -85,14 +85,19 @@ Priorytety: **P1** – widoczne w każdej sesji gry, **P2** – częste, **P3** 
 9. **AiWander, nawigacja świata, oświetlenie (2026-12-14/15, `RAPORT-ETAP10.md` § 15–16)**: AiWander zgodny,
    synchronizacja siatki świata w sekundach, scenariusz muru (kontrola geometrii ujęć), niebo (walec atmosfery),
    `test_camera`, model oświetlenia MWLit zgodny z OpenMW 0.51 – etap 1 wdrożenia (teren, roślinność, budowle,
-   wnętrza, światła, przedmioty). Otwarte przed zamknięciem etapu: mgła na dalekich obiektach, niebo nocne,
-   migotanie świateł, tryb Emissive w konwerterze, MWLit etap 2 (postacie, wyposażenie, stworzenia).
+   wnętrza, światła, przedmioty). Pozostałe pozycje oświetlenia zamknięte w pkt 11.
 
 10. **Migracja na Godot 4.8-stable (2026-12-15, `RAPORT-MIGRACJA-GODOT-4.8.md`)**: osobny etap techniczny bez nowych
     funkcji; 4.8 wersją bazową (launcher, `run_tests.sh`, profil MCP `openmwgodot`), porównania z 4.7.2 przez profil
     `openmwgodot-47`, powrót: tag `godot-4.7.2-baza`. Przy walidacji usunięte: wyczerpywanie puli zadań Jolt przez
     wypieki nawigacji, brak „Bounding Box” w danych syntetycznych, niestabilny `test_gamepad` na 4.8. Dalej: domknięcie
     oświetlenia i pozostałych prac etapu 10 (pkt 9).
+
+11. **Domknięcie oświetlenia (2026-12-17, `RAPORT-ETAP10.md` § 17)**: mgła fog.glsl na obiektach przezroczystych,
+    kolory gry bez dekodowania sRGB (niebo i mgła nocą = OpenMW), migotanie i pulsowanie świateł (LightController),
+    OffDefault, tryby kolorów wierzchołków w konwerterze, MWLit etap 2 (postacie, wyposażenie, stworzenia), woda
+    w gamma (noc: MAD 4,43 → 0,92). Następna pozycja etapu 10: efekt rzucania w 1. osobie przy kamerze poziomej
+    (§ 17.9).
 
 ## 5. Optymalizacja (na końcu – rozpoczęta)
 
