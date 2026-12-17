@@ -102,7 +102,7 @@ func _run() -> void:
 	check(_near(env.sun.light_color, Color8(255, 252, 238)), "kolor słońca w dzień")
 	var to_sun: Vector3 = env.sun.global_transform.basis.z
 	check(absf(to_sun.y - sin(deg_to_rad(MWEnvironment.sun_elevation_deg(12.0)))) < 0.01 and to_sun.z > 0.0, "słońce w grze jak w MW (y %.2f, na południu)" % to_sun.y)
-	check(float(env.sky_mat.get_shader_parameter("sun_disc").a) > 0.9, "tarcza słońca widoczna w dzień")
+	check(float((env.sky_mat.get_shader_parameter("sun_disc") as Vector4).w) > 0.9, "tarcza słońca widoczna w dzień")
 	var sd: Vector3 = env.sky_mat.get_shader_parameter("sun_dir")
 	var dd12: Vector3 = env.wm.sun_disc_direction_mw(env.game_hour)
 	check(sd.is_equal_approx(Vector3(dd12.x, dd12.z, -dd12.y).normalized()) and sd.y > to_sun.y + 0.1,

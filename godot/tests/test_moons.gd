@@ -104,7 +104,7 @@ func _run() -> void:
 	check(not vm.missing.has("getmasserphase") and not vm.missing.has("getsecundaphase"), "fazy bez wpisu „missing”")
 	sc.call_("turnmoonred", [])
 	var bl: PackedVector3Array = env.sky_mat.get_shader_parameter("moon_blend")
-	var red := w.colour("Moons_Script_Color").srgb_to_linear()
+	var red := w.colour("Moons_Script_Color")              # wartość gamma (shader nieba bez dekodowania sRGB)
 	check(env.moon_red and bl[1].distance_to(Vector3(red.r, red.g, red.b) * float(st1.shadow_blend)) < 1e-4 and
 		bl[0].distance_to(Vector3.ONE * float(st0.shadow_blend)) < 1e-4, "TurnMoonRed: Secunda w Moons_Script_Color, Masser biały")
 	sc.call_("turnmoonwhite", [])
