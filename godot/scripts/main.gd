@@ -2512,9 +2512,37 @@ func apply_display() -> void:
 			if r.size() == 2:
 				var want := Vector2i(int(r[0]), int(r[1]))
 				var scr := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
+				# okno pomiarowe (--no-focus): stały rozmiar (wskazówki min = max) – menedżer okien z kafelkowaniem nie
+				# zmienia go wtedy (zrzuty 2026-12-17/18 miały 3440×1331, 1719×661, 1152×648 zamiast zadanego)
+				if no_input_window():
+					DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_RESIZE_DISABLED, true)
+					DisplayServer.window_set_min_size(want)
+					DisplayServer.window_set_max_size(want)
 				DisplayServer.window_set_size(want)
 				if scr.size.x > 0:
 					DisplayServer.window_set_position(scr.position + (scr.size - want).max(Vector2i.ZERO) / 2)
+				_want_window = want
+				_window_checks = 3
+
+var _want_window := Vector2i.ZERO
+var _window_checks := 0
+
+## Rozmiar okna po zastosowaniu (menedżer okien może go zmienić po chwili): do 3 prób przywrócenia, potem ostrzeżenie
+## MWGODOT_WARN window_size (narzędzia pomiarowe odrzucają zrzut o innym rozmiarze).
+func _check_window_size() -> void:
+	if _window_checks <= 0 or DisplayServer.get_name() == "headless":
+		return
+	if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
+		_window_checks = 0
+		return
+	var cur := DisplayServer.window_get_size()
+	if cur == _want_window:
+		return
+	_window_checks -= 1
+	if _window_checks <= 0:
+		print("MWGODOT_WARN window_size ", cur, " zamiast ", _want_window)
+		return
+	DisplayServer.window_set_size(_want_window)
 
 func _apply_settings() -> void:
 	apply_live_settings()
@@ -2924,6 +2952,8 @@ func _process(_d: float) -> void:
 		if _no_input_cached == 1:
 			# okno bez fokusu: kompozytor bywa, że pomija zmianę rozmiaru sprzed zmapowania okna – ponownie po 1 s
 			get_tree().create_timer(1.0).timeout.connect(apply_display)
+	if _window_checks > 0 and Engine.get_process_frames() % 30 == 0:
+		_check_window_size()
 	_perf_mark("")
 	_update_small_feature_culling()
 	if not get_tree().paused:

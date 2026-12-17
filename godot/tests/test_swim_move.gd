@@ -47,6 +47,16 @@ func _run() -> void:
 	check(absf(MWActorVisual.root_motion_factor(a, 1.25) - 2.0) < 0.01, "pętla: następny cykl")
 	check(is_equal_approx(float(a.position_track_interpolate(tr, 0.5).z), 0.0), "przesunięcie korzenia usunięte z pozy")
 	check(is_equal_approx(MWActorVisual.root_motion_factor(Animation.new(), 0.3), 1.0), "bez danych ruchu – 1")
+	# ResetAccumRootCallback (akumulacja (1, 1, 0)): poziome położenie Bip01 zerowane w każdej grupie, pion zostaje
+	var ra := Animation.new()
+	ra.length = 1.0
+	var rt := ra.add_track(Animation.TYPE_POSITION_3D)
+	ra.track_set_path(rt, NodePath("Skeleton:Bip01"))
+	ra.position_track_insert_key(rt, 0.0, Vector3(-0.024, 1.096, -0.002))
+	ra.position_track_insert_key(rt, 1.0, Vector3(0.03, 1.06, -0.027))
+	MWActorVisual.reset_accum_root(ra)
+	check((ra.track_get_key_value(rt, 0) as Vector3).is_equal_approx(Vector3(0, 1.096, 0))
+		and (ra.track_get_key_value(rt, 1) as Vector3).is_equal_approx(Vector3(0, 1.06, 0)), "Bip01: poziomo 0, pion bez zmian")
 
 	# wstęp grupy ruchu („start” → „loop start”) raz, potem pętla; ta sama grupa bez ponownego wstępu
 	var apx := AnimationPlayer.new()

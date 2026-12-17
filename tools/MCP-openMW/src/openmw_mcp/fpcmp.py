@@ -206,6 +206,7 @@ def sheets(run_dir: Path, req: dict, eng_dir: Path, ours_dir: Path, out: Path, w
     except ImportError:
         return []
     made = []
+    bad_geometry = []
     for sc in req["scenarios"]:
         for s in sc.get("shots", []):
             sid = f"{sc['id']}-{s['id']}"
@@ -213,6 +214,10 @@ def sheets(run_dir: Path, req: dict, eng_dir: Path, ours_dir: Path, out: Path, w
             if not (fa.is_file() and fb.is_file()):
                 continue
             a, b = Image.open(fa).convert("RGB"), Image.open(fb).convert("RGB")
+            from .capture import geometry_check
+            geom = geometry_check({"openmw": a.size, "ours": b.size}, req.get("resolution") or [1920, 1080])
+            if not geom["ok"]:
+                bad_geometry.append({"shot": sid, "problems": geom["problems"]})
             h = int(width * a.size[1] / a.size[0])
             c = Image.new("RGB", (width, 2 * h + 4), (255, 0, 0))
             c.paste(a.resize((width, h)), (0, 0))
@@ -220,6 +225,9 @@ def sheets(run_dir: Path, req: dict, eng_dir: Path, ours_dir: Path, out: Path, w
             dest = out / f"compare-{sid}.jpg"
             c.save(dest, quality=88)
             made.append(str(dest))
+    if bad_geometry:                      # ujęcia nieporównywalne (inny rozmiar okna) – w raporcie, nie po cichu
+        (out / "geometry_problems.json").write_text(json.dumps(bad_geometry, ensure_ascii=False, indent=1),
+                                                    encoding="utf-8")
     return made
 
 
@@ -238,6 +246,9 @@ def run_from_record_run(run_dir: Path, plan: dict, req: dict, timeout: float = 9
                errors={"openmw": eng["errors"], "ours": ours["errors"]},
                sheets=sheets(run_dir, req, Path(plan["run_dir"]), run_dir / req.get("godot_profile", "openmwgodot"),
                              run_dir))
+    gp = run_dir / "geometry_problems.json"
+    if gp.is_file():
+        rep["geometry_problems"] = json.loads(gp.read_text(encoding="utf-8"))
     (run_dir / "report.json").write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
     (run_dir / "progress.json").write_text(json.dumps({"running": False, "status": rep["status"]}), encoding="utf-8")
     return rep

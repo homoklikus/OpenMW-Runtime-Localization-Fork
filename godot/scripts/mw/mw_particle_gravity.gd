@@ -16,6 +16,31 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSFORM_CHANGED:
 		_update_gravity()
 
+## Układ lokalny (MWControllers._setup_local): punkt i kierunek emisji z bieżącego położenia emitera względem węzła
+## systemu – emiter animowany (krąży wokół postaci), cząsteczki już wypuszczone zostają w układzie systemu.
+var _em: Node3D = null
+
+func _process(_dt: float) -> void:
+	if local_coords and has_meta("mw_local_emitter"):
+		_update_local()
+
+func _update_local() -> void:
+	if _em == null or not is_instance_valid(_em):
+		_em = get_parent().get_node_or_null(get_meta("mw_local_emitter")) as Node3D if get_parent() != null else null
+		if _em == null:
+			return
+	var rel := global_transform.affine_inverse() * _em.global_transform
+	var b := rel.basis.orthonormalized()
+	var pts: PackedVector3Array = get_meta("mw_local_points", PackedVector3Array([Vector3.ZERO]))
+	var out := PackedVector3Array()
+	out.resize(pts.size())
+	for i in pts.size():
+		out[i] = rel.origin + b * pts[i]
+	emission_points = out
+	var d0: Vector3 = get_meta("mw_local_dir", Vector3.UP)
+	if d0 != Vector3.ZERO:
+		direction = (b * d0).normalized()
+
 func _update_gravity() -> void:
 	if gravity_local == Vector3.ZERO:
 		gravity = Vector3.ZERO

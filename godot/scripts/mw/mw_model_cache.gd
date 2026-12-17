@@ -54,6 +54,7 @@ func get_scene(glb_rel: String) -> PackedScene:
 		if ps:
 			stats.baked = stats.get("baked", 0) + 1
 			ps = _refresh_baked_particles(ps)
+			_refresh_baked_materials(ps)
 	if ps == null and FileAccess.file_exists(path):
 		var doc := GLTFDocument.new()
 		var state := GLTFState.new()
@@ -94,6 +95,22 @@ func get_scene(glb_rel: String) -> PackedScene:
 
 ## Wypieczona scena zawiera CPUParticles3D z parametrami kodu z chwili wypiekania (np. siła wiatru
 ## 62× za duża przed etapem 10). Parametry symulacji ustawiane są od nowa z `extras`, bez ponownego wypiekania.
+## Materiały scen wypieczonych starszą wersją kodu: billboardy z zachowaniem skali (BillboardCallback – 2026-12-18).
+static func _refresh_baked_materials(ps: PackedScene) -> void:
+	var st := ps.get_state()
+	for i in st.get_node_count():
+		for j in st.get_node_property_count(i):
+			var v = st.get_node_property_value(i, j)
+			var mats := []
+			if v is Mesh:
+				for si in (v as Mesh).get_surface_count():
+					mats.append((v as Mesh).surface_get_material(si))
+			elif v is Material:
+				mats.append(v)
+			for m in mats:
+				if m is BaseMaterial3D and (m as BaseMaterial3D).billboard_mode == BaseMaterial3D.BILLBOARD_ENABLED:
+					(m as BaseMaterial3D).billboard_keep_scale = true
+
 func _refresh_baked_particles(ps: PackedScene) -> PackedScene:
 	var st := ps.get_state()
 	var has := false
@@ -248,5 +265,8 @@ static func _fix_materials(mi: MeshInstance3D, node_extras: Dictionary) -> void:
 			bm.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_OFF
 		if billboard:
 			bm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+			# BillboardCallback (OpenMW nifosg): obrót do kamery z zachowaniem skali węzła – kontrolery skali
+			# (np. Plane0x w magic_cast_dst: skala do ~10⁵ w 0,2–0,6 s) działają też na billboardach
+			bm.billboard_keep_scale = true
 		# Morrowind nie używa PBR: brak odbić, pełna szorstkość
 		bm.specular_mode = BaseMaterial3D.SPECULAR_DISABLED if not ex.get("mw_specular_enabled", false) else BaseMaterial3D.SPECULAR_SCHLICK_GGX

@@ -329,7 +329,8 @@ static func _particles(n: Node, p: Dictionary, base_dir: String, by_name: Dictio
 	cp.set_script(GRAVITY_SCRIPT)
 	cp.name = "MWParticles"
 	configure_particles(cp, p)
-	_gravity_to_local(cp, n, holder)
+	var local := local_space(n)
+	_gravity_to_local(cp, n, n if local else holder)
 	var quad := cp.mesh as QuadMesh
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -344,7 +345,11 @@ static func _particles(n: Node, p: Dictionary, base_dir: String, by_name: Dictio
 	if tex:
 		mat.albedo_texture = tex
 	quad.material = mat
-	holder.add_child(cp)
+	if local:
+		n.add_child(cp)
+		_setup_local(cp, n, holder)
+	else:
+		holder.add_child(cp)
 	cp.set_meta("mw_particles", true)
 	var em := timing(p)
 	em["emit_start"] = float(p.get("emit_start", 0.0))
@@ -352,6 +357,41 @@ static func _particles(n: Node, p: Dictionary, base_dir: String, by_name: Dictio
 	cp.set_meta("mw_emit", em)                # czas efektu (MWVfx): emisja w zakresie emit_start–emit_stop
 	_mark_override_fx(cp, n)
 	return true
+
+## ParticleFlag_LocalSpace (0x80) najbliższego węzła NiBSAnimationNode/NiBSParticleNode (OpenMW nifloader:
+## args.mAnimFlags dziedziczone w dół): cząsteczki w układzie węzła systemu (RELATIVE_RF) – podążają za efektem,
+## np. ogień rzucania przy poruszającym się graczu (magic_cast_dst: glow, flare, glow01 – flagi 138).
+static func local_space(n: Node) -> bool:
+	var x: Node = n
+	while x != null:
+		var ex := MWModelCache.extras_of(x)
+		if ex.has("mw_bs_flags"):
+			return (int(ex["mw_bs_flags"]) & 0x80) != 0
+		x = x.get_parent()
+	return false
+
+## Układ lokalny: CPUParticles3D pod węzłem systemu `n` (local_coords), emisja w punkcie emitera `holder`
+## przeliczanym co klatkę (Emitter::emitParticles: emitterToPs bez skali – orthoNormalize), kierunek obrócony tak samo.
+## Punkty startowe: próbki prostopadłościanu BoxPlacer w układzie emitera (MWParticleGravity._update_local).
+static func _setup_local(cp: CPUParticles3D, n: Node, holder: Node) -> void:
+	cp.local_coords = true
+	var ext := cp.emission_box_extents if cp.emission_shape == CPUParticles3D.EMISSION_SHAPE_BOX else Vector3.ZERO
+	var pts := PackedVector3Array()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(String(n.name))
+	for i in (64 if ext != Vector3.ZERO else 1):
+		pts.append(Vector3(rng.randf_range(-ext.x, ext.x), rng.randf_range(-ext.y, ext.y), rng.randf_range(-ext.z, ext.z)))
+	cp.set_meta("mw_local_points", pts)
+	cp.set_meta("mw_local_dir", cp.direction)
+	cp.set_meta("mw_local_emitter", n.get_path_to(holder))
+	cp.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
+	var rel := _model_xform(n).affine_inverse() * _model_xform(holder)
+	var b := rel.basis.orthonormalized()
+	var first := PackedVector3Array()
+	for q in pts:
+		first.append(rel.origin + b * q)
+	cp.emission_points = first
+	cp.direction = (b * cp.direction).normalized() if cp.direction != Vector3.ZERO else cp.direction
 
 ## overrideFx węzła cząsteczek `n` albo przodka (emiter może leżeć gdzie indziej – tekstura należy do cząsteczek):
 ## znacznik na CPUParticles3D pod emiterem, by MWVfx podmienił teksturę (overrideFirstRootTexture).
@@ -468,16 +508,32 @@ static func refresh_particles(root: Node) -> int:
 			continue
 		var p: Dictionary = ex["mw_particles"]
 		var holder: Node = by_name.get(String(p.get("emitter", "")), n)
-		for c in holder.get_children():
-			if c is CPUParticles3D and c.has_meta("mw_particles") and not used.has(c):
-				used[c] = true
-				if c.get_script() == null:
-					c.set_script(GRAVITY_SCRIPT)
-				configure_particles(c, p)
-				_gravity_to_local(c, n, holder)
-				_mark_override_fx(c, n)                  # sceny wypieczone przed znacznikiem – overrideFirstRootTexture
-				count += 1
+		var local := local_space(n)
+		var found: CPUParticles3D = null
+		for parent in ([n, holder] if local else [holder]):
+			for c in (parent as Node).get_children():
+				if c is CPUParticles3D and c.has_meta("mw_particles") and not used.has(c):
+					found = c
+					break
+			if found != null:
 				break
+		if found == null:
+			continue
+		var c := found
+		used[c] = true
+		if c.get_script() == null:
+			c.set_script(GRAVITY_SCRIPT)
+		configure_particles(c, p)
+		_gravity_to_local(c, n, n if local else holder)
+		if local:
+			if c.get_parent() != n:                  # sceny wypieczone przed układem lokalnym – pod węzeł systemu
+				var own := c.owner
+				c.get_parent().remove_child(c)
+				n.add_child(c)
+				c.owner = own
+			_setup_local(c, n, holder)
+		_mark_override_fx(c, n)                  # sceny wypieczone przed znacznikiem – overrideFirstRootTexture
+		count += 1
 	return count
 
 # --- biblioteka animacji z .kf -------------------------------------------------------------------

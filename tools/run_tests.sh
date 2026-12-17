@@ -102,6 +102,7 @@ run_gd test_navmesh.gd
 run_gd test_controllers.gd --data="$OUT"
 run_gd test_cloud_dome.gd
 run_gd test_light_controller.gd
+run_gd test_particles_space.gd
 mkdir -p "$WORK/no_data"
 run_gd test_no_data.gd --data="$WORK/no_data"
 run_gd test_weapon_attach.gd

@@ -28,8 +28,13 @@ local function stateRow(ev)
     pcall(function() g = anim.getActiveGroup(self, anim.BONE_GROUP.RightArm) or '' end)
     local tm = -1
     if g ~= '' then pcall(function() tm = anim.getCurrentTime(self, g) or -1 end) end
-    return string.format('{"ev":%s,"sc":%s,"t":%.3f,"stance":%d,"group":%s,"time":%.3f,"use":%d,"step":%s}',
-        q(ev), q(sc and sc.id or ''), t, types.Actor.getStance(self), q(g), tm, use, q(step))
+    -- kamera względem korzenia aktora (jednostki MW, układ świata) – porównanie punktu zaczepienia efektów
+    -- (Animation::addEffect: mInsert) z położeniem kamery pierwszej osoby (węzeł „Camera” szkieletu 1st)
+    local cp = camera.getPosition() - self.position
+    return string.format('{"ev":%s,"sc":%s,"t":%.3f,"stance":%d,"group":%s,"time":%.3f,"use":%d,"step":%s,'
+        .. '"cam_rel":[%.2f,%.2f,%.2f],"cam_yaw":%.4f,"cam_pitch":%.4f,"fov":%.4f}',
+        q(ev), q(sc and sc.id or ''), t, types.Actor.getStance(self), q(g), tm, use, q(step),
+        cp.x, cp.y, cp.z, camera.getYaw(), camera.getPitch(), camera.getFieldOfView())
 end
 
 local function shoot(id)

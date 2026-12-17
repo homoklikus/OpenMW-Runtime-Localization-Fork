@@ -251,7 +251,10 @@ func _place_first_person() -> void:
 		var off: Vector3 = camc.first_person_offset() if camc != null and camc.has_method("first_person_offset") else Vector3.ZERO
 		var applied := Vector3.ZERO
 		if in_model.y > 0.3 and _track_eye():
-			cam.position = Vector3(off.x, in_model.y + off.y, off.z)
+			# Camera::updatePosition: kamera w punkcie węzła „Camera” – wszystkie trzy osie (węzeł przesuwa się z animacją,
+			# np. przy rzucaniu czaru o 3–7 j. do przodu); korzeń modelu zostaje w korzeniu aktora (mInsert), więc efekty
+			# przypięte do aktora (Animation::addEffect) mają względem kamery to samo położenie co w OpenMW
+			cam.position = in_model + off                   # osie aktora (model i kamera – dzieci aktora)
 			applied = off
 		fp_model.global_position += (cam.global_position - actor.global_basis * applied) - sk.global_transform * local
 

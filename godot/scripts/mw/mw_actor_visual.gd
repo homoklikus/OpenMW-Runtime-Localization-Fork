@@ -315,6 +315,15 @@ func anim_library(key: String, docs: Array, sk: Skeleton3D, prefix := "Skeleton"
 					# tempo ruchu z animacji względem prędkości pętli (calcAnimVelocity: loop start → loop stop)
 					if a.has_meta("mw_speed"):
 						intro.set_meta("mw_speed", a.get_meta("mw_speed"))
+			# ResetAccumRootCallback (OpenMW: akumulacja ruchu aktorów (1, 1, 0)): położenie poziome korzenia Bip01
+			# zerowane we wszystkich grupach – także w bezczynności i rzucaniu (inaczej oko 1. osoby i model przesunięte
+			# o poziome położenie Bip01 z animacji: kamera 3,1 j. przed korzeniem zamiast 1,3 j. jak w OpenMW)
+			# śmierć i powalenie: przesunięcie korzenia zostaje w animacji (OpenMW przenosi je na położenie aktora –
+			# ciało przesuwa się; port aktora wtedy nie przesuwa, więc widoczny wynik ten sam)
+			if not (nm.begins_with("death") or nm.begins_with("knock") or nm.begins_with("swimknock") or nm.begins_with("swimdeath")):
+				reset_accum_root(a)
+				if intro != null:
+					reset_accum_root(intro)
 			if intro != null:
 				if lib.has_animation(nm + INTRO):
 					lib.remove_animation(nm + INTRO)
@@ -362,6 +371,27 @@ static func strip_root_motion(a: Animation) -> void:
 			v[ax] = p0[ax]
 			a.track_set_key_value(ti, k, v)
 		return
+
+## ResetAccumRootCallback: składowe poziome położenia kości Bip01 (osie inne niż pionowa – największa składowa
+## położenia, wysokość miednicy) = 0 we wszystkich kluczach; pionowa zostaje (akumulacja (1, 1, 0)).
+static func reset_accum_root(a: Animation) -> void:
+	for ti in a.get_track_count():
+		var tp := String(a.track_get_path(ti))
+		if a.track_get_type(ti) != Animation.TYPE_POSITION_3D or not (tp.ends_with(":Bip01") or tp.ends_with("/Bip01") or tp == "Bip01"):
+			continue
+		var n := a.track_get_key_count(ti)
+		if n == 0:
+			continue
+		var v0: Vector3 = a.track_get_key_value(ti, 0)
+		var up := 0
+		for i in 3:
+			if absf(v0[i]) > absf(v0[up]):
+				up = i
+		for k in n:
+			var v: Vector3 = a.track_get_key_value(ti, k)
+			var r := Vector3.ZERO
+			r[up] = v[up]
+			a.track_set_key_value(ti, k, r)
 
 ## Grupa ruchu bez przyrostka wstępu (odcinek „start” → „loop start”).
 static func movement_group_of(anim: String) -> String:

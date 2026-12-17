@@ -65,6 +65,9 @@ func _state(ev: String) -> Dictionary:
 		row["weapon"] = "none" if wf == null else ("shown" if wf.is_visible_in_tree() else "hidden")
 		var cam1 := main.player.get_node_or_null("Camera3D") as Camera3D
 		if cam1 != null:                                   # diagnostyka efektów rzucania (Animation::addEffect – mInsert)
+			var rel := MWCoords.godot_to_mw(cam1.global_position) - MWCoords.godot_to_mw(main.player.global_position)
+			row["cam_rel"] = [snappedf(rel.x, 0.01), snappedf(rel.y, 0.01), snappedf(rel.z, 0.01)]   # jak RLF_FP cam_rel
+			row["fov"] = snappedf(deg_to_rad(cam1.fov), 0.0001)
 			var inv := cam1.global_transform.affine_inverse()
 			var o: Vector3 = inv * main.player.global_position * MWCoords.UNITS_PER_METER
 			row["origin_cam"] = [snappedf(o.x, 0.1), snappedf(o.y, 0.1), snappedf(o.z, 0.1)]
@@ -80,8 +83,14 @@ func _state(ev: String) -> Dictionary:
 					parts.append([String(c3.name), snappedf(pp.x, 1), snappedf(pp.y, 1), snappedf(pp.z, 1), c3.local_coords, c3.emitting,
 						(tx.resource_path if tx.resource_path != "" else ("img%dx%d" % [tx.get_width(), tx.get_height()])) if tx != null else "",
 						c3.has_meta("mw_override_fx")])
+				var meshes := []
+				for mi in (fx as Node).find_children("*", "MeshInstance3D", true, false):
+					var m3 := mi as MeshInstance3D
+					var mp: Vector3 = inv * m3.global_position * MWCoords.UNITS_PER_METER
+					meshes.append([String(m3.name), snappedf(m3.global_basis.get_scale().x, 0.01), m3.is_visible_in_tree(),
+						snappedf(mp.x, 1), snappedf(mp.y, 1), snappedf(mp.z, 1)])
 				fxl.append({"parent": String((fx as Node).get_parent().name), "cam": [snappedf(fp.x, 0.1), snappedf(fp.y, 0.1), snappedf(fp.z, 0.1)],
-					"parts": parts.slice(0, 4)})
+					"time": snappedf(float((fx as Node).get("time")), 0.001), "parts": parts.slice(0, 4), "meshes": meshes.slice(0, 8)})
 			if not fxl.is_empty():
 				row["vfx"] = fxl.slice(0, 4)
 		var amn = am.find_children("MWAmmo", "Node3D", true, false) if am != null else []
