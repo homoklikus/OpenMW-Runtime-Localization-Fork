@@ -315,6 +315,10 @@ if [[ $RENDER == 1 ]]; then
     > "$WORK/lit_render.log" 2>&1 \
     || { grep -E "FAIL|ERROR" "$WORK/lit_render.log" | head; echo "render_lit: BŁĄD"; exit 1; }
   grep RESULT "$WORK/lit_render.log" | cut -c1-300; pass "render_lit.gd"
+  eval $XV "$GODOT" --path "$ROOT/godot" --resolution 128x128 -s res://tests/render_water_gamma.gd \
+    > "$WORK/water_gamma_render.log" 2>&1 \
+    || { grep -E "FAIL|ERROR" "$WORK/water_gamma_render.log" | head; echo "render_water_gamma: BŁĄD"; exit 1; }
+  grep RESULT "$WORK/water_gamma_render.log" | cut -c1-300; pass "render_water_gamma.gd"
   (cd "$ROOT/launcher" && QT_QPA_PLATFORM=offscreen $PY tools/screenshots.py "$WORK" >/dev/null 2>&1 && echo "SHOT launcher (Qt)") || true
 fi
 # błędy skryptu w dowolnym teście (test może przejść mimo błędu poza sprawdzanym miejscem – np. pętla gry)

@@ -1075,8 +1075,11 @@ float fresnel_dielectric(vec3 incoming, vec3 normal, float eta) {
 	}
 	return 1.0;
 }
-vec3 to_srgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
-vec3 to_linear(vec3 c) { return mix(c / 12.92, pow((max(c, vec3(0.0)) + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
+// wartość sceny L ↔ wartość wyświetlana (gamma, jak w water.frag OpenMW): port wyświetla L^(1/2,2) (LUT
+// apply_gamma_space), więc potęga 2,2 – nie krzywa sRGB (ta przy czerni podnosiła kolor wody nocą: 0,09 × słońce
+// wody wyświetlane 29/255 zamiast 23/255, a mętne odbicie – szara tafla)
+vec3 to_srgb(vec3 c) { return pow(max(c, vec3(0.0)), vec3(1.0 / 2.2)); }
+vec3 to_linear(vec3 c) { return pow(max(c, vec3(0.0)), vec3(2.2)); }
 vec3 mw(vec3 g) { return vec3(g.x, -g.z, g.y); }
 float lin_depth(vec2 uv, mat4 inv_proj) {
 	float d = texture(depth_tex, uv).r;
