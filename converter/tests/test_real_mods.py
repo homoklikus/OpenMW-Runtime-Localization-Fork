@@ -55,6 +55,9 @@ def test_pcp_multi_folder_lua(paths, tmp_path, synth_data):  # noqa: F811
     assert len(m.alt_roots) == 6 and all("Modified Level-Up Requirements" in a["root"] for a in m.alt_roots)
     assert m.features["openmw_lua"] == ["PotentialCharacterProgression.omwscripts"]
     assert m.features["openmw_lua_files"] >= 9
+    rb = mods.resolve(rep.config, [m.id], store)            # bez Lua mod psuje awans – zablokowany
+    assert rb.content == ["Morrowind.esm", "Tribunal.esm", "Bloodmoon.esm"] and rb.blocked[0]["mod"] == m.id
+    m = store.set_allow_unsupported(m.id, True)
     r = mods.resolve(rep.config, [m.id], store)
     assert r.ok and r.content == ["Morrowind.esm", "Tribunal.esm", "Bloodmoon.esm",
                                   "PotentialCharacterProgression.omwaddon"]
@@ -87,6 +90,8 @@ def test_morag_tong_armor_assets_and_overrides(paths, tmp_path, synth_data):  # 
     files = store.file_list(m)
     assert "meshes/nx9/a/nx9_tongarmor.nif" in files and "icons/nx9/ros_mtar_boots.dds" in files
     assert m.features["openmw_lua"] == ["dynamic_morag_tong_armor.omwscripts"] and m.features["openmw_lua_files"] == 2
+    assert mods.resolve(rep.config, [m.id], store).blocked[0]["features"] == {"openmw_lua": 1}
+    m = store.set_allow_unsupported(m.id, True)
     r = mods.resolve(rep.config, [m.id], store)
     assert r.ok and r.content[-1] == "Dynamic_Morag_Tong_Armor.esp"
     # mastery w nagłówku w innej kolejności niż ładowanie – OpenMW sprawdza tylko, że każdy jest wcześniej
@@ -105,6 +110,9 @@ def test_mwse_only_mod_is_reported(paths, tmp_path, synth_data):  # noqa: F811
     m = store.install(_zip(NGH), name="NPCs Go Home")
     assert m.plugins == [] and m.features == {"mwse_files": 14}
     r = mods.resolve(rep.config, [m.id], store)
+    assert r.ok and r.blocked == [{"mod": m.id, "name": "NPCs Go Home", "features": {"mwse_files": 14}}]
+    m = store.set_allow_unsupported(m.id, True)
+    r = mods.resolve(rep.config, [m.id], store)
     assert r.ok and [u["feature"] for u in r.unsupported] == ["mwse_files"]
     assert store.file_list(m) and all(f.startswith("mwse/") for f in store.file_list(m))
 
@@ -114,6 +122,9 @@ def test_three_mods_together(paths, tmp_path, synth_data):  # noqa: F811
     rep = install.inspect(g)
     store = mods.ModStore(paths)
     ids = [store.install(_zip(z), name=n).id for z, n in ((PCP, "PCP"), (MTA, "MTA"), (NGH, "NGH"))]
+    assert len(mods.resolve(rep.config, ids, store).blocked) == 3
+    for i in ids:
+        store.set_allow_unsupported(i, True)
     r = mods.resolve(rep.config, ids, store)
     assert r.ok and r.content[-2:] == ["PotentialCharacterProgression.omwaddon", "Dynamic_Morag_Tong_Armor.esp"]
     assert not [c for c in r.conflicts if len([p for p in c["providers"] if p in ids]) > 1]

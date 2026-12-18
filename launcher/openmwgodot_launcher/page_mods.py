@@ -4,11 +4,12 @@ przebudowa tylko zmienionych zasobów (przyrostowa konwersja nakładki profilu).
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPlainTextEdit,
                                QPushButton, QSplitter, QVBoxLayout, QWidget)
 
 from mwcore.archive import ArchiveError
-from mwcore.mods import ModError
+from mwcore.mods import UNSUPPORTED, ModError, blocking_features
 
 from . import theme
 from .art import serif_font
@@ -67,6 +68,12 @@ class ModsPage(QWidget):
         il.addWidget(self.roots)
         self.roots_label.hide()
         self.roots.hide()
+        # etap 11: mod wymagający mechanizmów, których port nie wykonuje (Lua OpenMW, MWSE, MGE XE) – zablokowany;
+        # włączenie tylko po świadomej zgodzie (potwierdzenie z opisem ryzyka), cofanej tym samym przyciskiem
+        self.allow_btn = QPushButton("")
+        self.allow_btn.clicked.connect(self.toggle_allow_unsupported)
+        self.allow_btn.hide()
+        il.addWidget(self.allow_btn)
         sp.addWidget(iw)
         sp.setSizes([150, 150, 100])
         lay.addWidget(sp, 1)
@@ -119,6 +126,10 @@ class ModsPage(QWidget):
             it.setCheckState(Qt.Checked if m.get("enabled") else Qt.Unchecked)
             if info is None:
                 it.setForeground(Qt.red)
+            elif blocking_features(info, store) and not info.allow_unsupported:
+                it.setText(it.text() + tr(' [zablokowany]'))
+                it.setForeground(QColor(theme.WARN))
+                it.setToolTip(tr('Mod wymaga mechanizmów, których port nie wykonuje – nie zostanie użyty (szczegóły po prawej).'))
             self.list.addItem(it)
         self._loading = False
         if self.list.count():
@@ -202,6 +213,10 @@ class ModsPage(QWidget):
         if res.order_fixed:
             parts.append(tr("<span style='color:%s'>Przesunięte za swoje mastery: %s</span>") % (
                 theme.WARN, ", ".join(res.order_fixed)))
+        if res.blocked:
+            parts.append(tr("<span style='color:%s'>Zablokowane mody (nie zostaną użyte): %s</span>") % (
+                theme.ERR, "; ".join(f"{b['name']}: {', '.join(tr(UNSUPPORTED[f]) for f in b['features'])}"
+                                     for b in res.blocked)))
         if res.unsupported:
             parts.append(tr("<span style='color:%s'>Pomijane części modów: %s</span>") % (
                 theme.WARN, "; ".join(f"{u['mod']}: {tr(u['detail'])}" for u in res.unsupported)))
@@ -253,6 +268,11 @@ class ModsPage(QWidget):
             return
         m = self.win.core.mods.get(it.data(Qt.UserRole))
         self._fill_roots(m)
+        blk = blocking_features(m, self.win.core.mods) if m else {}
+        self.allow_btn.setVisible(bool(blk))
+        if blk:
+            self.allow_btn.setText(tr('Cofnij zgodę na mod z nieobsługiwanymi mechanizmami') if m.allow_unsupported
+                                   else tr('Zezwól mimo nieobsługiwanych mechanizmów…'))
         if m is None:
             self.info.setPlainText(tr('Mod nie jest zainstalowany – usuń go z profilu.'))
             return
@@ -264,7 +284,11 @@ class ModsPage(QWidget):
                 lines.append(tr('Plugin {v} – wymaga: {v2}', v=p['file'], v2=', '.join(p['masters']) or '—'))
             for k, v in features.items():
                 feats[k] = feats.get(k, 0) + (v if isinstance(v, int) else len(v))
-        from mwcore.mods import UNSUPPORTED
+        if blk:
+            lines.insert(1, tr('ZABLOKOWANY: wymaga mechanizmów, których port nie wykonuje – pluginy i zasoby moda nie są '
+                               'używane, bo bez nich mod może zmienić rozgrywkę (np. zerować mnożniki awansu).')
+                         if not m.allow_unsupported else
+                         tr('Włączony mimo nieobsługiwanych mechanizmów (zgoda użytkownika) – działa tylko część bez skryptów.'))
         for feat, val in feats.items():
             if feat in UNSUPPORTED:
                 lines.append(tr('Nieobsługiwane: {v}', v=tr(UNSUPPORTED[feat])))
@@ -280,6 +304,27 @@ class ModsPage(QWidget):
         self.info.setPlainText("\n".join(lines))
 
     # --- akcje -----------------------------------------------------------------------------------
+    def toggle_allow_unsupported(self) -> bool:
+        it = self.list.currentItem()
+        m = self.win.core.mods.get(it.data(Qt.UserRole)) if it else None
+        if m is None:
+            return False
+        blk = blocking_features(m, self.win.core.mods)
+        if not blk:
+            return False
+        if not m.allow_unsupported:
+            reasons = "\n".join("• " + tr(UNSUPPORTED[f]) for f in blk)
+            if not self.win.confirm(tr('Mod z nieobsługiwanymi mechanizmami'), tr(
+                    '„{name}” wymaga:\n{reasons}\n\nPort wczyta tylko pluginy i zasoby moda. Jeżeli pluginy zakładają '
+                    'działanie skryptów, rozgrywka może się zmienić na gorsze (np. rozwój postaci) – także w zapisach '
+                    'gry wykonanych z tym modem. Włączyć mimo to?', name=m.name, reasons=reasons)):
+                return False
+        self.win.core.mods.set_allow_unsupported(m.id, not m.allow_unsupported)
+        self.win.core.activity.add("warn", 'Mod „{name}”: zgoda na nieobsługiwane mechanizmy: {v}', name=m.name,
+                                   v=tr('tak') if not m.allow_unsupported else tr('nie'))
+        self.refresh()
+        return True
+
     def install_archive(self, path: str) -> bool:
         try:
             m = self.win.core.mods.install(path)

@@ -674,4 +674,30 @@ EN: dict[str, str] = {
         'mod {id}: unknown folder {root}',
     'Foldery dodatkowe moda (ładowane za folderem głównym):':
         'Additional mod folders (loaded after the main folder):',
+    'rekordy LUAL w pluginie (skrypty Lua OpenMW) – port nie ma środowiska Lua':
+        'LUAL records in a plugin (OpenMW Lua scripts) – the port has no Lua environment',
+    ' [zablokowany]':
+        ' [blocked]',
+    'Mod wymaga mechanizmów, których port nie wykonuje – nie zostanie użyty (szczegóły po prawej).':
+        'The mod requires mechanisms the port does not run – it will not be used (details on the right).',
+    "<span style='color:%s'>Zablokowane mody (nie zostaną użyte): %s</span>":
+        "<span style='color:%s'>Blocked mods (will not be used): %s</span>",
+    'Cofnij zgodę na mod z nieobsługiwanymi mechanizmami':
+        'Withdraw consent for the mod with unsupported mechanisms',
+    'Zezwól mimo nieobsługiwanych mechanizmów…':
+        'Allow despite unsupported mechanisms…',
+    'ZABLOKOWANY: wymaga mechanizmów, których port nie wykonuje – pluginy i zasoby moda nie są używane, bo bez nich mod może zmienić rozgrywkę (np. zerować mnożniki awansu).':
+        "BLOCKED: requires mechanisms the port does not run – the mod's plugins and assets are not used, because without them the mod may change gameplay (e.g. zero the level-up multipliers).",
+    'Włączony mimo nieobsługiwanych mechanizmów (zgoda użytkownika) – działa tylko część bez skryptów.':
+        'Enabled despite unsupported mechanisms (user consent) – only the part without scripts works.',
+    'Mod z nieobsługiwanymi mechanizmami':
+        'Mod with unsupported mechanisms',
+    '„{name}” wymaga:\n{reasons}\n\nPort wczyta tylko pluginy i zasoby moda. Jeżeli pluginy zakładają działanie skryptów, rozgrywka może się zmienić na gorsze (np. rozwój postaci) – także w zapisach gry wykonanych z tym modem. Włączyć mimo to?':
+        "“{name}” requires:\n{reasons}\n\nThe port will load only the mod's plugins and assets. If the plugins assume working scripts, gameplay may change for the worse (e.g. character progression) – also in saved games made with this mod. Enable anyway?",
+    'Mod „{name}”: zgoda na nieobsługiwane mechanizmy: {v}':
+        'Mod “{name}”: consent for unsupported mechanisms: {v}',
+    'tak':
+        'yes',
+    'nie':
+        'no',
 }

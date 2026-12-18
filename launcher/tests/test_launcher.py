@@ -281,6 +281,16 @@ def test_mod_plugin_variants_and_order(env, qapp, fake_game, synth_dir, tmp_path
         zf.writestr("Data Files/v.omwscripts", "PLAYER: scripts/v.lua\n")
         zf.writestr("Data Files/scripts/v.lua", "return {}\n")
     assert page.install_archive(str(z))
+    # mod z Lua OpenMW zablokowany: pluginy nie trafiają do kolejności, w opisie i na liście „zablokowany”
+    assert page._plugin_names() == ["Morrowind.esm"] and "[" in page.list.item(page.list.count() - 1).text()
+    assert "Lua" in page.status.text()
+    page.list.setCurrentRow(page.list.count() - 1)
+    assert page.allow_btn.isVisibleTo(page)
+    qapp.setProperty("auto_confirm", False)
+    assert not page.toggle_allow_unsupported()                                # odmowa w potwierdzeniu – bez zmian
+    assert page._plugin_names() == ["Morrowind.esm"]
+    qapp.setProperty("auto_confirm", True)
+    assert page.toggle_allow_unsupported()                                    # świadoma zgoda
     names = page._plugin_names()
     assert names == ["Morrowind.esm", "var_a.esp", "var_b.esp"]
     assert not (page.plugins.item(0).flags() & Qt.ItemIsUserCheckable)       # plik gry zawsze włączony

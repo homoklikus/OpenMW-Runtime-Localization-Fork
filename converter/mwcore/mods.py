@@ -78,6 +78,9 @@ class ModInfo:
     # extra_roots: wybrane z nich (w kolejności ładowania, za data_root)
     alt_roots: list = field(default_factory=list)
     extra_roots: list = field(default_factory=list)
+    # etap 11: zgoda użytkownika na włączenie moda mimo mechanizmów, których port nie wykonuje (BLOCKING) –
+    # domyślnie brak: taki mod jest blokowany (nie trafia do konfiguracji gry ani konwersji)
+    allow_unsupported: bool = False
 
     def to_dict(self) -> dict:
         return dict(self.__dict__)
@@ -119,6 +122,23 @@ def find_data_roots(root: Path) -> list[Path]:
     raise ModError(tr('archiwum nie zawiera danych gry (brak meshes/textures/…, ESP/ESM ani BSA)'))
 
 
+def _features(root: Path, plugins: list) -> dict:
+    f = detect_features(root)
+    n = sum(p.get("lua_records", 0) for p in plugins)
+    if n:
+        f["openmw_lua_records"] = n
+    return f
+
+
+def _lual_count(path: Path) -> int:
+    """Liczba rekordów LUAL (skrypty Lua OpenMW dołączone w pliku zawartości)."""
+    try:
+        from mwconv.esm.header import iter_records
+        return sum(1 for r in iter_records(path.read_bytes(), str(path)) if r.type == "LUAL")
+    except Exception:  # noqa: BLE001
+        return 0
+
+
 def find_data_root(root: Path) -> Path:
     return find_data_roots(root)[0]
 
@@ -131,7 +151,7 @@ def _root_contents(root: Path) -> tuple[list, list]:
                 h = read_header(f)
                 plugins.append({"file": f.name, "masters": [m for m, _ in h.masters],
                                 "is_master": f.suffix.lower() in MASTER_EXT or bool(h.flags & 1),
-                                "groundcover": _is_groundcover(f)})
+                                "groundcover": _is_groundcover(f), "lua_records": _lual_count(f)})
             except Exception as e:  # noqa: BLE001
                 raise ModError(tr('uszkodzony plugin {name}: {e}', name=f.name, e=e)) from None
     archives = sorted(f.name for f in root.iterdir() if f.is_file() and f.suffix.lower() == ".bsa")
@@ -183,6 +203,15 @@ class ModStore:
                 out.append((self.data_path(m, r), a.get("plugins", []), a.get("archives", []), a.get("features", {})))
         return out
 
+    def set_allow_unsupported(self, mod_id: str, allow: bool) -> ModInfo:
+        """Świadoma zgoda na włączenie moda z mechanizmami, których port nie wykonuje (zapis atomowy mod.json)."""
+        m = self.get(mod_id)
+        if m is None:
+            raise ModError(tr('nie ma moda {mod_id}', mod_id=mod_id))
+        m.allow_unsupported = bool(allow)
+        write_json(self.dir / m.id / "mod.json", m.to_dict())
+        return m
+
     def select_roots(self, mod_id: str, roots: list[str]) -> ModInfo:
         """Wybór folderów dodatkowych moda wielofolderowego (zapis atomowy mod.json)."""
         m = self.get(mod_id)
@@ -217,10 +246,10 @@ class ModStore:
             alt = []
             for r in roots[1:]:
                 pl, ar = _root_contents(r)
-                alt.append({"root": rel(r), "plugins": pl, "archives": ar, "features": detect_features(r)})
+                alt.append({"root": rel(r), "plugins": pl, "archives": ar, "features": _features(r, pl)})
             info = ModInfo(mod_id, name or archive.stem, rel(root),
                            plugins, archives, n, archive.name, _sha256(archive), time.time(),
-                           features=detect_features(root), alt_roots=alt)
+                           features=_features(root, plugins), alt_roots=alt)
             write_json(stage / "mod.json", info.to_dict())
             stage.rename(self.dir / mod_id)  # atomowo (ten sam system plików: <data> i <cache> mogą się różnić)
         except OSError as e:
@@ -281,6 +310,7 @@ class Resolution:
                                                  #  "groundcover"}] – wszystkie pluginy (także wyłączone), kolejność ładowania
     unsupported: list = field(default_factory=list)  # etap 11: [{"mod", "feature", "detail"}] – części moda pomijane
     order_fixed: list = field(default_factory=list)  # etap 11: pluginy przesunięte za swoje mastery
+    blocked: list = field(default_factory=list)  # etap 11: [{"mod", "features": {...}}] – mody zablokowane (BLOCKING)
 
     @property
     def ok(self) -> bool:
@@ -288,11 +318,28 @@ class Resolution:
 
 
 UNSUPPORTED = {"openmw_lua": N_("skrypty Lua OpenMW (.omwscripts) – port nie ma środowiska Lua"),
+               "openmw_lua_records": N_("rekordy LUAL w pluginie (skrypty Lua OpenMW) – port nie ma środowiska Lua"),
                "openmw_lua_files": N_("pliki Lua w scripts/ – port nie ma środowiska Lua"),
                "mwse_files": N_("MWSE (Lua i DLL dla Morrowind.exe) – nieobsługiwane także przez OpenMW"),
                "mge_xe_files": N_("MGE XE (shadery, daleki ląd MGE) – nieobsługiwane także przez OpenMW"),
                "openmw_postprocess": N_("post-processing OpenMW (.omwfx) – poza zakresem (grafika)"),
                "openmw_fonts": N_("czcionki OpenMW (.omwfont) – poza zakresem (interfejs)")}
+
+
+# Mechanizmy, bez których włączenie moda może zmienić rozgrywkę na gorsze (pluginy moda zakładają działające skrypty –
+# np. Potential Character Progression zeruje mnożniki awansu, a nowy awans robi w Lua) albo mod nie wnosi niczego:
+# takie mody launcher blokuje (resolve: „blocked”), dopóki użytkownik świadomie nie zezwoli (allow_unsupported).
+BLOCKING = ("openmw_lua", "openmw_lua_records", "mwse_files", "mge_xe_files")
+
+
+def blocking_features(m: "ModInfo", store: "ModStore") -> dict:
+    """Mechanizmy blokujące z wybranych warstw moda (folder główny i wybrane foldery dodatkowe): {cecha: liczba}."""
+    out: dict = {}
+    for _root, _pl, _ar, features in store.layers(m):
+        for k, v in features.items():
+            if k in BLOCKING:
+                out[k] = out.get(k, 0) + (v if isinstance(v, int) else len(v))
+    return out
 
 
 def dependency_sort(entries: list[dict]) -> tuple[list[dict], list[str]]:
@@ -346,6 +393,11 @@ def resolve(base: InstallConfig, enabled_mod_ids: list[str], store: ModStore,
         m = store.get(mid)
         if m is None:
             res.missing_mods.append(mid)
+            continue
+        blk = blocking_features(m, store)
+        if blk and not m.allow_unsupported:
+            res.blocked.append({"mod": m.id, "name": m.name, "features": blk})
+            sig.update(f"blocked:{m.id};".encode())
             continue
         mods.append(m)
         feats: dict = {}

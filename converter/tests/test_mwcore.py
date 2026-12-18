@@ -159,7 +159,8 @@ def test_mod_install_zip_and_7z(paths, tmp_path, synth_data):
     store = mods.ModStore(paths)
     m = store.install(make_mod_zip(tmp_path, synth_data))
     assert m.id == "mod-a" and m.data_root.endswith("Data Files")
-    assert m.plugins == [{"file": "mod_a.esp", "masters": ["Morrowind.esm"], "is_master": False, "groundcover": False}]
+    assert m.plugins == [{"file": "mod_a.esp", "masters": ["Morrowind.esm"], "is_master": False, "groundcover": False,
+                          "lua_records": 0}]
     assert "textures/tx_synth_planks.dds" in store.file_list(m)
     import py7zr
     src = tmp_path / "src7"
@@ -456,7 +457,16 @@ def test_mod_variants_order_and_features(paths, tmp_path, synth_data):
                                                                  ("opt_b.omwaddon", False)]
     assert m.features["openmw_lua"] == ["mymod.omwscripts"] and m.features["mwse_files"] == 1
     assert m.features["mge_xe_files"] == 1 and m.features["additional_animations"] == 1
+    # mechanizmy, których port nie wykonuje (Lua, MWSE, MGE XE): mod zablokowany – nie trafia do konfiguracji
+    rb = mods.resolve(rep.config, [m.id], store)
+    assert rb.content == ["Morrowind.esm"] and rb.ok
+    assert rb.blocked == [{"mod": m.id, "name": "Variants",
+                           "features": {"openmw_lua": 1, "mwse_files": 1, "mge_xe_files": 1}}]
+    assert str(store.data_path(m)) not in rb.config.data_dirs
+    m = store.set_allow_unsupported(m.id, True)          # świadoma zgoda użytkownika
+    assert store.get(m.id).allow_unsupported
     r = mods.resolve(rep.config, [m.id], store)
+    assert not r.blocked and r.signature != rb.signature
     assert r.content == ["Morrowind.esm", "core.omwgame", "opt_a.esp", "opt_b.omwaddon"]
     assert {u["feature"] for u in r.unsupported} == {"openmw_lua", "openmw_lua_files", "mwse_files", "mge_xe_files"}
     # wariant: wyłączona jedna wtyczka – nie trafia do zawartości, ale zostaje na liście (wyłączona)
@@ -482,7 +492,6 @@ def test_multi_folder_mod(paths, tmp_path, synth_data):
     z = tmp_path / "multi.zip"
     _zip(z, {"PCP/README.md": "readme",
              "PCP/00 Core/core.omwaddon": _plugin_bytes("core", ("Morrowind.esm",)),
-             "PCP/00 Core/core.omwscripts": "PLAYER: scripts/core/p.lua\n",
              "PCP/00 Core/scripts/core/p.lua": "return {}\n",
              "PCP/01 Option (10)/opt10.omwaddon": _plugin_bytes("opt10", ("Morrowind.esm", "core.omwaddon")),
              "PCP/01 Option (20)/opt20.omwaddon": _plugin_bytes("opt20", ("Morrowind.esm", "core.omwaddon")),
