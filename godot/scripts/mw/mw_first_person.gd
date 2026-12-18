@@ -10,6 +10,12 @@ extends RefCounted
 ## i cienie bez zmian). Materiały shaderowe (poświata zaklęć) mają te same parametry: fp_clip i fp_fov.
 
 const Z_CLIP := 0.01                      # najmniejsza wartość z zakresu z_clip_scale (hint_range 0.01–1)
+## Efekty na modelu 1st (cząsteczki i siatki efektów zaklęć na kościach): w OpenMW wszystkie są w tym samym koszyku
+## RenderBin_FirstPerson co ręce (OVERRIDE_RENDERBIN_DETAILS, sortowanie po stanie), a ręce przykrywają je w całości
+## – zrzuty fpcmp 2026-12-18 05:52 (kula rzucania i iskry hand01 w całości za dłonią). W Godot przezroczyste rysuje
+## się po nieprzezroczystych, więc efekty dostają 2× słabsze ściśnięcie głębi: są za modelem 1st (dłonie je
+## zasłaniają), ale nadal przed całym światem (wyczyszczony bufor głębi w OpenMW).
+const Z_CLIP_EFFECT := 0.02
 
 ## Ustawia FOV i ściśnięcie głębi na wszystkich materiałach węzła (z next_pass). Zwraca liczbę zmienionych
 ## powierzchni. Wywołanie wielokrotne nic nie zmienia (znacznik mw_fp na materiale).
@@ -23,13 +29,14 @@ static func apply(node: Node, fov: float, clip := Z_CLIP) -> int:
 	var cache := {}
 	for gi in geoms:
 		var g := gi as GeometryInstance3D
+		var gclip := clip * Z_CLIP_EFFECT / Z_CLIP if is_effect(g, node) else clip
 		if g.material_override != null:
-			var m := _fp(g.material_override, fov, clip, cache)
+			var m := _fp(g.material_override, fov, gclip, cache)
 			if m != g.material_override:
 				g.material_override = m
 				n += 1
 		if g.material_overlay != null:
-			var o := _fp(g.material_overlay, fov, clip, cache)
+			var o := _fp(g.material_overlay, fov, gclip, cache)
 			if o != g.material_overlay:
 				g.material_overlay = o
 		if g is MeshInstance3D and (g as MeshInstance3D).mesh != null and g.material_override == null:
@@ -38,7 +45,7 @@ static func apply(node: Node, fov: float, clip := Z_CLIP) -> int:
 				var base := mi.get_active_material(s)
 				if base == null:
 					continue
-				var m2 := _fp(base, fov, clip, cache)
+				var m2 := _fp(base, fov, gclip, cache)
 				if m2 != base:
 					mi.set_surface_override_material(s, m2)
 					n += 1
@@ -47,12 +54,23 @@ static func apply(node: Node, fov: float, clip := Z_CLIP) -> int:
 			for s in p.mesh.get_surface_count():
 				var pm := p.mesh.surface_get_material(s)
 				if pm != null:
-					var m3 := _fp(pm, fov, clip, cache)
+					var m3 := _fp(pm, fov, gclip, cache)
 					if m3 != pm:
 						p.material_override = m3
 						n += 1
 					break
 	return n
+
+## Węzeł efektu na modelu 1st: cząsteczki albo geometria pod przyczepem efektu do kości (MWSpellVfx: „Vfx_<kość>”).
+static func is_effect(g: Node, root: Node) -> bool:
+	if g is CPUParticles3D or g is GPUParticles3D:
+		return true
+	var p := g.get_parent()
+	while p != null and p != root:
+		if String(p.name).begins_with("Vfx_"):
+			return true
+		p = p.get_parent()
+	return false
 
 ## Czy materiał (z next_pass) ma już parametry pierwszej osoby; materiały, których nie da się ustawić
 ## (shader bez fp_clip), są pomijane.
@@ -69,7 +87,7 @@ static func _capable(mat: Material) -> bool:
 static func _fp(mat: Material, fov: float, clip: float, cache: Dictionary) -> Material:
 	if mat == null or is_applied(mat, fov, clip):
 		return mat
-	var key := mat.get_instance_id()
+	var key := "%d|%s" % [mat.get_instance_id(), clip]
 	if cache.has(key):
 		return cache[key]
 	var out := mat.duplicate() as Material

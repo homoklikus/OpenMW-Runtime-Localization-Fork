@@ -38,7 +38,8 @@ func _stats(node: Node, fov: float) -> Array:
 			if m == null:
 				continue
 			tot += 1
-			if m is BaseMaterial3D and (m as BaseMaterial3D).use_z_clip_scale and is_equal_approx((m as BaseMaterial3D).z_clip_scale, FirstPerson.Z_CLIP):
+			var want_clip: float = FirstPerson.Z_CLIP_EFFECT if FirstPerson.is_effect(mi, node) else FirstPerson.Z_CLIP
+			if m is BaseMaterial3D and (m as BaseMaterial3D).use_z_clip_scale and is_equal_approx((m as BaseMaterial3D).z_clip_scale, want_clip):
 				ok += 1
 				if (m as BaseMaterial3D).use_fov_override and is_equal_approx((m as BaseMaterial3D).fov_override, fov):
 					with_fov += 1
@@ -86,6 +87,28 @@ func _run() -> void:
 	var bm := box.get_active_material(0) as BaseMaterial3D
 	check(bm != shared and bm.use_z_clip_scale and bm.use_fov_override, "węzeł dodany później dostaje parametry 1st")
 	check(not shared.use_z_clip_scale and not shared.use_fov_override, "współdzielony materiał bez zmian")
+	# efekt na kości modelu 1st (przyczep „Vfx_…”) i cząsteczki: słabsze ściśnięcie głębi – za dłońmi, przed światem
+	# (RenderBin_FirstPerson OpenMW: ręce przykrywają efekty w całości)
+	var vfx_ba := Node3D.new()
+	vfx_ba.name = "Vfx_Bip01_L_Hand"
+	pb.fp_model.add_child(vfx_ba)
+	var fxm := MeshInstance3D.new()
+	fxm.mesh = BoxMesh.new()
+	fxm.mesh.surface_set_material(0, StandardMaterial3D.new())
+	vfx_ba.add_child(fxm)
+	var cpp := CPUParticles3D.new()
+	var cq := QuadMesh.new()
+	cq.material = StandardMaterial3D.new()
+	cpp.mesh = cq
+	pb.fp_model.add_child(cpp)
+	await _frames(2)
+	var fxmat := fxm.get_active_material(0) as BaseMaterial3D
+	var cpm := cpp.material_override as BaseMaterial3D
+	check(fxmat != null and is_equal_approx(fxmat.z_clip_scale, FirstPerson.Z_CLIP_EFFECT)
+		and cpm != null and is_equal_approx(cpm.z_clip_scale, FirstPerson.Z_CLIP_EFFECT)
+		and FirstPerson.Z_CLIP_EFFECT > FirstPerson.Z_CLIP,
+		"efekty 1st za dłońmi: z_clip %s / %s (ręce %s)" % [fxmat.z_clip_scale if fxmat else -1.0, cpm.z_clip_scale if cpm else -1.0, FirstPerson.Z_CLIP])
+	check(is_equal_approx(bm.z_clip_scale, FirstPerson.Z_CLIP), "zwykły węzeł 1st z pełnym ściśnięciem")
 	# następne przejście (poświata zaklęcia) – parametry w shaderze
 	var arr := Texture2DArray.new()
 	var img := Image.create(4, 4, false, Image.FORMAT_RGBA8)
