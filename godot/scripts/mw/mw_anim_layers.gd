@@ -6,7 +6,8 @@ extends RefCounted
 ## W każdej grupie kości wygrywa stan o najwyższym priorytecie (resetActiveGroups).
 ##
 ## Podstawą jest AnimationPlayer aktora (ruch, bezczynność, śmierć – dotychczasowe wywołania play()) z priorytetem
-## `base_priority` (domyślnie Priority_Movement). Gdy żaden stan warstw nie wygrywa z podstawą, AnimationPlayer
+## `base_priority` – na grupę kości, wg grupy podstawy (base_priority_for: bezczynność Priority_Default jak
+## getIdlePriority, ruch Priority_Movement, skok Priority_Jump). Gdy żaden stan warstw nie wygrywa z podstawą, AnimationPlayer
 ## działa jak dotąd; gdy wygrywa w którejś grupie kości, AnimationTree (gałąź na grupę kości: animacja + TimeSeek,
 ## łączone Blend2 z filtrem ścieżek kości) składa pozę, a AnimationPlayer jest przesuwany ręcznie przed drzewem.
 
@@ -25,12 +26,37 @@ enum {
 var ap: AnimationPlayer
 var skeleton: Skeleton3D
 var tree: AnimationTree
-var base_priority := PRIORITY_MOVEMENT
+var base_priority := [PRIORITY_MOVEMENT, PRIORITY_MOVEMENT, PRIORITY_MOVEMENT, PRIORITY_MOVEMENT]
 var states := {}                 # grupa → stan (jak AnimState)
 var bone_mask := {}              # nazwa kości → grupa kości (detectBlendMask)
 var text_key_listener: Callable  # (grupa, klucz, czas) – jak TextKeyListener::handleTextKey
 var active := ["", "", "", ""]   # aktywny stan w grupie kości („” – podstawa AnimationPlayera)
 var _tree_on := false
+var _sig := ["", "", "", ""]     # „grupa:klucz startu” aktywnego stanu w grupie kości (AnimBlendStateData)
+var _blend: AnimBlend = null
+
+## [Game] smooth animation transitions (OpenMW; domyślnie wyłączone): płynne przejścia między animacjami wg reguł
+## animations/animation-config.yaml (AnimBlendController). Ustawienie portu „smooth_animation_transitions”.
+static var smooth_transitions := false
+const AnimLayersScript := preload("res://scripts/mw/mw_anim_layers.gd")
+
+## Domyślne reguły OpenMW 0.51 (files/data/animations/animation-config.yaml): od, do („grupa[:klucz]”, * na
+## początku lub końcu), wygładzanie, czas (s). Szukane od końca (AnimBlendRules::findBlendingRule).
+const BLEND_RULES := [
+	["*", "*", "sineOut", 0.25],
+	["*", "idlesneak*", "springOutWeak", 0.4],
+	["*", "sneakforward*", "springOutWeak", 0.4],
+	["*", "*:shoot*", "sineOut", 0.1],
+	["*", "*:chop*", "sineOut", 0.1],
+	["*", "*:thrust*", "sineOut", 0.1],
+	["*", "*:slash*", "sineOut", 0.1],
+	["*:*start", "*:*attack", "sineOut", 0.05],
+	["*", "*:*follow start", "linear", 0.0],
+	["jump:start", "*", "sineOut", 0.1],
+	["*", "inventory*", "linear", 0.0],
+	["inventory*", "*", "linear", 0.0],
+	["", "*", "linear", 0.0],
+]
 
 func _init(player: AnimationPlayer, sk: Skeleton3D) -> void:
 	ap = player
@@ -38,6 +64,37 @@ func _init(player: AnimationPlayer, sk: Skeleton3D) -> void:
 	if sk != null:
 		for i in sk.get_bone_count():
 			bone_mask[sk.get_bone_name(i)] = _detect_mask(i)
+	if player != null and player.has_meta("mw_base_priority"):
+		base_priority = (player.get_meta("mw_base_priority") as Array).duplicate()
+
+## Priorytet podstawy (AnimationPlayer) wg grupy: refreshIdleAnims – getIdlePriority (bezczynność Priority_Default,
+## idlesneak: dół Priority_SneakIdleLowerBody, idleswim: Priority_SwimIdle), refreshMovementAnims – Priority_Movement,
+## skok – Priority_Jump. Wcześniej podstawa zawsze z Priority_Movement: stan z dołem WeaponLowerBody (blok „shield”,
+## trafienie) nie ruszał nóg i korzenia stojącej postaci – w pierwszej osobie kamera (węzeł „Camera”) przy bloku
+## opadała o ~1 j. zamiast ~17 j. jak w OpenMW (rekord fpcmp 2026-12-18 06:51).
+static func base_priority_for(group: String) -> Array:
+	var g := group.to_lower()
+	if g.begins_with("idleswim"):
+		return priority_all(PRIORITY_SWIM_IDLE)
+	if g.begins_with("idlesneak"):
+		return [PRIORITY_SNEAK_IDLE_LOWER_BODY, PRIORITY_DEFAULT, PRIORITY_DEFAULT, PRIORITY_DEFAULT]
+	if g.begins_with("idle"):
+		return priority_all(PRIORITY_DEFAULT)
+	if g.begins_with("jump"):
+		return priority_all(PRIORITY_JUMP)
+	return priority_all(PRIORITY_MOVEMENT)
+
+## Podstawa grała nową grupę: priorytet zapamiętany w AnimationPlayerze (warstwy tworzone później go przejmują).
+static func set_base_group(player: AnimationPlayer, group: String) -> void:
+	if player == null:
+		return
+	var p := base_priority_for(group)
+	player.set_meta("mw_base_priority", p)
+	if player.has_meta("mw_layers"):
+		var la = player.get_meta("mw_layers")
+		if la.base_priority != p:
+			la.base_priority = p.duplicate()
+			la._reset_active()
 
 ## detectBlendMask: pierwszy przodek (z kością włącznie) będący korzeniem grupy; inaczej dolna część.
 func _detect_mask(bone: int) -> int:
@@ -73,6 +130,7 @@ func play(group: String, priority, blend_mask := MASK_ALL, autodisable := true, 
 	if st.is_empty():
 		return false
 	st.speed = speed
+	st.start_key = start_key.to_lower()
 	st.loops = loops
 	st.priority = prio
 	st.mask = blend_mask
@@ -203,13 +261,128 @@ func set_looping_enabled(group: String, enabled: bool) -> void:
 func _reset_active() -> void:
 	for m in NUM_MASKS:
 		var best := ""
-		var best_p := base_priority
+		var best_p := int(base_priority[m])
 		for g in states:
 			var st: Dictionary = states[g]
 			if int(st.mask) & (1 << m) and int(st.priority[m]) > best_p:
 				best = g
 				best_p = int(st.priority[m])
 		active[m] = best
+	_check_transitions()
+
+## AnimBlendController::setKeyframeTrack: zmiana aktywnego stanu (grupa lub klucz startu) w grupie kości –
+## przejście od ostatniej pozy kości do nowej animacji wg reguły. Przejścia samej podstawy (ruch ↔ bezczynność)
+## wygładza AnimationPlayer (przenikanie przy play()).
+func _check_transitions() -> void:
+	for m in NUM_MASKS:
+		var g: String = active[m]
+		var sig := ""
+		if g != "":
+			sig = g + ":" + String(states[g].get("start_key", "start"))
+		var old: String = _sig[m]
+		_sig[m] = sig
+		if old == sig or not smooth_transitions or skeleton == null or (old == "" and sig == ""):
+			continue
+		var base_name := String(ap.current_animation) if ap != null else ""
+		var from := old if old != "" else (base_name + ":start")
+		var to := sig if sig != "" else (base_name + ":start")
+		var rule = find_blend_rule(from, to)
+		if rule == null or float(rule[3]) <= 0.0:
+			continue
+		if _blend == null:
+			_blend = AnimBlend.new()
+			_blend.name = "MWAnimBlend"
+			_blend.layers = self
+			skeleton.add_child(_blend)
+			skeleton.move_child(_blend, 0)          # przed obrotem szyi 1. osoby (RotateController po animacji)
+		_blend.start(m, String(rule[2]), float(rule[3]))
+
+static func _fits(v: String, r: String) -> bool:
+	return r == "*" or v == r or (r.begins_with("*") and v.ends_with(r.substr(1))) \
+		or (r.ends_with("*") and v.begins_with(r.substr(0, r.length() - 1)))
+
+## AnimBlendRules::findBlendingRule: „grupa:klucz” poprzedniego i nowego stanu → [od, do, wygładzanie, czas] lub null.
+static func find_blend_rule(from: String, to: String):
+	var fg := from.get_slice(":", 0).to_lower()
+	var fk := from.substr(fg.length() + 1).to_lower() if from.contains(":") else ""
+	var tg := to.get_slice(":", 0).to_lower()
+	var tk := to.substr(tg.length() + 1).to_lower() if to.contains(":") else ""
+	for i in range(BLEND_RULES.size() - 1, -1, -1):
+		var r: Array = BLEND_RULES[i]
+		var rf := String(r[0])
+		var rt := String(r[1])
+		var rfg := rf.get_slice(":", 0)
+		var rfk := rf.substr(rfg.length() + 1) if rf.contains(":") else ""
+		var rtg := rt.get_slice(":", 0)
+		var rtk := rt.substr(rtg.length() + 1) if rt.contains(":") else ""
+		var fm := _fits(fg, rfg) and (rfk == "" or _fits(fk, rfk))
+		var tm := (_fits(tg, rtg) or (rtg == "$" and tg == fg)) and (rtk == "" or _fits(tk, rtk))
+		if fm and tm:
+			return r
+	return null
+
+## Wygładzenia (animblendcontroller.cpp, Easings).
+static func ease(name: String, x: float) -> float:
+	match name:
+		"linear": return x
+		"sineOut": return sin(x * PI / 2.0)
+		"sineIn": return 1.0 - cos(x * PI / 2.0)
+		"sineInOut": return -(cos(PI * x) - 1.0) / 2.0
+		"cubicOut": return 1.0 - pow(1.0 - x, 3.0)
+		"cubicIn": return x * x * x
+		"cubicInOut": return 4.0 * x * x * x if x < 0.5 else 1.0 - pow(-2.0 * x + 2.0, 3.0) / 2.0
+		"quartOut": return 1.0 - pow(1.0 - x, 4.0)
+		"quartIn": return pow(x, 4.0)
+		"quartInOut": return 8.0 * pow(x, 4.0) if x < 0.5 else 1.0 - pow(-2.0 * x + 2.0, 4.0) / 2.0
+		"springOutWeak": return 1.0 - exp(-4.0 * x) * cos(1.5 * PI * x)
+		"springOutMed": return 1.0 - exp(-3.0 * x) * cos(1.5 * PI * x)
+		"springOutStrong": return 1.0 - exp(-2.0 * x) * cos(1.5 * PI * x)
+		"springOutTooMuch": return 1.0 - exp(-1.0 * x) * cos(1.5 * PI * x)
+	return sin(x * PI / 2.0)
+
+## Przejście w grupach kości (BoneAnimBlendController/NifAnimBlendController jako modyfikator szkieletu po
+## animacji): od pozy kości z chwili zmiany stanu do pozy nowej animacji, obrót sferycznie, przesunięcie liniowo,
+## skala bez przejścia. Ostatnia poza zapamiętywana co klatkę (przed obrotem szyi 1. osoby).
+class AnimBlend extends SkeletonModifier3D:
+	var layers = null
+	var last_pos := PackedVector3Array()
+	var last_rot: Array[Quaternion] = []
+	var blends := {}                 # grupa kości → {t, dur, ease, pos, rot}
+	func start(mask: int, easing: String, dur: float) -> void:
+		var sk := get_skeleton()
+		if sk == null or last_rot.size() != sk.get_bone_count():
+			return                        # brak pozy poprzedniej klatki – bez przejścia (jak „” → *)
+		blends[mask] = {"t": 0.0, "dur": dur, "ease": easing, "pos": last_pos.duplicate(), "rot": last_rot.duplicate()}
+	func _process_modification_with_delta(delta: float) -> void:
+		var sk := get_skeleton()
+		if sk == null:
+			return
+		var n := sk.get_bone_count()
+		if last_rot.size() != n:
+			last_pos.resize(n)
+			last_rot.resize(n)
+			for i in n:
+				last_pos[i] = sk.get_bone_pose_position(i)
+				last_rot[i] = sk.get_bone_pose_rotation(i)
+		var masks: Dictionary = layers.bone_mask if layers != null else {}
+		for m in blends.keys():
+			var b: Dictionary = blends[m]
+			var f := minf(float(b.t) / float(b.dur), 1.0) if float(b.dur) > 0.0 else 1.0
+			if f >= 1.0:
+				blends.erase(m)
+				continue
+			var w: float = AnimLayersScript.ease(String(b.ease), f)
+			var sp: PackedVector3Array = b.pos
+			var sr: Array = b.rot
+			for i in n:
+				if int(masks.get(sk.get_bone_name(i), 0)) != int(m):
+					continue
+				sk.set_bone_pose_rotation(i, (sr[i] as Quaternion).slerp(sk.get_bone_pose_rotation(i), w))
+				sk.set_bone_pose_position(i, sp[i].lerp(sk.get_bone_pose_position(i), w))
+			b.t = float(b.t) + delta
+		for i in n:
+			last_pos[i] = sk.get_bone_pose_position(i)
+			last_rot[i] = sk.get_bone_pose_rotation(i)
 
 ## runAnimation: czas stanów, klucze tekstowe, pętle, autowyłączanie; potem złożenie pozy.
 func update(dt: float) -> void:

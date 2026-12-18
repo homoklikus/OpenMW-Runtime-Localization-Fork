@@ -136,5 +136,56 @@ func _run() -> void:
 	lb.play("spell", L.PRIORITY_WEAPON, L.MASK_ALL, false)
 	L.update_all(0.25)
 	check(absf(float(lb.get_info("spell").time) - 0.25) < 1e-4, "update_all(): czas stanu (%.3f)" % float(lb.get_info("spell").time))
+	# getIdlePriority: podstawa w bezczynności z Priority_Default – stan z dołem WeaponLowerBody (blok „shield”)
+	# porusza nogami i korzeniem stojącej postaci; w ruchu (Priority_Movement) – nie
+	lb.disable("spell")
+	check(L.base_priority_for("idle1h") == L.priority_all(L.PRIORITY_DEFAULT) and L.base_priority_for("walkforward") == L.priority_all(L.PRIORITY_MOVEMENT)
+		and int(L.base_priority_for("idlesneak")[L.LOWER]) == L.PRIORITY_SNEAK_IDLE_LOWER_BODY and L.base_priority_for("idleswim") == L.priority_all(L.PRIORITY_SWIM_IDLE),
+		"priorytet podstawy wg grupy (getIdlePriority, ruch, skok)")
+	L.set_base_group(ap, "idle")
+	lb.play("knockout", [L.PRIORITY_WEAPON_LOWER_BODY, L.PRIORITY_HIT, L.PRIORITY_BLOCK, L.PRIORITY_HIT], L.MASK_ALL, false)
+	check(lb.get_active_group(L.LOWER) == "knockout", "bezczynność: dół z WeaponLowerBody wygrywa z podstawą")
+	L.set_base_group(ap, "walkforward")
+	check(lb.get_active_group(L.LOWER) == "" and lb.get_active_group(L.TORSO) == "knockout", "ruch: dół z podstawy, tułów ze stanu Hit")
+	# reguły przejść OpenMW (animation-config.yaml, szukane od końca) i wygładzenia AnimBlendController
+	check(L.find_blend_rule("idlespell:start", "spellcast:target start")[3] == 0.25
+		and L.find_blend_rule("weapononehand:chop start", "weapononehand:chop max attack")[3] == 0.05
+		and L.find_blend_rule("idle1h:start", "weapononehand:chop start")[3] == 0.1
+		and L.find_blend_rule("idle:start", "idlesneak:start")[2] == "springOutWeak"
+		and L.find_blend_rule(":", "idle:start")[3] == 0.0
+		and L.find_blend_rule("weapononehand:chop max attack", "weapononehand:chop follow start")[3] == 0.0,
+		"reguły przejść animacji jak OpenMW (*, *:shoot*, *:*start → *:*attack, follow start, „” → *)")
+	check(is_equal_approx(L.ease("sineOut", 0.5), sin(PI / 4.0)) and L.ease("linear", 0.3) == 0.3
+		and is_equal_approx(L.ease("springOutWeak", 1.0), 1.0 - exp(-4.0) * cos(1.5 * PI)), "wygładzenia przejść")
+	# płynne przejście (smooth animation transitions): poza po modyfikatorze przejścia w chwili zmiany stanu równa
+	# poprzedniej, po czasie reguły (0,25 s, sineOut) – nowej animacji
+	L.smooth_transitions = true
+	lb.clear()
+	L.set_base_group(ap, "idle")
+	var probe := Probe.new()
+	probe.bone = sk.find_bone("Bip01 R UpperArm")
+	sk.add_child(probe)
+	for i in 3:
+		lb.update(0.016)
+		await process_frame
+	var a0 := probe.angle
+	lb.play("spell", L.PRIORITY_WEAPON, L.MASK_ALL, false)
+	lb.update(0.016)
+	await process_frame
+	var a1 := probe.angle
+	var t_end := Time.get_ticks_msec() + 400          # przejście liczone w czasie przetwarzania szkieletu
+	while Time.get_ticks_msec() < t_end:
+		lb.update(0.016)
+		await process_frame
+	var a2 := probe.angle
+	check(sk.get_node_or_null("MWAnimBlend") != null and _near(a0, 0.1) and a1 < 0.4 and _near(a2, 0.7),
+		"płynne przejście: %.3f → %.3f → %.3f (idle 0,1 → spell 0,7)" % [a0, a1, a2])
+	L.smooth_transitions = false
 	print("RESULT ", JSON.stringify({"test": "anim_layers", "checks": checks, "failures": failures}))
 	quit(0 if failures.is_empty() else 1)
+
+class Probe extends SkeletonModifier3D:
+	var bone := -1
+	var angle := 0.0
+	func _process_modification_with_delta(_d: float) -> void:
+		angle = snappedf(get_skeleton().get_bone_pose_rotation(bone).get_angle(), 0.001)

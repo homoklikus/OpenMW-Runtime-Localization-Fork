@@ -400,6 +400,7 @@ static func movement_group_of(anim: String) -> String:
 ## CharacterController::refreshMovementAnims → playBlendedAnimation(grupa, „start”, „stop”): nowa grupa od klucza
 ## „start” (wstęp raz, potem pętla), ta sama grupa – dalej bez przerwy („start it from the point it ended”).
 static func play_movement(ap: AnimationPlayer, group: String, blend := 0.2) -> bool:
+	preload("res://scripts/mw/mw_anim_layers.gd").set_base_group(ap, group)
 	if movement_group_of(String(ap.current_animation)) == group and ap.is_playing():
 		return false
 	var intro := group + INTRO
