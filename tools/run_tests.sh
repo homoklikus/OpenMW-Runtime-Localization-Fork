@@ -196,6 +196,13 @@ run_gd test_gamepad.gd --data="$WORK/actors_out" --project="$WORK/project_gp" --
 run_gd test_character.gd --data="$WORK/actors_out" --project="$WORK/project_character" --pos=2300,2400,900 --scripts=0
 run_gd test_scripts.gd --data="$WORK/actors_out" --project="$WORK/project_scripts" --pos=2000,2300,900
 run_gd test_save_mods_confirm.gd --data="$WORK/actors_out" --project="$WORK/project_save_confirm" --pos=2000,2300,900
+# etap 11: zapis przy wyłączeniu i ponownym włączeniu moda (mwg_actors.esp) – trzy procesy
+(cd "$ROOT/converter" && $PY -m mwconv convert --data "$DATA" --archive "$DATA/synth.bsa" \
+   --content mwg_synthtown.esm --content mwg_synthtown_patch.esp --cell Synthville --out "$WORK/actors_nomod_out" | grep -E "Gotowe")
+rm -rf "$WORK/saves_cycle" && mkdir -p "$WORK/saves_cycle"
+run_gd test_save_mod_cycle.gd --data="$WORK/actors_out" --project="$WORK/project_cycle1" --saves="$WORK/saves_cycle" --phase=1 --pos=2000,2300,900
+run_gd test_save_mod_cycle.gd --data="$WORK/actors_nomod_out" --project="$WORK/project_cycle2" --saves="$WORK/saves_cycle" --phase=2 --pos=2000,2300,900
+run_gd test_save_mod_cycle.gd --data="$WORK/actors_out" --project="$WORK/project_cycle3" --saves="$WORK/saves_cycle" --phase=3 --pos=2000,2300,900
 run_gd test_small_feature_cull.gd --data="$WORK/actors_out" --project="$WORK/project_sfc" --pos=2000,2300,900
 run_gd test_mwscript_functions.gd --data="$WORK/actors_out" --project="$WORK/project_mwscript_fn" --pos=2300,2400,900
 run_gd test_dialogue.gd --data="$WORK/actors_out" --project="$WORK/project_dialogue" --pos=2300,2400,900
@@ -269,6 +276,14 @@ if ls "$ROOT/godot/bin/"libmw_native* >/dev/null 2>&1; then
 run_gd test_engine_settings.gd
 else
   echo "(GDExtension niezbudowane – pominięto; patrz docs/DEBIAN13.md)"
+fi
+# etap 11B: rdzeń Lua OpenMW (GDExtension mw_lua – bash gdextension_lua/fetch_deps.sh, potem scons)
+if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua_libs/util.lua" ]]; then
+  grep -q mw_lua.gdextension "$ROOT/godot/.godot/extension_list.cfg" 2>/dev/null || \
+    echo "res://mw_lua.gdextension" >> "$ROOT/godot/.godot/extension_list.cfg"
+  run_gd test_lua_runtime.gd
+else
+  echo "(GDExtension mw_lua niezbudowane – pominięto test Lua)"
 fi
 
 if [[ $RENDER == 1 ]]; then

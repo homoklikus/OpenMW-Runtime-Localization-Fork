@@ -1,0 +1,24 @@
+#!/usr/bin/env python
+# GDExtension mw_lua (etap 11B). Najpierw: bash gdextension_lua/fetch_deps.sh
+# Budowa: scons -C gdextension_lua platform=linux target=template_debug GODOT_CPP=/ścieżka/godot-cpp
+import os
+
+godot_cpp = ARGUMENTS.get("GODOT_CPP", os.environ.get("GODOT_CPP", "godot-cpp"))
+env = SConscript(os.path.join(godot_cpp, "SConstruct"))
+tp = "third_party"
+omw = os.path.join(tp, "openmw")
+env.Append(CPPPATH=["shim", "src", omw, os.path.join(tp, "osg", "include"), os.path.join(omw, "extern", "sol_config"),
+                    os.path.join(omw, "extern", "sol3"), os.path.join(tp, "luajit", "src")])
+env.Append(CXXFLAGS=["-std=c++20", "-fexceptions", "-frtti"])
+env["CXXFLAGS"] = [f for f in env["CXXFLAGS"] if f not in ("-fno-exceptions", "-fno-rtti", "-std=c++17")]
+env.Append(LIBS=[File(os.path.join(tp, "luajit", "src", "libluajit.a")), "dl", "pthread"])
+omw_sources = [os.path.join(omw, "components", p + ".cpp") for p in (
+    "lua/luastate", "lua/scriptscontainer", "lua/serialization", "lua/utilpackage", "lua/asyncpackage", "lua/storage",
+    "lua/scripttracker", "lua/utf8", "lua/configuration", "lua/inputactions", "lua/shapes/box",
+    "vfs/manager", "vfs/filesystemarchive", "files/conversion", "files/constrainedfilestreambuf", "platform/fileposix",
+    "esm/luascripts", "esm/refid", "esm/stringrefid", "esm/formid", "esm/generatedrefid", "esm/indexrefid",
+    "esm/esm3exteriorcellrefid", "debug/debuglog")]
+osg_sources = [os.path.join(tp, "osg", "src", "osg", n + ".cpp") for n in ("Matrixf", "Matrixd", "Quat", "MatrixDecomposition")]
+sources = Glob("src/*.cpp") + omw_sources + osg_sources + [os.path.join(tp, "patched", "color.cpp")]
+lib = env.SharedLibrary("../godot/bin/libmw_lua{}{}".format(env["suffix"], env["SHLIBSUFFIX"]), source=sources)
+Default(lib)

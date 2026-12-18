@@ -58,6 +58,10 @@ Przeniesione pliki OpenMW (dane, nie kod):
 |---|---|---|
 | Godot 4.5.1 | MIT | tak (silnik/eksport) – wymaga zachowania informacji o licencji (także FreeType, ENet, mbedTLS itd. wg `COPYRIGHT.txt` Godota) |
 | godot-cpp 4.5 | MIT | tak (w GDExtension) |
+| OpenMW 0.51 `components/lua` i zależności (etap 11B, GDExtension `mw_lua`, pobierane przez `gdextension_lua/fetch_deps.sh`, poza repozytorium) | GPL-3.0 | tak (w `libmw_lua`), zgodne – port na GPL-3.0 |
+| sol3 (z `extern/sol3` OpenMW) | MIT | tak (w `libmw_lua`) |
+| LuaJIT 2.1 | MIT | tak (statycznie w `libmw_lua`) |
+| OpenSceneGraph – nagłówki osg i Matrixf/Matrixd/Quat | OSGPL (LGPL 2.1 + wyjątki) | tak (w `libmw_lua`) |
 | Python 3, numpy, Pillow | PSF, BSD-3, MIT-CMU | tak, jeśli dołączymy konwerter z interpreterem (np. PyInstaller) – wtedy dołączamy ich licencje |
 | PySide6 (Qt 6) | LGPL-3.0 | launcher; zgodne z GPLv3 (w paczce samodzielnej: dołączyć licencje Qt) |
 | py7zr | LGPL-2.1-or-later | launcher (archiwa modów); zgodne z GPLv3 |
