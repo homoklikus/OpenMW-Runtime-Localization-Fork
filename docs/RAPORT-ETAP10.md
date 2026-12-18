@@ -2959,3 +2959,104 @@ zaliczonych**, bez błędów skryptów i ostrzeżeń puli Jolt; wcześniej na ko
 pośredni wykrył dwa testy niedostosowane do nowych typów uniformów (`test_sunglare`, `test_moons` – tarcza słońca
 jako Vector4, kolor księżyca jako gamma) – poprawione testy, nie gra. Wyniki lavapipe nie są równoważne RTX 5090;
 obraz na RTX – § 17.8.
+
+## 18. Efekty rzucania w 1. osobie, bufor gamma, nocne niebo (2026-12-18, od `782f9e3ae1`)
+
+Zlecenie: rozmiar i położenie efektu rzucania w 1. osobie, efekty przy różnym nachyleniu kamery i w ruchu, nocne
+niebo (gwiazdy, księżyce), weryfikacja testów tarczy słońca i koloru księżyca, przegląd otwartych pozycji, pełna
+regresja i porównania na RTX 5090 z analizą lokalnych różnic.
+
+### 18.1 Efekt rzucania – przyczyny (wszystkie potwierdzone pomiarem na RTX 5090)
+
+| # | Przyczyna | Skutek w porcie | Poprawka |
+|---|---|---|---|
+| 1 | Kamera 1. osoby tylko na wysokości węzła „Camera”, korzeń Bip01 z przesunięciem poziomym animacji | kamera 2,2 j. obok miejsca z OpenMW | kamera w węźle „Camera” we wszystkich osiach, ResetAccumRoot dla Bip01 (`cam_rel` 0,89/−0,96/124,71 wobec OpenMW 0,9/−0,96/124,71) |
+| 2 | Cząsteczki NiBSParticleNode z flagą 0x80 w układzie świata | ślad zamiast obłoku przy emiterach krążących wokół postaci | układ lokalny węzła systemu, emisja w bieżącym punkcie emitera |
+| 3 | Mieszanie w buforze liniowym (port) zamiast na wartościach gamma (OpenMW) | kule pomarańczowe i rozmyte zamiast nasyconych, żółtych | bufor w wartościach gamma – § 18.2 |
+| 4 | Billboard cząsteczek bez zachowania skali | GrowFadeAffector bez skutku – każda cząsteczka cały czas w pełnym rozmiarze (kule ~2× za duże, szerokie smugi) | `billboard_keep_scale` w materiale cząsteczek (także w scenach wypieczonych) |
+| 5 | Krzywa GrowFade z ułamkami obciętymi do 0,5 i gładkimi stycznymi | przy fade = czas życia (hand01) pełny rozmiar przez pół życia | iloczyn ramp jak GrowFadeAffector, liniowo |
+| 6 | Losowość czasu życia wpisana w `randomness` (losowość chwili emisji) | wszystkie cząsteczki żyły L + V | `lifetime_randomness` |
+
+Przebiegi fpcmp (`Raporty/mcp/rekordy/`): `2026-12-18-010818` (po buforze gamma: kolory jak w OpenMW, kule nadal za
+duże), `…-011745` (po #4: rozmiar i smugi jak w OpenMW, kule trwały za długo), `…-012837` (po #5, #6: przebieg w
+czasie zgodny – w 0,25 s obłok się rozpada, w 0,4 s zostają iskry jak w OpenMW). Czas animacji w chwili ujęcia:
+port 0,054 s po „target start”, OpenMW 0,055 s.
+
+### 18.2 Bufor sceny w wartościach gamma (`mw_gamma.gd`)
+
+OpenMW nie używa bufora sRGB: tekstury, kolory i światło są wartościami gamma i na nich odbywa się mieszanie. Port
+trzymał w buforze g^2,2 i pokazywał L^(1/2,2) – pojedyncza powierzchnia wychodziła tak samo, mieszanie nie
+(0,3 + 0,3: OpenMW 0,6, port 0,41; 50 % bieli nad czernią: OpenMW 0,5, port 0,73). Teraz w trybie oświetlenia
+„openmw” bufor zawiera wartości gamma, tablica korekcji wyjścia daje tożsamość. Shadery portu przełącza zmienna
+globalna `mw_gamma`; materiały Godota (dekodują sRGB) są zastępowane MWLit – nowy wariant bez cieniowania,
+billboardy (enabled/fixed Y/cząsteczki, ze skalą), wszystkie tryby mieszania, kontrolery materiału przepięte na
+parametry (alfa i diffuse → `mat_diffuse`, emisja, tekstura, przesuw UV). Tryb „godot” i renderer Compatibility –
+dotychczasowy bufor liniowy (bez zmian zachowania). Test `render_gamma` (15 sprawdzeń: kolor, mieszanie addytywne
+i alfa, tekstura × kolor wierzchołka, billboard ze skalą, cząsteczki, kontroler alfa, bufor liniowy bez zmian);
+`render_lit`, `render_fog`, `render_water_gamma`, `render_ripples`, `test_moons_render`, `render_night_sky`,
+`render_sunglare` przechodzą w obu przestrzeniach bufora.
+
+Obraz całej sceny po zmianie (RTX 5090, MAD wobec OpenMW 0.51, `zrzuty/2026-12-18-015502`):
+
+| Ujęcie | § 17.8 | teraz | p95 kafli 32×32 | maks. kafel |
+|---|---|---|---|---|
+| Dzień | 3,66 | 3,03 | 9,9 | 61,4 |
+| Świt | 1,23 | 1,18 | 3,4 | 14,3 |
+| Noc | 0,92 | 0,88 | 2,8 | 10,3 |
+| Deszcz | 5,81 | 5,54 | 22,3 | 39,9 |
+| Chmury | 2,84 | 2,76 | 10,5 | 33,7 |
+| Wnętrze 1 / 2 | 1,57 / 2,20 | 1,48 / 1,89 | 2,7 / 6,2 | 48,2 / 78,9 |
+
+Maksymalne kafle: wnętrza – płomień w kominku (animacja), dzień – kępa trawy przy krawędzi, deszcz – krople.
+
+### 18.3 Podgląd postaci (wykryte – rozwiązane)
+
+Od fazy 2 MWLit modele w podglądzie (ekwipunek, kreator) brały słońce, otoczenie, światła punktowe i mgłę świata
+gry. Teraz światło CharacterPreview (Inventory_Directional*, bez cieni i mgły) w kopiach materiałów podglądu.
+Pierwsza wersja na parametrach instancji przepełniała globalny bufor instancji w świecie gry na RTX 5090
+(18 907 błędów „Too many instances…”, niewidoczne ręce) – zastąpiona parametrami materiału. Test `render_lit` +1.
+
+### 18.4 Kamera w górę, w dół i w ruchu
+
+Nachylenie −0,5 (w górę) i ruch do przodu (`zrzuty`/`rekordy/2026-12-18-013306`, `…-014023`): efekty ognia, leczenia
+i mrozu w tych samych miejscach ekranu co w OpenMW, ruch w obu silnikach o tę samą drogę (położenie aktora
+−9284,8/−70815,1 wobec −9282,1/−70815,0). Scenariusz ruchu: `move` w żądaniu fpcmp (OpenMW: `controls.movement`
+w onFrame – wcześniej playercontrols nadpisywał ruch i postać stała w obu silnikach). Szyja 1. osoby przy celowaniu:
+współczynnik 1 jak w OpenMW, dłonie po obrocie szyi w tym samym miejscu względem kamery co przy kamerze poziomej
+(−20,8/−21,5/−20,3 wobec −18,4/−20,1/−20,6). Poprawione przy okazji: chowanie broni nie jest celowaniem
+(Unequipping < WeaponEquipped).
+
+### 18.5 Nocne niebo
+
+* Gwiazdy: przyczyna rozmycia była w rendererze (mapa sześcienna 1024 dla tekstury 512² oglądanej na ekranie
+  1300 px) – rozmiar mapy z wysokości ekranu i FOV. Na RTX: jasność najjaśniejszej gwiazdy 132 wobec 171 w OpenMW
+  (wcześniej 69 wobec 134); wykrytych gwiazd o ~15–35 % mniej (zależnie od zachmurzenia ujęcia). Dane źródłowe
+  te same (tx_stars z instalacji gracza); pozostała różnica – podwójne próbkowanie (kopuła → mapa sześcienna →
+  ekran) zamiast bezpośredniego z filtrowaniem anizotropowym. **Otwarte.**
+* Księżyce przy tej samej dacie (`daysPassed` w kolejce ujęć – bez niego OpenMW i port miały różne dni i port
+  pokazywał księżyc, którego w OpenMW nie było): położenie i faza zgodne. Rozmiar w porcie ~1,6× większy – profil
+  referencyjny OpenMW nie ma zaimportowanego Morrowind.ini i używa domyślnych `Moons_Masser_Size` 55 /
+  `Moons_Secunda_Size` 20, port – wartości z Morrowind.ini gracza 94 / 40 (jedyne różnice wartości fallbacków
+  dotyczące obrazu). To różnica konfiguracji odniesienia, nie renderera; porównanie rozmiaru wymaga profilu
+  referencyjnego z importem Morrowind.ini (decyzja użytkownika).
+* Migotanie: przy stałej klatce nie zaobserwowane; nie mierzone sekwencją klatek.
+
+### 18.6 Testy tarczy słońca i koloru księżyca
+
+Sprawdzone z `sky.frag` OpenMW 0.51: `paintSun` używa tylko tekstury, kolor tarczy wchodzi wyłącznie do alfy;
+`moonBlend = moonColor × shadowBlend`, `atmosphereFade` = (kolor nieba, przezroczystość), wartości gamma. Zmienione
+testy opisują zachowanie OpenMW; błędem było mnożenie rgb tarczy przez kolor w porcie (poprawione).
+
+### 18.7 Otwarte pozycje etapu 10
+
+* Ręce 1. osoby w ujęciu 0,05 s po „target start” niżej niż w OpenMW o ~95 px (1080p) przy tym samym czasie
+  animacji (0,054 / 0,055 s) i tych samych danych .kf (klucze liniowe); w 0,6 s zgodne. Przyczyna nieustalona.
+* Kule rzucania w 0,05–0,15 s nieco mniejsze i ciemniejsze niż w OpenMW.
+* Gwiazdy – § 18.5.
+* Z wcześniejszych raportów bez zmian: chowanie broni po ostatnim rzuconym nożu (OpenMW 4,85 s, port 3,34 s),
+  blok w 1. osobie bez porównania, gotowość magii (P3), NiGravity punktowe bez porównania obrazem.
+
+### 18.8 Testy
+
+`tools/run_tests.sh --keep-going` (chmura, Xvfb + lavapipe): **135/135 zaliczonych**, bez błędów skryptów.
+Wyniki lavapipe nie są równoważne RTX 5090; obraz na RTX – § 18.1, § 18.2, § 18.4, § 18.5.
