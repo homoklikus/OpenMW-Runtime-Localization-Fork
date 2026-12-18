@@ -41,6 +41,10 @@ func _init() -> void:
 			check(mat is BaseMaterial3D and not mat.vertex_color_use_as_albedo, "kolor wierzchołków (znacznik wiatru MGE) nie barwi")
 			check(mmi.multimesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR] == null, "bez kolorów wierzchołków w siatce")
 			check(mat is BaseMaterial3D and mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR, "test alfa")
+			# zasięg na kępę (groundcover.vert), nie na cały MultiMesh komórki: zanikanie obiektu (położenie instancji)
+			check(mat is BaseMaterial3D and mat.distance_fade_mode == BaseMaterial3D.DISTANCE_FADE_OBJECT_DITHER
+				and is_equal_approx(mat.distance_fade_min_distance, fl.distance), "zasięg roślinności na kępę")
+			check(mmi.visibility_range_end > fl.distance + 40.0, "MultiMesh komórki nie znika w całości przy rendering distance")
 			n += mmi.multimesh.instance_count
 		check(node.find_children("*", "StaticBody3D", true, false).is_empty(), "roślinność bez kolizji")
 		check(n == fl.count_for(key), "%s: %d roślin (index: %d)" % [key, n, fl.count_for(key)])
@@ -75,5 +79,19 @@ func _init() -> void:
 	report["total"] = total
 	report["half"] = nh
 	report["stats"] = fl.stats
+	# oświetlenie jak OpenMW (MWLit): odcięcie kępy w shaderze (groundcover_fade_end = rendering distance)
+	var MWLitS := preload("res://scripts/mw/mw_lit.gd")
+	var old_mode: String = MWLitS.mode
+	MWLitS.mode = "openmw"
+	var fl2 = Flora.new(models, data)
+	fl2.distance = 57.15
+	var k0: String = fl2.index.get("cells", {}).keys()[0] if not fl2.index.get("cells", {}).is_empty() else ""
+	var n2: Node3D = fl2.build_cell(k0) if not k0.is_empty() else null
+	var sm = (n2.get_child(0) as MultiMeshInstance3D).multimesh.mesh.surface_get_material(0) if n2 != null and n2.get_child_count() > 0 else null
+	check(sm is ShaderMaterial and is_equal_approx(float(sm.get_shader_parameter("groundcover_fade_end")), 57.15)
+		and (sm as ShaderMaterial).shader.code.contains("groundcover_fade_end"), "MWLit: odcięcie kępy w shaderze (57,15 m)")
+	if n2 != null:
+		n2.free()
+	MWLitS.mode = old_mode
 	print("RESULT ", JSON.stringify({"checks": checks, "failures": failures, "report": report}))
 	quit(0 if failures.is_empty() else 1)

@@ -80,3 +80,36 @@ def test_run_godot_port_leg(tmp_path):
     assert r["status"] == "done" and len(r["results"]) == 1
     assert seen["cmd"][:5] == ["/g", "--headless", "--path", "/p", "res://tools/ai_compare.tscn"]
     assert "--pos=1.5,2,3" in seen["cmd"] and "--data=/d" in seen["cmd"]
+
+
+def test_run_godot_uses_openmw_profile_settings(tmp_path, monkeypatch):
+    """Etap 10 § 20: strona portu z ustawieniami profilu OpenMW przebiegu (trudność, zasięg aktorów, przejścia)."""
+    import json
+    from types import SimpleNamespace
+    from openmw_mcp import profiles
+    env = SimpleNamespace(cfg={"profiles": {"openmwgodot": {"paths": {"godot": "/g", "project": "/p", "data": "/d"}}}},
+                          p=lambda v: v)
+    asked = []
+
+    def fake_settings(e, ref="official-ref", overrides=None):
+        asked.append(ref)
+        return {"smooth_animation_transitions": True, "difficulty": 25, "actors_processing_range": 5000}
+    monkeypatch.setattr(profiles, "port_render_settings", fake_settings)
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen["cmd"] = cmd
+        out = next(a for a in cmd if a.startswith("--out=")).split("=", 1)[1]
+        open(out, "w").write(json.dumps({"results": []}))
+        return SimpleNamespace(returncode=0)
+    aicmp.run_godot(env, {"godot_profile": "openmwgodot", "ref_profile": "official-ref-ini"}, tmp_path, run=fake_run)
+    sf = next(a for a in seen["cmd"] if a.startswith("--settings=")).split("=", 1)[1]
+    sets = json.loads(open(sf).read())
+    assert asked == ["official-ref-ini"]
+    assert sets["difficulty"] == 25 and sets["actors_processing_range"] == 5000 and sets["smooth_animation_transitions"]
+
+
+def test_game_keys_from_profile():
+    from openmw_mcp import profiles
+    out = profiles.port_render_settings_from({"Game": {"difficulty": "-30", "actors processing range": "4000"}})
+    assert out["difficulty"] == -30 and out["actors_processing_range"] == 4000

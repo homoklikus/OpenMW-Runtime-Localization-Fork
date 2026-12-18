@@ -128,3 +128,31 @@ def test_run_godot_uses_x11_environment(tmp_path, monkeypatch):
     monkeypatch.setattr(fpcmp.subprocess, "run", fake_run)
     fpcmp.run_godot(env, {"scenarios": []}, tmp_path)
     assert seen.get("XAUTHORITY") == "/run/user/1000/xauth_test" and seen.get("DISPLAY") == ":1"
+
+
+def test_port_settings_cover_game_camera_groundcover():
+    """Etap 10 § 20: przejścia animacji, zasięg widzenia i trawy (j. → m), daleki teren, woda – z profilu
+    odniesienia (openmw-ref: viewing distance 32768, Groundcover rendering distance 4000), nie stałe narzędzia."""
+    from openmw_mcp import profiles
+    got = profiles.port_render_settings_from({
+        "Game": {"smooth animation transitions": "true"}, "Terrain": {"distant terrain": "true"},
+        "Camera": {"viewing distance": "32768", "small feature culling": "true"},
+        "Groundcover": {"enabled": "true", "density": "1", "rendering distance": "4000"},
+        "General": {"anisotropy": "16"}, "Water": {"shader": "true", "rtt size": "2048", "rain ripple detail": "2"}})
+    assert got["smooth_animation_transitions"] is True and got["distant_terrain"] is True
+    assert abs(got["view_distance"] - 468.177) < 0.01 and abs(got["grass_distance"] - 57.15) < 0.01
+    assert got["grass"] is True and got["grass_density"] == 1.0 and got["anisotropy"] == 16
+    assert got["water_shader"] is True and got["water_rtt_size"] == 2048 and got["rain_ripple_detail"] == 2
+    assert got["small_feature_culling"] is True
+
+
+def test_capture_port_settings_from_compared_profile():
+    """Ustawienia portu z profilu OpenMW porównywanego w przebiegu (np. official-ref-ini), nie zawsze official-ref."""
+    from openmw_mcp import capture
+
+    class E:
+        cfg = {"profiles": {"official-ref": {"target": "official"}, "official-ref-ini": {"target": "official"},
+                            "openmwgodot": {"target": "external"}}}
+    assert capture._official_profile(E(), {"profiles": ["official-ref-ini", "openmwgodot"]}) == "official-ref-ini"
+    assert capture._official_profile(E(), {"profiles": ["openmwgodot"]}) == "official-ref"
+    assert capture._official_profile(E(), None) == "official-ref"

@@ -93,7 +93,11 @@ def run_godot(env, req: dict, run_dir: Path, timeout: float = 600.0) -> dict:
     prof = env.cfg["profiles"][profile]
     paths = {k: str(env.p(v)) for k, v in prof.get("paths", {}).items()}
     sf = out / "settings.json"
-    sf.write_text(json.dumps({"window_mode": "windowed", "sound": False, "load_radius": 1}), encoding="utf-8")
+    # ustawienia jak profil OpenMW przebiegu (etap 10 § 20: wcześniej stałe narzędzia, np. bez płynnych przejść)
+    from . import profiles
+    sets = profiles.port_render_settings(env, req.get("ref_profile") or "official-ref")
+    sets.update({"window_mode": "windowed", "sound": False, "load_radius": 1})
+    sf.write_text(json.dumps(sets), encoding="utf-8")
     cmd = [paths["godot"], "--headless", "--path", paths["project"], "-s", "res://tools/travel_compare.gd", "--",
            f"--data={paths['data']}", f"--settings={sf}", f"--request={rf}", f"--out={out / 'travel_godot.json'}",
            "--scripts=1"]
@@ -140,7 +144,7 @@ def run_from_record_run(run_dir: Path, plan: dict, req: dict, timeout: float = 9
     (run_dir / "progress.json").write_text(json.dumps({"running": True, "kind": "travel"}), encoding="utf-8")
     plan = prepare_from_plan(plan, req)
     eng = run_openmw(plan, timeout)
-    ours = run_godot(load_env(), req, run_dir, timeout)
+    ours = run_godot(load_env(), {**req, "ref_profile": req.get("ref_profile") or plan.get("profile")}, run_dir, timeout)
     rep = {"openmw": {"status": eng["status"], "trials": summarize(eng["rows"]), "errors": eng["errors"]},
            "ours": {"status": ours["status"], "trials": summarize(ours["rows"]), "errors": ours["errors"]}}
     (run_dir / "travel_engine.json").write_text(json.dumps(eng, ensure_ascii=False, indent=1), encoding="utf-8")

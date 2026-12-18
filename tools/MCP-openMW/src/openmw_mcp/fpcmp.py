@@ -239,6 +239,8 @@ def run_from_record_run(run_dir: Path, plan: dict, req: dict, timeout: float = 9
     (run_dir / "fp_engine.json").write_text(json.dumps(eng, ensure_ascii=False, indent=1), encoding="utf-8")
     (run_dir / "progress.json").write_text(json.dumps({"running": True, "kind": "fp", "engine": "godot"}),
                                            encoding="utf-8")
+    # ustawienia portu z profilu OpenMW, który faktycznie uruchomiono (wcześniej zawsze official-ref)
+    req = {**req, "ref_profile": req.get("ref_profile") or plan.get("profile") or "official-ref"}
     ours = run_godot(load_env(), req, run_dir, timeout)
     (run_dir / "fp_godot.json").write_text(json.dumps(ours, ensure_ascii=False, indent=1), encoding="utf-8")
     rep = compare(req, eng, ours)

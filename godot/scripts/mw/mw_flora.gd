@@ -103,8 +103,11 @@ func build_cell(key: String) -> Node3D:
 			mmi.layers = 1 << 12             # Mask_Groundcover (odbicie wody: reflection detail 5)
 			mmi.multimesh = mm
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mmi.visibility_range_end = distance
-			mmi.visibility_range_end_margin = distance * 0.1
+			# odcięcie na kępę w shaderze (groundcover_fade_end, jak groundcover.vert); zasięg widoczności węzła tylko
+			# pomija komórki w całości dalsze niż rendering distance (od środka MultiMesh: + pół przekątnej komórki).
+			# Wcześniej zasięg całego MultiMesh = rendering distance mierzony do środka komórki – przy 57 m (profil
+			# odniesienia) trawa znikała w całych komórkach, także tuż przy kamerze (RTX 2026-12-18)
+			mmi.visibility_range_end = distance + MWCoordsS.CELL_SIZE / MWCoordsS.UNITS_PER_METER * 0.75
 			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 			root.add_child(mmi)
 			stats.multimeshes += 1
@@ -135,6 +138,7 @@ func _model_parts(glb: String) -> Array:
 					gm.set_shader_parameter("alpha_ref", 128.0 / 255.0)
 					gm.set_shader_parameter("vc_mode", 0)
 					gm.set_shader_parameter("groundcover", true)
+					gm.set_shader_parameter("groundcover_fade_end", distance)
 					mesh.surface_set_material(si, gm)
 					continue
 				if mat is BaseMaterial3D:
@@ -150,8 +154,13 @@ func _model_parts(glb: String) -> Array:
 						# groundcover jak OpenMW (MWLit): test alfa 128/255, bez kolorów wierzchołków i materiału
 						var sm: ShaderMaterial = MWLit.from_material(bm, {}, false, preload("res://scripts/mw/mw_fog_effect.gd").in_use)
 						sm.set_shader_parameter("groundcover", true)
+						sm.set_shader_parameter("groundcover_fade_end", distance)
 						mesh.surface_set_material(si, sm)
 						continue
+					# tryb bez MWLit: zanikanie na kępę (położenie instancji) między 0,9 a 1,0 rendering distance
+					bm.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_OBJECT_DITHER
+					bm.distance_fade_min_distance = distance
+					bm.distance_fade_max_distance = distance * 0.9
 					mesh.surface_set_material(si, bm)
 			out.append([mesh, _relative(m, scene)])
 		scene.free()

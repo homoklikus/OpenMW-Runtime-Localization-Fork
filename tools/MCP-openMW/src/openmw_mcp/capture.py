@@ -232,6 +232,15 @@ def _options_settings(options: Optional[dict]) -> dict:
     return out
 
 
+def _official_profile(env, options: Optional[dict]) -> str:
+    """Profil OpenMW porównywany w tym przebiegu (options["profiles"] – lista profili przebiegu), wg niego
+    ustawienia portu; bez listy – official-ref."""
+    for p in (options or {}).get("profiles") or []:
+        if env.cfg.get("profiles", {}).get(p, {}).get("target") == "official":
+            return p
+    return "official-ref"
+
+
 def prepare_external(env, profile: str, shots: list[Shot], run_dir: Path, options: Optional[dict] = None) -> dict:
     """Profil "target": "external" – inny silnik (np. OpenMWGodot) z własnym programem zrzutów. MCP przekazuje
     listę ujęć (shots.json, ta sama konwencja kamery) i odbiera <katalog>/shot-<id>.png + result.json
@@ -242,7 +251,7 @@ def prepare_external(env, profile: str, shots: list[Shot], run_dir: Path, option
     shot_dicts = [asdict(s) for s in shots]
     res = (options or {}).get("resolution")
     # ustawienia renderowania jak profil odniesienia (z nadpisaniami przebiegu OpenMW), potem jawne port_settings
-    common = profiles.port_render_settings(env, (options or {}).get("ref_profile", "official-ref"),
+    common = profiles.port_render_settings(env, (options or {}).get("ref_profile") or _official_profile(env, options),
                                            (options or {}).get("openmw_settings"))
     common.update((options or {}).get("port_settings") or {})    # np. zasięg widzenia jak profil OpenMW
     if res:                                       # rozdzielczość portu jak OpenMW (ustawienia portu dla ujęcia)
@@ -629,8 +638,9 @@ def apply_queue(run_dir: Path, env=None) -> Optional[dict]:
         from .environment import load_env
         env = load_env()
     profiles_list = [json.loads(p.read_text(encoding="utf-8"))["profile"] for p in run_dir.glob("*/plan.json")]
+    opts = {**(data.get("options") or {}), "profiles": profiles_list}   # profil odniesienia ustawień portu
     for prof in profiles_list:
-        prepare(env, prof, shots, run_dir, data.get("timing"), options=data.get("options"))
+        prepare(env, prof, shots, run_dir, data.get("timing"), options=opts)
     q.replace(run_dir / QUEUE_NAME)
     return {"shots": [s.id for s in shots], "profiles": profiles_list}
 

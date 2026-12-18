@@ -250,9 +250,14 @@ def run_godot(env, req: dict, run_dir: Path, timeout: float = 600.0, run=subproc
     rf.write_text(json.dumps(req, ensure_ascii=False, indent=1), encoding="utf-8")
     paths = {k: str(env.p(v)) for k, v in env.cfg["profiles"][profile].get("paths", {}).items()}
     pos = ",".join(str(v) for v in req.get("pos", [0, 0, 0]))
+    # ustawienia jak profil OpenMW przebiegu (trudność, zasięg przetwarzania aktorów, płynne przejścia animacji)
+    from . import profiles
+    sf = out / "settings.json"
+    sf.write_text(json.dumps({**profiles.port_render_settings(env, req.get("ref_profile") or "official-ref"),
+                              "sound": False}), encoding="utf-8")
     cmd = [paths["godot"], "--headless", "--path", paths["project"], "res://tools/ai_compare.tscn", "--",
-           f"--data={paths['data']}", f"--pos={pos}", f"--request={rf}", f"--out={out / 'ai_godot.json'}",
-           "--scripts=1"]
+           f"--data={paths['data']}", f"--settings={sf}", f"--pos={pos}", f"--request={rf}",
+           f"--out={out / 'ai_godot.json'}", "--scripts=1"]
     with open(out / "stdout.log", "w", encoding="utf-8") as log:
         log.write("$ " + " ".join(cmd) + "\n")
         log.flush()
@@ -278,7 +283,8 @@ def run_from_record_run(run_dir: Path, plan: dict, req: dict, timeout: float = 3
         from .environment import load_env
         (run_dir / "progress.json").write_text(json.dumps({"running": True, "mode": "ai", "engine": "godot"}),
                                                encoding="utf-8")
-        ours = run_godot(load_env(), req, run_dir, max(timeout, 600.0))
+        ours = run_godot(load_env(), {**req, "ref_profile": req.get("ref_profile") or plan.get("profile")}, run_dir,
+                         max(timeout, 600.0))
         rep["ours"] = {"status": ours["status"], "results": len(ours["results"]), "errors": ours["errors"]}
         if res["results"] and ours["results"]:
             rep["compare"] = compare(res["results"], ours["results"])

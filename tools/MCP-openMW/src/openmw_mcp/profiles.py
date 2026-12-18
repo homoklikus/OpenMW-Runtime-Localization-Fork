@@ -390,7 +390,24 @@ PORT_RENDER_KEYS = {
     ("Water", "sunlight scattering"): ("sunlight_scattering", "bool"),
     ("Water", "wobbly shores"): ("wobbly_shores", "bool"),
     ("Water", "reflection detail"): ("water_reflection_detail", "int"),
+    # etap 10 (§ 20): pozostałe ustawienia, które port ma – porównania zawsze z konfiguracją profilu odniesienia
+    # (z domyślnymi OpenMW), a nie ze stałymi narzędzia (np. trawa 90 m wobec 4000 j. = 57 m w profilu)
+    ("Game", "smooth animation transitions"): ("smooth_animation_transitions", "bool"),
+    ("Terrain", "distant terrain"): ("distant_terrain", "bool"),
+    ("Camera", "viewing distance"): ("view_distance", "units_m"),
+    ("Camera", "small feature culling"): ("small_feature_culling", "bool"),
+    ("Groundcover", "enabled"): ("grass", "bool"),
+    ("Groundcover", "density"): ("grass_density", "float"),
+    ("Groundcover", "rendering distance"): ("grass_distance", "units_m"),
+    ("General", "anisotropy"): ("anisotropy", "int"),
+    ("Water", "shader"): ("water_shader", "bool"),
+    ("Water", "rtt size"): ("water_rtt_size", "int"),
+    ("Water", "rain ripple detail"): ("rain_ripple_detail", "int"),
+    # mechanika (porównania AI i podróży): te same wartości co profil OpenMW, nie domyślne portu
+    ("Game", "difficulty"): ("difficulty", "int"),
+    ("Game", "actors processing range"): ("actors_processing_range", "int"),
 }
+UNITS_PER_METER = 69.99125109                  # MWCoords.UNITS_PER_METER portu
 
 
 def port_render_settings_from(merged: dict, overrides: Optional[dict] = None) -> dict:
@@ -406,6 +423,11 @@ def port_render_settings_from(merged: dict, overrides: Optional[dict] = None) ->
             out[port_key] = cfgparse.parse_bool(v)
         elif kind == "shadows":
             out[port_key] = "medium" if cfgparse.parse_bool(v) else "off"
+        elif kind == "units_m":
+            try:
+                out[port_key] = round(float(v) / UNITS_PER_METER, 3)
+            except ValueError:
+                pass
         elif kind == "int":
             try:
                 out[port_key] = int(float(v))

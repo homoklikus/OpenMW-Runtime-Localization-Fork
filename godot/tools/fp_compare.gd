@@ -361,9 +361,11 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	main = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
-	# [Game] smooth animation transitions jak profil odniesienia OpenMW (openmw-ref/settings.cfg: true); żądanie
-	# może to zmienić („smooth_animation_transitions”: false)
-	var smooth := bool(R.get("smooth_animation_transitions", true))
+	# [Game] smooth animation transitions jak profil odniesienia OpenMW: z ustawień portu wyliczonych z profilu
+	# (fpcmp.py → profiles.port_render_settings); starszy serwer MCP bez tego klucza – wartość profilu
+	# openmw-ref (true); żądanie może to zmienić jawnie
+	var ps_smooth = main.settings.get("smooth_animation_transitions") if main.get("settings") is Dictionary else null
+	var smooth := bool(R.get("smooth_animation_transitions", ps_smooth if ps_smooth != null else true))
 	if main.get("settings") is Dictionary:
 		main.settings["smooth_animation_transitions"] = smooth
 	preload("res://scripts/mw/mw_anim_layers.gd").smooth_transitions = smooth
