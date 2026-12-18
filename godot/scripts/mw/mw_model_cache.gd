@@ -40,25 +40,83 @@ func _baked_valid(root_dir: String) -> bool:
 		_baked_ok[root_dir] = not dir.is_empty() and dir.simplify_path() == root_dir.simplify_path()
 	return _baked_ok[root_dir]
 
+const Prof := preload("res://scripts/mw/mw_load_prof.gd")
+
+## Wczytywanie wypieczonych scen w tle przed wejściem do komórek (odpowiednik CellPreloader/[Cells] preload
+## w OpenMW): odczyt z dysku i dekodowanie zasobów w wątkach ResourceLoader; get_scene odbiera wynik.
+var _pending := {}         # glb_rel → ścieżka .scn wczytywanej w tle (żądanie wysłane)
+var _waiting := {}         # glb_rel → ścieżka .scn czekającej na wolny wątek (kolejność wstawiania)
+## Najwyżej tyle wczytań w tle naraz (OpenMW: [Cells] preload num threads = 1). Bez limitu setki żądań po
+## wejściu w pobliże wielu drzwi zajmowały wszystkie wątki puli – cała gra zwalniała do 7–40 FPS na dziesiątki
+## sekund (RTX, profil § 20).
+var prefetch_concurrency := 2
+
+func prefetch(glb_rel: String) -> bool:
+	if not use_baked or _cache.has(glb_rel) or _pending.has(glb_rel) or _waiting.has(glb_rel):
+		return false
+	var root_dir := resolve_root(data_root, glb_rel)
+	var path := root_dir.path_join(glb_rel)
+	var baked := root_dir.path_join("baked").path_join(glb_rel.get_basename() + ".scn")
+	if not (_baked_valid(root_dir) and FileAccess.file_exists(baked) and FileAccess.file_exists(path)
+			and FileAccess.get_modified_time(baked) >= FileAccess.get_modified_time(path)):
+		return false
+	if ResourceLoader.has_cached(baked):
+		return false
+	_waiting[glb_rel] = baked
+	pump_prefetch()
+	return true
+
+## Wysyła czekające żądania do wolnych miejsc (wołane co klatkę i po każdym zleceniu).
+func pump_prefetch() -> void:
+	var busy := 0
+	for g in _pending:
+		if ResourceLoader.load_threaded_get_status(String(_pending[g])) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			busy += 1
+	while busy < prefetch_concurrency and not _waiting.is_empty():
+		var g: String = _waiting.keys()[0]
+		var path: String = _waiting[g]
+		_waiting.erase(g)
+		if _cache.has(g) or ResourceLoader.has_cached(path):
+			continue
+		if ResourceLoader.load_threaded_request(path, "PackedScene", false, ResourceLoader.CACHE_MODE_REUSE) == OK:
+			_pending[g] = path
+			busy += 1
+
+func pending_count() -> int:
+	return _pending.size() + _waiting.size()
+
 func get_scene(glb_rel: String) -> PackedScene:
 	if _cache.has(glb_rel):
 		return _cache[glb_rel]
 	var t0 := Time.get_ticks_usec()
+	var tp := t0
 	var root_dir := resolve_root(data_root, glb_rel)
 	var path := root_dir.path_join(glb_rel)
 	var ps: PackedScene = null
 	var baked := root_dir.path_join("baked").path_join(glb_rel.get_basename() + ".scn")
 	if use_baked and _baked_valid(root_dir) and FileAccess.file_exists(baked) and FileAccess.file_exists(path) \
 			and FileAccess.get_modified_time(baked) >= FileAccess.get_modified_time(path):
-		ps = ResourceLoader.load(baked, "PackedScene", ResourceLoader.CACHE_MODE_REUSE) as PackedScene
+		_waiting.erase(glb_rel)                       # jeszcze nie wysłana – wczytanie od razu, jak bez prefetch
+		if _pending.has(glb_rel):                      # wczytywana w tle (prefetch) – odbiór (czeka tylko na resztę)
+			ps = ResourceLoader.load_threaded_get(baked) as PackedScene
+			_pending.erase(glb_rel)
+			stats.prefetched = stats.get("prefetched", 0) + 1
+		else:
+			ps = ResourceLoader.load(baked, "PackedScene", ResourceLoader.CACHE_MODE_REUSE) as PackedScene
+		Prof.add("model.scn_load", Time.get_ticks_usec() - tp)
+		tp = Time.get_ticks_usec()
 		if ps:
 			stats.baked = stats.get("baked", 0) + 1
 			ps = _refresh_baked_particles(ps)
 			_refresh_baked_materials(ps)
+		Prof.add("model.scn_refresh", Time.get_ticks_usec() - tp)
+		tp = Time.get_ticks_usec()
 	if ps == null and FileAccess.file_exists(path):
 		var doc := GLTFDocument.new()
 		var state := GLTFState.new()
 		var err := doc.append_from_file(path, state)
+		Prof.add("model.glb_read", Time.get_ticks_usec() - tp)
+		tp = Time.get_ticks_usec()
 		if err == OK:
 			var root := doc.generate_scene(state)
 			if root:
@@ -78,13 +136,16 @@ func get_scene(glb_rel: String) -> PackedScene:
 				if ps.pack(root) != OK:
 					ps = null
 				root.free()
+			Prof.add("model.glb_scene", Time.get_ticks_usec() - tp)
+			tp = Time.get_ticks_usec()
 		else:
 			errors.append("%s: błąd GLTF %d" % [glb_rel, err])
-	else:
+	elif ps == null:                                   # (wcześniej także po wczytaniu sceny wypieczonej)
 		errors.append("%s: brak pliku" % glb_rel)
 	if ps:
 		preload("res://scripts/mw/mw_fog_effect.gd").opaque_without_env_fog(ps)
 		ps = MWLit.apply_packed(ps, glb_rel)
+		Prof.add("model.materials", Time.get_ticks_usec() - tp)
 	stats.load_ms += (Time.get_ticks_usec() - t0) / 1000.0
 	if ps:
 		stats.loaded += 1
@@ -139,7 +200,10 @@ func instantiate(glb_rel: String) -> Node3D:
 	if ps == null:
 		return null
 	stats.instances += 1
-	return ps.instantiate() as Node3D
+	var ti := Time.get_ticks_usec()
+	var inst := ps.instantiate() as Node3D
+	Prof.add("model.instantiate", Time.get_ticks_usec() - ti)
+	return inst
 
 static func _own(n: Node, owner: Node) -> void:
 	for c in n.get_children():

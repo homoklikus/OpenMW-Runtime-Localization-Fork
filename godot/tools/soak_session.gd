@@ -35,6 +35,7 @@ func _ready() -> void:
 	var data := str(cfg.get("data", ""))
 	stop_t = float(cfg.get("minutes", 12.0)) * 60.0
 	var dir := ProjectSettings.globalize_path("user://soak")
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://tools/soak_out"))
 	DirAccess.make_dir_recursive_absolute(dir.path_join("saves"))
 	var sp := dir.path_join("settings.json")
 	var f := FileAccess.open(sp, FileAccess.WRITE)
@@ -42,13 +43,21 @@ func _ready() -> void:
 		"shadows": "medium", "view_distance": 468.2, "distant_terrain": true, "water": true, "grass": true}))
 	f.close()
 	for kv in [["data", data], ["settings", sp], ["no-focus", "1"], ["project", dir], ["saves", dir.path_join("saves")],
-			["start", "Seyda Neen"], ["player-storage", dir.path_join("player")]]:
+			["start", str(cfg.get("start", "Seyda Neen"))], ["perf-ab", str(cfg.get("perf_ab", ""))], ["player-storage", dir.path_join("player")], ["load-prof", "1"],
+			["load-prof-out", ProjectSettings.globalize_path("res://tools/soak_out/cellprof.jsonl")],
+			["perf-out", ProjectSettings.globalize_path("res://tools/soak_out/perf.jsonl")],
+			["perf", str(cfg.get("perf", "0"))]]:
 		ProjectSettings.set_setting("mwgodot/cli/" + kv[0], kv[1])
+	if cfg.get("cli") is Dictionary:                      # dodatkowe opcje gry, np. {"preload": "0"}
+		for k in cfg["cli"]:
+			ProjectSettings.set_setting("mwgodot/cli/" + String(k), str(cfg["cli"][k]))
 	for i in max(TOWNS.size(), INTERIORS.size()):
 		if i < TOWNS.size():
 			places.append(["ext", TOWNS[i]])
 		if i < INTERIORS.size():
 			places.append(["int", INTERIORS[i]])
+	if cfg.get("places") is Array and not (cfg["places"] as Array).is_empty():   # np. [["ext", "Vivec"]]
+		places = cfg["places"]
 	main = (load("res://main.tscn") as PackedScene).instantiate()
 	get_tree().root.add_child.call_deferred(main)
 	print("MWGODOT_SOAK_START ", JSON.stringify({"minutes": stop_t / 60.0, "places": places.size(), "data": data}))
@@ -94,6 +103,7 @@ func _process(dt: float) -> void:
 			"place": places[(place_i - 1) % places.size()][1] if place_i > 0 else ""}
 		rows.append(r)
 		print("MWGODOT_SOAK ", JSON.stringify(r))
+		_out("MWGODOT_SOAK " + JSON.stringify(r))
 	if t >= stop_t:
 		_finish()
 
@@ -125,4 +135,12 @@ func _finish() -> void:
 		"mem_second_half_growth_mb": snappedf(float(half[-1].mem_static_mb) - float(half[0].mem_static_mb), 0.1) if half.size() > 1 else 0.0,
 		"places_visited": place_i, "paused_s": snappedf(paused_total, 0.1), "unpaused": unpaused}
 	print("MWGODOT_SOAK_END ", JSON.stringify(summary))
+	_out("MWGODOT_SOAK_END " + JSON.stringify(summary))
 	get_tree().quit(0)
+
+func _out(line: String) -> void:
+	var pth := ProjectSettings.globalize_path("res://tools/soak_out/soak.jsonl")
+	var f := FileAccess.open(pth, FileAccess.READ_WRITE if FileAccess.file_exists(pth) else FileAccess.WRITE)
+	if f != null:
+		f.seek_end()
+		f.store_line(line)

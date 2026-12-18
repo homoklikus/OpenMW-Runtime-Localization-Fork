@@ -44,7 +44,10 @@ var bakes := 0                # liczba ukończonych (testy, diagnostyka)
 ## (NavMeshGenerator3D); gdy zajęte były wszystkie, zadania Jolt (JoltJobSystem – ta sama pula) czekały, pula 2048
 ## zadań fizyki się wyczerpywała i krok fizyki stał do końca wypieków („Jolt Physics job system exceeded the maximum
 ## number of jobs”, 2026-12-15). Co najmniej jeden wątek zostaje wolny dla fizyki.
-var max_running := maxi(1, OS.get_processor_count() - 1)
+## Etap 10 § 20: jak [Navigator] async nav mesh updater threads = 1 w OpenMW – jeden wypiek naraz. Przy
+## (liczba rdzeni − 1) wypiekach po wczytaniu 9 komórek fizyka (Jolt) i reszta klatki czekały na wątki puli
+## przez kilka–kilkanaście sekund (15–40 FPS po wejściu do wnętrza, krok fizyki 9 ms; profil wczytywania).
+var max_running := 1
 var running := 0
 var _queue: Array = []           # [klucz, NavigationMesh, źródło, swim_y, łącza] – w kolejności zleceń
 var _maps := {}               # przestrzeń świata → RID mapy nawigacji
@@ -152,11 +155,32 @@ func _neighbors(key: String) -> Array:
 
 ## Wypiek w tle dla wczytanej komórki (wywołuje main._load). Nowa komórka zewnętrzna zmienia też geometrię
 ## kwadratów sąsiadów (jej obiekty mogą na nie zachodzić) – ich siatki są wypiekane ponownie.
+## Seria wczytań (Scene::changeCellGrid – kilka komórek naraz): wypiek każdej komórki (nowej i sąsiedniej do nowej)
+## raz, po wczytaniu całej serii – zamiast wypieku nowej komórki z niepełnymi sąsiadami i ponownego wypieku
+## sąsiadów po każdej kolejnej (do kilkunastu odczytów geometrii na serię; profil wczytywania § 20).
+var _batch = null             # null albo klucz → true (komórki do wypieku po serii)
+
+func begin_batch() -> void:
+	_batch = {}
+
+func end_batch() -> void:
+	var keys: Dictionary = _batch if _batch != null else {}
+	_batch = null
+	for k in keys:
+		if main.loaded.has(k):
+			bake_cell(k, main.loaded[k], false)
+
 func bake_cell(key: String, root: Node3D, rebake_neighbors := true) -> void:
 	if not enabled or root == null:
 		return
 	if rebake_neighbors:
 		clear_cell(key)                      # nowa komórka; ponowny wypiek sąsiada zostawia starą siatkę do końca
+	if _batch != null and rebake_neighbors:
+		_batch[key] = true
+		for k in _neighbors(key):
+			if regions.has(k) or pending.has(k):
+				_batch[k] = true
+		return
 	var roots: Array = [root]
 	for k in _neighbors(key):
 		roots.append(main.loaded[k])
@@ -461,7 +485,11 @@ func clear_cell(key: String) -> void:
 	_free_links(key)
 
 func clear_all() -> void:
-	for k in regions.keys():
+	var keys := {}
+	for d in [regions, water_regions, rim_regions, door_links]:
+		for k in d:
+			keys[k] = true
+	for k in keys:
 		clear_cell(k)
 	pending.clear()
 	_queue.clear()

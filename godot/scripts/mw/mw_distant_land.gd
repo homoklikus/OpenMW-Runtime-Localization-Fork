@@ -358,11 +358,15 @@ func update_view(view_godot: Vector3, grid: Vector4i, force := false) -> void:
 		_build_queue(INF, false)                       # teren od razu, obiekty w kolejnych klatkach
 	stats.chunks = _chunks.size()
 
+var last_frame_ms := 0.0                          # czas budowy w ostatniej klatce (profil wczytywania)
+
 func _process(_d: float) -> void:
+	var t0 := Time.get_ticks_usec()
 	if not _queue.is_empty() or not _obj_queue.is_empty():
 		_build_queue(build_budget_ms)
 	elif paging != null:
 		paging.flush()
+	last_frame_ms = (Time.get_ticks_usec() - t0) / 1000.0
 
 func _build_queue(budget_ms: float, objects := true) -> void:
 	var t0 := Time.get_ticks_usec()
@@ -371,7 +375,9 @@ func _build_queue(budget_ms: float, objects := true) -> void:
 		if not _want.has(k) or _chunks.has(k):
 			continue
 		var e: Dictionary = _want[k]
+		var tc := Time.get_ticks_usec()
 		var n := build_chunk(e.o, e.s, e.flags)
+		preload("res://scripts/mw/mw_load_prof.gd").add("distant.terrain_chunk", Time.get_ticks_usec() - tc)
 		if n != null:
 			add_child(n)
 			_chunks[k] = n
@@ -380,12 +386,21 @@ func _build_queue(budget_ms: float, objects := true) -> void:
 			break
 	# obiekty po terenie (teren najpierw – bez dziur w krajobrazie)
 	while objects and _queue.is_empty() and not _obj_queue.is_empty() and (Time.get_ticks_usec() - t0) / 1000.0 <= budget_ms:
-		var ko: String = _obj_queue.pop_front()
+		var ko: String = _obj_queue.front()
 		if not _sel.has(ko) or paging.has_chunk(ko):
+			_obj_queue.pop_front()
 			continue
+		# dane komórek i modele kawałka wczytywane z limitem czasu klatki (dokończenie w kolejnych klatkach)
+		if not paging.prepare_step(_sel[ko].o, int(_sel[ko].s), t0 + int(budget_ms * 1000.0)):
+			break
+		_obj_queue.pop_front()
+		var tc := Time.get_ticks_usec()
 		paging.add_chunk(ko, _sel[ko].o, int(_sel[ko].s), _view_mw)
+		preload("res://scripts/mw/mw_load_prof.gd").add("distant.object_chunk", Time.get_ticks_usec() - tc)
 	if paging != null and objects and (_obj_queue.is_empty() or _queue.is_empty()):
+		var tf := Time.get_ticks_usec()
 		paging.flush()                                 # MultiMesh po zmianach (raz na klatkę)
+		preload("res://scripts/mw/mw_load_prof.gd").add("distant.flush", Time.get_ticks_usec() - tf)
 	stats.chunks = _chunks.size()
 
 func pending() -> int:

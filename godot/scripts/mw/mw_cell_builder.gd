@@ -39,6 +39,8 @@ func _init(world_db: MWWorldDB, model_cache: MWModelCache) -> void:
 	db = world_db
 	models = model_cache
 
+const Prof := preload("res://scripts/mw/mw_load_prof.gd")
+
 func build_cell(key: String) -> Node3D:
 	var t0 := Time.get_ticks_usec()
 	var c := db.get_cell(key)
@@ -48,6 +50,7 @@ func build_cell(key: String) -> Node3D:
 	root.name = "Cell_" + key.replace(":", "_").replace(",", "_").replace(" ", "_")
 	root.set_meta("mw_cell_key", key)
 	root.set_meta("mw_cell_name", c.get("name", ""))
+	var tp := Time.get_ticks_usec()
 	if not c.get("interior", false) and c.get("terrain") != null:
 		var t := db.get_terrain(c["terrain"])
 		var tn := MWTerrain.build(t, db.data_root, not editor_mode)
@@ -64,6 +67,8 @@ func build_cell(key: String) -> Node3D:
 			var w := MWEnvironment.water_plane(size, water_height_m(c))
 			w.position = Vector3(o[0] + size / 2.0, w.position.y, o[2] - size / 2.0)
 			root.add_child(w)
+	Prof.add("cell.terrain_water", Time.get_ticks_usec() - tp)
+	tp = Time.get_ticks_usec()
 	var refs_node := Node3D.new()
 	refs_node.name = "Refs"
 	root.add_child(refs_node)
@@ -76,6 +81,8 @@ func build_cell(key: String) -> Node3D:
 			var dn := build_ref(r)
 			if dn:
 				refs_node.add_child(dn)
+	Prof.add("cell.refs", Time.get_ticks_usec() - tp)
+	tp = Time.get_ticks_usec()
 	# poziom wody komórki dla aktorów (pływanie NPC i stworzeń jak gracza; bez tego toną i chodzą po dnie)
 	var wl := water_height_m(c) if c.get("has_water", false) else -INF
 	if wov != null and c.get("has_water", false):
@@ -88,10 +95,13 @@ func build_cell(key: String) -> Node3D:
 			if "terrain_height" in n and not tdat.is_empty():
 				var o: Array = tdat["origin_godot"]
 				n.terrain_height = MWTerrain.height_at(tdat, (n as Node3D).position - Vector3(o[0], o[1], o[2]))
+	Prof.add("cell.actor_levels", Time.get_ticks_usec() - tp)
+	tp = Time.get_ticks_usec()
 	if flora != null and not editor_mode and not c.get("interior", false):
 		var fl: Node3D = flora.build_cell(key)
 		if fl:
 			root.add_child(fl)
+	Prof.add("cell.flora", Time.get_ticks_usec() - tp)
 	stats.cells += 1
 	stats.build_ms += (Time.get_ticks_usec() - t0) / 1000.0
 	return root
@@ -139,6 +149,16 @@ const Glow := preload("res://scripts/mw/mw_glow.gd")
 const GLOW_FILES := {"WEAP": "weapon", "ARMO": "armor", "CLOT": "clothing", "BOOK": "book"}
 
 func build_ref(r: Dictionary) -> Node3D:
+	if not Prof.on:
+		return _build_ref(r)
+	var t0 := Time.get_ticks_usec()
+	var n := _build_ref(r)
+	var ty := String(db.get_object(r.get("base", "")).get("type", "?"))
+	Prof.add("ref." + (ty if ty in ["NPC_", "CREA", "LIGH", "STAT", "CONT", "DOOR", "ACTI", "LEVC"] else "other"),
+		Time.get_ticks_usec() - t0)
+	return n
+
+func _build_ref(r: Dictionary) -> Node3D:
 	var base := db.get_object(r.get("base", ""))
 	var atype := String(base.get("type", ""))
 	if atype == "LEVC" and not editor_mode and actors != null and not r.get("disabled", false):
@@ -235,7 +255,9 @@ func build_ref(r: Dictionary) -> Node3D:
 
 ## Wygląd NPC pod węzłem aktora (NpcAnimation): składanie z części, warstwa Mask_Actor, kolizja i skala rasy.
 func _npc_model(n: Node3D, base_id: String, sid: String) -> bool:
+	var tp := Time.get_ticks_usec()
 	var am: Node3D = actors.build_npc(base_id, sid.hash(), sid)
+	Prof.add("npc.build_npc", Time.get_ticks_usec() - tp)
 	if am == null:
 		return false
 	_strip_collision(am)            # części ciała i ekwipunek nie kolidują z kapsułą aktora (dryf – etap 8)

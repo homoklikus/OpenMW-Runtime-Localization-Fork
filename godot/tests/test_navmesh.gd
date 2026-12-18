@@ -163,9 +163,15 @@ func _run() -> void:
 	cb.add_child(tb)
 	_slab(ta, Vector3(2 * 8192 + 4096, 4096, -8), Vector3(8192, 8192, 16))
 	_slab(tb, Vector3(3 * 8192 + 4096, 4096, -8), Vector3(8192, 8192, 16))
+	# seria wczytań (changeCellGrid): wypiek obu komórek raz, po serii – z pełną geometrią sąsiadów
+	var b0: int = nav.bakes
+	nav.begin_batch()
 	nav.bake_cell("ext:2,0", ca)
 	nav.bake_cell("ext:3,0", cb)
+	_check(not nav.pending.has("ext:2,0") and not nav.pending.has("ext:3,0"), "seria: wypiek dopiero po wczytaniu serii")
+	nav.end_batch()
 	var ok_x: bool = await _wait_baked(["ext:2,0", "ext:3,0"])
+	_check(nav.bakes - b0 == 2, "seria: każda komórka wypieczona raz (%d)" % (nav.bakes - b0))
 	for i in 30:
 		await physics_frame
 	var r_x: Dictionary = nav.find_path("ext:2,0", Vector3(2 * 8192 + 4000, 4000, 0), Vector3(3 * 8192 + 4000, 4000, 0))
@@ -265,6 +271,7 @@ func _run() -> void:
 
 	# wypieki ograniczone do max_running naraz (wolny wątek puli dla zadań Jolt), reszta w kolejce w kolejności;
 	# komórka zwolniona przed startem wypieku nie jest wypiekana
+	_check(nav.max_running == 1, "domyślnie jeden wypiek naraz (OpenMW: async nav mesh updater threads = 1)")
 	nav.max_running = 1
 	var qk := ["int:q1", "int:q2", "int:q3"]
 	for k in qk:
@@ -283,7 +290,6 @@ func _run() -> void:
 			break
 	_check(done and max_seen <= 1, "kolejka wypieków: q1, q2 gotowe, najwyżej 1 naraz (%s, %d)" % [done, max_seen])
 	_check(not nav.has_cell("int:q3") and nav._queue.is_empty(), "zwolniona przed startem – bez wypieku")
-	nav.max_running = maxi(1, OS.get_processor_count() - 1)
 
 	nav.clear_all()
 	print("RESULT ", JSON.stringify({"failures": fails, "bakes": nav.bakes}))

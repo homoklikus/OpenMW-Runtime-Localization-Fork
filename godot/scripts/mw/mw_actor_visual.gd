@@ -59,11 +59,43 @@ func available() -> bool:
 
 var dynamic: Dictionary = {}   # etap 7d: rekordy utworzone w grze (GameState.created: plik → id → rekord)
 
+## Wczytanie dużych plików rekordów w tle (WorkerThreadPool) po starcie gry: skrypty (5,5 MB) i dialogi (24 MB)
+## czytane przy pierwszym użyciu blokowały klatkę po wczytaniu komórek albo przy pierwszym powitaniu NPC (OpenMW ma
+## wszystkie rekordy w pamięci od startu). record() czeka tylko na resztę odczytu, jeśli plik jest jeszcze w toku.
+var _rec_tasks := {}           # plik → [id zadania, [wynik]]
+
+func preload_records(files: Array) -> void:
+	if db == null:
+		return
+	for f in files:
+		if _records.has(f) or _rec_tasks.has(f):
+			continue
+		var path: String = db.data_root.path_join("world/records/%s.json" % f)
+		var holder := [null]
+		var tid := WorkerThreadPool.add_task(func(): holder[0] = MWWorldDB._read_json(path), false, "records " + String(f))
+		_rec_tasks[f] = [tid, holder]
+
+## Odbiór ukończonych wczytań w tle (co klatkę) – bez czekania.
+func poll_records() -> void:
+	for f in _rec_tasks.keys():
+		if WorkerThreadPool.is_task_completed(int(_rec_tasks[f][0])):
+			_take_records(f)
+
+func _take_records(f: String) -> void:
+	var t: Array = _rec_tasks[f]
+	_rec_tasks.erase(f)
+	WorkerThreadPool.wait_for_task_completion(int(t[0]))
+	var d = t[1][0]
+	if not _records.has(f):
+		_records[f] = d if d is Dictionary else {}
+
 func record(file: String, id: String) -> Dictionary:
 	if not dynamic.is_empty() and dynamic.has(file):
 		var dr = dynamic[file].get(id.to_lower())
 		if dr is Dictionary:
 			return dr
+	if not _records.has(file) and _rec_tasks.has(file):
+		_take_records(file)
 	if not _records.has(file):
 		var d = db._read_json(db.data_root.path_join("world/records/%s.json" % file))
 		_records[file] = d if d is Dictionary else {}
@@ -265,12 +297,69 @@ func _attach_part(sk: Skeleton3D, prt: int, glb: String, glow = null) -> void:
 
 # --- animacje ---------------------------------------------------------------------------------------
 
+const Prof := preload("res://scripts/mw/mw_load_prof.gd")
+func _prof(label: String, t: int) -> int:
+	var now := Time.get_ticks_usec()
+	Prof.add(label, now - t)
+	return now
+
+var anim_doc_reads := 0       # odczyty .anim.json (diagnostyka: biblioteki wspólne nie czytają dokumentów ponownie)
+
 func _anim_doc(path: String) -> Dictionary:
 	if path.is_empty():
 		return {}
+	anim_doc_reads += 1
 	return MWControllers.load_anim_json(db.data_root.path_join(path)) if not path.begins_with("/") else MWControllers.load_anim_json(path)
 
 ## Biblioteka animacji dla szkieletu „Skeleton” pod korzeniem wyglądu (ścieżki „Skeleton:<kość>”).
+## Pamięć podręczna bibliotek animacji na dysku (user://anim_cache): budowa biblioteki z .anim.json (xbase_anim
+## ~6 MB, kilkaset klipów) trwała 1–3 s przy pierwszej postaci danej budowy w sesji (profil wczytywania § 20).
+## Klucz pliku: klucz biblioteki, ścieżki i czasy modyfikacji plików źródłowych (animacje, szkielet) oraz źródło
+## kodu budującego bibliotekę (zmiana kodu ⇒ nowa biblioteka). static anim_cache = false wyłącza (--anim-cache=0).
+const ANIM_CACHE_DIR := "user://anim_cache"
+const ANIM_CACHE_VERSION := 1
+static var anim_cache := true
+static var _code_stamp := ""
+var anim_cache_hits := 0
+
+static func _anim_code_stamp() -> String:
+	if _code_stamp.is_empty():
+		var src := ""
+		for sp in ["res://scripts/mw/mw_actor_visual.gd", "res://scripts/mw/mw_controllers.gd"]:
+			var sc = load(sp)
+			src += (sc as GDScript).source_code if sc is GDScript else ""
+		_code_stamp = "%d|%s" % [ANIM_CACHE_VERSION, src.md5_text()]
+	return _code_stamp
+
+func _anim_cache_path(key: String, files: Array) -> String:
+	var stamp := _anim_code_stamp() + "|" + key
+	for f in files:
+		var fp := String(f)
+		if fp.is_empty():
+			continue
+		var full := fp if fp.begins_with("/") or fp.contains("://") else MWModelCache.resolve_root(db.data_root, fp).path_join(fp)
+		stamp += "|%s:%d" % [full, FileAccess.get_modified_time(full)]
+	return ANIM_CACHE_DIR.path_join(stamp.md5_text() + ".res")
+
+## Biblioteka z pamięci (sesja), z dysku albo zbudowana przez build (Callable → AnimationLibrary) i zapisana.
+func cached_library(key: String, files: Array, build: Callable) -> AnimationLibrary:
+	if _libs.has(key):
+		return _libs[key]
+	var path := _anim_cache_path(key, files) if anim_cache else ""
+	if not path.is_empty() and FileAccess.file_exists(path):
+		var l = ResourceLoader.load(path, "AnimationLibrary", ResourceLoader.CACHE_MODE_IGNORE)
+		if l is AnimationLibrary:
+			anim_cache_hits += 1
+			_libs[key] = l
+			return l
+	var lib: AnimationLibrary = build.call()
+	if not path.is_empty() and lib != null:
+		DirAccess.make_dir_recursive_absolute(ANIM_CACHE_DIR)
+		var tmp := path.get_basename() + ".tmp.res"               # zapis atomowy: plik tymczasowy → nazwa docelowa
+		if ResourceSaver.save(lib, tmp) == OK:
+			DirAccess.rename_absolute(tmp, path)
+	return lib
+
 func anim_library(key: String, docs: Array, sk: Skeleton3D, prefix := "Skeleton", targets := {}) -> AnimationLibrary:
 	if _libs.has(key):
 		return _libs[key]
@@ -547,6 +636,7 @@ func build_npc_rec(npc: Dictionary, npc_id: String, seed: int = 0, sid := "", it
 		anims = {"base": "meshes/xbase_anim.1st.anim.json", "beast": "meshes/xbase_animkna.1st.anim.json"}
 	elif String(obj.get("glb", "")) != "" and not String(obj.get("model", "")).to_lower().contains("base_anim"):
 		skel_glb = String(obj["glb"])                                   # własny model NPC jako szkielet
+	var tp := Time.get_ticks_usec()
 	var src: Node3D = models.instantiate(skel_glb) if not skel_glb.is_empty() else null
 	if src == null:
 		return null
@@ -569,6 +659,7 @@ func build_npc_rec(npc: Dictionary, npc_id: String, seed: int = 0, sid := "", it
 	var sk := build_skeleton(flatten_skeleton(src))
 	src.free()
 	root.add_child(sk)
+	tp = _prof("npc.skeleton", tp)
 	# części: ekwipunek (priorytety), głowa i włosy z NPC, rasa (szyja…ogon) tam, gdzie nic nie zajęło miejsca
 	first_person = fp
 	var parts := npc_parts(npc, female, sid, items)
@@ -577,6 +668,7 @@ func build_npc_rec(npc: Dictionary, npc_id: String, seed: int = 0, sid := "", it
 		for prt in parts.keys():
 			if int(prt) != 0 and int(prt) != 1:
 				parts.erase(prt)
+	tp = _prof("npc.parts_select", tp)
 	var keys := parts.keys()
 	keys.sort()
 	var glows := last_glow.duplicate()
@@ -586,18 +678,23 @@ func build_npc_rec(npc: Dictionary, npc_id: String, seed: int = 0, sid := "", it
 		_add_held_light(sk, last_slots[17].rec)
 	if last_slots.has(16) and String(last_slots[16].kind) == "weapon":
 		_attach_weapon(sk, last_slots[16].rec)
+	tp = _prof("npc.parts_attach", tp)
 	# animacje: baza + (żeńskie | zwierzęce) z pierwszeństwem
-	var docs := [_anim_doc(String(anims.get("base", "")))]
-	if kind != "male" and anims.has(kind):
-		docs.append(_anim_doc(String(anims[kind])))
-	if fp and kind == "female":
-		docs = [_anim_doc(String(anims.get("base", "")))]
-	var lib := anim_library(kind + "|" + skel_glb + ("|1st" if fp else ""), docs, sk)
+	# dokumenty .anim.json (xbase_anim ~6 MB) czytane tylko przy budowie biblioteki – wcześniej przy każdym NPC
+	# (~0,5 s na postać przy pierwszym wczytaniu komórki, profil wczytywania § 20)
+	var lib_key := kind + "|" + skel_glb + ("|1st" if fp else "")
+	var doc_paths := [String(anims.get("base", ""))]
+	if kind != "male" and anims.has(kind) and not (fp and kind == "female"):
+		doc_paths.append(String(anims[kind]))
+	var lib := cached_library(lib_key, doc_paths + [skel_glb], func():
+		return anim_library(lib_key, doc_paths.map(func(dp): return _anim_doc(dp)), sk))
 	var ap := AnimationPlayer.new()
 	ap.name = "MWAnimations"
 	root.add_child(ap)
 	ap.add_animation_library("", lib)
+	tp = _prof("npc.anim_library", tp)
 	play_idle(ap, seed)
+	_prof("npc.play_idle", tp)
 	root.set_meta("mw_actor", "npc")
 	stats.npcs += 1
 	return root
@@ -670,7 +767,8 @@ func _build_werewolf(npc: Dictionary, sid: String, seed: int, fp: bool, race: Di
 	for prt in keys:
 		_attach_part(sk, int(prt), String(parts[prt]), last_glow.get(prt))
 	var anim := glb.get_basename() + ".anim.json"            # addAnimSource(defaultSkeleton): <skóra>.kf
-	var lib := anim_library("werewolf|" + glb, [_anim_doc(anim)], sk)
+	var lib := cached_library("werewolf|" + glb, [anim, glb], func():
+		return anim_library("werewolf|" + glb, [_anim_doc(anim)], sk))
 	var ap := AnimationPlayer.new()
 	ap.name = "MWAnimations"
 	root.add_child(ap)
@@ -1127,11 +1225,12 @@ func _bipedal_anims(model: Node, ap: AnimationPlayer, anim_json: String, glb: St
 	if root == null:
 		root = model
 	var prefix := String(root.get_path_to(sk))
-	var docs := [_anim_doc(base)]
-	if not anim_json.is_empty():
-		docs.append(_anim_doc(anim_json))
 	# kości i węzły modelu (nogi szkieletu to zwykłe węzły, nie kości Skeleton3D – ścieżki węzłów)
-	var lib := anim_library("crea|" + glb + "|" + prefix, docs, sk, prefix, MWControllers._anim_targets(root))
+	var lib := cached_library("crea|" + glb + "|" + prefix, [base, anim_json, glb], func():
+		var docs := [_anim_doc(base)]
+		if not anim_json.is_empty():
+			docs.append(_anim_doc(anim_json))
+		return anim_library("crea|" + glb + "|" + prefix, docs, sk, prefix, MWControllers._anim_targets(root)))
 	if ap.has_animation_library(""):
 		ap.remove_animation_library("")
 	ap.add_animation_library("", lib)

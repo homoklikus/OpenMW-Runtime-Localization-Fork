@@ -158,6 +158,26 @@ var _chunk_groups := {}                      # klucz kawałka → glb → [Trans
 var _dirty := {}                             # glb → true
 var _mmis := {}                              # glb → [MultiMeshInstance3D]
 
+## Przygotowanie kawałka po kawałku (wczytanie danych komórek i modeli do pamięci podręcznych) z limitem czasu:
+## true – wszystko gotowe (add_chunk już bez odczytu z dysku), false – przerwane po terminie (µs, Time.get_ticks_usec),
+## kontynuacja w następnej klatce. Wcześniej cały kawałek naraz – do ~130 ms w klatce po wczytaniu komórek
+## (profil wczytywania § 20).
+func prepare_step(o: Vector2i, s: int, deadline_us: int) -> bool:
+	var types := TYPES_NEAR if s < 2 else TYPES_FAR
+	for cy in s:
+		for cx in s:
+			var key := "%d_%d" % [o.x + cx, o.y + cy]
+			var fresh := not _cells.has(key)
+			var refs := cell_refs(o.x + cx, o.y + cy)
+			if fresh and Time.get_ticks_usec() > deadline_us:
+				return false
+			for r in refs:
+				if r[1] in types and not _models.has(String(r[0])):
+					model_info(String(r[0]))
+					if Time.get_ticks_usec() > deadline_us:
+						return false
+	return true
+
 func add_chunk(key: String, o: Vector2i, s: int, p: Vector3) -> void:
 	var g := groups_for(o, s, p)
 	_chunk_groups[key] = g

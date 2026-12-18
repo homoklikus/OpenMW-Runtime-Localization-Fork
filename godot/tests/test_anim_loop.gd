@@ -35,6 +35,33 @@ func _init() -> void:
 	var death := lib.get_animation("death1")
 	check(is_equal_approx(death.length, 4.0), "death1 bez skracania (%.2f)" % death.length)
 	check(is_equal_approx(lib.get_animation("idle").length, 4.0), "idle bez pętli w klipie – cały klip")
+	# pamięć podręczna bibliotek na dysku: druga sesja (nowy obiekt) wczytuje bibliotekę bez czytania dokumentów,
+	# z tymi samymi animacjami, pętlami i metadanymi (klawisze dźwięków, prędkość, klawisze tekstowe)
+	var dp := ProjectSettings.globalize_path("user://test_anim_cache/doc_%d.anim.json" % Time.get_ticks_usec())
+	DirAccess.make_dir_recursive_absolute(dp.get_base_dir())
+	var f := FileAccess.open(dp, FileAccess.WRITE)
+	f.store_string(JSON.stringify(doc))
+	f.close()
+	var a1 = AV.new(null, null)
+	var l1: AnimationLibrary = a1.cached_library("cache_test", [dp], func(): return a1.anim_library("cache_test", [a1._anim_doc(dp)], sk))
+	var a2 = AV.new(null, null)
+	var l2: AnimationLibrary = a2.cached_library("cache_test", [dp], func(): return a2.anim_library("cache_test", [a2._anim_doc(dp)], sk))
+	check(a1.anim_cache_hits == 0 and a1.anim_doc_reads == 1, "pierwsza sesja buduje bibliotekę (%d, %d)" % [a1.anim_cache_hits, a1.anim_doc_reads])
+	check(a2.anim_cache_hits == 1 and a2.anim_doc_reads == 0, "druga sesja z dysku bez odczytu dokumentu (%d, %d)" % [a2.anim_cache_hits, a2.anim_doc_reads])
+	var same := l1 != null and l2 != null and l1.get_animation_list() == l2.get_animation_list()
+	if same:
+		for nm in l1.get_animation_list():
+			var x := l1.get_animation(nm)
+			var y := l2.get_animation(nm)
+			if not is_equal_approx(x.length, y.length) or x.loop_mode != y.loop_mode or x.get_track_count() != y.get_track_count() \
+					or str(x.get_meta("mw_keys", [])) != str(y.get_meta("mw_keys", [])) \
+					or str(x.get_meta("mw_text_keys", [])) != str(y.get_meta("mw_text_keys", [])) \
+					or not is_equal_approx(float(x.get_meta("mw_speed", 0.0)), float(y.get_meta("mw_speed", 0.0))):
+				same = false
+	check(same, "biblioteka z dysku zgodna ze zbudowaną")
+	var a3 = AV.new(null, null)
+	a3.cached_library("cache_test_other", [dp], func(): return a3.anim_library("cache_test_other", [a3._anim_doc(dp)], sk))
+	check(a3.anim_cache_hits == 0, "inny klucz – osobna biblioteka")
 	sk.free()
 	print("RESULT ", JSON.stringify({"test": "anim_loop", "checks": checks, "failures": failures}))
 	quit(0 if failures.is_empty() else 1)

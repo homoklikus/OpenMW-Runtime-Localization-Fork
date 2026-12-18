@@ -81,6 +81,14 @@ func _run() -> void:
 	var d_ext := _door_to(main, "int:")
 	check(d_ext != null, "drzwi do wnętrza w świecie syntetycznym")
 	if d_ext != null:
+		# [Cells] preload doors: gracz przy drzwiach (< 1000 j.) – komórka celu zlecona do wczytania w tle
+		var dk := String(MWTravel.door_destination(d_ext).get("cell_key", ""))
+		var saved_pos: Vector3 = main.player.global_position
+		main.player.global_position = (d_ext as Node3D).global_position + Vector3(0, 1, 0)
+		await _frames(70)
+		check(main._prefetch_door_done.has(dk), "komórka za drzwiami (%s) wczytywana z wyprzedzeniem" % dk)
+		main.player.global_position = saved_pos
+		await _frames(2)
 		await _transition(main, "świat → wnętrze (drzwi)", func(): main.activate(d_ext), true)
 		check(not main.interior.is_empty(), "wnętrze")
 		var d_int := _door_to(main, "")
@@ -112,6 +120,15 @@ func _run() -> void:
 		check(main.save_game(path_i) == "", "zapis we wnętrzu")
 		await _transition(main, "wczytanie zapisu we wnętrzu", func(): main.load_slot(null, path_i), false)
 		check(not main.interior.is_empty(), "po wczytaniu – wnętrze")
+	# kroki fizyki na klatkę jak PhysicsTaskScheduler::calculateStepConfig (bez spirali 8 kroków po długiej klatce)
+	var dt := 1.0 / float(Engine.physics_ticks_per_second)
+	var steps := []
+	for b in [1.2, 0.7, 0.3, 0.05]:
+		main._phys_budget = b * dt
+		main._physics_step_config()
+		steps.append(Engine.max_physics_steps_per_frame)
+	check(steps[0] == 1 and steps[1] == 2 and steps[2] == 4 and steps[3] == 10,
+		"kroki fizyki wg kosztu kroku (1,2 / 0,7 / 0,3 / 0,05 czasu kroku): %s" % str(steps))
 	print("RESULT ", JSON.stringify({"checks": checks, "failures": failures}))
 	for f in failures:
 		print("  - ", f)

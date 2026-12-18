@@ -28,3 +28,5 @@ node_modules/
 /Godot_v4*
 /raporty/
 godot/tools/soak_config.json
+godot/tools/bake_config.json
+godot/tools/soak_out*/

@@ -47,6 +47,20 @@ func _run() -> void:
 		if npc != null:
 			break
 	check(npc != null, "NPC z animacjami")
+	# rekordy skryptów i dialogów wczytane w tle od startu (bez odczytu przy pierwszym użyciu)
+	await _wait(func(): return main.builder.actors._rec_tasks.is_empty(), 20000)
+	check(main.builder.actors._rec_tasks.is_empty() and main.builder.actors._records.has("script")
+			and main.builder.actors._records.has("dialogue") and main.dialogue.available(),
+		"rekordy skryptów i dialogów wczytane w tle")
+	# kolejna postać tego samego NPC: biblioteka animacji z pamięci podręcznej, bez ponownego odczytu .anim.json
+	if npc != null:
+		var av = main.builder.actors
+		var reads0: int = av.anim_doc_reads
+		var again: Node3D = av.build_npc(String(npc.get_meta("mw_base", npc.get_meta("mw_id", ""))))
+		check(again != null and av.anim_doc_reads == reads0,
+			"wspólna biblioteka animacji bez ponownego odczytu dokumentów (%d → %d)" % [reads0, av.anim_doc_reads])
+		if again != null:
+			again.free()
 	if npc == null:
 		print("RESULT ", JSON.stringify({"test": "npc_weapon_anim", "checks": checks, "failures": failures}))
 		quit(1)

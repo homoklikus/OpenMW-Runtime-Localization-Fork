@@ -123,6 +123,9 @@ func flag(name: String) -> bool:
 		or OS.get_cmdline_args().has("--" + name)
 
 func _ready() -> void:
+	LoadProf.on = arg("load-prof", "0") != "0"
+	_phys_steps_fixed = clampi(int(arg("physics-max-steps", "0")), 0, 10)    # 0 – jak OpenMW (calculateStepConfig)
+	ActorVisual.anim_cache = arg("anim-cache", "1") != "0"     # biblioteki animacji z user://anim_cache
 	MWInput.register_defaults()
 	if not arg("bindings").is_empty():
 		MWInput.bindings_path = arg("bindings")
@@ -205,6 +208,8 @@ func _ready() -> void:
 	script_host = ScriptHost.new(self)
 	scripts = ScriptsVM.new(builder.actors, state, script_host, db)
 	dialogue = DialogueScript.new(builder.actors, state, self)
+	if arg("preload", "1") != "0":
+		builder.actors.preload_records(["script", "dialogue"])     # w tle (pierwsze użycie bez czytania 30 MB JSON)
 	# ESMStore: dialogi wczytane razem z resztą danych przy starcie (Engine::go), nie przy pierwszej kwestii
 	# w grze – wcześniej pierwszy głos bezczynności NPC zatrzymywał klatkę na ~0,25 s (wczytanie i słowa kluczowe)
 	dialogue._load()
@@ -225,6 +230,7 @@ func _ready() -> void:
 	combat = CombatScript.new(self)
 	ai = preload("res://scripts/mw/mw_ai.gd").new(self)
 	navmesh = preload("res://scripts/mw/mw_navmesh.gd").new(self)
+	navmesh.max_running = clampi(int(arg("nav-threads", str(settings.get("nav_threads", 1)))), 1, 8)
 	doors = preload("res://scripts/mw/mw_doors.gd").new(self)
 	ai.enabled = arg("ai", "1") != "0"
 	crime = preload("res://scripts/mw/mw_crime.gd").new(self)
@@ -734,6 +740,8 @@ func _on_character_created(st: Dictionary) -> void:
 
 ## Obrażenia od upadku (OpenMW getFallDamage; w wodzie bez obrażeń). Śmierć i jej skutki – etap 7.
 func _exit_tree() -> void:
+	if navmesh != null:
+		navmesh.clear_all()                   # regiony i mapy NavigationServer (wcześniej „RID … leaked at exit”)
 	var A := preload("res://scripts/mw/mw_actor.gd")
 	if A.land_sound.is_valid() and A.land_sound.get_object() == self:
 		A.land_sound = Callable()
@@ -2985,7 +2993,30 @@ func _update_small_feature_culling() -> void:
 	for key in loaded:
 		SmallFeatureCull.apply_all(loaded[key].get_node_or_null("Refs"), f)
 
+## PhysicsTaskScheduler::calculateStepConfig: najwyżej 2 kroki fizyki na klatkę, 1 gdy krok kosztuje ≥ 0,95 czasu
+## kroku, ceil(1 / koszt) (≤ 10) gdy < 0,5. Godot domyślnie do 8 kroków: po długiej klatce wczytywania gra
+## wpadała w spiralę (8 kroków na klatkę → dłuższa klatka → znów 8) i zostawała na 7,5 FPS (133 ms) na stałe
+## (RTX, Vivec, § 20). Koszt kroku – średnia krocząca Performance.TIME_PHYSICS_PROCESS (jak mBudget).
+var _phys_steps_fixed := 0
+var _phys_budget := -1.0
+func _physics_step_config() -> void:
+	if _phys_steps_fixed > 0:
+		Engine.max_physics_steps_per_frame = _phys_steps_fixed
+		return
+	var dt := 1.0 / float(Engine.physics_ticks_per_second)
+	var cost := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
+	_phys_budget = cost if _phys_budget < 0.0 else lerpf(_phys_budget, cost, 0.1)
+	var b := maxf(0.00001, _phys_budget / dt)
+	var steps := 2
+	if b > 0.95:
+		steps = 1
+	if b < 0.5:
+		steps = int(ceil(1.0 / b))
+	Engine.max_physics_steps_per_frame = mini(10, steps)
+
 func _process(_d: float) -> void:
+	_prof_tick(_d)
+	_physics_step_config()
 	if _no_input_cached == 1 and Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE   # okno pomiarowe nie przechwytuje kursora (--no-focus)
 	elif _no_input_cached < 0:
@@ -3062,8 +3093,12 @@ func _process(_d: float) -> void:
 		get_tree().quit(0 if models and models.stats.failed == 0 and loaded.size() > 0 else 3)
 	if player == null:
 		return
+	if builder != null and builder.actors != null:
+		builder.actors.poll_records()
 	if interior.is_empty():
 		_update_streaming(false)
+	_prefetch_tick()
+	if interior.is_empty():
 		var g := MWCoords.cell_of(player.global_position)
 		var c := db.get_cell(db.exterior_key(g))
 		var reg := String(c.get("region", ""))
@@ -3979,7 +4014,10 @@ func travel(dest: Dictionary) -> void:
 		if loading != null:                   # Scene::changeToInteriorCell: „Wczytywanie obszaru wewnętrznego”
 			loading.set_label(L10n.text("LoadingInterior", "Loading Area"))
 			loading.set_progress_range(1)
+		var tl := Time.get_ticks_usec()
 		_load(dest["cell_key"])
+		if LoadProf.on:
+			_prof_report("interior", [dest["cell_key"]], Time.get_ticks_usec() - tl)
 		if loading != null:
 			loading.increase_progress()
 		envr.set_interior(db.get_cell(dest["cell_key"]))
@@ -4113,10 +4151,19 @@ func _update_streaming(_force: bool) -> void:
 		loading.loading_on()
 		loading.set_label(L10n.text("LoadingExterior", "Loading Area"))
 		loading.set_progress_range(todo.size())
+	var tl := Time.get_ticks_usec()
+	if navmesh != null and todo.size() > 1:
+		navmesh.begin_batch()
 	for key in todo:
 		_load(key)
 		if loading != null:
 			loading.increase_progress()
+	if navmesh != null and todo.size() > 1:
+		var tn := Time.get_ticks_usec()
+		navmesh.end_batch()
+		LoadProf.add("load.navmesh_batch", Time.get_ticks_usec() - tn)
+	if LoadProf.on and not todo.is_empty():
+		_prof_report("stream", todo, Time.get_ticks_usec() - tl)
 	if not todo.is_empty() and loading != null:
 		_begin_reveal(false)                  # nowe komórki pokazywane po gotowości pierwszej klatki (potoki shaderów)
 		loading.loading_off()
@@ -4130,6 +4177,132 @@ func _update_streaming(_force: bool) -> void:
 			if navmesh != null:
 				navmesh.clear_cell(key)
 	_update_distant(g, _force or not todo.is_empty())
+
+## [Cells] preload enabled (OpenMW CellPreloader): modele komórek pierścienia za siatką wczytanych komórek
+## wczytywane w tle (sceny wypieczone w wątkach ResourceLoader), dane komórek odczytywane po jednej na klatkę –
+## przejście do sąsiedniej komórki nie czyta już modeli z dysku w klatce wczytania. --preload=0 wyłącza.
+var _prefetch_cell := Vector2i(1 << 30, 0)
+var _prefetch_queue: Array = []
+const PREFETCH_MAX_PENDING := 400
+## [Cells] preload doors / preload distance (1000 j.): także komórki za drzwiami w pobliżu gracza (wnętrza,
+## wyjścia z wnętrz) – podróż przez drzwi nie czyta modeli celu z dysku w klatce przejścia.
+const PREFETCH_DOOR_DISTANCE := 1000.0
+var _prefetch_doors := {}            # klucz komórki → [węzły drzwi z celem]
+var _prefetch_door_done := {}        # klucze celów już zleconych
+var _prefetch_door_frame := 0
+var _prefetch_models = null
+func _prefetch_tick() -> void:
+	if models == null or arg("preload", "1") == "0" or not bool(settings.get("preload", true)):
+		return
+	if _prefetch_models == null:
+		_prefetch_models = arg("preload-models", str(settings.get("preload_models", true))).to_lower() in ["1", "true"]
+	models.pump_prefetch()
+	var g := MWCoords.cell_of(player.global_position)
+	if interior.is_empty() and g != _prefetch_cell:
+		_prefetch_cell = g
+		_prefetch_queue.clear()
+		var r := radius + 1
+		for dx in range(-r, r + 1):
+			for dy in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) == r:
+					var key := db.exterior_key(g + Vector2i(dx, dy))
+					if not loaded.has(key) and not db.find_cell(key).is_empty():
+						_prefetch_queue.append(key)
+	_prefetch_door_frame += 1
+	if _prefetch_door_frame % 30 == 0:
+		_prefetch_door_scan()
+	if _prefetch_queue.is_empty() or models.pending_count() >= PREFETCH_MAX_PENDING:
+		return
+	var tp := Time.get_ticks_usec()
+	var pk := String(_prefetch_queue.pop_front())
+	_prefetch_door_done[pk] = true                 # modele komórki zlecone (pamięć podręczna modeli nie jest zwalniana)
+	var c := db.get_cell(pk)
+	# modele w tle (ResourceLoader w wątkach, najwyżej MWModelCache.prefetch_concurrency naraz); --preload-models=0
+	# wyłącza (zostaje odczyt danych komórek). Spadek do 6–7 FPS w Vivec przypisywany najpierw wczytywaniu w tle
+	# okazał się spiralą kroków fizyki (_physics_step_config) – z jej poprawką wczytywanie w tle bez wpływu (§ 20.5)
+	if _prefetch_models:
+		for r0 in c.get("refs", []):
+			var o: Dictionary = db.get_object(String(r0.get("base", "")))
+			var glb := String(o.get("glb", ""))
+			if not glb.is_empty() and o.get("glb_ok") != false:
+				models.prefetch(glb)
+	LoadProf.add("prefetch.cell", Time.get_ticks_usec() - tp)
+
+func _prefetch_door_scan() -> void:
+	var pmw := MWCoords.godot_to_mw(player.global_position)
+	for key in loaded:
+		if not _prefetch_doors.has(key) or not is_instance_valid(loaded[key]):
+			var list := []
+			var refs: Node = loaded[key].get_node_or_null("Refs") if is_instance_valid(loaded[key]) else null
+			if refs != null:
+				for n in refs.get_children():
+					if n is Node3D and n.has_meta("mw_extra") and (n.get_meta("mw_extra") as Dictionary).has("door_dest"):
+						list.append(n)
+			_prefetch_doors[key] = list
+		for n in _prefetch_doors[key]:
+			if not is_instance_valid(n) or MWCoords.godot_to_mw((n as Node3D).global_position).distance_to(pmw) > PREFETCH_DOOR_DISTANCE:
+				continue
+			var d := MWTravel.door_destination(n)
+			var dk := String(d.get("cell_key", ""))
+			if dk.is_empty() and d.has("transform"):
+				dk = db.exterior_key(MWCoords.cell_of((d["transform"] as Transform3D).origin))
+			if dk.is_empty() or loaded.has(dk) or _prefetch_door_done.has(dk) or _prefetch_queue.has(dk) \
+					or db.find_cell(dk).is_empty():
+				continue
+			_prefetch_queue.push_front(dk)
+	for key in _prefetch_doors.keys():
+		if not loaded.has(key):
+			_prefetch_doors.erase(key)
+
+## --load-prof: części wczytania komórek + klatki po nim (czas klatki, GPU, procesor renderowania, potoki shaderów).
+var _prof_after := 0
+var _prof_frames := []
+var _prof_pipe := 0
+func _prof_out(tag: String, line: String) -> void:
+	print(tag, " ", line)
+	var pth := arg("load-prof-out")                     # --load-prof-out=plik: te same wiersze JSON (dopisywane)
+	if not pth.is_empty():
+		var pf := FileAccess.open(pth, FileAccess.READ_WRITE if FileAccess.file_exists(pth) else FileAccess.WRITE)
+		if pf != null:
+			pf.seek_end()
+			pf.store_line(tag + " " + line)
+
+func _prof_report(kind: String, keys: Array, us: int) -> void:
+	_prof_out("MWGODOT_CELLPROF", JSON.stringify({"kind": kind, "cells": keys, "total_ms": snappedf(us / 1000.0, 0.1),
+		"parts_ms_n": LoadProf.take(), "t": Time.get_ticks_msec(),
+		"prefetched": models.stats.get("prefetched", 0) if models else 0, "models_loaded": models.stats.get("loaded", 0) if models else 0}))
+	_prof_after = 30
+	_prof_frames = []
+	_prof_pipe = LoadProf.pipelines()
+	_prof_acc = _perf_acc.duplicate(true)
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+
+## Części --perf (główna pętla, AI, skrypty…) z poprzedniej klatki powyżej 2 ms – do klatek po wczytaniu.
+var _prof_acc := {}
+func _prof_top_parts() -> Dictionary:
+	var out := {}
+	for k in _perf_acc:
+		var d := float(_perf_acc[k][0]) - float((_prof_acc.get(k, [0.0, 0.0]) as Array)[0])
+		if d > 2.0:
+			out[k] = snappedf(d, 0.1)
+	_prof_acc = _perf_acc.duplicate(true)
+	return out
+
+func _prof_tick(delta: float) -> void:
+	if _prof_after <= 0:
+		return
+	var vp := get_viewport().get_viewport_rid()
+	var p := LoadProf.pipelines()
+	_prof_frames.append([snappedf(delta * 1000.0, 0.1), snappedf(RenderingServer.viewport_get_measured_render_time_gpu(vp), 0.1),
+		snappedf(RenderingServer.viewport_get_measured_render_time_cpu(vp), 0.1), p - _prof_pipe,
+		snappedf(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, 0.1),
+		snappedf(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, 0.1),
+		snappedf(Performance.get_monitor(Performance.TIME_NAVIGATION_PROCESS) * 1000.0, 0.1),
+		snappedf(distant_land.last_frame_ms, 0.1) if distant_land != null else 0.0, _prof_top_parts()])
+	_prof_pipe = p
+	_prof_after -= 1
+	if _prof_after == 0:
+		_prof_out("MWGODOT_CELLPROF_FRAMES", JSON.stringify({"frame_gpu_rcpu_pipe_proc_phys_nav_distant_parts": _prof_frames}))
 
 ## [Terrain] distant terrain (domyślnie wyłączony, jak OpenMW): MWDistantLand poza aktywną siatką; punkt widzenia –
 ## kamera, przeliczenie wyboru kawałków po przesunięciu o 1/8 komórki albo zmianie siatki (wymuszone – pod ekranem
@@ -4243,20 +4416,31 @@ func test_cells(interiors: bool) -> int:
 		loading.loading_off()
 	return keys.size()
 
+const LoadProf := preload("res://scripts/mw/mw_load_prof.gd")
+
 func _load(key: String) -> void:
 	if script_host != null:
 		script_host.dirty = true
 	if builder.actors != null:
 		builder.actors.torches = use_torches(key)
+	var tp := Time.get_ticks_usec()
 	var n := builder.build_cell(key)
+	LoadProf.add("load.build_cell", Time.get_ticks_usec() - tp)
 	if n:
+		tp = Time.get_ticks_usec()
 		add_child(n)
 		loaded[key] = n
+		LoadProf.add("load.enter_tree", Time.get_ticks_usec() - tp)
+		tp = Time.get_ticks_usec()
 		SmallFeatureCull.tag(n.get_node_or_null("Refs"), _sfc_factor())   # [Camera] small feature culling
 		# ClipCullNode: statyczne całkiem pod wodą poza kamerą odbicia
 		preload("res://scripts/mw/mw_water_reflection.gd").mark_submerged(n.get_node_or_null("Refs"), cell_water_m(key))
+		LoadProf.add("load.cull_marks", Time.get_ticks_usec() - tp)
+		tp = Time.get_ticks_usec()
 		if navmesh != null:
 			navmesh.bake_cell(key, n)          # siatka nawigacji AI (DetourNavigator) – w tle
+		LoadProf.add("load.navmesh_main", Time.get_ticks_usec() - tp)
+		tp = Time.get_ticks_usec()
 		if doors != null:
 			doors.resume_cell(key)             # Door::insertObject: dokończenie ruchu drzwi
 		if not arg("screenshot").is_empty():
@@ -4266,6 +4450,7 @@ func _load(key: String) -> void:
 					a.set_physics_process(false)
 		events.cell_loaded.emit(key)
 		_apply_dead_poses()
+		LoadProf.add("load.scripts_events", Time.get_ticks_usec() - tp)
 
 ## Poziom wody dla gracza (pływanie): komórka zewnętrzna albo wnętrze z wodą (water_height_m z konwertera).
 ## Etap 10: obszar mapy lokalnej (zewnętrze / wnętrze z NorthMarker), mgła wojny wokół gracza, odwiedzone

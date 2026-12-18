@@ -51,6 +51,17 @@ func _run() -> void:
 	pg.db = main.db
 	pg.state = main.state
 	pg.models = main.models
+	# przygotowanie kawałka z limitem czasu: termin w przeszłości – przerwa po pierwszej nowej komórce,
+	# powtarzane wywołania kończą przygotowanie, potem natychmiast true (wszystko w pamięci podręcznej)
+	var pp = Paging.new()
+	pp.db = main.db
+	pp.state = main.state
+	pp.models = main.models
+	var steps := 0
+	while not pp.prepare_step(Vector2i(0, 0), 2, Time.get_ticks_usec() - 1) and steps < 100:
+		steps += 1
+	check(steps >= 1 and steps < 100 and pp.prepare_step(Vector2i(0, 0), 2, Time.get_ticks_usec() - 1),
+		"przygotowanie kawałka po kawałku (%d przerw)" % steps)
 	var near := Vector3(0.5 * MWCoords.CELL_SIZE, 0.5 * MWCoords.CELL_SIZE, 0)
 	# komórka (0,1): statyki, aktywatory, drzwi, światło (nie stronicowane)
 	var refs: Array = pg.cell_refs(0, 1)

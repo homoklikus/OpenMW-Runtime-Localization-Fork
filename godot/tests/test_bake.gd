@@ -17,6 +17,26 @@ func _init() -> void:
 	var rep := {}
 	var models := ["meshes/synth/test_hut.glb", "meshes/synth/test_windmill.glb", "meshes/synth/test_skinned.glb",
 		"meshes/synth/hard_controllers.glb", "meshes/synth/hard_particles.glb", "meshes/synth/hard_nodes.glb"]
+	# limit wczytań w tle: przy prefetch_concurrency = 1 najwyżej jedno żądanie w toku, reszta czeka w kolejce
+	# (przed pierwszym wczytaniem – sceny jeszcze nie w pamięci ResourceLoadera)
+	var cq := MWModelCache.new(data)
+	cq.prefetch_concurrency = 1
+	var nq := 0
+	for m in models:
+		if cq.prefetch(m):
+			nq += 1
+	var inflight := 0
+	for g in cq._pending:
+		if ResourceLoader.load_threaded_get_status(String(cq._pending[g])) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			inflight += 1
+	if nq < 2 or inflight > 1 or cq.pending_count() != nq:
+		fails.append("limit wczytań w tle: zlecone %d, w toku %d, oczekujące %d" % [nq, inflight, cq.pending_count()])
+	for m in models:
+		if cq.get_scene(m) == null:
+			fails.append("prefetch z kolejką: brak sceny %s" % m)
+	if cq.pending_count() != 0:
+		fails.append("prefetch z kolejką: oczekujące po odbiorze %d" % cq.pending_count())
+	rep["prefetch_queue"] = {"requested": nq, "received_from_thread": cq.stats.get("prefetched", 0)}
 	var times := {"glb": 0.0, "baked": 0.0}
 	for pass_name in ["glb", "baked"]:
 		var c := MWModelCache.new(data)
@@ -48,6 +68,40 @@ func _init() -> void:
 		fails.append("tekstury wypieczone nieskompresowane (%d)" % compressed)
 	if rep["baked_stats"].get("baked", 0) != models.size():
 		fails.append("nie wszystkie modele z baked/ (%s)" % str(rep["baked_stats"]))
+	# sceny wypieczone nie zgłaszają błędów „brak pliku” (wcześniej każda wczytana z baked/)
+	var cb := MWModelCache.new(data)
+	for m in models:
+		cb.get_scene(m)
+	if not cb.errors.is_empty():
+		fails.append("błędy przy scenach wypieczonych: %s" % str(cb.errors))
+	# wczytywanie w tle (prefetch, [Cells] preload): żądanie w wątkach, odbiór przez get_scene – ta sama scena
+	var cp := MWModelCache.new(data)
+	var req := 0
+	for m in models:
+		if cp.prefetch(m):
+			req += 1
+	var same := true
+	for m in models:
+		var ps := cp.get_scene(m)
+		var ref := cb.get_scene(m)
+		if ps == null or ref == null:
+			same = false
+			continue
+		var na := ps.instantiate()
+		var nb := ref.instantiate()
+		for cls in ["MeshInstance3D", "AnimationPlayer", "CPUParticles3D", "StaticBody3D", "Skeleton3D"]:
+			if count(na, cls) != count(nb, cls):
+				same = false
+		na.free()
+		nb.free()
+	if cp.pending_count() != 0 or not same or not cp.errors.is_empty():
+		fails.append("prefetch: oczekujące %d, zgodność %s, błędy %s" % [cp.pending_count(), same, str(cp.errors)])
+	if req < 1 or int(cp.stats.get("prefetched", 0)) != req:
+		fails.append("prefetch: żądania %d, odebrane %d" % [req, int(cp.stats.get("prefetched", 0))])
+	if cp.prefetch(models[0]):
+		fails.append("prefetch modelu już w pamięci podręcznej")
+	rep["prefetch_requested"] = req
+	rep["prefetched"] = cp.stats.get("prefetched", 0)
 	rep["load_ms"] = times
 	rep["compressed_textures_hut"] = compressed
 	print("RESULT ", JSON.stringify({"failures": fails, "report": rep}))
