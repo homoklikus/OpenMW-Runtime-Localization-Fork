@@ -1,4 +1,4 @@
-# Roadmapa portu OpenMWGodot (stan: 2026-12-18, etap 10 – zamknięty; etap 11 – dopiero po zgodzie użytkownika)
+# Roadmapa portu OpenMWGodot (stan: 2026-12-18, etap 10 – zamknięty; etap 11 (mody) – w toku)
 
 Podstawa: `AUDYT-ETAP10.md`, `INWENTARYZACJA-OPENMW.md`. Zasada każdego kroku: przeniesienie z kodu OpenMW 0.51,
 test w `tools/run_tests.sh`, weryfikacja przez moduł MCP (OpenMW RLF) tam, gdzie da się porównać z OpenMW,
@@ -126,8 +126,26 @@ Pozycje otwarte z § 19 zamknięte w § 20 (poniżej).
     w gamma (noc: MAD 4,43 → 0,92). Następna pozycja etapu 10: efekt rzucania w 1. osobie przy kamerze poziomej
     (§ 17.9).
 
-12. **Domknięcie etapu 10 (2026-12-18, `RAPORT-ETAP10.md` § 18–20)** – etap zamknięty. Etap 11 (mody) nie jest
-    rozpoczęty – czeka na zgodę użytkownika.
+12. **Domknięcie etapu 10 (2026-12-18, `RAPORT-ETAP10.md` § 18–20)** – etap zamknięty.
+
+## 1a. Etap 11 – obsługa modów (od 2026-12-18, `RAPORT-ETAP11.md`)
+
+Zrobione (część 1): audyt (§ 1); pliki zawartości jak `ESMStore`/`EsmLoader` (DELE, Ignored, dialog między plikami,
+brak/zła kolejność masterów i nieznane rekordy przerywają konwersję, walidacja, klucze), BSA TES4; warianty
+pluginów, jawna kolejność ładowania i sortowanie zależności w launcherze, mody wielofolderowe; świat profilu jako
+nakładka i dźwięki z bazy (profil z małym modem: 161 s / 261 MB → 17 s / 30 MB); dodatkowe źródła animacji;
+MWScript – skrypt z błędem kompilacji niewykonany, operatory porównania jak `Compiler::Scanner`; pytanie
+Yes/Copy/No przy brakujących plikach zawartości (obiekty zachowane – zasada 2.4); zasoby bazy w profilu z modami
+(animacje NPC, tekstury, dźwięki – błąd); kroki fizyki bez spowalniania czasu symulacji (sprawdzone też na RTX 5090);
+testy na prawdziwych modach z GitHuba (MIT).
+
+Otwarte:
+1. Mody średnie i duże (Patch for Purists, Tamriel Data + TR_Mainland) – hosty gitlab.com i modding-openmw.gitlab.io
+   wciąż zablokowane w sesji albo archiwa od użytkownika. *Użytkownik.*
+2. Porównanie rekordów z OpenMW na profilu `official-ref-mta` – po restarcie serwera MCP openmw-rlf. *Użytkownik.*
+3. Ponowny eksport świata konwersji bazowej (wersja 24 → 26; zasoby bez zmian) – za zgodą użytkownika.
+4. `animations/animation-config.yaml` z modów (teraz reguły domyślne OpenMW).
+5. Lua OpenMW – decyzja o osobnym etapie (zakres w § 5 raportu); MWSE i MGE XE – poza zasięgiem (także w OpenMW).
 
 ## 5. Optymalizacja (na końcu – rozpoczęta)
 

@@ -1,0 +1,303 @@
+# Raport etapu 11 – obsługa modów (OpenMWGodot, Godot 4.8-stable)
+
+Polecenie: 2026-12-18 13:38. Odniesienie: OpenMW 0.51.0 (`openmw-0.51.0`, kod w `OpenMW RLF/OpenMW/repo`,
+czytany tylko do porównania). Etap nie obejmuje modernizacji grafiki ani interfejsu. Push – użytkownik.
+
+Zasady etapu: dane gry i konfiguracja użytkownika tylko do odczytu; mody testowe w katalogach roboczych poza
+repozytorium (nie trafiają do repozytorium ani raportów); gra bez modów działa jak przed etapem (profil bez modów =
+sama konwersja bazowa).
+
+## 1. Audyt obsługi modów względem OpenMW 0.51 (stan na `c7dbd5811e`, przed zmianami etapu)
+
+Źródła audytu: kod portu (konwerter `converter/mwconv`, `converter/mwcore`, launcher, gra `godot/scripts`) i kod
+OpenMW 0.51 (`apps/openmw/mwworld/esmstore.cpp`, `esmloader.cpp`, `store.cpp`, `components/vfs`,
+`apps/openmw/mwrender/animation.cpp`). Oznaczenia: **działa** – zachowanie jak w OpenMW (potwierdzone kodem
+i istniejącymi testami), **częściowo** – działa z odstępstwem opisanym w kolumnie, **brak** – nie ma.
+
+### 1.1 Pliki zawartości, kolejność, zależności
+
+| Funkcja | OpenMW 0.51 | Port przed etapem | Stan |
+|---|---|---|---|
+| ESM/ESP TES3 | `EsmLoader::load`, kolejność z `content=` | `world.load_world` w kolejności z konfiguracji | działa |
+| `.omwaddon` / `.omwgame` (format TES3) | jak ESM/ESP; `.omwgame` = plik gry | czytnik umie, ale instalator modów rejestruje tylko `.esm`/`.esp` | częściowo |
+| Kolejność ładowania | dowolna kolejność z `content=` (launcher sortuje wg zależności) | wymuszone: wszystkie ESM przed wszystkimi ESP, w obrębie moda alfabetycznie; brak kolejności na poziomie wtyczek | częściowo |
+| Włączanie pojedynczych wtyczek moda | tak (lista Data Files) | nie – mod włącza wszystkie swoje ESP/ESM (mody z wariantami wtyczek nie dają się poprawnie ustawić) | brak |
+| Brakujący master / zła kolejność | wyjątek „asks for parent file … wrong order” – gra nie startuje | konwerter tylko ostrzega i konwertuje dalej; launcher blokuje przy brakujących (nie przy złej kolejności z bazy) | częściowo |
+| Rekordy z flagą Ignored (0x1000) | pomijane | wczytywane | brak |
+| Usuwanie rekordu | tylko podrekord `DELE` | `DELE` **lub** flaga nagłówka 0x20 (OpenMW jej nie używa) | częściowo |
+| Nieznany typ rekordu | wyjątek – plik się nie wczytuje | pomijany po cichu | częściowo |
+| Rekord `LUAL` (skrypty Lua w omwaddon) | `mLuaContent` | pomijany | brak (Lua – § 1.5) |
+| Rekordy ESM4 (TES4) | czytnik ESM4 | brak | poza zakresem (mody Morrowinda to TES3) |
+
+### 1.2 Nadpisywanie, usuwanie, scalanie
+
+| Funkcja | OpenMW 0.51 | Port | Stan |
+|---|---|---|---|
+| Nadpisanie rekordu | cały rekord z późniejszego pliku (`insert_or_assign`) | cały rekord (`records.merge`, `objects`) | działa |
+| Usunięcie rekordu | `eraseStatic` | `pop` | działa (z odstępstwem flagi 0x20 – § 1.1) |
+| Komórka: nagłówek | `mData` i `mName` z ostatniego pliku, pozostałe podrekordy nadpisywane, gdy są | jw. (`_merge_cell`) | działa |
+| Komórka: referencje | po RefNum (plik + indeks), późniejszy plik wygrywa, `DELE` usuwa | po „plik#refnum” | działa |
+| Przeniesione referencje (MVRF) | `handleMovedCellRefs`, scalanie przy konflikcie | przenoszenie między komórkami | działa |
+| Usunięcie komórki | cała komórka | cała komórka | działa |
+| Dialogi (DIAL/INFO) | INFO wstawiane wg PNAM, ponowny DIAL dopisuje, `DELE` | `dialogue.DialogueStore` (wg infoorder.hpp) | działa |
+| INFO na początku pliku bez DIAL | dopisywane do dialogu z poprzedniego pliku | gubione (bieżący dialog zerowany na początku każdego pliku) | brak |
+| Rekordy zerujące bieżący dialog | tylko rekordy ze sklepu, nieusunięte; MGEF/SKIL/LUAL/INFO nie zerują | każdy inny rekord | częściowo |
+| Listy poziomowane | bez scalania (cały rekord) | bez scalania | działa |
+| Walidacja po wczytaniu (`ESMStore::validate`) | NPC z brakującą frakcją/klasą/rasą/skryptem poprawiane, stworzenia bez skryptu, efekty czarów z błędnymi argumentami, klucze (flaga Key przedmiotów otwierających drzwi) | brak | brak |
+
+### 1.3 Zasoby (VFS)
+
+| Funkcja | OpenMW 0.51 | Port | Stan |
+|---|---|---|---|
+| Kolejność | najpierw archiwa (ostatnie wygrywa), potem katalogi danych (ostatni wygrywa) | jw. (`Vfs.from_install`) | działa |
+| Indeksowane katalogi | wszystkie pliki katalogu danych | tylko `meshes textures icons bookart splash localization sound music video` | częściowo (`fonts`, `animations`, `l10n`, `scripts`, `mygui`, `shaders` pomijane) |
+| BSA Morrowinda (0x100) | tak | tak | działa |
+| BSA skompresowane (TES4 v103/104/105) i BA2 | tak (`makeBsaArchive`) | błąd „nieobsługiwana wersja BSA” | brak |
+| Tekstury DDS/TGA/BMP, zamiana rozszerzenia na .dds | tak | tak | działa |
+| Nowe modele, tekstury, dźwięki, muzyka, filmy | z VFS | z VFS, konwersja zasobów różnych od bazy | działa |
+| Animacje `.kf` obok modelu (`x<model>.kf`) | tak | tak | działa |
+| Dodatkowe źródła animacji (`animations/<kf>/…`, ustawienie `use additional anim sources`, w profilu odniesienia włączone) | tak | brak | brak |
+| Konfiguracja przejść animacji (`animations/animation-config.yaml`, `.yaml` obok `.kf`) | tak | wartości wbudowane | brak |
+
+### 1.4 Zawartość z modów w grze
+
+| Funkcja | Port | Stan |
+|---|---|---|
+| Nowe komórki, NPC, stworzenia, przedmioty, dialogi, zadania, listy poziomowane | z eksportu świata profilu (`world/`) – ten sam kod co dla gry podstawowej | działa (sprawdzone w testach na danych syntetycznych `mwg_synthtown_patch*.esp`) |
+| Skrypty MWScript z modów | kompilowane w konwersji jak skrypty gry; przy błędzie kompilacji wiersz z błędem pomijany, reszta skryptu wykonywana (OpenMW: skrypt z błędem nie jest wykonywany wcale – `ScriptManager::run`); operatory porównania inaczej niż `Compiler::Scanner` (`<==` – błąd zamiast `<=` z ostrzeżeniem, `<>` jako `!=` zamiast `<`) | częściowo – § 9 |
+| Wtyczki roślinności (`groundcover=`) | osobna lista | działa |
+| Lokalizacja YAML forka RLF | tak | działa |
+
+### 1.5 Formaty i rozszerzenia OpenMW oraz inne silniki
+
+| Funkcja | Port | Stan |
+|---|---|---|
+| Lua OpenMW (`.omwscripts`, `scripts/`, `LUAL`, `l10n/`) | brak środowiska Lua i API `openmw.*` | brak – § 5 |
+| MWSE (`MWSE/mods/**.lua`, `MWSE-*.dll`) | — (OpenMW też nie obsługuje) | brak – § 5 |
+| MGE XE (shadery, daleki ląd MGE, `MGE XE/`) | — (OpenMW też nie obsługuje) | brak – § 5 |
+| Post-processing `.omwfx`, czcionki `.omwfont` | poza zakresem etapu (grafika/interfejs) | brak |
+
+### 1.6 Profil, konwersja, zapisy
+
+| Funkcja | Port | Stan |
+|---|---|---|
+| Profil z modami = nakładka na konwersję bazową (tylko zasoby różne od bazy) | tak (`--base-out`) | działa |
+| Konwersja przy instalacji jednego moda | zasoby: tylko nowe/zmienione; świat (wszystkie ESM/ESP) – parsowany i eksportowany od nowa | częściowo – § 3 |
+| Włączanie, wyłączanie, kolejność modów w launcherze | tak (cały mod) | częściowo (bez wtyczek) |
+| Zapis gry: lista zawartości, ostrzeżenia przy brakującej/dodanej wtyczce, stan obiektów | ostrzeżenia tylko w wyniku funkcji (gracz ich nie widzi), wczytanie bez pytania; OpenMW pyta (Yes / Copy / No) | częściowo – § 10 |
+| Zasoby bazy w profilu z modami (animacje postaci, tekstury interfejsu, nieba, cząsteczek, kursora, książek, opadów) | część odczytów tylko z katalogu profilu – w profilu z modami (nakładka bez zasobów bazy) brak animacji NPC i tekstur | brak (błąd) – § 11 |
+| Gra bez modów | profil bez modów → sama baza | działa |
+
+## 2. Pliki zawartości i rekordy – poprawki (część 1)
+
+Wszystkie poprawki wg kodu OpenMW 0.51 (odwołania w komentarzach kodu), testy w
+`converter/tests/test_mods_content.py`:
+
+| Poprawka | OpenMW 0.51 | Test |
+|---|---|---|
+| Rekord usuwany tylko podrekordem `DELE`; flaga nagłówka 0x20 nie usuwa | `load*.cpp` (`SREC_DELE`), `FLAG_Deleted` używane tylko przez esmtool | `test_delete_only_by_dele_and_ignored_flag` |
+| Rekordy z flagą Ignored (0x1000) pomijane w całości | `ESMStore::load` | jw. |
+| Bieżący dialog wspólny dla wszystkich plików (INFO na początku pluginu dopisywane do ostatniego dialogu poprzedniego pliku); rekordy usunięte, MGEF, SKIL, LUAL, FILT, DBGP nie zerują bieżącego dialogu | `EsmLoader::mDialogue`, `ESMStore::load` | `test_dialogue_continues_across_files` |
+| Master brakujący lub wczytywany później – konwersja przerwana (kod 4, zdarzenie `error`), bez zapisu świata | `EsmLoader::load` („asks for parent file …”) | `test_content_problems_missing_and_order`, `test_unknown_record_and_cli_refuses` |
+| Nieznany typ rekordu – konwersja przerwana | `ESMStore::load` („Unknown record”) | `test_unknown_record_and_cli_refuses` |
+| Walidacja po wczytaniu: NPC bez frakcji (frakcja i ranga wyzerowane), klasy, rasy (pierwsza wczytana), skryptu; stworzenia bez skryptu; efekty czarów i zaklęć bez MGEF usuwane, argument atrybutu/umiejętności tylko dla efektów, które go przyjmują; przedmioty MISC wskazane jako klucz w referencjach dostają flagę klucza (wykrywanie kluczy) | `ESMStore::validate`, `countAllCellRefsAndMarkKeys` | `test_validate_like_esmstore` |
+| BSA w formacie TES4 (103/104/105; zlib, LZ4 dla 105 z modułem `lz4`, nazwy plików w danych) | `makeBsaArchive`, `CompressedBSAFile` | `test_compressed_tes4_bsa` |
+
+Poprawki zapisywane w `world/manifest.json` (`validation`). Wersja eksportu świata 25. Test `test_records` miał
+NPC z rasą i klasą spoza danych testu – dodane rekordy (oczekiwania testu bez zmian).
+
+## 3. Mody w launcherze i profilu (część 1)
+
+* Instalator rejestruje `.esm`, `.esp`, `.omwaddon`, `.omwgame` (wcześniej tylko `.esm`/`.esp`); `.omwgame` jak
+  plik gry (master).
+* Profil: `plugin_order` (jawna kolejność ładowania) i `disabled_plugins` (wyłączone warianty). Kolejność domyślna
+  jak dotąd (mastery, potem pozostałe; mody w kolejności profilu), następnie każdy plugin za swoimi masterami
+  (stabilne sortowanie zależności jak w launcherze OpenMW). Wyłączony master → brakujące zależności (konwersja
+  zablokowana, jak OpenMW, który takiego zestawu nie wczyta). Podpis zestawu obejmuje końcową listę i kolejność.
+* Strona „Mody”: lista pluginów w kolejności ładowania z polami wyboru (pliki gry zawsze włączone – gra bez modów
+  działa), ▲/▼, „Sortuj wg zależności”, ostrzeżenia o pluginach przesuniętych za mastery i o częściach modów,
+  których port nie wykonuje (Lua OpenMW, MWSE, MGE XE, `.omwfx`, `.omwfont`).
+* Mody wielofolderowe (układ „00 Core”, „01 Opcja (N)” – np. Potential Character Progression; w OpenMW każdy
+  folder to osobny wpis `data=`): instalator rozpoznaje sąsiednie foldery danych, folder główny jest włączony, pozostałe
+  zapisane w `mod.json` (`alt_roots`) z własnymi pluginami, archiwami i cechami; wybrane foldery (`extra_roots`,
+  zapis atomowy) dokładają katalog danych i pluginy za folderem głównym. W launcherze – lista „Foldery dodatkowe moda”
+  w szczegółach moda (widoczna tylko dla modów wielofolderowych). Wcześniej instalator brał tylko pierwszy folder.
+* Testy: `test_mod_variants_order_and_features`, `test_profile_keeps_plugin_settings`, `test_multi_folder_mod`
+  (mwcore), `test_mod_plugin_variants_and_order`, `test_mod_multi_folder_roots` (launcher, prawdziwe okno Qt).
+
+## 4. Konwersja przyrostowa moda – świat profilu jako nakładka
+
+Przed etapem: instalacja moda konwertowała tylko nowe/zmienione zasoby (modele, tekstury), ale świat profilu
+(wszystkie komórki, teren, rekordy – 367 MB przy pełnej grze, ~17 s) był zapisywany w całości w katalogu profilu.
+
+Teraz (`WorldOverlay` w konwerterze, `MWWorldDB.world_path` w grze):
+* plik świata identyczny z plikiem konwersji bazowej (ta sama ścieżka, te same bajty) nie jest zapisywany w profilu
+  – gra czyta go z bazy; `index.json`, `manifest.json`, `objects.json` zawsze w profilu;
+* katalogi z plikami zależnymi od siebie (`flora/`, `distant/`, `map/`) – w profilu w całości albo wcale;
+* pliki z poprzedniego zestawu modów, których nowy zestaw nie zmienia, są usuwane z profilu (bez pozostałości);
+* nowy eksport bazy wymusza nowy eksport profilu (klucz eksportu zawiera stan bazy).
+
+Test: `test_plan_status_and_overlay` (mod bez komórek → w profilu żadnej komórki; mod zmieniający jedną komórkę →
+dokładnie ta komórka; powrót do poprzedniego zestawu → komórka usunięta), launcher z prawdziwym Godotem
+(`test_real_godot_game_and_editor`: gra wczytuje komórki z bazy przy nakładce bez komórek).
+
+Dźwięki, głosy i muzyka były kopiowane do każdego profilu w całości (przy grze z dodatkami ~0,2 GB i większość czasu
+konwersji profilu). Teraz plik identyczny z kopią w bazie (rozmiar i czas modyfikacji źródła) nie jest kopiowany –
+gra czyta go z bazy; kopia z poprzedniego zestawu modów jest usuwana z profilu (`_copy_vfs`, licznik „z bazy”).
+
+**Pomiar na prawdziwych danych (maszyna użytkownika, VM 2 rdzenie, 3 GB RAM; dane gry tylko do odczytu):**
+konwersja bazowa Morrowind + Tribunal + Bloodmoon z jedną komórką („Vivec, Arena Hidden Area”, 823 modele,
+2736 tekstur) – 150 s; profil z modem Dynamic Morag Tong Armor (§ 6) na tej bazie:
+
+| | przed poprawką dźwięków | po |
+|---|---|---|
+| modele / tekstury do konwersji | 11 / 10 (822 / 2736 z bazy) | 11 / 10 |
+| dźwięki skopiowane | 599 + 6447 głosów + 18 utworów | 0 (wszystkie z bazy) |
+| czas | 161 s | 17 s (wczytanie ESM/ESP ~6 s) |
+| rozmiar profilu | 261 MB | 30 MB (świat 29 MB: 10 plików różnych od bazy) |
+| ponowne uruchomienie bez zmian | – | 2,7 s („świat bez zmian”) |
+
+Pełna konwersja bazowa użytkownika (`MorrowindGoDot/base`) ma eksport świata w wersji 24. Profil z modami na niej
+działa (nakładka zapisuje każdy plik różny od bazy), ale będzie większy, dopóki baza nie zostanie ponownie
+wyeksportowana w wersji 26 (sam świat, zasoby bez zmian, ~20 s na maszynie użytkownika) – nie uruchamiałem tego bez
+zgody.
+
+## 5. Mody Lua OpenMW, MWSE i MGE XE – zakres zgodności
+
+Ocena na podstawie kodu portu, kodu OpenMW 0.51 i testów z prawdziwymi modami (§ 6). Nie zakładam zgodności bez
+testu – każdy wiersz mówi, co sprawdzono.
+
+**Lua OpenMW (`.omwscripts`, `scripts/**.lua`, rekord `LUAL`, `l10n/`)** – **niezgodne (brak środowiska)**. Port
+nie ma interpretera Lua ani API `openmw.*` (core, types, world, self, nearby, ui, input, storage, async, interfaces,
+zdarzenia, zapis stanu skryptów w zapisie gry). Konwerter wczytuje pliki zawartości takich modów (rekord `LUAL` nie
+zatrzymuje wczytywania, `.omwaddon` jak ESP), launcher wykrywa część Lua i ostrzega („Nieobsługiwane: skrypty Lua
+OpenMW…”). Skutki sprawdzone na prawdziwych modach:
+* Dynamic Morag Tong Armor – część ESP działa w porcie (nowe zbroje, części ciała, modele i tekstury, zmieniony NPC
+  Rogdul gro-Bularz nosi nowy zestaw – § 6); rozdawanie zbroi pozostałym członkom Morag Tong (skrypt Lua) nie działa.
+* Potential Character Progression – plik `.omwaddon` zeruje mnożniki atrybutów przy awansie (`iLevelUp01Mult` …
+  `iLevelUp10Mult` = 0) i zmienia `iLevelupTotal`, a nowy system awansu jest w Lua. Port wczytuje GMST wiernie, więc
+  **bez Lua mod psuje rozwój postaci** – przykład, dlaczego ostrzeżenie launchera jest konieczne. Takie mody nie
+  powinny być włączane w porcie.
+Pełna obsługa Lua to osobny duży etap (osadzenie Lua/LuaJIT przez GDExtension, API OpenMW, izolacja skryptów
+lokalnych/globalnych/gracza/menu, serializacja, interfejs) – nie w zakresie etapu 11.
+
+**MWSE (`MWSE/`, `MWSE-*.dll`)** – **niezgodne i nie do uzyskania tą drogą**. MWSE rozszerza `Morrowind.exe`
+(haki w pamięci procesu, API `tes3.*`); OpenMW też go nie obsługuje. Sprawdzone: NPCs Go Home (wyłącznie MWSE) –
+instaluje się, nie wnosi niczego do gry, launcher zgłasza „MWSE … nieobsługiwane także przez OpenMW”.
+
+**MGE XE (`MGE XE/`, shadery `.fx`, daleki ląd MGE)** – **niezgodne**; grafika dla `Morrowind.exe` (Direct3D 8),
+OpenMW też nie obsługuje; port ma własny daleki teren i oświetlenie. Wykrywanie sprawdzone tylko na danych
+syntetycznych (nie znalazłem legalnie dostępnego moda MGE XE w źródłach dostępnych w tej sesji).
+
+**Inne formaty OpenMW:** `.omwgame`/`.omwaddon` – działa; wtyczki roślinności (`groundcover=`) – działa; dodatkowe
+źródła animacji (`animations/`) – działa od tego etapu (§ 8); `animations/animation-config.yaml` z moda – port używa
+reguł domyślnych OpenMW (plik moda pomijany, częściowo); post-processing `.omwfx` i czcionki `.omwfont` – poza
+zakresem (grafika/interfejs), wykrywane i zgłaszane.
+
+## 6. Mody testowe i konflikty
+
+Źródła: tylko legalnie dostępne repozytoria GitHub z licencją MIT (pobrane do katalogów roboczych poza repozytorium;
+w repozytorium ani raporcie nie ma ich plików). gitlab.com i modding-openmw.gitlab.io (Patch for Purists, Tamriel
+Data / Tamriel Rebuilt) były w tej sesji nadal zablokowane (HTTP 403 pośrednika) – **mody średnie i duże nie zostały
+sprawdzone**; po odblokowaniu hostów lub dostarczeniu archiwów testy `test_real_mods.py` przyjmą je w ten sam sposób.
+
+| Mod (źródło, licencja) | Zawartość | Wynik |
+|---|---|---|
+| Dynamic Morag Tong Armor (wgrodzicki/dynamic-morag-tong-armor, MIT) – mały | ESP (mastery w kolejności Bloodmoon, Tribunal, Morrowind), 29 rekordów: nowe ARMO/CLOT/BODY, nadpisane `morag_tong_helm`, `common_robe_03_b`, NPC, INFO; meshes/textures/icons; Lua | instalacja, kolejność (mastery w nagłówku w innej kolejności – poprawne jak w OpenMW), konwersja przyrostowa na prawdziwych danych (§ 4), gra na RTX 5090: w „Vivec, Arena Hidden Area” Rogdul gro-Bularz z 9 przedmiotami moda w ekwipunku, wszyscy NPC z animacją bezczynności, bez siatek bez tekstur |
+| Potential Character Progression (Qlonever/PCP-OpenMW, MIT) – mały, wielofolderowy | `.omwaddon` (11 GMST) + 6 wariantów w osobnych folderach + Lua | wykrycie folderów, wybór dwóch opcji naraz – późniejsza wygrywa GMST (konflikt), ostrzeżenie Lua; wada moda bez Lua – § 5 |
+| NPCs Go Home (celediel/Morrowind-NPCs-Go-Home, MIT) | tylko MWSE | zgłoszone jako nieobsługiwane, profil działa |
+| Trzy naraz | | brak konfliktów plików między nimi; odwrócona kolejność zmienia kolejność ładowania i podpis; odinstalowany mod – profil zgłasza brak |
+
+Konflikty sprawdzone dodatkowo na danych syntetycznych: nadpisanie rekordu i list poziomowanych przez dwa mody
+(późniejszy zastępuje cały rekord, bez scalania – `test_leveled_lists_replaced_not_merged`), usunięcie (`DELE`),
+konflikty plików (wygrywa mod niżej), zła kolejność / brak mastera, warianty pluginów.
+
+Testy: `converter/tests/test_real_mods.py` (4 testy, wymaga `MWGODOT_REAL_MODS` z archiwami `git archive` tych
+repozytoriów; bez zmiennej – pominięte), narzędzie `godot/tools/mod_profile_check.tscn` (MCP Godota: profil
+z `soak_config.json`, wiersz `MWGODOT_MODCHECK` – NPC, animacje, ekwipunek, materiały bez tekstur, zrzut).
+
+Porównanie rekordów z OpenMW przez MCP: przygotowany profil `official-ref-mta` (OpenMW 0.51 z tym samym ESP, bez
+Lua – jak port; konfiguracja `OpenMW RLF/OpenMW/config/openmw-ref-mta`, konfiguracja gracza bez zmian) – serwer MCP
+wczytuje profile przy starcie, więc porównanie (`openmw_record_compare_start(profile="official-ref-mta",
+records_dir=…/.mwgodot-e11/records_merged)`) czeka na restart serwera MCP.
+
+## 7. Kroki fizyki a czas symulacji (pkt 7)
+
+Weryfikacja ograniczenia z etapu 10 wykazała błąd: Godot przy limicie kroków przycina deltę całej klatki do
+(kroki × krok) – przy limicie 2 kroków każda klatka dłuższa niż 33 ms spowalniała całą grę (zegar gry, ruch,
+animacje), np. przy 10 FPS do ~1/3 prędkości. OpenMW przy limicie wydłuża krok fizyki
+(`calculateStepConfig`: `actualDelta`) i ogranicza czas klatki dla symulacji do 200 ms (`Engine::run`,
+`maxSimulationInterval`).
+
+Poprawka (`main.gd`): czas klatki mierzony zegarem; gdy do zasymulowania jest więcej niż kroki × krok bazowy,
+krok wydłużany (`physics_ticks_per_second`), najwyżej do 200 ms na klatkę; po znanej długiej pracy (wczytanie
+komórek, podróż, wczytanie zapisu) następna klatka posuwa grę o ~200 ms jak w OpenMW (wcześniej Godot: 133 ms przy
+8 krokach, 33 ms przy 2). Test `test_physics_time.gd`: klatki po 100 ms przy limicie 2 kroków – czas fizyki
+równy rzeczywistemu (przed poprawką 1,31 s z 3,57 s); po 1 s pracy delta następnej klatki 0,19–0,23 s; zwykłe
+klatki – krok bazowy 60 Hz.
+
+Na RTX 5090 (gra przez MCP Godota, okno bez fokusu) – w trakcie sprawdzania profilu z modem (§ 6) gra działała
+płynnie; osobny pomiar czasu symulacji na RTX – § 12.
+
+## 8. Dodatkowe źródła animacji (`animations/`)
+
+OpenMW (`Animation::loadAdditionalAnimations`, ustawienie `[Game] use additional anim sources`, domyślnie wyłączone,
+w profilu odniesienia włączone): po każdym źródle `meshes/X.kf` ładowane są wszystkie `.kf` z `animations/X/`
+(rekurencyjnie, kolejność VFS), późniejsze wygrywają grupy. Port:
+* VFS konwertera indeksuje katalog `animations/` (wcześniej pomijany);
+* konwerter konwertuje dodatkowe `.kf` dla każdego potrzebnego `.kf` i zapisuje mapę w `world/records/index.json`
+  (`additional_anims`); wersja eksportu świata 26;
+* gra (`MWActorVisual.with_additional`): biblioteki NPC (3. i 1. osoba), wilkołaka, stworzeń dwunożnych i zwykłych;
+  ustawienie gry `use_additional_anim_sources` (launcher: „Dodatkowe źródła animacji”, MCP: mapowanie
+  `[Game] use additional anim sources`).
+Test `test_additional_anims.gd`: wyłączone – bezczynność bazowa (8°), włączone – grupa z dodatkowego źródła (20°);
+`test_additional_anim_sources` (konwerter).
+
+## 9. Skrypty MWScript z modów
+
+* Skrypt z błędem kompilacji nie jest wykonywany wcale (OpenMW `ScriptManager::run`: „script compiling failed”,
+  potem ignorowany), wynik odpowiedzi dialogu z błędem – też nie (`DialogueManager`: „compiling failed (dialogue
+  script)”). Wcześniej port pomijał tylko błędny wiersz – mody z błędnymi skryptami działały inaczej niż w OpenMW.
+* Operatory porównania jak `Compiler::Scanner`: ciąg znaków `=<>!` (także ze spacjami w środku), znaczenie wg
+  pierwszego znaku i drugiego „=” (`<==` → `<=`, `= ` → `==`, `<>` → `<`). Na danych gry: 1231 skryptów i
+  17 144 wyników odpowiedzi – 0 błędów kompilacji (wcześniej 1: `plantScript` z `<==`, w OpenMW kompiluje się z
+  ostrzeżeniem i działa).
+* Testy: `test_scripts.gd` (skrypt z niezamkniętym `if` – niewykonany, zgłoszony), tokenizer w testach konwertera.
+
+## 10. Zmiana zestawu modów a zapisy gry
+
+OpenMW 0.51 (`StateManager::loadGame`, `confirmLoading`): przy pliku zawartości z zapisu, którego brak w bieżącej
+konfiguracji, gra jest czyszczona i pada pytanie `MissingContentFilesConfirmation` z listą (do 12 nazw) i przyciskami
+Yes / Copy (nazwy do schowka, pytanie ponownie) / No (menu główne). Port wczytywał bez pytania, a ostrzeżenia nie
+docierały do gracza. Teraz `load_slot_confirmed` (okno zapisów, szybkie wczytanie, „wczytać ostatni zapis?”) robi to
+samo z tekstami OpenMW (`l10n/OMWEngine`, `Interface`). Nowe pliki i zmiana kolejności – bez pytania (jak OpenMW).
+
+Świadoma różnica: OpenMW po „Yes” pomija referencje z brakującego pliku i przedmioty bez rekordów (przy ponownym
+zapisie znikają). Port – zgodnie z zasadą 2.4 planu wdrożenia („brakujący mod lub rekord nie może powodować cichego
+usuwania obiektów z zapisu”) – zachowuje je w stanie i w ponownym zapisie; po ponownym włączeniu moda wracają;
+oryginalny plik zapisu jest nietknięty. Test `test_save_mods_confirm.gd` (No, Copy – schowek, Yes, zachowane
+obiekty, ponowny zapis, zapis bez braków bez pytania) i dotychczasowy `test_save_mods.gd`.
+
+## 11. Zasoby bazy w profilu z modami (błąd znaleziony w etapie)
+
+W profilu z modami katalog profilu zawiera tylko zasoby różne od bazy, a część odczytów w grze szukała wyłącznie w
+nim: animacje postaci (`xbase_anim` – NPC bez animacji), tekstury interfejsu, nieba i słońca, cząsteczek i efektów,
+kursora, ilustracji książek i dziennika, opadów, dźwięki rekordów i muzyka (po zmianie z § 4). Wszystkie przez
+`MWModelCache.resolve_root` (profil, potem katalogi bazy); playlisty muzyki – suma katalogów. Daleki teren bez
+`world/terrain` (konwersja samych wnętrz) – bez błędu. Test: `test_additional_anims.gd --profile` (katalog profilu
+z samym światem – animacje i tekstura z bazy), na RTX – § 6.
+
+## 12. Testy i weryfikacja
+
+* Pełny zestaw `tools/run_tests.sh` (Godot 4.8-stable, Xvfb/lavapipe w chmurze): 140 skryptów, 0 błędów (przebieg
+  t17 na kodzie końcowym tej części), w tym nowe `test_additional_anims.gd`, `test_save_mods_confirm.gd`,
+  `test_physics_time.gd` i rozszerzony `test_scripts.gd`; pytest konwertera (z `test_mods_content.py`,
+  `test_multi_folder_mod`; `test_real_mods.py` – 4/4 z archiwami modów), launcher 25 (z prawdziwym Godotem),
+  MCP 157.
+* RTX 5090 użytkownika (MCP Godota, okno bez fokusu, bez przejmowania wejścia, zapisy i ustawienia w `user://soak`):
+  `tools/physics_time_check.tscn` na pełnych danych gry – 7/7 (czas fizyki ≈ rzeczywisty przy limicie 2 kroków,
+  delta po 1 s pracy ~200 ms, powrót kroku bazowego); `tools/mod_profile_check.tscn` na profilu z modem – § 6.
+  Wynik Xvfb/lavapipe nie zastępuje RTX; na RTX sprawdzone tylko powyższe scenariusze.
+* Dane gry, konfiguracja gracza, konwersja bazowa `MorrowindGoDot/base` i zapisy – bez zmian. Testowe konwersje
+  i mody: `OpenMWGoDot/.mwgodot-e11/` (poza repozytorium, nie do publikacji – zawierają przekonwertowane zasoby gry).
+  `godot/tools/soak_config.json` przywrócony do stanu sprzed testów.
