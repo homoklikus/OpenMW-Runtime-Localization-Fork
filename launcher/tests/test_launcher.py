@@ -264,6 +264,67 @@ def test_mods_install_conflicts_order_and_incremental_rebuild(env, qapp, fake_ga
     assert tree_hash(fake_game) == before
 
 
+def test_mod_plugin_variants_and_order(env, qapp, fake_game, synth_dir, tmp_path):
+    """Etap 11: pluginy moda włączane pojedynczo (warianty), kolejność ładowania pluginów, sortowanie zależności,
+    ostrzeżenie o częściach nieobsługiwanych (Lua OpenMW)."""
+    from mwconv.esm import writer as W
+    from PySide6.QtCore import Qt
+    w = make_window()
+    w.core.set_install(str(fake_game))
+    page = w.pages["mods"]
+    w.show_page("mods")
+    rec = [W.stat("v_thing", "x.nif")]
+    z = tmp_path / "variants.zip"
+    with zipfile.ZipFile(z, "w") as zf:
+        zf.writestr("Data Files/var_a.esp", W.header([("Morrowind.esm", 0)], 1, is_master=False) + b"".join(rec))
+        zf.writestr("Data Files/var_b.esp", W.header([("Morrowind.esm", 0)], 1, is_master=False) + b"".join(rec))
+        zf.writestr("Data Files/v.omwscripts", "PLAYER: scripts/v.lua\n")
+        zf.writestr("Data Files/scripts/v.lua", "return {}\n")
+    assert page.install_archive(str(z))
+    names = page._plugin_names()
+    assert names == ["Morrowind.esm", "var_a.esp", "var_b.esp"]
+    assert not (page.plugins.item(0).flags() & Qt.ItemIsUserCheckable)       # plik gry zawsze włączony
+    page.plugins.item(1).setCheckState(Qt.Unchecked)                          # wariant A wyłączony
+    assert w.core.profile.disabled_plugins == ["var_a.esp"]
+    assert w.core.resolution().content == ["Morrowind.esm", "var_b.esp"]
+    page.plugins.setCurrentRow(2)
+    page._move_plugin(-1)                                                     # var_b przed var_a
+    assert page._plugin_names() == ["Morrowind.esm", "var_b.esp", "var_a.esp"]
+    assert w.core.profile.plugin_order == ["Morrowind.esm", "var_b.esp", "var_a.esp"]
+    page.plugins.setCurrentRow(1)
+    page._move_plugin(-1)                                                     # przed Morrowind.esm – zależność wraca
+    assert w.core.resolution().content == ["Morrowind.esm", "var_b.esp"]
+    assert "var_b.esp" in page.status.text()                                  # „przesunięte za swoje mastery”
+    page.sort_plugins()
+    assert w.core.profile.plugin_order == [] and page._plugin_names() == ["Morrowind.esm", "var_a.esp", "var_b.esp"]
+    assert "Lua" in page.status.text()                                       # część nieobsługiwana zgłoszona
+
+
+def test_mod_multi_folder_roots(env, qapp, fake_game, tmp_path):
+    """Etap 11: mod wielofolderowy („00 Core”, „01 Option …”) – foldery dodatkowe wybierane w szczegółach moda."""
+    from mwconv.esm import writer as W
+    from PySide6.QtCore import Qt
+    w = make_window()
+    w.core.set_install(str(fake_game))
+    page = w.pages["mods"]
+    w.show_page("mods")
+    rec = [W.stat("m_thing", "x.nif")]
+    z = tmp_path / "multi.zip"
+    with zipfile.ZipFile(z, "w") as zf:
+        zf.writestr("Mod/00 Core/core.esp", W.header([("Morrowind.esm", 0)], 1, is_master=False) + b"".join(rec))
+        zf.writestr("Mod/01 Option A/opt_a.esp", W.header([("Morrowind.esm", 0), ("core.esp", 0)], 1, is_master=False) + b"".join(rec))
+        zf.writestr("Mod/01 Option B/opt_b.esp", W.header([("Morrowind.esm", 0), ("core.esp", 0)], 1, is_master=False) + b"".join(rec))
+    assert page.install_archive(str(z))
+    page.list.setCurrentRow(page.list.count() - 1)
+    assert page.roots.isVisibleTo(page) and page.roots.count() == 2
+    assert w.core.resolution().content == ["Morrowind.esm", "core.esp"]
+    page.roots.item(1).setCheckState(Qt.Checked)                              # „01 Option B”
+    assert w.core.resolution().content == ["Morrowind.esm", "core.esp", "opt_b.esp"]
+    assert "opt_b.esp" in page._plugin_names() and "opt_b.esp" in page.info.toPlainText()
+    page.roots.item(1).setCheckState(Qt.Unchecked)
+    assert w.core.resolution().content == ["Morrowind.esm", "core.esp"]
+
+
 def test_profiles_and_settings(env, qapp, fake_game):
     w = make_window()
     core = w.core
@@ -306,6 +367,9 @@ def test_real_godot_game_and_editor(env, qapp, fake_game, synth_dir, tmp_path, m
     w.pages["mods"].install_archive(str(_mod_zip(tmp_path, synth_dir, "moda", "tx_synth_roof.dds")))
     res, _ = convert_gui(qapp, w, "full")
     assert res["status"] == "done", w.pages["conversion"].log.toPlainText()[-2000:]
+    # etap 11: świat profilu jako nakładka – komórki gra czyta z konwersji bazowej
+    pw = w.core.plan().profile_out / "world"
+    assert not list(pw.glob("cells/**/*.json")) and (pw / "index.json").exists()
     prof = w.core.profile
     prof.settings["max_fps"] = 33
     w.core.profiles.save(prof)

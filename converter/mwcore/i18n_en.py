@@ -636,4 +636,42 @@ EN: dict[str, str] = {
         "Game language of profiles ({ids}) set to {lang} – independent of the launcher language",
     "Instaluj…":
         "Install…",
+    'Pluginy w kolejności ładowania (odznacz warianty, których nie używasz)':
+        'Plugins in load order (uncheck variants you do not use)',
+    'Plugin wcześniej w kolejności ładowania':
+        'Plugin earlier in the load order',
+    'Plugin później w kolejności ładowania (wygrywa)':
+        'Plugin later in the load order (wins)',
+    'Sortuj wg zależności':
+        'Sort by dependencies',
+    'Kolejność domyślna: mastery przed wtyczkami, każdy plugin za swoimi masterami':
+        'Default order: masters before plugins, every plugin after its masters',
+    '   [gra]':
+        '   [game]',
+    '   (roślinność)':
+        '   (groundcover)',
+    "<span style='color:%s'>Przesunięte za swoje mastery: %s</span>":
+        "<span style='color:%s'>Moved after their masters: %s</span>",
+    "<span style='color:%s'>Pomijane części modów: %s</span>":
+        "<span style='color:%s'>Skipped parts of mods: %s</span>",
+    'Nieobsługiwane: {v}':
+        'Not supported: {v}',
+    'Dodatkowe animacje (animations/): {v} plików':
+        'Additional animations (animations/): {v} files',
+    'skrypty Lua OpenMW (.omwscripts) – port nie ma środowiska Lua':
+        'OpenMW Lua scripts (.omwscripts) – the port has no Lua runtime',
+    'pliki Lua w scripts/ – port nie ma środowiska Lua':
+        'Lua files in scripts/ – the port has no Lua runtime',
+    'MWSE (Lua i DLL dla Morrowind.exe) – nieobsługiwane także przez OpenMW':
+        'MWSE (Lua and DLLs for Morrowind.exe) – not supported by OpenMW either',
+    'MGE XE (shadery, daleki ląd MGE) – nieobsługiwane także przez OpenMW':
+        'MGE XE (shaders, MGE distant land) – not supported by OpenMW either',
+    'post-processing OpenMW (.omwfx) – poza zakresem (grafika)':
+        'OpenMW post-processing (.omwfx) – out of scope (graphics)',
+    'czcionki OpenMW (.omwfont) – poza zakresem (interfejs)':
+        'OpenMW fonts (.omwfont) – out of scope (interface)',
+    'mod {id}: nieznany folder {root}':
+        'mod {id}: unknown folder {root}',
+    'Foldery dodatkowe moda (ładowane za folderem głównym):':
+        'Additional mod folders (loaded after the main folder):',
 }

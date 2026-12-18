@@ -37,6 +37,10 @@ def translate(src: str, lang: str | None = None) -> str:
     return src
 
 
+def N_(src: str) -> str:  # noqa: N802 – oznaczenie tekstu do katalogu, tłumaczenie przy wyświetleniu
+    return src
+
+
 def tr(src: str, **kw) -> str:
     """Tekst w bieżącym języku; z parametrami – str.format na przetłumaczonym szablonie."""
     t = translate(src)

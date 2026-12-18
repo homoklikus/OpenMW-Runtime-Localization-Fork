@@ -32,10 +32,43 @@ class ModsPage(QWidget):
         self.list.itemChanged.connect(self._toggled)
         self.list.currentRowChanged.connect(lambda _r: self._details())
         sp.addWidget(self.list)
+        # etap 11: pluginy w kolejności ładowania – włączanie pojedynczych wtyczek (warianty modów) i kolejność
+        pw = QWidget()
+        pl = QVBoxLayout(pw)
+        pl.setContentsMargins(0, 0, 0, 0)
+        pl.addWidget(QLabel(tr('Pluginy w kolejności ładowania (odznacz warianty, których nie używasz)')))
+        self.plugins = QListWidget()
+        self.plugins.itemChanged.connect(self._plugin_toggled)
+        pl.addWidget(self.plugins, 1)
+        prow = QHBoxLayout()
+        for text, fn, tip in (("▲", lambda: self._move_plugin(-1), tr('Plugin wcześniej w kolejności ładowania')),
+                              ("▼", lambda: self._move_plugin(1), tr('Plugin później w kolejności ładowania (wygrywa)')),
+                              (tr('Sortuj wg zależności'), self.sort_plugins,
+                               tr('Kolejność domyślna: mastery przed wtyczkami, każdy plugin za swoimi masterami'))):
+            b = QPushButton(text)
+            b.setToolTip(tip)
+            b.clicked.connect(fn)
+            prow.addWidget(b)
+        prow.addStretch(1)
+        pl.addLayout(prow)
+        sp.addWidget(pw)
+        iw = QWidget()
+        il = QVBoxLayout(iw)
+        il.setContentsMargins(0, 0, 0, 0)
         self.info = QPlainTextEdit()
         self.info.setReadOnly(True)
-        sp.addWidget(self.info)
-        sp.setSizes([180, 110])
+        il.addWidget(self.info, 1)
+        # etap 11: mody wielofolderowe („00 Core”, „01 Opcja …”) – wybór folderów dodatkowych
+        self.roots_label = QLabel(tr('Foldery dodatkowe moda (ładowane za folderem głównym):'))
+        self.roots = QListWidget()
+        self.roots.setMaximumHeight(110)
+        self.roots.itemChanged.connect(self._root_toggled)
+        il.addWidget(self.roots_label)
+        il.addWidget(self.roots)
+        self.roots_label.hide()
+        self.roots.hide()
+        sp.addWidget(iw)
+        sp.setSizes([150, 150, 100])
         lay.addWidget(sp, 1)
         row = QHBoxLayout()
         for text, fn, tip in ((tr("Instaluj…"), self.install_dialog, tr('Zainstaluj mod z archiwum ZIP lub 7z')),
@@ -93,11 +126,67 @@ class ModsPage(QWidget):
         self._summary()
 
     def _current_ids(self) -> list[dict]:
+        prev = {m["id"]: m for m in self.win.core.profile.mods}
         out = []
         for i in range(self.list.count()):
             it = self.list.item(i)
-            out.append({"id": it.data(Qt.UserRole), "enabled": it.checkState() == Qt.Checked})
+            mid = it.data(Qt.UserRole)
+            out.append({**prev.get(mid, {}), "id": mid, "enabled": it.checkState() == Qt.Checked})
         return out
+
+    # --- pluginy (etap 11) --------------------------------------------------------------------------
+    def _fill_plugins(self, res):
+        self._loading = True
+        cur = self.plugins.currentRow()
+        self.plugins.clear()
+        for e in (res.entries if res else []):
+            label = e["file"] + (f"   [{e['mod']}]" if e["mod"] else tr('   [gra]'))
+            if e.get("groundcover"):
+                label += tr('   (roślinność)')
+            it = QListWidgetItem(label)
+            it.setData(Qt.UserRole, e["file"])
+            if e["mod"]:
+                it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+                it.setCheckState(Qt.Checked if e["enabled"] else Qt.Unchecked)
+            else:                              # pliki gry – zawsze włączone (gra bez modów musi działać)
+                it.setFlags(it.flags() & ~Qt.ItemIsUserCheckable)
+                it.setForeground(Qt.gray)
+            self.plugins.addItem(it)
+        self._loading = False
+        if self.plugins.count():
+            self.plugins.setCurrentRow(max(0, min(cur, self.plugins.count() - 1)))
+
+    def _plugin_names(self) -> list[str]:
+        return [self.plugins.item(i).data(Qt.UserRole) for i in range(self.plugins.count())]
+
+    def _plugin_toggled(self, it):
+        if self._loading or not (it.flags() & Qt.ItemIsUserCheckable):
+            return
+        p = self.win.core.profile
+        name = it.data(Qt.UserRole)
+        dis = [d for d in p.disabled_plugins if d.lower() != name.lower()]
+        if it.checkState() != Qt.Checked:
+            dis.append(name)
+        p.disabled_plugins = dis
+        self.win.core.profiles.save(p)
+        self._summary()
+
+    def _move_plugin(self, d):
+        r = self.plugins.currentRow()
+        names = self._plugin_names()
+        if 0 <= r < len(names) and 0 <= r + d < len(names):
+            names[r], names[r + d] = names[r + d], names[r]
+            p = self.win.core.profile
+            p.plugin_order = names
+            self.win.core.profiles.save(p)
+            self._summary()
+            self.plugins.setCurrentRow(self._plugin_names().index(names[r + d]))
+
+    def sort_plugins(self):
+        p = self.win.core.profile
+        p.plugin_order = []
+        self.win.core.profiles.save(p)
+        self._summary()
 
     def _toggled(self, _it):
         if not self._loading:
@@ -110,6 +199,12 @@ class ModsPage(QWidget):
             self.status.setText(tr('Najpierw wskaż instalację Morrowinda (Konwersja).'))
             return
         parts = [tr('Kolejność pluginów: {join}', join=', '.join(res.content))]
+        if res.order_fixed:
+            parts.append(tr("<span style='color:%s'>Przesunięte za swoje mastery: %s</span>") % (
+                theme.WARN, ", ".join(res.order_fixed)))
+        if res.unsupported:
+            parts.append(tr("<span style='color:%s'>Pomijane części modów: %s</span>") % (
+                theme.WARN, "; ".join(f"{u['mod']}: {tr(u['detail'])}" for u in res.unsupported)))
         if res.missing_masters:
             parts.append(tr("<span style='color:%s'>Brakujące zależności: %s</span>") % (
                 theme.ERR, "; ".join(f"{m['plugin']} → {', '.join(m['missing'])}" for m in res.missing_masters)))
@@ -119,20 +214,62 @@ class ModsPage(QWidget):
         parts.append(tr('Konflikty plików: {v} (między modami: {v2}) – wygrywa mod niżej na liście', v=len(res.conflicts), v2=len(mod_conf)))
         self.status.setText("<br>".join(parts))
         self.last_resolution = res
+        self._fill_plugins(res)
+
+    def _fill_roots(self, m):
+        self._loading = True
+        self.roots.clear()
+        for a in (m.alt_roots if m else []):
+            it = QListWidgetItem(a["root"].split("/", 1)[-1] + "   " + ", ".join(p["file"] for p in a.get("plugins", [])))
+            it.setData(Qt.UserRole, a["root"])
+            it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+            it.setCheckState(Qt.Checked if a["root"] in m.extra_roots else Qt.Unchecked)
+            self.roots.addItem(it)
+        vis = bool(m and m.alt_roots)
+        self.roots.setVisible(vis)
+        self.roots_label.setVisible(vis)
+        self._loading = False
+
+    def _root_toggled(self, _it):
+        if self._loading:
+            return
+        it = self.list.currentItem()
+        if it is None:
+            return
+        sel = [self.roots.item(i).data(Qt.UserRole) for i in range(self.roots.count())
+               if self.roots.item(i).checkState() == Qt.Checked]
+        try:
+            self.win.core.mods.select_roots(it.data(Qt.UserRole), sel)
+        except ModError as e:
+            self.win.message(tr('Mody'), str(e), "error")
+        self._summary()
+        self._details()
 
     def _details(self):
         it = self.list.currentItem()
         if it is None:
             self.info.setPlainText("")
+            self._fill_roots(None)
             return
         m = self.win.core.mods.get(it.data(Qt.UserRole))
+        self._fill_roots(m)
         if m is None:
             self.info.setPlainText(tr('Mod nie jest zainstalowany – usuń go z profilu.'))
             return
         lines = [f"{m.name}  [{m.id}]", tr('Archiwum: {archive_name}  (SHA-256 {v}…)', archive_name=m.archive_name, v=m.archive_sha256[:16]),
                  tr('Plików: {files}, katalog danych: {data_root}', files=m.files, data_root=m.data_root)]
-        for p in m.plugins:
-            lines.append(tr('Plugin {v} – wymaga: {v2}', v=p['file'], v2=', '.join(p['masters']) or '—'))
+        feats: dict = {}
+        for _root, plugins, _ar, features in self.win.core.mods.layers(m):
+            for p in plugins:
+                lines.append(tr('Plugin {v} – wymaga: {v2}', v=p['file'], v2=', '.join(p['masters']) or '—'))
+            for k, v in features.items():
+                feats[k] = feats.get(k, 0) + (v if isinstance(v, int) else len(v))
+        from mwcore.mods import UNSUPPORTED
+        for feat, val in feats.items():
+            if feat in UNSUPPORTED:
+                lines.append(tr('Nieobsługiwane: {v}', v=tr(UNSUPPORTED[feat])))
+            elif feat == "additional_animations":
+                lines.append(tr('Dodatkowe animacje (animations/): {v} plików', v=val))
         res = getattr(self, "last_resolution", None)
         if res:
             mine = [c for c in res.conflicts if m.id in c["providers"]]

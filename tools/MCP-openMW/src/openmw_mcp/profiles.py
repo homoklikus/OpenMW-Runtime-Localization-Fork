@@ -393,6 +393,7 @@ PORT_RENDER_KEYS = {
     # etap 10 (§ 20): pozostałe ustawienia, które port ma – porównania zawsze z konfiguracją profilu odniesienia
     # (z domyślnymi OpenMW), a nie ze stałymi narzędzia (np. trawa 90 m wobec 4000 j. = 57 m w profilu)
     ("Game", "smooth animation transitions"): ("smooth_animation_transitions", "bool"),
+    ("Game", "use additional anim sources"): ("use_additional_anim_sources", "bool"),
     ("Terrain", "distant terrain"): ("distant_terrain", "bool"),
     ("Camera", "viewing distance"): ("view_distance", "units_m"),
     ("Camera", "small feature culling"): ("small_feature_culling", "bool"),

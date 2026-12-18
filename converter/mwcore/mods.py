@@ -21,10 +21,39 @@ from mwconv.install import InstallConfig
 from .archive import ArchiveError, Limits, extract
 from .jsonio import read_json, write_json
 from .paths import AppPaths
-from .i18n import tr
+from .i18n import N_, tr
 
-DATA_DIRS = {"meshes", "textures", "icons", "bookart", "sound", "music", "fonts", "splash", "video", "distantland", "localization"}
-PLUGIN_EXT = (".esm", ".esp", ".omwaddon")
+DATA_DIRS = {"meshes", "textures", "icons", "bookart", "sound", "music", "fonts", "splash", "video", "distantland", "localization",
+             "animations", "l10n", "scripts", "shaders", "mwse", "mge xe"}
+# pliki zawartości TES3 (OpenMW: .omwgame/.omwaddon to ten sam format; .esm i .omwgame – pliki gry)
+PLUGIN_EXT = (".esm", ".esp", ".omwaddon", ".omwgame")
+MASTER_EXT = (".esm", ".omwgame")
+
+
+def detect_features(root: Path) -> dict:
+    """Części moda, których port nie wykonuje (etap 11, § 5 raportu): skrypty Lua OpenMW (.omwscripts, scripts/,
+    l10n/), MWSE (MWSE/), MGE XE (MGE XE/, shadery XE), post-processing OpenMW (shaders/*.omwfx), czcionki OpenMW
+    (fonts/*.omwfont). Dodatkowe źródła animacji (animations/) port obsługuje – też wypisywane."""
+    f: dict = {}
+    for p in root.rglob("*"):
+        rel = p.relative_to(root).as_posix().lower()
+        top = rel.split("/", 1)[0]
+        if p.is_file() and rel.endswith(".omwscripts"):
+            f.setdefault("openmw_lua", []).append(p.relative_to(root).as_posix())
+        elif top == "scripts" and p.is_file() and rel.endswith(".lua"):
+            f["openmw_lua_files"] = f.get("openmw_lua_files", 0) + 1
+        elif top == "mwse" and p.is_file():
+            f["mwse_files"] = f.get("mwse_files", 0) + 1
+        elif top == "mge xe" or (top == "shaders" and "xeshaders" in rel):
+            if p.is_file():
+                f["mge_xe_files"] = f.get("mge_xe_files", 0) + 1
+        elif top == "shaders" and rel.endswith(".omwfx"):
+            f["openmw_postprocess"] = f.get("openmw_postprocess", 0) + 1
+        elif top == "fonts" and rel.endswith(".omwfont"):
+            f["openmw_fonts"] = f.get("openmw_fonts", 0) + 1
+        elif top == "animations" and rel.endswith(".kf"):
+            f["additional_animations"] = f.get("additional_animations", 0) + 1
+    return f
 
 
 class ModError(Exception):
@@ -43,6 +72,12 @@ class ModInfo:
     archive_sha256: str = ""
     installed: float = 0.0
     version: int = 1
+    features: dict = field(default_factory=dict)  # etap 11: detect_features (Lua OpenMW, MWSE, MGE XE…)
+    # etap 11: mody wielofolderowe (układ „00 Core”, „01 Opcja …” – w OpenMW każdy folder to osobny wpis data=).
+    # alt_roots: [{"root", "plugins", "archives", "features"}] – pozostałe foldery danych archiwum;
+    # extra_roots: wybrane z nich (w kolejności ładowania, za data_root)
+    alt_roots: list = field(default_factory=list)
+    extra_roots: list = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return dict(self.__dict__)
@@ -64,17 +99,43 @@ def _is_groundcover(path) -> bool:
         return False
 
 
+def _looks_like_data(d: Path) -> bool:
+    names = {e.name.lower() for e in d.iterdir()}
+    return (d.name.lower() == "data files" or bool(names & DATA_DIRS)
+            or any(n.endswith(PLUGIN_EXT + (".bsa", ".omwscripts")) for n in names))
+
+
+def find_data_roots(root: Path) -> list[Path]:
+    """Foldery danych archiwum. Najpłytszy katalog wyglądający na „Data Files” (podkatalogi danych, ESP/ESM/BSA,
+    .omwscripts); jeżeli obok niego (ten sam katalog nadrzędny) leżą inne takie katalogi – mod wielofolderowy
+    (np. „00 Core”, „01 Opcja (10)”), zwracane są wszystkie, alfabetycznie. Pierwszy jest folderem głównym."""
+    for d in [root, *sorted((p for p in root.rglob("*") if p.is_dir()), key=lambda x: (len(x.parts), x.as_posix().lower()))]:
+        if _looks_like_data(d):
+            if d == root or d.name.lower() == "data files":
+                return [d]
+            sib = sorted((s for s in d.parent.iterdir() if s.is_dir() and _looks_like_data(s)),
+                         key=lambda x: x.name.lower())
+            return sib
+    raise ModError(tr('archiwum nie zawiera danych gry (brak meshes/textures/…, ESP/ESM ani BSA)'))
+
+
 def find_data_root(root: Path) -> Path:
-    """Najpłytszy katalog wyglądający na „Data Files” (podkatalogi danych lub pliki ESP/ESM/BSA)."""
-    best = None
-    for d in [root, *sorted((p for p in root.rglob("*") if p.is_dir()), key=lambda x: len(x.parts))]:
-        names = {e.name.lower() for e in d.iterdir()}
-        if d.name.lower() == "data files" or names & DATA_DIRS or any(n.endswith(PLUGIN_EXT + (".bsa",)) for n in names):
-            best = d
-            break
-    if best is None:
-        raise ModError(tr('archiwum nie zawiera danych gry (brak meshes/textures/…, ESP/ESM ani BSA)'))
-    return best
+    return find_data_roots(root)[0]
+
+
+def _root_contents(root: Path) -> tuple[list, list]:
+    plugins = []
+    for f in sorted(root.iterdir()):
+        if f.is_file() and f.suffix.lower() in PLUGIN_EXT:
+            try:
+                h = read_header(f)
+                plugins.append({"file": f.name, "masters": [m for m, _ in h.masters],
+                                "is_master": f.suffix.lower() in MASTER_EXT or bool(h.flags & 1),
+                                "groundcover": _is_groundcover(f)})
+            except Exception as e:  # noqa: BLE001
+                raise ModError(tr('uszkodzony plugin {name}: {e}', name=f.name, e=e)) from None
+    archives = sorted(f.name for f in root.iterdir() if f.is_file() and f.suffix.lower() == ".bsa")
+    return plugins, archives
 
 
 def norm_rel(p: str) -> str:
@@ -105,11 +166,36 @@ class ModStore:
         keys = ModInfo.__dataclass_fields__.keys()
         return ModInfo(**{k: d[k] for k in keys if k in d})
 
-    def data_path(self, m: ModInfo) -> Path:
-        p = (self.dir / m.id / m.data_root).resolve()
-        if not str(p).startswith(str((self.dir / m.id).resolve())):
+    def data_path(self, m: ModInfo, rel: str | None = None) -> Path:
+        p = (self.dir / m.id / (rel or m.data_root)).resolve()
+        if not str(p).startswith(str((self.dir / m.id).resolve()) + "/"):
             raise ModError(tr('mod {id}: data_root poza katalogiem moda', id=m.id))  # ochrona przed złym manifestem
         return p
+
+    def layers(self, m: ModInfo) -> list[tuple[Path, list, list, dict]]:
+        """Warstwy danych moda w kolejności: (katalog, pluginy, archiwa BSA, cechy) – folder główny i wybrane
+        foldery dodatkowe (mody wielofolderowe)."""
+        out = [(self.data_path(m), m.plugins, m.archives, m.features or {})]
+        alts = {a["root"]: a for a in m.alt_roots}
+        for r in m.extra_roots:
+            a = alts.get(r)
+            if a is not None:
+                out.append((self.data_path(m, r), a.get("plugins", []), a.get("archives", []), a.get("features", {})))
+        return out
+
+    def select_roots(self, mod_id: str, roots: list[str]) -> ModInfo:
+        """Wybór folderów dodatkowych moda wielofolderowego (zapis atomowy mod.json)."""
+        m = self.get(mod_id)
+        if m is None:
+            raise ModError(tr('nie ma moda {mod_id}', mod_id=mod_id))
+        known = [a["root"] for a in m.alt_roots]
+        bad = [r for r in roots if r not in known]
+        if bad:
+            raise ModError(tr('mod {id}: nieznany folder {root}', id=m.id, root=bad[0]))
+        m.extra_roots = [r for r in known if r in roots]      # kolejność jak w archiwum
+        write_json(self.dir / m.id / "mod.json", m.to_dict())
+        (self.dir / m.id / "files_index.json").unlink(missing_ok=True)
+        return m
 
     def install(self, archive: Path, name: str | None = None) -> ModInfo:
         archive = Path(archive)
@@ -124,20 +210,17 @@ class ModStore:
         stage = self.paths.staging / f"{mod_id}-{uuid.uuid4().hex[:8]}"
         try:
             n = extract(archive, stage / "files", self.limits)
-            root = find_data_root(stage / "files")
-            plugins = []
-            for f in sorted(root.iterdir()):
-                if f.is_file() and f.suffix.lower() in (".esm", ".esp"):
-                    try:
-                        h = read_header(f)
-                        plugins.append({"file": f.name, "masters": [m for m, _ in h.masters],
-                                        "is_master": f.suffix.lower() == ".esm" or bool(h.flags & 1),
-                                        "groundcover": _is_groundcover(f)})
-                    except Exception as e:  # noqa: BLE001
-                        raise ModError(tr('uszkodzony plugin {name}: {e}', name=f.name, e=e)) from None
-            archives = sorted(f.name for f in root.iterdir() if f.is_file() and f.suffix.lower() == ".bsa")
-            info = ModInfo(mod_id, name or archive.stem, (Path("files") / root.relative_to(stage / "files")).as_posix(),
-                           plugins, archives, n, archive.name, _sha256(archive), time.time())
+            roots = find_data_roots(stage / "files")
+            root = roots[0]
+            plugins, archives = _root_contents(root)
+            rel = lambda r: (Path("files") / r.relative_to(stage / "files")).as_posix()  # noqa: E731
+            alt = []
+            for r in roots[1:]:
+                pl, ar = _root_contents(r)
+                alt.append({"root": rel(r), "plugins": pl, "archives": ar, "features": detect_features(r)})
+            info = ModInfo(mod_id, name or archive.stem, rel(root),
+                           plugins, archives, n, archive.name, _sha256(archive), time.time(),
+                           features=detect_features(root), alt_roots=alt)
             write_json(stage / "mod.json", info.to_dict())
             stage.rename(self.dir / mod_id)  # atomowo (ten sam system plików: <data> i <cache> mogą się różnić)
         except OSError as e:
@@ -163,20 +246,20 @@ class ModStore:
         idx = read_json(cache)
         if isinstance(idx, list):
             return idx
-        root = self.data_path(m)
         out = []
-        for p in root.rglob("*"):
-            if p.is_file():
-                rel = p.relative_to(root).as_posix()
-                top = rel.split("/", 1)[0].lower()
-                if top in DATA_DIRS:
-                    out.append(norm_rel(rel))
         from mwconv.vfs import BsaArchive
-        for a in m.archives:
-            try:
-                out.extend(BsaArchive(root / a).entries.keys())
-            except Exception:  # noqa: BLE001
-                pass
+        for root, _pl, archives, _f in self.layers(m):
+            for p in root.rglob("*"):
+                if p.is_file():
+                    rel = p.relative_to(root).as_posix()
+                    top = rel.split("/", 1)[0].lower()
+                    if top in DATA_DIRS:
+                        out.append(norm_rel(rel))
+            for a in archives:
+                try:
+                    out.extend(BsaArchive(root / a).entries.keys())
+                except Exception:  # noqa: BLE001
+                    pass
         out = sorted(set(out))
         write_json(cache, out)
         return out
@@ -194,20 +277,64 @@ class Resolution:
     missing_mods: list = field(default_factory=list)      # mody z profilu, których nie ma w magazynie
     conflicts: list = field(default_factory=list)         # [{"file", "providers": [...], "winner"}]
     signature: str = ""                          # zmienia się przy każdej zmianie zestawu/kolejności modów
+    entries: list = field(default_factory=list)  # etap 11: [{"file", "mod", "masters", "is_master", "enabled",
+                                                 #  "groundcover"}] – wszystkie pluginy (także wyłączone), kolejność ładowania
+    unsupported: list = field(default_factory=list)  # etap 11: [{"mod", "feature", "detail"}] – części moda pomijane
+    order_fixed: list = field(default_factory=list)  # etap 11: pluginy przesunięte za swoje mastery
 
     @property
     def ok(self) -> bool:
         return not self.missing_masters and not self.missing_mods
 
 
+UNSUPPORTED = {"openmw_lua": N_("skrypty Lua OpenMW (.omwscripts) – port nie ma środowiska Lua"),
+               "openmw_lua_files": N_("pliki Lua w scripts/ – port nie ma środowiska Lua"),
+               "mwse_files": N_("MWSE (Lua i DLL dla Morrowind.exe) – nieobsługiwane także przez OpenMW"),
+               "mge_xe_files": N_("MGE XE (shadery, daleki ląd MGE) – nieobsługiwane także przez OpenMW"),
+               "openmw_postprocess": N_("post-processing OpenMW (.omwfx) – poza zakresem (grafika)"),
+               "openmw_fonts": N_("czcionki OpenMW (.omwfont) – poza zakresem (interfejs)")}
+
+
+def dependency_sort(entries: list[dict]) -> tuple[list[dict], list[str]]:
+    """Stabilne sortowanie topologiczne: każdy plugin za swoimi masterami (jak sortowanie zależności launchera
+    OpenMW – ContentModel::sortFiles), poza tym kolejność wejściowa. Zwraca (lista, przesunięte pluginy)."""
+    names = {e["file"].lower(): e for e in entries}
+    out, placed, moved = [], set(), []
+    pending = list(entries)
+    while pending:
+        progress = False
+        for e in list(pending):
+            deps = [m.lower() for m in e.get("masters", []) if m.lower() in names and m.lower() != e["file"].lower()]
+            if all(d in placed for d in deps):
+                out.append(e)
+                placed.add(e["file"].lower())
+                pending.remove(e)
+                progress = True
+                break
+        if not progress:                       # cykl zależności – zostawiamy resztę w kolejności wejściowej
+            out.extend(pending)
+            break
+    idx = {e["file"].lower(): i for i, e in enumerate(entries)}
+    for e in entries:                          # pluginy, których master stał na liście za nimi
+        if any(idx.get(m.lower(), -1) > idx[e["file"].lower()] for m in e.get("masters", [])):
+            moved.append(e["file"])
+    return out, moved
+
+
 def resolve(base: InstallConfig, enabled_mod_ids: list[str], store: ModStore,
-            base_files: set[str] | None = None) -> Resolution:
-    """Kolejność: pliki ESM (baza, potem mody), następnie ESP (baza, potem mody) – jak w grze."""
+            base_files: set[str] | None = None, disabled_plugins: set | None = None,
+            plugin_order: list | None = None) -> Resolution:
+    """Kolejność domyślna: pliki gry/mastery (baza, potem mody), następnie pozostałe (baza, potem mody), w obrębie
+    moda alfabetycznie. plugin_order (nazwy) – jawna kolejność użytkownika; potem każdy plugin za swoimi masterami.
+    disabled_plugins – pliki wyłączone (OpenMW: odznaczone w Data Files)."""
+    disabled = {d.lower() for d in (disabled_plugins or ())}
     cfg = InstallConfig(list(base.data_dirs), list(base.archives), [], groundcover=list(base.groundcover),
                         origin=base.origin)
     esm, esp = [], []
     for c in base.content:
-        (esm if c.lower().endswith(".esm") else esp).append(c)
+        e = {"file": Path(c).name, "path": c, "mod": "", "masters": _masters(c),
+             "is_master": Path(c).suffix.lower() in MASTER_EXT, "groundcover": False}
+        (esm if e["is_master"] else esp).append(e)
     res = Resolution(cfg)
     sig = hashlib.sha256()
     providers: dict[str, list[str]] = {}
@@ -221,32 +348,55 @@ def resolve(base: InstallConfig, enabled_mod_ids: list[str], store: ModStore,
             res.missing_mods.append(mid)
             continue
         mods.append(m)
-        root = store.data_path(m)
-        cfg.data_dirs.append(str(root))
-        cfg.archives.extend(str(root / a) for a in m.archives)
-        for p in m.plugins:
-            if p.get("groundcover"):          # wtyczka roślinności: osobna lista (openmw.cfg groundcover=), nie content
-                cfg.groundcover.append(str(root / p["file"]))
-                continue
-            (esm if p["is_master"] else esp).append(str(root / p["file"]))
-        sig.update(f"{m.id}:{m.archive_sha256};".encode())
+        feats: dict = {}
+        for root, plugins, archives, features in store.layers(m):
+            cfg.data_dirs.append(str(root))
+            cfg.archives.extend(str(root / a) for a in archives)
+            for p in plugins:
+                e = {"file": p["file"], "path": str(root / p["file"]), "mod": m.id, "masters": list(p["masters"]),
+                     "is_master": bool(p["is_master"]), "groundcover": bool(p.get("groundcover"))}
+                (esm if e["is_master"] else esp).append(e)
+            for feat, val in features.items():
+                n = val if isinstance(val, int) else len(val)
+                feats[feat] = feats.get(feat, 0) + n
+        for feat, n in feats.items():
+            if feat in UNSUPPORTED:
+                res.unsupported.append({"mod": m.id, "feature": feat, "detail": UNSUPPORTED[feat], "count": n})
+        sig.update(f"{m.id}:{m.archive_sha256}:{'|'.join(m.extra_roots)};".encode())
         for f in store.file_list(m):
             providers.setdefault(f, []).append(m.id)
-    cfg.content = esm + esp
+    entries = esm + esp
+    if plugin_order:
+        pos = {n.lower(): i for i, n in enumerate(plugin_order)}
+        default = {id(e): i for i, e in enumerate(entries)}     # nieznane jawnej kolejności – za nią, domyślnie
+        entries.sort(key=lambda e: pos.get(e["file"].lower(), len(pos) + default[id(e)]))
+    entries, res.order_fixed = dependency_sort(entries)
+    for e in entries:
+        e["enabled"] = e["file"].lower() not in disabled
+    res.entries = [{k: v for k, v in e.items() if k != "path"} for e in entries]
+    active = [e for e in entries if e["enabled"]]
+    cfg.content = [e["path"] for e in active if not e["groundcover"]]
+    # wtyczka roślinności: osobna lista (openmw.cfg groundcover=), nie content
+    cfg.groundcover.extend(e["path"] for e in active if e["groundcover"])
     res.content = [Path(c).name for c in cfg.content]
     seen: list[str] = []
-    owner = {str(store.data_path(m) / p["file"]): m.id for m in mods for p in m.plugins}
-    for c in cfg.content:
-        name = Path(c).name
-        if c in owner:
-            m = store.get(owner[c])
-            plug = next(p for p in m.plugins if p["file"] == name)
-            missing = [x for x in plug["masters"] if x.lower() not in seen]
-            if missing:
-                res.missing_masters.append({"plugin": name, "mod": m.id, "missing": missing})
-        seen.append(name.lower())
+    for e in active:
+        if e["groundcover"]:
+            continue
+        missing = [x for x in e["masters"] if x.lower() not in seen]
+        if missing and e["mod"]:
+            res.missing_masters.append({"plugin": e["file"], "mod": e["mod"], "missing": missing})
+        seen.append(e["file"].lower())
+    sig.update(("|".join(res.content) + "#" + "|".join(Path(g).name for g in cfg.groundcover)).encode())
     for f, prov in sorted(providers.items()):
         if len(prov) > 1:
             res.conflicts.append({"file": f, "providers": prov, "winner": prov[-1]})
     res.signature = sig.hexdigest()
     return res
+
+
+def _masters(path) -> list:
+    try:
+        return [m for m, _ in read_header(path).masters]
+    except Exception:  # noqa: BLE001
+        return []

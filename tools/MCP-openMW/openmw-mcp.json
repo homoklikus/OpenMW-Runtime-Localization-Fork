@@ -95,6 +95,21 @@
         "user-data": "OpenMW/config/openmw-ref-ini-userdata",
         "data-local": "OpenMW/config/openmw-ref-ini-userdata/data"
       }
+    },
+    "official-ref-mta": {
+      "target": "official",
+      "description": "Oficjalne OpenMW 0.51.0 (Flatpak) jak official-ref-ini, z modem Dynamic Morag Tong Armor (ESP, bez skryptów Lua – jak port) z katalogu testów etapu 11 (.mwgodot-e11/mods/mta)",
+      "flatpak": true,
+      "binary_dir": "/app/bin",
+      "global_config_dir": "/app/etc/openmw",
+      "user_config_default": "~/.var/app/org.openmw.OpenMW/config/openmw",
+      "user_data_default": "~/.var/app/org.openmw.OpenMW/data/openmw",
+      "cli": {
+        "replace": ["config"],
+        "config": ["OpenMW/config/openmw-ref-mta"],
+        "user-data": "OpenMW/config/openmw-ref-mta-userdata",
+        "data-local": "OpenMW/config/openmw-ref-mta-userdata/data"
+      }
     }
   },
   "catalogs": [

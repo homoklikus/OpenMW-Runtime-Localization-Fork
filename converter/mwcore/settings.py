@@ -97,6 +97,8 @@ GAME_SCHEMA: list[Opt] = [
     Opt("allow_zooming", "game", "bool", False, "Przybliżanie map kółkiem myszy", "Allow map zooming"),   # [Map]
     Opt("actors_processing_range", "game", "int", 7168, "Zasięg przetwarzania aktorów", "Actors processing range",
         lo=3584, hi=7168),
+    Opt("use_additional_anim_sources", "game", "bool", False, "Dodatkowe źródła animacji (animations/)",
+        "Use additional animation sources"),   # [Game] use additional anim sources (OpenMW, domyślnie wyłączone)
     Opt("autosave", "game", "bool", True, "Autozapis przed odpoczynkiem", "Auto-save on resting"),
     Opt("best_attack", "game", "bool", False, "Zawsze najlepszy atak", "Always use best attack"),
     Opt("crosshair", "game", "bool", True, "Celownik", "Crosshair"),

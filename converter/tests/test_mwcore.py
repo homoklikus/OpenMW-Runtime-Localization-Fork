@@ -258,6 +258,31 @@ def test_plan_status_and_overlay(paths, tmp_path, synth_data):
     stats = json.loads((plan1.profile_out / "reports" / "conversion.json").read_text())["stats"]
     assert stats["models"]["converted"] == 1  # tylko nowy model moda
     assert stats["textures"]["converted"] == 1  # tylko podmieniona tekstura
+    # etap 11: świat profilu jako nakładka – mod bez komórek: żadnego pliku komórki/terenu w profilu
+    pw, bw = plan1.profile_out / "world", plan0.base_out / "world"
+    assert stats["world_overlay"]["same_as_base"] > 0
+    assert not list(pw.glob("cells/**/*.json")) and list(bw.glob("cells/**/*.json"))
+    assert {"index.json", "manifest.json", "objects.json"} <= {p.name for p in pw.iterdir()}
+    # mod zmieniający jedną komórkę zewnętrzną: w nakładce dokładnie ta komórka
+    from mwconv.esm import writer as W
+    idx = json.loads((bw / "index.json").read_text())["cells"]
+    ext = next(c for c in idx if not c["interior"])
+    recs = [W.cell("", tuple(ext["grid"]), refs=[W.ref_subs(1, "mod_a_thing", (100.0, 200.0, 0.0))])]
+    z = tmp_path / "celledit.zip"
+    import zipfile as _zf
+    with _zf.ZipFile(z, "w") as zz:
+        zz.writestr("Data Files/celledit.esp", W.header([("Morrowind.esm", 0), ("mod_a.esp", 0)], len(recs),
+                                                         is_master=False) + b"".join(recs))
+    m2 = store.install(z, name="Cell edit")
+    r2 = mods.resolve(rep.config, [m.id, m2.id], store)
+    plan2c = conversion.make_plan(conv, paths.profile_data("p1"), rep.config, r2)
+    run_steps(conversion.steps(plan2c, "full"))
+    assert [p.relative_to(pw).as_posix() for p in pw.glob("cells/**/*.json")] == [ext["file"]]
+    cj = json.loads((pw / ext["file"]).read_text())
+    assert any(r["base"] == "mod_a_thing" and r["source"] == "celledit.esp" for r in cj["refs"])
+    # powrót do jednego moda: komórka z poprzedniego zestawu usunięta z nakładki (bez pozostałości)
+    run_steps(conversion.steps(plan1, "full"))
+    assert not list(pw.glob("cells/**/*.json"))
     # zmiana zestawu modów → OUTDATED
     plan2 = conversion.make_plan(conv, paths.profile_data("p1"), rep.config, mods.resolve(rep.config, [], store))
     assert conversion.play_status(plan2).state == conversion.READY  # bez modów: baza
@@ -401,3 +426,94 @@ def test_merge_ingame_settings(tmp_path):
     assert (tmp_path / launch.INGAME_FILE).exists() and read_json(tmp_path / launch.INGAME_FILE)["values"] == {}
     merged2, changed2 = launch.merge_ingame(tmp_path, merged)
     assert not changed2
+
+
+# --- etap 11: wtyczki modów, kolejność, funkcje nieobsługiwane --------------------------------------
+
+def _plugin_bytes(name, masters=(), is_master=False):
+    from mwconv.esm import writer as W
+    recs = [W.stat(f"{name}_x", "x.nif")]
+    return W.header([(m, 0) for m in masters], len(recs), is_master=is_master) + b"".join(recs)
+
+
+def test_mod_variants_order_and_features(paths, tmp_path, synth_data):
+    """Mod z wariantami wtyczek (włączanie pojedynczych), .omwaddon/.omwgame, jawna kolejność z poprawą zależności,
+    wykrywanie części nieobsługiwanych (Lua OpenMW, MWSE, MGE XE)."""
+    g = fake_game(tmp_path, synth_data)
+    rep = install.inspect(g)
+    store = mods.ModStore(paths)
+    z = tmp_path / "variants.zip"
+    _zip(z, {"Data Files/core.omwgame": _plugin_bytes("core", ("Morrowind.esm",)),
+             "Data Files/opt_a.esp": _plugin_bytes("opt_a", ("Morrowind.esm", "core.omwgame")),
+             "Data Files/opt_b.omwaddon": _plugin_bytes("opt_b", ("Morrowind.esm", "core.omwgame")),
+             "Data Files/mymod.omwscripts": "PLAYER: scripts/mymod/player.lua\n",
+             "Data Files/scripts/mymod/player.lua": "return {}\n",
+             "Data Files/MWSE/mods/mymod/main.lua": "-- mwse\n",
+             "Data Files/MGE XE/shaders/x.fx": "//\n",
+             "Data Files/animations/xbase_anim/run.kf": "kf"})
+    m = store.install(z, name="Variants")
+    assert [(p["file"], p["is_master"]) for p in m.plugins] == [("core.omwgame", True), ("opt_a.esp", False),
+                                                                 ("opt_b.omwaddon", False)]
+    assert m.features["openmw_lua"] == ["mymod.omwscripts"] and m.features["mwse_files"] == 1
+    assert m.features["mge_xe_files"] == 1 and m.features["additional_animations"] == 1
+    r = mods.resolve(rep.config, [m.id], store)
+    assert r.content == ["Morrowind.esm", "core.omwgame", "opt_a.esp", "opt_b.omwaddon"]
+    assert {u["feature"] for u in r.unsupported} == {"openmw_lua", "openmw_lua_files", "mwse_files", "mge_xe_files"}
+    # wariant: wyłączona jedna wtyczka – nie trafia do zawartości, ale zostaje na liście (wyłączona)
+    r2 = mods.resolve(rep.config, [m.id], store, disabled_plugins={"OPT_A.esp"})
+    assert r2.content == ["Morrowind.esm", "core.omwgame", "opt_b.omwaddon"]
+    assert [e["enabled"] for e in r2.entries] == [True, True, False, True]
+    assert r2.signature != r.signature
+    # jawna kolejność: opt_b przed opt_a, core przed Morrowind.esm – zależność przywraca Morrowind.esm na początek
+    r3 = mods.resolve(rep.config, [m.id], store, plugin_order=["core.omwgame", "opt_b.omwaddon", "opt_a.esp"])
+    assert r3.content == ["Morrowind.esm", "core.omwgame", "opt_b.omwaddon", "opt_a.esp"]
+    assert r3.order_fixed == ["core.omwgame", "opt_b.omwaddon", "opt_a.esp"] and r3.ok
+    # wyłączony master: wtyczki od niego zależne zgłaszają brak (OpenMW nie wczyta takiego zestawu)
+    r4 = mods.resolve(rep.config, [m.id], store, disabled_plugins={"core.omwgame"})
+    assert {x["plugin"] for x in r4.missing_masters} == {"opt_a.esp", "opt_b.omwaddon"} and not r4.ok
+
+
+def test_multi_folder_mod(paths, tmp_path, synth_data):
+    """Mod wielofolderowy (układ „00 Core”, „01 Opcja (10)”, „01 Opcja (20)” – jak PCP z GitHuba): folder główny
+    domyślnie, opcje do wyboru; wybrana opcja dokłada swój katalog danych i plugin za folderem głównym."""
+    g = fake_game(tmp_path, synth_data)
+    rep = install.inspect(g)
+    store = mods.ModStore(paths)
+    z = tmp_path / "multi.zip"
+    _zip(z, {"PCP/README.md": "readme",
+             "PCP/00 Core/core.omwaddon": _plugin_bytes("core", ("Morrowind.esm",)),
+             "PCP/00 Core/core.omwscripts": "PLAYER: scripts/core/p.lua\n",
+             "PCP/00 Core/scripts/core/p.lua": "return {}\n",
+             "PCP/01 Option (10)/opt10.omwaddon": _plugin_bytes("opt10", ("Morrowind.esm", "core.omwaddon")),
+             "PCP/01 Option (20)/opt20.omwaddon": _plugin_bytes("opt20", ("Morrowind.esm", "core.omwaddon")),
+             "PCP/01 Option (20)/textures/x.dds": "dds"})
+    m = store.install(z, name="PCP")
+    assert m.data_root == "files/PCP/00 Core" and [p["file"] for p in m.plugins] == ["core.omwaddon"]
+    assert [a["root"] for a in m.alt_roots] == ["files/PCP/01 Option (10)", "files/PCP/01 Option (20)"]
+    assert m.features["openmw_lua_files"] == 1 and m.extra_roots == []
+    r = mods.resolve(rep.config, [m.id], store)
+    assert r.content == ["Morrowind.esm", "core.omwaddon"] and r.ok
+    assert "textures/x.dds" not in store.file_list(m)
+    m = store.select_roots(m.id, ["files/PCP/01 Option (20)"])
+    r2 = mods.resolve(rep.config, [m.id], store)
+    assert r2.content == ["Morrowind.esm", "core.omwaddon", "opt20.omwaddon"] and r2.ok
+    assert r2.config.data_dirs[-2:] == [str(store.data_path(m)), str(store.data_path(m, "files/PCP/01 Option (20)"))]
+    assert "textures/x.dds" in store.file_list(m) and r2.signature != r.signature
+    assert store.get(m.id).extra_roots == ["files/PCP/01 Option (20)"]          # trwałe (mod.json)
+    with pytest.raises(mods.ModError):
+        store.select_roots(m.id, ["../../etc"])
+    with pytest.raises(mods.ModError):
+        store.data_path(m, "../other")
+
+
+def test_profile_keeps_plugin_settings(paths):
+    from mwcore.profiles import ProfileStore
+    ps = ProfileStore(paths)
+    p = ps.create("Testowy")
+    p.plugin_order = ["b.esp", "a.esp"]
+    p.disabled_plugins = ["c.esp"]
+    ps.save(p)
+    q = ps.get(p.id)
+    assert q.plugin_order == ["b.esp", "a.esp"] and q.disabled_plugins == ["c.esp"]
+    c = ps.create("Kopia", copy_from=p.id)
+    assert c.plugin_order == ["b.esp", "a.esp"] and c.disabled_plugins == ["c.esp"]

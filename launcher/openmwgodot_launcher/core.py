@@ -98,7 +98,9 @@ class LauncherCore:
         if rep is None or rep.config is None:
             return None
         return mods.resolve(rep.config, self.profile.enabled_mods(), self.mods,
-                            self.base_files() if with_conflicts else None)
+                            self.base_files() if with_conflicts else None,
+                            disabled_plugins=set(self.profile.disabled_plugins),
+                            plugin_order=list(self.profile.plugin_order))
 
     # --- konwersja -----------------------------------------------------------------------------
     @property

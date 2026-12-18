@@ -28,6 +28,8 @@ class Profile:
     id: str
     name: str
     mods: list = field(default_factory=list)      # [{"id": ..., "enabled": bool}] w kolejności ładowania
+    plugin_order: list = field(default_factory=list)      # etap 11: jawna kolejność pluginów (nazwy plików)
+    disabled_plugins: list = field(default_factory=list)  # etap 11: wyłączone pluginy (nazwy plików)
     settings: dict = field(default_factory=dict)  # ustawienia gry (schemat w settings.py)
     created: float = 0.0
     version: int = 1
@@ -73,7 +75,7 @@ class ProfileStore:
         for f in sorted(self.dir.glob("*.json")):
             d = read_json(f)
             if isinstance(d, dict) and ID_RE.match(str(d.get("id", ""))):
-                out.append(Profile(**{k: d[k] for k in ("id", "name", "mods", "settings", "created", "version") if k in d}))
+                out.append(Profile(**{k: d[k] for k in ("id", "name", "mods", "settings", "created", "version", "plugin_order", "disabled_plugins") if k in d}))
         return out
 
     def get(self, pid: str) -> Profile | None:
@@ -83,7 +85,7 @@ class ProfileStore:
             return None
         if not isinstance(d, dict):
             return None
-        p = Profile(**{k: d[k] for k in ("id", "name", "mods", "settings", "created", "version") if k in d})
+        p = Profile(**{k: d[k] for k in ("id", "name", "mods", "settings", "created", "version", "plugin_order", "disabled_plugins") if k in d})
         p.settings = validate_game(p.settings)
         return p
 
@@ -103,7 +105,9 @@ class ProfileStore:
         src = self.get(copy_from) if copy_from else None
         p = Profile(self._unique_id(name), name.strip() or tr('Profil'), created=time.time(),
                     mods=[dict(m) for m in src.mods] if src else [],
-                    settings=dict(src.settings) if src else validate_game({}))
+                    settings=dict(src.settings) if src else validate_game({}),
+                    plugin_order=list(src.plugin_order) if src else [],
+                    disabled_plugins=list(src.disabled_plugins) if src else [])
         self._save(p)
         return p
 
