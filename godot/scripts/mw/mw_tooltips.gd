@@ -618,9 +618,10 @@ var focus_screen := Vector2(0.5, 0.0)
 ## poziomo, nad górą obrysu obiektu (RenderingManager::getScreenCoords: środek obrysu, maks. wysokość; poza ekranem
 ## albo za kamerą – (0,5; 0)): top = max(0, y × wys. − wys. podpowiedzi − 20).
 func _update_world_focus(gui_mode: bool) -> void:
-	var node: Node = main.get("focus_node") if not gui_mode else null
-	if node != null and not is_instance_valid(node):
-		node = null
+	# obiekt pod celownikiem mógł zostać zwolniony (np. przebudowa komórek po wczytaniu gry) – przypisanie zwolnionej
+	# instancji do zmiennej typu Node to błąd skryptu, więc najpierw sprawdzenie na zmiennej bez typu
+	var raw = main.get("focus_node") if not gui_mode else null
+	var node: Node = raw if raw != null and is_instance_valid(raw) else null
 	var info := focus_info(node) if node != null else {}
 	if info.is_empty():
 		if box.visible:
