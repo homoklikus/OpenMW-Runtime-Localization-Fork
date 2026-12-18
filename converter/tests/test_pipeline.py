@@ -53,3 +53,56 @@ def test_incremental_and_resume(synth_data, tmp_path):
     assert not s6["world_load"].get("skipped") and s6["world_export"]["cells"] == 5
     terrain = json.loads((out / "world" / "terrain" / "0_0.json").read_text())
     assert terrain["texture_palette"] and terrain["heights_f32_b64"]
+
+
+def test_overlay_removes_outputs_shadowing_base(synth_data, tmp_path):
+    """Etap 11: nakładka profilu po zmianie zestawu modów – tekstura zastępująca bazową (mod aktywny) jest w profilu;
+    po wyłączeniu moda jej wynik znika z profilu (inaczej zasłaniałby bazę), zasób nowy z usuniętego moda – też;
+    aktualizacja moda – ponowna konwersja tylko zmienionego zasobu."""
+    src = tmp_path / "Data Files"
+    shutil.copytree(synth_data["dir"], src)
+    base, prof = tmp_path / "base", tmp_path / "prof"
+    run(_cfg(src), Options(out=base, all_cells=True, jobs=1), log=lambda _m: None)
+    mod = tmp_path / "mod"
+    (mod / "textures").mkdir(parents=True)
+    shutil.copy(src / "textures" / "menu_thick_border_top.dds", mod / "textures" / "tx_synth_planks.dds")
+    shutil.copy(src / "textures" / "menu_thick_border_top.dds", mod / "textures" / "tx_mod_only.dds")
+
+    def cfg(with_mod):
+        c = _cfg(src)
+        if with_mod:
+            c.data_dirs.append(str(mod))
+        return c
+    opts = Options(out=prof, all_cells=True, all_textures=True, jobs=1, base_out=base)
+    s1 = run(cfg(True), opts, log=lambda _m: None)
+    assert s1["textures"]["from_base"] > 0
+    assert (prof / "textures" / "tx_synth_planks.png").is_file() and (prof / "textures" / "tx_mod_only.png").is_file()
+    # aktualizacja moda: zmieniona jedna tekstura
+    shutil.copy(src / "textures" / "menu_thick_border_left.dds", mod / "textures" / "tx_mod_only.dds")
+    s2 = run(cfg(True), opts, log=lambda _m: None)
+    assert s2["textures"].get("converted") == 1
+    # mod wyłączony: wynik zasłaniający bazę i zasób tylko z moda usunięte z profilu
+    s3 = run(cfg(False), opts, log=lambda _m: None)
+    assert not (prof / "textures" / "tx_synth_planks.png").exists()
+    assert not (prof / "textures" / "tx_mod_only.png").exists()
+    assert s3["overlay_stale_removed"]["texture"] == 2
+    assert not (prof / "textures").exists()                                 # puste katalogi usunięte
+    assert (base / "textures" / "tx_synth_planks.png").is_file()           # baza nietknięta
+
+
+def test_overlay_flora_from_base_without_recompute(synth_data, tmp_path):
+    """Etap 11: profil z modem, który nie zmienia terenu – roślinność nie jest liczona od nowa (odcisk wejścia jak
+    w bazie), profil nie ma world/flora, gra czyta bazę."""
+    src = tmp_path / "Data Files"
+    shutil.copytree(synth_data["dir"], src)
+    fl = {"enabled": True, "source": "automatic", "density": 1.0, "exclusion_distance": 3.0}
+    base, prof = tmp_path / "base", tmp_path / "prof"
+    run(_cfg(src), Options(out=base, all_cells=True, jobs=1, flora=fl), log=lambda _m: None)
+    assert (base / "world" / "flora" / "index.json").is_file()
+    mod = tmp_path / "mod"
+    (mod / "textures").mkdir(parents=True)
+    shutil.copy(src / "textures" / "menu_thick_border_top.dds", mod / "textures" / "tx_mod_only.dds")
+    c = _cfg(src)
+    c.data_dirs.append(str(mod))
+    s = run(c, Options(out=prof, all_cells=True, jobs=1, flora=fl, base_out=base), log=lambda _m: None)
+    assert s["flora"].get("same_as_base") and not (prof / "world" / "flora").exists()

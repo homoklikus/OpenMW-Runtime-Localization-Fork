@@ -573,6 +573,21 @@ def export(world, vfs, cfg, out: Path, settings: Settings, keys: list, glb_of, l
         except ValueError:
             pass
 
+    if base_out is not None and Path(base_out).resolve() != Path(out).resolve():
+        # nakładka profilu (etap 11): odcisk wejścia roślinności (teren, ustawienia, groundcover, modele Remirosa)
+        # równy odciskowi bazy – wynik byłby identyczny z bazą, więc nie liczymy go od nowa (gra czyta bazę)
+        try:
+            bst = json.loads((Path(base_out) / ".mwconv" / "flora_state.json").read_text())
+        except (OSError, ValueError):
+            bst = {}
+        if bst.get("key") == sig_key and (Path(base_out) / "world" / "flora" / "index.json").exists():
+            if fdir.exists():
+                shutil.rmtree(fdir)
+            state_file.parent.mkdir(parents=True, exist_ok=True)
+            state_file.write_text(json.dumps({"key": sig_key, "same_as_base": True}))
+            log("Roślinność: wejście jak w bazie – wynik z bazy (bez ponownego liczenia)")
+            return {"skipped": True, "same_as_base": True}
+
     terrain = Terrain(world.lands)
     gc = GroundcoverIndex.load(gc_files) if (plugin and gc_files) else None
     remiros = None

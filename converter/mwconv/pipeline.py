@@ -393,15 +393,54 @@ class _Base:
     tex: frozenset = frozenset()
 
 
+def _drop_overlay_output(cache: Cache, kind: str, key: str, out: Path) -> int:
+    """Nakładka profilu: usuwa wynik zasobu zapisany wcześniej w profilu (np. przez mod, który już nie jest aktywny
+    albo został zaktualizowany do pliku identycznego z bazą) i jego wpis w pamięci podręcznej profilu – inaczej plik
+    w profilu zasłaniałby wersję z bazy (gra szuka najpierw w profilu)."""
+    prev = cache.get(kind, key)
+    if prev is None:
+        return 0
+    n = 0
+    for o in prev.get("outputs") or []:
+        p = Path(out) / o
+        if p.is_file():
+            p.unlink()
+            n += 1
+            d = p.parent                                # puste katalogi po usuniętym zasobie
+            while d != Path(out) and d.is_dir() and not any(d.iterdir()):
+                d.rmdir()
+                d = d.parent
+    cache.db.execute("DELETE FROM assets WHERE kind=? AND key=?", (kind, key))
+    return n
+
+
+OVERLAY_STALE: dict = {}
+
+
+def _purge_stale_overlay(cache: Cache, kind: str, vfs: Vfs, out: Path) -> int:
+    """Nakładka profilu: zasoby z pamięci podręcznej profilu, których nie ma już w VFS (mod usunięty) – pliki
+    wynikowe i wpisy usuwane."""
+    n = 0
+    for e in cache.all(kind):
+        if e["key"] not in vfs.files:
+            n += _drop_overlay_output(cache, kind, e["key"], out) or 1
+    return n
+
+
 def _plan(cache: Cache, kind: str, keys, vfs: Vfs, converter: str, opts: Options) -> tuple[list, int, int]:
     """(do konwersji, bez zmian, z bazy) – zasoby obecne w bazie nie są kopiowane do nakładki profilu."""
     todo, skipped, from_base = [], 0, 0
+    overlay = _Base.cache is not None and _Base.out is not None
+    if overlay:
+        OVERLAY_STALE[kind] = _purge_stale_overlay(cache, kind, vfs, opts.out)
     for k in sorted(keys):
         if k not in vfs.files:
             continue
         conv = converter_for(k, converter)
         if _in_base(_Base.cache, _Base.out, kind, k, vfs, conv):
             from_base += 1
+            if overlay:
+                OVERLAY_STALE[kind] = OVERLAY_STALE.get(kind, 0) + _drop_overlay_output(cache, kind, k, opts.out)
             continue
         if _needs(cache, kind, k, vfs, conv, opts.verify_hash, opts.out)[0]:
             todo.append(k)
@@ -968,6 +1007,7 @@ def run(cfg: InstallConfig, opts: Options, log: Callable[[str], None] = print) -
     old = {s_: signal.signal(s_, _on_signal) for s_ in (signal.SIGTERM, signal.SIGINT)}
     _Base.cache, _Base.out, _Base.tex = None, None, frozenset()
     try:
+        OVERLAY_STALE.clear()
         if opts.base_out and Path(opts.base_out).resolve() != Path(opts.out).resolve():
             bc = Path(opts.base_out) / ".mwconv" / "cache.sqlite"
             if bc.exists():
@@ -1153,6 +1193,9 @@ def _run(cfg: InstallConfig, opts: Options, log: Callable[[str], None] = print) 
     tex_needed = dedupe_textures(tex_needed)
     ttodo, tskip, tbase = _plan(cache, "texture", tex_needed, vfs, TEXTURE_CONVERTER, opts)
     log(f"Tekstury: {len(tex_needed)} potrzebnych, {len(ttodo)} do konwersji, {tskip} bez zmian, {tbase} z bazy")
+    if OVERLAY_STALE:
+        log(f"Nakładka profilu: usunięte wyniki zasłaniające bazę lub po usuniętych modach: {dict(OVERLAY_STALE)}")
+        stats["overlay_stale_removed"] = dict(OVERLAY_STALE)
     _run_jobs(convert_texture_job, ttodo, cfg, opts, "textures", log, cache, "texture", TEXTURE_CONVERTER, vfs, stats)
     stats.setdefault("textures", {}).update(skipped_unchanged=tskip, from_base=tbase)
 

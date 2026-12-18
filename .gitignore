@@ -28,5 +28,10 @@ node_modules/
 /Godot_v4*
 /raporty/
 godot/tools/soak_config.json
+godot/tools/host_job.json
 godot/tools/bake_config.json
 godot/tools/soak_out*/
+gdextension_lua/third_party/
+godot/lua/lua_libs/
+gdextension_lua/**/*.os
+gdextension_lua/.sconsign.dblite
