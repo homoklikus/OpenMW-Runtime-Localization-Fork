@@ -92,7 +92,7 @@ func _px(v: Vector2) -> Vector2:
 	return v * scale_ui
 
 func _tex(rel: String) -> Texture2D:
-	var p := data_root.path_join(rel)
+	var p := MWModelCache.resolve_root(data_root, rel).path_join(rel)
 	if not FileAccess.file_exists(p):
 		return null
 	var img := Image.load_from_file(p)

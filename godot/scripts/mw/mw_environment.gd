@@ -440,7 +440,7 @@ func _tex(file: String) -> Texture2D:
 	if _tex_cache.has(rel):
 		return _tex_cache[rel]
 	var t: Texture2D = null
-	var p := data_root.path_join(rel)
+	var p := MWModelCache.resolve_root(data_root, rel).path_join(rel)   # etap 11: profil z modami – zasoby bazy
 	if not data_root.is_empty() and FileAccess.file_exists(p):
 		var img := Image.load_from_file(p)
 		if img != null:
@@ -664,7 +664,7 @@ func _apply_sunglare(to_sun: Vector3, glare_view: float) -> void:
 		sunglare.glare_fx = glare_fx
 		add_child(sunglare)
 		var img: Image = null
-		var p := data_root.path_join("textures/tx_sun_05.png")
+		var p := MWModelCache.resolve_root(data_root, "textures/tx_sun_05.png").path_join("textures/tx_sun_05.png")
 		if not data_root.is_empty() and FileAccess.file_exists(p):
 			img = Image.load_from_file(p)
 		sunglare.setup(img, _tex("tx_sun_flash_grey_05.dds"))

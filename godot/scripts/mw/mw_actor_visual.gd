@@ -50,7 +50,7 @@ func _init(world_db, model_cache) -> void:
 
 func records_index() -> Dictionary:
 	if _index == null:
-		var d = db._read_json(db.data_root.path_join("world/records/index.json"))
+		var d = db._read_json(db.wpath("records/index.json"))
 		_index = d if d is Dictionary else {}
 	return _index
 
@@ -70,7 +70,7 @@ func preload_records(files: Array) -> void:
 	for f in files:
 		if _records.has(f) or _rec_tasks.has(f):
 			continue
-		var path: String = db.data_root.path_join("world/records/%s.json" % f)
+		var path: String = db.wpath("records/%s.json" % f)
 		var holder := [null]
 		var tid := WorkerThreadPool.add_task(func(): holder[0] = MWWorldDB._read_json(path), false, "records " + String(f))
 		_rec_tasks[f] = [tid, holder]
@@ -97,7 +97,7 @@ func record(file: String, id: String) -> Dictionary:
 	if not _records.has(file) and _rec_tasks.has(file):
 		_take_records(file)
 	if not _records.has(file):
-		var d = db._read_json(db.data_root.path_join("world/records/%s.json" % file))
+		var d = db._read_json(db.wpath("records/%s.json" % file))
 		_records[file] = d if d is Dictionary else {}
 	return _records[file].get(id.to_lower(), {})
 
@@ -309,7 +309,27 @@ func _anim_doc(path: String) -> Dictionary:
 	if path.is_empty():
 		return {}
 	anim_doc_reads += 1
-	return MWControllers.load_anim_json(db.data_root.path_join(path)) if not path.begins_with("/") else MWControllers.load_anim_json(path)
+	# etap 11: profil z modami – animacje bazy (np. xbase_anim) leżą w katalogu bazy (MWModelCache.base_roots)
+	return MWControllers.load_anim_json(MWModelCache.resolve_root(db.data_root, path).path_join(path)) if not path.begins_with("/") else MWControllers.load_anim_json(path)
+
+## [Game] use additional anim sources (OpenMW, domyślnie wyłączone; ustawienie portu „use_additional_anim_sources”):
+## Animation::loadAdditionalAnimations – po każdym źródle „meshes/X.kf” pliki .kf z „animations/X/” (konwerter:
+## records/index.json „additional_anims”, ścieżki .anim.json w kolejności VFS); późniejsze źródła wygrywają grupy.
+static var use_additional_anim_sources := false
+
+func with_additional(paths: Array) -> Array:
+	if not use_additional_anim_sources:
+		return paths
+	var add: Dictionary = records_index().get("additional_anims", {})
+	if add.is_empty():
+		return paths
+	var out := []
+	for p in paths:
+		out.append(p)
+		if add.get(String(p)) is Array:
+			for e in add[String(p)]:
+				out.append(String(e))
+	return out
 
 ## Biblioteka animacji dla szkieletu „Skeleton” pod korzeniem wyglądu (ścieżki „Skeleton:<kość>”).
 ## Pamięć podręczna bibliotek animacji na dysku (user://anim_cache): budowa biblioteki z .anim.json (xbase_anim
@@ -686,6 +706,10 @@ func build_npc_rec(npc: Dictionary, npc_id: String, seed: int = 0, sid := "", it
 	var doc_paths := [String(anims.get("base", ""))]
 	if kind != "male" and anims.has(kind) and not (fp and kind == "female"):
 		doc_paths.append(String(anims[kind]))
+	var n_docs := doc_paths.size()
+	doc_paths = with_additional(doc_paths)
+	if doc_paths.size() != n_docs:
+		lib_key += "|add"
 	var lib := cached_library(lib_key, doc_paths + [skel_glb], func():
 		return anim_library(lib_key, doc_paths.map(func(dp): return _anim_doc(dp)), sk))
 	var ap := AnimationPlayer.new()
@@ -767,8 +791,10 @@ func _build_werewolf(npc: Dictionary, sid: String, seed: int, fp: bool, race: Di
 	for prt in keys:
 		_attach_part(sk, int(prt), String(parts[prt]), last_glow.get(prt))
 	var anim := glb.get_basename() + ".anim.json"            # addAnimSource(defaultSkeleton): <skóra>.kf
-	var lib := cached_library("werewolf|" + glb, [anim, glb], func():
-		return anim_library("werewolf|" + glb, [_anim_doc(anim)], sk))
+	var wdocs := with_additional([anim])
+	var wkey := "werewolf|" + glb + ("|add" if wdocs.size() > 1 else "")
+	var lib := cached_library(wkey, wdocs + [glb], func():
+		return anim_library(wkey, wdocs.map(func(dp): return _anim_doc(dp)), sk))
 	var ap := AnimationPlayer.new()
 	ap.name = "MWAnimations"
 	root.add_child(ap)
@@ -1177,6 +1203,8 @@ func animate_creature(model: Node, seed: int = 0, anim_json := "", rec := {}, gl
 				break
 	if bool(rec.get("bipedal", false)):
 		ap = _bipedal_anims(model, ap, anim_json, glb)
+	elif ap != null and not anim_json.is_empty() and with_additional([anim_json]).size() > 1:
+		_additional_creature_anims(model, ap, anim_json, glb)
 	if ap == null:
 		return false
 	_ensure_text_keys(ap, anim_json)
@@ -1207,6 +1235,20 @@ func _ensure_text_keys(ap: AnimationPlayer, anim_json: String) -> void:
 		var c: Dictionary = clips[String(nm)]
 		a.set_meta("mw_text_keys", MWControllers.group_text_keys(doc, String(nm), float(c["start"]), float(c["stop"])))
 
+## Stworzenie bez flagi Bipedal z dodatkowymi źródłami animacji: biblioteka z własnego .kf + animations/<kf>/
+## (zamiast wypieczonej w modelu – ta zawiera tylko własny .kf).
+func _additional_creature_anims(model: Node, ap: AnimationPlayer, anim_json: String, glb: String) -> void:
+	var root: Node = ap.get_node(ap.root_node) if ap.get_parent() != null else model
+	if root == null:
+		root = model
+	var paths := with_additional([anim_json])
+	var key := "crea_add|" + glb
+	var lib := cached_library(key, paths + [glb], func():
+		return anim_library(key, paths.map(func(dp): return _anim_doc(dp)), null, "", MWControllers._anim_targets(root)))
+	if ap.has_animation_library(""):
+		ap.remove_animation_library("")
+	ap.add_animation_library("", lib)
+
 ## CreatureAnimation (flaga Bipedal): najpierw animacje xbase_anim (addAnimSource(xbaseanim)), potem własne
 ## stworzenia z pierwszeństwem – na kościach szkieletu modelu (Bip01 …). Biblioteka wspólna dla modelu.
 func _bipedal_anims(model: Node, ap: AnimationPlayer, anim_json: String, glb: String) -> AnimationPlayer:
@@ -1226,11 +1268,11 @@ func _bipedal_anims(model: Node, ap: AnimationPlayer, anim_json: String, glb: St
 		root = model
 	var prefix := String(root.get_path_to(sk))
 	# kości i węzły modelu (nogi szkieletu to zwykłe węzły, nie kości Skeleton3D – ścieżki węzłów)
-	var lib := cached_library("crea|" + glb + "|" + prefix, [base, anim_json, glb], func():
-		var docs := [_anim_doc(base)]
-		if not anim_json.is_empty():
-			docs.append(_anim_doc(anim_json))
-		return anim_library("crea|" + glb + "|" + prefix, docs, sk, prefix, MWControllers._anim_targets(root)))
+	var paths := [base] + ([anim_json] if not anim_json.is_empty() else [])
+	var all_paths := with_additional(paths)
+	var ckey := "crea|" + glb + "|" + prefix + ("|add" if all_paths.size() != paths.size() else "")
+	var lib := cached_library(ckey, all_paths + [glb], func():
+		return anim_library(ckey, all_paths.map(func(dp): return _anim_doc(dp)), sk, prefix, MWControllers._anim_targets(root)))
 	if ap.has_animation_library(""):
 		ap.remove_animation_library("")
 	ap.add_animation_library("", lib)

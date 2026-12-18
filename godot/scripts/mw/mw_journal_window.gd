@@ -90,7 +90,7 @@ func _tex(rel: String) -> Texture2D:
 	var root := data_root
 	if root.is_empty() and main != null:
 		root = String(main.get("data_dir")) if main.get("data_dir") != null else ""
-	var p := root.path_join(rel)
+	var p := MWModelCache.resolve_root(root, rel).path_join(rel)
 	if root.is_empty() or not FileAccess.file_exists(p):
 		return null
 	var img := Image.load_from_file(p)

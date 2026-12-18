@@ -564,9 +564,11 @@ def export(world, vfs, cfg, out: Path, settings: Settings, keys: list, glb_of, l
         state_file.parent.mkdir(parents=True, exist_ok=True)
         state_file.write_text(json.dumps({"key": sig_key}))
         return {"enabled": False}
-    if state_file.exists() and (fdir / "index.json").exists():
+    if state_file.exists():
         try:
-            if json.loads(state_file.read_text()).get("key") == sig_key:
+            st = json.loads(state_file.read_text())
+            # nakładka profilu: roślinność identyczna z bazą nie jest trzymana w profilu (etap 11)
+            if st.get("key") == sig_key and ((fdir / "index.json").exists() or st.get("same_as_base")):
                 return {"skipped": True}
         except ValueError:
             pass

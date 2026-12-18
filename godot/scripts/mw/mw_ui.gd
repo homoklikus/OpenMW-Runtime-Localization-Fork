@@ -87,7 +87,7 @@ static func texture(rel: String) -> Texture2D:
 	if _tex.has(k):
 		return _tex[k]
 	var t: Texture2D = null
-	var p := data_root.path_join(k)
+	var p := MWModelCache.resolve_root(data_root, k).path_join(k)   # etap 11: profil z modami – tekstury bazy
 	if not data_root.is_empty() and FileAccess.file_exists(p):
 		var img := Image.load_from_file(p)
 		if img != null and not img.is_empty():

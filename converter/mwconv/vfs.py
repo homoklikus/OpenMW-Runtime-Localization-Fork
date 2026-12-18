@@ -49,6 +49,18 @@ class BsaEntry:
 
 
 class BsaArchive:
+    """Archiwum BSA: Morrowind (0x100) albo „skompresowane” BSA w formacie TES4 (wersje 103/104/105 – OpenMW
+    CompressedBSAFile; używane przez część modów Morrowinda dla OpenMW). Pliki TES4: kompresja zlib (103/104)
+    lub LZ4 (105, wymaga modułu lz4), opcjonalnie nazwa pliku przed danymi (flaga 0x100 archiwum)."""
+
+    def __new__(cls, path: str | os.PathLike):
+        if cls is BsaArchive:
+            with open(path, "rb") as fh:
+                magic = fh.read(4)
+            if magic == b"BSA\0":
+                return super().__new__(CompressedBsaArchive)
+        return super().__new__(cls)
+
     def __init__(self, path: str | os.PathLike):
         self.path = Path(path)
         self.entries: dict[str, BsaEntry] = {}
@@ -73,6 +85,87 @@ class BsaArchive:
         with open(self.path, "rb") as fh:
             fh.seek(e.offset)
             return fh.read(e.size)
+
+
+@dataclass
+class TesBsaEntry(BsaEntry):
+    compressed: bool = False
+
+
+class CompressedBsaArchive(BsaArchive):
+    """BSA w formacie TES4 (nagłówek „BSA\\0”, wersje 103, 104, 105)."""
+
+    def __init__(self, path: str | os.PathLike):
+        self.path = Path(path)
+        self.entries: dict[str, BsaEntry] = {}
+        with open(self.path, "rb") as fh:
+            head = fh.read(36)
+            magic, ver, _off, aflags, nfolders, nfiles, _fnl, _fil, _ff = struct.unpack("<4sIIIIIIII", head)
+            if ver not in (103, 104, 105):
+                raise ValueError(f"{path}: nieobsługiwana wersja BSA {ver} (obsługiwane: 0x100, 103, 104, 105)")
+            self.version, self.flags = ver, aflags
+            rec = 24 if ver == 105 else 16
+            folders = []
+            for _ in range(nfolders):
+                raw = fh.read(rec)
+                count = struct.unpack_from("<I", raw, 8)[0]
+                folders.append(count)
+            files = []                          # (folder, size_raw, offset)
+            for count in folders:
+                folder = ""
+                if aflags & 0x1:                # nazwy katalogów: bzstring (długość z zerem)
+                    n = fh.read(1)[0]
+                    folder = fh.read(n).split(b"\0", 1)[0].decode("cp1252", "replace")
+                for _ in range(count):
+                    _h, size, off = struct.unpack("<QII", fh.read(16))
+                    files.append((folder, size, off))
+            names = []
+            if aflags & 0x2:                    # nazwy plików: ciąg zakończonych zerem
+                blob = _fnl_total(fh, nfiles)
+                names = [x.decode("cp1252", "replace") for x in blob.split(b"\0")[:nfiles]]
+        default_comp = bool(aflags & 0x4)
+        for i, (folder, size, off) in enumerate(files):
+            nm = names[i] if i < len(names) else f"file{i}"
+            full = f"{folder}\\{nm}" if folder else nm
+            comp = default_comp != bool(size & 0x40000000)
+            self.entries[norm(full)] = TesBsaEntry(full, off, size & 0x3FFFFFFF, comp)
+
+    def read(self, key: str) -> bytes:
+        e = self.entries[norm(key)]
+        with open(self.path, "rb") as fh:
+            fh.seek(e.offset)
+            data = fh.read(e.size)
+        if self.flags & 0x100 and self.version >= 104:   # nazwa pliku przed danymi (bstring)
+            data = data[1 + data[0]:]
+        if not e.compressed:
+            return data
+        orig = struct.unpack_from("<I", data, 0)[0]
+        if self.version == 105:
+            try:
+                import lz4.frame
+            except ImportError as ex:
+                raise ValueError(f"{self.path}: BSA 105 (LZ4) wymaga modułu lz4") from ex
+            out = lz4.frame.decompress(data[4:])
+        else:
+            import zlib
+            out = zlib.decompress(data[4:])
+        if len(out) != orig:
+            raise ValueError(f"{self.path}: {key}: rozmiar po dekompresji {len(out)} ≠ {orig}")
+        return out
+
+
+def _fnl_total(fh, nfiles: int) -> bytes:
+    """Blok nazw plików TES4 BSA: nfiles nazw zakończonych zerem (czytany do ostatniego zera)."""
+    out = bytearray()
+    zeros = 0
+    while zeros < nfiles:
+        b = fh.read(1)
+        if not b:
+            break
+        out += b
+        if b == b"\0":
+            zeros += 1
+    return bytes(out)
 
 
 def write_bsa(path, files: dict[str, bytes]):
@@ -126,7 +219,7 @@ class Vfs:
             self.files[k] = VfsFile(k, str(path), "bsa", e.name, e.size, st.st_mtime)
 
     def add_dir(self, root, subdirs: Iterable[str] = ("meshes", "textures", "icons", "bookart", "splash", "localization",
-                                                      "sound", "music", "video")):
+                                                      "sound", "music", "video", "animations")):
         root = Path(root)
         if not root.is_dir():
             return

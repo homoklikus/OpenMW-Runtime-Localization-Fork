@@ -66,7 +66,7 @@ func _ready() -> void:
 	add_child(_mm)
 
 func _load_tex(name: String) -> Texture2D:
-	var p := data_root.path_join("textures/%s.png" % name)
+	var p := MWModelCache.resolve_root(data_root, "textures/%s.png" % name).path_join("textures/%s.png" % name)
 	if data_root.is_empty() or not FileAccess.file_exists(p):
 		return null
 	var img := Image.load_from_file(p)

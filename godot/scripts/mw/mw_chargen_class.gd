@@ -99,7 +99,7 @@ func load_fallbacks(data_root: String) -> void:
 	if data_root == _fallbacks_root and not fallbacks.is_empty():
 		return
 	_fallbacks_root = data_root
-	var f := FileAccess.open(data_root.path_join("world/fallbacks.json"), FileAccess.READ)
+	var f := FileAccess.open(MWWorldDB.world_path(data_root, "fallbacks.json"), FileAccess.READ)
 	if f != null:
 		var j = JSON.parse_string(f.get_as_text())
 		if j is Dictionary:

@@ -33,8 +33,8 @@ from .nif.reader import NifError, parse
 from .nif2gltf import NifToGltf, TextureRef
 from .textures import convert_texture, dedupe_textures, texture_out_rel
 from .vfs import Vfs, norm
-from .world import (cell_file_rel, cell_to_json, content_fingerprint, load_world, select_cells, terrain_to_json,
-                    write_json)
+from .world import (ContentError, cell_file_rel, cell_to_json, content_fingerprint, content_problems, load_world,
+                    select_cells, terrain_to_json, write_json)
 
 # Wersje konwerterów zasobów – zmiana wymusza ponowną konwersję modeli/tekstur, więc są niezależne od wersji
 # pakietu. Eksport świata ma własną wersję (WORLD_EXPORT_VERSION): nowe dane świata bez ponownej konwersji zasobów.
@@ -94,7 +94,7 @@ def converter_for(key: str, converter: str) -> str:
     if key.endswith(".kf"):
         return KF_CONVERTER
     return VFX_CONVERTER if key.startswith("meshes/e/") or key in VFX_MODELS else converter
-WORLD_EXPORT_VERSION = 24         # 24: daleki teren world/distant/land.{json,bin}, skóry wilkołaka w modelach; 23: VFX_Reflect (activespells.cpp) w objects.json; 22: modele pocisków efektów spoza meshes/e/ z wersją VFX (export_state vfx_models); 21: modele efektów magii (STAT/WEAP z MGEF: Casting/Bolt/Hit/Area Visual, VFX_Default*, VFX_Multiple*, VFX_Hands) w objects.json, tekstury cząsteczek PTEX; 20: obiekty stawiane przez skrypty (PlaceAtPC/PlaceAtMe/PlaceItem/PlaceItemCell) w objects.json; 19: stworzenia przywołań (GMST sMagic…ID) w objects.json; 18: części ciała wszystkich grywalnych ras (okno rasy tworzenia postaci);
+WORLD_EXPORT_VERSION = 26         # 26: dodatkowe źródła animacji (records/index.json „additional_anims”, etap 11); 25: walidacja rekordów jak ESMStore::validate, klucze MISC z referencji (etap 11); 24: daleki teren world/distant/land.{json,bin}, skóry wilkołaka w modelach; 23: VFX_Reflect (activespells.cpp) w objects.json; 22: modele pocisków efektów spoza meshes/e/ z wersją VFX (export_state vfx_models); 21: modele efektów magii (STAT/WEAP z MGEF: Casting/Bolt/Hit/Area Visual, VFX_Default*, VFX_Multiple*, VFX_Hands) w objects.json, tekstury cząsteczek PTEX; 20: obiekty stawiane przez skrypty (PlaceAtPC/PlaceAtMe/PlaceItem/PlaceItemCell) w objects.json; 19: stworzenia przywołań (GMST sMagic…ID) w objects.json; 18: części ciała wszystkich grywalnych ras (okno rasy tworzenia postaci);
                                   # 17: filmy (video/*.ogv – lokalnie przez ffmpeg), ekrany ładowania (splash/), fallback Movies_*;
 # 16: tekstury interfejsu i ikony (icons/), FontColor; 15: tekstury wody (textures/water); 14: fallbacki pogody/wody/księżyców, tekstury nieba i słońca; 13: SNDG (generatory dźwięków stworzeń); 12: world/fallbacks.json (pytania o klasę, awans); 11: mapa świata (world/map/); 10: głosy (sound/vo), muzyka (music/), szanse dźwięków regionów (etap 10); 9: stworzenia z punktów LEVC i znaczniki (etap 8); 8: siatki ścieżek PGRD w komórkach (etap 8); 2: world/records/ (etap 1); 3: rekordy etapu 3, dźwięki (sound/); 4: SPEL (etap 4); 5: skrypty; 6: dialogi (etap 6); 7: MGEF, ENCH (etap 7)
 
@@ -173,6 +173,15 @@ def sibling_kf(vfs: Vfs, mesh_key: str) -> Optional[str]:
     d, _, f = mesh_key.rpartition("/")
     k = f"{d}/x{f.rsplit('.', 1)[0]}.kf" if d else f"x{f.rsplit('.', 1)[0]}.kf"
     return k if k in vfs.files else None
+
+
+def additional_kfs(vfs: Vfs, kf_key: str) -> list[str]:
+    """Animation::loadAdditionalAnimations (OpenMW, [Game] use additional anim sources): dla „meshes/X.kf” wszystkie
+    pliki .kf z „animations/X/” (rekurencyjnie, kolejność VFS – alfabetyczna); późniejsze źródła mają pierwszeństwo."""
+    if not kf_key.startswith("meshes/") or "." not in kf_key.rsplit("/", 1)[-1]:
+        return []
+    d = "animations/" + kf_key[len("meshes/"):].rsplit(".", 1)[0] + "/"
+    return sorted(vfs.list(d, ".kf"))
 
 
 def _convert_kf_job(key, data, sha, out, t0):
@@ -409,6 +418,16 @@ def _deps(cache: Cache, key: str) -> list:
     return (c or {}).get("deps") or []
 
 
+def _base_world_key() -> str:
+    if _Base.out is None:
+        return ""
+    try:
+        st = json.loads((_Base.out / ".mwconv" / "export_state.json").read_text())
+        return hashlib.sha256(json.dumps(st.get("key"), sort_keys=True, default=str).encode()).hexdigest()
+    except (OSError, ValueError):
+        return ""
+
+
 def _flora_settings(opts):
     from . import flora
     return flora.Settings(**{k: v for k, v in (opts.flora or {}).items() if k in flora.Settings.__dataclass_fields__})
@@ -513,11 +532,19 @@ def ui_textures(vfs) -> set:
 
 
 def _copy_vfs(vfs, k: str, out: Path) -> str:
-    """Kopia pliku z VFS do <out>/<k> (zapis atomowy); „unchanged”, gdy rozmiar i czas modyfikacji się zgadzają."""
+    """Kopia pliku z VFS do <out>/<k> (zapis atomowy); „unchanged”, gdy rozmiar i czas modyfikacji się zgadzają.
+    Etap 11: w profilu z modami plik identyczny z kopią w konwersji bazowej (rozmiar i czas modyfikacji źródła)
+    nie jest kopiowany („base” – gra czyta go z bazy); jego kopia z poprzedniego zestawu modów jest usuwana."""
     info = vfs.info(k)
     if info is None:
         return "missing"
     dst = out / k
+    if _Base.out is not None and Path(_Base.out).resolve() != Path(out).resolve():
+        b = Path(_Base.out) / k
+        if b.is_file() and b.stat().st_size == info.size and abs(b.stat().st_mtime - info.mtime) < 1e-3:
+            if dst.is_file():
+                dst.unlink()
+            return "base"
     if dst.is_file() and dst.stat().st_size == info.size and abs(dst.stat().st_mtime - info.mtime) < 1e-3:
         return "unchanged"
     dst.parent.mkdir(parents=True, exist_ok=True)
@@ -532,7 +559,7 @@ def _sounds(world, vfs, out: Path, log) -> dict:
     """Etap 3: pliki dźwięków efektów (rekordy SOUN, katalog Sound/) → <out>/sound/… bez zmian formatu (WAV/MP3
     wczytuje gra). Etap 10: także głosy (Sound/Vo – kwestie dialogów i Say) oraz muzyka (Music/Explore, Battle,
     Special). Kopiowane tylko zmienione (rozmiar + czas modyfikacji) – pliki zostają lokalnie w katalogu wyników."""
-    res = {"copied": 0, "unchanged": 0, "missing": 0}
+    res = {"copied": 0, "unchanged": 0, "missing": 0, "base": 0}
     missing = []
     for s in world.records.get("SOUN", {}).values():
         f = s.get("file")
@@ -544,14 +571,14 @@ def _sounds(world, vfs, out: Path, log) -> dict:
             missing.append(f)
     extra = {}
     for prefix, name in (("sound/vo/", "voices"), ("music/", "music")):
-        c = {"copied": 0, "unchanged": 0}
+        c = {"copied": 0, "unchanged": 0, "base": 0}
         for k in vfs.list(prefix):
             if k.endswith((".mp3", ".wav")):
                 c[_copy_vfs(vfs, k, out)] += 1
         extra[name] = c
     if res["copied"] or missing or extra["voices"]["copied"] or extra["music"]["copied"]:
-        log(f"Dźwięki: skopiowano {res['copied']}, bez zmian {res['unchanged']}, brak plików {len(missing)}; "
-            f"głosy: {sum(extra['voices'].values())}, muzyka: {sum(extra['music'].values())}")
+        log(f"Dźwięki: skopiowano {res['copied']}, bez zmian {res['unchanged']}, z bazy {res['base']}, brak plików "
+            f"{len(missing)}; głosy: {extra['voices']}, muzyka: {extra['music']}")
     return {**res, "missing_sample": sorted(missing)[:10], **extra}
 
 
@@ -951,6 +978,8 @@ def run(cfg: InstallConfig, opts: Options, log: Callable[[str], None] = print) -
         emit("cancelled", stage=str(e))
         return {"cancelled": True, "stage": str(e)}
     finally:
+        from . import world as worldmod
+        worldmod.OVERLAY = None
         for s_, h in old.items():
             signal.signal(s_, h)
         if _Base.cache is not None:
@@ -975,6 +1004,9 @@ def _with_bundled_grass(cfg: InstallConfig, opts: Options, log) -> InstallConfig
 
 
 def _run(cfg: InstallConfig, opts: Options, log: Callable[[str], None] = print) -> dict:
+    probs = content_problems(cfg.content)      # przed czymkolwiek: zestaw, którego OpenMW nie wczyta
+    if probs:
+        raise ContentError("; ".join(probs))
     cfg = _with_bundled_grass(cfg, opts, log)
     out = opts.out
     out.mkdir(parents=True, exist_ok=True)
@@ -1015,7 +1047,9 @@ def _run(cfg: InstallConfig, opts: Options, log: Callable[[str], None] = print) 
                   "vfs": vfs_sig,
                   # zmiana Morrowind.ini / fallbacków openmw.cfg (np. [Movies]) wymusza eksport world/fallbacks.json
                   "fallbacks": hashlib.sha256(json.dumps(fallbacks_mod.find_values(cfg), sort_keys=True)
-                                              .encode()).hexdigest()}
+                                              .encode()).hexdigest(),
+                  # etap 11: świat profilu jest nakładką na świat bazy – nowy eksport bazy wymusza nowy eksport profilu
+                  "base_world": _base_world_key()}
     state_file = out / ".mwconv" / "export_state.json"
     state = json.loads(state_file.read_text()) if state_file.exists() else {}
     if state.get("key") == export_key and (out / "world" / "manifest.json").exists():
@@ -1026,6 +1060,9 @@ def _run(cfg: InstallConfig, opts: Options, log: Callable[[str], None] = print) 
         return _assets_only(cfg, opts, vfs, cache, state, stats, run_id, T0, log)
     emit("stage", stage="world")
     world = load_world(cfg.content, log)
+    if world.unknown_records:                  # ESMStore::load: „Unknown record” – OpenMW nie wczyta takiego pliku
+        raise ContentError("; ".join(f"{f}: nieznane rekordy {', '.join(sorted(t))}"
+                                     for f, t in world.unknown_records.items()))
     stats["world_load"] = {"content": [f.name for f in world.content],
                            "records": sum(world.record_counts.values()),
                            "cells": len(world.cells), "lands": len(world.lands), "objects": len(world.objects),
@@ -1068,6 +1105,14 @@ def _run(cfg: InstallConfig, opts: Options, log: Callable[[str], None] = print) 
             kf = sibling_kf(vfs, mk)
             if kf:
                 needed_models.add(kf)
+    # etap 11: dodatkowe źródła animacji (animations/<kf>/…) – konwertowane zawsze, gra używa ich wg ustawienia
+    additional_anims = {}
+    for kf in sorted(k for k in needed_models if k.endswith(".kf")):
+        extra = additional_kfs(vfs, kf)
+        if extra:
+            needed_models.update(extra)
+            additional_anims[kf_out_rel(kf)] = [kf_out_rel(e) for e in extra]
+    stats["additional_anims"] = {"sources": len(additional_anims), "files": sum(map(len, additional_anims.values()))}
 
     # 4. modele
     todo, skipped, from_base = _plan(cache, "model", needed_models, vfs, MODEL_CONVERTER, opts)
@@ -1114,6 +1159,12 @@ def _run(cfg: InstallConfig, opts: Options, log: Callable[[str], None] = print) 
     # 6. świat → JSON
     t = time.perf_counter()
     wdir = out / "world"
+    from . import world as worldmod
+    base_world = (_Base.out / "world") if _Base.out is not None else None
+    worldmod.OVERLAY = None
+    if base_world is not None and (base_world / "index.json").is_file():
+        # etap 11: świat profilu z modami tylko z plikami różnymi od świata bazy (gra czyta resztę z bazy)
+        worldmod.OVERLAY = worldmod.WorldOverlay(wdir, base_world)
     index = []
     for k in keys:
         mc = world.cells[k]
@@ -1150,7 +1201,10 @@ def _run(cfg: InstallConfig, opts: Options, log: Callable[[str], None] = print) 
             bp["glb"] = model_glb_rel(mk)
     actor = {"skeletons": {k: model_glb_rel(m) for k, m in ACTOR_SKELETONS.items() if vfs.exists(m)},
              "anims": {k: kf_out_rel(m) for k, m in ACTOR_ANIMS.items() if vfs.exists(m)}}
-    stats["records"] = recdec.export(world.records, wdir, write_json, extra_index={"actor": actor})
+    extra_index = {"actor": actor}
+    if additional_anims:
+        extra_index["additional_anims"] = additional_anims
+    stats["records"] = recdec.export(world.records, wdir, write_json, extra_index=extra_index)
     stats["refindex"] = _ref_index(world, wdir, write_json)
     from . import dialogue as dialmod
     dres = world.dialogue.finish()
@@ -1168,6 +1222,7 @@ def _run(cfg: InstallConfig, opts: Options, log: Callable[[str], None] = print) 
                      "records": f.num_records, "author": f.header.author} for f in world.content],
         "data_dirs": cfg.data_dirs, "archives": [os.path.basename(a) for a in cfg.archives],
         "warnings": world.warnings,
+        "validation": world.validation,             # etap 11: poprawki rekordów jak ESMStore::validate
         "units_per_meter": 69.99125109,
         "axis_mapping": "godot(x,y,z) = (mw_x, mw_z, -mw_y) / units_per_meter",
     }
@@ -1177,6 +1232,20 @@ def _run(cfg: InstallConfig, opts: Options, log: Callable[[str], None] = print) 
     stats["videos"] = video.convert_all(vfs, out, log, emit, base_out=opts.base_out if _Base.out else None)
     stats["localization"] = _localization(cfg, vfs, out, log)
     stats["flora"] = _flora(world, vfs, cfg, out, opts, keys, log)
+    if worldmod.OVERLAY is not None:
+        ov = worldmod.OVERLAY.finish()
+        worldmod.OVERLAY = None
+        if ov["units"].get("flora") == "base" or (not (wdir / "flora").exists() and (base_world / "flora").exists()):
+            fs = out / ".mwconv" / "flora_state.json"
+            try:
+                st = json.loads(fs.read_text())
+                st["same_as_base"] = True
+                fs.write_text(json.dumps(st))
+            except (OSError, ValueError):
+                pass
+        stats["world_overlay"] = ov
+        log(f"Świat profilu jako nakładka: {ov['written']} plików różnych od bazy, {ov['same_as_base']} z bazy, "
+            f"usunięte pozostałości: {ov['stale_removed']}, katalogi: {ov['units']}")
     stats["world_export"] = {"cells": len(keys), "terrain": len(terrain_json), "objects": len(objs),
                              "refs": sum(i["refs"] for i in index), "seconds": round(time.perf_counter() - t, 3),
                              "missing_models": sorted(missing_models)}

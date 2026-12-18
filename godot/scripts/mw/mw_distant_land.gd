@@ -52,8 +52,8 @@ var stats := {"chunks": 0, "built": 0, "visited": 0}
 ## Wczytanie danych; false, gdy brak world/distant (dane przed konwersją z dalekim terenem).
 func setup(root: String) -> bool:
 	data_root = root
-	var hp := root.path_join("world/distant/land.json")
-	var bp := root.path_join("world/distant/land.bin")
+	var hp := MWWorldDB.world_path(root, "distant/land.json")
+	var bp := hp.get_base_dir().path_join("land.bin")          # para z land.json (ten sam katalog)
 	if FileAccess.file_exists(hp) and FileAccess.file_exists(bp):
 		var h = JSON.parse_string(FileAccess.get_file_as_string(hp))
 		if not h is Dictionary or String(h.get("format", "")) != "mwgodot-distant":
@@ -83,6 +83,8 @@ func setup(root: String) -> bool:
 ## (jak distant.py konwertera; bez zapisu na dysk).
 func _from_terrain_json(root: String) -> bool:
 	var dir := root.path_join("world/terrain")
+	if not DirAccess.dir_exists_absolute(dir):       # dane bez terenu (np. konwersja samych wnętrz)
+		return false
 	var files := DirAccess.get_files_at(dir)
 	if files.is_empty():
 		return false

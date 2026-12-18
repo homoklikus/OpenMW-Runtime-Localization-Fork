@@ -34,7 +34,8 @@ func stream(sound_id: String) -> AudioStream:
 	var rec: Dictionary = records.record("sound", k) if records != null else {}
 	var s: AudioStream = null
 	if not rec.is_empty() and rec.has("file"):
-		var path := data_root.path_join("sound").path_join(norm(String(rec["file"])))
+		var rel := "sound".path_join(norm(String(rec["file"])))
+		var path := MWModelCache.resolve_root(data_root, rel).path_join(rel)   # etap 11: profil z modami – dźwięki bazy
 		if FileAccess.file_exists(path):
 			match path.get_extension():
 				"wav":
@@ -154,7 +155,7 @@ func file_stream(rel: String) -> AudioStream:
 		return _files[k]
 	var s: AudioStream = null
 	for cand in [k, k.get_basename() + ".mp3", k.get_basename() + ".wav"]:
-		var path := data_root.path_join(cand)
+		var path := MWModelCache.resolve_root(data_root, cand).path_join(cand)
 		if FileAccess.file_exists(path):
 			match cand.get_extension():
 				"wav": s = AudioStreamWAV.load_from_file(path)

@@ -485,7 +485,7 @@ func pay_fine(confiscate_items := true) -> void:
 
 func _markers() -> Dictionary:
 	if markers == null:
-		var d = MWWorldDB._read_json(main.db.data_root.path_join("world/markers.json"))
+		var d = MWWorldDB._read_json(main.db.wpath("markers.json"))
 		markers = d if d is Dictionary else {}
 	return markers
 

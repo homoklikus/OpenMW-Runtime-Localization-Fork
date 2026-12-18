@@ -371,7 +371,8 @@ static func bookart_path(root: String, src: String, w: int, h: int) -> String:
 	var rel := s.substr(i) if i >= 0 else "bookart/" + s
 	var cands := [rel, "%s_%d_%d.%s" % [rel.get_basename(), w, h, rel.get_extension()], "bookart/" + rel.get_file()]
 	for c in cands:
-		var png := root.path_join(String(c).get_basename() + ".png")
+		var prel := String(c).get_basename() + ".png"
+		var png := MWModelCache.resolve_root(root, prel).path_join(prel)   # etap 11: profil z modami – ilustracje bazy
 		if FileAccess.file_exists(png):
 			return png
 	return ""

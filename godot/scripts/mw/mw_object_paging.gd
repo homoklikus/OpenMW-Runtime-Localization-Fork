@@ -28,7 +28,7 @@ func cell_refs(x: int, y: int) -> Array:
 	var out := []
 	var info: Dictionary = db.find_cell(db.exterior_key(Vector2i(x, y)))
 	if not info.is_empty():
-		var c = JSON.parse_string(FileAccess.get_file_as_string(String(db.data_root).path_join("world").path_join(String(info["file"]))))
+		var c = JSON.parse_string(FileAccess.get_file_as_string(db.wpath(String(info["file"]))))
 		if c is Dictionary:
 			for r0 in c.get("refs", []):
 				var base := String(r0.get("base", ""))

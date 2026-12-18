@@ -22,12 +22,27 @@ var load_errors: Array[String] = []
 func _init(data: String, project := "") -> void:
 	data_root = data
 	project_root = project
-	var idx = _read_json(data_root.path_join("world/index.json"))
+	var idx = _read_json(world_path(data_root, "index.json"))
 	if idx is Dictionary:
 		_index = idx.get("cells", [])
-	var objs = _read_json(data_root.path_join("world/objects.json"))
+	var objs = _read_json(world_path(data_root, "objects.json"))
 	if objs is Dictionary:
 		_objects = objs
+
+## Etap 11: plik świata (rel względem world/) – najpierw z katalogu danych profilu, potem z katalogów bazowych
+## (świat profilu z modami zawiera tylko pliki różne od świata konwersji bazowej – converter WorldOverlay).
+static func world_path(root: String, rel: String) -> String:
+	var p := root.path_join("world").path_join(rel)
+	if FileAccess.file_exists(p):
+		return p
+	for r in MWModelCache.base_roots:
+		var q := String(r).path_join("world").path_join(rel)
+		if FileAccess.file_exists(q):
+			return q
+	return p
+
+func wpath(rel: String) -> String:
+	return world_path(data_root, rel)
 
 static func _read_json(path: String):
 	if not FileAccess.file_exists(path):
@@ -164,7 +179,7 @@ func raw_cell(key: String) -> Dictionary:
 		var info := find_cell(key)
 		if info.is_empty():
 			return {}
-		var c = _read_json(data_root.path_join("world").path_join(info["file"]))
+		var c = _read_json(world_path(data_root, String(info["file"])))
 		_raw_cells[key] = c if c is Dictionary else {}
 	return _raw_cells[key]
 
@@ -249,7 +264,7 @@ func get_terrain(rel: String) -> Dictionary:
 	if rel.is_empty():
 		return {}
 	if not _terrain.has(rel):
-		var t = _read_json(data_root.path_join("world").path_join(rel))
+		var t = _read_json(world_path(data_root, rel))
 		var td: Dictionary = t if t is Dictionary else {}
 		if not td.is_empty() and td.has("grid"):
 			var g := Vector2i(int(td["grid"][0]), int(td["grid"][1]))

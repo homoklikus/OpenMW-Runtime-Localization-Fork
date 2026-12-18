@@ -39,7 +39,7 @@ static func apply(data_root: String) -> int:
 ## Obraz wskaźnika: tekstura przeskalowana do 32 × 32 (filtr liniowy – SDL_HINT_RENDER_SCALE_QUALITY 1) i obrócona
 ## zgodnie z ruchem wskazówek zegara o −rot stopni (SDL_RenderCopyEx: kąt −Rotation).
 static func pointer_image(data_root: String, rel: String, rot: float) -> Image:
-	var path := data_root.path_join(rel + ".png")
+	var path := MWModelCache.resolve_root(data_root, rel + ".png").path_join(rel + ".png")
 	if data_root.is_empty() or not FileAccess.file_exists(path):
 		return null
 	var src := Image.load_from_file(path)

@@ -24,7 +24,7 @@ func load(data_root: String) -> void:
 	fb = {}
 	masser = null
 	secunda = null
-	for p in ["res://data/openmw_fallback_defaults.json", data_root.path_join("world/fallbacks.json")]:
+	for p in ["res://data/openmw_fallback_defaults.json", MWWorldDB.world_path(data_root, "fallbacks.json")]:
 		var f := FileAccess.open(p, FileAccess.READ)
 		if f == null:
 			continue

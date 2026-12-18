@@ -40,7 +40,7 @@ static func load_texture(data_root: String, name: String) -> Texture2D:
 	if _tex_cache.has(rel):
 		return _tex_cache[rel]
 	var t: Texture2D = null
-	var p := data_root.path_join(rel)
+	var p := MWModelCache.resolve_root(data_root, rel).path_join(rel)
 	if FileAccess.file_exists(p):
 		var img := Image.load_from_file(p)
 		if img != null:

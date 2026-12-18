@@ -54,12 +54,12 @@ func _t(gm: String, def: String) -> String:
 func _load_world() -> void:
 	if not _world_info.is_empty():
 		return
-	var f := FileAccess.open(data_root.path_join("world/map/map.json"), FileAccess.READ)
+	var f := FileAccess.open(MWWorldDB.world_path(data_root, "map/map.json"), FileAccess.READ)
 	if f != null:
 		var j = JSON.parse_string(f.get_as_text())
 		if j is Dictionary:
 			_world_info = j
-	var p := data_root.path_join("world/map/global.png")
+	var p := MWWorldDB.world_path(data_root, "map/map.json").get_base_dir().path_join("global.png")   # para z map.json
 	if FileAccess.file_exists(p):
 		var img := Image.load_from_file(p)
 		if img != null:

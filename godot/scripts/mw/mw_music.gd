@@ -28,12 +28,14 @@ func setup(root: String) -> void:
 
 func _register(id: String, priority: int) -> void:
 	var tracks := []
-	var dir := data_root.path_join("music").path_join(id)
-	var d := DirAccess.open(dir)
-	if d != null:
-		for f in d.get_files():
-			if f.get_extension().to_lower() in ["mp3", "wav"]:
-				tracks.append("music/%s/%s" % [id, f])
+	# etap 11: profil z modami – utwory z katalogu profilu i katalogów bazy (VFS: suma katalogów, bez powtórzeń)
+	for root in [data_root] + Array(MWModelCache.base_roots):
+		var d := DirAccess.open(String(root).path_join("music").path_join(id))
+		if d != null:
+			for f in d.get_files():
+				var t := "music/%s/%s" % [id, f]
+				if f.get_extension().to_lower() in ["mp3", "wav"] and not t in tracks:
+					tracks.append(t)
 	tracks.sort()
 	playlists[id] = {"priority": priority, "tracks": tracks, "order": _order(tracks.size(), -1)}
 
@@ -97,7 +99,7 @@ func stream_script(file: String, fade := 1.0) -> void:
 const TITLE_MUSIC := "music/special/morrowind title.mp3"
 
 func play_title() -> bool:
-	if not enabled or not FileAccess.file_exists(data_root.path_join(TITLE_MUSIC)):
+	if not enabled or not FileAccess.file_exists(MWModelCache.resolve_root(data_root, TITLE_MUSIC).path_join(TITLE_MUSIC)):
 		push_warning("Title music not found")
 		return false
 	music_type = "normal"
@@ -164,7 +166,7 @@ func _stop() -> void:
 func _start(file: String) -> void:
 	_stop()
 	track = file
-	var path := data_root.path_join(file)
+	var path := MWModelCache.resolve_root(data_root, file).path_join(file)
 	var s: AudioStream = null
 	if FileAccess.file_exists(path):
 		match file.get_extension().to_lower():
