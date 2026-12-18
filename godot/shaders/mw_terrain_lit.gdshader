@@ -2,7 +2,13 @@ shader_type spatial;
 // Teren Morrowinda oświetlany jak OpenMW 0.51 (MWLit, shaders/mw_lighting.gdshaderinc): tekstury i ich mieszanie
 // w przestrzeni gamma (bez linearyzacji), kolory wierzchołków (VCLR) jako ambient i diffuse (terrain.vert:
 // ColorMode AmbientAndDiffuse), oświetlenie na wierzchołek. Siatka 16×16 indeksów tekstur na komórkę.
+// Compatibility: ambient_light_disabled wyłącza tam także EMISSION, mgła środowiska Godota nie działa jak fog.glsl –
+// całe światło w emisji, mgła w shaderze (mw_apply_fog), bez światła otoczenia i odbić (SPECULAR = 0)
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+render_mode cull_back, specular_disabled, fog_disabled;
+#else
 render_mode cull_back, specular_disabled, ambient_light_disabled;
+#endif
 #include "res://shaders/mw_lighting.gdshaderinc"
 
 uniform sampler2DArray layers : filter_linear_mipmap, repeat_enable;
@@ -52,6 +58,12 @@ void fragment() {
 	ALBEDO = vec3(0.0);
 	vec3 shaded = mw_to_scene(c * v_shaded);
 	vec3 lit = mw_to_scene(c * v_lit);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	SPECULAR = 0.0;
+	METALLIC = 0.0;
+	EMISSION = mw_apply_fog(lit, VERTEX, false);
+	f_sun = vec3(0.0);
+#else
 	if (mw_sun_dir.w > 0.5) {
 		EMISSION = shaded;
 		f_sun = lit - shaded;
@@ -59,6 +71,7 @@ void fragment() {
 		EMISSION = lit;
 		f_sun = vec3(0.0);
 	}
+#endif
 }
 
 void light() {

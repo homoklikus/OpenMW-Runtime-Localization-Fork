@@ -145,6 +145,59 @@ func _run() -> void:
 		var p2 := root.get_viewport().get_texture().get_image().get_pixel(128, 128)
 		report["sky_rotated"] = [snappedf(p2.r, 0.01), snappedf(p2.g, 0.01)]
 		check(absf(p2.r - 0.4) < 0.05, "po obrocie punkt w kierunku obróconym jak kopuła OpenMW (%s)" % p2)
+	# kopuła gwiazd próbkowana wprost z tekstury (mapy współrzędnych UV): ten sam kolor co wypiekanie kolorów
+	# i właściwa połowa tekstury po obu stronach kształtu
+	if imgs.size() == 6:
+		var envr2 := MWEnvironment.new()
+		root.add_child(envr2)
+		await process_frame
+		var model2 := Node3D.new()
+		var half := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		half.fill(Color(0.8, 0.4, 0.2, 0.5))
+		half.fill_rect(Rect2i(32, 0, 32, 64), Color(0.2, 0.6, 0.4, 0.5))
+		half.generate_mipmaps()
+		var htex := ImageTexture.create_from_image(half)
+		model2.add_child(_quad(Vector3(1.0, 0.2, -0.5), 1.0, Color(1, 0, 0, 1), htex, "A"))
+		var u0: Array = await envr2._bake_dome(model2, func(_m, _s): return true, 256, 0)
+		var u1: Array = await envr2._bake_dome(model2, func(_m, _s): return true, 256, 1)
+		envr2.queue_free()
+		check(u0.size() == 6 and u1.size() == 6, "mapy współrzędnych kopuły gwiazd (%d, %d)" % [u0.size(), u1.size()])
+		if u0.size() == 6 and u1.size() == 6:
+			var we2: WorldEnvironment = null
+			for c in root.get_children():
+				if c is WorldEnvironment:
+					we2 = c
+			var m2 := (we2.environment.sky.sky_material as ShaderMaterial)
+			var c0 := Cubemap.new()
+			c0.create_from_images(u0)
+			var c1 := Cubemap.new()
+			c1.create_from_images(u1)
+			var emp := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+			var ce2 := Cubemap.new()
+			ce2.create_from_images([emp, emp, emp, emp, emp, emp])
+			m2.set_shader_parameter("night_top", ce2)
+			m2.set_shader_parameter("night_roll", 0.0)
+			m2.set_shader_parameter("night_uv0", c0)
+			m2.set_shader_parameter("night_uv1", c1)
+			m2.set_shader_parameter("night_stars", htex)
+			m2.set_shader_parameter("has_star_uv", 1.0)
+			var cam2 := root.get_viewport().get_camera_3d()
+			# lewa i prawa połowa kształtu A (u < ½ / u > ½): oś u wzdłuż wektora u czworokąta
+			var dA := Vector3(1.0, 0.2, -0.5).normalized()
+			var uA := dA.cross(Vector3.UP).normalized()
+			var res := []
+			for sgn in [-1.0, 1.0]:
+				cam2.look_at_from_position(Vector3.ZERO, dA * 20.0 + uA * 0.5 * sgn, Vector3.UP)
+				for i in 4:
+					await process_frame
+				await RenderingServer.frame_post_draw
+				var pq := root.get_viewport().get_texture().get_image().get_pixel(128, 128)
+				res.append([snappedf(pq.r, 0.01), snappedf(pq.g, 0.01), snappedf(pq.b, 0.01)])
+			report["star_uv"] = res
+			check(absf(res[0][0] - 0.4) < 0.05 and absf(res[0][1] - 0.2) < 0.05,
+				"UV: lewa połowa tekstury jak wypiekanie (0,4; 0,2) – %s" % [res[0]])
+			check(absf(res[1][0] - 0.1) < 0.05 and absf(res[1][1] - 0.3) < 0.05,
+				"UV: prawa połowa tekstury (0,1; 0,3) – %s" % [res[1]])
 	# rozdzielczość mapy gwiazd wg ekranu (gęstość tekseli ≥ gęstość pikseli w środku ściany)
 	var E := preload("res://scripts/mw/mw_environment.gd")
 	check(E.cube_size_for(1300.0, 60.0) == 2304 and E.cube_size_for(1080.0, 60.0) == 2048 and E.cube_size_for(500.0, 60.0) == 1024,

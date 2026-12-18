@@ -131,15 +131,23 @@ static func shader_code(alpha: String, cull: String, fog_effect: bool, opts := {
 	if unshaded:
 		modes.append("unshaded")
 	else:
-		modes.append_array(["specular_disabled", "ambient_light_disabled"])
+		# bez ambient_light_disabled: w rendererze Compatibility wyłączało także EMISSION (cała jasność MWLit poza
+		# słońcem w light()); światło otoczenia Godota i odbicia zerowe przez ALBEDO = 0 i SPECULAR = 0
+		modes.append("specular_disabled")
 	if o.no_depth_test:
 		modes.append("depth_test_disabled")
-	if fog_effect or o.fog_off:
+	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	if fog_effect or o.fog_off or (compat and not unshaded):
 		modes.append("fog_disabled")
 	# słońce: przez light() kierunkowego (cień Godota) – gdy w scenie nie ma światła kierunkowego, od razu w emisji
 	# podgląd postaci (v_preview): całe światło w emisji – bez cieni jak CharacterPreview (disableShadowsForStateSet)
 	# i bez światła kierunkowego świata gry w light()
 	var out := "if (mw_sun_dir.w > 0.5 && v_preview < 0.5) { EMISSION = shaded; f_sun = lit - shaded; } else { EMISSION = lit; f_sun = vec3(0.0); }"
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		# Compatibility: light() z SPECULAR_LIGHT daje inne natężenie niż w Forward+ (słońce ~1,4×, render_lit) –
+		# słońce w emisji jak bez światła kierunkowego (bez cieni słońca na modelach MWLit w tym rendererze)
+		# Compatibility: mgła środowiska Godota nie liczy jak fog.glsl (zakres, przestrzeń wyświetlana) – w shaderze
+		out = "if (v_preview < 0.5) { lit = mw_apply_fog(lit, VERTEX, %s); }\n\tEMISSION = lit; f_sun = vec3(0.0);" % ("true" if alpha == "add" else "false")
 	if unshaded:
 		out = "ALBEDO = lit;"
 	if fog_effect and alpha in ["blend", "add"]:
@@ -149,7 +157,7 @@ static func shader_code(alpha: String, cull: String, fog_effect: bool, opts := {
 		var add := "true" if alpha == "add" else "false"
 		out = ("if (v_preview < 0.5) { shaded = mw_apply_fog(shaded, VERTEX, %s); lit = mw_apply_fog(lit, VERTEX, %s); }\n\t" % [add, add]) + out
 	if not unshaded:
-		out = "ALBEDO = vec3(0.0);\n\t" + out
+		out = "ALBEDO = vec3(0.0);\n\tSPECULAR = 0.0;\n\tMETALLIC = 0.0;\n\t" + out
 	# nieprzezroczysty: bez zapisu ALPHA (zapis – nawet 1,0 – przenosi materiał do przebiegu przezroczystego Godota,
 	# rysowanego po wodzie: zanurzone skały widoczne nad taflą, ujęcie mur-mwlit 2026-12-15)
 	var at := ""
@@ -478,7 +486,10 @@ static func apply_node(root: Node, force_unshaded := false) -> bool:
 	var fog_fx: bool = preload("res://scripts/mw/mw_fog_effect.gd").in_use
 	var gamma: bool = preload("res://scripts/mw/mw_gamma.gd").active()
 	var changed := false
-	for n in root.find_children("*", "MeshInstance3D", true, false):
+	var meshes: Array = root.find_children("*", "MeshInstance3D", true, false)
+	if root is MeshInstance3D:
+		meshes.push_front(root)
+	for n in meshes:
 		var mi := n as MeshInstance3D
 		if mi.mesh == null or not (mi.mesh is ArrayMesh) or mi.has_meta("mw_collision_only"):
 			continue

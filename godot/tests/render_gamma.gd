@@ -215,6 +215,11 @@ func _run() -> void:
 	check(kv is Vector4 and (kv as Vector4).is_equal_approx(Vector4(0.2, 0.4, 0.6, 0.25)),
 		"gamma: klucz alfa zachowuje diffuse materiału (%s)" % str(kv))
 	croot.free()
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		# Compatibility: bez tablicy korekcji wyjścia – bufor liniowy nie jest tam używany (MWGamma.configure)
+		print("RESULT ", JSON.stringify({"checks": checks, "failures": failures, "report": report}))
+		quit(1 if not failures.is_empty() else 0)
+		return
 	# --- bufor liniowy (tryb „godot”) – bez zmian -----------------------------------------------------
 	MWGamma.set_active(false)
 	(root.get_node("WE") as WorldEnvironment).environment.adjustment_color_correction = MWGamma.lut()

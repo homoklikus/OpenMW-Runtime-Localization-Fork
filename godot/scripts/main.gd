@@ -2387,6 +2387,8 @@ func migrate_window_settings_from_save() -> void:
 ## Opcje zmieniane w trakcie gry: dźwięk, napisy, mysz, pole widzenia, odległość widzenia, cienie, mgła,
 ## V-Sync, limit FPS (bez przebudowy świata).
 func apply_live_settings() -> void:
+	# [Game] smooth animation transitions (OpenMW, domyślnie wyłączone) – AnimBlendController w warstwach animacji
+	AnimLayers.smooth_transitions = bool(settings.get("smooth_animation_transitions", false))
 	if water_reflection != null:
 		water_reflection.configure(int(settings.get("water_reflection_detail", 2)), int(settings.get("water_rtt_size", 512)))
 	preload("res://scripts/mw/mw_environment.gd").set_water_features(bool(settings.get("water_refraction", false)),
@@ -2517,11 +2519,7 @@ func apply_display() -> void:
 				var scr := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
 				# okno pomiarowe (--no-focus): stały rozmiar (wskazówki min = max) – menedżer okien z kafelkowaniem nie
 				# zmienia go wtedy (zrzuty 2026-12-17/18 miały 3440×1331, 1719×661, 1152×648 zamiast zadanego)
-				if no_input_window():
-					DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_RESIZE_DISABLED, true)
-					DisplayServer.window_set_min_size(want)
-					DisplayServer.window_set_max_size(want)
-				DisplayServer.window_set_size(want)
+				_set_window_size(want, no_input_window())
 				if scr.size.x > 0:
 					DisplayServer.window_set_position(scr.position + (scr.size - want).max(Vector2i.ZERO) / 2)
 				_want_window = want
@@ -2530,8 +2528,10 @@ func apply_display() -> void:
 var _want_window := Vector2i.ZERO
 var _window_checks := 0
 
-## Rozmiar okna po zastosowaniu (menedżer okien może go zmienić po chwili): do 3 prób przywrócenia, potem ostrzeżenie
-## MWGODOT_WARN window_size (narzędzia pomiarowe odrzucają zrzut o innym rozmiarze).
+## Rozmiar okna po zastosowaniu (menedżer okien może go zmienić po chwili – także długo po starcie: zrzut fpcmp
+## 2026-12-18 05:56 miał 1152×648 przy żądanym 1920×1080). Okno pomiarowe (--no-focus): sprawdzane przez cały
+## czas pracy (okno i obszar widoku), przywracane; pozostałe – do 3 prób. MWGODOT_WARN window_size przy każdej
+## rozbieżności (narzędzia pomiarowe odrzucają zrzut o innym rozmiarze).
 func _check_window_size() -> void:
 	if _window_checks <= 0 or DisplayServer.get_name() == "headless":
 		return
@@ -2539,13 +2539,31 @@ func _check_window_size() -> void:
 		_window_checks = 0
 		return
 	var cur := DisplayServer.window_get_size()
-	if cur == _want_window:
+	var vp := Vector2i(get_viewport().get_visible_rect().size)
+	if cur == _want_window and vp == _want_window:
 		return
-	_window_checks -= 1
-	if _window_checks <= 0:
-		print("MWGODOT_WARN window_size ", cur, " zamiast ", _want_window)
-		return
-	DisplayServer.window_set_size(_want_window)
+	print("MWGODOT_WARN window_size ", cur, " widok ", vp, " zamiast ", _want_window)
+	if not no_input_window():
+		_window_checks -= 1
+		if _window_checks <= 0:
+			return
+	_set_window_size(_want_window, no_input_window())
+
+## Rozmiar przez węzeł Window (nie bezpośrednio DisplayServer): okno główne Godota przechowuje własny rozmiar
+## i z niego liczy obszar widoku – po DisplayServer.window_set_size okno systemowe miało 1920×1080, a widok gry
+## został 1152×648 (rekord fpcmp 2026-12-18 06:30, MWGODOT_WARN „widok (1152, 648)”).
+func _set_window_size(want: Vector2i, fixed: bool) -> void:
+	var w := get_window()
+	if fixed:
+		w.unresizable = true
+		w.min_size = want
+		w.max_size = want
+	else:
+		w.min_size = Vector2i.ZERO
+		w.max_size = Vector2i.ZERO
+	w.size = want
+	if DisplayServer.window_get_size() != want:
+		DisplayServer.window_set_size(want)
 
 func _apply_settings() -> void:
 	apply_live_settings()
@@ -2890,9 +2908,23 @@ func _shot_perf_line() -> String:
 		"gpu_ms": snappedf(_shot_gpu / fr.size(), 0.01),
 		"draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)})
 
+var _shot_delay := 0
+var _seq_k := 0
+
 func _capture_tick() -> void:
 	var shot := arg("screenshot")
-	if shot.is_empty() or _frames != int(arg("shot-frames", "120")):
+	if shot.is_empty() or _frames != int(arg("shot-frames", "120")) + _shot_delay:
+		return
+	# --shot-sequence=N[,obrót_rad]: N kolejnych klatek (co 2 klatki, kamera obracana o zadany kąt w poziomie) –
+	# analiza migotania (gwiazdy, cienkie linie) w jednym procesie; pliki <zrzut>-seqK.png
+	var seq := arg("shot-sequence").split(",")
+	if _seq_k > 0:
+		shot = shot.get_basename() + "-seq%d.png" % _seq_k
+	# okno o innym rozmiarze niż żądany (menedżer okien): przywrócenie i do 60 klatek odroczenia zrzutu
+	if _want_window != Vector2i.ZERO and Vector2i(get_viewport().get_visible_rect().size) != _want_window and _shot_delay < 60:
+		_window_checks = maxi(_window_checks, 1)
+		_check_window_size()
+		_shot_delay += 1
 		return
 	if player and player.fly:
 		player.velocity = Vector3.ZERO
@@ -2921,6 +2953,12 @@ func _capture_tick() -> void:
 	print("MWGODOT_SHOT_PERF ", _shot_perf_line())
 	print("MWGODOT_SHOT ", shot, " ", img.get_width(), "x", img.get_height(), " err=", err,
 		" flora=", JSON.stringify(builder.flora.stats if builder.flora else {}))
+	if seq.size() >= 1 and not seq[0].is_empty() and _seq_k + 1 < int(seq[0]):
+		_seq_k += 1
+		if seq.size() >= 2:
+			player.rotation.y -= float(seq[1])              # odchylenie jak --look (MW: dodatnie w prawo)
+		_shot_delay += 2
+		return
 	var sp := arg("save")
 	if not sp.is_empty():
 		print("MWGODOT_SAVED ", sp, " ", save_game(sp))

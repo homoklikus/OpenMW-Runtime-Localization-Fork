@@ -11,12 +11,12 @@ extends RefCounted
 ## żółtych i ostrych (rekordy fpcmp 2026-12-18-001936 i -002905), a półprzezroczyste powierzchnie mieszały się
 ## inaczej niż w OpenMW.
 ##
-## Tryb gamma (aktywny przy oświetleniu „openmw” dla wszystkich modeli i rendererze z RenderingDevice):
+## Tryb gamma (aktywny przy oświetleniu „openmw” dla wszystkich modeli; w Compatibility bez tablicy korekcji):
 ## bufor przechowuje wartości gamma g; korekcja kolorów środowiska zamienia kodowanie sRGB wyjścia Godota na
 ## tożsamość (s → sRGB⁻¹(s)), więc na ekranie jest dokładnie g – jak w OpenMW. Shadery portu przestają potęgować
 ## (mw_gamma w zmiennych globalnych shaderów), materiały Godota (StandardMaterial3D – dekodują tekstury i kolory
 ## z sRGB) są zastępowane materiałami MWLit (oświetlane) i MWUnlit (bez cieniowania) próbkującymi surowe wartości.
-## W trybie „godot” i w rendererze Compatibility (bez LUT w tym miejscu potoku) – dotychczasowy bufor liniowy.
+## W trybie „godot” – dotychczasowy bufor liniowy.
 
 static var _active := false
 static var _configured := false
@@ -25,8 +25,9 @@ static var _configured := false
 ## i przed utworzeniem środowiska).
 static func configure() -> void:
 	var lit := preload("res://scripts/mw/mw_lit.gd")
-	set_active(lit.mode == "openmw" and lit.only_models.is_empty()
-		and RenderingServer.get_current_rendering_method() != "gl_compatibility")
+	# Compatibility: bufor 3D pokazywany bez konwersji (wartość bufora = wartość wyświetlana, pomiar 2026-12-18) –
+	# tryb gamma bez tablicy korekcji; bufor liniowy byłby tam za ciemny (g^2,2 wyświetlane wprost)
+	set_active(lit.mode == "openmw" and lit.only_models.is_empty())
 
 static func set_active(on: bool) -> void:
 	_active = on
