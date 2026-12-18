@@ -3194,3 +3194,157 @@ Wyniki lavapipe nie są równoważne RTX 5090 – obraz i animacje na RTX: § 19
 
 * Pomiar rozmiaru księżyców z profilem `official-ref-ini` – po restarcie serwera MCP `openmw-rlf` (użytkownik).
 * Renderer Compatibility: ciemne wartości poniżej ~0,1 zaniżone przez renderer (noc MAD 6,4).
+
+## 20. Domknięcie etapu 10: księżyce, sceny wypieczone, gwiazdy, renderer Compatibility, wydajność wczytywania, zgodność konfiguracji (2026-12-18, od `bb2b108789`)
+
+Zakres (polecenie z 2026-12-18 09:39): rozmiar księżyców z profilem `official-ref-ini`, ponowne wypieczenie 55 modeli
+efektów z porównaniem scen, różnica liczby gwiazd i ich stabilność, ciemne wartości w rendererze Compatibility,
+spadki do 1–7 FPS przy podróży i wczytywaniu, zgodność konfiguracji obu silników w testach i porównaniach, audyt
+końcowy, pełna regresja i RTX 5090. Wszystkie pomiary obrazu i wydajności – RTX 5090 użytkownika (okno bez fokusu,
+`--no-focus`, profil i zapisy gry w `user://soak` / tymczasowych profilach MCP); testy automatyczne – chmura
+(Xvfb + lavapipe, nie są równoważne RTX).
+
+### 20.1 Rozmiar księżyców (pkt 1) – zgodny
+
+Ujęcia `zrzuty/2026-12-18-094016` (`official-ref-ini` ↔ port, dzień 1, 23:00, kamera na niebo): średnica Massera
+367 px w OpenMW, 372 px w porcie (+1,4 %), położenie to samo, korelacja tekstury 0,79 (różnice: chmury i cieniowanie
+fazy). Dawna różnica ~1,6× wynikała z wartości zastępczych 55/20 zamiast 94/40 z Morrowind.ini (§ 19.1).
+
+### 20.2 Sceny wypieczone 55 modeli efektów (pkt 2) – zgodne z GLB
+
+* Logika wypiekania wydzielona do `scripts/mw/mw_baker.gd` (wspólna dla `tools/bake_models.gd` i nowego
+  `tools/bake_session.tscn`, uruchamianego przez MCP Godota z `res://tools/bake_config.json`, bez argumentów CLI).
+* `bake_session` po wypieczeniu porównuje każdą scenę `.scn` z modelem GLB wczytanym przez `MWModelCache`: drzewo
+  węzłów, przekształcenia, siatki, materiały, parametry CPUParticles3D, metadane.
+* Wynik na RTX: 55 modeli, 0 błędów, 329 tekstur użytych ponownie, **0 różnic struktury i parametrów**.
+  Kopie poprzednich scen: `MorrowindGoDot/base/.mwconv/kopia-meshes-e-2026-12-18/baked/` (poza repozytorium).
+* Obraz: fpcmp `rekordy/2026-12-18-094842` (sceny) ↔ `…-080251` (GLB) – liczby pikseli poświaty w tym samym zakresie;
+  różnice MAD do ~7 wynikają z losowości cząsteczek i chwili ujęcia, nie z wypiekania.
+
+### 20.3 Gwiazdy (pkt 3) – różnica liczby wyjaśniona, migotania brak
+
+* Dopasowanie gwiazd przy tym samym obrocie kopuły (`starmatch2.py`, ujęcia § 20.1, `--star-roll` z OpenMW):
+  położenia identyczne (przesunięcie 0), 63–73 % gwiazd sparowanych, stosunek kontrastu sparowanych 1,0–1,19
+  (mediana). Gwiazdy niesparowane to w obu silnikach głównie najsłabsze (kontrast 12–20 – próg detekcji), a gwiazdy
+  tylko w porcie leżą tam, gdzie w OpenMW jest gęstsza chmura (tło 20–22 wobec 15–16). Chmury są inne przy każdym
+  uruchomieniu – **różnica liczby wynika z chmur i progu, nie z renderowania gwiazd**.
+* Sekwencja 30 klatek w jednym procesie (`m-seq30`, `zrzuty/2026-12-18-112344`, obrót 0,0002 rad/klatkę, nowy
+  `flicker3.py` – dopasowanie gwiazd między kolejnymi klatkami): gwiazd o kontraście > 30: 1260–1307 (±2 %),
+  > 12: 3069–3139; **99,2 % gwiazd (min. 98,8 %) obecnych w następnej klatce**, stosunek kontrastu p10/p50/p90
+  0,74 / 0,98 / 1,27. Bez skoków liczby ani znikania gwiazd.
+* Bez dopasowanego obrotu (ujęcie `m-seq30`): OpenMW 2751, port 3139 gwiazd (> 12) – zgodnie z powyższym.
+
+### 20.4 Renderer Compatibility (pkt 4) – przyczyna znaleziona i naprawiona
+
+* **Przyczyna:** w `drivers/gles3/shaders/scene.glsl` Godot zamienia ALBEDO/EMISSION przybliżeniem
+  `srgb_to_linear` (wielomian 3. stopnia), a na końcu stosuje inne przybliżenie `linear_to_srgb`
+  (`1,055·c^0,4167 − 0,055`); to samo w `sky.glsl`. Te dwa przybliżenia nie są wzajemnie odwrotne przy małych
+  wartościach: 0,05 → 0,0275, 0,02 → 0. Nie jest to ograniczenie technologiczne, tylko para niezgodnych wzorów.
+* **Poprawka:** `shaders/mw_compat.gdshaderinc` – `mw_display()` odwraca oba przybliżenia (dokładna odwrotność
+  `linear_to_srgb`, potem 3 kroki Newtona na wielomianie); w Forward+ funkcja nic nie zmienia. Użyta w MWLit
+  (EMISSION/ALBEDO), terenie, niebie, wodzie i wodzie prostej. Pomiar: 0,01 → 0,0078, 0,05 → 0,051 (wcześniej 0,0275).
+  W Compatibility mgła MWLit liczona w shaderze (bez kompozytora) – `fog_effect` ignorowany.
+* RTX (`zrzuty/2026-12-18-112344`, port Compatibility ↔ OpenMW): noc MAD **0,96** (było 6,43), ciemne piksele
+  8,76 wobec 9,16 w OpenMW (Forward+ 9,02); wnętrze 1,65 (było 5,58); dzień 2,47 wobec ujęcia dziennego OpenMW
+  (było 4,91). Ujęcie OpenMW „m-dzien-compat” różniło się od „m-dzien” (te same ustawienia) o MAD 8,0 – na jednym
+  brak statku (zmienność OpenMW między uruchomieniami), dlatego porównanie dnia z ujęciem „m-dzien”.
+* Testy: `render_lit.gd --gamma` w Compatibility w `run_tests.sh`; `render_gamma`, `render_night_sky` w obu rendererach.
+
+### 20.5 Wydajność podróży i wczytywania (pkt 5)
+
+Narzędzie: `scripts/mw/mw_load_prof.gd` (`--load-prof=1`, `--load-prof-out`): części wczytania komórek (budowa,
+referencje wg typu, NPC z podziałem na szkielet/części/animacje, modele: odczyt sceny, materiały, instancje, teren,
+nawigacja, flora, daleki ląd) i 30 klatek po wczytaniu (czas klatki, GPU, procesor renderowania, kompilacje potoków,
+proces, fizyka, nawigacja, daleki ląd, części `--perf` > 2 ms). `soak_session` zapisuje `cellprof.jsonl`,
+`perf.jsonl`, `soak.jsonl` w `godot/tools/soak_out*/` (ignorowane przez git).
+
+**Wykryte wąskie gardła i poprawki** (każda zmierzona na RTX przed i po):
+
+| # | Przyczyna | Pomiar przed | Poprawka | Po |
+|---|---|---|---|---|
+| 1 | `build_npc_rec` czytał i parsował `.anim.json` (xbase_anim 6,0 MB, animkna 7,2 MB, 1st 3,3 MB) przy **każdym** NPC, choć biblioteka animacji była już w pamięci | 8,4 s na 13 NPC w pierwszej serii | dokumenty czytane tylko przy budowie biblioteki (także wilkołak i stworzenia dwunożne); test `anim_doc_reads` | 4,5 s (zostaje budowa bibliotek) |
+| 2 | budowa biblioteki animacji z dokumentów (setki klipów) 1–3 s na budowę w każdej sesji | `npc.anim_library` 2,9–5,4 s | pamięć podręczna bibliotek na dysku `user://anim_cache` (klucz: pliki źródłowe + czasy modyfikacji + źródło kodu budującego), zapis atomowy, `--anim-cache=0` wyłącza; test zgodności biblioteki z dysku | 0,1–0,3 s |
+| 3 | kawałek dalekich obiektów budowany w całości w jednej klatce | do 500 ms klatki, ~134 ms na kawałek | `MWObjectPaging.prepare_step` – dane komórek i modele kawałka z limitem czasu klatki, dokończenie w kolejnych | maks. 22–50 ms |
+| 4 | nawigacja: nowa komórka wypiekana z niepełnymi sąsiadami, potem sąsiedzi ponownie po każdej kolejnej | do kilkunastu odczytów geometrii na serię 9 komórek | `begin_batch/end_batch` – każda komórka raz po serii; test | 0,11–0,33 s na serię |
+| 5 | (liczba rdzeni − 1) wypieków nawigacji naraz zajmowało pulę wątków (Jolt czekał) | 15–40 FPS przez ~15 s po wejściu do wnętrza, krok fizyki 9 ms | 1 wypiek naraz jak `[Navigator] async nav mesh updater threads = 1` (`--nav-threads`) | bez okna spadku |
+| 6 | **spirala kroków fizyki:** Godot wykonuje do 8 kroków na klatkę; po długiej klatce wczytywania gra zostawała na 133 ms (7,5 FPS) na stałe – właściwe źródło „1–7 FPS po podróży” | Vivec: 7,5 FPS przez kilkadziesiąt s (2 z 2 przebiegów) | kroki na klatkę jak `PhysicsTaskScheduler::calculateStepConfig` (2; 1 gdy krok ≥ 0,95 czasu kroku; ceil(1/koszt) ≤ 10 gdy < 0,5; koszt – średnia krocząca); test | Vivec 33–70 FPS bez spirali |
+| 7 | skrypty (5,5 MB) i dialogi (24 MB) JSON parsowane przy pierwszym użyciu – pierwsza klatka po wczytaniu i pierwsze najechanie na NPC (podpowiedź z imieniem) | skrypty 554 ms w 30 klatkach po pierwszym wczytaniu | wczytywanie w tle (WorkerThreadPool) od startu gry; test | 282 ms (zostaje praca skryptów) |
+| 8 | `MWModelCache` dopisywał błąd „brak pliku” przy każdej scenie wczytanej z `baked/` | lista błędów rosła z każdym modelem | warunek `elif ps == null`; test | 0 fałszywych błędów |
+| 9 | przy wyjściu niezwolnione regiony i mapy nawigacji (RID leaked) | 1 region, 4 mapy | `clear_all` obejmuje wszystkie słowniki regionów, `_exit_tree` | – |
+
+Wczytywanie w tle (jak CellPreloader): pierścień komórek za siatką wczytanych i komórki za drzwiami w promieniu
+1000 j. (`[Cells] preload doors`) – dane komórki (JSON) po jednej na klatkę, modele przez ResourceLoader w wątkach
+(najwyżej 2 żądania naraz, `prefetch_concurrency`, kolejka; `--preload-models=0` wyłącza). Spadek Vivec do 6–7 FPS
+przypisałem najpierw wczytywaniu w tle – przebieg z wyłączonym wczytywaniem modeli też wpadł w 7,5 FPS, przebieg
+z limitem 2 kroków fizyki nie; po poprawce #6 wczytywanie modeli w tle nie zmienia FPS w Vivec (49–69 FPS,
+`soak_out_vivec_prefetch_adaptive`), a skraca wczytanie Balmory z 2,15 do ~1,0 s, więc zostaje włączone.
+
+**Wyniki na RTX** (`godot/tools/soak_out_run2` – przed, `soak_out_run13_final` – kod końcowy; 6 min, 8 miejsc
+i 5 wnętrz; czas hosta zmienny ±30 % między przebiegami):
+
+| Wczytanie | przed | po |
+|---|---|---|
+| pierwsza seria zewnętrzna (9 komórek, Seyda Neen) | 11,8 s | 2,24 s |
+| Balmora (9 komórek) | 13,0 s | 1,08 s |
+| Vivec (9 komórek) | 4,5 s | 0,69 s |
+| Ald-ruhn (9 komórek) | 3,0 s | 0,78 s |
+| wnętrza | 0,26–6,1 s (Gildia Magów 6,1 s) | 0,05–0,21 s |
+| klatki > 50 ms w 30 klatkach po serii zewnętrznej | 20–29 | 2–5 |
+| FPS sesji: najniższa próbka 5 s / średnia | 2 / 104 | 24 / 144 |
+| błędy przy wyjściu (RID nawigacji) | 2 | 0 |
+
+Klatki samego wczytania (0,6–2,8 s) są pod ekranem wczytywania, jak w OpenMW (`Scene::changeCellGrid`). Stały koszt
+Vivec (~20 ms, 220 aktywnych mikserów animacji): test A/B (`--perf-ab=anim`) nie pokazał zależności od animacji;
+główne składniki – skrypty 2,9 ms, AI 1,4 ms, magia 1 ms, reszta silnika. Pamięć: 1075 → 1838 MB maks., druga
+połowa sesji +256 MB przy odwiedzaniu nowych miejsc (pamięć podręczna modeli), bez wzrostu przy powtórkach.
+
+### 20.6 Zgodność konfiguracji obu silników (pkt 6)
+
+Wykryte niezgodności (porównania używały stałych narzędzia zamiast ustawień profilu OpenMW):
+
+* zrzuty: zasięg trawy portu 90 m wobec 4000 j. (57,15 m) w profilu; fpcmp – sztywny zasięg widzenia; ustawienia
+  portu zawsze z `official-ref`, nawet przy porównaniu z `official-ref-ini`;
+* porównania AI i podróży: port bez ustawień (np. płynne przejścia animacji wyłączone, gdy profil ma włączone).
+
+Poprawki (`profiles.py`, `capture.py`, `fpcmp.py`, `aicmp.py`, `travelcmp.py`, `fp_compare.gd`): ustawienia portu
+zawsze z profilu OpenMW przebiegu (`ref_profile` = profil planu), nowe klucze: płynne przejścia, daleki teren,
+zasięg widzenia i trawy (j. → m), small feature culling, Groundcover (włączenie, gęstość, zasięg), anizotropia,
+woda (shader, rtt size, rain ripple detail), trudność, zasięg przetwarzania aktorów. Sprawdzone po restarcie serwera
+MCP: `settings-m-dzien.json` przebiegu `…-112344` ma `grass_distance` 57,15, `view_distance` 468,173,
+`distant_terrain`, `difficulty` 0, `actors_processing_range` 7168. Testy pytest: 4 nowe (85 zaliczonych).
+
+**Błąd portu ujawniony przez zgodną konfigurację:** przy zasięgu trawy 57 m port nie rysował trawy na brzegu w ujęciu
+dziennym. Przyczyna: zasięg widoczności był ustawiony na cały MultiMesh komórki (odległość do środka komórki), a OpenMW
+odcina każdą kępę osobno (`groundcover.vert`: `length(gl_ModelViewMatrix * position) > groundcoverFadeEnd`).
+Poprawka: odcięcie na kępę w shaderze MWLit (`groundcover_fade_end`), w trybie bez MWLit – zanikanie obiektu na
+instancję; MultiMesh ukrywany dopiero dalej niż zasięg + 0,75 komórki. Po poprawce trawa na brzegu jak w OpenMW
+(`zrzuty/2026-12-18-113717`); test `test_flora`.
+
+### 20.7 Obraz – regresja końcowa (RTX, `zrzuty/2026-12-18-112344` i `…-113717`, MAD wobec OpenMW)
+
+dzień 3,66, świt 1,24, noc 0,83, deszcz 5,67, chmury 2,80, wnętrza 1,60 / 2,01, Compatibility: dzień 4,04 (2,47
+wobec „m-dzien”), noc 0,96, wnętrze 1,65; tryb „godot”: dzień 7,8, wnętrze 3,6 (założenie trybu). Wartości jak
+w § 19.6 lub lepsze; bez błędów skryptów i shaderów.
+
+### 20.8 Audyt końcowy etapu 10 (pkt 7)
+
+Przejrzane pozycje otwarte § 18.7, § 19.10 i listy z poleceń etapu: księżyce (§ 20.1), Compatibility (§ 20.4),
+gwiazdy (§ 20.3), sceny wypieczone (§ 20.2), spadki FPS (§ 20.5), konfiguracja porównań (§ 20.6) – zamknięte.
+Nowe błędy wykryte w tej części (fałszywe błędy modeli, wyciek RID nawigacji, spirala fizyki, zasięg trawy)
+naprawione w tym samym etapie. Ograniczenia, które zostają (nie są błędami portu):
+
+* OpenMW w narzędziu MCP robi jedno ujęcie na uruchomienie; chmury i obrót kopuły różnią się między uruchomieniami,
+  więc sekwencji gwiazd z OpenMW nie ma (porównanie liczby – przy dopasowanym obrocie, § 20.3).
+* Wyniki lavapipe nie są równoważne RTX 5090; pełna zgodność sprzętowa potwierdzona tylko w zakresie ujęć i sesji
+  opisanych w § 20.4–20.7.
+* Pamięć podręczna bibliotek animacji (`user://anim_cache`) nie jest automatycznie czyszczona – nowe pliki powstają
+  tylko po zmianie kodu budującego bibliotekę lub danych animacji.
+
+### 20.9 Testy
+
+`tools/run_tests.sh --keep-going` (chmura): **137/137 zaliczonych** na kodzie końcowym; pytest MCP 85/85. Nowe
+sprawdzenia: wspólna biblioteka bez ponownego odczytu dokumentów i rekordy w tle (`test_npc_weapon_anim`), pamięć
+podręczna bibliotek (`test_anim_loop`), sceny wypieczone bez fałszywych błędów i kolejka wczytywania w tle
+(`test_bake`), przygotowanie kawałka po kawałku (`test_object_paging`), seria wypieków i jeden wypiek naraz
+(`test_navmesh`), komórka za drzwiami i kroki fizyki (`test_transition`), zasięg trawy na kępę (`test_flora`),
+`render_lit --gamma` w Compatibility, ustawienia z profilu OpenMW (`test_aicmp`, `test_fpcmp`).

@@ -1,4 +1,4 @@
-# Roadmapa portu OpenMWGodot (stan: 2026-12-18, etap 10 – domknięcie, otwarte: księżyce z profilem Morrowind.ini)
+# Roadmapa portu OpenMWGodot (stan: 2026-12-18, etap 10 – zamknięty; etap 11 – dopiero po zgodzie użytkownika)
 
 Podstawa: `AUDYT-ETAP10.md`, `INWENTARYZACJA-OPENMW.md`. Zasada każdego kroku: przeniesienie z kodu OpenMW 0.51,
 test w `tools/run_tests.sh`, weryfikacja przez moduł MCP (OpenMW RLF) tam, gdzie da się porównać z OpenMW,
@@ -56,8 +56,23 @@ GrowFade, czas życia), podgląd postaci z oświetleniem CharacterPreview – **
 próbkowane bezpośrednio (liczba jak w OpenMW, sekwencja migotania stabilna); renderer Compatibility (teren, mgła);
 okno zrzutu; chowanie broni po nożu i gotowość magii potwierdzone; 12-min sesja na RTX bez błędów, pamięć stabilna
 po pierwszym przejściu miast – **zrobione**.
-Otwarte przed etapem 11: porównanie rozmiaru księżyców z profilem `official-ref-ini` (Morrowind.ini) – wymaga
-restartu serwera MCP `openmw-rlf` przez użytkownika; Compatibility – zaniżone ciemne wartości (cecha renderera).
+Pozycje otwarte z § 19 zamknięte w § 20 (poniżej).
+
+## 3b. Domknięcie etapu 10 (2026-12-18, RAPORT-ETAP10 § 20) – **zrobione**
+
+* Księżyce z profilem `official-ref-ini`: średnica Massera 372 px wobec 367 px w OpenMW (+1,4 %).
+* 55 modeli efektów wypieczonych ponownie (`tools/bake_session.tscn`), 0 różnic sceny ↔ GLB.
+* Gwiazdy: różnica liczby z chmur i progu detekcji; sekwencja 30 klatek – 99 % gwiazd stabilnych.
+* Compatibility: przyczyna – niewzajemne przybliżenia sRGB w shaderach gles3 Godota; `mw_display()` – noc MAD
+  6,43 → 0,96.
+* Wydajność wczytywania (RTX): pierwsza seria 11,8 → 2,2 s, Balmora 13,0 → 1,1 s, wnętrza do 6,1 → ≤ 0,21 s,
+  najniższe FPS sesji 2 → 24; przyczyny: ponowne parsowanie animacji przy każdym NPC, budowa bibliotek animacji,
+  kawałki dalekich obiektów, nawigacja (serie, jeden wypiek naraz), spirala kroków fizyki (kroki jak
+  calculateStepConfig OpenMW), rekordy JSON przy pierwszym użyciu; wczytywanie w tle (pierścień, drzwi).
+* Zgodność konfiguracji: porównania obrazu, fpcmp, AI i podróży z ustawieniami profilu OpenMW przebiegu; przy
+  okazji naprawiony zasięg trawy (odcięcie na kępę jak groundcover.vert).
+* Pełna regresja 137/137 (chmura), pytest MCP 85/85, sesja 6 min na RTX bez błędów.
+
 
 ## 4. Zamknięcie etapu 10
 
@@ -111,9 +126,12 @@ restartu serwera MCP `openmw-rlf` przez użytkownika; Compatibility – zaniżon
     w gamma (noc: MAD 4,43 → 0,92). Następna pozycja etapu 10: efekt rzucania w 1. osobie przy kamerze poziomej
     (§ 17.9).
 
+12. **Domknięcie etapu 10 (2026-12-18, `RAPORT-ETAP10.md` § 18–20)** – etap zamknięty. Etap 11 (mody) nie jest
+    rozpoczęty – czeka na zgodę użytkownika.
+
 ## 5. Optymalizacja (na końcu – rozpoczęta)
 
-Pomiar i dwie tury poprawek – RAPORT-ETAP10 7.21x i 7.21y (~62 → ~90 FPS w Seyda Neen na RTX 5090);
+Wczytywanie komórek i spadki FPS po podróży – zrobione w § 20.5. Pomiar i dwie tury poprawek – RAPORT-ETAP10 7.21x i 7.21y (~62 → ~90 FPS w Seyda Neen na RTX 5090);
 profiler funkcji GDScript: `tools/profile_server.gd`; small feature culling kamery (7.21z). Dalsze kandydaty
 według pomiaru: interpreter MWScript (wstępna kompilacja wyrażeń, pamięć podręczna rekordów zmiennych), AI
 (`ai.pkg.wander`, `ai.path.speeds`, `ai.idle_voice`), magia (`magic.actors.tick`), liczba wywołań rysowania
