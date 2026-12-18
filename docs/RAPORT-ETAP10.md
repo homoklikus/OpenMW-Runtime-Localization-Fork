@@ -3060,3 +3060,137 @@ testy opisują zachowanie OpenMW; błędem było mnożenie rgb tarczy przez kolo
 
 `tools/run_tests.sh --keep-going` (chmura, Xvfb + lavapipe): **135/135 zaliczonych**, bez błędów skryptów.
 Wyniki lavapipe nie są równoważne RTX 5090; obraz na RTX – § 18.1, § 18.2, § 18.4, § 18.5.
+
+## 19. Domknięcie etapu 10: konfiguracja odniesienia, ręce i efekty 1. osoby, gwiazdy, blok, renderer Compatibility, długa sesja (2026-12-18, od `f7fd5e97a1`)
+
+Zlecenie: profil OpenMW z importem Morrowind.ini i ujednolicenie konfiguracji, różnica położenia rąk 1. osoby
+(~95 px), cząsteczki w pierwszych 0,15 s rzucania, gwiazdy (z analizą migotania), księżyce, chowanie broni po
+ostatnim nożu, blok, gotowość magii, regresja bufora gamma (także tryb „godot” i renderer Compatibility), dłuższa
+sesja na RTX 5090, przegląd raportów etapu 10, pełna regresja. Wszystkie pomiary obrazu – RTX 5090 (MCP
+`openmw-rlf`: `fpcmp`, `capture`), testy – chmura (Xvfb + lavapipe).
+
+### 19.1 Profil odniesienia z Morrowind.ini (pkt 1, 5)
+
+* Nowy profil `official-ref-ini` (`OpenMW RLF/OpenMW/config/openmw-ref-ini/`): openmw.cfg profilu `official-ref`
+  + 563 wpisy `fallback=` z Morrowind.ini gracza, pozostałe pliki (settings.cfg, input, shaders) bez zmian, osobny
+  katalog danych użytkownika. Import jak `openmw-iniimporter`: `tools/MCP-openMW/scripts/ini_fallbacks.py`
+  (lista kluczy z `importer.cpp`, cp1252, sekcje, komentarze, wartości wielokrotne). Morrowind.ini i konfiguracja
+  gracza tylko czytane.
+* Porównanie z `world/fallbacks.json` portu: 36 kluczy, których port nie ma (LightAttenuation_*, Map_Travel_*,
+  PixelWater_*, Fonts_*, Blood_*) – żaden nie wpływa na obraz porównań; 7 tekstów Level_Up różni się spacją
+  na końcu. Księżyce: Masser 94, Secunda 40 (domyślne OpenMW 55/20).
+* **Ograniczenie:** serwer MCP `openmw-rlf` czyta profile przy starcie – nowy profil będzie widoczny po jego
+  restarcie (prośba do użytkownika wysłana dwukrotnie). Do tego czasu pomiar rozmiaru księżyców z profilem
+  `official-ref-ini` (pkt 5) **nie został wykonany**; pozostałe porównania mają ujednolicone dane, czas
+  (`daysPassed`, godzina), pogodę, FOV i rozdzielczość (kolejka ujęć, żądanie fpcmp).
+* Ustawienie odniesienia ważne dla animacji: `openmw-ref/settings.cfg` ma `[Game] smooth animation transitions =
+  true` (domyślnie w OpenMW `false`) – § 19.2.
+
+### 19.2 Ręce 1. osoby (pkt 2) – trzy przyczyny
+
+| # | Przyczyna | Skutek | Poprawka |
+|---|---|---|---|
+| 1 | Brak płynnych przejść animacji (`AnimBlendController`, reguły `animations/animation-config.yaml`), włączonych w profilu odniesienia | przy „target start” ręce od razu w pozie rzucania – w OpenMW 0,25 s przejścia (sineOut) | `mw_anim_layers.gd`: przejścia przy zmianie aktywnego stanu (grupa, klucz startu) w grupie kości, reguły OpenMW 0.51 (szukane od końca, `*` na początku/końcu, `$`), 14 wygładzeń, modyfikator szkieletu przed obrotem szyi 1. osoby; ustawienie `smooth_animation_transitions` (domyślnie wyłączone jak w OpenMW; fpcmp i zrzuty MCP – jak profil odniesienia) |
+| 2 | Podstawa animacji (AnimationPlayer) zawsze z Priority_Movement | stan z dołem WeaponLowerBody (blok, rzucanie) nie ruszał korzeniem i kręgosłupem stojącej postaci – kamera 1. osoby (węzeł „Camera”) przy bloku 1,3 j. zamiast 17 j. niżej | priorytet podstawy wg grupy jak `getIdlePriority` (bezczynność Default, idlesneak – dół SneakIdleLowerBody, idleswim – SwimIdle, skok – Jump, ruch – Movement) |
+| 3 | Stan początkowy cząsteczek kuli dłoni (§ 19.3) liczony w pozie bez obrotu szyi | kula ~3 j. (≈ 100 px) nad dłonią zamiast za dłonią | § 19.3 |
+
+Wynik (`rekordy/2026-12-18-080251`, znaczniki emiterów – `…-064342`, `…-064750`): w chwili „target start” dłonie
+na tej samej wysokości i kula za dłonią jak w OpenMW; rzucanie na siebie – obraz praktycznie identyczny; blok –
+kamera 120,1/107,95/114,39 wobec OpenMW 119,65/107,54/115,26 (0,1/0,32/0,83 s po „block start”). Czas animacji
+w chwili ujęcia: port 0,026–0,036 s, OpenMW 0,029–0,055 s (zrzut OpenMW potrafi się spóźnić o klatkę – porównania
+wg czasu animacji, nie nazwy ujęcia).
+
+### 19.3 Cząsteczki w pierwszych 0,15 s rzucania (pkt 3)
+
+* Przyczyna: OpenMW tworzy przy wczytaniu modelu cząsteczki zapisane w NIF (`handleParticleInitialState`; w
+  układzie świata ustawiane w pierwszym przejściu aktualizacji – `InitWorldSpaceParticlesCallback`) – kula dłoni
+  `hand01` ma od razu 46–47 cząsteczek w wieku 0–0,72 s. Port startował od pustego systemu.
+* Konwerter: odczyt `NiParticleInfo` (wiek, czas życia, kod wierzchołka), `mw_particles.initial` (liczba, maks.
+  i średni wiek – filtr jak OpenMW: `num_active`, czas życia > 0, kod < liczby wierzchołków); `VFX_CONVERTER`
+  0.1.5. Port: `preprocess` = maks. wiek; restart systemu w chwili 0 efektu (także przed oknem emisji), dla efektu
+  na kości – po aktualizacji szkieletu (`skeleton_updated`, po modyfikatorach). Przy pierwszej wersji (stan
+  początkowy w _ready) kula zostawała ~100 px nad dłonią – znaleziona znacznikami emiterów na zrzutach.
+* **Dane gracza:** za zgodą – ponownie przekonwertowane tylko `meshes/e/*.glb` (55 plików; kopia poprzednich
+  w `MorrowindGoDot/base/.mwconv/kopia-meshes-e-2026-12-18`). Nowe GLB mają też pola konwertera etapu 10
+  (materiał cząsteczek, `accel` grawitacji, `mw_color_mode`), które port już obsługiwał. Sceny wypieczone (.scn)
+  tych modeli są starsze od GLB – gra wczytuje GLB (wypiekanie przy następnej konwersji). Modele spoza
+  `meshes/e/` dostaną stan początkowy przy kolejnej konwersji (wersja VFX obejmuje też pociski).
+* Pomiar (piksele kuli w dolnej połowie ekranu, ten sam czas animacji): przed – port 5,7 tys. wobec 8,8 tys.
+  (OpenMW) przy 0 s; po – kula w tym samym miejscu i podobnej wielkości (rzucanie na siebie: 8,4 tys. / 6,6 tys.,
+  21,0 tys. / 22,0 tys.); dla „target” liczba zależy od zasłonięcia przez dłoń i dokładnej klatki.
+
+### 19.4 Gwiazdy i migotanie (pkt 4)
+
+* Hipoteza podwójnego próbkowania potwierdzona: kopuła nocy → mapa sześcienna → ekran rozmywała gwiazdy.
+  Teraz mapy sześcienne zawierają tylko współrzędne UV kopuły (dwie mapy RGBAH), a tekstura gwiazd jest próbkowana
+  bezpośrednio (`textureGrad` z pochodnymi UV z zawijaniem, mipmapy, filtrowanie anizotropowe, przestrzeń gamma
+  jak reszta nieba); rozdzielczość map pośrednich nie ogranicza już ostrości.
+* Wykrywanie gwiazd (maksima lokalne ponad tło, `stars.py`): przed (`zrzuty/2026-12-18-020308`) port
+  1552/454 gwiazd (kontrast > 12/> 30) wobec 2076/706 w OpenMW, po (`…-070156`) 2049/806 wobec 2109/734
+  i 2928/1093 wobec 3245/1044; średni kontrast 34 / 32.
+* Migotanie: sekwencja 6 klatek w jednym procesie z obrotem kamery o 0,0005 rad na klatkę (`--shot-sequence`,
+  `port_settings.shot_sequence`): liczba gwiazd stała (1335 → 1331), 68–85 % gwiazd zachowuje kontrast > 30,
+  zmienność kontrastu (mediana / p90) 0,21 / 0,41 przy przesunięciu o ułamek piksela – bez skoków liczby.
+  **Ograniczenie:** OpenMW w narzędziu MCP robi jedno ujęcie na uruchomienie, a kopuła nocy ma inny obrót przy
+  każdym starcie – sekwencji odniesienia z OpenMW nie da się zebrać bez nowego scenariusza.
+
+### 19.5 Chowanie broni, blok, gotowość magii (pkt 6)
+
+* Wpisy § 18.7 o nożu i gotowości magii były nieaktualne (rozwiązane w § 14). Ponowna weryfikacja
+  (`rekordy/2026-12-18-073209`): nóż – „unequip stop” pięści 4,850 s (OpenMW 4,844), gwiazdka 4,848 (4,841),
+  koniec gotowości magii 4,942 (4,945).
+* Blok: nowy scenariusz fpcmp (`shield`, `block`) – udany blok po 0,2 s gotowości; OpenMW przez
+  `playBlendedAnimation('shield', …)` z priorytetami `refreshHitRecoilAnims`. Błąd scenariusza: tarcza nie trafiała
+  do ekwipunku OpenMW (`ipairs` kończył listę na braku amunicji) – poprawione. Błąd portu – § 19.2 #2.
+  Po poprawce kamera i tarcza zgodne (§ 19.2).
+
+### 19.6 Bufor gamma – regresja (pkt 7)
+
+Tryb „openmw”, RTX (`zrzuty/2026-12-18-071843`, MAD / p95 kafli): dzień 3,05 / 10,0, świt 1,18 / 3,4, noc
+0,87 / 2,9, deszcz 5,46 / 22,1, chmury 2,76 / 10,5, wnętrza 1,41 / 2,8 i 1,80 / 6,0 – jak w § 18 (bez regresji;
+przezroczystość, addytywne, woda, pogoda, światła dynamiczne we wnętrzach w tych ujęciach).
+
+* Tryb „godot” (`lighting_model`): dzień 13,2, wnętrze 3,4 – zgodnie z założeniem trybu (oświetlenie Godota,
+  nie OpenMW), bez błędów.
+* Renderer Compatibility – wykryte i naprawione: teren bez emisji i ze światłem otoczenia/odbiciami Godota
+  (`ambient_light_disabled` wyłącza tam też EMISSION) i brak mgły (efekt kompozytora niedostępny, mgła środowiska
+  nie liczy jak fog.glsl) – dzień MAD 22,1. Teraz w Compatibility bufor gamma (bez tablicy LUT), słońce w emisji,
+  mgła fog.glsl w shaderach MWLit i terenu (`CURRENT_RENDERER`), bez światła otoczenia i odbić: dzień 4,91, wnętrze
+  5,58, noc 6,43. Noc ciemniejsza: renderer Compatibility zaniża wartości poniżej ~0,1 (0,05 → 0,028) – cecha
+  renderera (pomiar § 18), w Forward+ nie występuje. Zrzuty z innym rendererem: `port_settings.rendering_method`.
+* Okno zrzutu 1152×648 zamiast 1920×1080 (powtarzalne): rozmiar ustawiany przez DisplayServer nie zmieniał rozmiaru
+  węzła Window – obszar widoku zostawał 1152×648. Teraz przez węzeł Window (min/max/rozmiar).
+
+### 19.7 Dłuższa sesja na RTX 5090 (pkt 8)
+
+Nowe narzędzie `godot/tools/soak_session.tscn` (uruchamiane przez MCP Godota, okno bez fokusu, profil i zapisy
+w `user://soak`): 12 min, 16 odwiedzin 8 miast i 5 wnętrz, marsz z obrotem, wiersz co 5 s.
+
+* Błędy skryptów i shaderów: 0; pauz (okna) 0; kod wyjścia 0.
+* Pamięć statyczna: 1091 MB na starcie, 2051 MB maks. po pierwszym przejściu wszystkich miejsc, przy ponownych
+  odwiedzinach Seyda Neen i Balmory 2032–2033 MB (bez dalszego wzrostu – pamięć podręczna modeli); VRAM 402 → 660 MB.
+* FPS: średnio 106, typowo 50–90 w miastach; spadki do 1–7 FPS w klatkach wczytywania komórek po podróży.
+* Ostrzeżenia: „owner inconsistent” przy odświeżaniu cząsteczek scen wypieczonych – naprawione; nawigacja Godota
+  (zaokrąglenie wymiarów agenta, krawędzie siatki) – ostrzeżenia silnika; przy wyjściu niezwolnione RID nawigacji
+  (tylko zamknięcie procesu).
+
+### 19.8 Przegląd raportów etapu 10 (pkt 9)
+
+Pozycje oznaczone wcześniej jako rozwiązane, sprawdzone ponownie: nóż i gotowość magii (§ 14, potwierdzone
+§ 19.5), okno zrzutu (§ 18, wróciło – naprawione u źródła § 19.6), obraz całej sceny (§ 18.2 – bez regresji),
+efekty rzucania (§ 18.1 – zgodne, pozostała różnica wyjaśniona w § 19.2/§ 19.3), gwiazdy (§ 18.5 – zamknięte),
+woda, pogoda, wnętrza (MAD jak w § 17–18). § 18.7 – wszystkie pozycje rozwiązane poza porównaniem rozmiaru
+księżyców (§ 19.1, wymaga restartu serwera MCP).
+
+### 19.9 Testy
+
+`tools/run_tests.sh --keep-going` (chmura, Xvfb + lavapipe): **136/136 zaliczonych**, bez błędów skryptów; nowe
+sprawdzenia: stan początkowy cząsteczek (konwerter, `test_controllers`, `test_spell_vfx` – także efekt na kości),
+priorytet podstawy, reguły i wygładzenia przejść, płynne przejście na szkielecie (`test_anim_layers`), efekty
+1. osoby z własną głębią (`test_first_person`), UV gwiazd (`render_night_sky`), `render_gamma` w Compatibility.
+Wyniki lavapipe nie są równoważne RTX 5090 – obraz i animacje na RTX: § 19.2–19.7.
+
+### 19.10 Otwarte
+
+* Pomiar rozmiaru księżyców z profilem `official-ref-ini` – po restarcie serwera MCP `openmw-rlf` (użytkownik).
+* Renderer Compatibility: ciemne wartości poniżej ~0,1 zaniżone przez renderer (noc MAD 6,4).

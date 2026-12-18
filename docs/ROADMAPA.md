@@ -1,4 +1,4 @@
-# Roadmapa portu OpenMWGodot (stan: 2026-12-18, etap 10 w toku)
+# Roadmapa portu OpenMWGodot (stan: 2026-12-18, etap 10 – domknięcie, otwarte: księżyce z profilem Morrowind.ini)
 
 Podstawa: `AUDYT-ETAP10.md`, `INWENTARYZACJA-OPENMW.md`. Zasada każdego kroku: przeniesienie z kodu OpenMW 0.51,
 test w `tools/run_tests.sh`, weryfikacja przez moduł MCP (OpenMW RLF) tam, gdzie da się porównać z OpenMW,
@@ -47,13 +47,17 @@ Priorytety: **P1** – widoczne w każdej sesji gry, **P2** – częste, **P3** 
 | 3.5 | Menu kontrolera (controller menus) dla pada – **część 1 zrobiona**: ustawienia [GUI] controller menus / trigger press / release, aktywne okno i przełączanie okien spustami, pasek podpowiedzi z ikonami wg typu pada, kursor pada wg okna; okna: pytanie, okno z przyciskami, ilość, menu główne, odpoczynek, książka/zwój, awans, zapis/wczytanie, opcje (test_controller_menus). **Część 2a zrobiona:** tryb menu – mapa, ekwipunek, magia, statystyki (zakładki, okno aktywne na cały ekran), pojemnik, towarzysz, handel (fokus siatki przedmiotów, kategorie L1/R1, X – upuść / weź wszystko / oferta). **Część 2b zrobiona:** rozmowa (tematy, „Żegnaj”, odpowiedzi), perswazja, dziennik (strony, indeks tematów, listy tematów i zadań), szybkie klawisze (z przypisaniem i wyborem magii), usługi (podróż, trening, zaklęcia, naprawa u kupca). **Część 2c zrobiona:** kreator postaci (rasa, klasa, znak, podsumowanie, okna klas), alchemia (lista filtrów, ilość L1/R1), zaklinanie i tworzenie czarów (dwie kolumny efektów, okno edycji efektu z suwakami, wybór atrybutu/umiejętności), naprawa i ładowanie narzędziem (ItemChargeView), wybór przedmiotu (ItemSelectionDialog), podpowiedzi pada ([GUI] controller tooltips, R3) (test_controller_craft). **Zrobione** (z przesuwaniem mapy okolicy i świata – przeciąganie, krzyżak) | P3 |
 | 3.6 | Wampiryzm (głowa wampira), wilkołactwo (rozmowy, ekwipunek, sen) – **zrobione**: odmowy aktywacji NPC, stworzeń (także zwłok), pojemników, przedmiotów, książek i aktywatorów z dźwiękami Wolf*, sWerewolfPopup w nazwie NPC (pełna pomoc – „(imię)”), obciążenie 0, fWereWolfRunMult i brak kroków przy biegu bez broni, ikona tx_werewolf_hand, ShowRestMenu z łóżkiem (sleepInBed: wilkołak, wrogowie, cudze łóżko OT_SleepingInOwnedBed; z łóżkiem sen także w powietrzu i w komórce NoSleep), przebudowa wyglądu przy zmianie wampiryzmu (test_werewolf_rules) | P3 |
 
-## 3a. Stan 2026-12-18 (RAPORT-ETAP10 § 18)
+## 3a. Stan 2026-12-18 (RAPORT-ETAP10 § 18–19)
 
 Bufor sceny w wartościach gamma jak OpenMW, efekty rzucania w 1. osobie (kamera, cząsteczki lokalne, skala
-GrowFade, czas życia), podgląd postaci z oświetleniem CharacterPreview – **zrobione** i porównane na RTX 5090.
-Otwarte przed etapem 11: ręce 1. osoby tuż po „target start”, jasność kul rzucania w pierwszych 0,15 s, gęstość
-gwiazd (podwójne próbkowanie kopuły), chowanie broni po ostatnim rzuconym nożu, blok w 1. osobie, gotowość magii.
-Porównanie rozmiaru księżyców wymaga profilu referencyjnego OpenMW z importem Morrowind.ini.
+GrowFade, czas życia), podgląd postaci z oświetleniem CharacterPreview – **zrobione** i porównane na RTX 5090 (§ 18).
+§ 19: płynne przejścia animacji (smooth animation transitions) i priorytet podstawy jak getIdlePriority – ręce
+1. osoby i blok zgodne z OpenMW; stan początkowy cząsteczek z NIF (kula dłoni od pierwszej klatki); gwiazdy
+próbkowane bezpośrednio (liczba jak w OpenMW, sekwencja migotania stabilna); renderer Compatibility (teren, mgła);
+okno zrzutu; chowanie broni po nożu i gotowość magii potwierdzone; 12-min sesja na RTX bez błędów, pamięć stabilna
+po pierwszym przejściu miast – **zrobione**.
+Otwarte przed etapem 11: porównanie rozmiaru księżyców z profilem `official-ref-ini` (Morrowind.ini) – wymaga
+restartu serwera MCP `openmw-rlf` przez użytkownika; Compatibility – zaniżone ciemne wartości (cecha renderera).
 
 ## 4. Zamknięcie etapu 10
 
