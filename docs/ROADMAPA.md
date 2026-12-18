@@ -139,13 +139,22 @@ Yes/Copy/No przy brakujących plikach zawartości (obiekty zachowane – zasada 
 (animacje NPC, tekstury, dźwięki – błąd); kroki fizyki bez spowalniania czasu symulacji (sprawdzone też na RTX 5090);
 testy na prawdziwych modach z GitHuba (MIT).
 
+Zrobione (część 11A, domknięcie – raport § 13): weryfikacja eksportu świata bazy v26 (kopia, 2887 komórek, 0 różnic),
+porównanie rekordów z OpenMW z modem (2078 rekordów, 0 różnic), blokada modów z Lua/MWSE/MGE XE (zgoda tylko jawna),
+konwersja przyrostowa na pełnej bazie (instalacja moda 20,8 s, aktualizacja, usunięcie, kolejność, czyszczenie
+nakładki), zapisy przy wyłączeniu/włączeniu moda, duże syntetyczne zestawy modów.
+
 Otwarte:
-1. Mody średnie i duże (Patch for Purists, Tamriel Data + TR_Mainland) – hosty gitlab.com i modding-openmw.gitlab.io
-   wciąż zablokowane w sesji albo archiwa od użytkownika. *Użytkownik.*
-2. Porównanie rekordów z OpenMW na profilu `official-ref-mta` – po restarcie serwera MCP openmw-rlf. *Użytkownik.*
-3. Ponowny eksport świata konwersji bazowej (wersja 24 → 26; zasoby bez zmian) – za zgodą użytkownika.
-4. `animations/animation-config.yaml` z modów (teraz reguły domyślne OpenMW).
-5. Lua OpenMW – decyzja o osobnym etapie (zakres w § 5 raportu); MWSE i MGE XE – poza zasięgiem (także w OpenMW).
+1. Patch for Purists, Tamriel Data + TR_Mainland – po uzyskaniu archiwów. *Użytkownik.*
+2. Restart serwera MCP openmw-rlf (profil `official-ref-mta` – teraz porównanie przez czasową podmianę cfg). *Użytkownik.*
+3. `animations/animation-config.yaml` z modów (teraz reguły domyślne OpenMW).
+
+## 1b. Etap 11B – Lua zgodne z API OpenMW 0.51 (od 2026-12-18, `RAPORT-ETAP11.md` § 14)
+
+Kierunek: rdzeń Lua OpenMW (`components/lua`: LuaState z piaskownicą, ScriptsContainer, openmw.util, openmw.async,
+serializacja, storage) i skrypty `files/data/scripts/omw` używane bez przepisywania, w GDExtension `mw_lua`
+(sol3 i LuaJIT jak w OpenMW); powiązania silnika (`apps/openmw/mwlua`: core, world, types, self, nearby, ui, input)
+przenoszone plik po pliku na warstwę mostu do stanu gry portu. MWSE i MGE XE – nie.
 
 ## 5. Optymalizacja (na końcu – rozpoczęta)
 

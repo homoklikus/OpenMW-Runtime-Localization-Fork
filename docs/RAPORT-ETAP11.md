@@ -301,3 +301,139 @@ z samym światem – animacje i tekstura z bazy), na RTX – § 6.
 * Dane gry, konfiguracja gracza, konwersja bazowa `MorrowindGoDot/base` i zapisy – bez zmian. Testowe konwersje
   i mody: `OpenMWGoDot/.mwgodot-e11/` (poza repozytorium, nie do publikacji – zawierają przekonwertowane zasoby gry).
   `godot/tools/soak_config.json` przywrócony do stanu sprzed testów.
+
+## 13. Część 11A – domknięcie (2026-12-18 wieczór)
+
+### 13.1. Eksport świata konwersji bazowej v24 → v26
+
+Świat bazy (`MorrowindGoDot/base`) był już w wersji 26 – przeeksportował go launcher przy uruchomieniu gry
+(18.12, 19:44, przed tą częścią; launcher wykrywa zmianę wersji eksportu i robi to sam). Kopii sprzed tego eksportu
+nie ma; świat jest wynikiem konwersji z oryginalnych plików, więc nic nie zostało utracone. Teraz:
+* kopia zapasowa bieżącego świata i stanu eksportu: `MorrowindGoDot/kopie-etap11/base-world-v26-2026-12-18/`
+  (5179 plików, 367 MB, `world.md5` sprawdzony po skopiowaniu);
+* weryfikacja niezależna od pipeline'u – nowe narzędzie `tools/verify_world_export.py` (wczytuje pliki zawartości,
+  odtwarza w pamięci komórki, rekordy, indeks referencji i dialogi i porównuje z plikami): sumy SHA-256 plików
+  zawartości zgodne z manifestem, wersja 26 i „complete”, walidacja rekordów równa manifestowi, **2887/2887 komórek,
+  3059 plików zgodnych**, z czego 134 różnią się tylko ostatnim bitem liczb (kwaterniony drzwi liczone inną biblioteką
+  matematyczną w VM niż na komputerze użytkownika – porównanie z tolerancją 1e-9), 0 różnic, 0 brakujących.
+
+### 13.2. Porównanie rekordów z OpenMW (profil z modem)
+
+OpenMW 0.51 (Flatpak) z Dynamic Morag Tong Armor (ESP, bez Lua – jak port) przez MCP `openmw_record_compare_start`
+na rekordach portu z pełnej bazy + profilu z modem (`.mwgodot-e11/full_mta/records_merged`): **2078 rekordów,
+20 080 pól, 0 różnic, 0 brakujących po którejś stronie** (17 typów + GMST + GLOB; OpenMW wczytał
+`Dynamic_Morag_Tong_Armor.esp`, w próbce rekordy moda `nx9_*`). Serwer MCP wczytuje listę profili przy starcie,
+więc zamiast `official-ref-mta` użyłem `official-ref-ini` z czasowo podmienionym `openmw.cfg` (kopia → podmiana →
+porównanie → przywrócenie, suma MD5 zgodna z oryginałem). Profil `official-ref-mta` zostaje na po restarcie serwera.
+W katalogu `OpenMW RLF/OpenMW/config/openmw-ref-ini/` został plik kopii `openmw.cfg.bak-etap11` (usuwanie w tym
+folderze nie jest dozwolone w tej sesji) – można go usunąć.
+
+### 13.3. Blokada modów z nieobsługiwanymi mechanizmami
+
+Mod wymagający Lua OpenMW (`.omwscripts`, rekordy `LUAL` w pluginie), MWSE albo MGE XE jest **zablokowany**:
+`resolve` nie dodaje jego katalogów, archiwów ani pluginów do konfiguracji gry i konwersji (`Resolution.blocked`),
+także gdy profil ma go włączonego. Na liście modów: „[zablokowany]”, w opisie przyczyna, w podsumowaniu czerwona
+pozycja „Zablokowane mody”. Włączenie tylko po świadomej zgodzie: przycisk „Zezwól mimo nieobsługiwanych
+mechanizmów…” z potwierdzeniem opisującym ryzyko (także dla zapisów gry), zapis w `mod.json`
+(`allow_unsupported`), cofany tym samym przyciskiem. Post-processing `.omwfx` i czcionki nie blokują (grafika,
+interfejs – nie mechanika). Testy: `test_mod_variants_order_and_features`, `test_real_mods.py` (PCP, MTA, NPCs Go Home
+– zablokowane, potem zgoda), launcher `test_mod_plugin_variants_and_order` (odmowa w potwierdzeniu – bez zmian).
+
+### 13.4. Konwersja przyrostowa na pełnej bazie
+
+Na komputerze użytkownika (ścieżki jak w launcherze; uruchomienie przez MCP Godota: `godot/tools/host_job.tscn`
+z poleceniem w lokalnym `host_job.json`), pełna baza (2887 komórek, 7532 modele, 6305 tekstur), profil testowy w
+`.mwgodot-e11/full`, narzędzie `tools/mod_incremental_full.py`:
+
+| Krok | Czas | Do konwersji | Usunięte z nakładki | Świat profilu (weryfikacja) |
+|---|---|---|---|---|
+| A instalacja MTA | 20,8 s (wcześniej 172 s) | 12 modeli, 7 tekstur | – | 2887 komórek, 0 różnic |
+| B bez zmian | 1,0 s | – | – | – |
+| C aktualizacja MTA (tekstura, wartość zbroi 700 → 4321) | 20,1 s | 1 tekstura | – | 0 różnic, wartość 4321 w profilu |
+| D zamiennik tekstury bazowej + plugin PCP | 20,6 s | 1 tekstura | – | – |
+| D2 zmiana kolejności PCP ↔ MTA | 19,7 s | – | – | 0 różnic |
+| E usunięcie zamiennika | 19,7 s | – | 1 tekstura (zasłaniała bazę) | – |
+| F usunięcie MTA | 19,6 s | – | 12 modeli, 7 tekstur, puste katalogi | 0 różnic |
+
+Baza po wszystkich krokach bez zmian (MD5 świata, czas modyfikacji pamięci podręcznej). Naprawione przy tym:
+* **wynik zasobu z poprzedniego zestawu modów zasłaniał bazę** – po wyłączeniu moda zastępującego teksturę jej PNG
+  zostawał w profilu, a gra szuka najpierw w profilu. Teraz zasób „z bazy” usuwa wcześniejszy wynik z profilu i wpis
+  pamięci podręcznej, a zasoby, których nie ma już w VFS (usunięty mod), są usuwane razem z pustymi katalogami
+  (`_drop_overlay_output`, `_purge_stale_overlay`; test `test_overlay_removes_outputs_shadowing_base`);
+* roślinność liczona od nowa w każdym profilu (150 s), choć wynik był identyczny z bazą – teraz odcisk wejścia
+  (teren, ustawienia, groundcover, modele Remirosa) równy odciskowi bazy → wynik z bazy bez liczenia
+  (`test_overlay_flora_from_base_without_recompute`).
+
+### 13.5. Zapisy przy wyłączeniu i ponownym włączeniu moda
+
+`test_save_mod_cycle.gd` – trzy procesy gry na danych z modem / bez / z modem (`mwg_actors.esp`: NPC, przedmioty,
+skrypty, zadanie `synth_q`), wspólny katalog zapisów:
+1. z modem: wpisy zadania (10, 20), przedmiot moda w ekwipunku, wyłączony obiekt moda, zmienna lokalna obiektu moda,
+   działający skrypt globalny moda → zapis S1;
+2. bez moda: S1 przez pytanie o brakujący plik („Yes”) – gra działa, dziennik i ekwipunek otwierają się bez błędów,
+   skrypt globalny bez rekordu nie wykonuje się i nie zgłasza błędów co klatkę, cały stan moda zostaje w stanie gry →
+   zapis S2; **S1 bajt w bajt nietknięty**;
+3. z modem: S2 bez pytania – zadanie i wpisy, przedmiot, wyłączony obiekt, zmienna lokalna i skrypt globalny wracają.
+
+### 13.6. Duże syntetyczne zestawy modów
+
+`converter/mwconv/synthetic_modset.py` (generator o znanym wyniku) i `tests/test_large_modsets.py`:
+* 300 pluginów: łańcuchy masterów, nadpisania (ostatni wygrywa), usunięcia DELE, listy poziomowane (zastępowanie),
+  wspólna komórka (302 obiekty), odpowiedzi dialogu wstawiane za poprzednie (kolejność = kolejność ładowania); zła
+  kolejność w łańcuchu wykrywana; wczytanie < 0,1 s;
+* 150 modów w magazynie launchera: kolejność domyślna, odwrotna kolejność jawna poprawiona do łańcuchów, konflikt
+  pliku wspólnego dla 150 modów (wygrywa ostatni), wyłączony mod w łańcuchu → brak mastera u następnego;
+* nakładka profilu na 60 modach i po usunięciu połowy – świat profilu poprawny (weryfikacja niezależna), komórki
+  usuniętych modów usunięte.
+Te testy nie zastępują Patch for Purists, Tamriel Data i Tamriel Rebuilt – czekają na archiwa.
+
+## 14. Część 11B – Lua zgodne z API OpenMW 0.51: analiza i pierwszy krok
+
+### 14.1. Co da się wziąć z OpenMW zamiast pisać od zera
+
+| Warstwa OpenMW 0.51 | Rozmiar | Zależności | Decyzja |
+|---|---|---|---|
+| `components/lua` – LuaState (piaskownica, `require`, limity), ScriptsContainer (handlery silnika i zdarzeń, interfejsy, timery, zapis), serializacja, `openmw.util`, `openmw.async`, storage, konfiguracja `.omwscripts`, inputactions, utf8 | ~5,3 tys. wierszy C++ | sol3 (w `extern/`), LuaJIT, nagłówki osg (wektory, macierze), VFS, `esm/luascripts`, debuglog | **bez zmian** – kompiluje się poza OpenMW z małymi podkładkami |
+| `files/data/scripts/omw/*` – wbudowane interfejsy w Lua (aktywacja, AI, kamera, sterowanie, walka, mechanika, UI ustawień, konsola, muzyka) | 40 plików, ~5,2 tys. wierszy Lua | API `openmw.*` | **bez zmian** – po dostarczeniu powiązań silnika |
+| `apps/openmw/mwlua` – powiązania silnika: `openmw.core`, `world`, `types`, `self`, `nearby`, `ui`, `input`, `camera`, `animation`, `sound` … | ~14,6 tys. wierszy C++ | MWWorld, MWMechanics, MWRender, MWGui (silnik OpenMW) | **przenoszone plik po pliku** na most do stanu gry portu (sygnatury, walidacja i semantyka z kodu OpenMW; wywołania silnika → most) |
+| `components/lua_ui` (UI z Lua na MyGUI) | ~1,7 tys. | MyGUI | później – na kontrolkach Godota (zgodnie z zakazem modernizacji UI: odwzorowanie, nie nowy interfejs) |
+| `components/l10n` (ICU MessageFormat) | – | ICU | zamiast ICU – istniejący mechanizm `l10n` portu (liczby mnogie już działają), w razie potrzeby ICU |
+
+Licencje: OpenMW GPL-3.0 (port też GPL-3.0), sol3 MIT, LuaJIT MIT, OSG OSGPL – zgodne. Kodu OpenMW nie kopiuję do
+repozytorium: `gdextension_lua/fetch_deps.sh` pobiera przypięte wersje (OpenMW 0.51.0, LuaJIT `b82d612f`, OSG) do
+`third_party/` (poza Gitem).
+
+### 14.2. Zrobione
+
+* **GDExtension `mw_lua`** (`gdextension_lua/`, godot-cpp 4.5 jak `mw_native`): `components/lua` z OpenMW 0.51 bez
+  zmian + podkładki tylko tam, gdzie OpenMW sięga po resztę silnika (jedna funkcja MyGUI, konfiguracja osg,
+  `osg::notify`, kolor bez sceneutil, ESMReader/ESMWriter nieużywane – stan zapisu idzie do JSON). Klasa
+  `MWLuaRuntime`: VFS z katalogów danych (późniejszy zastępuje plik), konfiguracja z `.omwscripts`, skrypty GLOBAL,
+  `update` (timery czasu symulacji i gry, `onUpdate`), zdarzenia z danymi z GDScriptu (serializacja OpenMW), zapis i
+  odczyt stanu skryptów (`onSave`/`onLoad`, timery) do struktury nadającej się do zapisu gry, dziennik `print`.
+* Test `godot/tests/test_lua_runtime.gd` (11 sprawdzeń: wektory `openmw.util`, piaskownica jak w OpenMW – bez `io`,
+  `os` bez `execute`/`exit`; timer `async` po 1 s; zdarzenie; zapis → nowe środowisko → `onLoad`; timer przez zapis):
+  w chmurze i **na komputerze użytkownika (RTX 5090, ta sama binarka Godota przez MCP) – 11/11**.
+
+### 14.3. Następne kroki 11B
+
+1. Most do stanu gry (C++ → GDScript): obiekty (`GObject`/`LObject` jako identyfikatory referencji portu),
+   komórki, rekordy; `openmw.core` (rekordy, czas, zdarzenia globalne, l10n), `openmw.world` (obiekty, komórki,
+   tworzenie/usuwanie, teleport), `openmw.types` (Actor, NPC, Creature, Item, Container, Door …) – plik po pliku
+   z `apps/openmw/mwlua`.
+2. Skrypty lokalne i gracza (`CUSTOM`, `NPC`, `CREATURE`, `PLAYER`, `LUAL` z pluginów – konwerter wyeksportuje
+   konfigurację), `openmw.self`, `openmw.nearby`.
+3. Zapis gry: stan skryptów globalnych/lokalnych w zapisie portu; storage.
+4. Wbudowane skrypty `files/data/scripts/omw` i ich interfejsy (`I.Activation`, `I.Controls`, `I.Combat` …),
+   potem `openmw.ui`/`input`/`camera`.
+5. Odblokowanie modów Lua w launcherze tylko dla zakresu API, który jest zaimplementowany i porównany z OpenMW
+   (np. Dynamic Morag Tong Armor: `world`, `types`, zdarzenia) – do tego czasu blokada z § 13.3 zostaje.
+
+### 14.4. Regresja po częściach 11A i 11B (krok 1)
+
+Pełny `tools/run_tests.sh` (Godot 4.8-stable, chmura, Xvfb/lavapipe): **144 skrypty, 0 błędów** (przebieg t19), w tym
+nowe `test_save_mod_cycle.gd` (3 fazy), `test_lua_runtime.gd`; pytest konwertera (z `test_large_modsets.py`,
+`test_pipeline.py`), launcher 25. Poprawiony przy tym błąd z przebiegu t18: podpowiedź obiektu pod celownikiem
+przypisywała zwolniony węzeł do zmiennej typu `Node` po przebudowie komórek przy wczytaniu gry
+(`mw_tooltips.gd`, „Trying to assign invalid previously freed instance” – `test_loading_render.gd`). Na RTX 5090:
+`test_lua_runtime.gd` 11/11, pełna baza – § 13.4, porównanie rekordów – § 13.2.
