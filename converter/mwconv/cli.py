@@ -79,11 +79,17 @@ def cmd_convert(a):
     else:
         print("Instalacja:", json.dumps(cfg.to_dict(), ensure_ascii=False, indent=1), flush=True)
     from .pipeline import ConversionLocked
+    from .world import ContentError
     try:
         stats = run(cfg, opts)
     except ConversionLocked as e:
         print(f"BŁĄD: {e}", file=sys.stderr)
         return 3
+    except ContentError as e:                  # jak OpenMW: zestaw zawartości, którego silnik nie wczyta
+        print(f"BŁĄD zawartości: {e}", file=sys.stderr)
+        from .pipeline import emit
+        emit("error", kind="content", message=str(e))
+        return 4
     if stats.get("cancelled"):
         return 130
     print(json.dumps({k: stats[k] for k in ("models", "textures", "world_export", "total_seconds") if k in stats},

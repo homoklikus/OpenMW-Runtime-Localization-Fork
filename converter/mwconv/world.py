@@ -32,6 +32,12 @@ from .esm.reader import (MODEL_TYPES, Cell, CellRef, EsmFile, Land, parse_cell, 
                          open_esm_stream, read_esm)
 from .vfs import norm
 
+# typy rekordów TES3 znane OpenMW 0.51 (ESMStore: sklepy + INFO, MGEF, SKIL, FILT, DBGP, LUAL)
+KNOWN_RECORDS = {"TES3", "GMST", "GLOB", "CLAS", "FACT", "RACE", "SOUN", "SKIL", "MGEF", "SCPT", "REGN", "BSGN", "LTEX",
+                 "STAT", "DOOR", "MISC", "WEAP", "CONT", "SPEL", "CREA", "BODY", "LIGH", "ENCH", "NPC_", "ARMO", "CLOT",
+                 "REPA", "ACTI", "APPA", "LOCK", "PROB", "INGR", "BOOK", "ALCH", "LEVI", "LEVC", "CELL", "LAND", "PGRD",
+                 "SNDG", "DIAL", "INFO", "SSCR", "FILT", "DBGP", "LUAL"}
+
 FORMAT = "mwgodot-world"
 FORMAT_VERSION = 1
 
@@ -80,6 +86,9 @@ class World:
     pathgrids: dict = field(default_factory=dict)     # (x, y) → (punkty [(x, y, z) świat], krawędzie [(i, j)])
     pathgrid_cells: dict = field(default_factory=dict)  # klucz komórki (także wnętrza) → (punkty świat, krawędzie) – etap 8
     records: dict = field(default_factory=dict)       # typ → {id_lower: rekord} (etap 1: postacie, przedmioty, GMST…)
+    missing_masters: list = field(default_factory=list)  # etap 11: [{"plugin", "master", "problem": brak|później}]
+    unknown_records: dict = field(default_factory=dict)  # etap 11: plik → {typ: liczba} (OpenMW: wyjątek)
+    validation: list = field(default_factory=list)       # etap 11: poprawki ESMStore::validate
     dialogue: object = None                           # etap 6: DialogueStore (DIAL + INFO w kolejności ładowania)
 
     def ltex_resolver(self, fname: str) -> dict:
@@ -106,6 +115,33 @@ def content_fingerprint(paths: Iterable) -> list:
     return fp
 
 
+class ContentError(Exception):
+    """Zestaw plików zawartości, którego OpenMW 0.51 nie wczyta (EsmLoader / ESMStore::load rzucają wyjątek)."""
+
+
+def content_problems(paths: Iterable) -> list[str]:
+    """Sprawdzenie nagłówków przed wczytaniem: każdy master musi być wczytany wcześniej (EsmLoader::load –
+    „asks for parent file … not available or has been loaded in the wrong order”)."""
+    from .esm.header import read_header
+    paths = [Path(p) for p in paths]
+    names = [p.name.lower() for p in paths]
+    out = []
+    for i, p in enumerate(paths):
+        try:
+            h = read_header(p)
+        except Exception as e:  # noqa: BLE001
+            out.append(f"{p.name}: nieprawidłowy nagłówek ({e})")
+            continue
+        for m, _size in h.masters:
+            if m.lower() in names[:i]:
+                continue
+            if m.lower() in names[i + 1:]:
+                out.append(f"{p.name}: master {m} jest wczytywany później – zmień kolejność ładowania")
+            else:
+                out.append(f"{p.name}: brak mastera {m}")
+    return out
+
+
 def load_world(paths: Iterable, log: Callable[[str], None] = lambda s: None) -> World:
     paths = list(paths)
     world = World([])
@@ -121,11 +157,22 @@ def load_world(paths: Iterable, log: Callable[[str], None] = lambda s: None) -> 
         world.masters_by_file[f.name] = [m for m, _ in f.header.masters]
         for m, _ in f.header.masters:
             if m.lower() not in names_lower[:fi]:
-                world.warnings.append(f"{f.name}: master {m} nie jest załadowany wcześniej")
+                # EsmLoader::load: „File X asks for parent file Y, but it is not available or has been loaded in the
+                # wrong order” – OpenMW nie uruchamia gry; konwersja też się nie wykonuje
+                where = ("później" if m.lower() in names_lower[fi + 1:] else "brak")
+                world.missing_masters.append({"plugin": f.name, "master": m, "problem": where})
+                world.warnings.append(f"{f.name}: master {m} nie jest załadowany wcześniej ({where})")
         t0 = time.perf_counter()
-        world.dialogue.cur = None
+        # bieżący dialog NIE jest zerowany między plikami: INFO na początku pliku bez DIAL dopisuje się do dialogu
+        # z poprzedniego pliku (EsmLoader::mDialogue – wspólny dla wszystkich plików)
         for rec in records:
+            if rec.ignored:                    # ESMStore::load: FLAG_Ignored – rekord pomijany
+                world.record_counts["ignored"] = world.record_counts.get("ignored", 0) + 1
+                continue
             world.record_counts[rec.type] = world.record_counts.get(rec.type, 0) + 1
+            if rec.type not in KNOWN_RECORDS:
+                world.unknown_records.setdefault(f.name, {}).setdefault(rec.type, 0)
+                world.unknown_records[f.name][rec.type] += 1
             world.dialogue.feed(rec, f.name)
             if rec.type in recdec.DECODERS:
                 recdec.merge(world.records, rec, f.name)
@@ -184,7 +231,76 @@ def load_world(paths: Iterable, log: Callable[[str], None] = lambda s: None) -> 
     for g, (ld, _none, src) in list(world.lands.items()):
         world.lands[g] = (ld, world.ltex_resolver(src), src)
     resolve_pathgrid_keys(world)
+    validate(world)
     return world
+
+
+def validate(world: World) -> None:
+    """ESMStore::validate + countAllCellRefsAndMarkKeys (OpenMW 0.51) po wczytaniu wszystkich plików:
+    NPC z nieistniejącą frakcją (frakcja i ranga wyzerowane), klasą lub rasą (pierwsza wczytana klasa/rasa) albo
+    skryptem (bez skryptu); stworzenia z nieistniejącym skryptem; czary i zaklęcia – efekty bez rekordu MGEF
+    usuwane, argument atrybutu/umiejętności tylko dla efektów, które go przyjmują; przedmioty MISC wskazane jako
+    klucz w referencji (KNAM) dostają flagę klucza. Zmiany zapisywane w world.validation."""
+    r = world.records
+    log = world.validation
+    classes, races = r.get("CLAS", {}), r.get("RACE", {})
+    factions, scripts = r.get("FACT", {}), r.get("SCPT", {})
+    default_cls = next(iter(classes.values()))["id"] if classes else ""    # getDefaultClass: pierwsza wczytana
+    default_race = next(iter(races.values()))["id"] if races else ""
+    for k, n in r.get("NPC_", {}).items():
+        fac = n.get("faction", "")
+        if fac and fac.lower() not in factions:
+            n.pop("faction", None)
+            n["rank"] = 0
+            log.append({"record": "NPC_", "id": n["id"], "fix": "faction", "value": fac})
+        if n.get("class", "").lower() not in classes and default_cls:
+            log.append({"record": "NPC_", "id": n["id"], "fix": "class", "value": n.get("class", ""), "now": default_cls})
+            n["class"] = default_cls
+        if n.get("race", "").lower() not in races and default_race:
+            log.append({"record": "NPC_", "id": n["id"], "fix": "race", "value": n.get("race", ""), "now": default_race})
+            n["race"] = default_race
+        sc = n.get("script", "")
+        if sc and sc.lower() not in scripts:
+            n.pop("script", None)
+            log.append({"record": "NPC_", "id": n["id"], "fix": "script", "value": sc})
+    for k, c in r.get("CREA", {}).items():               # removeMissingScripts(Creature)
+        sc = c.get("script", "")
+        if sc and sc.lower() not in scripts:
+            c.pop("script", None)
+            log.append({"record": "CREA", "id": c["id"], "fix": "script", "value": sc})
+    mgef = r.get("MGEF", {})
+    # bez żadnego rekordu MGEF (tylko syntetyczne dane testowe; gra zawsze ma MGEF z Morrowind.esm) – bez walidacji
+    # efektów, inaczej każdy czar straciłby efekty
+    for typ in (("SPEL", "ENCH") if mgef else ()):        # getSpellsToReplace
+        for k, sp in r.get(typ, {}).items():
+            effs = sp.get("effects")
+            if not effs:
+                continue
+            kept = []
+            for e in effs:
+                m = mgef.get(str(e.get("effect")))
+                if m is None:
+                    log.append({"record": typ, "id": sp["id"], "fix": "effect", "value": e.get("effect")})
+                    continue
+                if not m.get("target_attribute") and int(e.get("attribute", -1)) >= 0:
+                    e["attribute"] = -1
+                    log.append({"record": typ, "id": sp["id"], "fix": "attribute", "value": e.get("effect")})
+                if not m.get("target_skill") and int(e.get("skill", -1)) >= 0:
+                    e["skill"] = -1
+                    log.append({"record": typ, "id": sp["id"], "fix": "skill", "value": e.get("effect")})
+                kept.append(e)
+            sp["effects"] = kept
+    keys = set()                                         # countAllCellRefsAndMarkKeys: Miscellaneous::Key
+    for mc in world.cells.values():
+        for mr in mc.refs.values():
+            kk = (mr.ref.extra or {}).get("key")
+            if kk:
+                keys.add(str(kk).lower())
+    for kk in keys:
+        it = r.get("MISC", {}).get(kk)
+        if it is not None and not it.get("key"):
+            it["key"] = True
+            log.append({"record": "MISC", "id": it["id"], "fix": "key"})
 
 
 def resolve_pathgrid_keys(world) -> None:
@@ -421,6 +537,84 @@ def terrain_to_json(grid: tuple, land: Land, ltex: dict, source: str,
     return j
 
 
+class WorldOverlay:
+    """Etap 11: świat profilu z modami jako nakładka na świat konwersji bazowej. Plik identyczny z plikiem bazy
+    (ta sama ścieżka względna, te same bajty) nie jest zapisywany w nakładce – gra czyta go z bazy
+    (MWWorldDB.world_path: najpierw katalog profilu, potem katalogi bazowe). Katalogi „jednostkowe” (pliki
+    zależne od siebie: indeks + dane binarne) zostają w nakładce w całości albo wcale (finish)."""
+
+    UNIT_DIRS = ("flora", "distant", "map")
+    ALWAYS = ("index.json", "manifest.json", "objects.json")   # tożsamość świata profilu (status konwersji w launcherze)
+
+    def __init__(self, out_world: Path, base_world: Path):
+        self.out = Path(out_world)
+        self.base = Path(base_world)
+        self.written: set = set()
+        self.same = 0
+
+    def _unit(self, rel: str) -> bool:
+        return rel.split("/", 1)[0] in self.UNIT_DIRS
+
+    def commit(self, tmp: Path, path: Path) -> None:
+        try:
+            rel = Path(path).relative_to(self.out).as_posix()
+        except ValueError:
+            tmp.replace(path)
+            return
+        if not self._unit(rel) and rel not in self.ALWAYS:
+            b = self.base / rel
+            if b.is_file() and b.stat().st_size == tmp.stat().st_size and b.read_bytes() == tmp.read_bytes():
+                tmp.unlink()
+                Path(path).unlink(missing_ok=True)
+                self.same += 1
+                return
+        tmp.replace(path)
+        self.written.add(rel)
+
+    @staticmethod
+    def _tree(d: Path) -> dict:
+        import hashlib
+        return {p.relative_to(d).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                for p in sorted(d.rglob("*")) if p.is_file() and not p.name.endswith(".tmp")}
+
+    def unit_same_as_base(self, name: str) -> bool:
+        o, b = self.out / name, self.base / name
+        return o.is_dir() and b.is_dir() and self._tree(o) == self._tree(b)
+
+    def finish(self, unit_dirs=UNIT_DIRS) -> dict:
+        """Usuwa z nakładki pliki niezapisane w tym przebiegu (pozostałości poprzednich zestawów modów) i katalogi
+        jednostkowe identyczne z bazą. Zwraca statystykę."""
+        import shutil
+        removed = 0
+        for p in sorted(self.out.rglob("*")):
+            if not p.is_file():
+                continue
+            rel = p.relative_to(self.out).as_posix()
+            if self._unit(rel) or rel in self.written:
+                continue
+            p.unlink()
+            removed += 1
+        units = {}
+        for u in unit_dirs:
+            if self.unit_same_as_base(u):
+                shutil.rmtree(self.out / u)
+                units[u] = "base"
+            elif (self.out / u).is_dir():
+                units[u] = "overlay"
+        return {"written": len(self.written), "same_as_base": self.same, "stale_removed": removed, "units": units}
+
+
+OVERLAY: Optional[WorldOverlay] = None
+
+
+def commit_file(tmp: Path, path: Path) -> None:
+    """Zapis atomowy pliku świata (tmp → path) z uwzględnieniem nakładki profilu."""
+    if OVERLAY is not None:
+        OVERLAY.commit(Path(tmp), Path(path))
+    else:
+        Path(tmp).replace(path)
+
+
 def write_json(path: Path, obj, compact: bool = False):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
@@ -429,4 +623,4 @@ def write_json(path: Path, obj, compact: bool = False):
             json.dump(obj, fh, ensure_ascii=False, separators=(",", ":"))
         else:
             json.dump(obj, fh, ensure_ascii=False, indent=1)
-    tmp.replace(path)
+    commit_file(tmp, path)

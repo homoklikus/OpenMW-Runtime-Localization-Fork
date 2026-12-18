@@ -35,6 +35,8 @@ FUNCTIONS = [
 VAR_FUNCTIONS = {"2": "global", "3": "local", "4": "journal", "5": "item", "6": "dead", "7": "notid",
                  "8": "notfaction", "9": "notclass", "A": "notrace", "B": "notcell", "C": "notlocal"}
 COMPARISONS = ["==", "!=", ">", ">=", "<", "<="]
+# ESMStore::load: rekordy wczytywane poza sklepami (MGEF, SKIL, LUAL, FILT, DBGP) nie zmieniają bieżącego dialogu
+KEEP_DIALOGUE = {"MGEF", "SKIL", "LUAL", "FILT", "DBGP"}
 
 
 def _zs(b: Optional[bytes]) -> str:
@@ -193,8 +195,11 @@ class DialogueStore:
             name = _zs(rec.get("NAME"))
             key = name.lower()
             if rec.deleted:
-                self.dialogues.pop(key, None)
-                self.cur = None
+                # ESMStore::load: usunięty rekord → `continue` przed ustawieniem bieżącego dialogu – bieżący zostaje
+                # (wskaźnik na usunięty dialog w OpenMW byłby wiszący – wtedy brak bieżącego)
+                gone = self.dialogues.pop(key, None)
+                if gone is not None and gone is self.cur:
+                    self.cur = None
                 return
             d = rec.get("DATA")
             typ = d[0] if d is not None and len(d) == 1 else -1
@@ -214,6 +219,8 @@ class DialogueStore:
             info = decode_info(rec)
             info["source"] = source
             self.cur["order"].insert(info, bool(rec.deleted))
+        elif rec.type in KEEP_DIALOGUE or rec.deleted or rec.type == "TES3":
+            pass                               # OpenMW: rekordy spoza sklepów i usunięte nie zerują bieżącego dialogu
         else:
             self.cur = None
 

@@ -103,7 +103,10 @@ def write(path, recs, masters=()):
 
 
 def test_records_decode_merge_export(tmp_path):
-    base = write(tmp_path / "base.esm", [npc(), creature(), race(), klass(), faction(), *items()])
+    # rasa i klasa NPC muszą istnieć – inaczej ESMStore::validate podstawia pierwszą wczytaną (etap 11)
+    base = write(tmp_path / "base.esm", [npc(), creature(), race(), klass(), faction(), *items(),
+                                         W.record("RACE", [W.sub("NAME", W.zs("Wood Elf"))]),
+                                         W.record("CLAS", [W.sub("NAME", W.zs("Commoner"))])])
     # plugin: nadpisuje broń, usuwa książkę
     wp2 = struct.pack("<fiHHffH", 13.0, 45, 1, 500, 1.25, 1.0, 50) + bytes(6) + struct.pack("<i", 0)
     patch = write(tmp_path / "patch.esp", [

@@ -13,8 +13,9 @@ from typing import Iterator, Optional
 
 from ..binio import FormatError, Reader
 
-FLAG_DELETED = 0x0020
+FLAG_DELETED = 0x0020       # tylko informacyjnie: OpenMW 0.51 usuwa rekord wyłącznie podrekordem DELE
 FLAG_PERSISTENT = 0x0400
+FLAG_IGNORED = 0x1000       # ESMStore::load – rekord pomijany w całości
 FLAG_BLOCKED = 0x2000
 
 @dataclass
@@ -44,9 +45,12 @@ class Record:
         return (d[:z] if z >= 0 else d).decode("cp1252", "replace")
 
     @property
+    def ignored(self) -> bool:
+        return bool(self.flags & FLAG_IGNORED)
+
+    @property
     def deleted(self) -> bool:
-        if self.flags & FLAG_DELETED:
-            return True
+        # jak OpenMW (load*.cpp: SREC_DELE → isDeleted): flaga nagłówka 0x20 nie usuwa rekordu
         for s in self.subs:  # w CELL: tylko DELE samej komórki (przed pierwszą referencją)
             if s.name in ("FRMR", "MVRF"):
                 return False

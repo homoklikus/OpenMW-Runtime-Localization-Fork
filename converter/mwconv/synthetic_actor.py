@@ -95,7 +95,7 @@ def make_skeleton(female: bool = False) -> bytes:
     return nb.to_bytes()
 
 
-def make_kf(female: bool = False) -> bytes:
+def make_kf(female: bool = False, amp: int | None = None) -> bytes:
     """Idle 0–2 s: kręgosłup kołysze się (±8°), ramiona opuszczają się z pozy T (−70° wokół Y)."""
     nb = NifBuilder()
     root = nb.add("NiSequenceStreamHelper", name="")
@@ -109,7 +109,7 @@ def make_kf(female: bool = False) -> bytes:
     for a, b in zip(strs, strs[1:]):
         nb.set(a, next=b)
     nb.set(root, extra=tk)
-    amp = 12 if female else 8
+    amp = amp if amp is not None else (12 if female else 8)
     keys = [
         {"interp": 1, "times": [0.0, 1.0, 2.0], "values": [quat_wxyz_axis((1, 0, 0), a) for a in (-amp, amp, -amp)]},
         {"interp": 1, "times": [0.0, 2.0], "values": [quat_wxyz_axis((0, 1, 0), 70)] * 2},
@@ -216,6 +216,8 @@ MODELS = {
     "meshes/base_anim_female.nif": lambda: make_skeleton(True),
     "meshes/xbase_anim.kf": lambda: make_kf(False),
     "meshes/xbase_anim_female.kf": lambda: make_kf(True),
+    # etap 11: dodatkowe źródło animacji ([Game] use additional anim sources) – Idle z amplitudą 20°
+    "animations/xbase_anim/synth_extra/idle20.kf": lambda: make_kf(False, 20),
     "meshes/b/b_n_synth_m_skins.nif": lambda: make_skins(False),
     "meshes/b/b_n_synth_f_chest.nif": lambda: make_skins(True),
     "meshes/b/b_n_synth_m_forearm.nif": lambda: make_rigid("B_N_Synth_M_Forearm", (25, 8, 8), (12.5, 0, 0)),
@@ -391,6 +393,11 @@ def _stage4_records() -> list:
     cldt = struct.pack("<15i", 0, 5, 0, 16, 5, 8, 6, 9, 7, 10, 0, 11, 1, 1, 0)
     cls = W.record("CLAS", [W.sub("NAME", W.zs("Synth Warrior")), W.sub("FNAM", W.zs("Wojownik testowy")),
                             W.sub("CLDT", cldt)])
+    # klasy NPC świata testowego (Commoner – domyślna, Guard – strażnicy): bez ulubionych atrybutów i umiejętności
+    # (wartości testów jak dotąd); bez tych rekordów ESMStore::validate podstawia pierwszą klasę (etap 11)
+    empty = struct.pack("<15i", -1, -1, -1, *([-1] * 10), 0, 0)
+    extra_cls = [W.record("CLAS", [W.sub("NAME", W.zs(n)), W.sub("FNAM", W.zs(n)), W.sub("CLDT", empty)])
+                 for n in ("Commoner", "Guard")]
     spell = W.record("SPEL", [W.sub("NAME", W.zs("synth_ability")), W.sub("FNAM", W.zs("Dar testowy")),
                               W.sub("SPDT", struct.pack("<iii", 1, 0, 0)),
                               W.sub("ENAM", struct.pack("<hbbiiiii", 79, -1, 7, 0, 0, 0, 25, 25)),
@@ -411,7 +418,7 @@ def _stage4_records() -> list:
                                W.sub("FLAG", struct.pack("<i", 0x08)),
                                # ubranie startowe (jak common_shirt_01 itd. w Morrowind.esm) – ContainerStore::fill + autoEquip
                                W.sub("NPCO", struct.pack("<i", 1) + b"synth_shirt_rag".ljust(32, b"\0"))])
-    return [cls, spell, power, sign, player] + skills
+    return [cls, spell, power, sign, player] + skills + extra_cls
 
 
 SCRIPTS = {
@@ -451,6 +458,12 @@ End""",
     "main": """Begin Main
 set SynthTicks to SynthTicks + 1
 End""",
+    # etap 11: skrypt z błędem kompilacji (niezamknięty blok if) – ScriptManager::run: niewykonany wcale
+    "synth_broken": """Begin synth_broken
+set SynthBroken to 1
+if ( SynthBroken == 1 )
+    set SynthBroken to 2
+End""",
 }
 
 
@@ -461,9 +474,10 @@ def _script_rec(name, src) -> bytes:
 
 def _stage5_records() -> list:
     recs = [_script_rec(k, v) for k, v in SCRIPTS.items()]
-    for gid, typ in (("SynthState", b"s"), ("SynthTicks", b"l")):
+    for gid, typ in (("SynthState", b"s"), ("SynthTicks", b"l"), ("SynthBroken", b"s")):
         recs.append(W.record("GLOB", [W.sub("NAME", W.zs(gid)), W.sub("FNAM", typ), W.sub("FLTV", struct.pack("<f", 0.0))]))
     recs.append(W.record("SSCR", [W.sub("DATA", b"123456"), W.sub("NAME", W.zs("synth_start"))]))
+    recs.append(W.record("SSCR", [W.sub("DATA", b"123457"), W.sub("NAME", W.zs("synth_broken"))]))
     for aid, model, scr in (("synth_banner", "x\\synth_banner.nif", "synth_colony"),
                             ("synth_lever", "x\\synth_lever.nif", "synth_lever")):
         recs.append(W.record("ACTI", [W.sub("NAME", W.zs(aid)), W.sub("MODL", W.zs(model)), W.sub("FNAM", W.zs(aid)),
@@ -638,7 +652,8 @@ def _enam(eff, rng, mn, mx, dur, skill=-1, attr=-1, area=0) -> bytes:
 def _stage7d_records() -> list:
     """Magia: efekty (MGEF), zaklęcia gracza, mikstura, składniki, aparaty, zaklęcia przedmiotów, kamień dusz."""
     recs = [_mgef(23, 2, 4.0), _mgef(75, 5, 1.0), _mgef(79, 5, 1.0), _mgef(90, 5, 2.0), _mgef(58, 4, 2.0),
-            _mgef(13, 0, 6.0), _mgef(39, 3, 40.0)]
+            _mgef(13, 0, 6.0), _mgef(39, 3, 40.0),
+            _mgef(84, 5, 1.0)]    # Fortify Maximum Magicka (zdolność znaku synth_ability) – bez MGEF efekt usuwany (validate)
     skills = [W.record("SKIL", [W.sub("INDX", struct.pack("<i", i)),
                                 W.sub("SKDT", struct.pack("<ii4f", attr, 1, 1.0, 1.0, 1.0, 1.0))])
               for i, attr in ((9, 1), (10, 2), (14, 1), (15, 2))]

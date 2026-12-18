@@ -90,6 +90,21 @@ def tokenize(line: str) -> list[Tok]:
     pos = 0
     line = line.rstrip()
     while pos < len(line):
+        # operator porównania jak Compiler::Scanner (OpenMW): ciąg znaków =<>! (także ze spacjami/tabulatorami
+        # w środku); znaczenie wg pierwszego znaku i drugiego „=” – „<==” → <=, „= ” → ==, „<>” → <, „=<” → ==
+        q = pos
+        while q < len(line) and line[q] in " \t":
+            q += 1
+        if q < len(line) and line[q] in "=<>!":
+            e = q
+            while e < len(line) and line[e] in "=<>! \t":
+                e += 1
+            op = line[q:e].rstrip(" \t")
+            pos = q + len(op)
+            c0, c1 = op[0], op[1:2]
+            t = {"=": "==", "!": "!="}.get(c0) or (c0 + "=" if c1 == "=" else c0)
+            out.append(Tok("op", t))
+            continue
         m = _TOKEN.match(line, pos)
         if not m or m.end() == pos:
             break
