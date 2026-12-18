@@ -76,6 +76,25 @@ func _state(ev: String) -> Dictionary:
 			if pbd != null and pbd.get("_neck") != null:
 				row["neck"] = snappedf(float(pbd._neck.pitch), 0.0001)
 				row["aim"] = snappedf(float(pbd._aim), 0.01)
+				# materiały modelu 1. osoby: ściśnięcie głębi i FOV (DepthClear OpenMW) – [siatka, fp_clip, fp_fov, przebieg]
+				if pbd.get("fp_model") != null and is_instance_valid(pbd.fp_model):
+					var fm := []
+					for g in (pbd.fp_model as Node).find_children("*", "GeometryInstance3D", true, false):
+						if not (g as GeometryInstance3D).visible or fm.size() >= 12:
+							continue
+						var mm: Material = (g as GeometryInstance3D).material_override
+						if mm == null and g is MeshInstance3D and (g as MeshInstance3D).mesh != null:
+							mm = (g as MeshInstance3D).get_active_material(0)
+						var clip = null
+						var fv = null
+						if mm is ShaderMaterial:
+							clip = (mm as ShaderMaterial).get_shader_parameter("fp_clip")
+							fv = (mm as ShaderMaterial).get_shader_parameter("fp_fov")
+						elif mm is BaseMaterial3D:
+							clip = (mm as BaseMaterial3D).z_clip_scale if (mm as BaseMaterial3D).use_z_clip_scale else 1.0
+							fv = (mm as BaseMaterial3D).fov_override if (mm as BaseMaterial3D).use_fov_override else 0.0
+						fm.append([String(g.name).left(24), clip, fv, String(mm.get_meta("mw_lit_alpha", "")) if mm != null else "-"])
+					row["fp_mats"] = fm
 			var inv := cam1.global_transform.affine_inverse()
 			var o: Vector3 = inv * main.player.global_position * MWCoords.UNITS_PER_METER
 			row["origin_cam"] = [snappedf(o.x, 0.1), snappedf(o.y, 0.1), snappedf(o.z, 0.1)]
@@ -140,7 +159,38 @@ func _shoot(id: String) -> void:
 	taken[id] = true
 	Engine.time_scale = 0.0                       # klatka klucza: animacje i pociski stoją do zrzutu
 	_p("STATE", _state("shot:" + id))
+	if bool(R.get("markers", false)):
+		_markers()
 	shot_queue.append(String(sc.id) + "-" + id)
+
+## Diagnostyka (request „markers”: true): znaczniki bez testu głębi – zielony w punkcie przypięcia efektu
+## (BoneAttachment Vfx_*), czerwony w emiterze cząsteczek – położenie efektu względem dłoni na zrzucie.
+func _markers() -> void:
+	for m in root.find_children("MWFpMarker*", "", true, false):
+		m.queue_free()
+	for fx in main.player.find_children("MWVfx*", "Node3D", true, false):
+		var par := (fx as Node).get_parent() as Node3D
+		if par == null or not String(par.name).begins_with("Vfx_"):
+			continue
+		_marker(par.global_position, Color(0, 1, 0))
+		for cp in (fx as Node).find_children("*", "CPUParticles3D", true, false):
+			_marker((cp as Node3D).global_position, Color(1, 0, 0))
+
+func _marker(at: Vector3, c: Color) -> void:
+	var mi := MeshInstance3D.new()
+	mi.name = "MWFpMarker"
+	var sm := SphereMesh.new()
+	sm.radius = 0.008
+	sm.height = 0.016
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.no_depth_test = true
+	m.albedo_color = c
+	m.render_priority = 127
+	sm.material = m
+	mi.mesh = sm
+	root.add_child(mi)
+	mi.global_position = at
 
 func _on_key(g: String, key: String, tm: float) -> void:
 	if sc.is_empty():
@@ -193,7 +243,8 @@ func _begin(s: Dictionary) -> void:
 			st["spells"] = known
 		main.select_magic("spell", String(s.spell))
 	else:
-		for id in [s.get("weapon", ""), s.get("ammo", "")]:
+		# sc.shield: tarcza w lewej ręce (scenariusz bloku)
+		for id in [s.get("weapon", ""), s.get("ammo", ""), s.get("shield", "")]:
 			if String(id) != "":
 				main.console.execute('player->additem "%s" %d' % [id, int(s.get("ammo_count", 50)) if id == s.get("ammo", "") else 1])
 				main.console.execute('player->equip "%s"' % id)
@@ -265,7 +316,12 @@ func _tick(dt: float) -> void:
 				main._attack_hold = -1.0
 				_set_step("after")
 		"after", "wait":
-			if step_t > (float(sc.get("after", 2.5)) if step == "after" else 1.5):
+			# sc.block: udany blok po 0,2 s gotowości (CreatureStats::setBlock → refreshHitRecoilAnims – grupa
+			# „shield” od „block start” do „block stop”), jak skrypt OpenMW (playBlended z tymi samymi priorytetami)
+			if step == "wait" and bool(sc.get("block", false)) and not bool(sc.get("_blocked", false)) and step_t > 0.2:
+				sc["_blocked"] = true
+				main.player_stats()["block"] = true
+			if step_t > (float(sc.get("after", 2.5)) if step == "after" else (2.5 if bool(sc.get("block", false)) else 1.5)):
 				main.weapon_drawn = false
 				main.magic_ready = false
 				_set_step("holster")
@@ -278,6 +334,16 @@ func _tick(dt: float) -> void:
 				sc = {}
 
 func _capture(dir: String, id: String) -> void:
+	# rozmiar okna jak żądany (menedżer okien potrafi go zmienić w trakcie): przywrócenie i do 30 klatek oczekiwania
+	# przy zatrzymanym czasie gry
+	var want: Vector2i = main.get("_want_window") if main.get("_want_window") != null else Vector2i.ZERO
+	var tries := 0
+	while want != Vector2i.ZERO and Vector2i(root.get_viewport().get_visible_rect().size) != want and tries < 30:
+		if tries % 5 == 0:
+			main._window_checks = maxi(int(main._window_checks), 1)
+			main._check_window_size()
+		tries += 1
+		await process_frame
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	var img := root.get_viewport().get_texture().get_image()
@@ -295,6 +361,12 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	main = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
+	# [Game] smooth animation transitions jak profil odniesienia OpenMW (openmw-ref/settings.cfg: true); żądanie
+	# może to zmienić („smooth_animation_transitions”: false)
+	var smooth := bool(R.get("smooth_animation_transitions", true))
+	if main.get("settings") is Dictionary:
+		main.settings["smooth_animation_transitions"] = smooth
+	preload("res://scripts/mw/mw_anim_layers.gd").smooth_transitions = smooth
 	for i in 1500:
 		await process_frame
 		if main.game_state == "running" and main.loaded.size() > 0 and i > 90:

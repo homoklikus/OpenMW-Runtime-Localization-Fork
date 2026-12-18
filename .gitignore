@@ -27,3 +27,4 @@ node_modules/
 # binarki Godota położone obok projektu, lokalne raporty
 /Godot_v4*
 /raporty/
+godot/tools/soak_config.json

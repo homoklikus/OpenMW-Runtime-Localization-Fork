@@ -35,7 +35,7 @@ local function setup()
     end
     local inv = types.Actor.inventory(player)
     for _, sc in ipairs(R.scenarios) do
-        for _, id in ipairs({ sc.weapon, sc.ammo }) do
+        for _, id in pairs({ w = sc.weapon, a = sc.ammo, s = sc.shield }) do  -- pairs: ipairs kończy na pierwszym nil (brak amunicji)
             if id and id ~= '' then
                 local ok2, err2 = pcall(function() world.createObject(id, sc.ammo == id and (sc.ammo_count or 50) or 1):moveInto(inv) end)
                 if not ok2 then log('WARN item ' .. id .. ' ' .. tostring(err2)) end

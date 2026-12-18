@@ -15,6 +15,7 @@ local t = 0            -- czas symulacji od początku scenariusza
 local stepT = 0
 local use = 0
 local frozen = false
+local blocked = false
 local taken = {}
 local pending = {}     -- zrzuty z opóźnieniem: {id, at}
 local logAcc = 0
@@ -89,7 +90,7 @@ I.AnimationController.addTextKeyHandler('', function(group, key)
 end)
 
 local function begin(e)
-    sc, t, use, taken, pending, frozen = e.sc, 0, 0, {}, {}, false
+    sc, t, use, taken, pending, frozen, blocked = e.sc, 0, 0, {}, {}, false, false
     yaw, pitch = e.yaw, e.pitch
     pcall(function() I.Controls.overrideCombatControls(true) end)
     pcall(function() I.Controls.overrideMovementControls(true) end)
@@ -119,6 +120,7 @@ local function begin(e)
         local eq = types.Actor.getEquipment(self)
         eq[types.Actor.EQUIPMENT_SLOT.CarriedRight] = sc.weapon
         if sc.ammo then eq[types.Actor.EQUIPMENT_SLOT.Ammunition] = sc.ammo end
+        if sc.shield then eq[types.Actor.EQUIPMENT_SLOT.CarriedLeft] = sc.shield end
         types.Actor.setEquipment(self, eq)
     end
     setStep('equip')
@@ -186,7 +188,24 @@ return {
             elseif step == 'hold' and stepT > (sc.hold or 0.3) then
                 use = 0
                 setStep('after')
-            elseif (step == 'after' and stepT > (sc.after or 2.5)) or (step == 'wait' and stepT > 1.5) then
+            elseif step == 'wait' and sc.block and not blocked and stepT > 0.2 then
+                -- udany blok jak refreshHitRecoilAnims (CharState_Block): „shield” od „block start” do „block stop”,
+                -- priorytet Hit, lewe ramię Block, dół WeaponLowerBody, maska całego ciała
+                blocked = true
+                local ok, err = pcall(function()
+                    I.AnimationController.playBlendedAnimation('shield', {
+                        startKey = 'block start', stopKey = 'block stop', loops = 2147483647,
+                        blendMask = anim.BLEND_MASK.All, autoDisable = true,
+                        priority = {
+                            [anim.BONE_GROUP.LeftArm] = anim.PRIORITY.Block,
+                            [anim.BONE_GROUP.RightArm] = anim.PRIORITY.Hit,
+                            [anim.BONE_GROUP.Torso] = anim.PRIORITY.Hit,
+                            [anim.BONE_GROUP.LowerBody] = anim.PRIORITY.WeaponLowerBody,
+                        },
+                    })
+                end)
+                if not ok then log('WARN block ' .. tostring(err)) end
+            elseif (step == 'after' and stepT > (sc.after or 2.5)) or (step == 'wait' and stepT > (sc.block and 2.5 or 1.5)) then
                 types.Actor.setStance(self, types.Actor.STANCE.Nothing)
                 setStep('holster')
             elseif step == 'holster' and stepT > 6 then

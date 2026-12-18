@@ -22,7 +22,8 @@ from pathlib import Path
 # ~5 min zamiast kilku sekund – 2026-11-16); zrzut nie potrzebuje synchronizacji z ekranem.
 SETTINGS = {"window_mode": "windowed", "resolution": "1920x1080", "vsync": False, "scale_3d": 1.0,
             "shadows": "medium", "load_radius": 1, "view_distance": 1500, "water": True, "grass": True,
-            "grass_distance": 90, "grass_density": 1.0}
+            "grass_distance": 90, "grass_density": 1.0,
+            "smooth_animation_transitions": True}     # jak profil odniesienia OpenMW (openmw-ref/settings.cfg)
 
 
 def godot_args(shot: dict, a, settings: Path, out: Path) -> list[str]:
@@ -43,6 +44,13 @@ def godot_args(shot: dict, a, settings: Path, out: Path) -> list[str]:
         args.insert(args.index("--") + 1, f"--days-passed={int(shot['daysPassed'])}")     # etap 10: księżyce
     if shot.get("interior"):
         args.insert(args.index("--") + 1, f"--cell={shot['interior']}")    # etap 10: ujęcie we wnętrzu
+    seq = (shot.get("port_settings") or {}).get("shot_sequence")
+    if seq:                                      # etap 10: sekwencja klatek w jednym procesie (migotanie)
+        args.insert(args.index("--") + 1, f"--shot-sequence={seq}")
+    rm = (shot.get("port_settings") or {}).get("rendering_method")
+    if rm:                                       # etap 10: renderer (np. gl_compatibility) – opcja wiersza poleceń Godota
+        i = args.index("--")
+        args[i:i] = ["--rendering-method", str(rm)]
     return args
 
 

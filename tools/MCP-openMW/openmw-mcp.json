@@ -80,6 +80,21 @@
         "user-data": "OpenMW/config/openmw-ref-userdata",
         "data-local": "OpenMW/config/openmw-ref-userdata/data"
       }
+    },
+    "official-ref-ini": {
+      "target": "official",
+      "description": "Oficjalne OpenMW 0.51.0 (Flatpak) jak official-ref, z fallbackami z Morrowind.ini gracza (jak openmw-iniimporter: scripts/ini_fallbacks.py) – porównania z portem, który bierze fallbacki z Morrowind.ini",
+      "flatpak": true,
+      "binary_dir": "/app/bin",
+      "global_config_dir": "/app/etc/openmw",
+      "user_config_default": "~/.var/app/org.openmw.OpenMW/config/openmw",
+      "user_data_default": "~/.var/app/org.openmw.OpenMW/data/openmw",
+      "cli": {
+        "replace": ["config"],
+        "config": ["OpenMW/config/openmw-ref-ini"],
+        "user-data": "OpenMW/config/openmw-ref-ini-userdata",
+        "data-local": "OpenMW/config/openmw-ref-ini-userdata/data"
+      }
     }
   },
   "catalogs": [
