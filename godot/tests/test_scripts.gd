@@ -40,6 +40,9 @@ func _run() -> void:
 	check(main.interaction.inventory.count_of("player", {}, "misc_synth_spoon") == 2, "player->AddItem z skryptu startowego")
 	check(int(st.journal.get("synth_q", 0)) == 10, "Journal ustawia indeks zadania")
 	check(vm.unsupported.has("synthunknownfunction"), "nieobsługiwana funkcja zgłoszona (%s)" % [vm.unsupported])
+	# etap 11: skrypt z błędem kompilacji (także z moda) – jak ScriptManager::run w OpenMW: niewykonany wcale
+	check(vm.get_global("SynthBroken") == 0.0 and vm.compile_failed.has("synth_broken"),
+			"skrypt z błędem kompilacji niewykonany (SynthBroken = %s)" % vm.get_global("SynthBroken"))
 	var banner := _ref(main, "synth_banner")
 	var bsid := String(banner.get_meta("mw_sid")) if banner else ""
 	check(banner != null and not st.is_enabled(bsid) and _ref(main, "synth_banner").get_meta("mw_disabled", false),

@@ -160,6 +160,9 @@ step "6d. Aktorzy (NPC z części ciała, skinning, lustro lewej strony, animacj
    --content mwg_synthtown.esm --content mwg_synthtown_patch.esp --content mwg_actors.esp \
    --cell Synthville --out "$WORK/actors_out" | grep -E "Gotowe")
 run_gd test_actors.gd --data="$WORK/actors_out"
+# etap 11: dodatkowe źródła animacji; profil z modami bez zasobów (tylko świat) – zasoby z katalogu bazy
+rm -rf "$WORK/actors_profile" && mkdir -p "$WORK/actors_profile" && cp -r "$WORK/actors_out/world" "$WORK/actors_profile/"
+run_gd test_additional_anims.gd --data="$WORK/actors_out" --profile="$WORK/actors_profile"
 # start gry: syntetyczne filmy Theora (zamiast Binka z gry) – 1 s, logo Morrowinda bez dźwięku jak mw_logo.bik
 if command -v ffmpeg >/dev/null 2>&1; then
   mkdir -p "$WORK/actors_out/video"
@@ -192,6 +195,7 @@ run_gd test_keyboard_nav.gd --data="$WORK/actors_out" --project="$WORK/project_k
 run_gd test_gamepad.gd --data="$WORK/actors_out" --project="$WORK/project_gp" --pos=2300,2400,900 --scripts=0
 run_gd test_character.gd --data="$WORK/actors_out" --project="$WORK/project_character" --pos=2300,2400,900 --scripts=0
 run_gd test_scripts.gd --data="$WORK/actors_out" --project="$WORK/project_scripts" --pos=2000,2300,900
+run_gd test_save_mods_confirm.gd --data="$WORK/actors_out" --project="$WORK/project_save_confirm" --pos=2000,2300,900
 run_gd test_small_feature_cull.gd --data="$WORK/actors_out" --project="$WORK/project_sfc" --pos=2000,2300,900
 run_gd test_mwscript_functions.gd --data="$WORK/actors_out" --project="$WORK/project_mwscript_fn" --pos=2300,2400,900
 run_gd test_dialogue.gd --data="$WORK/actors_out" --project="$WORK/project_dialogue" --pos=2300,2400,900
@@ -237,6 +241,7 @@ run_gd test_controller_craft.gd --data="$WORK/actors_out" --project="$WORK/proje
 run_gd test_combat_ai.gd --data="$WORK/actors_out" --project="$WORK/project_cai" --pos=2300,2400,900 --scripts=0
 run_gd test_water_game.gd --data="$WORK/actors_out" --project="$WORK/project_water" --pos=2300,2400,900 --scripts=0
 run_gd test_transition.gd --data="$WORK/actors_out" --project="$WORK/project_transition" --pos=2300,2400,900 --scripts=0
+run_gd test_physics_time.gd --data="$WORK/actors_out" --project="$WORK/project_physics_time" --pos=2300,2400,900 --scripts=0
 run_gd test_load_reveal.gd --data="$WORK/actors_out" --project="$WORK/project_load_reveal" --pos=2300,2400,900 --scripts=0
 run_gd test_crime.gd --data="$WORK/actors_out" --project="$WORK/project_crime" --pos=2300,2400,900 --scripts=0
 run_gd test_chargen.gd --data="$WORK/actors_out" --project="$WORK/project_chargen" --pos=2300,2400,900

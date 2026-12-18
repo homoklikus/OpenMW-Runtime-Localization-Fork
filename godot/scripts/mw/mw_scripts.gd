@@ -74,7 +74,7 @@ func uses(id: String, fname: String) -> bool:
 
 func refindex() -> Dictionary:
 	if _refindex == null:
-		var d = db._read_json(db.data_root.path_join("world/refindex.json"))
+		var d = db._read_json(db.wpath("refindex.json"))
 		_refindex = d if d is Dictionary else {}
 	return _refindex
 
@@ -252,6 +252,14 @@ func actor_hit_by_player(sid: String, base: String) -> void:
 	set_event_var(sid, String(db.get_object(base.to_lower()).get("script", "")).to_lower(), "onpchitme")
 
 ## Skrypt wyniku odpowiedzi (BNAM): w kontekście rozmówcy – jego zmienne lokalne (DialogueManager::executeScript).
+## DialogueManager::executeScript: wynik odpowiedzi z błędem kompilacji – „compiling failed (dialogue script)”,
+## niewykonany.
+func result_ok(info: Dictionary) -> bool:
+	if (info.get("result_errors", []) as Array).is_empty():
+		return true
+	_err("compiling failed (dialogue script): %s" % String(info.get("id", "")))
+	return false
+
 func run_dialogue(body: Array, who: Dictionary) -> void:
 	var c := Ctx.new()
 	c.sid = String(who.get("sid", ""))
@@ -261,9 +269,18 @@ func run_dialogue(body: Array, who: Dictionary) -> void:
 	c.node = who.get("node")
 	_exec(body, c)
 
+## ScriptManager::run (OpenMW): skrypt z błędem kompilacji nie jest wykonywany wcale („script compiling failed”,
+## potem ignorowany) – także skrypty z modów. Konwerter zapisuje błędy w rekordzie („errors”).
+var compile_failed := {}
+
 func run(c: Ctx) -> void:
 	var sc := script_rec(c.scr)
 	if sc.is_empty():
+		return
+	if not (sc.get("errors", []) as Array).is_empty():
+		if not compile_failed.has(c.scr.to_lower()):
+			compile_failed[c.scr.to_lower()] = true
+			_err("script compiling failed: %s (%s)" % [c.scr, String(sc.errors[0])])
 		return
 	_exec(sc.get("body", []), c)
 

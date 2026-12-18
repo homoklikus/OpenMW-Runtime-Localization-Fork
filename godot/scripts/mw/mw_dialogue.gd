@@ -904,7 +904,7 @@ func say_voice(node: Node, topic: String) -> bool:
 	voice_said.emit(a.sid, topic, String(info.get("id", "")))
 	if not text.is_empty() and main.has_method("subtitle"):
 		main.subtitle(text, secs if secs > 0.0 else 1.0 + 0.06 * text.length())
-	if not (info.get("result_body", []) as Array).is_empty():
+	if not (info.get("result_body", []) as Array).is_empty() and main.scripts.result_ok(info):
 		main.scripts.run_dialogue(info.get("result_body", []), a)
 	return true
 
@@ -916,7 +916,7 @@ func message(text: String) -> void:
 
 func _run_result(info: Dictionary) -> void:
 	var body: Array = info.get("result_body", [])
-	if body.is_empty() or actor.is_empty():
+	if body.is_empty() or actor.is_empty() or not main.scripts.result_ok(info):
 		return
 	main.scripts.run_dialogue(body, actor)
 

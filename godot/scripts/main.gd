@@ -418,7 +418,7 @@ func _ready() -> void:
 	envr.fog_sky_blending = bool(settings.get("fog_sky_blending", false))
 	envr.fog_sky_blending_start = clampf(float(settings.get("fog_sky_blending_start", 0.8)), 0.0, 1.0)
 	envr.match_sunlight_to_sun = bool(settings.get("match_sunlight_to_sun", false))   # [Shaders] match sunlight to sun
-	var regs = MWWorldDB._read_json(data.path_join("world/regions.json"))
+	var regs = MWWorldDB._read_json(MWWorldDB.world_path(data, "regions.json"))
 	if regs is Dictionary:
 		envr.regions = regs
 	# oświetlenie modeli jak OpenMW (MWLit): „lighting_model” = "openmw" (domyślnie) | "godot" (StandardMaterial3D);
@@ -2269,7 +2269,7 @@ func ask_load_recent() -> void:
 	show_message_box(L10n.text("AskLoadLastSave", "The most recent save is ''{save}''. Do you want to load it?", {"save": desc}),
 			[dialogue.gmst_text("sYes", "Yes") if dialogue != null else "Yes", dialogue.gmst_text("sNo", "No") if dialogue != null else "No"], func(i):
 		if i == 0:
-			load_slot(saves.current, last_savegame)
+			load_slot_confirmed(saves.current, last_savegame)
 		else:
 			open_main_menu(), true)
 
@@ -2397,6 +2397,9 @@ func migrate_window_settings_from_save() -> void:
 func apply_live_settings() -> void:
 	# [Game] smooth animation transitions (OpenMW, domyślnie wyłączone) – AnimBlendController w warstwach animacji
 	AnimLayers.smooth_transitions = bool(settings.get("smooth_animation_transitions", false))
+	# [Game] use additional anim sources (etap 11): nowe biblioteki animacji postaci (już zbudowane – bez zmian,
+	# jak w OpenMW, gdzie zmiana wymaga ponownego uruchomienia)
+	ActorVisual.use_additional_anim_sources = bool(settings.get("use_additional_anim_sources", false))
 	if water_reflection != null:
 		water_reflection.configure(int(settings.get("water_reflection_detail", 2)), int(settings.get("water_rtt_size", 512)))
 	preload("res://scripts/mw/mw_environment.gd").set_water_features(bool(settings.get("water_refraction", false)),
@@ -2997,26 +3000,69 @@ func _update_small_feature_culling() -> void:
 ## kroku, ceil(1 / koszt) (≤ 10) gdy < 0,5. Godot domyślnie do 8 kroków: po długiej klatce wczytywania gra
 ## wpadała w spiralę (8 kroków na klatkę → dłuższa klatka → znów 8) i zostawała na 7,5 FPS (133 ms) na stałe
 ## (RTX, Vivec, § 20). Koszt kroku – średnia krocząca Performance.TIME_PHYSICS_PROCESS (jak mBudget).
+## Etap 11: przy limicie kroków OpenMW nie spowalnia symulacji – wydłuża krok (actualDelta = timeAccum / kroki).
+## Godot przy limicie gubi resztę czasu (fizyka wolniejsza od zegara gry), więc krok wydłużany jest przez
+## physics_ticks_per_second na podstawie poprzedniej klatki; cały czas symulacji ograniczony do 200 ms na klatkę
+## (Engine::run: maxSimulationInterval) – patrz _clamp_after_long_work.
+const MAX_SIM_INTERVAL := 0.2
 var _phys_steps_fixed := 0
 var _phys_budget := -1.0
-func _physics_step_config() -> void:
-	if _phys_steps_fixed > 0:
-		Engine.max_physics_steps_per_frame = _phys_steps_fixed
+var _phys_base_ticks := 0
+var _phys_last_usec := 0
+func _physics_step_config(frame_dt: float = 0.0) -> void:
+	if Engine.get_process_frames() == _phys_hold_frame:
 		return
-	var dt := 1.0 / float(Engine.physics_ticks_per_second)
-	var cost := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
-	_phys_budget = cost if _phys_budget < 0.0 else lerpf(_phys_budget, cost, 0.1)
-	var b := maxf(0.00001, _phys_budget / dt)
+	if _phys_base_ticks == 0:
+		_phys_base_ticks = Engine.physics_ticks_per_second
+	var dt0 := 1.0 / float(_phys_base_ticks)
 	var steps := 2
-	if b > 0.95:
-		steps = 1
-	if b < 0.5:
-		steps = int(ceil(1.0 / b))
-	Engine.max_physics_steps_per_frame = mini(10, steps)
+	if _phys_steps_fixed > 0:
+		steps = _phys_steps_fixed
+	else:
+		var cost := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
+		_phys_budget = cost if _phys_budget < 0.0 else lerpf(_phys_budget, cost, 0.1)
+		var b := maxf(0.00001, _phys_budget / dt0)
+		if b > 0.95:
+			steps = 1
+		if b < 0.5:
+			steps = int(ceil(1.0 / b))
+		steps = mini(10, steps)
+	Engine.max_physics_steps_per_frame = steps
+	# czas do zasymulowania (realny czas klatki × skala czasu, najwyżej 200 ms) większy niż kroki × krok bazowy –
+	# dłuższy krok, żeby fizyka nadążała za zegarem gry jak w OpenMW (nie krótszy niż bazowy). Czas klatki mierzony
+	# zegarem: delta Godota jest przy limicie kroków przycięta do kroki × krok (MainTimerSync) – cała gra zwalniała
+	var now := Time.get_ticks_usec()
+	var real_dt := (now - _phys_last_usec) / 1e6 if _phys_last_usec > 0 else frame_dt
+	_phys_last_usec = now
+	var sim := minf(real_dt * Engine.time_scale, MAX_SIM_INTERVAL * Engine.time_scale)
+	var ticks := _phys_base_ticks
+	if sim > float(steps) * dt0 * 1.05:
+		ticks = clampi(int(floor(float(steps) / sim)), 1, _phys_base_ticks)
+	if Engine.physics_ticks_per_second != ticks:
+		Engine.physics_ticks_per_second = ticks
+
+## Engine::run (OpenMW): czas klatki dla symulacji najwyżej 200 ms – po długiej klatce gra posuwa się o 200 ms.
+## Godot po długiej klatce przycina deltę do (kroki fizyki × krok); po znanej długiej pracy (wczytanie komórek,
+## podróż, wczytanie zapisu) krok następnej klatki jest dobierany tak, by limit wynosił 200 ms jak w OpenMW.
+func _clamp_after_long_work(t0_usec: int) -> void:
+	var el := (Time.get_ticks_usec() - t0_usec) / 1e6
+	if el + 1.0 / 60.0 <= MAX_SIM_INTERVAL:
+		return
+	if _phys_base_ticks == 0:
+		_phys_base_ticks = Engine.physics_ticks_per_second
+	# co najmniej 4 kroki po 50 ms: MainTimerSync (physics_jitter_fix) dopuszcza dodatkowy krok – przy 1 kroku delta
+	# wychodziła ~2 × 200 ms, przy 4 najwyżej ~250 ms
+	var steps := maxi(4, Engine.max_physics_steps_per_frame)
+	Engine.max_physics_steps_per_frame = steps
+	Engine.physics_ticks_per_second = clampi(int(floor(float(steps) / MAX_SIM_INTERVAL)), 1, _phys_base_ticks)
+	_phys_last_usec = Time.get_ticks_usec()    # długa praca nie wydłuża kroku w kolejnych klatkach
+	_phys_hold_frame = Engine.get_process_frames()   # do końca tej klatki bez przeliczania kroku
+
+var _phys_hold_frame := -1
 
 func _process(_d: float) -> void:
 	_prof_tick(_d)
-	_physics_step_config()
+	_physics_step_config(_d)
 	if _no_input_cached == 1 and Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE   # okno pomiarowe nie przechwytuje kursora (--no-focus)
 	elif _no_input_cached < 0:
@@ -4016,6 +4062,7 @@ func travel(dest: Dictionary) -> void:
 			loading.set_progress_range(1)
 		var tl := Time.get_ticks_usec()
 		_load(dest["cell_key"])
+		_clamp_after_long_work(tl)
 		if LoadProf.on:
 			_prof_report("interior", [dest["cell_key"]], Time.get_ticks_usec() - tl)
 		if loading != null:
@@ -4162,6 +4209,8 @@ func _update_streaming(_force: bool) -> void:
 		var tn := Time.get_ticks_usec()
 		navmesh.end_batch()
 		LoadProf.add("load.navmesh_batch", Time.get_ticks_usec() - tn)
+	if not todo.is_empty():
+		_clamp_after_long_work(tl)
 	if LoadProf.on and not todo.is_empty():
 		_prof_report("stream", todo, Time.get_ticks_usec() - tl)
 	if not todo.is_empty() and loading != null:
@@ -4632,7 +4681,7 @@ func quicksave_path() -> String:
 ## odcisk danych bazowych – do wykrywania niezgodności przy odczycie.
 func save_header() -> Dictionary:
 	var content := []
-	var man = MWWorldDB._read_json(db.data_root.path_join("world/manifest.json"))
+	var man = MWWorldDB._read_json(db.wpath("manifest.json"))
 	if man is Dictionary:
 		for c in man.get("content", []):
 			content.append({"name": c.get("name", ""), "sha256": c.get("sha256", "")})
@@ -4673,6 +4722,12 @@ func save_game(path: String, profile := {}) -> String:
 
 ## Zwraca listę ostrzeżeń (pusta = zgodny); błąd jako jedyny element "BŁĄD: …". Oryginalny plik zostaje.
 func load_game(path: String) -> Array:
+	var t_load := Time.get_ticks_usec()
+	var r := _load_game_impl(path)
+	_clamp_after_long_work(t_load)
+	return r
+
+func _load_game_impl(path: String) -> Array:
 	custom_markers.version += 1           # WindowManager::clear/readRecord – znaczniki z zapisu
 	var raw := GameStateScript.read_file(path)
 	if raw.has("error"):
@@ -4978,7 +5033,7 @@ func _setup_start_ui() -> void:
 	add_child(main_menu)
 	pause_menu = main_menu                 # tryb menu dla skryptów (MenuMode)
 	var content := []
-	var man = MWWorldDB._read_json(db.data_root.path_join("world/manifest.json"))
+	var man = MWWorldDB._read_json(db.wpath("manifest.json"))
 	if man is Dictionary:
 		content = man.get("content", [])
 	saves = SavesScript.new(saves_dir(), SavesScript.first_game_file(content))
@@ -5357,7 +5412,57 @@ func quick_load() -> Array:
 	var p: String = saves.latest(saves.current) if saves != null else ""
 	if p.is_empty():
 		return []
-	return load_slot(saves.current, p)
+	return load_slot_confirmed(saves.current, p)
+
+## SavedGame::getMissingContentFiles: pliki zawartości z nagłówka zapisu, których nie ma w bieżącej konfiguracji
+## (bez rozróżniania wielkości liter; nowe pliki i zmiana kolejności nie są brakami).
+func missing_content_files(path: String) -> Array:
+	var raw := GameStateScript.read_file(path)
+	if raw.has("error"):
+		return []
+	var cur := {}
+	for c in save_header().get("content", []):
+		cur[String(c.get("name", "")).to_lower()] = true
+	var out := []
+	for c in ((raw.get("header", {}) as Dictionary).get("content", []) as Array):
+		var n := String(c.get("name", ""))
+		if not n.is_empty() and not cur.has(n.to_lower()):
+			out.append(n)
+	return out
+
+## StateManager::loadGame + confirmLoading (OpenMW 0.51): przy brakujących plikach zawartości (np. wyłączony mod)
+## – cleanup bieżącej gry, pytanie #{OMWEngine:MissingContentFilesConfirmation} z listą (do 12 nazw) i przyciskami
+## Yes / Copy (nazwy do schowka, pytanie ponownie) / No (menu główne bez gry). Bez braków – zwykłe wczytanie.
+## Świadoma różnica (zasada 2.4 planu wdrożenia): po „Yes” obiekty brakującego pliku zostają w stanie gry i w
+## ponownym zapisie (OpenMW je pomija) – ponowne włączenie moda przywraca ich stan; oryginalny zapis nietknięty.
+## Zwraca wynik load_slot albo [] przy oczekiwaniu na odpowiedź.
+func load_slot_confirmed(ch, path: String) -> Array:
+	var missing := missing_content_files(path)
+	if missing.is_empty():
+		return load_slot(ch, path)
+	for m in missing:
+		print("MWGODOT_LOAD Warning: Saved game dependency %s is missing." % m)
+	cleanup()
+	_enter_nogame()
+	_ask_missing_content(ch, path, missing)
+	return []
+
+func _ask_missing_content(ch, path: String, missing: Array) -> void:
+	var n := missing.size()
+	var shown := "\n".join(missing) if n <= 12 else "\n".join(missing.slice(0, 11)) + "\n..."
+	var text := L10n.text("MissingContentFilesConfirmation") + L10n.text("MissingContentFilesList", "", {"files": n}) \
+			+ shown + L10n.text("MissingContentFilesListCopy", "", {"files": n})
+	text = text.replace("\\n", "\n")
+	var buttons := [L10n.ctx_text("Interface", "Yes", "Yes"), L10n.ctx_text("Interface", "Copy", "Copy"),
+			L10n.ctx_text("Interface", "No", "No")]
+	show_message_box(text, buttons, func(i: int):
+		if i == 0:
+			load_slot(ch, path)
+		elif i == 1:
+			DisplayServer.clipboard_set("\n".join(missing))
+			_ask_missing_content.call_deferred(ch, path, missing)
+		else:
+			open_main_menu(), true)
 
 ## StateManager::loadGame(character, path): ekran ładowania, odczyt; błąd – stan wyczyszczony, menu główne
 ## i komunikat (printSavegameFormatError); oryginalny plik zostaje bez zmian.

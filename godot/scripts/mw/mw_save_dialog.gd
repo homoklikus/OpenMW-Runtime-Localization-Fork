@@ -317,7 +317,7 @@ func accept(really_sure := false) -> void:
 	if saving:
 		main.save_to_slot(desc, slot)
 	else:
-		main.load_slot(ch, String(slot.path))
+		main.load_slot_confirmed(ch, String(slot.path))
 
 func _unhandled_input(e: InputEvent) -> void:
 	if visible and e is InputEventKey and e.pressed and (e as InputEventKey).keycode == KEY_ESCAPE \
