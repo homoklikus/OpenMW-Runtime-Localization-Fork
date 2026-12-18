@@ -154,7 +154,11 @@ func _run() -> void:
 	var f := 1.0 - exp(-2.0 * 3.0 / 10.0)
 	check(MW.shader_code("blend", "back", true).contains("mw_apply_fog(lit, VERTEX, false)"), "blend: mgła w shaderze")
 	check(MW.shader_code("add", "back", true).contains("mw_apply_fog(lit, VERTEX, true)"), "add: mgła addytywna")
-	check(not MW.shader_code("opaque", "back", true).contains("mw_apply_fog"), "opaque: mgła w efekcie kompozytora")
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		# Compatibility: bez efektu kompozytora – mgła fog.glsl w shaderze także dla nieprzezroczystych
+		check(MW.shader_code("opaque", "back", true).contains("mw_apply_fog"), "opaque (Compatibility): mgła w shaderze")
+	else:
+		check(not MW.shader_code("opaque", "back", true).contains("mw_apply_fog"), "opaque: mgła w efekcie kompozytora")
 	var bb := bm.duplicate() as StandardMaterial3D
 	bb.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	am.surface_set_material(0, MWLit.from_material(bb, bm.get_meta("extras"), false, true))

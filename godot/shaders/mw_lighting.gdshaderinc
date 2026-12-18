@@ -1,3 +1,4 @@
+#include "res://shaders/mw_compat.gdshaderinc"
 // Oświetlenie jak OpenMW 0.51 (objects.vert, lib/light/util.glsl, lighting_vertex_impl.glsl): na wierzchołek,
 // w przestrzeni gamma (wartości tekstur, kolorów i świateł bez linearyzacji), obcięcie do [0, 1] („clamp lighting”).
 //   shaded = diffuse × Σ światła punktowe + ambient × otoczenie + emisja;  lit = shaded + diffuse × słońce

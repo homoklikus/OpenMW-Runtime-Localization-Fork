@@ -329,6 +329,11 @@ if [[ $RENDER == 1 ]]; then
     -s res://tests/render_gamma.gd > "$WORK/gamma_render_compat.log" 2>&1 \
     || { grep -E "FAIL|ERROR" "$WORK/gamma_render_compat.log" | head; echo "render_gamma (Compatibility): BŁĄD"; exit 1; }
   grep RESULT "$WORK/gamma_render_compat.log" | cut -c1-400; pass "render_gamma.gd (Compatibility)"
+  # Compatibility: oświetlenie MWLit, ciemne wartości (mw_display – odwrócenie przybliżeń sRGB scene.glsl), mgła
+  eval $XV "$GODOT" --path "$ROOT/godot" --rendering-method gl_compatibility --resolution 128x128 \
+    -s res://tests/render_lit.gd -- --gamma > "$WORK/lit_render_compat.log" 2>&1 \
+    || { grep -E "FAIL|ERROR" "$WORK/lit_render_compat.log" | head; echo "render_lit (Compatibility): BŁĄD"; exit 1; }
+  grep RESULT "$WORK/lit_render_compat.log" | cut -c1-300; pass "render_lit.gd --gamma (Compatibility)"
   # bufor sceny w wartościach gamma (MWGamma – tryb gry „openmw”): te same testy renderowania co w buforze liniowym
   for gt in "render_fog 256x256" "render_water_gamma 128x128" "render_ripples 320x320" "test_moons_render 400x400" \
       "render_night_sky 256x256" "render_sunglare 640x480"; do

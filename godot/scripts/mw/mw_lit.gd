@@ -22,6 +22,7 @@ uniform vec3 uv1_scale = vec3(1.0);
 uniform vec3 uv1_offset = vec3(0.0);
 uniform float alpha_ref = 0.5;
 uniform bool groundcover = false;         // shader groundcover OpenMW (roślinność gruntowa)
+uniform float groundcover_fade_end = 0.0; // [m] groundcover.vert: kępa dalej od kamery nie jest rysowana (0 – bez)
 // podgląd postaci (MWLit.set_preview_lighting – kopie materiałów podglądu): w > 0,5 – światło i otoczenie podglądu
 // zamiast świata (zwykłe parametry materiału: parametry instancji zajmowały globalny bufor – za mało miejsca dla
 // wszystkich obiektów świata, „Too many instances using shader instance variables”, RTX 5090 2026-12-18)
@@ -39,6 +40,10 @@ void vertex() {
 %s%s
 	UV = UV * uv1_scale.xy + uv1_offset.xy;
 %s
+	// groundcover.vert: length(gl_ModelViewMatrix * position) > groundcoverFadeEnd – każda kępa osobno (położenie
+	// instancji w przestrzeni widoku), nie cały MultiMesh komórki
+	if (groundcover && groundcover_fade_end > 0.0 && length((MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz) > groundcover_fade_end)
+		VERTEX = vec3(0.0);
 }
 
 void fragment() {
@@ -137,6 +142,8 @@ static func shader_code(alpha: String, cull: String, fog_effect: bool, opts := {
 	if o.no_depth_test:
 		modes.append("depth_test_disabled")
 	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	if compat:
+		fog_effect = false          # w Compatibility nie ma efektu kompozytora – mgła zawsze w shaderze (niżej)
 	if fog_effect or o.fog_off or (compat and not unshaded):
 		modes.append("fog_disabled")
 	# słońce: przez light() kierunkowego (cień Godota) – gdy w scenie nie ma światła kierunkowego, od razu w emisji
@@ -147,9 +154,9 @@ static func shader_code(alpha: String, cull: String, fog_effect: bool, opts := {
 		# Compatibility: light() z SPECULAR_LIGHT daje inne natężenie niż w Forward+ (słońce ~1,4×, render_lit) –
 		# słońce w emisji jak bez światła kierunkowego (bez cieni słońca na modelach MWLit w tym rendererze)
 		# Compatibility: mgła środowiska Godota nie liczy jak fog.glsl (zakres, przestrzeń wyświetlana) – w shaderze
-		out = "if (v_preview < 0.5) { lit = mw_apply_fog(lit, VERTEX, %s); }\n\tEMISSION = lit; f_sun = vec3(0.0);" % ("true" if alpha == "add" else "false")
+		out = "if (v_preview < 0.5) { lit = mw_apply_fog(lit, VERTEX, %s); }\n\tEMISSION = mw_display(lit); f_sun = vec3(0.0);" % ("true" if alpha == "add" else "false")
 	if unshaded:
-		out = "ALBEDO = lit;"
+		out = "ALBEDO = mw_display(lit);"
 	if fog_effect and alpha in ["blend", "add"]:
 		# przezroczyste: efekt kompozytora działa przed nimi – mgła fog.glsl w shaderze (przestrzeń wyświetlana).
 		# Odwzorowanie mgły T jest nieliniowe, a cień słońca dochodzi w light(): EMISSION = T(shaded),

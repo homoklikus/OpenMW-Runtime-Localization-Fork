@@ -47,6 +47,7 @@ var _weather_started := false
 var _interior_cell := {}
 
 const SKY_SHADER := "shader_type sky;
+#include \"res://shaders/mw_compat.gdshaderinc\"
 // kolory i tekstury nieba – wartości gamma jak w OpenMW (bez dekodowania sRGB: krzywa sRGB przy czerni podnosiła
 // kolor mgły nocy 9/10/11 do 17/18/19 na ekranie portu, wyświetlającego L^(1/2,2))
 uniform vec3 sky_color = vec3(0.64, 0.75, 0.9);
@@ -233,7 +234,7 @@ void sky() {
 	} else {
 		col = fogc;
 	}
-	COLOR = col;
+	COLOR = mw_display(col);
 }"
 
 ## Widzenie w ciemności gracza (Player::update → RenderingManager::setNightEyeFactor: min(1, wielkość/100);
@@ -943,6 +944,7 @@ func set_interior(cell: Dictionary) -> void:
 ##   powtórzenie na 8192 × 150 / 900 j., przezroczystość Water_World_Alpha, oświetlenie słońcem i otoczeniem.
 ## Współrzędne liczone w układzie świata – sąsiednie komórki łączą się bez szwów.
 const WATER_SHADER := "shader_type spatial;
+#include \"res://shaders/mw_compat.gdshaderinc\"
 render_mode unshaded, cull_disabled, blend_mix, depth_draw_never, fog_disabled;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
@@ -1229,7 +1231,7 @@ void fragment() {
 		col = mix(water_color, reflection, (1.0 + fresnel) * 0.5) + specular * ss.rgb + rain_spec;
 		alpha_out = clamp(fresnel * 6.0 + specular, 0.0, 1.0);
 	}
-	ALBEDO = apply_fog_disp(to_linear(clamp(col, 0.0, 1.0)), VERTEX);   // fog.glsl w water.frag
+	ALBEDO = mw_display(apply_fog_disp(to_linear(clamp(col, 0.0, 1.0)), VERTEX));   // fog.glsl w water.frag
 	ALPHA = alpha_out;
 	if (debug_solid) {
 		ALBEDO = vec3(1.0, 0.0, 1.0);
@@ -1246,6 +1248,7 @@ void fragment() {
 }"
 
 const SIMPLE_WATER_SHADER := "shader_type spatial;
+#include \"res://shaders/mw_compat.gdshaderinc\"
 render_mode cull_disabled, blend_mix, depth_draw_never, diffuse_lambert, specular_disabled;
 uniform vec3 fog_disp = vec3(0.5);       // kolor mgły wyświetlany (gamma) – set_fog
 uniform vec4 fog_range = vec4(0.0, 1e6, 468.0, 374.0);   // start, koniec, far, start sky blending (m)
@@ -1298,7 +1301,7 @@ void fragment() {
 		// woda pozioma (normalna w górę): otoczenie + słońce × max(n·l, 0), obcięte jak lighting OpenMW
 		float nl = mw_sun_dir.w > 0.5 ? max(mw_sun_dir.y, 0.0) : 0.0;
 		ALBEDO = vec3(0.0);
-		EMISSION = c.rgb * clamp(mw_ambient.rgb + mw_sun_diffuse.rgb * nl, 0.0, 1.0);
+		EMISSION = mw_display(c.rgb * clamp(mw_ambient.rgb + mw_sun_diffuse.rgb * nl, 0.0, 1.0));
 	} else {
 		ALBEDO = mw_tex(c.rgb);
 	}
