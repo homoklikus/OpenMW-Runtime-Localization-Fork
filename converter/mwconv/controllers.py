@@ -103,7 +103,7 @@ def path_track(c, path_data, percent_data, fps: float = 30.0):
 
 
 def particles(ctrl, node_block, emitter_name: str, texture_uri: str | None, blend: str, modifiers: list,
-              color_keys: dict | None) -> dict:
+              color_keys: dict | None, data=None) -> dict:
     """Parametry emitera (NiParticleSystemController) → opis dla CPUParticles3D."""
     S = coords.SCALE
     vd, va = float(ctrl.get("vertical_direction", 0.0)), float(ctrl.get("vertical_angle", 0.0))
@@ -132,7 +132,29 @@ def particles(ctrl, node_block, emitter_name: str, texture_uri: str | None, blen
         "color_keys": color_keys,
         "modifiers": modifiers,
     }
+    init = initial_state(ctrl, data)
+    if init:
+        out["initial"] = init
     return out
+
+
+def initial_state(ctrl, data) -> dict | None:
+    """Cząsteczki zapisane w NIF – jak OpenMW handleParticleInitialState: pierwsze `num_active` wpisów kontrolera
+    (NiParticlesData), z dodatnim czasem życia i poprawnym kodem wierzchołka. Liczba i zakres wieku."""
+    if data is None:
+        return None
+    nact = int(data.get("num_active", 0))
+    nv = int(data.get("num_vertices", 0))
+    ages = []
+    for i, (age, span, code) in enumerate(ctrl.get("particles") or []):
+        if i >= nact:
+            break
+        if span <= 0.0 or code >= nv:
+            continue
+        ages.append(max(0.0, float(age)))
+    if not ages:
+        return None
+    return {"count": len(ages), "max_age": max(ages), "mean_age": sum(ages) / len(ages)}
 
 
 def modifier_json(m, nif) -> dict | None:

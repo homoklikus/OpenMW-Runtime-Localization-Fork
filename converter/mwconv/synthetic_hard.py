@@ -220,7 +220,10 @@ def make_hard_particles() -> bytes:
     nb.set(plane, next=sphere)
     pc = nb.add("NiParticleSystemController", target=parts, emitter=emitter, particle_modifier=colmod,
                 particle_collider=plane, num_particles=n, speed=30.0, emit_rate=12.0, lifetime=1.5, size=8.0,
-                stop=1000.0)
+                stop=1000.0,
+                # stan zapisany w NIF (handleParticleInitialState): 4 ważne, 1 z zerowym czasem życia, 1 z kodem
+                # spoza wierzchołków – pomijane
+                particles=[(0.2, 1.5, 0), (1.1, 1.5, 1), (0.0, 1.5, 2), (0.6, 1.5, 3), (0.3, 0.0, 4), (0.4, 1.5, 9)])
     for m in (colmod, grow, grav, rot, plane, sphere):
         nb.set(m, controller=pc)
     nb.set(parts, controller=pc)

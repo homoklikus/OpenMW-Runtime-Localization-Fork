@@ -421,7 +421,17 @@ def _w_particle_ctrl(w, f):
     n = f.get("num_particles", 3)
     w.u16(n)
     w.u16(n)
-    w.raw(b"\0" * (40 * n))
+    parts = f.get("particles") or []     # stan początkowy: (wiek, czas życia, kod wierzchołka)
+    for i in range(n):
+        if i < len(parts):
+            age, span, code = parts[i]
+            w.raw(b"\0" * 24)
+            w.f32(age)
+            w.f32(span)
+            w.raw(b"\0" * 6)
+            w.u16(code)
+        else:
+            w.raw(b"\0" * 40)
     w.i32(-1)
     w.i32(f.get("particle_modifier", -1))
     w.i32(f.get("particle_collider", -1))

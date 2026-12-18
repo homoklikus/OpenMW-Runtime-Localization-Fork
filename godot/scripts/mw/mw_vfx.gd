@@ -162,6 +162,34 @@ static func _unshaded(n: Node) -> void:
 
 func _process(dt: float) -> void:
 	advance(dt)
+	if not _prewarm_pending.is_empty():
+		_prewarm_wait += 1
+		if _prewarm_wait > 2:                 # szkielet bez aktualizacji (np. statyczny) – bez dalszego czekania
+			_prewarm_now()
+
+var _prewarm_pending: Array = []
+var _prewarm_wait := 0
+
+## Symulacja wstępna (preprocess) od chwili 0: restart() zeruje czas systemu – CPUParticles3D liczy stan od razu,
+## w bieżącym położeniu emitera; potem emisja zgodnie z oknem.
+static func _prewarm(cp: CPUParticles3D, on: bool) -> void:
+	cp.restart()
+	cp.emitting = on
+
+func _prewarm_now() -> void:
+	for cp in _prewarm_pending:
+		if is_instance_valid(cp):
+			_prewarm(cp, (cp as CPUParticles3D).emitting)
+	_prewarm_pending.clear()
+
+static func _bone_skeleton(n: Node) -> Skeleton3D:
+	var x := n.get_parent()
+	while x != null:
+		if x is BoneAttachment3D:
+			var p := x.get_parent()
+			return p as Skeleton3D if p is Skeleton3D else null
+		x = x.get_parent()
+	return null
 
 ## UpdateVfxCallback: czas efektu; koniec pętli – od początku z resztą, koniec efektu jednorazowego – ukrycie.
 func advance(dt: float) -> void:
@@ -200,7 +228,24 @@ func _apply() -> void:
 			continue
 		var c2: Dictionary = e[1]
 		var kt2 := Controllers.controller_time(c2, time)
-		cp.emitting = kt2 >= float(c2.emit_start) and kt2 <= float(c2.emit_stop)
+		var on := kt2 >= float(c2.emit_start) and kt2 <= float(c2.emit_stop)
+		if cp.preprocess > 0.0 and not cp.has_meta("mw_prewarmed"):
+			# handleParticleInitialState: cząsteczki zapisane w NIF istnieją od wczytania efektu, niezależnie od
+			# okna emisji; w układzie świata ustawiane w pierwszym przejściu aktualizacji
+			# (InitWorldSpaceParticlesCallback – położenie węzła po animacji). Efekt na kości: dopiero po aktualizacji
+			# szkieletu (skeleton_updated – po modyfikatorach, np. obrocie szyi w pierwszej osobie). Wcześniej
+			# BoneAttachment3D miał pozę bez modyfikatora – kula dłoni rzucania ~3 jedn. (≈ 100 px) nad dłonią
+			# (rekord fpcmp 2026-12-18 06:43, znaczniki emiterów).
+			cp.set_meta("mw_prewarmed", true)
+			var sk := _bone_skeleton(cp)
+			if sk != null:
+				_prewarm_pending.append(cp)
+				if not sk.skeleton_updated.is_connected(_prewarm_now):
+					sk.skeleton_updated.connect(_prewarm_now, CONNECT_ONE_SHOT)
+			else:
+				_prewarm(cp, on)
+				continue
+		cp.emitting = on
 
 static func _effects_under(holder: Node) -> Array:
 	var out := []

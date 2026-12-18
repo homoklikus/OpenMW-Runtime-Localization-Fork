@@ -362,7 +362,7 @@ class NifToGltf:
                     cd = self.nif.block(m.get("data", -1))
                     if cd is not None:
                         color_keys = ctl.keys_json(cd.get("keys"))
-        out = ctl.particles(ctrl, b, emitter, tex_uri, blend, mods, color_keys)
+        out = ctl.particles(ctrl, b, emitter, tex_uri, blend, mods, color_keys, self.nif.block(b.get("data", -1)))
         mat = props.get("NiMaterialProperty")
         if mat is not None:
             # NiMaterialProperty cząsteczek: oświetlenie jak w OpenMW (efekty pogody – SkyManager::AlphaFader zeruje

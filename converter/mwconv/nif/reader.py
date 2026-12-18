@@ -604,7 +604,17 @@ def _r_particle_ctrl(r, f):
     n = r.count(r.u16())
     f["num_particles"] = n
     f["num_valid"] = r.u16()
-    r.skip(n * 40)                  # stan cząsteczek (prędkość, czasy, wierzchołek) – nieistotny przy imporcie
+    # NiParticleInfo (4.0.0.2, 40 B): prędkość, oś obrotu, wiek, czas życia, ostatnia aktualizacja, generacja,
+    # kod (indeks wierzchołka). OpenMW (handleParticleInitialState) tworzy z nich cząsteczki już przy wczytaniu
+    # modelu – efekt startuje w stanie zapisanym w NIF, a nie pusty. Zapisywane: wiek, czas życia, kod.
+    parts = []
+    for _ in range(n):
+        r.skip(24)
+        age = r.f32()
+        span = r.f32()
+        r.skip(6)
+        parts.append((age, span, r.u16()))
+    f["particles"] = parts
     f["unknown_ref"] = r.ref()
     f["particle_modifier"] = r.ref()
     f["particle_collider"] = r.ref()

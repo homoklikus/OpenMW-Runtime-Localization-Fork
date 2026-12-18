@@ -53,6 +53,7 @@ static func fake_model(stop := 2.0, cycle := "clamp", multiple := false) -> Node
 	cp.name = "MWParticles"
 	cp.set_meta("mw_emit", {"frequency": 1.0, "phase": 0.0, "start": 0.0, "stop": stop, "cycle": cycle,
 		"emit_start": 0.5, "emit_stop": 1.5})
+	cp.preprocess = 0.4                             # cząsteczki zapisane w NIF (konwerter: „initial”)
 	var q := QuadMesh.new()
 	q.material = StandardMaterial3D.new()
 	cp.mesh = q
@@ -119,6 +120,24 @@ func _run() -> void:
 	check(is_equal_approx(fx.max_length, 2.0), "najdłuższy kontroler: 2 s")
 	var cp: CPUParticles3D = fx.find_child("MWParticles", true, false)
 	check(not cp.emitting, "emiter przed emit_start wyłączony")
+	# handleParticleInitialState: stan z NIF od chwili 0, także przed oknem emisji – symulacja wstępna po restart()
+	check(cp.has_meta("mw_prewarmed") and not (fx.find_child("FxParticles", true, false) as CPUParticles3D).has_meta("mw_prewarmed"),
+		"stan początkowy cząsteczek z NIF od chwili 0 (tylko systemy z preprocess)")
+	# efekt na kości: stan początkowy dopiero po aktualizacji szkieletu (poza po modyfikatorach)
+	var sk := Skeleton3D.new()
+	sk.add_bone("Bip01 L Hand")
+	holder.add_child(sk)
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = "Bip01 L Hand"
+	sk.add_child(ba)
+	var fxb = Vfx.make(fake_model(), "15", false, tex)
+	ba.add_child(fxb)
+	var cpb: CPUParticles3D = fxb.find_child("MWParticles", true, false)
+	check(cpb.has_meta("mw_prewarmed") and fxb._prewarm_pending.has(cpb), "efekt na kości: symulacja wstępna czeka na aktualizację szkieletu")
+	sk.set_bone_pose_position(0, Vector3(0.1, 0, 0))
+	await _frames(4)
+	check(fxb._prewarm_pending.is_empty(), "efekt na kości: symulacja wstępna po aktualizacji szkieletu")
+	fxb.queue_free()
 	fx.advance(1.0)
 	await _frames(1)
 	var moved: Node3D = fx.find_child("Moved", true, false)

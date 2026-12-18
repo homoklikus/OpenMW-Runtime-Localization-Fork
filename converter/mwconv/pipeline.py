@@ -81,7 +81,7 @@ KF_CONVERTER = "kf2anim-0.2.0"          # 0.2.0: grupy bez kluczy „start”/�
 
 
 # Modele efektów magii (meshes/e/) mają własną wersję – zmiana nie wymusza konwersji wszystkich modeli.
-VFX_CONVERTER = "nif2gltf-0.1.4"        # 0.1.4: extras.mw_override_fx (tekstura cząsteczek efektu – overrideFirstRootTexture)
+VFX_CONVERTER = "nif2gltf-0.1.5"        # 0.1.5: mw_particles.initial (cząsteczki zapisane w NIF – handleParticleInitialState); 0.1.4: extras.mw_override_fx (tekstura cząsteczek efektu – overrideFirstRootTexture)
 
 
 # Modele efektów spoza meshes/e/ (pociski WEAP VFX_*Bolt w meshes/w/) – ustawiane przy planowaniu konwersji świata.

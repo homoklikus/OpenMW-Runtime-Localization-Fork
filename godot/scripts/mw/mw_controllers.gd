@@ -446,6 +446,12 @@ static func configure_particles(cp: CPUParticles3D, p: Dictionary) -> void:
 	cp.lifetime_randomness = clampf(lvar / life, 0.0, 1.0)
 	if p.get("use_rate", false) and float(p.get("emit_rate", 0.0)) > 0.0:
 		cp.amount = clampi(int(ceil(float(p["emit_rate"]) * life)), 1, 4096)
+	# handleParticleInitialState: OpenMW tworzy przy wczytaniu modelu cząsteczki zapisane w NIF (wiek 0 … max_age) –
+	# efekt (np. kula rzucania hand01: 46 cząsteczek) jest pełny od pierwszej klatki. CPUParticles3D nie przyjmuje
+	# gotowych cząsteczek – odpowiednik: symulacja wstępna emitera przez max_age (ten sam rozkład wieku).
+	# Konwerter ≥ etap 10 (pole „initial”); bez niego system startuje pusty jak dotąd.
+	var init = p.get("initial")
+	cp.preprocess = clampf(float(init.get("max_age", 0.0)), 0.0, life) if init is Dictionary and int(init.get("count", 0)) > 0 else 0.0
 	cp.local_coords = false
 	var d: Array = p.get("direction", [0, 1, 0])
 	cp.direction = Vector3(d[0], d[1], d[2])
@@ -553,6 +559,7 @@ static func refresh_particles(root: Node) -> int:
 		if local:
 			if c.get_parent() != n:                  # sceny wypieczone przed układem lokalnym – pod węzeł systemu
 				var own := c.owner
+				c.owner = null                       # bez ostrzeżenia „owner inconsistent” przy przenoszeniu
 				c.get_parent().remove_child(c)
 				n.add_child(c)
 				c.owner = own
