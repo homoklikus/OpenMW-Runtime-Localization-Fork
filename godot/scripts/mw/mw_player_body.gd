@@ -236,7 +236,9 @@ func _place_first_person() -> void:
 		return
 	if _neck != null:
 		var wa = main.get("weapon_anim")
-		var aiming := wa != null and int(wa.state) > 2
+		# setAccurateAiming(mUpperBodyState > WeaponEquipped): zamach, uderzenie, koniec ataku, rzucanie – bez
+		# chowania broni (Unequipping jest w OpenMW przed WeaponEquipped)
+		var aiming: bool = wa != null and int(wa.state) > wa.EQUIPPED and int(wa.state) != wa.UNEQUIPPING
 		_aim = 1.0 if aiming else maxf(0.0, _aim - get_process_delta_time() * 0.5)
 		_neck.pitch = cam.rotation.x * (0.75 + 0.25 * _aim)
 	var cb := sk.find_bone("Camera")

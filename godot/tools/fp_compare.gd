@@ -68,6 +68,14 @@ func _state(ev: String) -> Dictionary:
 			var rel := MWCoords.godot_to_mw(cam1.global_position) - MWCoords.godot_to_mw(main.player.global_position)
 			row["cam_rel"] = [snappedf(rel.x, 0.01), snappedf(rel.y, 0.01), snappedf(rel.z, 0.01)]   # jak RLF_FP cam_rel
 			row["fov"] = snappedf(deg_to_rad(cam1.fov), 0.0001)
+			# nachylenie: kamera, szyja 1st (RotateController) i współczynnik celowania (mAimingFactor)
+			row["cam_rx"] = snappedf(cam1.rotation.x, 0.0001)
+			var pw := MWCoords.godot_to_mw(main.player.global_position)
+			row["pos"] = [snappedf(pw.x, 0.1), snappedf(pw.y, 0.1), snappedf(pw.z, 0.1)]
+			var pbd = main.player_body
+			if pbd != null and pbd.get("_neck") != null:
+				row["neck"] = snappedf(float(pbd._neck.pitch), 0.0001)
+				row["aim"] = snappedf(float(pbd._aim), 0.01)
 			var inv := cam1.global_transform.affine_inverse()
 			var o: Vector3 = inv * main.player.global_position * MWCoords.UNITS_PER_METER
 			row["origin_cam"] = [snappedf(o.x, 0.1), snappedf(o.y, 0.1), snappedf(o.z, 0.1)]
@@ -113,6 +121,12 @@ func _state(ev: String) -> Dictionary:
 					var hc: Vector3 = cam.global_transform.affine_inverse() * (sk.global_transform * sk.get_bone_global_pose(bi).origin)
 					row[bn.substr(6).replace(" ", "_")] = [snappedf(hc.x * MWCoords.UNITS_PER_METER, 0.1),
 						snappedf(hc.y * MWCoords.UNITS_PER_METER, 0.1), snappedf(hc.z * MWCoords.UNITS_PER_METER, 0.1)]
+					# po obrocie szyi (modyfikator szkieletu – poza nim Godot przywraca pozę z animacji)
+					var nk = b.get("_neck")
+					if nk != null and (nk.tracked as Dictionary).has(bn):
+						var hm: Vector3 = cam.global_transform.affine_inverse() * (sk.global_transform * (nk.tracked[bn] as Vector3))
+						row[bn.substr(6).replace(" ", "_") + "_neck"] = [snappedf(hm.x * MWCoords.UNITS_PER_METER, 0.1),
+							snappedf(hm.y * MWCoords.UNITS_PER_METER, 0.1), snappedf(hm.z * MWCoords.UNITS_PER_METER, 0.1)]
 	return row
 
 func _set_step(s: String) -> void:
@@ -192,6 +206,9 @@ func _tick(dt: float) -> void:
 	var cam := main.player.get_node_or_null("Camera3D") as Camera3D
 	if cam != null:
 		cam.rotation.x = -float(R.get("pitch", 0.0))
+	# sc.move: ruch do przodu od gotowości (jak controls.movement = 1 w skrypcie OpenMW) – A_AutoMove gracza
+	if main.player.get("controller") != null:
+		main.player.controller.auto_move = bool(sc.get("move", false)) and step not in ["equip", "draw"]
 	var me: Dictionary = main.combat.player_fighter()
 	if sc.get("kind") == "spell":
 		main.magic.set_magicka(me, main.magic.max_magicka(me))

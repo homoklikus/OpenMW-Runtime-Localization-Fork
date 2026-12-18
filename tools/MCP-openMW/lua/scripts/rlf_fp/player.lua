@@ -32,9 +32,10 @@ local function stateRow(ev)
     -- (Animation::addEffect: mInsert) z położeniem kamery pierwszej osoby (węzeł „Camera” szkieletu 1st)
     local cp = camera.getPosition() - self.position
     return string.format('{"ev":%s,"sc":%s,"t":%.3f,"stance":%d,"group":%s,"time":%.3f,"use":%d,"step":%s,'
-        .. '"cam_rel":[%.2f,%.2f,%.2f],"cam_yaw":%.4f,"cam_pitch":%.4f,"fov":%.4f}',
+        .. '"cam_rel":[%.2f,%.2f,%.2f],"cam_yaw":%.4f,"cam_pitch":%.4f,"fov":%.4f,"pos":[%.1f,%.1f,%.1f]}',
         q(ev), q(sc and sc.id or ''), t, types.Actor.getStance(self), q(g), tm, use, q(step),
-        cp.x, cp.y, cp.z, camera.getYaw(), camera.getPitch(), camera.getFieldOfView())
+        cp.x, cp.y, cp.z, camera.getYaw(), camera.getPitch(), camera.getFieldOfView(),
+        self.position.x, self.position.y, self.position.z)
 end
 
 local function shoot(id)
@@ -125,9 +126,17 @@ end
 
 return {
     engineHandlers = {
+        -- playercontrols.lua ustawia controls.movement z wejścia w onFrame – ruch scenariusza (sc.move) po nim
+        onFrame = function()
+            if sc ~= nil and sc.move and step ~= 'equip' and step ~= 'draw' then
+                self.controls.movement = 1
+            end
+        end,
         onUpdate = function(dt)
             if sc == nil then return end
-            self.controls.movement = 0
+            -- sc.move: ruch do przodu od gotowości (efekty magiczne w ruchu – cząsteczki świata zostają w miejscu
+            -- emisji); sterowanie przez controls (bez przejmowania klawiatury)
+            self.controls.movement = (sc.move and step ~= 'equip' and step ~= 'draw') and 1 or 0
             self.controls.sideMovement = 0
             self.controls.use = use
             camera.setPitch(pitch)
