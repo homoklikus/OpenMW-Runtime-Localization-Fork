@@ -1,4 +1,5 @@
 extends CompositorEffect
+const MWGamma := preload("res://scripts/mw/mw_gamma.gd")
 ## Odblask słońca (SunGlareCallback, Sun::createSunGlare) jako efekt kompozytora po obiektach przezroczystych:
 ## OpenMW dodaje pełnoekranowy kwadrat addytywnie (SRC_ALPHA, ONE) w przestrzeni wyświetlanej (bez sRGB) –
 ## wyświetlany kolor + Fader_Color × alfa, obcięty do 1. Addytywny kwadrat Godota dodaje w przestrzeni liniowej,
@@ -27,14 +28,14 @@ layout(rgba16f, set = 0, binding = 0) uniform image2D color_image;
 layout(set = 0, binding = 1) uniform sampler2D flash_tex;
 layout(push_constant, std430) uniform Params {
 	vec4 add;     // rgb – dodawany kolor (gamma), a – nieprzezroczystość błysku
-	vec4 size;    // szerokość, wysokość, 1 = błysk włączony
+	vec4 size;    // szerokość, wysokość, 1 = błysk włączony, 1 = bufor w wartościach gamma (MWGamma)
 	vec4 flash;   // środek (UV), połowa boku (UV)
 } p;
 void main() {
 	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
 	if (px.x >= int(p.size.x) || px.y >= int(p.size.y)) return;
 	vec4 c = imageLoad(color_image, px);
-	vec3 g = pow(max(c.rgb, vec3(0.0)), vec3(1.0 / 2.2));
+	vec3 g = p.size.w > 0.5 ? max(c.rgb, vec3(0.0)) : pow(max(c.rgb, vec3(0.0)), vec3(1.0 / 2.2));
 	if (p.size.z > 0.5) {
 		vec2 uv = ((vec2(px) + 0.5) / p.size.xy - p.flash.xy) / (2.0 * p.flash.zw) + 0.5;
 		if (all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)))) {
@@ -43,7 +44,7 @@ void main() {
 		}
 	}
 	g = min(g + p.add.rgb, max(g, vec3(1.0)));      // obcięcie do 1 jak bufor 8-bitowy (jasność HDR > 1 bez zmian)
-	c.rgb = pow(g, vec3(2.2));
+	c.rgb = p.size.w > 0.5 ? g : pow(g, vec3(2.2));
 	imageStore(color_image, px, c);
 }
 """
@@ -56,9 +57,9 @@ func _init() -> void:
 static func blend(internal: Color, add: Color) -> Color:
 	var r := Color()
 	for i in 3:
-		var g := pow(maxf(internal[i], 0.0), 1.0 / 2.2)
+		var g := MWGamma.from_scene(internal[i])
 		g = minf(g + add[i], maxf(g, 1.0))
-		r[i] = pow(g, 2.2)
+		r[i] = MWGamma.to_scene(g)
 	r.a = internal.a
 	return r
 
@@ -122,7 +123,7 @@ func _render_callback(callback_type: int, render_data: RenderData) -> void:
 			push_warning("MWGlareEffect: brak tekstury RD błysku")
 		var ac := add_color if active else Color(0, 0, 0)
 		var pc := PackedFloat32Array([ac.r, ac.g, ac.b, flash_opacity,
-			float(size.x), float(size.y), fl_on, 0.0,
+			float(size.x), float(size.y), fl_on, 1.0 if MWGamma.active() else 0.0,
 			flash_center.x, flash_center.y, flash_half.x, flash_half.y])
 		var cl := _rd.compute_list_begin()
 		_rd.compute_list_bind_compute_pipeline(cl, _pipeline)

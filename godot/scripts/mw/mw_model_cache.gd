@@ -84,7 +84,7 @@ func get_scene(glb_rel: String) -> PackedScene:
 		errors.append("%s: brak pliku" % glb_rel)
 	if ps:
 		preload("res://scripts/mw/mw_fog_effect.gd").opaque_without_env_fog(ps)
-		MWLit.apply_packed(ps, glb_rel)
+		ps = MWLit.apply_packed(ps, glb_rel)
 	stats.load_ms += (Time.get_ticks_usec() - t0) / 1000.0
 	if ps:
 		stats.loaded += 1
@@ -95,7 +95,8 @@ func get_scene(glb_rel: String) -> PackedScene:
 
 ## Wypieczona scena zawiera CPUParticles3D z parametrami kodu z chwili wypiekania (np. siła wiatru
 ## 62× za duża przed etapem 10). Parametry symulacji ustawiane są od nowa z `extras`, bez ponownego wypiekania.
-## Materiały scen wypieczonych starszą wersją kodu: billboardy z zachowaniem skali (BillboardCallback – 2026-12-18).
+## Materiały scen wypieczonych starszą wersją kodu: billboardy z zachowaniem skali (BillboardCallback – 2026-12-18),
+## cząsteczki z zachowaniem skali (GrowFadeAffector).
 static func _refresh_baked_materials(ps: PackedScene) -> void:
 	var st := ps.get_state()
 	for i in st.get_node_count():
@@ -108,7 +109,8 @@ static func _refresh_baked_materials(ps: PackedScene) -> void:
 			elif v is Material:
 				mats.append(v)
 			for m in mats:
-				if m is BaseMaterial3D and (m as BaseMaterial3D).billboard_mode == BaseMaterial3D.BILLBOARD_ENABLED:
+				if m is BaseMaterial3D and (m as BaseMaterial3D).billboard_mode in [BaseMaterial3D.BILLBOARD_ENABLED,
+						BaseMaterial3D.BILLBOARD_PARTICLES]:
 					(m as BaseMaterial3D).billboard_keep_scale = true
 
 func _refresh_baked_particles(ps: PackedScene) -> PackedScene:

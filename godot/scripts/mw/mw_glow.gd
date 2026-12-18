@@ -9,9 +9,15 @@ extends RefCounted
 const SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, fog_disabled, %s;
-uniform sampler2DArray caust : source_color, filter_linear_mipmap, repeat_enable;
-uniform vec4 glow_color : source_color = vec4(1.0);
-uniform sampler2D base_tex : source_color, filter_linear_mipmap, repeat_enable;
+// surowe wartości (gamma); w buforze liniowym dekodowane jak dawne source_color (MWGamma.mw_tex)
+uniform sampler2DArray caust : filter_linear_mipmap, repeat_enable;
+uniform vec4 glow_color = vec4(1.0);
+uniform sampler2D base_tex : filter_linear_mipmap, repeat_enable;
+global uniform float mw_gamma;
+vec3 mw_tex(vec3 s) {
+	if (mw_gamma > 0.5) return s;
+	return mix(pow((s + 0.055) / 1.055, vec3(2.4)), s / 12.92, vec3(lessThanEqual(s, vec3(0.04045))));
+}
 uniform int alpha_mode = 0;
 uniform float scissor = 0.5;
 uniform float frames = 32.0;
@@ -34,7 +40,7 @@ void fragment() {
 		discard;
 	}
 	float idx = mod(floor(TIME * 16.0), frames);
-	vec3 e = texture(caust, vec3(env_uv, idx)).rgb * glow_color.rgb;
+	vec3 e = mw_tex(texture(caust, vec3(env_uv, idx)).rgb) * mw_tex(glow_color.rgb);
 	ALBEDO = alpha_mode == 2 ? e * a : e;
 }
 """

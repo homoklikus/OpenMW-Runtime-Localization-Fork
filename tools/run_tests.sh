@@ -316,6 +316,22 @@ if [[ $RENDER == 1 ]]; then
     > "$WORK/lit_render.log" 2>&1 \
     || { grep -E "FAIL|ERROR" "$WORK/lit_render.log" | head; echo "render_lit: BŁĄD"; exit 1; }
   grep RESULT "$WORK/lit_render.log" | cut -c1-300; pass "render_lit.gd"
+  eval $XV "$GODOT" --path "$ROOT/godot" --resolution 128x128 -s res://tests/render_lit.gd -- --gamma \
+    > "$WORK/lit_render_gamma.log" 2>&1 \
+    || { grep -E "FAIL|ERROR" "$WORK/lit_render_gamma.log" | head; echo "render_lit --gamma: BŁĄD"; exit 1; }
+  grep RESULT "$WORK/lit_render_gamma.log" | cut -c1-300; pass "render_lit.gd --gamma"
+  eval $XV "$GODOT" --path "$ROOT/godot" --resolution 128x128 -s res://tests/render_gamma.gd \
+    > "$WORK/gamma_render.log" 2>&1 \
+    || { grep -E "FAIL|ERROR" "$WORK/gamma_render.log" | head; echo "render_gamma: BŁĄD"; exit 1; }
+  grep RESULT "$WORK/gamma_render.log" | cut -c1-400; pass "render_gamma.gd"
+  # bufor sceny w wartościach gamma (MWGamma – tryb gry „openmw”): te same testy renderowania co w buforze liniowym
+  for gt in "render_fog 256x256" "render_water_gamma 128x128" "render_ripples 320x320" "test_moons_render 400x400" \
+      "render_night_sky 256x256" "render_sunglare 640x480"; do
+    set -- $gt
+    eval $XV "$GODOT" --path "$ROOT/godot" --resolution "$2" -s "res://tests/$1.gd" -- --gamma > "$WORK/$1_gamma.log" 2>&1 \
+      || { grep -E "FAIL|ERROR" "$WORK/$1_gamma.log" | head; echo "$1 --gamma: BŁĄD"; exit 1; }
+    grep RESULT "$WORK/$1_gamma.log" | cut -c1-300; pass "$1.gd --gamma"
+  done
   eval $XV "$GODOT" --path "$ROOT/godot" --resolution 128x128 -s res://tests/render_water_gamma.gd \
     > "$WORK/water_gamma_render.log" 2>&1 \
     || { grep -E "FAIL|ERROR" "$WORK/water_gamma_render.log" | head; echo "render_water_gamma: BŁĄD"; exit 1; }

@@ -102,7 +102,9 @@ func _run() -> void:
 	# odblask w przestrzeni wyświetlanej (SRC_ALPHA, ONE bez sRGB): 0 + 0,07 → wyświetlane 0,07
 	var GE := preload("res://scripts/mw/mw_glare_effect.gd")
 	var b0: Color = GE.blend(Color(0, 0, 0), Color(0.07, 0.026, 0.01))
-	check(absf(pow(b0.r, 1.0 / 2.2) - 0.07) < 1e-4 and absf(pow(b0.g, 1.0 / 2.2) - 0.026) < 1e-4, "odblask dodawany w gamma (%s)" % b0)
+	# wartość wyświetlana = MWGamma.from_scene (tryb gamma: wartość bufora, bufor liniowy: x^(1/2,2))
+	var MWG := preload("res://scripts/mw/mw_gamma.gd")
+	check(absf(MWG.from_scene(b0.r) - 0.07) < 1e-4 and absf(MWG.from_scene(b0.g) - 0.026) < 1e-4, "odblask dodawany w gamma (%s)" % b0)
 	var b1: Color = GE.blend(Color(0.9, 0.9, 0.9), Color(0.5, 0.0, 0.0))
 	check(absf(b1.r - 1.0) < 1e-4 and absf(b1.g - 0.9) < 1e-4, "obcięcie do 1 jak bufor 8-bitowy (%s)" % b1)
 	check(sg.ratio > 0.9 and sg._flash.visible and sg._glare.visible and sg.glare_alpha > 0.4, "błysk i odblask widoczne (%f, %f)" % [sg.ratio, sg.glare_alpha])

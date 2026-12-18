@@ -9,13 +9,29 @@ extends Node3D
 const SHADER := """
 shader_type spatial;
 render_mode cull_disabled, depth_draw_never, specular_disabled, blend_mix;
-uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex : filter_linear_mipmap, repeat_enable;   // surowe wartości (gamma) – MWGamma.mw_tex
 instance uniform float alpha = 0.7;
+global uniform float mw_gamma;
+vec3 mw_tex(vec3 s) {
+	if (mw_gamma > 0.5) return s;
+	return mix(pow((s + 0.055) / 1.055, vec3(2.4)), s / 12.92, vec3(lessThanEqual(s, vec3(0.04045))));
+}
+global uniform vec4 mw_sun_dir;
+global uniform vec4 mw_sun_diffuse;
+global uniform vec4 mw_ambient;
 void fragment() {
 	vec4 c = texture(tex, UV);
-	ALBEDO = c.rgb;
 	ALPHA = c.a * alpha;
 	ROUGHNESS = 1.0;
+	if (mw_gamma > 0.5) {
+		// ripplesimulation.cpp: materiał ambient 1, diffuse = kolor cząsteczki (biały), oświetlenie w gamma
+		// z globalnych MWLit (słońce na poziomą taflę); bez świateł punktowych
+		float nl = mw_sun_dir.w > 0.5 ? max(mw_sun_dir.y, 0.0) : 0.0;
+		ALBEDO = vec3(0.0);
+		EMISSION = c.rgb * clamp(mw_ambient.rgb + mw_sun_diffuse.rgb * nl, 0.0, 1.0);
+	} else {
+		ALBEDO = mw_tex(c.rgb);
+	}
 }
 """
 

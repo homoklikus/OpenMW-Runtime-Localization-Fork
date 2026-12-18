@@ -18,6 +18,8 @@ func check(c: bool, m: String) -> void:
 		printerr("FAIL: ", m)
 
 func _init() -> void:
+	# --gamma: bufor sceny w wartościach gamma (MWGamma – tryb gry); bez – bufor liniowy (tryb „godot”)
+	preload("res://scripts/mw/mw_gamma.gd").set_active("--gamma" in OS.get_cmdline_user_args())
 	_run.call_deferred()
 
 func _px(x: int, y: int) -> Color:

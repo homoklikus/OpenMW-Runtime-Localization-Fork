@@ -1,5 +1,6 @@
 class_name MWFogEffect
 extends CompositorEffect
+const MWGamma := preload("res://scripts/mw/mw_gamma.gd")
 ## Mgła jak OpenMW 0.51 (files/shaders/compatibility/fog.glsl, applyFogAtDist) jako efekt kompozytora po niebie
 ## (przed obiektami przezroczystymi – woda ma mgłę we własnym shaderze):
 ##   odległość: radialna (length(pos), [Fog] radial fog) albo wzdłuż osi widoku (|pos.z|),
@@ -9,7 +10,8 @@ extends CompositorEffect
 ##   przestrzeni liniowej i przez smoothstep, przez co przy dużej głębokości (zamieć 2,8) ciemne obiekty znikały
 ##   przy samej kamerze; sky blending ([Fog] sky blending): (far − d) / (far − far · start), do kwadratu – zanik
 ##   w kolor horyzontu nieba (w porcie: kolor mgły – horyzont nieba portu ma kolor mgły).
-## Przestrzeń wyświetlana portu: wartość wewnętrzna x jest pokazywana jako x^(1/2,2) (LUT apply_gamma_space).
+## Przestrzeń wyświetlana portu: w trybie gamma (MWGamma) bufor zawiera wartości wyświetlane, w buforze liniowym
+## wartość wewnętrzna x jest pokazywana jako x^(1/2,2) (LUT apply_gamma_space).
 ## Piksele nieba (głębia 0 – odwrócona Z) bez mgły, jak w OpenMW (niebo poza fog.glsl).
 
 var fog_color := Color(0.5, 0.5, 0.5)    # kolor wyświetlany (gamma)
@@ -37,7 +39,7 @@ layout(push_constant, std430) uniform Params {
 	vec4 fog_color;       // rgb – kolor wyświetlany, a – nieużywane
 	vec4 range;           // start, end, far, sky blending start (m)
 	vec4 flags;           // exponential, radial, sky blending, szerokość
-	vec4 size;            // szerokość, wysokość
+	vec4 size;            // szerokość, wysokość, 1 – bufor w wartościach gamma (MWGamma), nieużywane
 } p;
 void main() {
 	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
@@ -56,14 +58,14 @@ void main() {
 	else
 		f = clamp((dist - s) / max(e - s, 1e-6), 0.0, 1.0);
 	vec4 c = imageLoad(color_image, px);
-	vec3 g = pow(max(c.rgb, vec3(0.0)), vec3(1.0 / 2.2));
+	vec3 g = p.size.z > 0.5 ? max(c.rgb, vec3(0.0)) : pow(max(c.rgb, vec3(0.0)), vec3(1.0 / 2.2));
 	g = mix(g, p.fog_color.rgb, f);
 	if (p.flags.z > 0.5) {
 		float fade = clamp((p.range.z - dist) / max(p.range.z - p.range.w, 1e-6), 0.0, 1.0);
 		fade *= fade;
 		g = mix(p.fog_color.rgb, g, fade);
 	}
-	c.rgb = pow(g, vec3(2.2));
+	c.rgb = p.size.z > 0.5 ? g : pow(g, vec3(2.2));
 	imageStore(color_image, px, c);
 }
 """
@@ -168,7 +170,7 @@ func _render_callback(callback_type: int, render_data: RenderData) -> void:
 		pc.append_array([fog_color.r, fog_color.g, fog_color.b, 1.0])
 		pc.append_array([fog_start, fog_end, far, far * sky_blending_start])
 		pc.append_array([1.0 if exponential else 0.0, 1.0 if radial else 0.0, 1.0 if sky_blending else 0.0, 0.0])
-		pc.append_array([float(size.x), float(size.y), 0.0, 0.0])
+		pc.append_array([float(size.x), float(size.y), 1.0 if MWGamma.active() else 0.0, 0.0])
 		var bytes := pc.to_byte_array()
 		var list := _rd.compute_list_begin()
 		_rd.compute_list_bind_compute_pipeline(list, _pipeline)

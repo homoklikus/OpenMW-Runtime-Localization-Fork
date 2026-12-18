@@ -7,14 +7,14 @@ extends RefCounted
 ## obsługuje (billboard, kontrolery materiału, nietypowe mieszanie), zostają StandardMaterial3D.
 
 const SHADER_TEMPLATE := """shader_type spatial;
-render_mode %s, %s, %s, specular_disabled, ambient_light_disabled%s;
+render_mode %s;
 #include "res://shaders/mw_lighting.gdshaderinc"
 
-uniform sampler2D tex_albedo : filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_albedo : %s;
 uniform bool has_tex = false;
 uniform sampler2D tex_glow : filter_linear_mipmap, repeat_enable;
 uniform bool has_glow = false;
-uniform vec4 mat_diffuse = vec4(1.0);     // NiMaterialProperty: diffuse (rgb) i alfa
+uniform vec4 mat_diffuse = vec4(1.0);     // NiMaterialProperty: diffuse (rgb) i alfa; bez cieniowania – kolor
 uniform vec3 mat_ambient = vec3(1.0);
 uniform vec3 mat_emission = vec3(0.0);
 uniform int vc_mode = 0;                  // 0 – bez kolorów wierzchołków, 1 – AmbientAndDiffuse, 2 – Emission
@@ -22,22 +22,37 @@ uniform vec3 uv1_scale = vec3(1.0);
 uniform vec3 uv1_offset = vec3(0.0);
 uniform float alpha_ref = 0.5;
 uniform bool groundcover = false;         // shader groundcover OpenMW (roślinność gruntowa)
-// podgląd postaci (MWLit.set_preview_lighting): w > 0,5 – światło i otoczenie podglądu zamiast świata
-instance uniform vec4 mwi_light_dir = vec4(0.0);
-instance uniform vec4 mwi_light_diffuse = vec4(0.0);
-instance uniform vec4 mwi_ambient = vec4(0.0);
+// podgląd postaci (MWLit.set_preview_lighting – kopie materiałów podglądu): w > 0,5 – światło i otoczenie podglądu
+// zamiast świata (zwykłe parametry materiału: parametry instancji zajmowały globalny bufor – za mało miejsca dla
+// wszystkich obiektów świata, „Too many instances using shader instance variables”, RTX 5090 2026-12-18)
+uniform vec4 mwi_light_dir = vec4(0.0);
+uniform vec4 mwi_light_diffuse = vec4(0.0);
+uniform vec4 mwi_ambient = vec4(0.0);
 varying float v_preview;
 %s
 varying vec3 v_shaded;
 varying vec3 v_lit;
 varying float v_alpha;
-varying vec3 f_sun;                       // fragment → light(): udział słońca (liniowo)
+varying vec3 f_sun;                       // fragment → light(): udział słońca (w wartościach bufora sceny)
 
 void vertex() {
-%s
+%s%s
 	UV = UV * uv1_scale.xy + uv1_offset.xy;
-	vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	vec3 wn = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+%s
+}
+
+void fragment() {
+	vec4 t = has_tex ? texture(tex_albedo, UV) : vec4(1.0);
+	vec3 glow = has_glow ? texture(tex_glow, UV).rgb : vec3(0.0);
+	vec3 shaded = mw_to_scene(t.rgb * v_shaded + glow);
+	vec3 lit = mw_to_scene(t.rgb * v_lit + glow);
+	%s%s
+}
+%s"""
+
+## Oświetlenie na wierzchołek (materiał cieniowany).
+const VERTEX_LIT := """	vec3 wpos = (mw_model * vec4(VERTEX, 1.0)).xyz;
+	vec3 wn = normalize(mw_nmat * NORMAL);
 	vec3 dcol = vc_mode == 1 ? COLOR.rgb : mat_diffuse.rgb;
 	vec3 acol = vc_mode == 1 ? COLOR.rgb : mat_ambient;
 	v_alpha = vc_mode == 1 ? COLOR.a * mat_diffuse.a : mat_diffuse.a;
@@ -52,41 +67,89 @@ void vertex() {
 	else
 		mw_vertex_lighting(wpos, wn, dcol, acol, vc_mode == 2 ? COLOR.rgb : mat_emission, sh, li);
 	v_shaded = sh;
-	v_lit = li;
-}
+	v_lit = li;"""
 
-void fragment() {
-	vec4 t = has_tex ? texture(tex_albedo, UV) : vec4(1.0);
-	vec3 glow = has_glow ? texture(tex_glow, UV).rgb : vec3(0.0);
-	vec3 shaded = mw_to_scene(t.rgb * v_shaded + glow);
-	vec3 lit = mw_to_scene(t.rgb * v_lit + glow);
-	ALBEDO = vec3(0.0);
-	%s%s
-}
+## Bez cieniowania (StandardMaterial3D SHADING_MODE_UNSHADED: kolor albedo × tekstura × kolor wierzchołka).
+const VERTEX_UNLIT := """	vec4 vcol = vc_mode == 1 ? COLOR : vec4(1.0);
+	v_shaded = mat_diffuse.rgb * vcol.rgb;
+	v_lit = v_shaded;
+	v_alpha = mat_diffuse.a * vcol.a;
+	v_preview = 0.0;"""
 
+const LIGHT_FUNC := """
 void light() {
 	if (LIGHT_IS_DIRECTIONAL)
 		SPECULAR_LIGHT += f_sun * ATTENUATION;
 }
 """
 
+## Billboardy jak kod materiału standardowego Godota (BaseMaterial3D::_update_shader): 1 – BILLBOARD_ENABLED,
+## 2 – BILLBOARD_FIXED_Y, 3 – BILLBOARD_PARTICLES (obrót z INSTANCE_CUSTOM.x); skala węzła zachowana
+## (billboard_keep_scale – BillboardCallback OpenMW). mw_model / mw_nmat – przekształcenie do świata po obrocie.
+static func _billboard_code(mode: int, keep_scale: bool) -> String:
+	var c := ""
+	match mode:
+		1:
+			c = "\tMODELVIEW_MATRIX = VIEW_MATRIX * mat4(MAIN_CAM_INV_VIEW_MATRIX[0], MAIN_CAM_INV_VIEW_MATRIX[1], MAIN_CAM_INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);\n"
+		2:
+			c = "\tMODELVIEW_MATRIX = VIEW_MATRIX * mat4(vec4(normalize(cross(vec3(0.0, 1.0, 0.0), MAIN_CAM_INV_VIEW_MATRIX[2].xyz)), 0.0), vec4(0.0, 1.0, 0.0, 0.0), vec4(normalize(cross(MAIN_CAM_INV_VIEW_MATRIX[0].xyz, vec3(0.0, 1.0, 0.0))), 0.0), MODEL_MATRIX[3]);\n"
+		3:
+			c = "\tmat4 mat_world = mat4(normalize(INV_VIEW_MATRIX[0]), normalize(INV_VIEW_MATRIX[1]), normalize(INV_VIEW_MATRIX[2]), MODEL_MATRIX[3]);\n" \
+				+ "\tmat_world = mat_world * mat4(vec4(cos(INSTANCE_CUSTOM.x), -sin(INSTANCE_CUSTOM.x), 0.0, 0.0), vec4(sin(INSTANCE_CUSTOM.x), cos(INSTANCE_CUSTOM.x), 0.0, 0.0), vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0));\n" \
+				+ "\tMODELVIEW_MATRIX = VIEW_MATRIX * mat_world;\n"
+		_:
+			return "\tmat4 mw_model = MODEL_MATRIX;\n\tmat3 mw_nmat = MODEL_NORMAL_MATRIX;\n"
+	if keep_scale:
+		c += "\tMODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0), vec4(0.0, length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, length(MODEL_MATRIX[2].xyz), 0.0), vec4(0.0, 0.0, 0.0, 1.0));\n"
+	c += "\tMODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);\n"
+	c += "\tmat4 mw_model = INV_VIEW_MATRIX * MODELVIEW_MATRIX;\n\tmat3 mw_nmat = mat3(mw_model);\n"
+	return c
+
 static var _shaders := {}
 
-## Kod shadera dla wariantu: alpha – "opaque" | "test" | "blend" | "add"; cull – "back" | "front" | "disabled".
-static func shader_code(alpha: String, cull: String, fog_effect: bool) -> String:
+## Opcje wariantu (poza trybem alfa, stroną i mgłą) – domyślne jak materiał z konwertera.
+const DEFAULT_OPTS := {"unshaded": false, "billboard": 0, "keep_scale": true, "blend": "", "depth": "",
+	"no_depth_test": false, "filter": "filter_linear_mipmap", "repeat": true, "fog_off": false}
+
+static func _opts(o: Dictionary) -> Dictionary:
+	var r := DEFAULT_OPTS.duplicate()
+	r.merge(o, true)
+	return r
+
+## Kod shadera dla wariantu: alpha – "opaque" | "test" | "blend" | "add"; cull – "back" | "front" | "disabled";
+## opts – DEFAULT_OPTS (bez cieniowania, billboard, mieszanie, głębia, próbkowanie tekstury).
+static func shader_code(alpha: String, cull: String, fog_effect: bool, opts := {}) -> String:
+	var o := _opts(opts)
+	var unshaded: bool = o.unshaded
 	var blend := "blend_add" if alpha == "add" else "blend_mix"
+	if String(o.blend) != "":
+		blend = "blend_" + String(o.blend)
 	var depth := "depth_draw_opaque" if alpha in ["opaque", "test"] else "depth_draw_never"
-	var fog := ", fog_disabled" if fog_effect else ""
+	if String(o.depth) != "":
+		depth = "depth_draw_" + String(o.depth)
+	var modes := [blend, "cull_" + cull, depth]
+	if unshaded:
+		modes.append("unshaded")
+	else:
+		modes.append_array(["specular_disabled", "ambient_light_disabled"])
+	if o.no_depth_test:
+		modes.append("depth_test_disabled")
+	if fog_effect or o.fog_off:
+		modes.append("fog_disabled")
 	# słońce: przez light() kierunkowego (cień Godota) – gdy w scenie nie ma światła kierunkowego, od razu w emisji
 	# podgląd postaci (v_preview): całe światło w emisji – bez cieni jak CharacterPreview (disableShadowsForStateSet)
 	# i bez światła kierunkowego świata gry w light()
 	var out := "if (mw_sun_dir.w > 0.5 && v_preview < 0.5) { EMISSION = shaded; f_sun = lit - shaded; } else { EMISSION = lit; f_sun = vec3(0.0); }"
+	if unshaded:
+		out = "ALBEDO = lit;"
 	if fog_effect and alpha in ["blend", "add"]:
 		# przezroczyste: efekt kompozytora działa przed nimi – mgła fog.glsl w shaderze (przestrzeń wyświetlana).
 		# Odwzorowanie mgły T jest nieliniowe, a cień słońca dochodzi w light(): EMISSION = T(shaded),
 		# słońce = T(lit) − T(shaded) – dokładnie przy pełnym słońcu i w pełnym cieniu, pomiędzy liniowo.
 		var add := "true" if alpha == "add" else "false"
 		out = ("if (v_preview < 0.5) { shaded = mw_apply_fog(shaded, VERTEX, %s); lit = mw_apply_fog(lit, VERTEX, %s); }\n\t" % [add, add]) + out
+	if not unshaded:
+		out = "ALBEDO = vec3(0.0);\n\t" + out
 	# nieprzezroczysty: bez zapisu ALPHA (zapis – nawet 1,0 – przenosi materiał do przebiegu przezroczystego Godota,
 	# rysowanego po wodzie: zanurzone skały widoczne nad taflą, ujęcie mur-mwlit 2026-12-15)
 	var at := ""
@@ -94,21 +157,31 @@ static func shader_code(alpha: String, cull: String, fog_effect: bool) -> String
 		at = "\n\tALPHA = t.a * v_alpha;\n\tALPHA_SCISSOR_THRESHOLD = alpha_ref;"
 	elif alpha != "opaque":
 		at = "\n\tALPHA = t.a * v_alpha;"
+	var sampler := "%s, %s" % [String(o.filter), "repeat_enable" if o.repeat else "repeat_disable"]
 	# pierwsza osoba (MWFirstPerson: fp_clip / fp_fov – jak use_z_clip_scale / use_fov_override w BaseMaterial3D)
 	const FP := preload("res://scripts/mw/mw_first_person.gd")
-	return SHADER_TEMPLATE % [blend, "cull_" + cull, depth, fog, FP.SHADER_UNIFORMS, FP.SHADER_VERTEX, out, at]
+	return SHADER_TEMPLATE % [", ".join(modes), sampler, FP.SHADER_UNIFORMS, FP.SHADER_VERTEX,
+		_billboard_code(int(o.billboard), bool(o.keep_scale)), VERTEX_UNLIT if unshaded else VERTEX_LIT,
+		out, at, "" if unshaded else LIGHT_FUNC]
 
-static func shader(alpha: String, cull: String, fog_effect: bool) -> Shader:
-	var key := "%s|%s|%s" % [alpha, cull, fog_effect]
+static func shader(alpha: String, cull: String, fog_effect: bool, opts := {}) -> Shader:
+	var o := _opts(opts)
+	var key := "%s|%s|%s|%s" % [alpha, cull, fog_effect, JSON.stringify(o, "", true)]
 	if not _shaders.has(key):
 		var sh := Shader.new()
-		sh.code = shader_code(alpha, cull, fog_effect)
+		sh.code = shader_code(alpha, cull, fog_effect, o)
 		_shaders[key] = sh
 	return _shaders[key]
 
-## Czy materiał da się zastąpić (warianty obsługiwane przez shader).
+## Czy materiał da się zastąpić (warianty obsługiwane przez shader). W buforze liniowym (MWGamma nieaktywny) bez
+## billboardów, kontrolerów materiału, nietypowego mieszania i materiałów bez cieniowania – te zostają przy
+## StandardMaterial3D Godota; w trybie gamma (bufor w wartościach gamma) zastępowane są wszystkie (MWGamma).
 static func supported(bm: BaseMaterial3D, ex: Dictionary) -> bool:
-	if bm == null or bm.billboard_mode != BaseMaterial3D.BILLBOARD_DISABLED:
+	if bm == null:
+		return false
+	if preload("res://scripts/mw/mw_gamma.gd").active():
+		return true
+	if bm.billboard_mode != BaseMaterial3D.BILLBOARD_DISABLED:
 		return false
 	if not (ex.get("mw_mat_controllers", []) as Array).is_empty():
 		return false
@@ -118,23 +191,74 @@ static func supported(bm: BaseMaterial3D, ex: Dictionary) -> bool:
 		return false
 	return true
 
-## ShaderMaterial z materiału glTF (NiMaterialProperty w extras mw_material; nifloader.cpp: diffuse/ambient domyślnie
-## 1, kolory wierzchołków – AmbientAndDiffuse, gdy siatka je ma).
-static func from_material(bm: BaseMaterial3D, ex: Dictionary, has_vc: bool, fog_effect: bool) -> ShaderMaterial:
+const _FILTERS := {
+	BaseMaterial3D.TEXTURE_FILTER_NEAREST: "filter_nearest",
+	BaseMaterial3D.TEXTURE_FILTER_LINEAR: "filter_linear",
+	BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS: "filter_nearest_mipmap",
+	BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS: "filter_linear_mipmap",
+	BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC: "filter_nearest_mipmap_anisotropic",
+	BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC: "filter_linear_mipmap_anisotropic"}
+
+## Wariant shadera odpowiadający materiałowi Godota: {alpha, cull, opts}.
+static func variant_of(bm: BaseMaterial3D, unshaded: bool) -> Dictionary:
 	var alpha := "opaque"
-	if bm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
+	if bm.transparency in [BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR, BaseMaterial3D.TRANSPARENCY_ALPHA_HASH]:
 		alpha = "test"
 	elif bm.blend_mode == BaseMaterial3D.BLEND_MODE_ADD:
 		alpha = "add"
-	elif bm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+	elif bm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or bm.blend_mode != BaseMaterial3D.BLEND_MODE_MIX:
 		alpha = "blend"
 	var cull := "back"
 	if bm.cull_mode == BaseMaterial3D.CULL_DISABLED:
 		cull = "disabled"
 	elif bm.cull_mode == BaseMaterial3D.CULL_FRONT:
 		cull = "front"
+	var o := {"unshaded": unshaded}
+	match bm.blend_mode:
+		BaseMaterial3D.BLEND_MODE_SUB:
+			o.blend = "sub"
+		BaseMaterial3D.BLEND_MODE_MUL:
+			o.blend = "mul"
+		BaseMaterial3D.BLEND_MODE_PREMULT_ALPHA:
+			o.blend = "premul_alpha"
+	if bm.billboard_mode != BaseMaterial3D.BILLBOARD_DISABLED:
+		o.billboard = int(bm.billboard_mode)
+		o.keep_scale = bm.billboard_keep_scale
+	if bm.depth_draw_mode == BaseMaterial3D.DEPTH_DRAW_ALWAYS:
+		o.depth = "always"
+	elif bm.depth_draw_mode == BaseMaterial3D.DEPTH_DRAW_DISABLED and alpha in ["opaque", "test"]:
+		o.depth = "never"
+	if bm.no_depth_test:
+		o.no_depth_test = true
+	o.filter = _FILTERS.get(bm.texture_filter, "filter_linear_mipmap")
+	o.repeat = bm.texture_repeat
+	if bm.disable_fog:
+		o.fog_off = true
+	return {"alpha": alpha, "cull": cull, "opts": o}
+
+static func _finish(sm: ShaderMaterial, bm: BaseMaterial3D, v: Dictionary) -> void:
+	if bm.albedo_texture != null:
+		sm.set_shader_parameter("tex_albedo", bm.albedo_texture)
+		sm.set_shader_parameter("has_tex", true)
+	sm.set_shader_parameter("uv1_scale", bm.uv1_scale)
+	sm.set_shader_parameter("uv1_offset", bm.uv1_offset)
+	sm.set_shader_parameter("alpha_ref", bm.alpha_scissor_threshold)
+	sm.render_priority = bm.render_priority
+	sm.set_meta("mw_lit", true)
+	sm.set_meta("mw_lit_alpha", v.alpha)        # tryb alfa i strona – dla nakładek (poświata zaklęć, mw_glow)
+	sm.set_meta("mw_lit_cull", v.cull)
+	sm.set_meta("mw_lit_opts", v.opts)
+	sm.set_meta("mw_lit_fog", v.get("fog_effect", false))
+	if bm.has_meta("extras"):
+		sm.set_meta("extras", bm.get_meta("extras"))
+
+## ShaderMaterial z materiału glTF (NiMaterialProperty w extras mw_material; nifloader.cpp: diffuse/ambient domyślnie
+## 1, kolory wierzchołków – AmbientAndDiffuse, gdy siatka je ma).
+static func from_material(bm: BaseMaterial3D, ex: Dictionary, has_vc: bool, fog_effect: bool) -> ShaderMaterial:
+	var v := variant_of(bm, false)
+	v.fog_effect = fog_effect
 	var sm := ShaderMaterial.new()
-	sm.shader = shader(alpha, cull, fog_effect)
+	sm.shader = shader(v.alpha, v.cull, fog_effect, v.opts)
 	var mat: Dictionary = ex.get("mw_material", {})
 	var dif: Array = mat.get("diffuse", [1.0, 1.0, 1.0])
 	var amb: Array = mat.get("ambient", [1.0, 1.0, 1.0])
@@ -164,22 +288,64 @@ static func from_material(bm: BaseMaterial3D, ex: Dictionary, has_vc: bool, fog_
 	sm.set_shader_parameter("mat_ambient", a3)
 	sm.set_shader_parameter("mat_emission", e3)
 	sm.set_shader_parameter("vc_mode", vc_mode)
-	if bm.albedo_texture != null:
-		sm.set_shader_parameter("tex_albedo", bm.albedo_texture)
-		sm.set_shader_parameter("has_tex", true)
 	if bm.emission_enabled and bm.emission_texture != null:
 		sm.set_shader_parameter("tex_glow", bm.emission_texture)
 		sm.set_shader_parameter("has_glow", true)
-	sm.set_shader_parameter("uv1_scale", bm.uv1_scale)
-	sm.set_shader_parameter("uv1_offset", bm.uv1_offset)
-	sm.set_shader_parameter("alpha_ref", bm.alpha_scissor_threshold)
-	sm.render_priority = bm.render_priority
-	sm.set_meta("mw_lit", true)
-	sm.set_meta("mw_lit_alpha", alpha)          # tryb alfa i strona – dla nakładek (poświata zaklęć, mw_glow)
-	sm.set_meta("mw_lit_cull", cull)
-	if bm.has_meta("extras"):
-		sm.set_meta("extras", bm.get_meta("extras"))
+	_finish(sm, bm, v)
 	return sm
+
+## Materiał bez cieniowania (StandardMaterial3D SHADING_MODE_UNSHADED): kolor albedo × tekstura × kolor
+## wierzchołka (vertex_color_use_as_albedo) – w wartościach gamma, bez dekodowania sRGB (MWGamma).
+static func unlit(bm: BaseMaterial3D, fog_effect: bool) -> ShaderMaterial:
+	var v := variant_of(bm, true)
+	v.fog_effect = fog_effect
+	var sm := ShaderMaterial.new()
+	sm.shader = shader(v.alpha, v.cull, fog_effect, v.opts)
+	var c := bm.albedo_color
+	sm.set_shader_parameter("mat_diffuse", Vector4(c.r, c.g, c.b, c.a))
+	sm.set_shader_parameter("vc_mode", 1 if bm.vertex_color_use_as_albedo else 0)
+	_finish(sm, bm, v)
+	return sm
+
+## Materiał Godota → materiał bufora gamma (MWGamma aktywny); w buforze liniowym – bez zmian. unshaded – efekty
+## (MWVfx: białe otoczenie) niezależnie od trybu materiału. Wyniki zapamiętywane (materiały wspólne zostają wspólne).
+static var _gamma_cache := {}
+static func gamma_material(m: Material, has_vc := true, unshaded := false) -> Material:
+	if not preload("res://scripts/mw/mw_gamma.gd").active() or not (m is BaseMaterial3D):
+		return m
+	var key := "%d|%s|%s" % [m.get_instance_id(), has_vc, unshaded]
+	if _gamma_cache.has(key) and is_instance_valid(_gamma_cache[key]):
+		return _gamma_cache[key]
+	var bm := m as BaseMaterial3D
+	var fog_fx: bool = preload("res://scripts/mw/mw_fog_effect.gd").in_use
+	var out: ShaderMaterial
+	if unshaded or bm.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+		out = unlit(bm, fog_fx)
+	else:
+		var ex: Dictionary = bm.get_meta("extras", {}) if bm.has_meta("extras") else {}
+		out = from_material(bm, ex, has_vc, fog_fx)
+	if bm.next_pass != null:
+		out.next_pass = gamma_material(bm.next_pass, has_vc, unshaded)
+	_gamma_cache[key] = out
+	stats.converted += 1
+	return out
+
+## Kopia materiału MWLit z innym wariantem (opcje scalane z obecnymi).
+static func with_opts(sm: ShaderMaterial, opts: Dictionary) -> ShaderMaterial:
+	var o: Dictionary = (sm.get_meta("mw_lit_opts", {}) as Dictionary).duplicate()
+	o.merge(opts, true)
+	var out := sm.duplicate() as ShaderMaterial
+	out.shader = shader(String(sm.get_meta("mw_lit_alpha", "opaque")), String(sm.get_meta("mw_lit_cull", "back")),
+		bool(sm.get_meta("mw_lit_fog", false)), o)
+	out.set_meta("mw_lit_opts", o)
+	return out
+
+## Kolor materiału bez cieniowania (albedo_color / mat_diffuse) – dla materiałów Godota i MWLit.
+static func set_color(m: Material, c: Color) -> void:
+	if m is BaseMaterial3D:
+		(m as BaseMaterial3D).albedo_color = c
+	elif m is ShaderMaterial and m.has_meta("mw_lit"):
+		(m as ShaderMaterial).set_shader_parameter("mat_diffuse", Vector4(c.r, c.g, c.b, c.a))
 
 ## Tryb oświetlenia modeli: "godot" (StandardMaterial3D) albo "openmw" (MWLit); only_models – podciągi ścieżek
 ## modeli (małe litery) objętych MWLit w prototypie (puste – wszystkie).
@@ -188,22 +354,51 @@ static var only_models := PackedStringArray()
 ## CharacterPreview (OpenMW characterpreview.cpp): podgląd postaci oświetlony światłem kierunkowym podglądu
 ## (Inventory_DirectionalDiffuse, kierunek do światła w układzie świata podglądu) i otoczeniem modelu oświetlenia
 ## (Inventory_DirectionalAmbient) – bez świateł punktowych, słońca i mgły świata (zmienne globalne MWLit dotyczą
-## świata gry). Ustawia parametry instancji na wszystkich geometriach z materiałem MWLit pod `root`.
+## świata gry). Materiały MWLit geometrii pod `root` zastępowane kopiami z parametrami podglądu (nadpisania
+## powierzchni – ścieżki animacji kontrolerów materiału wskazują te same miejsca). Zwraca liczbę zmienionych.
 static func set_preview_lighting(root: Node, to_light: Vector3, diffuse: Color, ambient: Color) -> int:
 	var n := 0
 	var geoms: Array = root.find_children("*", "GeometryInstance3D", true, false)
 	if root is GeometryInstance3D:
 		geoms.append(root)
 	var d := to_light.normalized()
+	var params := {"mwi_light_dir": Vector4(d.x, d.y, d.z, 1.0),
+		"mwi_light_diffuse": Vector4(diffuse.r, diffuse.g, diffuse.b, 1.0),
+		"mwi_ambient": Vector4(ambient.r, ambient.g, ambient.b, 1.0)}
+	var cache := {}
 	for g in geoms:
 		var gi := g as GeometryInstance3D
-		if not _uses_mwlit(gi):
+		if gi.material_override != null:
+			var mo := _preview_mat(gi.material_override, params, cache)
+			if mo != gi.material_override:
+				gi.material_override = mo
+				n += 1
 			continue
-		gi.set_instance_shader_parameter("mwi_light_dir", Vector4(d.x, d.y, d.z, 1.0))
-		gi.set_instance_shader_parameter("mwi_light_diffuse", Vector4(diffuse.r, diffuse.g, diffuse.b, 1.0))
-		gi.set_instance_shader_parameter("mwi_ambient", Vector4(ambient.r, ambient.g, ambient.b, 1.0))
-		n += 1
+		if gi is MeshInstance3D and (gi as MeshInstance3D).mesh != null:
+			var mi := gi as MeshInstance3D
+			for si in mi.mesh.get_surface_count():
+				var m := mi.get_active_material(si)
+				var pm := _preview_mat(m, params, cache)
+				if pm != m:
+					mi.set_surface_override_material(si, pm)
+					n += 1
 	return n
+
+static func _preview_mat(m: Material, params: Dictionary, cache: Dictionary) -> Material:
+	if not (m is ShaderMaterial and m.has_meta("mw_lit")):
+		return m
+	if m.get_meta("mw_preview", false):
+		for k in params:
+			(m as ShaderMaterial).set_shader_parameter(k, params[k])
+		return m
+	var key := m.get_instance_id()
+	if not cache.has(key):
+		var c := (m as ShaderMaterial).duplicate() as ShaderMaterial
+		for k in params:
+			c.set_shader_parameter(k, params[k])
+		c.set_meta("mw_preview", true)
+		cache[key] = c
+	return cache[key]
 
 ## Parametry światła podglądu z fallbacków Morrowind.ini (Inventory_Directional*): fb(klucz) → tekst wartości.
 ## to_light – kierunek do światła w osiach Godota: MW (−cos az · sin alt, sin az · sin alt, cos alt) → (x, z, −y).
@@ -217,17 +412,6 @@ static func preview_params(fb: Callable) -> Dictionary:
 	return {"to_light": Vector3(mw.x, mw.z, -mw.y).normalized(),
 		"diffuse": Color(f.call("Inventory_DirectionalDiffuseR", 1.0), f.call("Inventory_DirectionalDiffuseG", 1.0), f.call("Inventory_DirectionalDiffuseB", 1.0)),
 		"ambient": Color(f.call("Inventory_DirectionalAmbientR", 0.0), f.call("Inventory_DirectionalAmbientG", 0.0), f.call("Inventory_DirectionalAmbientB", 0.0))}
-
-static func _uses_mwlit(gi: GeometryInstance3D) -> bool:
-	if gi.material_override != null:
-		return gi.material_override.has_meta("mw_lit")
-	if gi is MeshInstance3D and (gi as MeshInstance3D).mesh != null:
-		var mi := gi as MeshInstance3D
-		for s in mi.mesh.get_surface_count():
-			var m := mi.get_active_material(s)
-			if m != null and m.has_meta("mw_lit"):
-				return true
-	return false
 
 ## Tekstura bazowa materiału (StandardMaterial3D albo MWLit) – nakładki i podglądy biorą ją z obu rodzajów.
 static func albedo_texture(m: Material) -> Texture2D:
@@ -262,37 +446,152 @@ static func enabled_for(glb_rel: String) -> bool:
 			return true
 	return false
 
-## Materiały powierzchni siatek modelu (zasoby wspólne sceny – zmiana obejmuje wszystkie instancje).
-static func apply_packed(ps: PackedScene, glb_rel: String) -> void:
-	if ps == null or not enabled_for(glb_rel):
-		return
+## Materiały powierzchni siatek modelu (zasoby wspólne sceny – zmiana obejmuje wszystkie instancje). W trybie gamma
+## (MWGamma) także materiały nadpisane w węzłach (kontrolery materiału), cząsteczki i efekty (meshes/e/ – bez
+## cieniowania, jak MWVfx) – wtedy zwraca nową scenę (właściwości węzłów i ścieżki animacji kontrolerów).
+static func apply_packed(ps: PackedScene, glb_rel: String) -> PackedScene:
+	if ps == null:
+		return ps
+	var gamma: bool = preload("res://scripts/mw/mw_gamma.gd").active()
+	var p := glb_rel.to_lower()
+	var vfx := p.begins_with("meshes/e/") or p.contains("/meshes/e/")
+	if gamma and (p.begins_with("meshes/sky_") or p.contains("/meshes/sky_")):
+		return ps                       # modele nieba – tylko wypiekane do map nieba (tekstury, własny shader)
+	if not gamma and not enabled_for(glb_rel):
+		return ps
 	var inst := ps.instantiate()
 	if inst == null:
-		return
-	apply_node(inst)
+		return ps
+	var changed := apply_node(inst, vfx)
+	var out := ps
+	if changed:
+		MWModelCache._own(inst, inst)
+		var fresh := PackedScene.new()
+		if fresh.pack(inst) == OK:
+			out = fresh
 	inst.free()
+	return out
 
-static func apply_node(root: Node) -> void:
+## Zwraca true, gdy zmieniono właściwości węzłów (nadpisane materiały, ścieżki animacji) – wymagane ponowne
+## spakowanie sceny. force_unshaded – efekty zaklęć (MWVfx: białe otoczenie zamiast cieniowania sceną).
+static func apply_node(root: Node, force_unshaded := false) -> bool:
 	var fog_fx: bool = preload("res://scripts/mw/mw_fog_effect.gd").in_use
+	var gamma: bool = preload("res://scripts/mw/mw_gamma.gd").active()
+	var changed := false
 	for n in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		if mi.mesh == null or not (mi.mesh is ArrayMesh) or mi.has_meta("mw_collision_only"):
 			continue
-		if _has_uv_controller(mi):
+		if not gamma and _has_uv_controller(mi):
 			stats.kept += mi.mesh.get_surface_count()     # NiUVController animuje uv1_offset materiału BaseMaterial3D
 			continue
 		for s in mi.mesh.get_surface_count():
-			var m := mi.mesh.surface_get_material(s)
-			if m is ShaderMaterial and m.has_meta("mw_lit"):
-				continue
-			var bm := m as BaseMaterial3D
-			var ex: Dictionary = bm.get_meta("extras", {}) if bm != null and bm.has_meta("extras") else {}
-			if not supported(bm, ex):
-				stats.kept += 1
-				continue
 			var has_vc: bool = (mi.mesh.surface_get_format(s) & Mesh.ARRAY_FORMAT_COLOR) != 0
-			mi.mesh.surface_set_material(s, from_material(bm, ex, has_vc, fog_fx))
-			stats.converted += 1
+			var m := mi.mesh.surface_get_material(s)
+			if not (m is ShaderMaterial and m.has_meta("mw_lit")):
+				var bm := m as BaseMaterial3D
+				var ex: Dictionary = bm.get_meta("extras", {}) if bm != null and bm.has_meta("extras") else {}
+				if not supported(bm, ex):
+					stats.kept += 1
+				else:
+					mi.mesh.surface_set_material(s, _convert(bm, ex, has_vc, fog_fx, force_unshaded))
+					stats.converted += 1
+			if gamma:
+				var ov := mi.get_surface_override_material(s)
+				if ov is BaseMaterial3D:
+					var oex: Dictionary = ov.get_meta("extras", {}) if ov.has_meta("extras") else {}
+					mi.set_surface_override_material(s, _convert(ov, oex, has_vc, fog_fx, force_unshaded))
+					stats.converted += 1
+					changed = true
+		if gamma and mi.material_override is BaseMaterial3D:
+			mi.material_override = gamma_material(mi.material_override, true, force_unshaded)
+			changed = true
+	if gamma:
+		for n in root.find_children("*", "CPUParticles3D", true, false):
+			var cp := n as CPUParticles3D
+			var q := cp.mesh as PrimitiveMesh
+			if q != null and q.material is BaseMaterial3D:
+				q.material = gamma_material(q.material, true, true)
+				stats.converted += 1
+			if cp.material_override is BaseMaterial3D:
+				cp.material_override = gamma_material(cp.material_override, true, true)
+				changed = true
+		if _retarget_controllers(root):
+			changed = true
+	return changed
+
+static func _convert(bm: BaseMaterial3D, ex: Dictionary, has_vc: bool, fog_fx: bool, force_unshaded: bool) -> ShaderMaterial:
+	var out: ShaderMaterial
+	if force_unshaded or bm.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+		out = unlit(bm, fog_fx)
+	else:
+		out = from_material(bm, ex, has_vc, fog_fx)
+	if bm.next_pass != null:
+		out.next_pass = gamma_material(bm.next_pass, has_vc, force_unshaded)
+	return out
+
+## Ścieżki animacji kontrolerów materiału (MWControllers: alpha, color, flip, uv – właściwości BaseMaterial3D
+## nadpisanego materiału powierzchni) przepisane na parametry MWLit: mat_diffuse (alfa i diffuse), mat_emission,
+## tex_albedo, uv1_offset. Klucze kolorów zachowują część materiału nieanimowaną przez kontroler (NiAlphaController –
+## kolor diffuse, NiMaterialColorController – alfa).
+const _CTL_PROPS := {"albedo_color": "mat_diffuse", "emission": "mat_emission", "albedo_texture": "tex_albedo",
+	"uv1_offset": "uv1_offset"}
+
+static func _retarget_controllers(root: Node) -> bool:
+	var changed := false
+	for ap_node in root.find_children("*", "AnimationPlayer", true, false):
+		var ap := ap_node as AnimationPlayer
+		var base := ap.get_node_or_null(ap.root_node)
+		if base == null:
+			continue
+		var kind := String(ap.name).get_slice("_", 1)          # MWCtl_<rodzaj>_N
+		for lib_name in ap.get_animation_library_list():
+			var lib := ap.get_animation_library(lib_name)
+			for an in lib.get_animation_list():
+				var a := lib.get_animation(an)
+				for t in a.get_track_count():
+					if a.track_get_type(t) != Animation.TYPE_VALUE:
+						continue
+					var path := a.track_get_path(t)
+					if path.get_subname_count() != 2:
+						continue
+					var slot := String(path.get_subname(0))
+					var prop := String(path.get_subname(1))
+					if not slot.begins_with("surface_material_override/") or not _CTL_PROPS.has(prop):
+						continue
+					var target := base.get_node_or_null(NodePath(String(path).get_slice(":", 0)))
+					if not (target is MeshInstance3D):
+						continue
+					var sm := (target as MeshInstance3D).get_surface_override_material(int(slot.get_slice("/", 1)))
+					if not (sm is ShaderMaterial and sm.has_meta("mw_lit")):
+						continue
+					_retarget_track(a, t, path, slot, prop, kind, sm as ShaderMaterial)
+					changed = true
+	return changed
+
+static func _retarget_track(a: Animation, t: int, path: NodePath, slot: String, prop: String, kind: String,
+		sm: ShaderMaterial) -> void:
+	var node_part := String(path).get_slice(":", 0)
+	a.track_set_path(t, NodePath("%s:%s:shader_parameter/%s" % [node_part, slot, _CTL_PROPS[prop]]))
+	var unshaded := bool((sm.get_meta("mw_lit_opts", {}) as Dictionary).get("unshaded", false))
+	var d: Vector4 = sm.get_shader_parameter("mat_diffuse") if sm.get_shader_parameter("mat_diffuse") != null else Vector4.ONE
+	for k in a.track_get_key_count(t):
+		var v = a.track_get_key_value(t, k)
+		match prop:
+			"albedo_color":
+				var c := v as Color
+				if unshaded:
+					v = Vector4(c.r, c.g, c.b, c.a)
+				elif kind == "alpha":
+					v = Vector4(d.x, d.y, d.z, c.a)
+				else:
+					v = Vector4(c.r, c.g, c.b, d.w)
+			"emission":
+				var c2 := v as Color
+				v = Vector3(c2.r, c2.g, c2.b)
+		a.track_set_key_value(t, k, v)
+	if prop == "albedo_texture":
+		sm.set_shader_parameter("has_tex", true)
 
 static func _has_uv_controller(mi: Node) -> bool:
 	var ex = mi.get_meta("extras") if mi.has_meta("extras") else {}

@@ -68,6 +68,17 @@ func _run() -> void:
 	root.add_child(b)
 	var cpw := b.find_children("*", "CPUParticles3D", true, false)[0] as CPUParticles3D
 	check(not cpw.local_coords and cpw.get_parent().name == "glow Emitter", "bez 0x80: układ świata, pod emiterem")
+	var qmat := (cpw.mesh as PrimitiveMesh).material as BaseMaterial3D
+	check(qmat.billboard_mode == BaseMaterial3D.BILLBOARD_PARTICLES and qmat.billboard_keep_scale,
+		"cząsteczki: billboard z zachowaniem skali (GrowFadeAffector – scale_amount_curve)")
+	# GrowFadeAffector: fade = czas życia (hand01) – rozmiar maleje liniowo od narodzin: połowa życia → 0,5
+	var gf := MWControllers.growfade_curve(0.0, 0.7333, 0.7333)
+	check(absf(gf.sample(0.5) - 0.5) < 0.01 and absf(gf.sample(0.0) - 1.0) < 0.01 and gf.sample(1.0) < 0.01,
+		"GrowFade: fade = życie – liniowo od 1 do 0 (%.3f w połowie)" % gf.sample(0.5))
+	# grow 0,1 s i fade 0,2 s przy życiu 1 s: rośnie do 0,1, pełny rozmiar, maleje od 0,8
+	var gf2 := MWControllers.growfade_curve(0.1, 0.2, 1.0)
+	check(absf(gf2.sample(0.05) - 0.5) < 0.02 and absf(gf2.sample(0.5) - 1.0) < 0.01 and absf(gf2.sample(0.9) - 0.5) < 0.02,
+		"GrowFade: grow i fade w sekundach (%.2f / %.2f / %.2f)" % [gf2.sample(0.05), gf2.sample(0.5), gf2.sample(0.9)])
 	check(cpw.emission_shape == CPUParticles3D.EMISSION_SHAPE_BOX, "bez 0x80: prostopadłościan emitera")
 	# odświeżenie wypieczonej sceny (refresh_particles): system z dawnej wersji pod emiterem → pod węzeł systemu
 	var c2 := _model(138)

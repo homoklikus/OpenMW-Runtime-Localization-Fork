@@ -14,6 +14,8 @@ global uniform int mw_light_count;
 global uniform vec4 mw_fog_disp;
 global uniform vec4 mw_fog_range;
 global uniform vec4 mw_fog_flags;
+// MWGamma: 1 – bufor sceny w wartościach gamma (jak OpenMW), 0 – bufor liniowy (wyświetlany jako L^(1/2,2))
+global uniform float mw_gamma;
 
 const float MW_UPM = 69.99125;         // jednostki MW na metr (MWCoords.UNITS_PER_METER)
 
@@ -92,12 +94,16 @@ void mw_preview_lighting(vec3 wnrm, vec3 dcol, vec3 acol, vec3 ecol, vec3 to_lig
 	lit = clamp(s + dcol * diffuse * max(dot(wnrm, normalize(to_light)), 0.0), 0.0, 1.0);
 }
 
-// Wyjście: kolor gamma → wartość liniowa sceny (korekcja MWEnvironment.apply_gamma_space wyświetla L^(1/2,2)).
+// Wyjście: kolor gamma → wartość bufora sceny (MWGamma: w trybie gamma bez zmian, w buforze liniowym g^2,2 –
+// korekcja MWEnvironment.apply_gamma_space wyświetla L^(1/2,2)).
 vec3 mw_to_scene(vec3 g) {
-	return pow(max(g, vec3(0.0)), vec3(2.2));
+	return mw_gamma > 0.5 ? max(g, vec3(0.0)) : pow(max(g, vec3(0.0)), vec3(2.2));
+}
+vec3 mw_from_scene(vec3 x) {
+	return mw_gamma > 0.5 ? max(x, vec3(0.0)) : pow(max(x, vec3(0.0)), vec3(1.0 / 2.2));
 }
 
-// fog.glsl applyFogAtDist dla wartości liniowej sceny x (wyświetlana x^(1/2,2)); vpos – przestrzeń widoku (m).
+// fog.glsl applyFogAtDist dla wartości sceny x (mw_from_scene – wartość wyświetlana); vpos – przestrzeń widoku (m).
 // additive – ADDITIVE_BLENDING (objects.frag): kolor × (1 − mgła) zamiast mieszania z kolorem mgły; sky blending –
 // zanik w kolor mgły (horyzont nieba portu), jak efekt kompozytora.
 vec3 mw_apply_fog(vec3 x, vec3 vpos, bool additive) {
@@ -107,12 +113,12 @@ vec3 mw_apply_fog(vec3 x, vec3 vpos, bool additive) {
 	float s = mw_fog_range.x, e = mw_fog_range.y;
 	float f = mw_fog_flags.x > 0.5 ? 1.0 - exp(-2.0 * max(0.0, dist - s / 2.0) / max(e - s / 2.0, 1e-6))
 		: clamp((dist - s) / max(e - s, 1e-6), 0.0, 1.0);
-	vec3 g = pow(max(x, vec3(0.0)), vec3(1.0 / 2.2));
+	vec3 g = mw_from_scene(x);
 	g = additive ? g * (1.0 - f) : mix(g, mw_fog_disp.rgb, f);
 	if (mw_fog_flags.z > 0.5) {
 		float fade = clamp((mw_fog_range.z - dist) / max(mw_fog_range.z - mw_fog_range.w, 1e-6), 0.0, 1.0);
 		fade *= fade;
 		g = additive ? g * fade : mix(mw_fog_disp.rgb, g, fade);
 	}
-	return pow(g, vec3(2.2));
+	return mw_to_scene(g);
 }

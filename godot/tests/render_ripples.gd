@@ -9,6 +9,8 @@ const RP := preload("res://scripts/mw/mw_ripples.gd")
 var failures: Array[String] = []
 
 func _init() -> void:
+	# --gamma: bufor sceny w wartościach gamma (MWGamma – tryb gry); bez – bufor liniowy (tryb „godot”)
+	preload("res://scripts/mw/mw_gamma.gd").set_active("--gamma" in OS.get_cmdline_user_args())
 	_run.call_deferred()
 
 func _shot() -> Image:

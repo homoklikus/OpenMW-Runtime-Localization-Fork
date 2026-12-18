@@ -34,6 +34,10 @@ class FakeEnv:
 	var env: Environment
 
 func _run() -> void:
+	# --gamma: bufor sceny w wartościach gamma (MWGamma, tryb gry) – te same oczekiwane wartości wyświetlane
+	var gamma := "--gamma" in OS.get_cmdline_user_args()
+	preload("res://scripts/mw/mw_gamma.gd").set_active(gamma)
+	report["gamma"] = gamma
 	# nieprzezroczysty wariant bez zapisu ALPHA (inaczej przebieg przezroczysty Godota – rysowany po wodzie)
 	var MW = load("res://scripts/mw/mw_lit.gd")
 	check(not MW.shader_code("opaque", "back", false).contains("ALPHA"), "opaque: brak zapisu ALPHA")
@@ -57,7 +61,10 @@ func _run() -> void:
 	umi2.mesh = um2
 	uroot.add_child(umi2)
 	MW.apply_node(uroot)
-	check(um.surface_get_material(0) is StandardMaterial3D, "NiUVController: materiał bez zmian")
+	if gamma:     # tryb gamma: wszystkie materiały zastępowane (animacja uv1_offset przepisana na parametr MWLit)
+		check(um.surface_get_material(0) is ShaderMaterial, "NiUVController (gamma): MWLit")
+	else:
+		check(um.surface_get_material(0) is StandardMaterial3D, "NiUVController: materiał bez zmian")
 	check(um2.surface_get_material(0) is ShaderMaterial, "bez kontrolera: MWLit")
 	uroot.free()
 	root.size = Vector2i(128, 128)

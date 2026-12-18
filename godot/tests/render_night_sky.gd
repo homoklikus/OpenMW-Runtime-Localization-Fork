@@ -16,6 +16,8 @@ func check(c: bool, m: String) -> void:
 		printerr("FAIL: ", m)
 
 func _init() -> void:
+	# --gamma: bufor sceny w wartościach gamma (MWGamma – tryb gry); bez – bufor liniowy (tryb „godot”)
+	preload("res://scripts/mw/mw_gamma.gd").set_active("--gamma" in OS.get_cmdline_user_args())
 	_run.call_deferred()
 
 ## Czworokąt zwrócony do środka w kierunku `dir` (odległość 20 m, bok 2·half), kolor wierzchołków `vc`.
@@ -108,6 +110,9 @@ func _run() -> void:
 		sky.sky_material = mat
 		env.sky = sky
 		env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+		# korekcja wyjścia jak w grze (MWEnvironment.apply_gamma_space): wyświetlana wartość gamma w obu przestrzeniach
+		# bufora (MWGamma)
+		preload("res://scripts/mw/mw_environment.gd").apply_gamma_space(env)
 		we.environment = env
 		envr.queue_free()
 		root.add_child(we)
@@ -121,7 +126,7 @@ func _run() -> void:
 		var shot := root.get_viewport().get_texture().get_image()
 		var p0 := shot.get_pixel(128, 128)
 		report["sky_center"] = [snappedf(p0.r, 0.01), snappedf(p0.g, 0.01), snappedf(p0.b, 0.01)]
-		# czarne tło: g = 0,4 (gamma) → wyświetlone ≈ 0,4 (lin(g) → sRGB ≈ g)
+		# czarne tło: g = 0,4 (gamma) → wyświetlone 0,4 (korekcja wyjścia)
 		check(absf(p0.r - 0.4) < 0.05 and absf(p0.g - 0.2) < 0.05, "niebo: kolor gwiazd w kierunku A (%s)" % p0)
 		# obrót kopuły o 90° (mAtmosphereNightRoll) – punkt A przesuwa się; w tym samym kierunku pusto
 		mat.set_shader_parameter("night_roll", PI / 2.0)

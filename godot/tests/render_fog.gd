@@ -18,6 +18,8 @@ func check(c: bool, m: String) -> void:
 		printerr("FAIL: ", m)
 
 func _init() -> void:
+	# --gamma: bufor sceny w wartościach gamma (MWGamma – tryb gry); bez – bufor liniowy (tryb „godot”)
+	preload("res://scripts/mw/mw_gamma.gd").set_active("--gamma" in OS.get_cmdline_user_args())
 	_run.call_deferred()
 
 func _frames(n: int) -> void:
@@ -61,10 +63,14 @@ func _run() -> void:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var obj := Color(0.1, 0.2, 0.05)
 	m.albedo_color = obj
-	mi.material_override = m
+	# jak w grze: w trybie gamma (MWGamma) materiał Godota zastąpiony MWLit bez cieniowania – kolor wyświetlany = kolor
+	# gry (OpenMW); w buforze liniowym StandardMaterial3D dekoduje kolor z sRGB (wyświetlany sRGB⁻¹(c)^(1/2,2))
+	mi.material_override = preload("res://scripts/mw/mw_lit.gd").gamma_material(m)
 	root.add_child(mi)
 	var lin := obj.srgb_to_linear()
 	var d0 := Vector3(pow(lin.r, 1 / 2.2), pow(lin.g, 1 / 2.2), pow(lin.b, 1 / 2.2))
+	if preload("res://scripts/mw/mw_gamma.gd").active():
+		d0 = Vector3(obj.r, obj.g, obj.b)
 	var fogc := Color(0.8, 0.7, 0.6)
 	fx.fog_color = fogc
 	# 1. bez mgły (koniec bardzo daleko)

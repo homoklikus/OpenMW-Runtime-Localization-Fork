@@ -18,11 +18,16 @@ const DIST := 40.0                        # odległość kwadratu błysku od kam
 const FLASH_SHADER := """
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_test_disabled, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled;
-uniform sampler2D tex : source_color, filter_linear;
+uniform sampler2D tex : filter_linear;   // surowe wartości (gamma) – MWGamma.mw_tex
 uniform float opacity = 1.0;
+global uniform float mw_gamma;
+vec3 mw_tex(vec3 s) {
+	if (mw_gamma > 0.5) return s;
+	return mix(pow((s + 0.055) / 1.055, vec3(2.4)), s / 12.92, vec3(lessThanEqual(s, vec3(0.04045))));
+}
 void fragment() {
 	vec4 c = texture(tex, UV);
-	ALBEDO = c.rgb;
+	ALBEDO = mw_tex(c.rgb);
 	ALPHA = c.a * opacity;
 }
 """

@@ -10,6 +10,8 @@ var sg
 var cam: Camera3D
 
 func _initialize():
+	# --gamma: bufor sceny w wartościach gamma (MWGamma – tryb gry); bez – bufor liniowy (tryb „godot”)
+	preload("res://scripts/mw/mw_gamma.gd").set_active("--gamma" in OS.get_cmdline_user_args())
 	cam = Camera3D.new()
 	cam.fov = 60
 	cam.far = 500

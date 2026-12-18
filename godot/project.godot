@@ -83,6 +83,10 @@ load_radius=1
 
 [shader_globals]
 
+mw_gamma={
+"type": "float",
+"value": 0.0
+}
 mw_water_clip_y={
 "type": "float",
 "value": -100000.0

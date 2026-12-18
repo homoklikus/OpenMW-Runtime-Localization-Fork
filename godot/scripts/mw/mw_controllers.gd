@@ -335,6 +335,9 @@ static func _particles(n: Node, p: Dictionary, base_dir: String, by_name: Dictio
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	# skala cząsteczki (GrowFadeAffector – scale_amount_curve) i węzła: bez keep_scale billboard Godota ją gubi –
+	# cząsteczki rzucania miały cały czas pełny rozmiar (kula magic_cast_dst ~2× za duża, rekord fpcmp 2026-12-18)
+	mat.billboard_keep_scale = true
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.vertex_color_use_as_albedo = true
 	mat.no_depth_test = false
@@ -405,6 +408,28 @@ static func _mark_override_fx(cp: CPUParticles3D, n: Node) -> void:
 
 ## Parametry symulacji (bez materiału) z opisu konwertera. Wspólne dla nowych systemów i odświeżania
 ## systemów zapisanych w wypieczonych scenach (.scn) starszą wersją kodu – patrz refresh_particles().
+static func growfade_curve(grow: float, fade: float, life: float) -> Curve:
+	var c := Curve.new()
+	var g := maxf(grow, 0.0) / maxf(life, 1e-6)
+	var f := maxf(fade, 0.0) / maxf(life, 1e-6)
+	var xs := {}
+	for i in 17:
+		xs[i / 16.0] = true
+	if g > 0.0 and g < 1.0:
+		xs[g] = true
+	if f > 0.0 and f < 1.0:
+		xs[1.0 - f] = true
+	var keys := xs.keys()
+	keys.sort()
+	for x in keys:
+		var v := 1.0
+		if g > 0.0:
+			v *= minf(1.0, float(x) / g)
+		if f > 0.0:
+			v *= minf(1.0, (1.0 - float(x)) / f)
+		c.add_point(Vector2(float(x), clampf(v, 0.0, 1.0)), 0.0, 0.0, Curve.TANGENT_LINEAR, Curve.TANGENT_LINEAR)
+	return c
+
 static func configure_particles(cp: CPUParticles3D, p: Dictionary) -> void:
 	cp.amount = maxi(1, int(p.get("amount", 8)))
 	if p.has("material"):
@@ -415,7 +440,10 @@ static func configure_particles(cp: CPUParticles3D, p: Dictionary) -> void:
 	var lvar: float = maxf(0.0, float(p.get("lifetime_random", 0.0)))
 	var life: float = life0 + lvar
 	cp.lifetime = life
-	cp.randomness = clampf(lvar / life, 0.0, 1.0)
+	# losowość CZASU ŻYCIA (lifetime_randomness); „randomness” CPUParticles3D to losowość chwili emisji – wcześniej
+	# ustawiana zamiast niej: cząsteczki żyły zawsze L + V (kula rzucania świeciła dłużej niż w OpenMW)
+	cp.randomness = 0.0
+	cp.lifetime_randomness = clampf(lvar / life, 0.0, 1.0)
 	if p.get("use_rate", false) and float(p.get("emit_rate", 0.0)) > 0.0:
 		cp.amount = clampi(int(ceil(float(p["emit_rate"]) * life)), 1, 4096)
 	cp.local_coords = false
@@ -452,15 +480,12 @@ static func configure_particles(cp: CPUParticles3D, p: Dictionary) -> void:
 				else:
 					cp.gravity += Vector3(g[0], g[1], g[2]).normalized() * acc
 			"growfade":
-				curve = Curve.new()
-				var grow := clampf(float(m["grow"]) / life, 0.0, 0.5)
-				var fade := clampf(float(m["fade"]) / life, 0.0, 0.5)
-				curve.add_point(Vector2(0, 0.0 if grow > 0 else 1.0))
-				if grow > 0:
-					curve.add_point(Vector2(grow, 1))
-				if fade > 0:
-					curve.add_point(Vector2(1.0 - fade, 1))
-				curve.add_point(Vector2(1, 0.0 if fade > 0 else 1.0))
+				# GrowFadeAffector::operate: rozmiar × min(1, wiek / grow) × min(1, (życie − wiek) / fade) – czasy
+				# bezwzględne (s); krzywa Godota w ułamku życia cząsteczki – względem średniego czasu życia
+				# (dokładnie przy lifetime_random = 0). Iloczyn obu ramp próbkowany (nakładanie się grow i fade),
+				# liniowo między próbkami. Wcześniej ułamki obcinane do 0,5 – przy fade = życie (hand01, kula
+				# magic_cast_dst) cząsteczka miała pełny rozmiar przez pół życia zamiast maleć od narodzin.
+				curve = growfade_curve(float(m["grow"]), float(m["fade"]), life0 + lvar * 0.5)
 			"rotation":
 				cp.angular_velocity_min = rad_to_deg(float(m["speed"]))
 				cp.angular_velocity_max = rad_to_deg(float(m["speed"]))

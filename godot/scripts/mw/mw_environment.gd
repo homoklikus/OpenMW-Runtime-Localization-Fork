@@ -1,5 +1,6 @@
 class_name MWEnvironment
 extends Node3D
+const MWGamma := preload("res://scripts/mw/mw_gamma.gd")
 ## Niebo, słońce, pora dnia, pogoda wg regionu i woda.
 ## Czas gry jak w Morrowindzie: skala 30 (1 s rzeczywista = 30 s gry, doba ≈ 48 min).
 ## Etap 10: pogoda jak OpenMW (mw_weather.gd – wartości Morrowind.ini): kolory nieba, mgły, otoczenia i słońca
@@ -99,8 +100,10 @@ uniform float moon_half[2];          // połowa boku kwadratu / odległość
 uniform vec4 moon_atmo[2];           // kolor nieba (gamma), przezroczystość (atmosphereFade)
 uniform vec3 moon_blend[2];          // kolor księżyca (gamma) × mieszanie cienia (moonBlend)
 uniform float moon_on[2];
-vec3 gam(vec3 x) { return pow(max(x, vec3(0.0)), vec3(1.0 / 2.2)); }
-vec3 lin(vec3 x) { return pow(max(x, vec3(0.0)), vec3(2.2)); }
+// MWGamma: wartość wyświetlana (gamma) ↔ wartość bufora sceny (tryb gamma – bez zmian, bufor liniowy – potęga 2,2)
+global uniform float mw_gamma;
+vec3 gam(vec3 x) { return mw_gamma > 0.5 ? max(x, vec3(0.0)) : pow(max(x, vec3(0.0)), vec3(1.0 / 2.2)); }
+vec3 lin(vec3 x) { return mw_gamma > 0.5 ? max(x, vec3(0.0)) : pow(max(x, vec3(0.0)), vec3(2.2)); }
 float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 void sky() {
 	vec3 d = normalize(EYEDIR);
@@ -233,7 +236,7 @@ func _night_eye_add() -> Color:
 ## Korekcja kolorów środowiska zamienia kodowanie sRGB na czystą potęgę 1/2,2: s → (sRGB⁻¹(s))^(1/2,2) – bez
 ## przyciemniania ani rozjaśniania półtonów (0,5 × 0,5 → 0,247 zamiast 0,25). Działa w Forward+ i Mobile; renderer
 ## Compatibility stosuje tablicę w innym miejscu potoku (tablica tożsamościowa zmienia czernie) – tam bez korekcji.
-static var _gamma_lut: ImageTexture = null
+## Tablica: MWGamma.lut() (w trybie gamma bufor zawiera wartości gamma – tablica daje tożsamość wyjścia).
 
 ## Mgła (FogManager::configure → fog.glsl): kolor i zakres w m. Kolor wyświetlany jak dotąd w porcie
 ## (wewnętrznie srgb_to_linear, na ekranie x^(1/2,2) – LUT apply_gamma_space). Efekt kompozytora i woda mieszają
@@ -277,7 +280,7 @@ var fog_color_mw := Color(0.5, 0.5, 0.5)
 ## wartość sceny c^2,2 – na ekranie portu (L^(1/2,2)) dokładnie c. Bez tej zamiany krzywa sRGB podnosi ciemne kolory
 ## (tło i mgła nocy 9/255 → 17/255).
 static func gamma_color(c: Color) -> Color:
-	return Color(pow(maxf(c.r, 0.0), 2.2), pow(maxf(c.g, 0.0), 2.2), pow(maxf(c.b, 0.0), 2.2), c.a).linear_to_srgb()
+	return MWGamma.scene_color(c)
 
 static func _apply_fog_uniforms(m: ShaderMaterial) -> void:
 	for k in _fog_uniforms:
@@ -286,17 +289,8 @@ static func _apply_fog_uniforms(m: ShaderMaterial) -> void:
 static func apply_gamma_space(e: Environment) -> void:
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
 		return
-	if _gamma_lut == null:
-		var n := 4096
-		var img := Image.create(n, 1, false, Image.FORMAT_RGBF)
-		for i in n:
-			var v := i / float(n - 1)
-			var lin := v / 12.92 if v <= 0.04045 else pow((v + 0.055) / 1.055, 2.4)
-			var g := pow(lin, 1.0 / 2.2)
-			img.set_pixel(i, 0, Color(g, g, g))
-		_gamma_lut = ImageTexture.create_from_image(img)
 	e.adjustment_enabled = true
-	e.adjustment_color_correction = _gamma_lut
+	e.adjustment_color_correction = MWGamma.lut()
 
 func _ready() -> void:
 	world_env = WorldEnvironment.new()
@@ -940,18 +934,25 @@ uniform vec3 fog_disp = vec3(0.5);       // kolor mgły wyświetlany (gamma) –
 uniform vec4 fog_range = vec4(0.0, 1e6, 468.0, 374.0);   // start, koniec, far, start sky blending (m)
 uniform vec4 fog_flags = vec4(0.0);     // wykładnicza, radialna, sky blending, włączona (efekt kompozytora)
 uniform bool fog_unfog = false;     // dno w teksturze ekranu z mgłą efektu – odwrócić
+// wartość sceny ↔ wartość wyświetlana (gamma, jak w water.frag OpenMW) – MWGamma: w trybie gamma bufor zawiera
+// wartości gamma (bez zmian), w buforze liniowym potęga 2,2 (port wyświetla L^(1/2,2) – LUT apply_gamma_space;
+// nie krzywa sRGB – ta przy czerni podnosiła kolor wody nocą: 0,09 × słońce wody wyświetlane 29/255 zamiast
+// 23/255, a mętne odbicie – szara tafla)
+global uniform float mw_gamma;
+vec3 to_srgb(vec3 c) { return mw_gamma > 0.5 ? max(c, vec3(0.0)) : pow(max(c, vec3(0.0)), vec3(1.0 / 2.2)); }
+vec3 to_linear(vec3 c) { return mw_gamma > 0.5 ? max(c, vec3(0.0)) : pow(max(c, vec3(0.0)), vec3(2.2)); }
 vec3 apply_fog_disp(vec3 x, vec3 vpos) {
 	if (fog_flags.w < 0.5) return x;
 	float dist = fog_flags.y > 0.5 ? length(vpos) : abs(vpos.z);
 	float s = fog_range.x, e = fog_range.y;
 	float f = fog_flags.x > 0.5 ? 1.0 - exp(-2.0 * max(0.0, dist - s / 2.0) / max(e - s / 2.0, 1e-6))
 		: clamp((dist - s) / max(e - s, 1e-6), 0.0, 1.0);
-	vec3 g = mix(pow(max(x, vec3(0.0)), vec3(1.0 / 2.2)), fog_disp, f);
+	vec3 g = mix(to_srgb(x), fog_disp, f);
 	if (fog_flags.z > 0.5) {
 		float fade = clamp((fog_range.z - dist) / max(fog_range.z - fog_range.w, 1e-6), 0.0, 1.0);
 		g = mix(fog_disp, g, fade * fade);
 	}
-	return pow(g, vec3(2.2));
+	return to_linear(g);
 }
 uniform float rain = 0.0;               // rainIntensity: przezroczystość opadów × kręgi pogody (Weather_Rain_Ripples)
 uniform int rain_detail = 1;            // [Water] rain ripple detail: 0 – same pierścienie, 1 – rzadkie, 2 – gęste
@@ -1076,11 +1077,6 @@ float fresnel_dielectric(vec3 incoming, vec3 normal, float eta) {
 	}
 	return 1.0;
 }
-// wartość sceny L ↔ wartość wyświetlana (gamma, jak w water.frag OpenMW): port wyświetla L^(1/2,2) (LUT
-// apply_gamma_space), więc potęga 2,2 – nie krzywa sRGB (ta przy czerni podnosiła kolor wody nocą: 0,09 × słońce
-// wody wyświetlane 29/255 zamiast 23/255, a mętne odbicie – szara tafla)
-vec3 to_srgb(vec3 c) { return pow(max(c, vec3(0.0)), vec3(1.0 / 2.2)); }
-vec3 to_linear(vec3 c) { return pow(max(c, vec3(0.0)), vec3(2.2)); }
 vec3 mw(vec3 g) { return vec3(g.x, -g.z, g.y); }
 float lin_depth(vec2 uv, mat4 inv_proj) {
 	float d = texture(depth_tex, uv).r;
@@ -1174,8 +1170,8 @@ void fragment() {
 			float fb = fog_flags.x > 0.5 ? 1.0 - exp(-2.0 * max(0.0, bd - s0 / 2.0) / max(e0 - s0 / 2.0, 1e-6))
 				: clamp((bd - s0) / max(e0 - s0, 1e-6), 0.0, 1.0);
 			if (fb < 0.98) {
-				vec3 gd = (pow(max(scr, vec3(0.0)), vec3(1.0 / 2.2)) - fog_disp * fb) / (1.0 - fb);
-				scr = pow(clamp(gd, 0.0, 1.0), vec3(2.2));
+				vec3 gd = (to_srgb(scr) - fog_disp * fb) / (1.0 - fb);
+				scr = to_linear(clamp(gd, 0.0, 1.0));
 			}
 		}
 		vec3 raw_refr = to_srgb(scr);
@@ -1231,20 +1227,33 @@ render_mode cull_disabled, blend_mix, depth_draw_never, diffuse_lambert, specula
 uniform vec3 fog_disp = vec3(0.5);       // kolor mgły wyświetlany (gamma) – set_fog
 uniform vec4 fog_range = vec4(0.0, 1e6, 468.0, 374.0);   // start, koniec, far, start sky blending (m)
 uniform vec4 fog_flags = vec4(0.0);     // wykładnicza, radialna, sky blending, włączona (efekt kompozytora)
+global uniform float mw_gamma;
+vec3 to_srgb(vec3 c) { return mw_gamma > 0.5 ? max(c, vec3(0.0)) : pow(max(c, vec3(0.0)), vec3(1.0 / 2.2)); }
+vec3 to_linear(vec3 c) { return mw_gamma > 0.5 ? max(c, vec3(0.0)) : pow(max(c, vec3(0.0)), vec3(2.2)); }
 vec3 apply_fog_disp(vec3 x, vec3 vpos) {
 	if (fog_flags.w < 0.5) return x;
 	float dist = fog_flags.y > 0.5 ? length(vpos) : abs(vpos.z);
 	float s = fog_range.x, e = fog_range.y;
 	float f = fog_flags.x > 0.5 ? 1.0 - exp(-2.0 * max(0.0, dist - s / 2.0) / max(e - s / 2.0, 1e-6))
 		: clamp((dist - s) / max(e - s, 1e-6), 0.0, 1.0);
-	vec3 g = mix(pow(max(x, vec3(0.0)), vec3(1.0 / 2.2)), fog_disp, f);
+	vec3 g = mix(to_srgb(x), fog_disp, f);
 	if (fog_flags.z > 0.5) {
 		float fade = clamp((fog_range.z - dist) / max(fog_range.z - fog_range.w, 1e-6), 0.0, 1.0);
 		g = mix(fog_disp, g, fade * fade);
 	}
-	return pow(g, vec3(2.2));
+	return to_linear(g);
 }
-uniform sampler2D frame_tex : source_color, repeat_enable, filter_linear_mipmap;
+// surowe wartości tekstury (gamma) – w buforze liniowym dekodowane jak dotychczasowe source_color (mw_tex)
+uniform sampler2D frame_tex : repeat_enable, filter_linear_mipmap;
+// MWGamma: tryb gamma – oświetlenie jak SimpleWaterMaterial OpenMW (materiał w gamma, otoczenie + słońce z
+// globalnych MWLit, bez świateł Godota w wartościach liniowych)
+global uniform vec4 mw_sun_dir;
+global uniform vec4 mw_sun_diffuse;
+global uniform vec4 mw_ambient;
+vec3 mw_tex(vec3 s) {
+	if (mw_gamma > 0.5) return s;
+	return mix(pow((s + 0.055) / 1.055, vec3(2.4)), s / 12.92, vec3(lessThanEqual(s, vec3(0.04045))));
+}
 uniform float has_tex = 0.0;
 uniform float alpha = 0.75;
 uniform float upm = 70.0;
@@ -1260,12 +1269,19 @@ void vertex() {
 }
 void fragment() {
 	vec4 c = has_tex > 0.5 ? texture(frame_tex, uvw) : vec4(0.12, 0.25, 0.3, 1.0);
-	ALBEDO = c.rgb;
 	ALPHA = c.a * alpha;
 	ROUGHNESS = 1.0;
+	if (mw_gamma > 0.5) {
+		// woda pozioma (normalna w górę): otoczenie + słońce × max(n·l, 0), obcięte jak lighting OpenMW
+		float nl = mw_sun_dir.w > 0.5 ? max(mw_sun_dir.y, 0.0) : 0.0;
+		ALBEDO = vec3(0.0);
+		EMISSION = c.rgb * clamp(mw_ambient.rgb + mw_sun_diffuse.rgb * nl, 0.0, 1.0);
+	} else {
+		ALBEDO = mw_tex(c.rgb);
+	}
 	if (fog_flags.w > 0.5) {               // mgła środowiska wyłączona – po oświetleniu przez FOG (przybliżenie)
 		float dist = fog_flags.y > 0.5 ? length(VERTEX) : abs(VERTEX.z);
-		FOG = vec4(pow(fog_disp, vec3(2.2)), clamp((dist - fog_range.x) / max(fog_range.y - fog_range.x, 1e-6), 0.0, 1.0));
+		FOG = vec4(to_linear(fog_disp), clamp((dist - fog_range.x) / max(fog_range.y - fog_range.x, 1e-6), 0.0, 1.0));
 	}
 }"
 

@@ -114,6 +114,8 @@ static func _override_texture(root: Node, tex: Texture2D) -> void:
 					mm.albedo_texture = tex
 					mm.texture_repeat = false
 					mi.set_surface_override_material(s, mm)
+				elif m is ShaderMaterial and m.has_meta("mw_lit"):           # tryb gamma (MWGamma): MWLit
+					mi.set_surface_override_material(s, _lit_with_texture(m as ShaderMaterial, tex))
 		elif n is CPUParticles3D and (n as CPUParticles3D).mesh != null:
 			var cp := n as CPUParticles3D
 			var q := cp.mesh.duplicate() as Mesh
@@ -123,12 +125,22 @@ static func _override_texture(root: Node, tex: Texture2D) -> void:
 				m2.albedo_texture = tex
 				m2.texture_repeat = false
 				(q as PrimitiveMesh).material = m2
+			elif q is PrimitiveMesh and (q as PrimitiveMesh).material is ShaderMaterial \
+					and (q as PrimitiveMesh).material.has_meta("mw_lit"):
+				(q as PrimitiveMesh).material = _lit_with_texture((q as PrimitiveMesh).material as ShaderMaterial, tex)
 			elif pm is StandardMaterial3D:
 				var m3 := (pm as StandardMaterial3D).duplicate() as StandardMaterial3D
 				m3.albedo_texture = tex
 				m3.texture_repeat = false
 				q.surface_set_material(0, m3)
 			cp.mesh = q
+
+## Materiał MWLit z teksturą wymuszoną i zawijaniem CLAMP_TO_EDGE (kopia – wariant shadera repeat_disable).
+static func _lit_with_texture(sm: ShaderMaterial, tex: Texture2D) -> ShaderMaterial:
+	var out := preload("res://scripts/mw/mw_lit.gd").with_opts(sm, {"repeat": false})
+	out.set_shader_parameter("tex_albedo", tex)
+	out.set_shader_parameter("has_tex", true)
+	return out
 
 ## Białe światło otoczenia węzła efektów: materiały siatek efektu bez cieniowania sceną.
 static func _unshaded(n: Node) -> void:
@@ -143,6 +155,10 @@ static func _unshaded(n: Node) -> void:
 			var mm := (m as StandardMaterial3D).duplicate() as StandardMaterial3D
 			mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			mi.set_surface_override_material(s, mm)
+		elif m is ShaderMaterial and m.has_meta("mw_lit") \
+				and not bool((m.get_meta("mw_lit_opts", {}) as Dictionary).get("unshaded", false)):
+			# MWGamma: model efektu spoza meshes/e/ z materiałem MWLit – wariant bez cieniowania
+			mi.set_surface_override_material(s, preload("res://scripts/mw/mw_lit.gd").with_opts(m as ShaderMaterial, {"unshaded": true}))
 
 func _process(dt: float) -> void:
 	advance(dt)

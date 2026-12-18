@@ -95,8 +95,8 @@ func _run() -> void:
 		var cp := parts[0] as CPUParticles3D
 		check(cp.get_parent() == by_mw(p, "Emitter"), "cząsteczki pod węzłem emitera")
 		# ParticleShooter: czas życia lifetime + lifetime_random × los[0, 1] → 1,5 … 2,0 s (zmienność 0,5)
-		check(cp.color_ramp != null and absf(cp.lifetime - 2.0) < 1e-4 and absf(cp.randomness - 0.25) < 1e-4,
-			"kolor + czas życia z NIF (%s, losowość %s)" % [cp.lifetime, cp.randomness])
+		check(cp.color_ramp != null and absf(cp.lifetime - 2.0) < 1e-4 and absf(cp.lifetime_randomness - 0.25) < 1e-4 and cp.randomness == 0.0,
+			"kolor + czas życia z NIF (%s, losowość czasu życia %s, emisji %s)" % [cp.lifetime, cp.lifetime_randomness, cp.randomness])
 		check((cp.mesh.surface_get_material(0) as BaseMaterial3D).blend_mode == BaseMaterial3D.BLEND_MODE_ADD, "mieszanie addytywne")
 		check(cp.gravity.length() > 0, "grawitacja z NiGravity")
 		# GravityAffector (wiatr): przyspieszenie = siła × 1,6 j./s² → 0,5 × 1,6 / 69,99 m/s² (etap 10: wcześniej ×100/70)

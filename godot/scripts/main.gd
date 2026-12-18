@@ -1,4 +1,5 @@
 extends Node3D
+const MWGamma := preload("res://scripts/mw/mw_gamma.gd")
 const MWLit := preload("res://scripts/mw/mw_lit.gd")
 ## Gra: strumieniowanie komórek wokół gracza z przekonwertowanych danych.
 ## Argumenty (po "--"): --data=KATALOG  --project=KATALOG  --cell="Nazwa wnętrza"  --pos=x,y,z (MW)
@@ -414,13 +415,15 @@ func _ready() -> void:
 	var regs = MWWorldDB._read_json(data.path_join("world/regions.json"))
 	if regs is Dictionary:
 		envr.regions = regs
-	add_child(envr)
 	# oświetlenie modeli jak OpenMW (MWLit): „lighting_model” = "openmw" (domyślnie) | "godot" (StandardMaterial3D);
 	# „lighting_models” – podciągi ścieżek modeli objętych materiałem MWLit (puste – wszystkie, domyślnie od etapu 2
 	# wdrożenia 2026-12-17: także postacie, ubrania, pancerze, broń i stworzenia; bez efektów i modeli nieba –
-	# MWLit.EXCLUDED; MWLit.PHASE1 – lista etapu 1)
+	# MWLit.EXCLUDED; MWLit.PHASE1 – lista etapu 1). Przed środowiskiem: przestrzeń bufora sceny (MWGamma) zależy
+	# od trybu oświetlenia.
 	MWLit.mode = String(settings.get("lighting_model", "openmw"))
 	MWLit.only_models = PackedStringArray(settings.get("lighting_models", []))
+	MWGamma.configure()
+	add_child(envr)
 	lit_lights = preload("res://scripts/mw/mw_lit_lights.gd").new()
 	lit_lights.name = "LitLights"
 	lit_lights.envr = envr
@@ -2138,7 +2141,7 @@ func _bolt_node(list: Array, source: Dictionary, spell: Dictionary, mg: Dictiona
 		mat.emission_enabled = true
 		mat.emission = mat.albedo_color
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mi.material_override = mat
+		mi.material_override = MWLit.gamma_material(mat)
 		nd.add_child(mi)
 	if audio != null and spell_vfx != null:
 		for sid in spell_vfx.bolt_sounds(list):

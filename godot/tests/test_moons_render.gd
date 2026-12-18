@@ -1,4 +1,5 @@
 extends SceneTree
+const MWG := preload("res://scripts/mw/mw_gamma.gd")
 ## Etap 10: renderowanie księżyca w niebie (sky.frag paintMoon): maska w kolorze nieba zakrywa tło i gwiazdy,
 ## faza dodawana (kolor × mieszanie cienia), przezroczystość = alfa × Glare_View; kwadrat o boku 450 × Size/125
 ## w odległości 1000 zwrócony do kamery; TurnMoonRed barwi fazę. Wymaga okna (Xvfb), nie --headless.
@@ -29,6 +30,8 @@ func check(c: bool, m: String) -> void:
 		printerr("FAIL: ", m)
 
 func _init() -> void:
+	# --gamma: bufor sceny w wartościach gamma (MWGamma – tryb gry); bez – bufor liniowy (tryb „godot”)
+	preload("res://scripts/mw/mw_gamma.gd").set_active("--gamma" in OS.get_cmdline_user_args())
 	_run.call_deferred()
 
 ## Tekstura 64×64: koło o promieniu 0,45 (alfa 1) w kolorze c, poza nim alfa 0.
@@ -152,9 +155,10 @@ func _run() -> void:
 	img = await _shot()
 	cl = _px(img, int(lit.x), int(lit.y))
 	# premultiplied jak paintMoon: maska (kolor nieba) + faza × kolor (dodawana)
-	# w przestrzeni gamma (L^(1/2,2)) jak OpenMW; test bez tablicy gamma – wynik liniowy kodowany sRGB
+	# w przestrzeni gamma jak OpenMW; test bez tablicy gamma – wartość bufora sceny (MWGamma.to_scene: tryb gamma –
+	# bez zmian, bufor liniowy – g^2,2) kodowana sRGB na wyjściu Godota
 	var eg := (Vector3(sky_c.r, sky_c.g, sky_c.b) + Vector3(red.r, red.g, red.b)).clamp(Vector3.ZERO, Vector3.ONE)
-	var ex := Color(pow(eg.x, 2.2), pow(eg.y, 2.2), pow(eg.z, 2.2)).linear_to_srgb()
+	var ex := Color(MWG.to_scene(eg.x), MWG.to_scene(eg.y), MWG.to_scene(eg.z)).linear_to_srgb()
 	check(cl.r > 0.95 and absf(cl.g - ex.g) < 0.03 and absf(cl.b - ex.b) < 0.03, "faza w kolorze skryptu %s (oczekiwane %s)" % [cl.to_html(false), ex.to_html(false)])
 	# tarcza słońca (sky.frag paintSun): kolor tekstury, Sun_Disc_*_Color tylko w alfie (SunUpdater – kolor w emisji,
 	# której przebieg słońca nie używa) – tarcza na tle nocnym biała mimo pomarańczowego koloru tarczy o zachodzie
@@ -173,7 +177,7 @@ func _run() -> void:
 	mat.set_shader_parameter("sun_disc", Vector4(1.0, 0.4, 0.1, 0.5))
 	img = await _shot()
 	cs = _px(img, c, c)
-	check(absf(cs.r - Color(pow(0.5, 2.2), 0, 0).linear_to_srgb().r) < 0.03 and absf(cs.r - cs.b) < 0.03, "tarcza: alfa tarczy (mieszanie w gamma) %s" % cs.to_html(false))
+	check(absf(cs.r - Color(MWG.to_scene(0.5), 0, 0).linear_to_srgb().r) < 0.03 and absf(cs.r - cs.b) < 0.03, "tarcza: alfa tarczy (mieszanie w gamma) %s" % cs.to_html(false))
 	report["checks"] = checks
 	print("RESULT ", JSON.stringify({"ok": failures.is_empty(), "failures": failures, "report": report}))
 	quit(0 if failures.is_empty() else 1)

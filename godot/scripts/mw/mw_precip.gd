@@ -57,7 +57,7 @@ func _ready() -> void:
 	_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_mat.albedo_texture = _load_tex("tx_raindrop_01")
-	q.material = _mat
+	q.material = preload("res://scripts/mw/mw_lit.gd").gamma_material(_mat)   # MWGamma: wartości gamma
 	mm.instance_count = MAX_DROPS
 	mm.visible_instance_count = 0
 	_mm.multimesh = mm
@@ -83,8 +83,9 @@ func set_weather(r: Dictionary, light: Color) -> void:
 	angle = -atan(float(r.get("wind_speed", 0.0)) / 50.0)
 	velocity = Vector3(0.0, speed * sin(angle), -speed / cos(angle))
 	alpha = float(r.get("precip_alpha", 1.0))
-	if _mat != null:
-		_mat.albedo_color = Color(light.r, light.g, light.b, alpha * 0.6)
+	if _mat != null and _mm != null:
+		preload("res://scripts/mw/mw_lit.gd").set_color((_mm.multimesh.mesh as PrimitiveMesh).material,
+			Color(light.r, light.g, light.b, alpha * 0.6))
 	_set_effect(int(r.get("particle_effect", -1)))
 	_light_effect(light, alpha)
 	storm_dir = r.get("storm_dir", Vector3(0, 1, 0))
@@ -158,12 +159,13 @@ func _light_effect(light: Color, a: float) -> void:
 		return
 	for cp in effect_node.find_children("*", "CPUParticles3D", true, false):
 		var q := (cp as CPUParticles3D).mesh as PrimitiveMesh
-		var mat := q.material as StandardMaterial3D if q != null else null
-		if mat == null:
+		var mat: Material = q.material if q != null else null
+		if not (mat is StandardMaterial3D or (mat is ShaderMaterial and mat.has_meta("mw_lit"))):
 			continue
 		var m: Dictionary = cp.get_meta("mw_material", {})
 		var me: Array = m.get("emissive", [0.0, 0.0, 0.0])
-		mat.albedo_color = Color(minf(light.r + me[0], 1.0), minf(light.g + me[1], 1.0), minf(light.b + me[2], 1.0), a)
+		preload("res://scripts/mw/mw_lit.gd").set_color(mat,
+			Color(minf(light.r + me[0], 1.0), minf(light.g + me[1], 1.0), minf(light.b + me[2], 1.0), a))
 
 func _process(dt: float) -> void:
 	if camera == null or not is_instance_valid(camera):

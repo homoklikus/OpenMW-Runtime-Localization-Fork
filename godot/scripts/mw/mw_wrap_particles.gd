@@ -42,11 +42,17 @@ func setup(cp: CPUParticles3D, origin: Vector3, basis_to_holder: Basis) -> void:
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	var q := QuadMesh.new()
 	q.size = Vector2.ONE
-	var mat := (qm.material as StandardMaterial3D) if qm != null else null
-	if mat != null:
+	var mat: Material = qm.material if qm != null else null
+	if mat is StandardMaterial3D:
 		q.material = mat                                  # ten sam materiał (światło pogody z _light_effect)
-		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-		mat.billboard_keep_scale = true
+		(mat as StandardMaterial3D).billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		(mat as StandardMaterial3D).billboard_keep_scale = true
+	elif mat is ShaderMaterial and mat.has_meta("mw_lit"):
+		# MWGamma: wariant MWLit z billboardem węzła, wspólny z quadem CPUParticles3D (jak wyżej – światło pogody
+		# z _light_effect ustawiane na materiale quadu)
+		var lm := preload("res://scripts/mw/mw_lit.gd").with_opts(mat as ShaderMaterial, {"billboard": 1, "keep_scale": true})
+		qm.material = lm
+		q.material = lm
 	mm.mesh = q
 	mm.instance_count = cp.amount
 	multimesh = mm
