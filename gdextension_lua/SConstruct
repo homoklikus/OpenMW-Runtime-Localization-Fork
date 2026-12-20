@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-# GDExtension mw_lua (etap 11B). Najpierw: bash gdextension_lua/fetch_deps.sh
+# GDExtension mw_lua (etap 11B). Całość (zależności, budowa, instalacja, rejestracja): bash tools/build_mw_lua.sh
 # Budowa: scons -C gdextension_lua platform=linux target=template_debug GODOT_CPP=/ścieżka/godot-cpp
 import os
 

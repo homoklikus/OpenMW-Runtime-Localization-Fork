@@ -32,6 +32,6 @@ godot/tools/host_job.json
 godot/tools/bake_config.json
 godot/tools/soak_out*/
 gdextension_lua/third_party/
-godot/lua/lua_libs/
+godot/lua/
 gdextension_lua/**/*.os
 gdextension_lua/.sconsign.dblite

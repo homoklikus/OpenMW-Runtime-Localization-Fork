@@ -400,8 +400,8 @@ Te testy nie zastępują Patch for Purists, Tamriel Data i Tamriel Rebuilt – c
 | `components/l10n` (ICU MessageFormat) | – | ICU | zamiast ICU – istniejący mechanizm `l10n` portu (liczby mnogie już działają), w razie potrzeby ICU |
 
 Licencje: OpenMW GPL-3.0 (port też GPL-3.0), sol3 MIT, LuaJIT MIT, OSG OSGPL – zgodne. Kodu OpenMW nie kopiuję do
-repozytorium: `gdextension_lua/fetch_deps.sh` pobiera przypięte wersje (OpenMW 0.51.0, LuaJIT `b82d612f`, OSG) do
-`third_party/` (poza Gitem).
+repozytorium: `tools/build_mw_lua.sh` pobiera przypięte wersje (OpenMW 0.51.0, LuaJIT `b82d612f`, OSG, godot-cpp) do
+`gdextension_lua/third_party/` (poza Gitem) – § 15.1.
 
 ### 14.2. Zrobione
 
