@@ -255,10 +255,16 @@ func transfer(from_sid: String, from_rec: Dictionary, to_sid: String, to_rec: Di
 	state.set_inventory(to_sid, dst)
 	return moved
 
-func add(sid: String, rec: Dictionary, id: String, count: int) -> void:
+## auto_equip: InventoryStore::add(…, allowAutoEquip) – dodanie zbroi/ubrania NPC przelicza ekwipunek od nowa
+## (autoEquip), więc jawnie ustawiony ekwipunek (state.actors[sid].equip_set) przestaje obowiązywać.
+## Lua (moveInto) dodaje bez autoEquip.
+func add(sid: String, rec: Dictionary, id: String, count: int, auto_equip := true) -> void:
 	var items := contents(sid, rec)
 	_put(items, id.to_lower(), count)
 	state.set_inventory(sid, items)
+	if auto_equip and sid != "player" and state.get("actors") is Dictionary and state.actors.has(sid) \
+			and String(item(id).get("kind", "")) in ["armor", "clothing"]:
+		(state.actors[sid] as Dictionary).erase("equip_set")
 
 ## Usuwa do count sztuk; zwraca usuniętą liczbę.
 func remove(sid: String, rec: Dictionary, id: String, count: int) -> int:

@@ -1,0 +1,3 @@
+GLOBAL: scripts/mwgtest/global.lua
+NPC: scripts/mwgtest/npc.lua
+CUSTOM: scripts/mwgtest/custom.lua

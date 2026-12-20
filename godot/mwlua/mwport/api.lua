@@ -1,0 +1,896 @@
+-- OpenMWGodot – etap 11B: powiązania API Lua OpenMW 0.51 dla portu.
+--
+-- Odpowiednik apps/openmw/mwlua (luabindings.cpp, objectbindings.cpp, corebindings.cpp, worldbindings.cpp,
+-- cellbindings.cpp, nearbybindings.cpp, types/*.cpp) – sygnatury, walidacja, komunikaty błędów i semantyka
+-- (natychmiastowe vs opóźnione zmiany świata) przeniesione z kodu OpenMW; tam, gdzie OpenMW sięga do MWWorld/
+-- MWMechanics, ta warstwa pyta stan gry portu przez native.host(op, …) (godot/scripts/mw/mw_lua_host.gd).
+-- Ładowana raz przez MWLuaRuntime::setup_game jako biblioteka wewnętrzna; skrypty modów nie mają dostępu do `native`.
+--
+-- Konteksty jak w OpenMW: global (GObject – pełny dostęp, openmw.world), local (LObject – odczyt cudzych obiektów,
+-- openmw.self, openmw.nearby), player (local + pakiety gracza).
+local native = ...
+local util = native.util
+
+local K_GLOBAL, K_LOCAL, K_SELF = 0, 1, 2
+local API_REVISION = 129 -- OPENMW_LUA_API_REVISION z CMakeLists.txt OpenMW 0.51.0
+
+local api = {}
+local host = native.host
+local newObject, objectId, objectKind = native.newObject, native.objectId, native.objectKind
+local isObject, isList = native.isObject, native.isList
+
+local function readOnly(t) return native.makeReadOnly(t) end
+local function strictReadOnly(t) return native.makeStrictReadOnly(t) end
+
+local function vec3(a)
+    if a == nil then return nil end
+    return util.vector3(a[1] or 0, a[2] or 0, a[3] or 0)
+end
+
+-- OpenMW: obrót obiektu → TransformQ; aktorzy – tylko obrót wokół Z (toQuat(pos, isActor))
+-- (Lua: a * b = osg b.mQ * a.mQ; OpenMW: aktor Quat(rx,-X)*Quat(rz,-Z), inne makeOsgQuat = Z*Y*X w osg)
+local function rotationOf(r, isActor)
+    local T = util.transform
+    if r == nil then return T.identity end
+    if isActor then
+        return T.rotateZ(r[3]) * T.rotateX(r[1])
+    end
+    return T.rotateX(r[1]) * (T.rotateY(r[2]) * T.rotateZ(r[3]))
+end
+
+-- toEulerRotation: aktor – getAnglesXZ, inne – getAnglesZYX
+local function toEuler(t, isActor)
+    if isActor then
+        local x, z = t:getAnglesXZ()
+        return { x, 0, z }
+    end
+    local z, y, x = t:getAnglesZYX()
+    return { x, y, z }
+end
+
+local function argError(fn, n, expected, got)
+    error(string.format("bad argument #%d to '%s' (%s expected, got %s)", n, fn, expected, got), 3)
+end
+
+local function isGlobalObject(o) return isObject(o) and objectKind(o) == K_GLOBAL end
+
+-- --------------------------------------------------------------------------------------------------------------
+-- Obiekty
+-- --------------------------------------------------------------------------------------------------------------
+
+local function wrap(id, kind)
+    if id == nil then return nil end
+    return newObject(id, kind == K_SELF and K_LOCAL or kind)
+end
+
+local function info(o)
+    local i = host('obj.info', objectId(o))
+    if i == nil then
+        error('Object is not available: ' .. objectId(o), 3)
+    end
+    return i
+end
+
+local typePackages = {} -- nazwa typu → tabela z openmw.types (ten sam obiekt dla wszystkich kontekstów)
+local cellCache = setmetatable({}, { __mode = 'v' })
+local makeCell -- (id, kind)
+local Inventory = {} -- metatablica
+local function makeInventory(o) return setmetatable({ obj = o }, Inventory) end
+
+local objGetters = {}
+local objMethods = {}
+local globalOnly = {}
+
+objGetters.id = function(o) return objectId(o) end
+objGetters.contentFile = function(o) return info(o).contentFile end
+objGetters.recordId = function(o) return info(o).recordId end
+objGetters.globalVariable = function(o) return info(o).globalVariable end
+objGetters.enabled = function(o) return info(o).enabled end
+objGetters.count = function(o) return info(o).count end
+objGetters.scale = function(o) return info(o).scale end
+objGetters.position = function(o) return vec3(info(o).position) end
+objGetters.startingPosition = function(o) return vec3(info(o).startingPosition) end
+objGetters.rotation = function(o)
+    local i = info(o)
+    return rotationOf(i.rotation, i.actor)
+end
+objGetters.startingRotation = function(o)
+    local i = info(o)
+    return rotationOf(i.startingRotation, i.actor)
+end
+objGetters.cell = function(o)
+    local c = info(o).cell
+    return c and makeCell(c, objectKind(o)) or nil
+end
+objGetters.startingCell = function(o)
+    local i = info(o)
+    if i.cell == nil then return nil end
+    return makeCell(i.startingCell or i.cell, objectKind(o))
+end
+objGetters.parentContainer = function(o)
+    local p = info(o).parent
+    return p and wrap(p, objectKind(o)) or nil
+end
+objGetters.type = function(o) return typePackages[info(o).type] end
+objGetters.owner = function(o)
+    local i = info(o)
+    return readOnly({ recordId = i.ownerRecordId, factionId = i.ownerFactionId,
+        factionRank = i.ownerFactionId and ((i.ownerFactionRank or 0) + 1) or nil })
+end
+
+objMethods.isValid = function(o) return host('obj.exists', objectId(o)) end
+
+objMethods.sendEvent = function(o, eventName, eventData)
+    if type(eventName) ~= 'string' then argError('sendEvent', 2, 'string', type(eventName)) end
+    native.sendLocalEvent(objectId(o), eventName, eventData, objectKind(o) ~= K_GLOBAL)
+end
+
+objMethods.activateBy = function(o, actor)
+    if not isObject(actor) then argError('activateBy', 2, 'GameObject', type(actor)) end
+    local t = info(actor).type
+    if t ~= 'NPC' and t ~= 'Creature' and t ~= 'Player' then
+        error('The argument of `activateBy` must be an actor who activates the object. Got: ' .. tostring(actor), 2)
+    end
+    host('obj.activateBy', objectId(o), objectId(actor))
+end
+
+-- objectbindings.cpp: removeFn – liczba zmniejszana od razu, skutki (usunięcie z pojemnika/świata) w akcji
+local function removeFn(o, countToRemove)
+    local i = info(o)
+    local current = math.abs(i.count)
+    if countToRemove <= 0 or countToRemove > current then
+        error('Can\'t remove ' .. tostring(countToRemove) .. ' of ' .. tostring(current) .. ' items', 3)
+    end
+    host('obj.setCount', objectId(o), i.count - countToRemove)
+    if i.parent == nil and current > countToRemove then
+        return nil
+    end
+    local id = objectId(o)
+    return function()
+        -- przywrócenie liczby i właściwe usunięcie (ContainerStore::remove / World::disable + deleteObject)
+        host('obj.removeApply', id, countToRemove)
+    end
+end
+
+globalOnly.enabled = true
+local function setEnabled(o, enable)
+    if enable and host('obj.isDeleted', objectId(o)) then
+        error('Object is removed', 3)
+    end
+    local id = objectId(o)
+    native.addAction(function()
+        if host('obj.isDeleted', id) then return end
+        local i = host('obj.info', id)
+        if i == nil then return end
+        if i.parent == nil then
+            host('obj.setEnabled', id, enable)
+        else
+            if enable then
+                host('obj.setEnabled', id, true)
+            else
+                error('Objects in containers can\'t be disabled', 0)
+            end
+        end
+    end, 'SetEnabledAction')
+end
+
+globalOnly.setScale = true
+objMethods.setScale = function(o, scale)
+    local id = objectId(o)
+    native.addAction(function() host('obj.setScale', id, scale) end, 'SetScaleAction')
+end
+
+globalOnly.addScript = true
+objMethods.addScript = function(o, path, initData)
+    local sid = native.findScriptId(path)
+    if sid == nil then error('Unknown script: ' .. tostring(path), 2) end
+    if not native.isCustomScript(sid) then
+        error('Script without CUSTOM tag can not be added dynamically: ' .. tostring(path), 2)
+    end
+    if info(o).type == 'Static' then
+        error('Attaching scripts to Static is not allowed: ' .. tostring(path), 2)
+    end
+    native.addCustomScript(objectId(o), sid, initData ~= nil and native.serializeLocal(initData) or '')
+end
+
+globalOnly.hasScript = true
+objMethods.hasScript = function(o, path)
+    local sid = native.findScriptId(path)
+    if sid == nil then return false end
+    return native.hasScript(objectId(o), sid)
+end
+
+globalOnly.removeScript = true
+objMethods.removeScript = function(o, path)
+    local sid = native.findScriptId(path)
+    if sid == nil then error('Unknown script: ' .. tostring(path), 2) end
+    if not native.hasScript(objectId(o), sid) then
+        error('Script is not attached: ' .. tostring(path), 2)
+    end
+    native.removeScript(objectId(o), sid)
+end
+
+globalOnly.remove = true
+objMethods.remove = function(o, count)
+    if count ~= nil and type(count) ~= 'number' then argError('remove', 2, 'number', type(count)) end
+    local delayed = removeFn(o, count or info(o).count)
+    if delayed then native.addAction(delayed, 'RemoveAction') end
+end
+
+globalOnly.split = true
+objMethods.split = function(o, count)
+    if type(count) ~= 'number' then argError('split', 2, 'number', type(count)) end
+    local newId = host('obj.split', objectId(o), count) -- nowa instancja wyłączona, poza komórkami
+    local delayed = removeFn(o, count)
+    if delayed then native.addAction(delayed, 'SplitAction') end
+    return wrap(newId, K_GLOBAL)
+end
+
+globalOnly.moveInto = true
+objMethods.moveInto = function(o, dest)
+    local destId
+    if isGlobalObject(dest) then
+        destId = objectId(dest)
+    elseif getmetatable(dest) == Inventory and isGlobalObject(rawget(dest, 'obj')) then
+        destId = objectId(rawget(dest, 'obj'))
+    else
+        error('bad argument #2 to \'moveInto\' (GObject or Inventory expected)', 2)
+    end
+    if not host('obj.hasContainerStore', destId) then
+        error('Object ' .. destId .. ' has no container store', 2) -- getContainerStore rzuca wyjątek
+    end
+    local count = info(o).count
+    local delayed = removeFn(o, count)
+    local id = objectId(o)
+    native.addAction(function()
+        host('obj.moveIntoApply', id, destId, count)
+        if delayed then delayed() end
+    end, 'MoveIntoAction')
+end
+
+globalOnly.teleport = true
+objMethods.teleport = function(o, cellOrName, pos, options)
+    local cellId
+    if type(cellOrName) == 'string' then
+        cellId = host('cell.find', cellOrName, pos and { pos.x, pos.y, pos.z } or nil)
+    elseif type(cellOrName) == 'table' and rawget(cellOrName, '__cellId') then
+        cellId = rawget(cellOrName, '__cellId')
+    else
+        error('Invalid cell argument', 2)
+    end
+    if cellId == nil then error('cell not found: ' .. tostring(cellOrName), 2) end
+    local i = info(o)
+    if i.count == 0 then
+        error('Object is either removed or already in the process of teleporting', 2)
+    end
+    local rot = nil
+    local onGround = false
+    if type(options) == 'userdata' then
+        rot = toEuler(options, i.actor)
+    elseif options ~= nil then
+        if type(options) ~= 'table' then error('bad argument #4 to \'teleport\' (table expected)', 2) end
+        if options.rotation ~= nil then rot = toEuler(options.rotation, i.actor) end
+        if options.onGround ~= nil then onGround = options.onGround end
+    end
+    local id = objectId(o)
+    local p = { pos.x, pos.y, pos.z }
+    if i.parent ~= nil then
+        local delayed = removeFn(o, i.count)
+        native.addAction(function()
+            host('obj.teleportFromContainer', id, cellId, p, rot, onGround, i.count)
+            delayed()
+        end, 'TeleportFromContainerAction')
+    elseif id == native.playerId() then
+        native.addAction(function() host('obj.teleport', id, cellId, p, rot, onGround) end, 'TeleportPlayerAction')
+    else
+        host('obj.setCount', id, 0)
+        local count = i.count
+        native.addAction(function()
+            host('obj.setCount', id, count)
+            host('obj.teleport', id, cellId, p, rot, onGround)
+        end, 'TeleportAction')
+    end
+end
+
+local objMeta = {}
+objMeta.__index = function(o, key)
+    local m = objMethods[key]
+    if m ~= nil then
+        if globalOnly[key] and objectKind(o) ~= K_GLOBAL then return nil end
+        return m
+    end
+    local g = objGetters[key]
+    if g ~= nil then return g(o) end
+    if objectKind(o) == K_SELF then
+        local s = api._selfFields[key]
+        if s ~= nil then return s(o) end
+    end
+    return nil
+end
+objMeta.__newindex = function(o, key, value)
+    if key == 'enabled' and objectKind(o) == K_GLOBAL then
+        if type(value) ~= 'boolean' then argError('enabled', 3, 'boolean', type(value)) end
+        return setEnabled(o, value)
+    end
+    if objectKind(o) == K_SELF and api._selfSetters[key] then
+        return api._selfSetters[key](o, value)
+    end
+    error('sol: cannot write to a readonly property or a non-existent key \'' .. tostring(key) .. '\'', 2)
+end
+objMeta.__tostring = function(o)
+    local i = host('obj.info', objectId(o))
+    if i == nil then return 'object' .. objectId(o) .. ' (not found)' end
+    return (i.deleted and 'deleted object' or 'object') .. objectId(o) .. ' (' .. i.type .. ', "' .. i.recordId .. '")'
+end
+native.setObjectMeta(objMeta)
+
+-- ObjectList: indeks 1..n, # , pairs/ipairs (ipairsForArray)
+local listMeta = {}
+local function listIter(l, i)
+    i = i + 1
+    local id = native.listId(l, i)
+    if id ~= nil then return i, wrap(id, native.listKind(l)) end
+end
+listMeta.__index = function(l, key)
+    if type(key) == 'number' then
+        local id = native.listId(l, key)
+        return id and wrap(id, native.listKind(l)) or nil
+    end
+    return nil
+end
+listMeta.__next = listIter -- pairs/ipairs: (listIter, lista, 0)
+native.setListMeta(listMeta)
+
+local function objList(ids, kind)
+    return native.newList(ids or {}, kind == K_SELF and K_LOCAL or kind)
+end
+
+-- Inventory<ObjectT>
+Inventory.__index = function(inv, key)
+    return Inventory[key]
+end
+Inventory.__tostring = function(inv) return 'Inventory[' .. tostring(rawget(inv, 'obj')) .. ']' end
+Inventory.__newindex = function() error('Inventory is read-only', 2) end
+local function invOwner(inv)
+    if getmetatable(inv) ~= Inventory then error('Inventory expected', 3) end
+    local o = rawget(inv, 'obj')
+    if not host('obj.hasContainerStore', objectId(o)) then
+        error('Object ' .. objectId(o) .. ' has no container store', 3)
+    end
+    return o
+end
+local INV_TYPE_MASK = {
+    Potion = true, Armor = true, Book = true, Clothing = true, Ingredient = true, Light = true,
+    Miscellaneous = true, Weapon = true, Apparatus = true, Lockpick = true, Probe = true, Repair = true,
+}
+function Inventory.getAll(inv, typ)
+    local o = invOwner(inv)
+    local tname = nil
+    if typ ~= nil then
+        for name, t in pairs(typePackages) do
+            if t == typ then tname = name end
+        end
+        if tname == nil or not INV_TYPE_MASK[tname] then
+            error('Incorrect type argument in inventory:getAll: ' .. tostring(typ), 2)
+        end
+    end
+    return objList(host('inv.items', objectId(o), tname), objectKind(o))
+end
+function Inventory.countOf(inv, recordId)
+    local o = invOwner(inv)
+    return host('inv.countOf', objectId(o), string.lower(recordId))
+end
+function Inventory.isResolved(inv)
+    local o = invOwner(inv)
+    return host('inv.isResolved', objectId(o))
+end
+function Inventory.resolve(inv)
+    local o = invOwner(inv)
+    if objectKind(o) ~= K_GLOBAL then error('attempt to call a nil value (method \'resolve\')', 2) end
+    host('inv.resolve', objectId(o))
+end
+function Inventory.find(inv, recordId)
+    local o = invOwner(inv)
+    local id = host('inv.find', objectId(o), string.lower(recordId))
+    return id and wrap(id, objectKind(o)) or nil
+end
+function Inventory.findAll(inv, recordId)
+    local o = invOwner(inv)
+    return objList(host('inv.findAll', objectId(o), string.lower(recordId)), objectKind(o))
+end
+
+-- --------------------------------------------------------------------------------------------------------------
+-- Komórki (cellbindings.cpp)
+-- --------------------------------------------------------------------------------------------------------------
+local Cell = {}
+local cellGetters = {
+    name = function(c) return c.__info.name end,
+    id = function(c) return c.__info.id end,
+    region = function(c) return c.__info.region end,
+    worldSpaceId = function(c) return c.__info.worldSpaceId end,
+    isExterior = function(c) return c.__info.isExterior end,
+    isQuasiExterior = function(c) return c.__info.isQuasiExterior end,
+    gridX = function(c) return c.__info.gridX end,
+    gridY = function(c) return c.__info.gridY end,
+    hasWater = function(c) return c.__info.hasWater end,
+    waterLevel = function(c) return c.__info.waterLevel end,
+    hasSky = function(c) return c.__info.hasSky end,
+}
+Cell.__index = function(c, key)
+    local g = cellGetters[key]
+    if g then return g(c) end
+    return Cell[key]
+end
+Cell.__tostring = function(c) return 'Cell{' .. tostring(c.__info.name ~= '' and c.__info.name or c.__info.id) .. '}' end
+Cell.__eq = function(a, b) return rawget(a, '__cellId') == rawget(b, '__cellId') end
+function Cell.isInSameSpace(c, obj)
+    local oc = host('obj.info', objectId(obj))
+    if oc == nil or oc.cell == nil then return false end
+    local other = host('cell.info', oc.cell)
+    return other ~= nil and other.worldSpaceId == c.__info.worldSpaceId
+end
+function Cell.hasTag(c, tag)
+    if tag == 'NoSleep' then return c.__info.noSleep == true end
+    if tag == 'QuasiExterior' then return c.__info.isQuasiExterior == true end
+    return false
+end
+function Cell.getAll(c, typ)
+    local tname = nil
+    if typ ~= nil then
+        for name, t in pairs(typePackages) do
+            if t == typ then tname = name end
+        end
+        if tname == nil then error('Incorrect type argument in cell:getAll: ' .. tostring(typ), 2) end
+    end
+    return objList(host('cell.objects', rawget(c, '__cellId'), tname), rawget(c, '__kind'))
+end
+makeCell = function(id, kind)
+    local key = id .. '\0' .. tostring(kind)
+    local c = cellCache[key]
+    if c then return c end
+    local i = host('cell.info', id)
+    if i == nil then return nil end
+    c = setmetatable({ __cellId = id, __kind = kind == K_SELF and K_LOCAL or kind, __info = i }, Cell)
+    cellCache[key] = c
+    return c
+end
+
+-- --------------------------------------------------------------------------------------------------------------
+-- Rekordy (types/*.cpp: record(), records) – pola jak w OpenMW, wartości z rekordów portu
+-- --------------------------------------------------------------------------------------------------------------
+local recordCache = {} -- typ → id → tabela (rekordy nie zmieniają się w trakcie gry; nowe przez createRecord)
+local function makeRecord(tname, rid)
+    local byType = recordCache[tname]
+    if byType == nil then
+        byType = {}
+        recordCache[tname] = byType
+    end
+    local r = byType[rid]
+    if r ~= nil then return r end
+    local d = host('record.get', tname, rid)
+    if d == nil then return nil end
+    r = readOnly(d)
+    byType[rid] = r
+    return r
+end
+
+local function recordStore(tname)
+    local ids = nil
+    local store = {}
+    local function load()
+        if ids == nil then ids = host('record.ids', tname) or {} end
+        return ids
+    end
+    local mt = {
+        __len = function() return #load() end,
+        __index = function(_, k)
+            if type(k) == 'number' then
+                local id = load()[k]
+                return id and makeRecord(tname, id) or nil
+            elseif type(k) == 'string' then
+                return makeRecord(tname, string.lower(k))
+            end
+        end,
+        __pairs = function()
+            local l = load()
+            return function(_, i)
+                i = i + 1
+                if l[i] ~= nil then return i, makeRecord(tname, l[i]) end
+            end, store, 0
+        end,
+    }
+    mt.__ipairs = mt.__pairs
+    return setmetatable(store, mt)
+end
+
+-- --------------------------------------------------------------------------------------------------------------
+-- openmw.types (types.cpp, actor.cpp, npc.cpp, creature.cpp, item.cpp, container.cpp …)
+-- --------------------------------------------------------------------------------------------------------------
+local EQUIPMENT_SLOT = {
+    Helmet = 0, Cuirass = 1, Greaves = 2, LeftPauldron = 3, RightPauldron = 4, LeftGauntlet = 5, RightGauntlet = 6,
+    Boots = 7, Shirt = 8, Pants = 9, Skirt = 10, Robe = 11, LeftRing = 12, RightRing = 13, Amulet = 14, Belt = 15,
+    CarriedRight = 16, CarriedLeft = 17, Ammunition = 18,
+}
+local SLOTS = 19
+local STANCE = { Nothing = 0, Weapon = 1, Spell = 2 }
+
+local TYPE_BASE = {
+    NPC = 'Actor', Creature = 'Actor', Player = 'NPC',
+    Armor = 'Item', Book = 'Item', Clothing = 'Item', Ingredient = 'Item', Light = 'Item', Miscellaneous = 'Item',
+    Potion = 'Item', Weapon = 'Item', Apparatus = 'Item', Lockpick = 'Item', Probe = 'Item', Repair = 'Item',
+    Container = 'Lockable', Door = 'Lockable',
+}
+local TYPE_ANCESTORS = {} -- typ obiektu → zbiór typów, których jest instancją
+local function ancestorsOf(t)
+    local a = TYPE_ANCESTORS[t]
+    if a then return a end
+    a = {}
+    local cur = t
+    while cur do
+        a[cur] = true
+        cur = TYPE_BASE[cur]
+    end
+    TYPE_ANCESTORS[t] = a
+    return a
+end
+
+local function objectIsInstanceFn(tname)
+    return function(o)
+        if not isObject(o) then argError('objectIsInstance', 1, 'GameObject', type(o)) end
+        local i = host('obj.info', objectId(o))
+        return i ~= nil and ancestorsOf(i.type)[tname] == true
+    end
+end
+
+local function checkType(tname, o, fn)
+    if not isObject(o) then argError(fn, 1, 'GameObject', type(o)) end
+    local i = info(o)
+    if not ancestorsOf(i.type)[tname] then
+        error(tostring(o) .. ' is not ' .. tname, 3)
+    end
+    return i
+end
+
+local function addRecordAccess(t, tname)
+    t.record = function(objOrId)
+        if isObject(objOrId) then
+            local i = checkType(tname, objOrId, 'record')
+            return makeRecord(i.type == 'Player' and 'NPC' or tname, i.recordId)
+        end
+        if type(objOrId) ~= 'string' then argError('record', 1, 'GameObject or string', type(objOrId)) end
+        return makeRecord(tname, string.lower(objOrId))
+    end
+    t.records = recordStore(tname)
+end
+
+local function makeActorFunctions(T)
+    T.EQUIPMENT_SLOT = strictReadOnly(EQUIPMENT_SLOT)
+    T.STANCE = strictReadOnly(STANCE)
+    T.inventory = function(o)
+        checkType('Actor', o, 'inventory')
+        return makeInventory(o)
+    end
+    T.getEquipment = function(o, slot)
+        checkType('Actor', o, 'getEquipment')
+        local eq = host('actor.equipment', objectId(o)) or {}
+        if slot ~= nil then
+            local id = eq[slot]
+            return id and wrap(id, objectKind(o)) or nil
+        end
+        local res = {}
+        for s, id in pairs(eq) do res[s] = wrap(id, objectKind(o)) end
+        return res
+    end
+    T.equipment = T.getEquipment
+    T.hasEquipped = function(o, item)
+        checkType('Actor', o, 'hasEquipped')
+        return host('actor.hasEquipped', objectId(o), objectId(item))
+    end
+    T.setEquipment = function(o, equipment)
+        if not (isObject(o) and objectKind(o) == K_SELF) then
+            argError('setEquipment', 1, 'SelfObject', isObject(o) and 'GameObject' or type(o))
+        end
+        local i = checkType('Actor', o, 'setEquipment')
+        if not host('obj.hasInventoryStore', objectId(o)) then
+            if next(equipment) ~= nil then error(tostring(o) .. ' has no equipment slots', 2) end
+            return
+        end
+        local eqp = {} -- lista {slot, obj|rec} (klucze slotów 0..18 nie są ciągłą tablicą Lua)
+        for k, v in pairs(equipment) do
+            if type(k) ~= 'number' then error('bad argument: slot number expected', 2) end
+            if isObject(v) then
+                eqp[#eqp + 1] = { slot = k, obj = objectId(v) }
+            elseif type(v) == 'string' then
+                eqp[#eqp + 1] = { slot = k, rec = v }
+            else
+                error('bad argument: GameObject or recordId expected in equipment', 2)
+            end
+        end
+        local id = objectId(o)
+        native.addAction(function() host('actor.setEquipment', id, eqp) end, 'SetEquipmentAction')
+    end
+    T.getStance = function(o)
+        checkType('Actor', o, 'getStance')
+        return host('actor.stance', objectId(o))
+    end
+    T.stance = T.getStance
+    T.isDead = function(o)
+        checkType('Actor', o, 'isDead')
+        return host('actor.isDead', objectId(o))
+    end
+    T.isDeathFinished = function(o)
+        checkType('Actor', o, 'isDeathFinished')
+        return host('actor.isDeathFinished', objectId(o))
+    end
+    T.canMove = function(o)
+        checkType('Actor', o, 'canMove')
+        return host('actor.canMove', objectId(o))
+    end
+end
+
+local function makeTypes()
+    local types = {}
+    local function newType(tname)
+        local t = { objectIsInstance = objectIsInstanceFn(tname) }
+        types[tname] = t
+        typePackages[tname] = t
+        return t
+    end
+    local Actor = newType('Actor')
+    makeActorFunctions(Actor)
+    local Item = newType('Item')
+    Item.isCarriable = function(o) return host('item.isCarriable', objectId(o)) end
+    Item.getEnchantmentCharge = function(o) return host('item.enchantmentCharge', objectId(o)) end
+    local Lockable = newType('Lockable')
+    Lockable.isLocked = function(o)
+        checkType('Lockable', o, 'isLocked')
+        return host('lockable.isLocked', objectId(o))
+    end
+    Lockable.getLockLevel = function(o)
+        checkType('Lockable', o, 'getLockLevel')
+        return host('lockable.lockLevel', objectId(o))
+    end
+
+    local NPC = newType('NPC')
+    NPC.baseType = Actor
+    makeActorFunctions(NPC)
+    addRecordAccess(NPC, 'NPC')
+    -- npc.cpp: getFactions (gracz – wszystkie frakcje, NPC – frakcja główna), getFactionRank (indeks Lua, 0 – brak)
+    NPC.getFactions = function(o)
+        checkType('NPC', o, 'getFactions')
+        return host('npc.factions', objectId(o)) or {}
+    end
+    NPC.getFactionRank = function(o, faction)
+        checkType('NPC', o, 'getFactionRank')
+        if type(faction) ~= 'string' then argError('getFactionRank', 2, 'string', type(faction)) end
+        local r = host('npc.factionRank', objectId(o), string.lower(faction))
+        if r == nil then return 0 end
+        return r + 1
+    end
+    NPC.isWerewolf = function(o)
+        checkType('NPC', o, 'isWerewolf')
+        return host('npc.isWerewolf', objectId(o))
+    end
+
+    local Creature = newType('Creature')
+    Creature.baseType = Actor
+    makeActorFunctions(Creature)
+    addRecordAccess(Creature, 'Creature')
+
+    local Player = newType('Player')
+    Player.baseType = NPC
+    for k, v in pairs(NPC) do
+        if Player[k] == nil and k ~= 'objectIsInstance' and k ~= 'baseType' then Player[k] = v end
+    end
+
+    for _, tname in ipairs({ 'Armor', 'Book', 'Clothing', 'Ingredient', 'Light', 'Miscellaneous', 'Potion', 'Weapon',
+        'Apparatus', 'Lockpick', 'Probe', 'Repair' }) do
+        local t = newType(tname)
+        t.baseType = Item
+        addRecordAccess(t, tname)
+    end
+    types.Armor.TYPE = strictReadOnly({ Helmet = 0, Cuirass = 1, LPauldron = 2, RPauldron = 3, Greaves = 4, Boots = 5,
+        LGauntlet = 6, RGauntlet = 7, Shield = 8, LBracer = 9, RBracer = 10 })
+    types.Clothing.TYPE = strictReadOnly({ Pants = 0, Shoes = 1, Shirt = 2, Belt = 3, Robe = 4, RGlove = 5,
+        LGlove = 6, Skirt = 7, Ring = 8, Amulet = 9 })
+    types.Weapon.TYPE = strictReadOnly({ ShortBladeOneHand = 0, LongBladeOneHand = 1, LongBladeTwoHand = 2,
+        BluntOneHand = 3, BluntTwoClose = 4, BluntTwoWide = 5, SpearTwoWide = 6, AxeOneHand = 7, AxeTwoHand = 8,
+        MarksmanBow = 9, MarksmanCrossbow = 10, MarksmanThrown = 11, Arrow = 12, Bolt = 13 })
+
+    for _, tname in ipairs({ 'Container', 'Door' }) do
+        local t = newType(tname)
+        t.baseType = Lockable
+        addRecordAccess(t, tname)
+    end
+    types.Container.inventory = function(o)
+        checkType('Container', o, 'inventory')
+        return makeInventory(o)
+    end
+    types.Container.content = types.Container.inventory
+    types.Door.isTeleport = function(o)
+        checkType('Door', o, 'isTeleport')
+        return host('door.isTeleport', objectId(o))
+    end
+    for _, tname in ipairs({ 'Activator', 'Static' }) do
+        local t = newType(tname)
+        addRecordAccess(t, tname)
+    end
+    for name, t in pairs(types) do types[name] = readOnly(t) end
+    -- obiekty zwracają w `type` te same (tylko do odczytu) tabele
+    for name, t in pairs(types) do typePackages[name] = t end
+    return readOnly(types)
+end
+
+-- --------------------------------------------------------------------------------------------------------------
+-- openmw.core (corebindings.cpp)
+-- --------------------------------------------------------------------------------------------------------------
+local function makeCore(ctx)
+    local core = {}
+    core.API_REVISION = API_REVISION
+    core.quit = function() host('game.quit') end
+    core.getSimulationTime = function() return native.simulationTime() end
+    core.getSimulationTimeScale = function() return host('time.simulationTimeScale') end
+    core.getGameTime = function() return native.gameTime() end
+    core.getGameTimeScale = function() return host('time.gameTimeScale') end
+    core.isWorldPaused = function() return native.isPaused() end
+    core.getRealTime = function() return native.realTime() end
+    if ctx ~= 'global' then
+        core.getRealFrameDuration = function() return native.frameDuration() end
+    end
+    core.getGMST = function(setting)
+        if type(setting) ~= 'string' then argError('getGMST', 1, 'string', type(setting)) end
+        return host('gmst', setting)
+    end
+    core.getGameDifficulty = function() return host('settings.difficulty') end
+    core.sendGlobalEvent = function(eventName, eventData)
+        if type(eventName) ~= 'string' then argError('sendGlobalEvent', 1, 'string', type(eventName)) end
+        native.sendGlobalEvent(eventName, eventData)
+    end
+    local list = host('content.list') or {}
+    local lower = {}
+    for i, f in ipairs(list) do lower[string.lower(f)] = i end
+    core.contentFiles = readOnly({
+        list = readOnly(list),
+        indexOf = function(name) return lower[string.lower(name)] end,
+        has = function(name) return lower[string.lower(name)] ~= nil end,
+    })
+    return readOnly(core)
+end
+
+-- --------------------------------------------------------------------------------------------------------------
+-- openmw.world (worldbindings.cpp) – tylko skrypty globalne
+-- --------------------------------------------------------------------------------------------------------------
+local function makeWorld()
+    local world = {}
+    local worldMeta = {}
+    worldMeta.__index = function(_, key)
+        if key == 'activeActors' then return objList(host('world.activeActors'), K_GLOBAL) end
+        if key == 'players' then return objList({ native.playerId() }, K_GLOBAL) end
+        if key == 'cells' then
+            local ids = host('cell.all')
+            local res = {}
+            for i, id in ipairs(ids) do res[i] = makeCell(id, K_GLOBAL) end
+            return res
+        end
+        return nil
+    end
+    world.getCellByName = function(name)
+        local id = host('cell.byName', name)
+        if id == nil then error('cell not found: ' .. tostring(name), 2) end
+        return makeCell(id, K_GLOBAL)
+    end
+    world.getCellById = function(id)
+        local cid = host('cell.byId', id)
+        if cid == nil then error('cell not found: ' .. tostring(id), 2) end
+        return makeCell(cid, K_GLOBAL)
+    end
+    world.getExteriorCell = function(x, y, worldSpace)
+        local id = host('cell.exterior', x, y, worldSpace)
+        return makeCell(id, K_GLOBAL)
+    end
+    world.getSimulationTime = function() return native.simulationTime() end
+    world.getSimulationTimeScale = function() return host('time.simulationTimeScale') end
+    world.setSimulationTimeScale = function(scale) host('time.setSimulationTimeScale', scale) end
+    world.getGameTime = function() return native.gameTime() end
+    world.getGameTimeScale = function() return host('time.gameTimeScale') end
+    world.setGameTimeScale = function(scale) host('time.setGameTimeScale', scale) end
+    world.isWorldPaused = function() return native.isPaused() end
+    world.pause = function(tag) host('time.pause', tag or 'paused') end
+    world.unpause = function(tag) host('time.unpause', tag or 'paused') end
+    world.getPausedTags = function() return host('time.pausedTags') or {} end
+    world.createObject = function(recordId, count)
+        if type(recordId) ~= 'string' then argError('createObject', 1, 'string', type(recordId)) end
+        if count ~= nil and (type(count) ~= 'number' or count < 1) then error('Invalid count', 2) end
+        local id = host('world.createObject', string.lower(recordId), count or 1)
+        return wrap(id, K_GLOBAL)
+    end
+    -- MWScriptVariables: odczyt i zapis zmiennych globalnych MWScript (zapis nieistniejącej – błąd)
+    local globalsProxy = setmetatable({}, {
+        __index = function(_, name)
+            if not host('mwscript.hasGlobal', name) then return nil end
+            return host('mwscript.getGlobal', name)
+        end,
+        __newindex = function(_, name, value)
+            if not host('mwscript.hasGlobal', name) then
+                error('No variable "' .. tostring(name) .. '" in GlobalVariables', 2)
+            end
+            host('mwscript.setGlobal', name, value)
+        end,
+    })
+    world.mwscript = readOnly({
+        getGlobalVariables = function(player) return globalsProxy end,
+    })
+    return readOnly(setmetatable(world, worldMeta))
+end
+
+-- --------------------------------------------------------------------------------------------------------------
+-- openmw.nearby (nearbybindings.cpp) – skrypty lokalne
+-- --------------------------------------------------------------------------------------------------------------
+local function makeNearby()
+    local nearby = {}
+    local lists = { actors = 'actors', items = 'items', players = 'players', doors = 'doors',
+        containers = 'containers', activators = 'activators' }
+    return readOnly(setmetatable(nearby, {
+        __index = function(_, key)
+            local l = lists[key]
+            if l then return objList(host('nearby.list', l), K_LOCAL) end
+            return nil
+        end,
+    }))
+end
+
+-- --------------------------------------------------------------------------------------------------------------
+-- openmw.self (localscripts.cpp: SelfObject)
+-- --------------------------------------------------------------------------------------------------------------
+api._selfFields = {
+    isActive = function(o)
+        return function(self) return native.isActive(objectId(self)) end
+    end,
+}
+api._selfSetters = {}
+
+-- --------------------------------------------------------------------------------------------------------------
+-- pakiety kontekstów
+-- --------------------------------------------------------------------------------------------------------------
+local typesPkg = makeTypes()
+local globalCore = makeCore('global')
+local localCore = makeCore('local')
+local worldPkg = makeWorld()
+local nearbyPkg = makeNearby()
+
+function api.globalPackages()
+    return {
+        ['openmw.core'] = globalCore,
+        ['openmw.types'] = typesPkg,
+        ['openmw.world'] = worldPkg,
+    }
+end
+
+function api.localPackages(id, player)
+    return {
+        ['openmw.core'] = localCore,
+        ['openmw.types'] = typesPkg,
+        ['openmw.nearby'] = nearbyPkg,
+    }
+end
+
+-- Fragment kodu w kontekście globalnym albo lokalnym (testy regresji, porównania MCP).
+function api.runSnippet(code, selfId)
+    local pkgs = selfId == '' and api.globalPackages() or api.localPackages(selfId, selfId == native.playerId())
+    if selfId ~= '' then pkgs['openmw.self'] = newObject(selfId, K_SELF) end
+    pkgs['openmw.util'] = util
+    local env = native.newSandboxEnv()
+    for _, name in ipairs({ 'coroutine', 'math', 'string', 'table', 'utf8', 'os' }) do pkgs[name] = env[name] end
+    env.require = function(name)
+        local p = pkgs[name]
+        if p == nil then error('Package not found: ' .. tostring(name), 2) end
+        return p
+    end
+    return native.runInEnv(code, env)
+end
+
+function api.clear()
+    cellCache = setmetatable({}, { __mode = 'v' })
+end
+
+return api

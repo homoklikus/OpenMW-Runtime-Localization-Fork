@@ -1,0 +1,817 @@
+{
+ "util.*": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_runtime.gd",
+  "note": "components/lua OpenMW bez zmian"
+ },
+ "async.*": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_runtime.gd",
+  "note": "components/lua OpenMW bez zmian (timery czasu symulacji i gry)"
+ },
+ "world.activeActors": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
+ },
+ "world.createObject": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
+ },
+ "core.quit": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
+ },
+ "core.GameObject.id": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
+ },
+ "core.GameObject.recordId": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
+ },
+ "core.GameObject.contentFile": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
+ },
+ "core.GameObject.count": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
+ },
+ "core.GameObject.enabled": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
+ },
+ "core.GameObject.sendEvent": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
+ },
+ "core.GameObject.moveInto": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
+ },
+ "core.GameObject.remove": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
+ },
+ "types.Actor.EQUIPMENT_SLOT": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
+ },
+ "types.Actor.getEquipment": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
+ },
+ "types.Actor.setEquipment": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
+ },
+ "types.Actor.inventory": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
+ },
+ "types.NPC.getFactions": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
+ },
+ "types.NPC.getFactionRank": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
+ },
+ "types.NPC.objectIsInstance": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
+ },
+ "core.Inventory.getAll": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
+ },
+ "core.ObjectList": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
+ },
+ "core.API_REVISION": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.sendGlobalEvent": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.getSimulationTime": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.getGameTime": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.isWorldPaused": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.getRealFrameDuration": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.getGMST": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.contentFiles": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.ContentFiles": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.ContentFiles.list": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.ContentFiles.indexOf": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.ContentFiles.has": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.GameObject": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.GameObject.position": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.GameObject.cell": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.GameObject.parentContainer": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.GameObject.type": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.GameObject.isValid": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.GameObject.addScript": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.GameObject.hasScript": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.GameObject.removeScript": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.Inventory": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.Inventory.countOf": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.Inventory.find": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.Cell": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.Cell.id": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.Cell.isExterior": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.Cell.gridX": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.Cell.gridY": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.Cell.worldSpaceId": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.Cell.getAll": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "world.players": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "world.getCellByName": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "world.getExteriorCell": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "world.mwscript": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "world.MWScriptFunctions": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "world.MWScriptFunctions.getGlobalVariables": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "world.MWScriptVariables": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "types.Actor.objectIsInstance": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "types.Actor.hasEquipped": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "types.Creature.objectIsInstance": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "types.Armor.record": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "nearby.actors": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "nearby.players": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "self.Self.isActive": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
+ },
+ "core.getRealTime": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.getSimulationTimeScale": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.getGameTimeScale": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.getGameDifficulty": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.GameObject.scale": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.GameObject.rotation": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.GameObject.startingPosition": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.GameObject.startingRotation": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.GameObject.startingCell": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.GameObject.owner": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.GameObject.globalVariable": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.GameObject.activateBy": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.GameObject.setScale": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.GameObject.split": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.GameObject.teleport": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.Inventory.findAll": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.Inventory.isResolved": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.Inventory.resolve": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.Cell.name": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.Cell.region": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.Cell.isQuasiExterior": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.Cell.hasWater": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.Cell.waterLevel": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.Cell.hasSky": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.Cell.hasTag": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "core.Cell.isInSameSpace": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "world.getCellById": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "world.cells": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "world.getSimulationTime": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "world.getSimulationTimeScale": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "world.setSimulationTimeScale": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "world.getGameTime": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "world.getGameTimeScale": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "world.setGameTimeScale": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "world.isWorldPaused": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "types.Actor.isDead": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "types.Actor.isDeathFinished": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "types.Actor.canMove": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "types.Actor.getStance": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "types.Actor.STANCE": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "types.NPC.record": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "types.NPC.records": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "types.NPC.isWerewolf": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "nearby.items": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "nearby.doors": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "nearby.containers": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "nearby.activators": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "types.Container.inventory": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "types.Container.content": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "types.Door.isTeleport": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "types.Lockable.isLocked": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "types.Lockable.getLockLevel": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "types.Item.objectIsInstance": {
+  "status": "częściowe",
+  "test": "",
+  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+ },
+ "world.pause": {
+  "status": "częściowe",
+  "test": "",
+  "note": "znaczniki pauzy zapamiętywane i Lua widzi pauzę; gra (fizyka, AI) nie jest wstrzymywana"
+ },
+ "world.unpause": {
+  "status": "częściowe",
+  "test": "",
+  "note": "znaczniki pauzy zapamiętywane i Lua widzi pauzę; gra (fizyka, AI) nie jest wstrzymywana"
+ },
+ "world.getPausedTags": {
+  "status": "częściowe",
+  "test": "",
+  "note": "znaczniki pauzy zapamiętywane i Lua widzi pauzę; gra (fizyka, AI) nie jest wstrzymywana"
+ },
+ "types.Armor.objectIsInstance": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Armor.baseType": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Armor.records": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Book.objectIsInstance": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Book.baseType": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Book.record": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Book.records": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Clothing.objectIsInstance": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Clothing.baseType": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Clothing.record": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Clothing.records": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Ingredient.objectIsInstance": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Ingredient.baseType": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Ingredient.record": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Ingredient.records": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Light.objectIsInstance": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Light.baseType": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Light.record": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Light.records": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Miscellaneous.objectIsInstance": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Miscellaneous.baseType": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Miscellaneous.record": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Miscellaneous.records": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Potion.objectIsInstance": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Potion.baseType": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Potion.record": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Potion.records": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Weapon.objectIsInstance": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Weapon.baseType": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Weapon.record": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Weapon.records": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Apparatus.objectIsInstance": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Apparatus.baseType": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Apparatus.record": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Apparatus.records": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Lockpick.objectIsInstance": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Lockpick.baseType": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Lockpick.record": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Lockpick.records": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Probe.objectIsInstance": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Probe.baseType": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Probe.record": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Probe.records": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Repair.objectIsInstance": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Repair.baseType": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Repair.record": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Repair.records": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Container.objectIsInstance": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Container.baseType": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Container.record": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Container.records": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Door.objectIsInstance": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Door.baseType": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Door.record": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Door.records": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Activator.objectIsInstance": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Activator.baseType": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Activator.record": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Activator.records": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Static.objectIsInstance": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Static.baseType": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Static.record": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Static.records": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Creature.baseType": {
+  "status": "częściowe",
+  "note": ""
+ },
+ "types.Creature.record": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "types.Creature.records": {
+  "status": "częściowe",
+  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+ },
+ "_opis": "Stan zgodności API Lua OpenMW 0.51 (tools/lua_api_table.py). Wzorzec: pełna nazwa symbolu albo prefiks z *."
+}

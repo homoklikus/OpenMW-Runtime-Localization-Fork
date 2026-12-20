@@ -1,0 +1,828 @@
+extends RefCounted
+## Etap 11B: gospodarz Lua (odpowiednik części MWLua::LuaManager zależnej od świata) – łączy MWLuaRuntime
+## (GDExtension mw_lua: components/lua OpenMW, kontenery skryptów, kolejki) i warstwę API portu (godot/mwlua/mwport)
+## ze stanem gry portu (MWGameState, MWInventory, MWCombat, MWDialogue, wczytane komórki).
+##
+## Obiekty widziane z Lua (sid):
+##   <plik>#<refnum>, dyn#N – referencje w komórkach (jak w GameState),
+##   player                 – gracz,
+##   inv|<właściciel>|<id>  – stos przedmiotu w inwentarzu (OpenMW: osobny obiekt w ContainerStore; w porcie stos
+##                            jest wpisem inwentarza, tożsamość = właściciel + id stosu),
+##   lua#N                  – obiekt utworzony world.createObject (jeszcze nie umieszczony – OpenMW „draft cell”).
+## Kolejność w klatce jak OMW::Engine::frame: synchronized_update() na początku klatki (opóźnione akcje Lua),
+## potem świat i MWScript, na końcu update() (zdarzenia, timery, handlery silnika, onUpdate).
+
+const TYPE_OF := {"NPC_": "NPC", "CREA": "Creature", "ARMO": "Armor", "BOOK": "Book", "CLOT": "Clothing",
+	"INGR": "Ingredient", "LIGH": "Light", "MISC": "Miscellaneous", "ALCH": "Potion", "WEAP": "Weapon",
+	"APPA": "Apparatus", "LOCK": "Lockpick", "PROB": "Probe", "REPA": "Repair", "CONT": "Container", "DOOR": "Door",
+	"ACTI": "Activator", "STAT": "Static"}
+const KIND_TYPE := {"weapon": "Weapon", "armor": "Armor", "clothing": "Clothing", "book": "Book",
+	"misc": "Miscellaneous", "apparatus": "Apparatus", "lockpick": "Lockpick", "probe": "Probe", "repair": "Repair",
+	"light": "Light", "potion": "Potion", "ingredient": "Ingredient"}
+const TYPE_RECORD_FILE := {"NPC": "npc", "Creature": "creature", "Armor": "armor", "Book": "book",
+	"Clothing": "clothing", "Ingredient": "ingredient", "Light": "light", "Miscellaneous": "misc", "Potion": "potion",
+	"Weapon": "weapon", "Apparatus": "apparatus", "Lockpick": "lockpick", "Probe": "probe", "Repair": "repair",
+	"Container": "container", "Door": "door", "Activator": "activator", "Static": "static"}
+const SLOTS := 19                  # MWWorld::InventoryStore::Slots
+
+var main
+var runtime = null                 # MWLuaRuntime
+var enabled := false
+var sim_time := 0.0                # DateTimeManager::mSimulationTime (zapis gry)
+var sim_time_scale := 1.0
+var paused_tags := {}
+var _nodes := {}                   # sid → węzeł referencji (wczytane komórki)
+var _node_cell := {}               # sid → klucz komórki
+var _active := {}                  # sid → true: obiekty zgłoszone jako dodane do sceny
+var _dirty := true
+var _next_lua := 1
+var loose := {}                    # lua#N → {"base", "count", "deleted"}
+var pending_counts := {}           # sid → liczba ustawiona przez Lua przed opóźnioną akcją (CellRef::setCount)
+var log_lines: PackedStringArray = []
+var _player_set := false
+
+func _init(game_main) -> void:
+	main = game_main
+
+static func available() -> bool:
+	return ClassDB.class_exists("MWLuaRuntime")
+
+## data_dirs: katalogi VFS w kolejności OpenMW (data=), omwscripts: ścieżki plików .omwscripts (content=).
+## Wbudowane skrypty OpenMW (godot/lua/omw) dochodzą jako pierwszy katalog danych, gdy builtin = true.
+func setup(data_dirs: PackedStringArray, omwscripts: PackedStringArray, settings := {}, builtin := false) -> bool:
+	if not available():
+		return false
+	runtime = ClassDB.instantiate("MWLuaRuntime")
+	var root := ProjectSettings.globalize_path("res://")
+	var dirs := PackedStringArray()
+	var texts := PackedStringArray()
+	if builtin:
+		dirs.append(root.path_join("lua/omw"))
+		texts.append(FileAccess.get_file_as_string(root.path_join("lua/omw/builtin.omwscripts")))
+	dirs.append_array(data_dirs)
+	for p in omwscripts:
+		texts.append(FileAccess.get_file_as_string(p))
+	var st := {"instruction limit per call": 100000000, "memory limit": 2147483648, "small alloc max size": 1024,
+		"gc steps per frame": 100, "lua profiler": true}
+	st.merge(settings, true)
+	enabled = runtime.setup_game(root.path_join("lua/lua_libs"), root.path_join("mwlua"), dirs, texts, self, st)
+	_flush_log()
+	return enabled
+
+func _flush_log() -> void:
+	if runtime == null:
+		return
+	for l in runtime.take_log():
+		log_lines.append(l)
+
+func take_log() -> PackedStringArray:
+	_flush_log()
+	var out := log_lines
+	log_lines = PackedStringArray()
+	return out
+
+# --- cykl gry ---------------------------------------------------------------------------------------------
+
+func start_new_game() -> void:
+	if not enabled:
+		return
+	runtime.clear()
+	_reset_world_tracking()
+	runtime.new_game()
+	_ensure_player()
+
+func _reset_world_tracking() -> void:
+	_active.clear()
+	_dirty = true
+	_player_set = false
+	pending_counts.clear()
+
+func _ensure_player() -> void:
+	if _player_set or main.player == null:
+		return
+	runtime.set_player("player", "player")
+	_player_set = true
+
+## Wczytane komórki → obiekty aktywne (objectAddedToScene / objectRemovedFromScene).
+func sync_scene() -> void:
+	if not enabled:
+		return
+	_ensure_player()
+	_rebuild_nodes()
+	var now := {}
+	for sid in _nodes:
+		var n: Node = _nodes[sid]
+		if n.get_meta("mw_disabled", false) or n.get_meta("mw_marker", false):
+			continue
+		if _type_of_base(String(n.get_meta("mw_base", ""))) == "":
+			continue
+		now[sid] = true
+	for sid in _active.keys():
+		if not now.has(sid):
+			_active.erase(sid)
+			runtime.object_removed(sid)
+	for sid in now:
+		if not _active.has(sid):
+			_active[sid] = true
+			var base := String(_nodes[sid].get_meta("mw_base", "")).to_lower()
+			runtime.object_added(sid, _type_of_base(base), base)
+
+func mark_dirty() -> void:
+	_dirty = true
+
+func _rebuild_nodes() -> void:
+	if not _dirty:
+		return
+	_nodes.clear()
+	_node_cell.clear()
+	for key in main.loaded:
+		var refs: Node = main.loaded[key].get_node_or_null("Refs")
+		if refs == null:
+			continue
+		for n in refs.get_children():
+			var sid := String(n.get_meta("mw_sid", ""))
+			if sid.is_empty():
+				continue
+			_nodes[sid] = n
+			_node_cell[sid] = key
+	_dirty = false
+
+func frame_begin() -> void:
+	if enabled:
+		runtime.synchronized_update()
+		_flush_log()
+
+func frame_end(dt: float, paused: bool) -> void:
+	if not enabled:
+		return
+	sync_scene()
+	if not paused:
+		sim_time += dt * sim_time_scale
+	runtime.update_frame(dt * sim_time_scale, paused, sim_time, game_time())
+	_flush_log()
+
+func game_time() -> float:
+	if main.scripts == null:
+		return 0.0
+	return (float(main.scripts.get_global("dayspassed")) * 24.0 + float(main.scripts.get_global("gamehour"))) * 3600.0
+
+func on_activated(sid: String, actor: String) -> void:
+	if enabled and not sid.is_empty():
+		runtime.object_activated(sid, actor)
+
+func save_state() -> Dictionary:
+	if not enabled:
+		return {}
+	var d: Dictionary = runtime.save()
+	_flush_log()
+	return {"scripts": _bytes_to_b64(d), "sim_time": sim_time, "loose": loose.duplicate(true), "next_lua": _next_lua}
+
+func load_state(d: Dictionary) -> void:
+	if not enabled:
+		return
+	runtime.clear()
+	_reset_world_tracking()
+	sim_time = float(d.get("sim_time", 0.0))
+	loose = (d.get("loose", {}) as Dictionary).duplicate(true)
+	_next_lua = int(d.get("next_lua", 1))
+	_ensure_player()
+	runtime.load(_b64_to_bytes(d.get("scripts", {})))
+	runtime.game_loaded()
+	_flush_log()
+
+static func _bytes_to_b64(v):
+	if v is PackedByteArray:
+		return {"__b64": Marshalls.raw_to_base64(v)}
+	if v is Dictionary:
+		var o := {}
+		for k in v:
+			o[k] = _bytes_to_b64(v[k])
+		return o
+	if v is Array:
+		return (v as Array).map(func(x): return _bytes_to_b64(x))
+	return v
+
+static func _b64_to_bytes(v):
+	if v is Dictionary:
+		if (v as Dictionary).has("__b64"):
+			return Marshalls.base64_to_raw(String(v["__b64"]))
+		var o := {}
+		for k in v:
+			o[k] = _b64_to_bytes(v[k])
+		return o
+	if v is Array:
+		return (v as Array).map(func(x): return _b64_to_bytes(x))
+	return v
+
+# --- pomocnicze -------------------------------------------------------------------------------------------
+
+func _type_of_base(base: String) -> String:
+	return TYPE_OF.get(String(main.db.get_object(base).get("type", "")), "")
+
+func _records():
+	return main.interaction.inventory.records if main.interaction != null and main.interaction.inventory != null else null
+
+func _record(file: String, id: String) -> Dictionary:
+	var r = _records()
+	if r == null:
+		return {}
+	return r.record(file, id)
+
+func _inv():
+	return main.interaction.inventory if main.interaction != null else null
+
+func _owner_rec(owner: String) -> Dictionary:
+	if owner == "player":
+		return {}
+	var base := _base_of(owner)
+	var t := _type_of_base(base)
+	if t == "":
+		return {}
+	return _record(TYPE_RECORD_FILE[t], base)
+
+func _base_of(sid: String) -> String:
+	if sid == "player":
+		return "player"
+	if sid.begins_with("lua#"):
+		return String(loose.get(sid, {}).get("base", ""))
+	if sid.begins_with("inv|"):
+		return main.interaction.inventory.base_id(sid.get_slice("|", 2))
+	_rebuild_nodes()
+	var n = _nodes.get(sid)
+	if n != null and is_instance_valid(n):
+		return String(n.get_meta("mw_base", "")).to_lower()
+	var r: Dictionary = main.base_ref(sid) if main.has_method("base_ref") else {}
+	if not r.is_empty():
+		return String(r.get("base", "")).to_lower()
+	var dy: Dictionary = main.state.dynamic.get(sid, {})
+	return String(dy.get("base", "")).to_lower()
+
+func _type_of(sid: String) -> String:
+	if sid == "player":
+		return "Player"
+	if sid.begins_with("inv|") or sid.begins_with("lua#"):
+		var it: Dictionary = _inv().item(sid.get_slice("|", 2) if sid.begins_with("inv|") else _base_of(sid))
+		if not it.is_empty():
+			return KIND_TYPE.get(String(it.kind), "")
+		return _type_of_base(_base_of(sid))
+	return _type_of_base(_base_of(sid))
+
+func _fighter(sid: String) -> Dictionary:
+	if main.combat == null:
+		return {}
+	if sid == "player":
+		return main.combat.player_fighter()
+	return main.fighter_by_sid(sid)
+
+func _inv_items(owner: String) -> Array:
+	var inv = _inv()
+	if inv == null:
+		return []
+	if owner == "player":
+		return main.state.inventory("player")
+	return inv.contents(owner, _owner_rec(owner))
+
+func _cell_id(key: String) -> String:
+	if key.begins_with("ext:"):
+		var g := key.substr(4).split(",")
+		return "Esm3ExteriorCell:%s:%s" % [g[0], g[1]]
+	if key.begins_with("int:"):
+		return key.substr(4)
+	return key
+
+func _cell_key(id: String) -> String:
+	if id.begins_with("Esm3ExteriorCell:"):
+		var p := id.substr(17).split(":")
+		return "ext:%s,%s" % [p[0], p[1]]
+	return "int:" + id.to_lower()
+
+func _player_cell_key() -> String:
+	if main.interior != "":
+		return "int:" + String(main.interior).to_lower()
+	var p: Vector3 = MWCoords.godot_to_mw(main.player.global_position)
+	return main.db.exterior_key(Vector2i(int(floor(p.x / 8192.0)), int(floor(p.y / 8192.0))))
+
+func _err(msg: String) -> Dictionary:
+	return {"__error": msg}
+
+## Zmiana inwentarza NPC przez Lua: OpenMW nie wywołuje wtedy autoEquip (ContainerStore::add(…, false),
+## remove(…, equipReplacement = false)) – ekwipunek NPC zostaje taki, jaki był (zamrożenie automatycznego doboru).
+func _freeze_equipment(owner: String) -> void:
+	if owner == "player" or main.combat == null:
+		return
+	var f := _fighter(owner)
+	if f.is_empty() or f.kind != "npc":
+		return
+	var st: Dictionary = main.combat._actor_state(f)
+	if st.get("equip_set") is Dictionary:
+		return
+	var cur: Dictionary = main.combat.equipment(f)
+	var set := {}
+	for s in cur:
+		set[str(s)] = String(cur[s].id)
+	st["equip_set"] = set
+	st.erase("equip_override")
+
+# --- protokół z warstwą API (native.host) ----------------------------------------------------------------
+
+func lua_call(op: String, args: Array) -> Variant:
+	match op:
+		"obj.info": return _obj_info(String(args[0]))
+		"obj.exists": return not _obj_info(String(args[0])) == null
+		"obj.isDeleted": return _is_deleted(String(args[0]))
+		"obj.hasContainerStore": return _has_container_store(String(args[0]))
+		"obj.hasInventoryStore": return _type_of(String(args[0])) in ["NPC", "Player"] \
+				or (_type_of(String(args[0])) == "Creature" and bool(_owner_rec(String(args[0])).get("weapon_and_shield", false)))
+		"obj.setCount":
+			_set_count(String(args[0]), int(args[1]))
+			return null
+		"obj.removeApply":
+			_remove_apply(String(args[0]), int(args[1]))
+			return null
+		"obj.setEnabled":
+			_set_enabled(String(args[0]), bool(args[1]))
+			return null
+		"obj.moveIntoApply":
+			_move_into(String(args[0]), String(args[1]), int(args[2]))
+			return null
+		"obj.activateBy":
+			_activate_by(String(args[0]), String(args[1]))
+			return null
+		"world.createObject": return _create_object(String(args[0]), int(args[1]))
+		"world.activeActors": return _active_actors()
+		"inv.items": return _inv_list(String(args[0]), args[1] if args.size() > 1 else null)
+		"inv.countOf": return _inv_count(String(args[0]), String(args[1]))
+		"inv.find": return _inv_find(String(args[0]), String(args[1]))
+		"inv.findAll":
+			var f = _inv_find(String(args[0]), String(args[1]))
+			return [f] if f != null else []
+		"inv.isResolved": return true
+		"inv.resolve": return null
+		"actor.equipment": return _equipment(String(args[0]))
+		"actor.hasEquipped": return String(args[1]) in (_equipment(String(args[0])) as Dictionary).values()
+		"actor.setEquipment":
+			_set_equipment(String(args[0]), args[1])
+			return null
+		"actor.isDead":
+			var fd := _fighter(String(args[0]))
+			return not fd.is_empty() and bool(main.combat.is_dead(fd))
+		"npc.factions": return _npc_factions(String(args[0]))
+		"npc.factionRank": return _npc_faction_rank(String(args[0]), String(args[1]))
+		"record.get": return _record_lua(String(args[0]), String(args[1]))
+		"record.ids": return _record_ids(String(args[0]))
+		"cell.info": return _cell_info(String(args[0]))
+		"cell.byName", "cell.byId":
+			var k := _cell_key(String(args[0]))
+			return String(args[0]).to_lower() if not main.db.find_cell(k).is_empty() and not k.begins_with("ext:") \
+				else (String(args[0]) if not main.db.find_cell(k).is_empty() else null)
+		"cell.exterior": return "Esm3ExteriorCell:%d:%d" % [int(args[0]), int(args[1])]
+		"cell.objects": return _cell_objects(String(args[0]), args[1] if args.size() > 1 else null)
+		"nearby.list": return _nearby(String(args[0]))
+		"content.list": return (main.db.manifest().get("content", []) as Array).map(func(c): return String(c.get("name", ""))) \
+				if main.db.has_method("manifest") else _content_from_index()
+		"gmst": return _gmst(String(args[0]))
+		"settings.difficulty": return int(main.settings.get("difficulty", 0))
+		"time.simulationTimeScale": return sim_time_scale
+		"time.gameTimeScale": return float(main.scripts.get_global("timescale")) if main.scripts != null else 30.0
+		"time.setGameTimeScale":
+			if main.scripts != null:
+				main.scripts.set_global("timescale", float(args[0]))
+			return null
+		"time.setSimulationTimeScale":
+			sim_time_scale = maxf(0.0, float(args[0]))
+			return null
+		"time.pause":
+			paused_tags[String(args[0])] = true
+			return null
+		"time.unpause":
+			paused_tags.erase(String(args[0]))
+			return null
+		"time.pausedTags": return paused_tags.keys()
+		"mwscript.getGlobal": return main.scripts.get_global(String(args[0])) if main.scripts != null else 0.0
+		"mwscript.setGlobal":
+			if main.scripts != null:
+				main.scripts.set_global(String(args[0]), float(args[1]))
+			return null
+		"mwscript.hasGlobal": return main.scripts != null and (main.state.globals.has(String(args[0]).to_lower()) \
+				or not _record("global", String(args[0]).to_lower()).is_empty())
+		"game.quit":
+			push_warning("Quit requested by a Lua script.")
+			main.get_tree().quit(0)
+			return null
+	return _err("MWGodot: operation not implemented in the port: " + op)
+
+func _content_from_index() -> Array:
+	var m = MWWorldDB._read_json(main.db.wpath("manifest.json"))
+	if m is Dictionary:
+		return (m.get("content", []) as Array).map(func(c): return String(c.get("name", "")))
+	return []
+
+## LiveCellRef::isDeleted: liczba 0 (także ustawiona przez Lua przed opóźnioną akcją – removeFn) albo usunięty.
+func _is_deleted(sid: String) -> bool:
+	if pending_counts.has(sid) and int(pending_counts[sid]) == 0:
+		return true
+	if sid.begins_with("lua#"):
+		return bool(loose.get(sid, {}).get("deleted", true))
+	if sid.begins_with("inv|"):
+		return _inv_count(sid.get_slice("|", 1), sid.get_slice("|", 2)) <= 0
+	if sid == "player":
+		return false
+	return bool(main.state.refs.get(sid, {}).get("deleted", false))
+
+func _has_container_store(sid: String) -> bool:
+	var t := _type_of(sid)
+	return t in ["NPC", "Player", "Creature", "Container"]
+
+func _obj_info(sid: String):
+	var i := {"type": _type_of(sid), "recordId": _base_of(sid), "enabled": true, "count": 1, "scale": 1.0,
+		"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0]}
+	if i.type == "":
+		return null
+	i["actor"] = i.type in ["NPC", "Creature", "Player"]
+	if sid == "player":
+		var p: Vector3 = MWCoords.godot_to_mw(main.player.global_position)
+		i.position = [p.x, p.y, p.z]
+		i.rotation = [0.0, 0.0, -main.player.rotation.y]
+		i["cell"] = _cell_id(_player_cell_key())
+		return i
+	if sid.begins_with("lua#"):
+		var l: Dictionary = loose.get(sid, {})
+		if l.is_empty():
+			return null
+		i.count = int(pending_counts.get(sid, l.get("count", 1)))
+		i.enabled = false
+		i["deleted"] = bool(l.get("deleted", false))
+		return i
+	if sid.begins_with("inv|"):
+		var owner := sid.get_slice("|", 1)
+		var c := _inv_count(owner, sid.get_slice("|", 2))
+		i.count = int(pending_counts.get(sid, c))
+		i["parent"] = owner
+		i["deleted"] = c <= 0
+		return i
+	_rebuild_nodes()
+	i["contentFile"] = sid.get_slice("#", 0).to_lower() if sid.contains("#") and not sid.begins_with("dyn#") else null
+	var n = _nodes.get(sid)
+	var base_count := 1
+	var r: Dictionary = main.base_ref(sid) if main.has_method("base_ref") else {}
+	if r.has("extra"):
+		base_count = int(r.extra.get("count", 1))
+	if n != null and is_instance_valid(n):
+		var p: Vector3 = MWCoords.godot_to_mw(n.global_position)
+		i.position = [p.x, p.y, p.z]
+		var mw: Dictionary = main.state.refs.get(sid, {}).get("mw", r.get("mw", {}))
+		if mw.has("rot"):
+			i.rotation = mw.rot
+		i.scale = float(mw.get("scale", 1.0))
+		i["cell"] = _cell_id(String(_node_cell.get(sid, "")))
+	if r.has("mw"):
+		i["startingPosition"] = r.mw.pos
+		i["startingRotation"] = r.mw.rot
+	i.enabled = main.state.is_enabled(sid)
+	i.count = int(pending_counts.get(sid, main.state.ref_count_of(sid, base_count)))
+	i["deleted"] = bool(main.state.refs.get(sid, {}).get("deleted", false))
+	return i
+
+func _set_count(sid: String, count: int) -> void:
+	pending_counts[sid] = count
+
+## Opóźniona część removeFn: przywrócenie liczby i usunięcie (ContainerStore::remove(…, false) albo
+## World::disable + deleteObject). Usunięcie założonego przedmiotu zdejmuje go (InventoryStore::remove).
+func _remove_apply(sid: String, n: int) -> void:
+	pending_counts.erase(sid)
+	if sid.begins_with("inv|"):
+		var owner := sid.get_slice("|", 1)
+		var id := sid.get_slice("|", 2)
+		_freeze_equipment(owner)
+		if owner == "player":
+			main.interaction.inventory.remove("player", {}, id, n)
+		else:
+			main.interaction.inventory.remove(owner, _owner_rec(owner), id, n)
+		return
+	if sid.begins_with("lua#"):
+		var l: Dictionary = loose.get(sid, {})
+		l["count"] = int(l.get("count", 1)) - n
+		if int(l.count) <= 0:
+			l["deleted"] = true
+		return
+	var base_count := 1
+	var r: Dictionary = main.base_ref(sid) if main.has_method("base_ref") else {}
+	if r.has("extra"):
+		base_count = int(r.extra.get("count", 1))
+	var cur: int = main.state.ref_count_of(sid, base_count)
+	if cur - n > 0:
+		main.state.set_ref_count(sid, cur - n)
+	else:
+		main.state.delete_ref(sid)
+		_dirty = true
+
+func _set_enabled(sid: String, on: bool) -> void:
+	if sid.begins_with("lua#") or sid.begins_with("inv|") or sid == "player":
+		return
+	main.state.set_enabled(sid, on)
+	_dirty = true
+
+func _move_into(sid: String, dest: String, count: int) -> void:
+	pending_counts.erase(sid)
+	var id := _base_of(sid) if not sid.begins_with("inv|") else sid.get_slice("|", 2)
+	_freeze_equipment(dest)
+	if dest == "player":
+		main.interaction.inventory.add("player", {}, id, count, false)
+	else:
+		main.interaction.inventory.add(dest, _owner_rec(dest), id, count, false)
+	# stary obiekt: liczba 0 i usunięcie (delayedRemovalFn)
+	if sid.begins_with("lua#"):
+		loose[sid]["count"] = 0
+		loose[sid]["deleted"] = true
+	elif sid.begins_with("inv|"):
+		var owner := sid.get_slice("|", 1)
+		_freeze_equipment(owner)
+		main.interaction.inventory.remove(owner, _owner_rec(owner) if owner != "player" else {}, id, count)
+	else:
+		main.state.delete_ref(sid)
+		_dirty = true
+
+func _activate_by(sid: String, actor: String) -> void:
+	_rebuild_nodes()
+	var n = _nodes.get(sid)
+	if n != null and actor == "player":
+		main.activate(n)
+	elif sid != "":
+		runtime.object_activated(sid, actor)
+
+func _create_object(rec_id: String, count: int) -> Variant:
+	var t := _type_of_base(rec_id)
+	if t == "" and _inv().item(rec_id).is_empty():
+		return _err("Record not found: " + rec_id)
+	var sid := "lua#%d" % _next_lua
+	_next_lua += 1
+	loose[sid] = {"base": rec_id, "count": count, "deleted": false}
+	return sid
+
+func _active_actors() -> Array:
+	var out := ["player"]
+	for sid in _active:
+		if _type_of(sid) in ["NPC", "Creature"]:
+			out.append(sid)
+	return out
+
+func _inv_list(owner: String, tname) -> Array:
+	var out := []
+	for e in _inv_items(owner):
+		var id := String(e.id)
+		if tname != null:
+			var it: Dictionary = _inv().item(id)
+			if it.is_empty() or KIND_TYPE.get(String(it.kind), "") != String(tname):
+				continue
+		out.append("inv|%s|%s" % [owner, id])
+	return out
+
+func _inv_count(owner: String, rec_id: String) -> int:
+	var n := 0
+	for e in _inv_items(owner):
+		if String(e.id) == rec_id or _inv().base_id(String(e.id)) == rec_id:
+			n += int(e.count)
+	return n
+
+func _inv_find(owner: String, rec_id: String):
+	for e in _inv_items(owner):
+		if String(e.id) == rec_id or _inv().base_id(String(e.id)) == rec_id:
+			return "inv|%s|%s" % [owner, String(e.id)]
+	return null
+
+func _equipment(sid: String) -> Dictionary:
+	var f := _fighter(sid)
+	if f.is_empty() or main.combat == null:
+		return {}
+	var eq: Dictionary = main.combat.equipment(f)
+	var out := {}
+	for s in eq:
+		out[int(s)] = "inv|%s|%s" % [sid, String(eq[s].id)]
+	return out
+
+## actor.cpp setEquipment: każdy slot – przedmiot z inwentarza (obiekt albo recordId), sloty bez wpisu zdjęte;
+## przedmiot, który nie pasuje do slotu, idzie do pierwszego wolnego dozwolonego; brak w inwentarzu – ostrzeżenie.
+func _set_equipment(sid: String, eqp_list: Array) -> void:
+	var eqp := {}
+	for e in eqp_list:
+		eqp[int(e.slot)] = e
+	var f := _fighter(sid)
+	if f.is_empty():
+		return
+	var items := _inv_items(sid)
+	var have := {}
+	for e in items:
+		have[String(e.id)] = int(e.count)
+	var used := {}
+	var result := {}
+	var keys := eqp.keys()
+	keys.sort()
+	var any_slot := []
+	for k in keys:
+		var slot := int(k)
+		if slot >= SLOTS:
+			any_slot.append(eqp[k])
+	for slot in SLOTS:
+		if not eqp.has(slot) and not eqp.has(str(slot)):
+			continue
+		var v: Dictionary = eqp.get(slot, eqp.get(str(slot)))
+		var res := _try_equip(slot, v, have, used, result, sid)
+		if res:
+			used[slot] = true
+	for v in any_slot:
+		_try_equip(-1, v, have, used, result, sid)
+	if sid == "player":
+		var ps: Dictionary = main.player_stats()
+		var eq := {}
+		for s in result:
+			eq[str(s)] = {"id": result[s]}
+		ps["equipment"] = eq
+		return
+	var st: Dictionary = main.combat._actor_state(f)
+	var set := {}
+	for s in result:
+		set[str(s)] = result[s]
+	st["equip_set"] = set
+	st.erase("equip_override")
+
+func _try_equip(slot: int, v: Dictionary, have: Dictionary, used: Dictionary, result: Dictionary, sid: String) -> bool:
+	var item_id := ""
+	if v.has("obj"):
+		var o := String(v.obj)
+		if not o.begins_with("inv|%s|" % sid) or int(have.get(o.get_slice("|", 2), 0)) <= 0:
+			log_lines.append("[W] Object" + o + " is not in inventory")
+			return false
+		item_id = o.get_slice("|", 2)
+	else:
+		var rid := String(v.rec).to_lower()
+		for id in have:
+			if (id == rid or _inv().base_id(id) == rid) and int(have[id]) > 0:
+				item_id = id
+				break
+		if item_id == "":
+			log_lines.append("[W] There is no object with recordId='" + String(v.rec) + "' in inventory")
+			return false
+	var allowed: Array = main.item_slots(item_id)        # Class::getEquipmentSlots (armor/clothing/weapon/light.cpp)
+	var target := slot
+	var ok := slot in allowed
+	if not ok:
+		target = -1
+		for s in allowed:
+			if not used.has(s):
+				target = s
+				break
+		if target < 0:
+			log_lines.append("[W] No suitable slot for " + item_id)
+			return false
+	result[target] = item_id
+	return ok
+
+func _npc_factions(sid: String) -> Array:
+	if sid == "player":
+		return main.dialogue.player_factions().keys() if main.dialogue != null else []
+	var rec := _owner_rec(sid)
+	var fac := String(rec.get("faction", "")).to_lower()
+	return [fac] if fac != "" else []
+
+## npc.cpp getFactionRank: gracz – ranga w każdej swojej frakcji, NPC – tylko frakcja główna (ranga z rekordu
+## albo zmieniona RaiseRank/LowerRank); -1 → brak (warstwa Lua zamienia na indeks Lua lub 0).
+func _npc_faction_rank(sid: String, fac: String):
+	if sid == "player":
+		if main.dialogue == null:
+			return null
+		var r: int = main.dialogue.player_rank(fac)
+		return r if r >= 0 else null
+	var rec := _owner_rec(sid)
+	if String(rec.get("faction", "")).to_lower() != fac:
+		return null
+	if main.dialogue != null:
+		var a := {"sid": sid, "base": _base_of(sid), "npc": true, "rec": rec}
+		return int(main.dialogue.faction_rank_of(a))
+	return int(rec.get("rank", 0))
+
+func _gmst(id: String):
+	var r := _record("gmst", id.to_lower())
+	if r.is_empty():
+		return null
+	match String(r.get("type", "")):
+		"float": return float(r.value)
+		"int", "short", "long": return int(r.value)
+	return r.get("value")
+
+func _record_ids(tname: String) -> Array:
+	var file: String = TYPE_RECORD_FILE.get(tname, "")
+	var r = _records()
+	if file == "" or r == null:
+		return []
+	return r._all(file).keys()
+
+## Rekord w układzie pól OpenMW (types/<typ>.cpp – record()).
+func _record_lua(tname: String, id: String):
+	var file: String = TYPE_RECORD_FILE.get(tname, "")
+	if file == "":
+		return null
+	var r := _record(file, id)
+	if r.is_empty():
+		return null
+	var o := {"id": id, "name": String(r.get("name", "")), "mwscript": String(r.get("script", "")).to_lower() \
+		if r.get("script", "") != "" else null}
+	if r.has("model"):
+		o["model"] = "meshes/" + String(r.model).replace("\\", "/").to_lower()
+	if r.has("icon"):
+		o["icon"] = "icons/" + String(r.icon).replace("\\", "/").to_lower()
+	if r.has("weight"):
+		o["weight"] = float(r.weight)
+	if r.has("value"):
+		o["value"] = int(r.value)
+	if r.has("enchant"):
+		o["enchant"] = String(r.enchant).to_lower() if r.enchant != "" else null
+	if r.has("enchant_capacity"):
+		o["enchantCapacity"] = float(r.enchant_capacity) * 0.1
+	match tname:
+		"Armor":
+			o["type"] = int(r.get("armor_type", 0))
+			o["health"] = int(r.get("health", 0))
+			o["baseArmor"] = int(r.get("armor", 0))
+		"Clothing":
+			o["type"] = int(r.get("clothing_type", 0))
+		"Weapon":
+			o["type"] = int(r.get("weapon_type", r.get("type", 0)))
+			o["health"] = int(r.get("health", 0))
+		"NPC":
+			o["race"] = String(r.get("race", "")).to_lower()
+			o["class"] = String(r.get("class", "")).to_lower()
+			o["hair"] = String(r.get("hair", "")).to_lower()
+			o["head"] = String(r.get("head", "")).to_lower()
+			o["isMale"] = not bool(r.get("female", false))
+			o["baseDisposition"] = int(r.get("disposition", 0))
+			o["baseGold"] = int(r.get("gold", 0))
+			o["isEssential"] = bool(r.get("essential", false))
+			o["isRespawning"] = bool(r.get("respawn", false))
+			o["primaryFaction"] = String(r.get("faction", "")).to_lower() if r.get("faction", "") != "" else null
+			o["primaryFactionRank"] = int(r.get("rank", 0)) + 1 if r.get("faction", "") != "" else 0
+		"Creature":
+			o["type"] = int(r.get("creature_type", 0))
+			o["soulValue"] = int(r.get("soul", 0))
+			o["isEssential"] = bool(r.get("essential", false))
+			o["isRespawning"] = bool(r.get("respawn", false))
+	return o
+
+func _cell_info(id: String):
+	var key := _cell_key(id)
+	var c: Dictionary = main.db.find_cell(key)
+	if c.is_empty() and not key.begins_with("ext:"):
+		return null
+	var ext := key.begins_with("ext:")
+	var full: Dictionary = main.db.get_cell(key) if not c.is_empty() else {}
+	var o := {"id": id if ext else id.to_lower(), "name": str(c.get("name", "")) if c.get("name") != null else "", "isExterior": ext,
+		"isQuasiExterior": false, "hasSky": ext, "hasWater": bool(full.get("has_water", ext)),
+		"waterLevel": float(full.get("water_height_m", 0.0)) * MWCoords.UNITS_PER_METER if full.has("water_height_m") else 0.0,
+		"region": String(full.region).to_lower() if full.get("region") is String and full.region != "" else null,
+		"worldSpaceId": "sys::default" if ext else id.to_lower()}
+	if ext:
+		var g := key.substr(4).split(",")
+		o["gridX"] = int(g[0])
+		o["gridY"] = int(g[1])
+	else:
+		o["gridX"] = 0
+		o["gridY"] = 0
+	return o
+
+func _cell_objects(id: String, tname) -> Array:
+	_rebuild_nodes()
+	var key := _cell_key(id)
+	var out := []
+	for sid in _node_cell:
+		if _node_cell[sid] != key:
+			continue
+		if tname != null and _type_of(sid) != String(tname) and not (String(tname) == "NPC" and _type_of(sid) == "Player"):
+			continue
+		out.append(sid)
+	return out
+
+## nearbybindings.cpp: listy aktywnych obiektów (ObjectLists – obiekty w aktywnych komórkach).
+func _nearby(kind: String) -> Array:
+	var out := []
+	if kind == "players":
+		return ["player"]
+	if kind == "actors":
+		out.append("player")
+	for sid in _active:
+		var t := _type_of(sid)
+		match kind:
+			"actors":
+				if t in ["NPC", "Creature"]:
+					out.append(sid)
+			"items":
+				if KIND_TYPE.values().has(t):
+					out.append(sid)
+			"doors":
+				if t == "Door":
+					out.append(sid)
+			"containers":
+				if t == "Container":
+					out.append(sid)
+			"activators":
+				if t == "Activator":
+					out.append(sid)
+	return out

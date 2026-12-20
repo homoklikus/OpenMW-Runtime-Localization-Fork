@@ -1,0 +1,190 @@
+extends SceneTree
+## Etap 11B: testy regresji API Lua (zachowanie zgodne z OpenMW 0.51 – apps/openmw/mwlua; MTA dodatkowo porównany
+## z oryginalnym OpenMW przez tools/lua_compare.py). Świat syntetyczny z mwg_actors.esp i mwg_lua.esp, skrypty
+## testowe tests/data/lua (GLOBAL, NPC, CUSTOM) oraz fragmenty kodu w kontekście globalnym i lokalnym.
+## godot --path godot -s res://tests/test_lua_api.gd -- --data=… --project=… --saves=… --pos=2300,2400,900
+##     --lua-data=<godot>/tests/data/lua --lua-scripts=<godot>/tests/data/lua/mwgtest.omwscripts
+
+var failures: Array[String] = []
+var checks := 0
+var main
+var logbuf := PackedStringArray()
+
+func check(c: bool, m: String) -> void:
+	checks += 1
+	if not c:
+		failures.append(m)
+		printerr("FAIL: ", m)
+
+func arg(name: String, def := "") -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--%s=" % name):
+			return a.split("=", true, 1)[1]
+	return def
+
+func _init() -> void:
+	_run.call_deferred()
+
+func _frames(n: int) -> void:
+	for i in n:
+		await process_frame
+		logbuf.append_array(main.lua_host.take_log())
+
+func G(code: String) -> Variant:
+	return main.lua_host.runtime.run_global_snippet(code)
+
+func L(sid: String, code: String) -> Variant:
+	return main.lua_host.runtime.run_local_snippet(sid, code)
+
+func _logged(prefix: String) -> Array:
+	var out := []
+	for l in logbuf:
+		var i := l.find("MWGTEST " + prefix + " ")
+		if i >= 0:
+			out.append(l.substr(i + 9 + prefix.length()))
+	return out
+
+func eq(a, b) -> bool:
+	return typeof(a) == typeof(b) and a == b
+
+func _err(v) -> String:
+	return String(v.get("__error", "")) if v is Dictionary else ""
+
+func _run() -> void:
+	main = (load("res://main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
+	await _frames(12)
+	check(main.lua_host != null and main.lua_host.enabled, "środowisko Lua")
+	if main.lua_host == null:
+		_finish()
+		return
+	var guard := "mwg_actors.esp#9004"         # synth_guard: Synth Guild, ranga 1
+	var villager := "mwg_actors.esp#9001"
+	var chest := "mwg_actors.esp#9005"
+	# --- cykl życia: onNewGame, onPlayerAdded, onActorActive ---------------------------------------------------
+	check(_logged("newgame").size() == 1, "onNewGame raz (%s)" % [_logged("newgame")])
+	check(_logged("playeradded") == ["player"], "onPlayerAdded(player) (%s)" % [_logged("playeradded")])
+	var st = G("return require('openmw.interfaces') and nil")
+	var counts = G("local w = require('openmw.world'); return #w.activeActors")
+	check(counts is int and counts >= 8, "world.activeActors: gracz + NPC (%s)" % [counts])
+	# --- openmw.core ------------------------------------------------------------------------------------------
+	check(G("return require('openmw.core').API_REVISION") == 129, "core.API_REVISION 129")
+	var t1 = G("return require('openmw.core').getSimulationTime()")
+	await _frames(5)
+	var t2 = G("return require('openmw.core').getSimulationTime()")
+	check(float(t2) > float(t1), "core.getSimulationTime rośnie (%s → %s)" % [t1, t2])
+	var gt = G("return require('openmw.core').getGameTime()")
+	var exp_gt: float = (float(main.scripts.get_global("dayspassed")) * 24.0 + float(main.scripts.get_global("gamehour"))) * 3600.0
+	check(absf(float(gt) - exp_gt) < 60.0, "core.getGameTime = (dni·24 + godzina)·3600 (%s / %s)" % [gt, exp_gt])
+	check(G("return require('openmw.core').getGMST('fAlarmRadius')") == 2000, "core.getGMST float")
+	check(G("return require('openmw.core').getGMST('fNoSuchSetting') == nil") == true, "core.getGMST brak → nil")
+	check(eq(G("local c = require('openmw.core').contentFiles; return {c.has('MWG_ACTORS.ESP'), c.indexOf('mwg_actors.esp'), #c.list}"),
+		[true, 3, 4]), "core.contentFiles (%s)" % [G("local c = require('openmw.core').contentFiles; return {c.has('MWG_ACTORS.ESP'), c.indexOf('mwg_actors.esp'), #c.list}")])
+	check(G("return require('openmw.core').isWorldPaused()") == false, "core.isWorldPaused")
+	check(G("return require('openmw.core').getRealFrameDuration == nil") == true, "core.getRealFrameDuration brak w global")
+	# --- obiekty ----------------------------------------------------------------------------------------------
+	var code_obj := "local w = require('openmw.world'); local T = require('openmw.types'); local o; " + \
+		"for _, a in ipairs(w.activeActors) do if a.id == '%s' then o = a end end; " % guard
+	var oi = G(code_obj + "return {o.recordId, o.type == T.NPC, T.Actor.objectIsInstance(o), T.Creature.objectIsInstance(o), o.contentFile, o.count, o.enabled, o.cell.name, o:isValid(), tostring(o):find('synth_guard') ~= nil}")
+	check(str(oi) == str(["synth_guard", true, true, false, "mwg_actors.esp", 1, true, "Synthville", true, true]), "pola GameObject (%s)" % [oi])
+	var pos = G(code_obj + "local p = o.position; return {p.x, p.y}")
+	check(pos is Array and absf(float(pos[0]) - 2350.0) < 300.0 and absf(float(pos[1]) - 2700.0) < 300.0, "GameObject.position (%s)" % [pos])
+	check(G(code_obj + "local w2 = require('openmw.world'); local o2; for _, a in ipairs(w2.activeActors) do if a.id == o.id then o2 = a end end; return o == o2") == true, "GameObject == po id")
+	# --- types: frakcje, rekordy, inwentarz, ekwipunek ---------------------------------------------------------
+	var fr = G(code_obj + "return {T.NPC.getFactions(o)[1], T.NPC.getFactionRank(o, 'Synth Guild'), T.NPC.getFactionRank(o, 'other')}")
+	check(eq(fr, ["synth guild", 2, 0]), "NPC.getFactions/getFactionRank (indeks Lua) (%s)" % [fr])
+	var rec = G(code_obj + "local r = T.NPC.record(o); return {r.id, r.race, r.primaryFaction, T.NPC.record('SYNTH_GUARD').id, T.Armor.record('synth_cuirass').type}")
+	check(eq(rec, ["synth_guard", "synth elf", "synth guild", "synth_guard", 1]), "record() (%s)" % [rec])
+	var inv = G(code_obj + "local i = T.Actor.inventory(o); local arm = i:getAll(T.Armor); return {#arm > 0, i:countOf('synth_cuirass'), i:find('synth_cuirass').recordId, i:find('synth_cuirass').parentContainer == o, i:find('nothing') == nil}")
+	check(inv is Array and inv[0] == true and int(inv[1]) >= 1 and inv[2] == "synth_cuirass" and inv[3] == true and inv[4] == true, "Inventory: getAll/countOf/find/parentContainer (%s)" % [inv])
+	var slot_err = G("return pcall(function() return require('openmw.types').Actor.EQUIPMENT_SLOT.NoSuchSlot end)")
+	check(slot_err == false or (slot_err is Array and slot_err[0] == false), "EQUIPMENT_SLOT strict read-only (%s)" % [slot_err])
+	var eq_cur = G(code_obj + "local e = T.Actor.getEquipment(o); return e[T.Actor.EQUIPMENT_SLOT.Cuirass] and e[T.Actor.EQUIPMENT_SLOT.Cuirass].recordId")
+	check(eq_cur == "synth_cuirass", "getEquipment: kirys strażnika (%s)" % [eq_cur])
+	var se_err = _err(G(code_obj + "T.Actor.setEquipment(o, {})"))
+	check(se_err.contains("SelfObject"), "setEquipment w kontekście globalnym – błąd typu (%s)" % se_err)
+	# lokalnie: self, nearby, setEquipment (opóźnione)
+	var ls = L(guard, "local s = require('openmw.self'); local n = require('openmw.nearby'); local found = false; for _, a in ipairs(n.actors) do if a == s then found = true end end; return {s.recordId, s:isActive(), found, #n.players}")
+	check(eq(ls, ["synth_guard", true, true, 1]), "openmw.self / nearby.actors (%s)" % [ls])
+	L(guard, "local s = require('openmw.self'); local T = require('openmw.types'); local e = T.Actor.getEquipment(s); e[T.Actor.EQUIPMENT_SLOT.Cuirass] = nil; T.Actor.setEquipment(s, e)")
+	var eq_same = G(code_obj + "local e = T.Actor.getEquipment(o); return e[T.Actor.EQUIPMENT_SLOT.Cuirass] ~= nil")
+	check(eq_same == true, "setEquipment opóźnione – przed akcją bez zmian")
+	await _frames(2)
+	var eq_after = G(code_obj + "local e = T.Actor.getEquipment(o); return e[T.Actor.EQUIPMENT_SLOT.Cuirass] == nil")
+	check(eq_after == true, "setEquipment po akcji: kirys zdjęty")
+	check(_err(L(guard, "require('openmw.world')")).contains("not found") or _err(L(guard, "require('openmw.world')")) != "", "openmw.world niedostępny lokalnie")
+	# --- world: createObject, moveInto, remove ------------------------------------------------------------------
+	var before = G(code_obj + "return T.Actor.inventory(o):countOf('synth_helm')")
+	var cobj = G(code_obj + "local it = require('openmw.world').createObject('synth_helm', 2); local r = {it.count, it.recordId, it.cell == nil}; it:moveInto(T.Actor.inventory(o)); r[4] = it.count; return r")
+	check(eq(cobj, [2, "synth_helm", true, 0]), "createObject + moveInto: liczba zerowana od razu (%s)" % [cobj])
+	check(G(code_obj + "return T.Actor.inventory(o):countOf('synth_helm')") == before, "moveInto opóźnione")
+	await _frames(2)
+	check(int(G(code_obj + "return T.Actor.inventory(o):countOf('synth_helm')")) == int(before) + 2, "moveInto po akcji: +2")
+	var rm = G(code_obj + "local it = T.Actor.inventory(o):find('synth_helm'); local ok, e = pcall(function() it:remove(5) end); it:remove(1); return {ok, it.count}")
+	check(rm is Array and rm[0] == false and int(rm[1]) == int(before) + 1, "remove: walidacja liczby i natychmiastowa liczba (%s)" % [rm])
+	await _frames(2)
+	check(int(G(code_obj + "return T.Actor.inventory(o):countOf('synth_helm')")) == int(before) + 1, "remove po akcji")
+	check(_err(G("require('openmw.world').createObject('no_such_record')")) != "", "createObject: nieznany rekord – błąd")
+	# --- komórki ------------------------------------------------------------------------------------------------
+	var cells = G("local w = require('openmw.world'); local c = w.getExteriorCell(0, 0); local i = w.getCellByName('Synthville, Test House'); return {c.isExterior, c.gridX, c.id, i.isExterior, i.id, c.worldSpaceId}")
+	check(str(cells) == str([true, 0, "Esm3ExteriorCell:0:0", false, "synthville, test house", "sys::default"]), "Cell (%s)" % [cells])
+	var cnt = G("local w = require('openmw.world'); local T = require('openmw.types'); return #w.getExteriorCell(0, 0):getAll(T.NPC)")
+	check(int(cnt) >= 5, "Cell:getAll(types.NPC) (%s)" % [cnt])
+	# --- MWScript: zmienne globalne -----------------------------------------------------------------------------
+	var gv = G("local g = require('openmw.world').mwscript.getGlobalVariables(); g.synthbroken = 7; local ok = pcall(function() g.no_such_global = 1 end); return {g.synthbroken, ok, g.no_such_global}")
+	check(gv is Array and int(gv[0]) == 7 and gv[1] == false and gv.size() == 2, "mwscript.getGlobalVariables (%s)" % [gv])
+	check(int(main.scripts.get_global("synthbroken")) == 7, "zmienna globalna zapisana w MWScript")
+	# --- zdarzenia: kolejka do następnej klatki, obiekty w danych ------------------------------------------------
+	G("local w = require('openmw.world'); local o; for _, a in ipairs(w.activeActors) do if a.id == '%s' then o = a end end; require('openmw.core').sendGlobalEvent('mwgtest_ping', {n = 1, target = o})" % villager)
+	check(_logged("ping").is_empty(), "zdarzenie globalne nie od razu")
+	await _frames(5)
+	check(_logged("ping") == ["1"], "zdarzenie globalne w następnej klatce (%s)" % [_logged("ping")])
+	var back := _logged("back")
+	check(back.size() == 1 and String(back[0]).begins_with("3 " + villager), "zdarzenie lokalne + odpowiedź (%s)" % [back])
+	# --- addScript (CUSTOM) z initData ---------------------------------------------------------------------------
+	G(code_obj + "o:addScript('scripts/mwgtest/custom.lua', {value = 'x'})")
+	var hs = G(code_obj + "return {o:hasScript('scripts/mwgtest/custom.lua'), o:hasScript('scripts/mwgtest/npc.lua'), pcall(function() o:addScript('scripts/mwgtest/npc.lua') end)}")
+	check(hs is Array and hs[0] == true and hs[1] == true and hs[2] == false, "addScript/hasScript; skrypt bez CUSTOM – błąd (%s)" % [hs])
+	await _frames(3)
+	check(_logged("custom") == ["x@synth_guard"], "onInit(initData) skryptu CUSTOM (%s)" % [_logged("custom")])
+	G(code_obj + "o:removeScript('scripts/mwgtest/custom.lua')")
+	check(G(code_obj + "return o:hasScript('scripts/mwgtest/custom.lua')") == false, "removeScript")
+	# --- enabled: wyłączenie → nieaktywny (onInactive) ----------------------------------------------------------
+	G("local w = require('openmw.world'); for _, a in ipairs(w.activeActors) do if a.id == '%s' then a.enabled = false end end" % villager)
+	await _frames(4)
+	check(not main.state.is_enabled(villager), "enabled = false (opóźnione) wyłącza obiekt")
+	check(_logged("inactive").has(villager), "onInactive po wyłączeniu (%s)" % [_logged("inactive")])
+	# --- piaskownica -----------------------------------------------------------------------------------------------
+	check(eq(G("return {io == nil, os.execute == nil, os.exit == nil, loadstring == nil, dofile == nil, require('string') ~= nil}"),
+		[true, true, true, true, true, true]), "piaskownica: brak io, os.execute/exit, loadstring, dofile")
+	# zawieszony skrypt (pętla skompilowana przez JIT) – przerwany limitem instrukcji na wywołanie, gra działa dalej;
+	# błąd w handlerze – zgłoszony, kolejne zdarzenia obsługiwane (ScriptsContainer: błąd jednego handlera)
+	var t_hang := Time.get_ticks_msec()
+	G("require('openmw.core').sendGlobalEvent('mwgtest_hang', {})")
+	G("require('openmw.core').sendGlobalEvent('mwgtest_error', {})")
+	await _frames(3)
+	var hang_ms := Time.get_ticks_msec() - t_hang
+	var lt := "\n".join(logbuf)
+	check(lt.contains("instruction count exceeded"), "pętla nieskończona przerwana limitem instrukcji")
+	check(lt.contains("mwgtest deliberate error"), "błąd handlera zgłoszony w dzienniku")
+	check(hang_ms < 30000, "przerwanie pętli w rozsądnym czasie (%d ms)" % hang_ms)
+	G("local w = require('openmw.world'); local o; for _, a in ipairs(w.activeActors) do if a.id == '%s' then o = a end end; require('openmw.core').sendGlobalEvent('mwgtest_ping', {n = 10, target = o})" % guard)
+	await _frames(4)
+	check(_logged("ping").has("10"), "po przerwaniu i błędzie skrypt nadal obsługuje zdarzenia (%s)" % [_logged("ping")])
+	# --- zapis i wczytanie ----------------------------------------------------------------------------------------
+	var saves := arg("saves")
+	DirAccess.make_dir_recursive_absolute(saves)
+	var path := saves.path_join("lua_api.mwsave")
+	check(main.save_game(path) == "", "zapis")
+	main.load_game(path)
+	await _frames(10)
+	check(_logged("load") == ["1"], "onLoad skryptu globalnego (%s)" % [_logged("load")])
+	check(int(main.scripts.get_global("synthbroken")) == 7, "po wczytaniu: zmienna MWScript")
+	check(int(G(code_obj + "return T.Actor.inventory(o):countOf('synth_helm')")) == int(before) + 1, "po wczytaniu: inwentarz z Lua")
+	var stats: Dictionary = main.lua_host.runtime.stats()
+	check(int(stats.get("memory_bytes", 0)) > 0 and int(stats.get("local_containers", 0)) >= 5, "statystyki środowiska (%s)" % [stats])
+	_finish()
+
+func _finish() -> void:
+	print("RESULT ", JSON.stringify({"test": "lua_api", "checks": checks, "failures": failures}))
+	quit(1 if failures.size() > 0 else 0)

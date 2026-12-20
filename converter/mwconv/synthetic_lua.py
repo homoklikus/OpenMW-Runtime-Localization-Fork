@@ -1,0 +1,157 @@
+"""Etap 11B: wtyczka testowa skryptów Lua (własne rekordy testowe – NIE zasoby Morrowinda).
+
+mwg_lua.esp (nad mwg_synthtown.esm i mwg_actors.esp) odtwarza warunki, których potrzebuje mod Dynamic Morag Tong
+Armor (MIT): frakcję o identyfikatorze „Morag Tong” z 10 rangami, NPC tej frakcji w różnych rangach i rekordy
+przedmiotów o identyfikatorach, których używa skrypt moda (modele i wartości – syntetyczne z mwg_actors.esp).
+Dodatkowo NPC spoza frakcji i skrzynia do testów API (inwentarz, moveInto, remove, teleport).
+"""
+from __future__ import annotations
+
+import math
+import struct
+from pathlib import Path
+
+from .esm import writer as W
+from .synthetic_actor import _armor, _clothing, _npc
+from .synthetic_world import height_at
+
+# id przedmiotu: (typ ARMO/CLOT, wartość) – identyfikatory jak w skrypcie moda, dane testowe
+LUA_ARMORS = {
+    "morag_tong_helm": 0, "NX9_Tong_Cuirass": 1, "NX9_Tong_Pauldron_L": 2, "NX9_Tong_Pauldron_R": 3,
+    "NX9_Tong_Greaves": 4, "NX9_Tong_Boots": 5, "NX9_Tong_Gauntlet_L": 6, "NX9_Tong_Gauntlet_R": 7,
+}
+LUA_CLOTHES = {"common_robe_03_b": 4, "common_glove_l_moragtong": 6, "common_glove_r_moragtong": 5,
+               "Ros_mtar_skirt": 7}
+
+# refnum: (NPC, ranga w FACT (0..9), x, y, obrót) – w zasięgu startu testów (2000, 2300)
+LUA_REFS = {
+    1: ("synth_mt_r1", 0, 2150.0, 2550.0, 0.0),     # najniższa ranga – skrypt moda: armorSetsByRank[1] = nil
+    2: ("synth_mt_r3", 2, 2250.0, 2550.0, 0.0),
+    3: ("synth_mt_r7", 6, 2350.0, 2550.0, 0.0),
+    4: ("synth_mt_r9", 8, 2450.0, 2550.0, 0.0),
+    5: ("synth_mt_none", -1, 2550.0, 2550.0, 0.0),  # bez frakcji
+}
+START_INVENTORY = ["synth_cuirass", "synth_shirt_cheap"]
+
+
+def _fact() -> bytes:
+    fadt = struct.pack("<2i", 6, 7) + b"".join(struct.pack("<5i", 30, 30, 10 * i, 5 * i, 10 * i) for i in range(10)) \
+        + struct.pack("<7i", 25, 24, -1, -1, -1, -1, -1) + struct.pack("<i", 0)
+    return W.record("FACT", [W.sub("NAME", W.zs("Morag Tong")), W.sub("FNAM", W.zs("Synthetic Tong"))]
+                    + [W.sub("RNAM", W.zs(f"Rank {i + 1}").ljust(32, b"\0")) for i in range(10)]
+                    + [W.sub("FADT", fadt)])
+
+
+def write_lua_test(data_dir: Path) -> Path:
+    data_dir = Path(data_dir)
+    recs = [_fact()]
+    recs += [_armor(k, t, 5.0, 10, 100, 10, "a\\a_synth_cuirass.nif", []) for k, t in LUA_ARMORS.items()]
+    recs += [_clothing(k, t, 5, "c\\c_synth_shirt_cheap.nif", []) for k, t in LUA_CLOTHES.items()]
+    for rn, (nid, rank, *_rest) in LUA_REFS.items():
+        if rank >= 0:
+            recs.append(_npc(nid, False, START_INVENTORY, faction="Morag Tong", rank=rank))
+        else:
+            recs.append(_npc(nid, False, START_INVENTORY))
+    refs = []
+    for rn, (nid, _rank, x, y, rz) in LUA_REFS.items():
+        refs.append(W.ref_subs(rn, nid, (x, y, height_at(x, y)), (0, 0, math.radians(rz))))
+    recs.append(W.cell("Synthville", (0, 0), False, refs, region="Synthetic Region"))
+    esp = data_dir / "mwg_lua.esp"
+    esp.write_bytes(W.header([("mwg_synthtown.esm", 0), ("mwg_actors.esp", 0)], len(recs),
+                             desc="synthetic Lua test", is_master=False) + b"".join(recs))
+    return esp
+
+
+# --- samodzielna wtyczka do porównania z oryginalnym OpenMW (tools/lua_compare.py) ----------------------------
+# OpenMW wymaga kompletnych podrekordów (MCDT, NPDT …) – świat syntetyczny testów portu nie jest dla niego
+# poprawny, więc porównanie używa osobnego, minimalnego pliku głównego: rasa, klasa, gracz, frakcja, przedmioty
+# moda, NPC i jedno wnętrze. Modele nie istnieją (OpenMW i port tylko zgłaszają brak).
+LUACMP_CELL = "Lua Test Hall"
+
+
+def _default_gmsts(path: Path) -> list:
+    """Nazwy i wartości domyślne GMST z OpenMW-CS (apps/opencs/model/world/defaultgmsts.cpp, kod OpenMW – GPL)
+    – OpenMW przerywa start, gdy brakuje któregoś z odczytywanych ustawień. Teksty: sama nazwa (bez tekstów gry)."""
+    import re
+    src = Path(path).read_text(encoding="utf-8")
+
+    def names(arr):
+        m = re.search(r"DefaultGmsts::%s\[[^\]]*\] = \{(.*?)\};" % arr, src, re.S)
+        return re.findall(r'"([^"]+)"', m.group(1)) if m else []
+
+    def values(arr):
+        m = re.search(r"DefaultGmsts::%s\[[^\]]*\] = \{(.*?)\};" % arr, src, re.S)
+        if not m:
+            return []
+        body = re.sub(r"//[^\n]*", "", m.group(1))
+        return [v.strip().rstrip("f") for v in body.split(",") if v.strip()]
+
+    out = []
+    for n, v in zip(names("Floats"), values("FloatsDefaultValues")):
+        out.append((n, "f", float(v)))
+    for n, v in zip(names("Ints"), values("IntsDefaultValues")):
+        out.append((n, "i", int(float(v))))
+    for n in names("Strings"):
+        out.append((n, "s", n))
+    return out
+
+
+def _gmst(name: str, typ: str, val) -> bytes:
+    subs = [W.sub("NAME", W.zs(name))]
+    if typ == "f":
+        subs.append(W.sub("FLTV", struct.pack("<f", val)))
+    elif typ == "i":
+        subs.append(W.sub("INTV", struct.pack("<i", val)))
+    else:
+        subs.append(W.sub("STRV", str(val).encode("latin-1")))
+    return W.record("GMST", subs)
+
+
+def write_luacmp(data_dir: Path, default_gmsts: Path) -> Path:
+    from .synthetic_actor import BODYPARTS, MODELS, RACE, _body, _race
+    data_dir = Path(data_dir)
+    for rel, fn in MODELS.items():                   # szkielet, animacje i części ciała (syntetyczne)
+        p = data_dir / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(fn())
+    # OpenMW ładuje też xbase_anim.nif (szkielet z kluczami tekstowymi) i szkielet 1. osoby – kopie szkieletu
+    for src, dst in (("base_anim.nif", "xbase_anim.nif"), ("base_anim_female.nif", "xbase_anim_female.nif"),
+                     ("base_anim.nif", "xbase_anim.1st.nif"), ("base_anim.nif", "base_anim.1st.nif")):
+        if (data_dir / "meshes" / src).is_file():
+            (data_dir / "meshes" / dst).write_bytes((data_dir / "meshes" / src).read_bytes())
+    cldt = struct.pack("<15i", 0, 1, 0, *range(10), 0, 0)
+    recs = [_race()] + [_body(k, *v) for k, v in BODYPARTS.items()] + [W.record("CLAS", [W.sub("NAME", W.zs("Commoner")), W.sub("FNAM", W.zs("Commoner")),
+                                       W.sub("CLDT", cldt)]), _fact()]
+    recs += [_gmst(*g) for g in _default_gmsts(default_gmsts)]
+    recs += [W.record("SKIL", [W.sub("INDX", struct.pack("<i", i)), W.sub("SKDT", struct.pack("<ii4f", i % 8, i % 3,
+                                                                                           1, 1, 1, 1))])
+             for i in range(27)]
+    from .synthetic_actor import _mgef
+    recs += [_mgef(i, i % 6, 1.0) for i in range(143)]   # MagicEffect: wszystkie indeksy (OpenMW ich wymaga)
+    # zmienne globalne wymagane przez OpenMW (MWWorld::Globals)
+    for name, typ, val in (("dayspassed", "l", 1), ("gamehour", "f", 9), ("day", "s", 16), ("month", "s", 7),
+                           ("year", "s", 427), ("timescale", "f", 30), ("chargenstate", "s", -1),
+                           ("pchascrimegold", "s", 0), ("pchasgolddiscount", "s", 0), ("crimegolddiscount", "s", 0),
+                           ("crimegoldturnin", "s", 0), ("pchasturnin", "s", 0), ("pcknownwerewolf", "s", 0),
+                           ("werewolfclawmult", "f", 25), ("pcrace", "s", 0), ("pcvampire", "s", 0),
+                           ("pcwerewolf", "s", 0)):
+        recs.append(W.record("GLOB", [W.sub("NAME", W.zs(name)), W.sub("FNAM", typ.encode()),
+                                      W.sub("FLTV", struct.pack("<f", float(val)))]))
+    npdt = struct.pack("<h", 1) + bytes([30] * 8) + bytes([5] * 27) + b"\0" + struct.pack("<HHH", 10, 10, 10) \
+        + bytes([50, 0, 0]) + b"\0" + struct.pack("<i", 0)
+    recs.append(W.record("NPC_", [W.sub("NAME", W.zs("player")), W.sub("FNAM", W.zs("Player")),
+                                  W.sub("RNAM", W.zs(RACE)), W.sub("CNAM", W.zs("Commoner")),
+                                  W.sub("BNAM", W.zs("b_n_synth_m_head_01")), W.sub("KNAM", W.zs("b_n_synth_m_hair_01")),
+                                  W.sub("NPDT", npdt), W.sub("FLAG", struct.pack("<i", 0x08))]))
+    recs += [_armor(k, t, 5.0, 10, 100, 10, "a\\a_synth_cuirass.nif", []) for k, t in LUA_ARMORS.items()]
+    recs += [_armor("synth_cuirass", 1, 18.0, 80, 200, 12, "a\\a_synth_cuirass.nif", [])]
+    recs += [_clothing(k, t, 5, "c\\c_synth_shirt_cheap.nif", []) for k, t in LUA_CLOTHES.items()]
+    recs += [_clothing("synth_shirt_cheap", 2, 2, "c\\c_synth_shirt_cheap.nif", [])]
+    for rn, (nid, rank, *_rest) in LUA_REFS.items():
+        recs.append(_npc(nid, False, START_INVENTORY, faction="Morag Tong" if rank >= 0 else "", rank=max(rank, 0)))
+    refs = [W.ref_subs(rn, nid, (x - 2350.0, y - 2550.0 + 300.0, 0.0), (0, 0, math.radians(rz)))
+            for rn, (nid, _rank, x, y, rz) in LUA_REFS.items()]
+    recs.append(W.cell(LUACMP_CELL, (0, 0), True, refs, water=-1000.0, ambient=(0x404040, 0x808080, 0x202020, 0.5)))
+    esm = data_dir / "mwg_luacmp.esm"
+    esm.write_bytes(W.header([], len(recs), desc="synthetic Lua comparison", is_master=True) + b"".join(recs))
+    return esm

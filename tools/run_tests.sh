@@ -277,13 +277,45 @@ run_gd test_engine_settings.gd
 else
   echo "(GDExtension niezbudowane – pominięto; patrz docs/DEBIAN13.md)"
 fi
-# etap 11B: rdzeń Lua OpenMW (GDExtension mw_lua – bash gdextension_lua/fetch_deps.sh, potem scons)
+# etap 11B: rdzeń Lua OpenMW (GDExtension mw_lua – bash tools/build_mw_lua.sh)
 if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua_libs/util.lua" ]]; then
   grep -q mw_lua.gdextension "$ROOT/godot/.godot/extension_list.cfg" 2>/dev/null || \
-    echo "res://mw_lua.gdextension" >> "$ROOT/godot/.godot/extension_list.cfg"
+    "$GODOT" --headless --path "$ROOT/godot" --import >/dev/null 2>&1 || true   # rejestracja przez Godota
   run_gd test_lua_runtime.gd
+  # most do stanu gry (openmw.core/world/types/self/nearby, kontenery skryptów, zdarzenia, zapis) – świat syntetyczny
+  # z mwg_lua.esp (NPC frakcji „Morag Tong”, przedmioty o identyfikatorach z Dynamic Morag Tong Armor)
+  (cd "$ROOT/converter" && $PY -c "from mwconv.synthetic_lua import write_lua_test; write_lua_test('$DATA')")
+  (cd "$ROOT/converter" && $PY -m mwconv convert --data "$DATA" --archive "$DATA/synth.bsa" \
+     --content mwg_synthtown.esm --content mwg_synthtown_patch.esp --content mwg_actors.esp --content mwg_lua.esp \
+     --cell Synthville --out "$WORK/lua_out" | grep -E "Gotowe")
+  LT="$ROOT/godot/tests/data/lua"
+  rm -rf "$WORK/lua_api_saves"
+  run_gd test_lua_api.gd --data="$WORK/lua_out" --project="$WORK/project_lua_api" --saves="$WORK/lua_api_saves" \
+    --pos=2300,2400,900 --lua-data="$LT" --lua-scripts="$LT/mwgtest.omwscripts"
+  # mody Lua (MIT, poza repozytorium): MWGODOT_LUA_MODS=katalog z klonami (np. wgrodzicki_dynamic-morag-tong-armor)
+  MTA="${MWGODOT_LUA_MODS:-$HOME/e11mods}/wgrodzicki_dynamic-morag-tong-armor"
+  if [[ -f "$MTA/dynamic_morag_tong_armor.omwscripts" ]]; then
+    rm -rf "$WORK/lua_mta_saves"
+    run_gd test_lua_mta.gd --data="$WORK/lua_out" --project="$WORK/project_lua_mta" --saves="$WORK/lua_mta_saves" \
+      --pos=2300,2400,900 --lua-data="$MTA" --lua-scripts="$MTA/dynamic_morag_tong_armor.omwscripts"
+    # porównanie z oryginalnym OpenMW 0.51 (wydanie Linux, Xvfb): OMW=katalog z openmw-0.51.0-Linux-64Bit
+    if [[ -n "${OMW:-}" && -x "$OMW/openmw-0.51.0-Linux-64Bit/openmw.x86_64" ]] && command -v Xvfb >/dev/null; then
+      if MODS="$(dirname "$MTA")" GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare" \
+           --case mta_equipment --omw "$OMW" --openmw-src "$ROOT/gdextension_lua/third_party/openmw" \
+           > "$WORK/lua_compare.log" 2>&1; then
+        pass "lua_compare mta_equipment (OpenMW 0.51 = OpenMWGodot)"
+      else
+        tail -40 "$WORK/lua_compare.log"; echo "BŁĄD: lua_compare mta_equipment"
+        [[ $KEEP_GOING -eq 1 ]] || exit 1
+        FAILED+=("lua_compare"); fi
+    else
+      echo "(OMW nieustawione – pominięto porównanie Lua z OpenMW)"
+    fi
+  else
+    echo "(Dynamic Morag Tong Armor niedostępny – pominięto test moda; MWGODOT_LUA_MODS)"
+  fi
 else
-  echo "(GDExtension mw_lua niezbudowane – pominięto test Lua)"
+  echo "(GDExtension mw_lua niezbudowane – pominięto testy Lua; bash tools/build_mw_lua.sh)"
 fi
 
 if [[ $RENDER == 1 ]]; then

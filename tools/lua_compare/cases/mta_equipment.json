@@ -1,0 +1,8 @@
+{
+  "name": "mta_equipment",
+  "description": "Dynamic Morag Tong Armor (MIT): ekwipunek i inwentarz NPC frakcji po onActorActive (zdarzenia lokalne, moveInto, remove, enabled, setEquipment) oraz błąd skryptu dla najniższej rangi",
+  "mods": [{"dir": "$MODS/wgrodzicki_dynamic-morag-tong-armor", "omwscripts": "dynamic_morag_tong_armor.omwscripts"}],
+  "probe": "actors_equipment.lua",
+  "log_contains": ["onActorActive failed", "bad argument #1 to 'pairs'"],
+  "log_absent": ["DelayedAction"]
+}

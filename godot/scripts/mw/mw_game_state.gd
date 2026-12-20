@@ -31,7 +31,7 @@ signal ref_changed(sid: String)
 const FORMAT := "mwgodot-save"
 const VERSION := 5
 const KNOWN := ["format", "version", "header", "refs", "globals", "time", "player", "dyn_next", "inventories",
-	"dynamic", "seed", "scripts", "journal", "dialogue", "actors", "created", "created_next"]
+	"dynamic", "seed", "scripts", "journal", "dialogue", "actors", "created", "created_next", "lua"]
 
 var refs := {}
 var globals := {}
@@ -48,6 +48,7 @@ var actors := {}                  # etap 7: stan aktorów (zdrowie, śmierć…)
 var created := {}                 # etap 7d: rekordy utworzone w grze (mw_magic.gd)
 var created_next := 1
 var extra := {}
+var lua := {}                     # etap 11B: stan skryptów Lua (mw_lua_host.gd: kontenery, zdarzenia, obiekty Lua)
 
 signal inventory_changed(sid: String)
 signal dynamic_changed(sid: String)
@@ -238,6 +239,8 @@ func to_dict(header: Dictionary) -> Dictionary:
 			"time": time, "player": player, "dyn_next": dyn_next, "inventories": inventories, "dynamic": dynamic,
 			"seed": seed, "scripts": scripts, "journal": journal, "dialogue": dialogue, "actors": actors,
 			"created": created, "created_next": created_next}, true)
+	if not lua.is_empty():
+		d["lua"] = lua
 	return d
 
 ## Wczytuje słownik zapisu (po migracji). Zwraca listę ostrzeżeń (pusta = zgodny).
@@ -261,6 +264,7 @@ func from_dict(d: Dictionary) -> Array:
 	actors = (d.get("actors", {}) as Dictionary).duplicate(true)
 	created = (d.get("created", {}) as Dictionary).duplicate(true)
 	created_next = int(d.get("created_next", 1))
+	lua = (d.get("lua", {}) as Dictionary).duplicate(true)
 	extra = {}
 	for k in d:
 		if not k in KNOWN:

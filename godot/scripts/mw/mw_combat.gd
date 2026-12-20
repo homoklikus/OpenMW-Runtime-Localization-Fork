@@ -287,6 +287,21 @@ func equipment(f: Dictionary) -> Dictionary:
 				only[11] = {"id": "werewolfrobe", "kind": robe.kind, "rec": robe.rec, "health": -1.0}
 		return only
 	var slots: Dictionary = av.equipment.auto_equip(f.rec, items)
+	# Ekwipunek ustawiony jawnie (Lua: setEquipment albo zmiana inwentarza bez autoEquip – InventoryStore::mSlots
+	# trwa, dopóki autoEquip nie przeliczy go od nowa): sloty z przedmiotami, które aktor nadal ma
+	var eset = _actor_state(f).get("equip_set") if main.state.actors.has(f.sid) else null
+	if eset is Dictionary:
+		slots = {}
+		var have := {}
+		for e in items:
+			have[String(e.id).to_lower()] = int(e.count)
+		for sk in eset:
+			var sid_item := String(eset[sk])
+			if int(have.get(sid_item, 0)) <= 0:
+				continue
+			var sit: Dictionary = main.interaction.inventory.item(sid_item)
+			if not sit.is_empty():
+				slots[int(sk)] = {"id": sid_item, "kind": sit.kind, "rec": sit.rec}
 	# Equip ze skryptu (InventoryStore::equip): wybrany przedmiot w slocie, jeśli aktor nadal go ma
 	var ov: Dictionary = _actor_state(f).get("equip_override", {}) if main.state.actors.has(f.sid) else {}
 	for sk in ov:

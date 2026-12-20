@@ -71,6 +71,7 @@ var character = null                  # MWCharacter (etap 4) – statystyki w st
 var chargen = null                    # kreator postaci
 var scripts = null                    # MWScripts (etap 5)
 var script_host = null
+var lua_host = null                   # etap 11B: skrypty Lua OpenMW (mw_lua_host.gd + GDExtension mw_lua)
 var msgbox = null                     # okno MessageBox z przyciskami
 var dialogue = null                   # MWDialogue (etap 6)
 var dialogue_window = null
@@ -207,6 +208,7 @@ func _ready() -> void:
 	chargen.step_done.connect(_on_chargen_step)
 	script_host = ScriptHost.new(self)
 	scripts = ScriptsVM.new(builder.actors, state, script_host, db)
+	_setup_lua()
 	dialogue = DialogueScript.new(builder.actors, state, self)
 	if arg("preload", "1") != "0":
 		builder.actors.preload_records(["script", "dialogue"])     # w tle (pierwsze użycie bez czytania 30 MB JSON)
@@ -500,6 +502,8 @@ func _ready() -> void:
 		# bez tego zapis i „Zapisz grę” w menu głównym (isSavingAllowed, sCharGenState == −1) były zablokowane
 		scripts.set_global("chargenstate", -1.0)
 		scripts.start_new_game()          # skrypty startowe nowej gry („main”, SSCR)
+	if lp.is_empty() and lua_host != null:
+		lua_host.start_new_game()          # LuaManager::newGameStarted
 	# nowa gra: kreator postaci (gra z launchera, bez wczytywania zapisu); tryby zrzutu/testów – postać domyślna
 	if not (state.player.get("character", {}) as Dictionary).is_empty():
 		pass
@@ -3085,6 +3089,8 @@ func _process(_d: float) -> void:
 	_shot_perf_tick(_d)
 	if game_state == "nogame":
 		return
+	if lua_host != null:
+		lua_host.frame_begin()               # LuaManager::synchronizedUpdate – opóźnione akcje Lua, onFrame gracza
 	if player != null and audio != null:
 		var moved: float = Vector2(player.global_position.x - _last_pos.x, player.global_position.z - _last_pos.z).length()
 		_last_pos = player.global_position
@@ -3126,6 +3132,8 @@ func _process(_d: float) -> void:
 		_perf_mark("ai+crime")
 	if scripts != null and player != null and not get_tree().paused and arg("scripts", "1") != "0" and scripts_enabled:
 		scripts.tick(_d, script_host.scripted_refs())
+	if lua_host != null and player != null:
+		lua_host.frame_end(_d, get_tree().paused or not lua_host.paused_tags.is_empty())   # LuaManager::update
 	_perf_mark("scripts")
 	_capture_tick()
 	_wolf_diag_tick(_d)
@@ -4701,6 +4709,8 @@ func capture_state() -> void:
 	if player_camera() != null:
 		keep["camera"] = player_camera().save_data()     # REC_CAM_ FIRS + odległość (camera.lua onSave)
 	state.player = keep
+	if lua_host != null and lua_host.enabled:
+		state.lua = lua_host.save_state()
 
 ## Zwraca "" albo opis błędu.
 func save_game(path: String, profile := {}) -> String:
@@ -4757,6 +4767,8 @@ func _load_game_impl(path: String) -> Array:
 	time_played = float((d.get("header", {}) as Dictionary).get("time_played", 0.0))
 	last_savegame = path
 	_apply_state()
+	if lua_host != null and lua_host.enabled:
+		lua_host.load_state(state.lua)
 	print("MWGODOT_LOAD ", path, " ostrzeżenia=", warnings.size())
 	events.game_loaded.emit(path, warnings)
 	return warnings
@@ -5255,6 +5267,41 @@ func cleanup() -> void:
 
 ## StateManager::newGame: cleanup, skrypty startowe, World::startNewGame (komórka startowa, film
 ## Movies_New_Game – mw_intro.bik), stan „running”, fadeScreenOut(0) i fadeScreenIn(1).
+## Etap 11B: skrypty Lua – konfiguracja z konwersji (world/lua.json: katalogi VFS i pliki .omwscripts modów
+## w kolejności ładowania) albo z argumentów testów (--lua-data=a;b, --lua-scripts=x.omwscripts;…, --lua-builtin=1).
+## Bez skryptów Lua – bez środowiska (zero kosztu).
+func _setup_lua() -> void:
+	var cfg = MWWorldDB._read_json(db.wpath("lua.json"))
+	var dirs := PackedStringArray()
+	var files := PackedStringArray()
+	if cfg is Dictionary:
+		for d in cfg.get("data_dirs", []):
+			dirs.append(String(d))
+		for f in cfg.get("omwscripts", []):
+			files.append(String(f))
+	if not arg("lua-data").is_empty():
+		dirs = PackedStringArray(arg("lua-data").split(";", false))
+	if not arg("lua-scripts").is_empty():
+		files = PackedStringArray(arg("lua-scripts").split(";", false))
+	var builtin := arg("lua-builtin", "1" if cfg is Dictionary and bool(cfg.get("builtin", false)) else "0") == "1"
+	if files.is_empty() and not builtin:
+		return
+	var LuaHost := preload("res://scripts/mw/mw_lua_host.gd")
+	if not LuaHost.available():
+		push_warning("Lua scripts requested but the mw_lua extension is not available (tools/build_mw_lua.sh)")
+		return
+	lua_host = LuaHost.new(self)
+	if not lua_host.setup(dirs, files, settings.get("lua", {}), builtin):
+		push_error("Lua setup failed: " + "\n".join(lua_host.take_log()))
+		lua_host = null
+		return
+	events.cell_loaded.connect(func(_k): lua_host.mark_dirty())
+	events.cell_unloaded.connect(func(_k): lua_host.mark_dirty())
+	events.activated.connect(func(sid, _b, actor): lua_host.on_activated(sid, "player" if actor == "player" else actor))
+	state.ref_changed.connect(func(_s): lua_host.mark_dirty())
+	print("MWGODOT_LUA ", JSON.stringify({"scripts": lua_host.runtime.script_count(), "builtin": builtin,
+		"version": lua_host.runtime.lua_version()}))
+
 func new_game() -> void:
 	custom_markers.version += 1
 	var from_menu := game_state == "nogame"
@@ -5292,6 +5339,8 @@ func new_game() -> void:
 		else:
 			_new_player_character()
 	_init_player_items()
+	if lua_host != null:
+		lua_host.start_new_game()
 	if loading != null:
 		loading.loading_off()
 	startup_log.append("new_game" + (" (z menu)" if from_menu else ""))
