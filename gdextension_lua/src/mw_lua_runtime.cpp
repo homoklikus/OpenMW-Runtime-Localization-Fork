@@ -1029,6 +1029,8 @@ namespace mwlua
             c.frameDuration = dt;
             if (c.gameMode && c.player.empty())
                 return; // gra jeszcze nie wystartowała (LuaManager::update)
+            if (c.gameMode)
+                c.lua->protectedCall([&](LuaUtil::LuaView&) { c.api["invalidate"](); });
 
             for (const std::string& id : c.queuedAutoStart)
                 if (LocalScripts* ls = c.local(id))
@@ -1094,6 +1096,8 @@ namespace mwlua
         try
         {
             c.lua->protectedCall([&](LuaUtil::LuaView&) {
+                if (c.gameMode)
+                    c.api["invalidate"]();
                 if (c.newGameStarted)
                 {
                     c.newGameStarted = false;
@@ -1115,6 +1119,8 @@ namespace mwlua
                     }
                 }
                 c.applyingActions = false;
+                if (c.gameMode)
+                    c.api["invalidate"]();
             });
         }
         catch (const std::exception& e)

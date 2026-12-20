@@ -63,13 +63,46 @@ local function wrap(id, kind)
     return newObject(id, kind == K_SELF and K_LOCAL or kind)
 end
 
+-- Stan obiektów w czasie aktualizacji Lua jest stały (OpenMW: skrypty działają w osobnym wątku przy świecie tylko
+-- do odczytu; zmiany idą przez opóźnione akcje) – migawka obiektu w obrębie klatki, unieważniana przez
+-- api.invalidate() (początek update i synchronizedUpdate, po akcjach, fragmenty testów) i natychmiastowe zmiany
+-- z Lua (removeFn). recordId, typ i plik treści obiektu nie zmieniają się nigdy.
+local infoCache = {}
+local staticInfo = setmetatable({}, { __mode = 'k' })
+local staticById = {}
+local function rawInfo(id)
+    local i = infoCache[id]
+    if i == nil then
+        i = host('obj.info', id)
+        if i == nil then return nil end
+        infoCache[id] = i
+        if staticById[id] == nil then
+            staticById[id] = { recordId = i.recordId, type = i.type, contentFile = i.contentFile, actor = i.actor }
+        end
+    end
+    return i
+end
 local function info(o)
-    local i = host('obj.info', objectId(o))
+    local i = rawInfo(objectId(o))
     if i == nil then
         error('Object is not available: ' .. objectId(o), 3)
     end
     return i
 end
+local function sinfo(o)
+    local id = objectId(o)
+    local s = staticById[id]
+    if s == nil then
+        local i = rawInfo(id)
+        if i == nil then error('Object is not available: ' .. id, 3) end
+        s = staticById[id]
+    end
+    return s
+end
+function api.invalidate()
+    infoCache = {}
+end
+local function invalidateObject(id) infoCache[id] = nil end
 
 local typePackages = {} -- nazwa typu → tabela z openmw.types (ten sam obiekt dla wszystkich kontekstów)
 local cellCache = setmetatable({}, { __mode = 'v' })
@@ -82,8 +115,8 @@ local objMethods = {}
 local globalOnly = {}
 
 objGetters.id = function(o) return objectId(o) end
-objGetters.contentFile = function(o) return info(o).contentFile end
-objGetters.recordId = function(o) return info(o).recordId end
+objGetters.contentFile = function(o) return sinfo(o).contentFile end
+objGetters.recordId = function(o) return sinfo(o).recordId end
 objGetters.globalVariable = function(o) return info(o).globalVariable end
 objGetters.enabled = function(o) return info(o).enabled end
 objGetters.count = function(o) return info(o).count end
@@ -111,7 +144,7 @@ objGetters.parentContainer = function(o)
     local p = info(o).parent
     return p and wrap(p, objectKind(o)) or nil
 end
-objGetters.type = function(o) return typePackages[info(o).type] end
+objGetters.type = function(o) return typePackages[sinfo(o).type] end
 objGetters.owner = function(o)
     local i = info(o)
     return readOnly({ recordId = i.ownerRecordId, factionId = i.ownerFactionId,
@@ -142,6 +175,7 @@ local function removeFn(o, countToRemove)
         error('Can\'t remove ' .. tostring(countToRemove) .. ' of ' .. tostring(current) .. ' items', 3)
     end
     host('obj.setCount', objectId(o), i.count - countToRemove)
+    invalidateObject(objectId(o))
     if i.parent == nil and current > countToRemove then
         return nil
     end
@@ -284,6 +318,7 @@ objMethods.teleport = function(o, cellOrName, pos, options)
         native.addAction(function() host('obj.teleport', id, cellId, p, rot, onGround) end, 'TeleportPlayerAction')
     else
         host('obj.setCount', id, 0)
+        invalidateObject(id)
         local count = i.count
         native.addAction(function()
             host('obj.setCount', id, count)
@@ -537,14 +572,14 @@ end
 local function objectIsInstanceFn(tname)
     return function(o)
         if not isObject(o) then argError('objectIsInstance', 1, 'GameObject', type(o)) end
-        local i = host('obj.info', objectId(o))
-        return i ~= nil and ancestorsOf(i.type)[tname] == true
+        local s = staticById[objectId(o)] or rawInfo(objectId(o)) and staticById[objectId(o)]
+        return s ~= nil and ancestorsOf(s.type)[tname] == true
     end
 end
 
 local function checkType(tname, o, fn)
     if not isObject(o) then argError(fn, 1, 'GameObject', type(o)) end
-    local i = info(o)
+    local i = sinfo(o)
     if not ancestorsOf(i.type)[tname] then
         error(tostring(o) .. ' is not ' .. tname, 3)
     end
@@ -876,6 +911,7 @@ end
 
 -- Fragment kodu w kontekście globalnym albo lokalnym (testy regresji, porównania MCP).
 function api.runSnippet(code, selfId)
+    api.invalidate()
     local pkgs = selfId == '' and api.globalPackages() or api.localPackages(selfId, selfId == native.playerId())
     if selfId ~= '' then pkgs['openmw.self'] = newObject(selfId, K_SELF) end
     pkgs['openmw.util'] = util

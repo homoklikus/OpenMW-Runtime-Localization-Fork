@@ -31,10 +31,23 @@ OPENMW_COMMIT=f4bec41444214a7903bebd178389ca22ca13f646
 LUAJIT_COMMIT=b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
 OSG_COMMIT=8cead3e3340e521726127e1c7aa802c1a37b6214
 GODOT_CPP_COMMIT=27d9dd23c83871e0619fca5dc2cddfbfd69e926a
+SCONS_VERSION=4.8.1          # instalowany w third_party/venv (pip) – ta sama wersja niezależnie od systemu
 
 TP="$ROOT/gdextension_lua/third_party"
 mkdir -p "$TP"
 log() { echo "== mw_lua: $*"; }
+
+# narzędzia: git, make, kompilator C/C++, python3 (z venv); scons – przypięta wersja w lokalnym venv
+for t in git make cc c++ python3; do
+  command -v "$t" >/dev/null || { echo "BŁĄD: brak narzędzia $t (Debian: apt install build-essential git python3-venv)"; exit 1; }
+done
+SCONS="$TP/venv/bin/scons"
+if [[ "$("$SCONS" --version 2>/dev/null | grep -o "v$SCONS_VERSION")" != "v$SCONS_VERSION" ]]; then
+  log "instalacja scons $SCONS_VERSION w $TP/venv"
+  rm -rf "$TP/venv"
+  python3 -m venv "$TP/venv" && "$TP/venv/bin/pip" install -q "scons==$SCONS_VERSION" \
+    || { echo "BŁĄD: nie udało się zainstalować scons (python3-venv, dostęp do PyPI)"; exit 1; }
+fi
 
 check_commit() {  # katalog oczekiwany_commit
   local got
@@ -97,7 +110,7 @@ fi
 
 # 3. godot-cpp + mw_lua (scons buduje godot-cpp przy pierwszym przebiegu)
 log "budowanie mw_lua ($TARGET)"
-(cd "$ROOT/gdextension_lua" && scons -j"$JOBS" platform=linux target="$TARGET" GODOT_CPP="$TP/godot-cpp" \
+(cd "$ROOT/gdextension_lua" && "$SCONS" -j"$JOBS" platform=linux target="$TARGET" GODOT_CPP="$TP/godot-cpp" \
   build_profile="$ROOT/gdextension/build_profile.json")
 
 # 4. zasoby Lua
