@@ -565,3 +565,13 @@ MyGUI (bez modernizacji interfejsu), `I.Settings`, `I.UI`, (3) `camera`, `animat
 (4) MWScript ↔ Lua (`world.mwscript.getLocalScript/getGlobalScript`), śmierć aktorów, `world.pause` z
 rzeczywistym wstrzymaniem gry, teleport między komórkami z porównaniem, (5) PCP z testami i porównaniem.
 Etap 11C nie jest rozpoczęty.
+
+### 15.9. Regresja
+
+Pełny `tools/run_tests.sh` w chmurze (przebieg t20, Godot 4.8-stable, Xvfb/lavapipe, z `MWGODOT_LUA_MODS` i `OMW`):
+wszystkie testy do kroku 6 i nowe testy Lua (`test_lua_runtime`, `test_lua_api`, `test_lua_mta`, `lua_compare
+mta_equipment` – OpenMW 0.51 = OpenMWGodot) bez błędów; krok 7 (zrzuty) przerwał się, bo w środowisku chmury
+padł serwer Xvfb (błąd środowiska, nie gry) – po ponownym uruchomieniu Xvfb krok 7 osobno: 20/20. pytest
+konwertera (z `test_real_mods.py` i odblokowaniem MTA) i launcher (24 + 1 pominięty) – bez błędów. Na komputerze
+użytkownika (Godot headless): `test_lua_runtime` 11/11, `test_lua_api` 53/53, `test_lua_mta` 20/20,
+`test_anim_blend` 15/15, pomiar wydajności – § 15.6. Wyniki z Xvfb/lavapipe nie są równoważne testowi na RTX 5090.

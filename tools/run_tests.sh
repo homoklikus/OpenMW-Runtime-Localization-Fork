@@ -288,6 +288,7 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
   (cd "$ROOT/converter" && $PY -m mwconv convert --data "$DATA" --archive "$DATA/synth.bsa" \
      --content mwg_synthtown.esm --content mwg_synthtown_patch.esp --content mwg_actors.esp --content mwg_lua.esp \
      --cell Synthville --out "$WORK/lua_out" | grep -E "Gotowe")
+  run_gd test_anim_blend.gd --world="$WORK/lua_out/world"     # animation-config.yaml (reguły przejść animacji)
   LT="$ROOT/godot/tests/data/lua"
   rm -rf "$WORK/lua_api_saves"
   run_gd test_lua_api.gd --data="$WORK/lua_out" --project="$WORK/project_lua_api" --saves="$WORK/lua_api_saves" \
