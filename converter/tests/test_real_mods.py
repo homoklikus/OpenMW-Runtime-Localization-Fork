@@ -80,7 +80,8 @@ def test_pcp_multi_folder_lua(paths, tmp_path, synth_data):  # noqa: F811
     assert all(gm[f"ilevelup{i:02d}mult"]["value"] == 0 for i in range(1, 11))
 
 
-def test_morag_tong_armor_assets_and_overrides(paths, tmp_path, synth_data):  # noqa: F811
+def test_morag_tong_armor_assets_and_overrides(paths, tmp_path, synth_data, monkeypatch):  # noqa: F811
+    monkeypatch.setenv(mods.LUA_RUNTIME_ENV, str(tmp_path / "brak_mw_lua.so"))     # bez środowiska Lua portu
     g = _game_with_expansions(tmp_path, synth_data)
     rep = install.inspect(g)
     store = mods.ModStore(paths)
@@ -91,6 +92,22 @@ def test_morag_tong_armor_assets_and_overrides(paths, tmp_path, synth_data):  # 
     assert "meshes/nx9/a/nx9_tongarmor.nif" in files and "icons/nx9/ros_mtar_boots.dds" in files
     assert m.features["openmw_lua"] == ["dynamic_morag_tong_armor.omwscripts"] and m.features["openmw_lua_files"] == 2
     assert mods.resolve(rep.config, [m.id], store).blocked[0]["features"] == {"openmw_lua": 1}
+    # etap 11B: ta wersja moda jest zweryfikowana (lua_verified.json) – ze środowiskiem Lua nie jest blokowana,
+    # a jej .omwscripts trafia do konfiguracji gry (world/lua.json); zmieniony skrypt – znowu blokada
+    rt = tmp_path / "libmw_lua.so"
+    rt.write_bytes(b"\0")
+    monkeypatch.setenv(mods.LUA_RUNTIME_ENV, str(rt))
+    rv = mods.resolve(rep.config, [m.id], store)
+    assert rv.blocked == [] and rv.content[-1] == "Dynamic_Morag_Tong_Armor.esp"
+    assert [Path(p).name for p in rv.config.lua_scripts] == ["dynamic_morag_tong_armor.omwscripts"]
+    assert not {u["feature"] for u in rv.unsupported} & {"openmw_lua", "openmw_lua_files"}
+    root = Path(store.layers(m)[0][0])
+    g_lua = next(root.rglob("global.lua"))
+    orig = g_lua.read_bytes()
+    g_lua.write_bytes(orig + b"\n-- zmiana\n")
+    assert mods.resolve(rep.config, [m.id], store).blocked[0]["features"] == {"openmw_lua": 1}
+    g_lua.write_bytes(orig)
+    monkeypatch.setenv(mods.LUA_RUNTIME_ENV, str(tmp_path / "brak_mw_lua.so"))
     m = store.set_allow_unsupported(m.id, True)
     r = mods.resolve(rep.config, [m.id], store)
     assert r.ok and r.content[-1] == "Dynamic_Morag_Tong_Armor.esp"
@@ -117,7 +134,8 @@ def test_mwse_only_mod_is_reported(paths, tmp_path, synth_data):  # noqa: F811
     assert store.file_list(m) and all(f.startswith("mwse/") for f in store.file_list(m))
 
 
-def test_three_mods_together(paths, tmp_path, synth_data):  # noqa: F811
+def test_three_mods_together(paths, tmp_path, synth_data, monkeypatch):  # noqa: F811
+    monkeypatch.setenv(mods.LUA_RUNTIME_ENV, str(tmp_path / "brak_mw_lua.so"))
     g = _game_with_expansions(tmp_path, synth_data)
     rep = install.inspect(g)
     store = mods.ModStore(paths)

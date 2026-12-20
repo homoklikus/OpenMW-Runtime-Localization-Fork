@@ -137,4 +137,4 @@ if [[ -n "$GODOT" ]]; then
   log "test"
   "$GODOT" --headless --path "$ROOT/godot" -s res://tests/test_lua_runtime.gd 2>&1 | grep -E "RESULT|FAIL"
 fi
-log "gotowe: $(ls "$ROOT"/godot/bin/libmw_lua.* | xargs -n1 basename)"
+log "gotowe: $(for f in "$ROOT"/godot/bin/libmw_lua.*; do basename "$f"; done)"

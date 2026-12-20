@@ -147,7 +147,8 @@ nakładki), zapisy przy wyłączeniu/włączeniu moda, duże syntetyczne zestawy
 Otwarte:
 1. Patch for Purists, Tamriel Data + TR_Mainland – po uzyskaniu archiwów. *Użytkownik.*
 2. Restart serwera MCP openmw-rlf (profil `official-ref-mta` – teraz porównanie przez czasową podmianę cfg). *Użytkownik.*
-3. `animations/animation-config.yaml` z modów (teraz reguły domyślne OpenMW).
+3. ~~`animations/animation-config.yaml` z modów~~ – zrobione w 11B (RAPORT-ETAP11 § 15.7; krzywa wygładzania
+   przybliżona liniowym przenikaniem).
 
 ## 1b. Etap 11B – Lua zgodne z API OpenMW 0.51 (od 2026-12-18, `RAPORT-ETAP11.md` § 14)
 
@@ -155,6 +156,16 @@ Kierunek: rdzeń Lua OpenMW (`components/lua`: LuaState z piaskownicą, ScriptsC
 serializacja, storage) i skrypty `files/data/scripts/omw` używane bez przepisywania, w GDExtension `mw_lua`
 (sol3 i LuaJIT jak w OpenMW); powiązania silnika (`apps/openmw/mwlua`: core, world, types, self, nearby, ui, input)
 przenoszone plik po pliku na warstwę mostu do stanu gry portu. MWSE i MGE XE – nie.
+
+Zrobione (2026-12-20, § 15): budowa z przypiętymi zależnościami z czystego klonu (`tools/build_mw_lua.sh`),
+tabela zgodności (`docs/LUA-API-ZGODNOSC.md`), most C++/Lua/GDScript (kontenery globalne, lokalne i gracza,
+zdarzenia, opóźnione akcje, zapis), openmw.core/world/types/self/nearby w zakresie Dynamic Morag Tong Armor i
+testów, porównanie z OpenMW 0.51 (`tools/lua_compare.py` – MTA zgodny), odblokowanie zweryfikowanych modów
+(`lua_verified.json`), limit instrukcji skuteczny też w kodzie JIT, pomiary wydajności, animation-config.yaml.
+
+Otwarte (kolejność): wbudowane skrypty `omw` (interfaces, storage, core.stats, l10n, input) → `openmw.ui`,
+I.Settings, I.UI → camera, animation, ambient/sound → MWScript ↔ Lua, śmierć, pauza, teleport między komórkami
+z porównaniem → Potential Character Progression. Etap 11C – po domknięciu zgodności API.
 
 ## 5. Optymalizacja (na końcu – rozpoczęta)
 

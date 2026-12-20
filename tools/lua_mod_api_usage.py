@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Etap 11B: jakie elementy API Lua OpenMW wykorzystuje mod i w jakim stanie są w porcie.
+
+Analiza statyczna skryptów .lua moda (wskazanych przez jego .omwscripts – także MENU/PLAYER/…):
+  * pakiety: require('openmw.<x>') przypisane do zmiennych lokalnych → użycia <zmienna>.<nazwa>[.<nazwa>],
+  * interfejsy: require('openmw.interfaces') → I.<Interfejs>.<funkcja>,
+  * handlery silnika: engineHandlers = { onX = … }.
+Stan z tools/lua_api_status.json (jak tools/lua_api_table.py). Mod może zostać odblokowany tylko wtedy, gdy każdy
+użyty element ma status „zgodne” albo „oryginał” (i są testy z modem) – brak atrap API.
+
+  python3 tools/lua_mod_api_usage.py MOD_DIR [--json]
+"""
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from lua_api_table import lookup  # noqa: E402
+
+REQ = re.compile(r"local\s+(\w+)\s*=\s*require\s*\(?\s*['\"](openmw\.\w+|openmw_aux\.\w+)['\"]\s*\)?")
+HANDLERS = {"global": {"onNewGame", "onPlayerAdded", "onObjectActive", "onActorActive", "onItemActive", "onActivate",
+                       "onNewExterior"},
+            "local": {"onActive", "onInactive", "onTeleported", "onActivated", "onConsume"},
+            "any": {"onInit", "onUpdate", "onSave", "onLoad", "onInterfaceOverride"},
+            "player": {"onFrame", "onKeyPress", "onKeyRelease", "onQuestUpdate", "onConsoleCommand", "onInputAction",
+                       "onControllerButtonPress", "onControllerButtonRelease", "onMouseButtonPress",
+                       "onMouseButtonRelease", "onMouseWheel", "onTouchPress", "onTouchRelease", "onTouchMove"},
+            "menu": {"onStateChanged"}}
+IMPLEMENTED_HANDLERS = {"onNewGame", "onPlayerAdded", "onObjectActive", "onActorActive", "onItemActive", "onActivate",
+                        "onActive", "onInactive", "onTeleported", "onActivated", "onConsume", "onInit", "onUpdate",
+                        "onSave", "onLoad", "onInterfaceOverride", "onFrame", "onQuestUpdate"}
+
+
+def scripts_of(mod: Path) -> dict:
+    out = {}
+    for cfg in mod.rglob("*.omwscripts"):
+        base = cfg.parent
+        for line in cfg.read_text(encoding="utf-8", errors="replace").splitlines():
+            line = line.split("#", 1)[0].strip()
+            if ":" not in line:
+                continue
+            tags, path = line.split(":", 1)
+            p = base / path.strip()
+            if p.is_file():
+                out[str(p.relative_to(mod))] = [t.strip() for t in tags.split(",")]
+    for p in mod.rglob("*.lua"):           # biblioteki dołączane przez require z katalogu scripts/
+        out.setdefault(str(p.relative_to(mod)), ["LIB"])
+    return out
+
+
+def analyze(mod: Path) -> dict:
+    status = json.loads((ROOT / "tools" / "lua_api_status.json").read_text(encoding="utf-8"))
+    used: dict[str, set] = {}
+    handlers: set = set()
+    interfaces: set = set()
+    for rel, tags in scripts_of(mod).items():
+        text = (mod / rel).read_text(encoding="utf-8", errors="replace")
+        vars_ = {m.group(1): m.group(2).split(".", 1)[1] for m in REQ.finditer(text)}
+        for var, module in vars_.items():
+            if module == "interfaces":
+                for m in re.finditer(r"\b%s\.(\w+)(?:\.(\w+))?" % re.escape(var), text):
+                    interfaces.add(m.group(1) + ("." + m.group(2) if m.group(2) else ""))
+                continue
+            for m in re.finditer(r"\b%s\.(\w+)(?:\.(\w+))?" % re.escape(var), text):
+                name = f"{module}.{m.group(1)}"
+                full = f"{name}.{m.group(2)}" if m.group(2) and m.group(1)[:1].isupper() else name
+                used.setdefault(full, set()).add(rel)
+        for m in re.finditer(r"\b(on[A-Z]\w+)\s*=", text):
+            if any(m.group(1) in s for s in HANDLERS.values()):
+                handlers.add(m.group(1))
+    rows = []
+    for name in sorted(used):
+        st = lookup(status, name)
+        if st.get("status", "brak") == "brak" and name.startswith("self."):
+            st = lookup(status, "core.GameObject." + name.split(".", 1)[1])   # SelfObject jest obiektem gry
+        rows.append({"symbol": name, "status": st.get("status", "brak"), "files": sorted(used[name])})
+    ready = all(r["status"] in ("zgodne", "oryginał") for r in rows) and not interfaces \
+        and handlers <= IMPLEMENTED_HANDLERS
+    return {"mod": mod.name, "symbols": rows, "interfaces": sorted(interfaces), "handlers": sorted(handlers),
+            "handlers_missing": sorted(handlers - IMPLEMENTED_HANDLERS),
+            "summary": {s: sum(1 for r in rows if r["status"] == s) for s in
+                        ("oryginał", "zgodne", "zaimplementowane", "częściowe", "brak")},
+            "api_ready": ready}
+
+
+def main() -> int:
+    mod = Path(sys.argv[1])
+    rep = analyze(mod)
+    if "--json" in sys.argv:
+        print(json.dumps(rep, ensure_ascii=False, indent=1))
+    else:
+        print(f"{rep['mod']}: gotowy do odblokowania (API) = {rep['api_ready']}; {rep['summary']}")
+        print("  interfejsy:", ", ".join(rep["interfaces"]) or "—")
+        print("  handlery:", ", ".join(rep["handlers"]), "| brak:", ", ".join(rep["handlers_missing"]) or "—")
+        for r in rep["symbols"]:
+            if r["status"] not in ("zgodne", "oryginał"):
+                print(f"  {r['status']:16} {r['symbol']}")
+    return 0 if rep["api_ready"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

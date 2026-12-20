@@ -437,3 +437,131 @@ nowe `test_save_mod_cycle.gd` (3 fazy), `test_lua_runtime.gd`; pytest konwertera
 przypisywała zwolniony węzeł do zmiennej typu `Node` po przebudowie komórek przy wczytaniu gry
 (`mw_tooltips.gd`, „Trying to assign invalid previously freed instance” – `test_loading_render.gd`). Na RTX 5090:
 `test_lua_runtime.gd` 11/11, pełna baza – § 13.4, porównanie rekordów – § 13.2.
+
+## 15. Część 11B – most Lua do stanu gry, pierwsze moduły API, Dynamic Morag Tong Armor (2026-12-20)
+
+### 15.1. Budowa i zależności
+
+`tools/build_mw_lua.sh` (zastępuje `gdextension_lua/fetch_deps.sh`): pobiera i sprawdza przypięte wersje – OpenMW
+`openmw-0.51.0` (`f4bec414…`, tylko potrzebne katalogi), LuaJIT `b82d612f`, OSG `8cead3e3`, godot-cpp `27d9dd23`,
+scons 4.8.1 (lokalny venv w `gdextension_lua/third_party/`) – buduje LuaJIT (statycznie, `-fPIC`,
+`LUAJIT_ENABLE_CHECKHOOK` – § 15.5) i `mw_lua`, instaluje zasoby OpenMW do `godot/lua/` (`util.lua`,
+`files/data/scripts`, `l10n`, `builtin.omwscripts`, domyślne `animations/animation-config.yaml`), rejestruje
+rozszerzenie przez `godot --headless --import` (bez ręcznej edycji `.godot/extension_list.cfg`) i uruchamia
+`test_lua_runtime.gd`. Sprawdzone z czystego klonu: w chmurze (`/tmp/cc`, Godot 4.8) i na komputerze użytkownika
+(Debian 13, klon w `/tmp/mwgodot_cleanclone`, 45 s, 11/11); w repozytorium roboczym użytkownika budowa tym samym
+skryptem (biblioteka zbudowana na hoście, rejestracja przez `--import`). Brak scons w systemie hosta – skrypt
+instaluje przypiętą wersję w venv.
+
+### 15.2. Tabela zgodności API
+
+`docs/LUA-API-ZGODNOSC.md` – generowana (`tools/lua_api_table.py`) z dokumentacji API OpenMW 0.51
+(`files/lua_api/openmw/*.lua`, 2196 symboli w 20 modułach); stan w `tools/lua_api_status.json` (status, test
+regresji, uwagi; `--check` sprawdza istnienie plików testów). Stan na koniec tej części: oryginał 106 (util, async –
+kod OpenMW), **zgodne 21** (implementacja z testem i porównaniem z OpenMW), zaimplementowane 44 (test regresji),
+częściowe 118, brak 1907. Statusów „zgodne” nie nadaję bez porównania z oryginalnym silnikiem.
+
+### 15.3. Architektura mostu
+
+* **C++ (`mw_lua_runtime.cpp`)** – odpowiednik `MWLua::LuaManager`: kontener globalny (`GlobalScripts` – onNewGame,
+  onPlayerAdded, onObjectActive, onActorActive, onItemActive, onActivate), kontenery lokalne per obiekt
+  (`LocalScripts` – onActive/onInactive, onActivated, onTeleported, onConsume; gracz dodatkowo onFrame,
+  onQuestUpdate), konfiguracja autostartu z `.omwscripts` (`getLocalConf` z typu i rekordu, `getPlayerConf`),
+  zdarzenia dostarczane w następnej klatce (`finalizeEventBatch`), kolejka zdarzeń silnika, opóźnione akcje
+  (`DelayedAction` – błąd akcji zgłaszany jak w OpenMW), zapis i odczyt (kontenery, timery, oczekujące zdarzenia;
+  konfiguracja autostartu odtwarzana z typu obiektu – inaczej `ScriptsContainer::load` odrzucał skrypty „not allowed
+  here”), `addScript/hasScript/removeScript` (CUSTOM), kolejność klatki jak `OMW::Engine::frame`
+  (`synchronizedUpdate` na początku, `update` po świecie i MWScript; `onUpdate` z dt = 0 w pauzie).
+* **Obiekty** – userdata `PortObj` (sid portu, rodzaj Global/Local/Self) z serializacją (`PortSerializer` –
+  globalny → GObject, lokalny → LObject, jak `MWLua::Serializer`), `PortList` (ObjectList z `#`, indeksem i
+  `ipairsForArray`).
+* **Warstwa API (`godot/mwlua/mwport/api.lua`)** – pola i metody przeniesione z `objectbindings.cpp`,
+  `corebindings.cpp`, `worldbindings.cpp`, `cellbindings.cpp`, `nearbybindings.cpp`, `types/actor.cpp`, `npc.cpp`:
+  walidacja i komunikaty błędów jak w OpenMW, `removeFn` (liczba zmniejszana od razu, skutki w akcji), `moveInto`,
+  `teleport`, `enabled`, `setEquipment` (tylko SelfObject; algorytm slotów z `actor.cpp`), `getFactionRank`
+  (indeks Lua, 0 – brak), identyfikatory komórek jak `RefId::serializeText` (`Esm3ExteriorCell:x:y`, nazwy wnętrz
+  małymi literami). Stan obiektu w czasie aktualizacji Lua jest migawką z klatki (w OpenMW skrypty działają przy
+  świecie tylko do odczytu).
+* **Gospodarz (`mw_lua_host.gd`)** – stan gry portu: obiekty komórek, gracz, stosy przedmiotów w inwentarzach
+  (`inv|właściciel|id`), obiekty z `world.createObject` (`lua#N`, zapisywane), ekwipunek NPC: zmiana inwentarza z
+  Lua nie przelicza ekwipunku (`ContainerStore::add(…, false)`), więc bieżący dobór jest „zamrażany”
+  (`equip_set`), a dodanie zbroi/ubrania innym sposobem (MWScript, handel) przelicza go od nowa jak `autoEquip`.
+  Stan Lua w zapisie gry (`GameState.lua`).
+* Konfiguracja gry: `world/lua.json` z konwertera (katalogi VFS i `.omwscripts` zweryfikowanych modów) albo
+  `--lua-data/--lua-scripts` (testy). Bez skryptów Lua środowisko nie powstaje.
+
+### 15.4. Porównanie z OpenMW i Dynamic Morag Tong Armor
+
+Serwer MCP uruchamia OpenMW na pulpicie użytkownika; na komputerze użytkownika nie ma Xvfb (instalacja pakietów
+systemowych wykracza poza zgodę), więc porównania Lua działają w chmurze: oficjalne wydanie OpenMW 0.51.0 dla
+Linuksa (rewizja `f4bec41444`) na Xvfb, na samodzielnej wtyczce syntetycznej `mwg_luacmp.esm`
+(`synthetic_lua.write_luacmp`: rasa, klasa, gracz, frakcja „Morag Tong”, przedmioty o identyfikatorach moda,
+NPC w rangach 1/3/7/9 i bez frakcji; GMST z wartościami domyślnymi OpenMW-CS – bez zasobów gry). Narzędzie
+`tools/lua_compare.py` (`prepare | omw | godot | diff | all`) uruchamia tę samą sondę Lua w obu silnikach.
+
+Wynik `mta_equipment`: **pełna zgodność** ekwipunku i inwentarza wszystkich NPC, ten sam błąd skryptu moda dla
+najniższej rangi (`armorSetsByRank[1] = nil` → „bad argument #1 to 'pairs'”) i brak błędu akcji „Objects in
+containers can't be disabled”. Ten ostatni punkt porównanie poprawiło: początkowo przyjąłem, że OpenMW zgłosi błąd
+(`enabled = false` na przedmiocie w inwentarzu), a OpenMW go nie zgłasza, bo wcześniejsze `remove(1)` zeruje liczbę
+od razu i akcja widzi obiekt usunięty – poprawiony `obj.isDeleted` w gospodarzu i oczekiwanie w teście.
+
+`test_lua_mta.gd` (20 sprawdzeń: zestawy rang, usunięcie starego kirysu, zapis → wczytanie bez ponownego
+przetwarzania, ranga 1 przetwarzana ponownie jak w OpenMW) i `test_lua_api.gd` (53 sprawdzenia: cykl życia,
+core, obiekty, typy, inwentarz, ekwipunek, createObject/moveInto/remove, komórki, zmienne MWScript, zdarzenia,
+addScript z initData, enabled → onInactive, piaskownica, zawieszony skrypt, błąd w handlerze, zapis i odczyt) –
+w chmurze i na komputerze użytkownika (Godot headless) bez błędów.
+
+**Odblokowanie:** `converter/mwcore/lua_verified.json` – mody zweryfikowane (sumy SHA-256 wszystkich plików
+skryptów; inna wersja moda pozostaje zablokowana). `tools/lua_mod_api_usage.py` – analiza wykorzystanego API
+moda względem tabeli zgodności (MTA: 3/3 symbole „zgodne”, handlery zaimplementowane → gotowy). Z dostępnym
+`mw_lua` MTA nie jest już blokowany, a jego `.omwscripts` trafia do `world/lua.json`; zmiana skryptu przywraca
+blokadę (`test_real_mods.py`).
+
+### 15.5. Piaskownica, błędy i zawieszenie
+
+Piaskownica OpenMW bez zmian (`io` brak, `os` tylko date/difftime/time, brak `load*`, `dofile`, `require` tylko
+pakiety i VFS). Profiler i limity `[Lua]` jak w OpenMW (instruction limit per call 1e8, memory limit 2 GB, small
+alloc max size 1024). **Zawieszenie:** sprawdzone w OpenMW 0.51 (wydanie Linux) – `while true do end` w skrypcie
+zatrzymuje grę na stałe (hak licznika instrukcji nie działa w kodzie skompilowanym przez JIT, a wydanie Linux
+uruchamia Lua bez profilera). W porcie LuaJIT jest budowany z `LUAJIT_ENABLE_CHECKHOOK`, więc limit instrukcji
+przerywa także pętle skompilowane: skrypt dostaje błąd „Lua instruction count exceeded…”, gra i pozostałe skrypty
+działają dalej (test). To świadome odstępstwo na korzyść stabilności; zachowanie skryptów, które się nie zawieszają,
+nie zmienia się. Błąd w handlerze – zgłoszony, kolejne zdarzenia obsługiwane (jak `ScriptsContainer`).
+
+### 15.6. Wydajność i pamięć (`godot/tests/bench_lua.gd`)
+
+Typowy skrypt lokalny (stan, odczyt pola obiektu w każdej klatce, zdarzenie co sekundę, zapis); średni czas klatki
+Lua (update + synchronizedUpdate), pamięć Lua:
+
+| Aktywne skrypty | komputer użytkownika | chmura (2 rdzenie) | pamięć Lua | zapis |
+|---|---|---|---|---|
+| 100 | 0,33 ms | 1,5 ms | 2,5 MB | 0,4 ms |
+| 500 | 1,65 ms | 6,1 ms | 4,2 MB | 2,0 ms |
+| 1000 | 2,9 ms | 8,7 ms | 7,7 MB | 4,5 ms |
+| 2000 | 6,2 ms | 12,6 ms | 13,5 MB | 8,7 ms |
+
+Koszt dominujący – most Lua → GDScript (zapytanie o stan obiektu); migawka obiektu w obrębie klatki i stałe pola
+(recordId, typ) w pamięci podręcznej zmniejszyły czas klatki dla 1000 skryptów z 16 do 8,7 ms (chmura). Pojedyncze
+klatki dłuższe (pierwszy dostęp do wszystkich obiektów, GC). Wydanie dla graczy: biblioteka `template_release`.
+
+### 15.7. animation-config.yaml z modów
+
+`mw_anim_blend_rules.gd` – przeniesione `AnimBlendRules`/`AnimBlendRulesManager` (reguły globalne
+`animations/animation-config.yaml` + plik obok animacji modelu dopisany na końcu, „*” na początku/końcu, „$”,
+.json zamiast .yaml, reguły bez wymaganych pól pomijane z ostrzeżeniem) i funkcje wygładzania z
+`animblendcontroller.cpp`. Konwerter zbiera pliki z modów do `world/anim_blend.json` (kolejność VFS). Działa przy
+`smooth_animation_transitions` (domyślnie wyłączone, jak `[Game] smooth animation transitions` w OpenMW): czas
+przejścia z reguły; przenikanie Godota jest liniowe – krzywa wygładzania na razie przybliżona (częściowe).
+Test `test_anim_blend.gd` (16 sprawdzeń, w tym plik z konwersji).
+
+### 15.8. Potential Character Progression i dalsze kroki
+
+PCP pozostaje zablokowany: wymaga `openmw.ui` (układy, `ui.create`, szablony `I.MWUI`), `I.Settings`, `I.UI`,
+`I.SkillProgression`, `storage.playerSection`, `input` (wyzwalacze, klawisze), `ambient`, `core.stats`, `core.l10n`,
+skryptu MENU i `onKeyPress` (`tools/lua_mod_api_usage.py`: 26 symboli „brak”, 12 interfejsów wbudowanych
+skryptów). Kolejność dalszych prac 11B: (1) wbudowane skrypty `omw` z ich zależnościami (`openmw.interfaces` w
+pakietach, `storage`, `core.stats`, `core.l10n`, `input`), (2) `openmw.ui` na kontrolkach Godota w układzie
+MyGUI (bez modernizacji interfejsu), `I.Settings`, `I.UI`, (3) `camera`, `animation`, `ambient`/`core.sound`,
+(4) MWScript ↔ Lua (`world.mwscript.getLocalScript/getGlobalScript`), śmierć aktorów, `world.pause` z
+rzeczywistym wstrzymaniem gry, teleport między komórkami z porównaniem, (5) PCP z testami i porównaniem.
+Etap 11C nie jest rozpoczęty.

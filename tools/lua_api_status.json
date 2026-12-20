@@ -154,8 +154,8 @@
   "test": "godot/tests/test_lua_api.gd"
  },
  "core.GameObject.type": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_api.gd"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
  },
  "core.GameObject.isValid": {
   "status": "zaimplementowane",

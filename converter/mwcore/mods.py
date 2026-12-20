@@ -13,6 +13,8 @@ import shutil
 import time
 import uuid
 from dataclasses import dataclass, field
+import os
+import json
 from pathlib import Path
 
 from mwconv.esm.header import read_header
@@ -332,13 +334,60 @@ UNSUPPORTED = {"openmw_lua": N_("skrypty Lua OpenMW (.omwscripts) – port nie m
 BLOCKING = ("openmw_lua", "openmw_lua_records", "mwse_files", "mge_xe_files")
 
 
+# etap 11B: mody Lua, których całe wykorzystane API ma status „zgodne” (tools/lua_mod_api_usage.py) i które przeszły
+# testy z modem i porównanie z OpenMW (tools/lua_compare.py) – identyfikowane sumami SHA-256 wszystkich plików
+# skryptów (.omwscripts i scripts/**), więc zmieniona wersja moda znowu jest blokowana do czasu weryfikacji.
+LUA_VERIFIED = Path(__file__).with_name("lua_verified.json")
+LUA_RUNTIME_ENV = "MWGODOT_LUA_RUNTIME"     # ścieżka biblioteki mw_lua (domyślnie godot/bin/libmw_lua.* w repozytorium)
+
+
+def lua_runtime_available() -> bool:
+    env = os.environ.get(LUA_RUNTIME_ENV)
+    if env:
+        return Path(env).is_file()
+    root = Path(__file__).resolve().parents[2]
+    return any((root / "godot" / "bin").glob("libmw_lua.*"))
+
+
+def lua_script_hashes(m: "ModInfo", store: "ModStore") -> dict:
+    """{ścieżka względna małymi literami: sha256} plików skryptów Lua ze wszystkich warstw moda."""
+    import hashlib
+    out = {}
+    for root, _pl, _ar, _f in store.layers(m):
+        root = Path(root)
+        for p in root.rglob("*"):
+            if not p.is_file():
+                continue
+            rel = p.relative_to(root).as_posix().lower()
+            if rel.endswith(".omwscripts") or (rel.startswith("scripts/") and rel.endswith(".lua")):
+                out[rel] = hashlib.sha256(p.read_bytes()).hexdigest()
+    return out
+
+
+def lua_verified(m: "ModInfo", store: "ModStore"):
+    """Wpis z lua_verified.json pasujący dokładnie do plików skryptów moda albo None."""
+    try:
+        entries = json.loads(LUA_VERIFIED.read_text(encoding="utf-8")).get("mods", [])
+    except (OSError, ValueError):
+        return None
+    hashes = lua_script_hashes(m, store)
+    for e in entries:
+        if hashes and e.get("files") == hashes:
+            return e
+    return None
+
+
 def blocking_features(m: "ModInfo", store: "ModStore") -> dict:
-    """Mechanizmy blokujące z wybranych warstw moda (folder główny i wybrane foldery dodatkowe): {cecha: liczba}."""
+    """Mechanizmy blokujące z wybranych warstw moda (folder główny i wybrane foldery dodatkowe): {cecha: liczba}.
+    Skrypty Lua zweryfikowanego moda (lua_verified) nie blokują, gdy port ma środowisko Lua (mw_lua)."""
     out: dict = {}
     for _root, _pl, _ar, features in store.layers(m):
         for k, v in features.items():
             if k in BLOCKING:
                 out[k] = out.get(k, 0) + (v if isinstance(v, int) else len(v))
+    if "openmw_lua" in out and "openmw_lua_records" not in out and lua_runtime_available() \
+            and lua_verified(m, store) is not None:
+        out.pop("openmw_lua", None)
     return out
 
 
@@ -401,8 +450,13 @@ def resolve(base: InstallConfig, enabled_mod_ids: list[str], store: ModStore,
             continue
         mods.append(m)
         feats: dict = {}
+        verified = lua_verified(m, store) if lua_runtime_available() else None
+        if verified is not None:
+            sig.update(f"lua:{verified.get('name', '')}:{verified.get('verified', '')};".encode())
         for root, plugins, archives, features in store.layers(m):
             cfg.data_dirs.append(str(root))
+            if verified is not None:          # etap 11B: zweryfikowany mod Lua – .omwscripts do konfiguracji gry
+                cfg.lua_scripts.extend(str(root / rel) for rel in features.get("openmw_lua", []))
             cfg.archives.extend(str(root / a) for a in archives)
             for p in plugins:
                 e = {"file": p["file"], "path": str(root / p["file"]), "mod": m.id, "masters": list(p["masters"]),
@@ -412,6 +466,8 @@ def resolve(base: InstallConfig, enabled_mod_ids: list[str], store: ModStore,
                 n = val if isinstance(val, int) else len(val)
                 feats[feat] = feats.get(feat, 0) + n
         for feat, n in feats.items():
+            if verified is not None and feat in ("openmw_lua", "openmw_lua_files"):
+                continue                      # obsługiwane przez środowisko Lua portu (lua_verified.json)
             if feat in UNSUPPORTED:
                 res.unsupported.append({"mod": m.id, "feature": feat, "detail": UNSUPPORTED[feat], "count": n})
         sig.update(f"{m.id}:{m.archive_sha256}:{'|'.join(m.extra_roots)};".encode())

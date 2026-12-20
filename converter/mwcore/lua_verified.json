@@ -1,0 +1,22 @@
+{
+ "_opis": "Etap 11B: mody Lua zweryfikowane w porcie – całe wykorzystane API ze statusem „zgodne” (tools/lua_mod_api_usage.py), testy z modem i porównanie z OpenMW 0.51. Sumy SHA-256 plików skryptów; inna wersja moda nie pasuje i pozostaje zablokowana.",
+ "mods": [
+  {
+   "name": "Dynamic Morag Tong Armor",
+   "source": "https://github.com/wgrodzicki/dynamic-morag-tong-armor",
+   "commit": "495b083980e581c6e3f7185e441fb7d681bbd8d2",
+   "license": "MIT",
+   "verified": "2026-12-20",
+   "files": {
+    "dynamic_morag_tong_armor.omwscripts": "dc194e9ee5ab133b72171b75adb49a9e3f60df8b5774fe81873c725668bd8564",
+    "scripts/dynamicmoragtongarmor/global.lua": "829f5577ea2517a3bafc66bdc9cd8cba1939bca8296b850b3714aebca689537d",
+    "scripts/dynamicmoragtongarmor/npc.lua": "dfbbe81ee59dff7935c2fbeafeb7cdf2d90419198ddf0cb7c188e4da5c49eb7d"
+   },
+   "evidence": [
+    "godot/tests/test_lua_mta.gd",
+    "tools/lua_compare/cases/mta_equipment.json (OpenMW 0.51.0 = OpenMWGodot)",
+    "tools/lua_mod_api_usage.py: api_ready = true"
+   ]
+  }
+ ]
+}

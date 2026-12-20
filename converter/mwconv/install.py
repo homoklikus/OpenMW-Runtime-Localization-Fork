@@ -15,6 +15,7 @@ class InstallConfig:
     archives: list[str] = field(default_factory=list)    # pełne ścieżki, rosnący priorytet
     content: list[str] = field(default_factory=list)     # pełne ścieżki ESM/ESP w kolejności ładowania
     groundcover: list[str] = field(default_factory=list) # wtyczki roślinności (openmw.cfg: groundcover=) – osobno od content
+    lua_scripts: list[str] = field(default_factory=list) # etap 11B: pliki .omwscripts zweryfikowanych modów (content=)
     origin: str = ""
 
     def to_dict(self):

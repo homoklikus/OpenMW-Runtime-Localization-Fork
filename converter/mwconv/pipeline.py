@@ -1258,6 +1258,14 @@ def _run(cfg: InstallConfig, opts: Options, log: Callable[[str], None] = print) 
     stats["fallbacks"] = fallbacks.export(cfg, wdir, write_json)
     from . import animblend
     stats["anim_blend"] = animblend.export(cfg, wdir, write_json)   # etap 11B: animation-config.yaml z modów
+    # etap 11B: skrypty Lua OpenMW zweryfikowanych modów – katalogi VFS i pliki .omwscripts dla gry (main.gd)
+    lua_cfg = wdir / "lua.json"
+    if getattr(cfg, "lua_scripts", None):
+        write_json(lua_cfg, {"format": "mwgodot-lua", "version": 1, "data_dirs": list(cfg.data_dirs),
+                             "omwscripts": list(cfg.lua_scripts)})
+    elif lua_cfg.exists():
+        lua_cfg.unlink()
+    stats["lua_scripts"] = len(getattr(cfg, "lua_scripts", []) or [])
     used_regions = {(world.cells[k].cell.region or "").lower() for k in keys} - {""}
     write_json(wdir / "regions.json", {r: world.regions[r] for r in sorted(used_regions) if r in world.regions})
     write_json(wdir / "index.json", {"format": "mwgodot-world", "version": 1, "cells": index})

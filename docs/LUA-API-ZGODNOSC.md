@@ -13,7 +13,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `openmw.async` | global, menu, local, player, load | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
 | `openmw.camera` | player | 0 | 0 | 0 | 0 | 49 | 0 | 49 |
 | `openmw.content` | load | 0 | 0 | 0 | 0 | 34 | 0 | 34 |
-| `openmw.core` | global, menu, local, player, load | 0 | 11 | 31 | 26 | 554 | 0 | 622 |
+| `openmw.core` | global, menu, local, player, load | 0 | 12 | 30 | 26 | 554 | 0 | 622 |
 | `openmw.debug` | player | 0 | 0 | 0 | 0 | 27 | 0 | 27 |
 | `openmw.input` | menu, player | 0 | 0 | 0 | 0 | 233 | 0 | 233 |
 | `openmw.interfaces` | global, menu, local, player | 0 | 0 | 0 | 0 | 12 | 0 | 12 |
@@ -28,7 +28,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `openmw.util` | global, menu, local, player, load | 100 | 0 | 0 | 0 | 0 | 0 | 100 |
 | `openmw.vfs` | global, menu, local, player, load | 0 | 0 | 0 | 0 | 11 | 0 | 11 |
 | `openmw.world` | global | 0 | 2 | 7 | 12 | 14 | 0 | 35 |
-| **razem** | | **106** | **20** | **45** | **118** | **1907** | **0** | **2196** |
+| **razem** | | **106** | **21** | **44** | **118** | **1907** | **0** | **2196** |
 
 ## `openmw.ambient`
 
@@ -243,7 +243,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `core.GameObject.owner` | pole | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
 | `core.GameObject.cell` | pole | zaimplementowane | godot/tests/test_lua_api.gd |  |
 | `core.GameObject.parentContainer` | pole | zaimplementowane | godot/tests/test_lua_api.gd |  |
-| `core.GameObject.type` | pole | zaimplementowane | godot/tests/test_lua_api.gd |  |
+| `core.GameObject.type` | pole | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
 | `core.GameObject.count` | pole | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
 | `core.GameObject.recordId` | pole | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
 | `core.GameObject.globalVariable` | pole | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
