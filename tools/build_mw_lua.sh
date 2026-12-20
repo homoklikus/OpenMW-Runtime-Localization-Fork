@@ -65,6 +65,7 @@ fi
 git -C "$TP/openmw" sparse-checkout set components/lua components/misc components/esm components/esm3 components/esm4 \
   components/debug components/vfs components/files components/platform components/toutf8 components/bsa \
   components/l10n components/sceneutil extern/sol3 extern/sol_config files/data/scripts files/data/l10n \
+  files/data/animations \
   files/lua_api apps/openmw/mwlua apps/opencs/model/world
 check_commit "$TP/openmw" "$OPENMW_COMMIT"
 if [[ ! -d "$TP/luajit/.git" ]]; then
@@ -117,7 +118,8 @@ log "budowanie mw_lua ($TARGET)"
 log "instalacja zasobów Lua do godot/lua"
 mkdir -p "$ROOT/godot/lua/lua_libs" "$ROOT/godot/lua/omw"
 cp "$TP/openmw/components/lua/util.lua" "$ROOT/godot/lua/lua_libs/util.lua"
-rm -rf "$ROOT/godot/lua/omw/scripts" "$ROOT/godot/lua/omw/l10n"
+rm -rf "$ROOT/godot/lua/omw/scripts" "$ROOT/godot/lua/omw/l10n" "$ROOT/godot/lua/omw/animations"
+cp -r "$TP/openmw/files/data/animations" "$ROOT/godot/lua/omw/animations"   # domyślne reguły przejść animacji
 cp -r "$TP/openmw/files/data/scripts" "$ROOT/godot/lua/omw/scripts"
 mkdir -p "$ROOT/godot/lua/omw/l10n"
 for d in "$TP/openmw/files/data/l10n"/*; do

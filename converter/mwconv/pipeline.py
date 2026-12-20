@@ -1256,6 +1256,8 @@ def _run(cfg: InstallConfig, opts: Options, log: Callable[[str], None] = print) 
     from . import worldmap, fallbacks
     stats["world_map"] = worldmap.export(world, wdir, write_json)
     stats["fallbacks"] = fallbacks.export(cfg, wdir, write_json)
+    from . import animblend
+    stats["anim_blend"] = animblend.export(cfg, wdir, write_json)   # etap 11B: animation-config.yaml z modów
     used_regions = {(world.cells[k].cell.region or "").lower() for k in keys} - {""}
     write_json(wdir / "regions.json", {r: world.regions[r] for r in sorted(used_regions) if r in world.regions})
     write_json(wdir / "index.json", {"format": "mwgodot-world", "version": 1, "cells": index})

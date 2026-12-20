@@ -508,10 +508,24 @@ static func movement_group_of(anim: String) -> String:
 
 ## CharacterController::refreshMovementAnims → playBlendedAnimation(grupa, „start”, „stop”): nowa grupa od klucza
 ## „start” (wstęp raz, potem pętla), ta sama grupa – dalej bez przerwy („start it from the point it ended”).
+## [Game] smooth animation transitions (etap 11B): reguły z animation-config.yaml (mw_anim_blend_rules.gd) – czas
+## przejścia z reguły (grupa:klucz → grupa:klucz); przenikanie Godota jest liniowe (krzywa „easing” – przybliżenie).
+static var blend_rules = null
+static var smooth_transitions := false
+
+static func rule_blend(ap: AnimationPlayer, to_group: String, to_key: String, default_blend: float) -> float:
+	if not smooth_transitions or blend_rules == null:
+		return default_blend
+	var rules: Array = blend_rules.rules_for(String(ap.get_meta("mw_kf", "meshes/xbase_anim.kf")), true)
+	var from := movement_group_of(String(ap.current_animation))
+	var r = blend_rules.find_rule(rules, from, "loop stop", to_group, to_key)
+	return float(r.duration) if r != null else default_blend
+
 static func play_movement(ap: AnimationPlayer, group: String, blend := 0.2) -> bool:
 	preload("res://scripts/mw/mw_anim_layers.gd").set_base_group(ap, group)
 	if movement_group_of(String(ap.current_animation)) == group and ap.is_playing():
 		return false
+	blend = rule_blend(ap, group, "start", blend)
 	var intro := group + INTRO
 	ap.clear_queue()
 	if ap.has_animation(intro):

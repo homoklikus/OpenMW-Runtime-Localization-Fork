@@ -209,6 +209,11 @@ func _ready() -> void:
 	script_host = ScriptHost.new(self)
 	scripts = ScriptsVM.new(builder.actors, state, script_host, db)
 	_setup_lua()
+	# etap 11B: płynne przejścia animacji z reguł animation-config.yaml (domyślnie wyłączone, jak w OpenMW)
+	ActorVisual.smooth_transitions = bool(settings.get("smooth_animation_transitions", false)) \
+		or arg("smooth-anim") == "1"
+	if ActorVisual.smooth_transitions:
+		ActorVisual.blend_rules = preload("res://scripts/mw/mw_anim_blend_rules.gd").from_game(db.wpath(""))
 	dialogue = DialogueScript.new(builder.actors, state, self)
 	if arg("preload", "1") != "0":
 		builder.actors.preload_records(["script", "dialogue"])     # w tle (pierwsze użycie bez czytania 30 MB JSON)
