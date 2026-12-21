@@ -159,6 +159,23 @@ func _run() -> void:
 	await _frames(3)
 	check(_last("levelup").begins_with("longblade book 1"), "skillLevelUp ze źródłem book (%s)" % _last("levelup"))
 
+	# --- openmw.camera i openmw.animation (skrypty gracza) ---
+	var PS := func(code: String): return lh.runtime.run_local_snippet("player", code)
+	check(PS.call("local c=require('openmw.camera'); return c.getMode() == c.MODE.FirstPerson or c.getMode() == c.MODE.ThirdPerson") == true,
+		"camera.getMode()")
+	PS.call("require('openmw.camera').setYaw(0.75)")
+	check(is_equal_approx(float(PS.call("return require('openmw.camera').getYaw()")), 0.75), "camera.setYaw/getYaw")
+	var cam = main.player_camera()
+	check(cam != null and is_equal_approx(cam.yaw, -0.75), "camera.setYaw → kamera portu (Camera::setYaw(-v))")
+	var vp = PS.call("local c=require('openmw.camera'); local v=c.viewportToWorldVector(require('openmw.util').vector2(0.5,0.5)); return {v.x, v.y, v.z}")
+	check(vp is Array and vp.size() == 3 and absf(Vector3(vp[0], vp[1], vp[2]).length() - 1.0) < 0.01, "camera.viewportToWorldVector (środek ekranu – długość 1) %s" % [vp])
+	var fov = PS.call("return require('openmw.camera').getFieldOfView()")
+	check(fov is float and fov > 0.3 and fov < 3.0, "camera.getFieldOfView (rad) %s" % [fov])
+	check(PS.call("return require('openmw.animation').hasAnimation(require('openmw.self'))") is bool, "animation.hasAnimation")
+	var perr = PS.call("local a=require('openmw.animation'); local t=require('openmw.types'); return pcall(a.playBlended, require('openmw.nearby').players[1], 'idle', {})")
+	check(perr == false, "animation.playBlended – tylko SelfObject (%s)" % [perr])
+	check(PS.call("return require('openmw.animation').PRIORITY.Scripted") == 13, "animation.PRIORITY")
+
 	# --- openmw.ui: element, szablon I.MWUI, zdarzenie, update, destroy ---
 	_ev("mwgb_ui")
 	await _frames(3)

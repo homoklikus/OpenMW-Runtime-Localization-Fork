@@ -33,6 +33,8 @@ end
 local statsM = loadModule('mwport.stats')
 local uiM = loadModule('mwport.ui')
 local soundM = loadModule('mwport.sound')
+local cameraM = loadModule('mwport.camera')
+local animationM = loadModule('mwport.animation')
 
 local function vec3(a)
     if a == nil then return nil end
@@ -1012,8 +1014,10 @@ function api.localPackages(id, player)
         ['openmw.types'] = typesPkg,
         ['openmw.nearby'] = nearbyPkg,
         ['openmw.storage'] = native.storage['local'],
+        ['openmw.animation'] = animationM.package(),
     }
     if player then
+        pkgs['openmw.camera'] = cameraM.package()
         pkgs['openmw.ambient'] = ambientPkg
         pkgs['openmw.input'] = native.input.player
         pkgs['openmw.ui'] = uiM.package(false)

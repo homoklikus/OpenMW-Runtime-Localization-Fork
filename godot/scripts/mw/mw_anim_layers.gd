@@ -66,6 +66,30 @@ func _init(player: AnimationPlayer, sk: Skeleton3D) -> void:
 			bone_mask[sk.get_bone_name(i)] = _detect_mask(i)
 	if player != null and player.has_meta("mw_base_priority"):
 		base_priority = (player.get_meta("mw_base_priority") as Array).duplicate()
+	if smooth_transitions and sk != null:
+		_ensure_blend()                      # poza poprzedniej klatki zapamiętywana od początku (przejścia podstawy)
+
+func _ensure_blend() -> void:
+	if _blend != null and is_instance_valid(_blend):
+		return
+	_blend = AnimBlend.new()
+	_blend.name = "MWAnimBlend"
+	_blend.layers = self
+	skeleton.add_child(_blend)
+	skeleton.move_child(_blend, 0)          # przed obrotem szyi 1. osoby (RotateController po animacji)
+
+## Przejście podstawy (AnimationPlayer: ruch, bezczynność) wg reguły animation-config.yaml – ta sama krzywa
+## (AnimBlendController: wygładzenie od pozy z chwili zmiany, obrót sferycznie, przesunięcie liniowo) w grupach
+## kości, w których podstawa jest aktywna. → czy przejście rozpoczęto (jest poza poprzedniej klatki).
+func blend_base(easing: String, dur: float) -> bool:
+	if skeleton == null or dur <= 0.0:
+		return false
+	_ensure_blend()
+	var started := false
+	for m in NUM_MASKS:
+		if active[m] == "" and _blend.start(m, easing, dur):
+			started = true
+	return started
 
 ## Priorytet podstawy (AnimationPlayer) wg grupy: refreshIdleAnims – getIdlePriority (bezczynność Priority_Default,
 ## idlesneak: dół Priority_SneakIdleLowerBody, idleswim: Priority_SwimIdle), refreshMovementAnims – Priority_Movement,
@@ -289,12 +313,7 @@ func _check_transitions() -> void:
 		var rule = find_blend_rule(from, to)
 		if rule == null or float(rule[3]) <= 0.0:
 			continue
-		if _blend == null:
-			_blend = AnimBlend.new()
-			_blend.name = "MWAnimBlend"
-			_blend.layers = self
-			skeleton.add_child(_blend)
-			skeleton.move_child(_blend, 0)          # przed obrotem szyi 1. osoby (RotateController po animacji)
+		_ensure_blend()
 		_blend.start(m, String(rule[2]), float(rule[3]))
 
 static func _fits(v: String, r: String) -> bool:
@@ -320,6 +339,9 @@ static func find_blend_rule(from: String, to: String):
 		if fm and tm:
 			return r
 	return null
+
+const EASINGS := ["linear", "sineOut", "sineIn", "sineInOut", "cubicOut", "cubicIn", "cubicInOut", "quartOut",
+	"quartIn", "quartInOut", "springOutWeak", "springOutMed", "springOutStrong", "springOutTooMuch"]
 
 ## Wygładzenia (animblendcontroller.cpp, Easings).
 static func ease(name: String, x: float) -> float:
@@ -348,11 +370,16 @@ class AnimBlend extends SkeletonModifier3D:
 	var last_pos := PackedVector3Array()
 	var last_rot: Array[Quaternion] = []
 	var blends := {}                 # grupa kości → {t, dur, ease, pos, rot}
-	func start(mask: int, easing: String, dur: float) -> void:
+	func start(mask: int, easing: String, dur: float) -> bool:
+		# AnimBlendController::setKeyframeTrack: nieznana krzywa – ostrzeżenie i brak przejścia (czas 0)
+		if not easing in AnimLayersScript.EASINGS:
+			push_warning("Warning: animation blending rule contains invalid easing type: " + easing)
+			return false
 		var sk := get_skeleton()
 		if sk == null or last_rot.size() != sk.get_bone_count():
-			return                        # brak pozy poprzedniej klatki – bez przejścia (jak „” → *)
+			return false                  # brak pozy poprzedniej klatki – bez przejścia (jak „” → *)
 		blends[mask] = {"t": 0.0, "dur": dur, "ease": easing, "pos": last_pos.duplicate(), "rot": last_rot.duplicate()}
+		return true
 	func _process_modification_with_delta(delta: float) -> void:
 		var sk := get_skeleton()
 		if sk == null:

@@ -1,0 +1,75 @@
+-- OpenMWGodot – etap 11B: openmw.camera (skrypty gracza).
+--
+-- Odpowiednik apps/openmw/mwlua/camerabindings.cpp (OpenMW 0.51): tryby MWRender::Camera, kąty (setPitch/setYaw
+-- z odwrotnym znakiem jak w OpenMW, obrót odroczony w trzeciej osobie), dodatkowe kąty, odległość trzeciej osoby,
+-- przesunięcie ogniskowej, pole widzenia i zasięg widoku, przeliczenia ekran ↔ świat. Stan kamery – kamera gracza
+-- portu (godot/scripts/mw/mw_camera.gd, przeniesienie Camera i scripts/omw/camera) przez gospodarza.
+-- getViewTransform i projekcja z przesunięciem nie są przeniesione – zwracają błąd (bez wartości zastępczych).
+local ctx = ...
+local native, host, util = ctx.native, ctx.host, ctx.util
+local readOnly, strictReadOnly = ctx.readOnly, ctx.strictReadOnly
+
+local M = {}
+local MODE = { Static = 0, FirstPerson = 1, ThirdPerson = 2, Vanity = 3, Preview = 4 }
+
+local function finite(v, fn)
+    if type(v) ~= 'number' or v ~= v or v == math.huge or v == -math.huge then
+        error('bad argument #1 to ' .. fn .. ': finite number expected', 3)
+    end
+    return v
+end
+local function v3(a) return util.vector3(a[1], a[2], a[3]) end
+local function v2(a) return util.vector2(a[1], a[2]) end
+
+local pkg = nil
+function M.package()
+    if pkg then return pkg end
+    local api = {}
+    api.MODE = strictReadOnly(MODE)
+    api.getMode = function() return host('camera.get', 'mode') end
+    api.getQueuedMode = function() return host('camera.get', 'queuedMode') end
+    api.setMode = function(mode, force)
+        if type(mode) ~= 'number' then error('bad argument #1 to setMode: number expected', 2) end
+        host('camera.set', 'mode', mode, force == true)
+    end
+    api.allowCharacterDeferredRotation = function(v) host('camera.set', 'deferredRotation', v == true) end
+    api.showCrosshair = function(v) host('camera.set', 'crosshair', v == true) end
+    api.getTrackedPosition = function() return v3(host('camera.get', 'trackedPosition')) end
+    api.getPosition = function() return v3(host('camera.get', 'position')) end
+    api.setStaticPosition = function(pos) host('camera.set', 'staticPosition', { pos.x, pos.y, pos.z }) end
+    for _, k in ipairs({ 'Pitch', 'Yaw', 'Roll', 'ExtraPitch', 'ExtraYaw', 'ExtraRoll' }) do
+        local key = string.lower(k:sub(1, 1)) .. k:sub(2)
+        api['get' .. k] = function() return host('camera.get', key) end
+        api['set' .. k] = function(v) host('camera.set', key, finite(v, 'set' .. k)) end
+    end
+    api.getThirdPersonDistance = function() return host('camera.get', 'thirdPersonDistance') end
+    api.setPreferredThirdPersonDistance = function(v)
+        host('camera.set', 'preferredThirdPersonDistance', finite(v, 'setPreferredThirdPersonDistance'))
+    end
+    api.getFirstPersonOffset = function() return v3(host('camera.get', 'firstPersonOffset')) end
+    api.setFirstPersonOffset = function(v) host('camera.set', 'firstPersonOffset', { v.x, v.y, v.z }) end
+    api.getFocalPreferredOffset = function() return v2(host('camera.get', 'focalPreferredOffset')) end
+    api.setFocalPreferredOffset = function(v) host('camera.set', 'focalPreferredOffset', { v.x, v.y }) end
+    api.getFocalTransitionSpeed = function() return host('camera.get', 'focalTransitionSpeed') end
+    api.setFocalTransitionSpeed = function(v)
+        host('camera.set', 'focalTransitionSpeed', finite(v, 'setFocalTransitionSpeed'))
+    end
+    api.instantTransition = function() host('camera.set', 'instantTransition', true) end
+    api.getCollisionType = function() return host('camera.get', 'collisionType') end
+    api.setCollisionType = function(v) host('camera.set', 'collisionType', v) end
+    api.getBaseFieldOfView = function() return host('camera.get', 'baseFieldOfView') end
+    api.getFieldOfView = function() return host('camera.get', 'fieldOfView') end
+    api.setFieldOfView = function(v) host('camera.set', 'fieldOfView', finite(v, 'setFieldOfView')) end
+    api.getBaseViewDistance = function() return host('camera.get', 'baseViewDistance') end
+    api.getViewDistance = function() return host('camera.get', 'viewDistance') end
+    api.setViewDistance = function(v) host('camera.set', 'viewDistance', finite(v, 'setViewDistance')) end
+    api.viewportToWorldVector = function(pos) return v3(host('camera.viewportToWorld', pos.x, pos.y)) end
+    api.worldToViewportVector = function(pos) return v3(host('camera.worldToViewport', pos.x, pos.y, pos.z)) end
+    api.getViewTransform = function() error('camera.getViewTransform is not implemented in the port', 2) end
+    api.getProjectionOffset = function() error('camera.getProjectionOffset is not implemented in the port', 2) end
+    api.setProjectionOffset = function() error('camera.setProjectionOffset is not implemented in the port', 2) end
+    pkg = readOnly(api)
+    return pkg
+end
+
+return M

@@ -330,19 +330,17 @@
   "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
  },
  "core.GameObject.setScale": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
  },
  "core.GameObject.split": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
  },
  "core.GameObject.teleport": {
   "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "test": "godot/tests/test_lua_lifecycle.gd",
+  "note": "w komórce i gracza między komórkami; obiekt świata do innej komórki – błąd w dzienniku"
  },
  "core.Inventory.findAll": {
   "status": "częściowe",
@@ -420,9 +418,9 @@
   "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
  },
  "world.setSimulationTimeScale": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_pause.gd",
+  "note": "Engine.time_scale"
  },
  "world.getGameTime": {
   "status": "częściowe",
@@ -450,19 +448,18 @@
   "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
  },
  "types.Actor.isDeathFinished": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_lifecycle.gd",
+  "note": "koniec animacji śmierci (notifyDied)"
  },
  "types.Actor.canMove": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd",
+  "note": "martwy / sparaliżowany → false"
  },
  "types.Actor.getStance": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
  },
  "types.Actor.STANCE": {
   "status": "częściowe",
@@ -515,19 +512,16 @@
   "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
  },
  "types.Door.isTeleport": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
  },
  "types.Lockable.isLocked": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
  },
  "types.Lockable.getLockLevel": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_api.gd"
  },
  "types.Item.objectIsInstance": {
   "status": "częściowe",
@@ -535,19 +529,17 @@
   "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
  },
  "world.pause": {
-  "status": "częściowe",
-  "test": "",
-  "note": "znaczniki pauzy zapamiętywane i Lua widzi pauzę; gra (fizyka, AI) nie jest wstrzymywana"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_pause.gd",
+  "note": "świat, fizyka, AI, animacje stoją; MWScript i GUI działają (Engine::frame)"
  },
  "world.unpause": {
-  "status": "częściowe",
-  "test": "",
-  "note": "znaczniki pauzy zapamiętywane i Lua widzi pauzę; gra (fizyka, AI) nie jest wstrzymywana"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_pause.gd"
  },
  "world.getPausedTags": {
-  "status": "częściowe",
-  "test": "",
-  "note": "znaczniki pauzy zapamiętywane i Lua widzi pauzę; gra (fizyka, AI) nie jest wstrzymywana"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_pause.gd"
  },
  "types.Armor.objectIsInstance": {
   "status": "częściowe",
@@ -813,5 +805,832 @@
   "status": "częściowe",
   "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
  },
- "_opis": "Stan zgodności API Lua OpenMW 0.51 (tools/lua_api_table.py). Wzorzec: pełna nazwa symbolu albo prefiks z *."
+ "_opis": "Stan zgodności API Lua OpenMW 0.51 (tools/lua_api_table.py). Wzorzec: pełna nazwa symbolu albo prefiks z *.",
+ "storage.*": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
+  "note": "components/lua/storage.cpp bez zmian; global_storage.bin / player_storage.bin w katalogu nad zapisami, zapis przy wyjściu"
+ },
+ "markup.*": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json",
+  "note": "components/lua/yamlloader.cpp (yaml-cpp w wersji OpenMW) + markupbindings z jawnym VFS"
+ },
+ "vfs.*": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json",
+  "note": "apps/openmw/mwlua/vfsbindings.cpp – kopia z jawnym VFS (tools/build_mw_lua.sh)"
+ },
+ "core.l10n": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json",
+  "note": "components/lua/l10n.cpp, components/l10n (ICU 70.1 z filtrem danych OpenMW); GMST z rekordów, fallbacków i esmfallbacks.lua"
+ },
+ "ui.content": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json",
+  "note": "components/lua_ui/content.lua bez zmian"
+ },
+ "ui.Content.*": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json",
+  "note": "components/lua_ui/content.lua bez zmian"
+ },
+ "input.registerAction": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian"
+ },
+ "input.bindAction": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian"
+ },
+ "input.registerActionHandler": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian"
+ },
+ "input.getBooleanActionValue": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian"
+ },
+ "input.getNumberActionValue": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian"
+ },
+ "input.getRangeActionValue": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian"
+ },
+ "input.actions": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian"
+ },
+ "input.triggers": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian"
+ },
+ "input.registerTrigger": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian"
+ },
+ "input.registerTriggerHandler": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian"
+ },
+ "input.activateTrigger": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian"
+ },
+ "input.ACTION_TYPE*": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian"
+ },
+ "input.ActionInfo*": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian"
+ },
+ "input.TriggerInfo*": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian"
+ },
+ "input.Actions*": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian"
+ },
+ "input.Triggers*": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian"
+ },
+ "input.KEY*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json",
+  "note": "stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names"
+ },
+ "input.getKeyName": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json",
+  "note": "stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names"
+ },
+ "input.ACTION*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json",
+  "note": "stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names"
+ },
+ "input.CONTROLLER_BUTTON*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json",
+  "note": "stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names"
+ },
+ "input.CONTROLLER_AXIS*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json",
+  "note": "stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names"
+ },
+ "input.KeyboardEvent*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "KeyEvent (SDL_Keysym): code/symbol/withShift… z klawiszy Godota (MWSdlKeys)"
+ },
+ "input.isKeyPressed": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap)"
+ },
+ "input.isShiftPressed": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap)"
+ },
+ "input.isCtrlPressed": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap)"
+ },
+ "input.isAltPressed": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap)"
+ },
+ "input.isSuperPressed": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap)"
+ },
+ "input.isMouseButtonPressed": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap)"
+ },
+ "input.isControllerButtonPressed": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap)"
+ },
+ "input.getMouseMoveX": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap)"
+ },
+ "input.getMouseMoveY": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap)"
+ },
+ "input.getAxisValue": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap)"
+ },
+ "input.isActionPressed": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap)"
+ },
+ "input.isIdle": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap)"
+ },
+ "input.getControlSwitch": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap)"
+ },
+ "input.setControlSwitch": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap)"
+ },
+ "core.stats.*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
+  "note": "Attribute/Skill: id, name (GMST), description, icon, attribute, specialization, skillGain, school"
+ },
+ "types.SkillIncreasesForAttributeStats*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json"
+ },
+ "types.SkillIncreasesForSpecializationStats*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json"
+ },
+ "types.LevelStat*": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
+  "note": "gracz – zgodne (pamięć podręczna self, StatUpdateAction, porównanie api11b); NPC – odczyt z rekordu, zapis nie zmienia mechaniki portu"
+ },
+ "types.AttributeStat*": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
+  "note": "gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu"
+ },
+ "types.SkillStat*": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
+  "note": "gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu"
+ },
+ "types.AttributeStats*": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
+  "note": "gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu"
+ },
+ "types.SkillStats*": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
+  "note": "gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu"
+ },
+ "types.DynamicStat*": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
+  "note": "gracz – base/current/modifier; NPC – bieżące zdrowie z walki portu, reszta z rekordu"
+ },
+ "types.DynamicStats*": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
+  "note": "gracz – base/current/modifier; NPC – bieżące zdrowie z walki portu, reszta z rekordu"
+ },
+ "types.AIStat*": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "wartości z rekordu; zapis nie wpływa na AI portu"
+ },
+ "types.AIStats*": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "wartości z rekordu; zapis nie wpływa na AI portu"
+ },
+ "types.ReputationStat*": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "wartości z rekordu; zapis nie wpływa na AI portu"
+ },
+ "types.Actor.stats": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
+  "note": "jak typy statystyk"
+ },
+ "types.NPC.stats": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
+  "note": "jak typy statystyk"
+ },
+ "types.Creature.stats": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
+  "note": "jak typy statystyk"
+ },
+ "types.ActorStats*": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
+  "note": "jak typy statystyk"
+ },
+ "types.NpcStats*": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
+  "note": "jak typy statystyk"
+ },
+ "types.NPC.classes": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
+  "note": "id, name, attributes, majorSkills, minorSkills, specialization, isPlayable"
+ },
+ "types.NPC.races": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
+  "note": "id, name, skills, isPlayable, isBeast, height, weight, attributes; spells – lista id"
+ },
+ "types.ClassRecord*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json"
+ },
+ "types.RaceRecord*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json"
+ },
+ "types.Player.isCharGenFinished": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_pcp.gd",
+  "note": "CharGenState == -1"
+ },
+ "types.Player.sendMenuEvent": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd"
+ },
+ "types.Player.getControlSwitch": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd"
+ },
+ "types.Player.setControlSwitch": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd"
+ },
+ "types.Player.CONTROL_SWITCH": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd"
+ },
+ "types.Player.getCrimeLevel": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd"
+ },
+ "ui.create": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+ },
+ "ui.updateAll": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+ },
+ "ui.Element*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+ },
+ "ui.Layout*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+ },
+ "ui.Template*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+ },
+ "ui.TYPE*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+ },
+ "ui.ALIGNMENT*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+ },
+ "ui.MouseEvent*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+ },
+ "ui.texture": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+ },
+ "ui.TextureResource*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+ },
+ "ui.layers": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+ },
+ "ui.Layer*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+ },
+ "ui.Layers*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+ },
+ "ui.screenSize": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+ },
+ "ui.registerSettingsPage": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+ },
+ "ui.removeSettingsPage": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+ },
+ "ui.SettingsPageOptions*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+ },
+ "ui.showMessage": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua"
+ },
+ "ui.CONSOLE_COLOR*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua"
+ },
+ "ui.printToConsole": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua"
+ },
+ "ui.setConsoleMode": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua"
+ },
+ "ui.setConsoleSelectedObject": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua"
+ },
+ "menu.*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
+  "note": "StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame"
+ },
+ "ambient.*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
+  "note": "MWAudio/MWMusic portu (dźwięki 2D, pliki, muzyka, mowa)"
+ },
+ "core.sound.*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "dźwięki 3D na obiektach (MWAudio.play_on); bez core.sound.records"
+ },
+ "core.sound.records": {
+  "status": "brak",
+  "test": ""
+ },
+ "camera.MODE*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json"
+ },
+ "camera.Mode*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json"
+ },
+ "camera.getMode": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.getQueuedMode": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.setMode": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.allowCharacterDeferredRotation": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.showCrosshair": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.getTrackedPosition": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.getPosition": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.getPitch": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.setPitch": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.getYaw": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.setYaw": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.getRoll": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.setRoll": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.getExtraPitch": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.setExtraPitch": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.getExtraYaw": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.setExtraYaw": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.getExtraRoll": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.setExtraRoll": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.getFirstPersonOffset": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.setFirstPersonOffset": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.getFocalPreferredOffset": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.setFocalPreferredOffset": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.getThirdPersonDistance": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.setPreferredThirdPersonDistance": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.getFocalTransitionSpeed": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.setFocalTransitionSpeed": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.instantTransition": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.getBaseFieldOfView": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.getFieldOfView": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.setFieldOfView": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.getBaseViewDistance": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.getViewDistance": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.setViewDistance": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.viewportToWorldVector": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.worldToViewportVector": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
+ },
+ "camera.getCollisionType": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "bity Camera/VisualOnly – warstwy kamery portu; bity fizyczne bez wpływu"
+ },
+ "camera.setCollisionType": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "jak getCollisionType"
+ },
+ "camera.MODE.Static": {
+  "status": "brak",
+  "test": "",
+  "note": "tryb statyczny, macierz widoku i przesunięcie rzutowania nie są przeniesione (błąd z komunikatem)"
+ },
+ "camera.setStaticPosition": {
+  "status": "brak",
+  "test": "",
+  "note": "tryb statyczny, macierz widoku i przesunięcie rzutowania nie są przeniesione (błąd z komunikatem)"
+ },
+ "camera.getViewTransform": {
+  "status": "brak",
+  "test": "",
+  "note": "tryb statyczny, macierz widoku i przesunięcie rzutowania nie są przeniesione (błąd z komunikatem)"
+ },
+ "camera.getProjectionOffset": {
+  "status": "brak",
+  "test": "",
+  "note": "tryb statyczny, macierz widoku i przesunięcie rzutowania nie są przeniesione (błąd z komunikatem)"
+ },
+ "camera.setProjectionOffset": {
+  "status": "brak",
+  "test": "",
+  "note": "tryb statyczny, macierz widoku i przesunięcie rzutowania nie są przeniesione (błąd z komunikatem)"
+ },
+ "animation.PRIORITY*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json"
+ },
+ "animation.Priority*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json"
+ },
+ "animation.BLEND_MASK*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json"
+ },
+ "animation.BlendMask*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json"
+ },
+ "animation.BONE_GROUP*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json"
+ },
+ "animation.BoneGroup*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json"
+ },
+ "animation.hasAnimation": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation)"
+ },
+ "animation.isPlaying": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation)"
+ },
+ "animation.isLoopingAnimation": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation)"
+ },
+ "animation.cancel": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation)"
+ },
+ "animation.setLoopingEnabled": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation)"
+ },
+ "animation.getCompletion": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation)"
+ },
+ "animation.getLoopCount": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation)"
+ },
+ "animation.getSpeed": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation)"
+ },
+ "animation.setSpeed": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation)"
+ },
+ "animation.playBlended": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation)"
+ },
+ "animation.hasGroup": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation)"
+ },
+ "animation.hasBone": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation)"
+ },
+ "animation.getActiveGroup": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation)"
+ },
+ "animation.getTextKeyTime": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "czas względem klipu grupy (port), w OpenMW względem pliku KF"
+ },
+ "animation.getCurrentTime": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "czas względem klipu grupy (port), w OpenMW względem pliku KF"
+ },
+ "animation.skipAnimationThisFrame": {
+  "status": "brak",
+  "test": "",
+  "note": "kolejka CharacterController, SkipAnim i efekty VFX nie są przeniesione (błąd z komunikatem)"
+ },
+ "animation.clearAnimationQueue": {
+  "status": "brak",
+  "test": "",
+  "note": "kolejka CharacterController, SkipAnim i efekty VFX nie są przeniesione (błąd z komunikatem)"
+ },
+ "animation.playQueued": {
+  "status": "brak",
+  "test": "",
+  "note": "kolejka CharacterController, SkipAnim i efekty VFX nie są przeniesione (błąd z komunikatem)"
+ },
+ "animation.addVfx": {
+  "status": "brak",
+  "test": "",
+  "note": "kolejka CharacterController, SkipAnim i efekty VFX nie są przeniesione (błąd z komunikatem)"
+ },
+ "animation.removeVfx": {
+  "status": "brak",
+  "test": "",
+  "note": "kolejka CharacterController, SkipAnim i efekty VFX nie są przeniesione (błąd z komunikatem)"
+ },
+ "animation.removeAllVfx": {
+  "status": "brak",
+  "test": "",
+  "note": "kolejka CharacterController, SkipAnim i efekty VFX nie są przeniesione (błąd z komunikatem)"
+ },
+ "interfaces.*": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
+  "note": "I.Settings, I.MWUI, I.UI, I.SkillProgression – oryginalne skrypty OpenMW (godot/mwlua/builtin_scripts.json); pozostałe interfejsy – skrypty zablokowane"
+ }
 }

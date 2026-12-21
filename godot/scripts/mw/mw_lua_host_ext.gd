@@ -94,6 +94,8 @@ func call_op(op: String, args: Array) -> Variant:
 		"input": return _input_op(op, args)
 		"ui": return _ui_op(op, args)
 		"menu": return _menu_op(op, args)
+		"camera": return _camera_op(op, args)
+		"anim": return _anim_op(op, args)
 	return NOPE
 
 # =============================================================================================================
@@ -907,3 +909,211 @@ func _saves_of(c: Dictionary) -> Dictionary:
 			"timePlayed": float(h.get("time_played", 0.0)), "creationTime": float(h.get("created_unix", s.get("mtime", 0))),
 			"contentFiles": (h.get("content", []) as Array).map(func(x): return String(x.get("name", "")).to_lower())}
 	return out
+
+# =============================================================================================================
+# openmw.camera (camerabindings.cpp) – kamera gracza portu (mw_camera.gd)
+# =============================================================================================================
+
+const CAMERA_MODES := {"first": 1, "third": 2, "vanity": 3, "preview": 4}
+const CAMERA_MODE_NAMES := {1: "first", 2: "third", 3: "vanity", 4: "preview"}
+var camera_collision_type := 15 | 64        # nearby.COLLISION_TYPE.Default | Camera (camera.lua)
+
+static func _gd_to_mw_dir(v: Vector3) -> Vector3:
+	return Vector3(v.x, -v.z, v.y)            # osie Godota → Morrowinda, bez skali (kierunek)
+
+func _camera_op(op: String, args: Array) -> Variant:
+	var cam = main.player_camera() if main.has_method("player_camera") else null
+	if cam == null:
+		return _ext_err("camera is not available")
+	match op:
+		"camera.get":
+			match String(args[0]):
+				"mode": return CAMERA_MODES.get(cam.mode, 1)
+				"queuedMode": return CAMERA_MODES.get(cam.queued) if String(cam.queued) != "" else null
+				"position":
+					var p: Vector3 = MWCoords.godot_to_mw(cam.render_camera().global_position)
+					return [p.x, p.y, p.z]
+				"trackedPosition":
+					var t: Vector3 = MWCoords.godot_to_mw(cam.tracked_position())
+					return [t.x, t.y, t.z]
+				"pitch": return cam.lua_pitch()
+				"yaw": return cam.lua_yaw()
+				"roll": return -float(cam.roll)
+				"extraPitch": return -float(cam.extra_pitch)
+				"extraYaw": return -float(cam.extra_yaw)
+				"extraRoll": return -float(cam.extra_roll)
+				"thirdPersonDistance": return float(cam.camera_distance)
+				"firstPersonOffset": return [cam.fp_offset.x, cam.fp_offset.y, cam.fp_offset.z]
+				"focalPreferredOffset": return [cam.focal_target.x, cam.focal_target.y]
+				"focalTransitionSpeed": return float(cam.focal_speed_coef)
+				"collisionType": return camera_collision_type
+				"baseFieldOfView": return deg_to_rad(float(main.settings.get("field_of_view", 60.0)))
+				"fieldOfView": return deg_to_rad(cam.render_camera().fov)
+				"baseViewDistance": return float(main.settings.get("viewing_distance", 7168.0))
+				"viewDistance": return cam.render_camera().far * MWCoords.UNITS_PER_METER
+		"camera.set":
+			var v = args[1]
+			match String(args[0]):
+				"mode":
+					var m := int(v)
+					if m == 0:
+						return _ext_err("Static camera mode is not supported in the port")
+					if not CAMERA_MODE_NAMES.has(m):
+						return _ext_err("Invalid camera mode: %d" % m)
+					cam.set_mode(CAMERA_MODE_NAMES[m], bool(args[2]) if args.size() > 2 else false)
+				"deferredRotation": cam.deferred_allowed = bool(v)
+				"crosshair": cam.show_crosshair = bool(v)
+				"staticPosition": return _ext_err("Static camera mode is not supported in the port")
+				# Camera::setPitch(-v, true) / setYaw(-v, true); w trzeciej osobie calculateDeferredRotation
+				"pitch":
+					cam.pitch = -float(v)
+					if cam.mode == "third":
+						cam._calculate_deferred_rotation()
+				"yaw":
+					cam.yaw = -float(v)
+					if cam.mode == "third":
+						cam._calculate_deferred_rotation()
+				"roll": cam.roll = -float(v)
+				"extraPitch": cam.extra_pitch = -float(v)
+				"extraYaw": cam.extra_yaw = -float(v)
+				"extraRoll": cam.extra_roll = -float(v)
+				"preferredThirdPersonDistance": cam.preferred_distance = float(v)
+				"firstPersonOffset": cam.fp_offset = Vector3(float(v[0]), float(v[1]), float(v[2]))
+				"focalPreferredOffset": cam.set_focal_target(Vector2(float(v[0]), float(v[1])))
+				"focalTransitionSpeed": cam.focal_speed_coef = float(v)
+				"instantTransition": cam.instant_transition()
+				"collisionType":
+					# bity nearby.COLLISION_TYPE: Camera (64) i VisualOnly (128) – warstwy kamery portu; bity fizyczne
+					# (świat, drzwi, aktorzy, teren) – kamera portu zderza się z nimi zawsze
+					camera_collision_type = int(v)
+					var mask := 0xFFFFFFFF
+					if (camera_collision_type & 128) == 0:
+						mask &= ~MWCoords.LAYER_VISUAL_ONLY
+					if (camera_collision_type & 64) == 0:
+						mask &= ~MWCoords.LAYER_CAMERA_ONLY
+					cam.collision_mask = mask
+				"fieldOfView":
+					for c in [cam.eye, cam.view]:
+						if c != null:
+							c.fov = rad_to_deg(float(v))
+				"viewDistance":
+					for c in [cam.eye, cam.view]:
+						if c != null:
+							c.far = float(v) / MWCoords.UNITS_PER_METER
+			return null
+		"camera.viewportToWorld":
+			# (x·2−1)·aspect·tan(fov/2), (1−y·2)·tan(fov/2), −1 w przestrzeni widoku → obrót kamery (bez przesunięcia)
+			var c: Camera3D = cam.render_camera()
+			var vs: Vector2 = main.get_viewport().get_visible_rect().size
+			var aspect := vs.x / vs.y if vs.y > 0 else 1.0
+			var t := tan(deg_to_rad(c.fov) * 0.5)
+			var local := Vector3((float(args[0]) * 2.0 - 1.0) * aspect * t, (1.0 - float(args[1]) * 2.0) * t, -1.0)
+			var d := _gd_to_mw_dir(c.global_transform.basis * local)
+			return [d.x, d.y, d.z]
+		"camera.worldToViewport":
+			# piksele od lewego górnego rogu, z – odległość od kamery w jednostkach świata
+			var c: Camera3D = cam.render_camera()
+			var wp: Vector3 = MWCoords.mw_to_godot(Vector3(float(args[0]), float(args[1]), float(args[2])))
+			var sp := c.unproject_position(wp)
+			var dist := (wp - c.global_position).length() * MWCoords.UNITS_PER_METER
+			return [sp.x, sp.y, dist]
+	return NOPE
+
+func _ext_err(msg: String) -> Dictionary:
+	return {"__error": msg}
+
+# =============================================================================================================
+# openmw.animation (animationbindings.cpp) – warstwy animacji portu (MWAnimLayers ≈ MWRender::Animation)
+# =============================================================================================================
+
+const AnimLayersScript := preload("res://scripts/mw/mw_anim_layers.gd")
+# Animation::isLoopingAnimation – grupy zawsze zapętlone w Morrowindzie (bez sufiksu grupy broni)
+const LOOPING_GROUPS := ["walkforward", "walkback", "walkleft", "walkright", "swimwalkforward", "swimwalkback",
+	"swimwalkleft", "swimwalkright", "runforward", "runback", "runleft", "runright", "swimrunforward", "swimrunback",
+	"swimrunleft", "swimrunright", "sneakforward", "sneakback", "sneakleft", "sneakright", "turnleft", "turnright",
+	"swimturnleft", "swimturnright", "spellturnleft", "spellturnright", "torch", "idle", "idle2", "idle3", "idle4",
+	"idle5", "idle6", "idle7", "idle8", "idle9", "idlesneak", "idlestorm", "idleswim", "jump", "inventoryhandtohand",
+	"inventoryweapononehand", "inventoryweapontwohand", "inventoryweapontwowide"]
+const WEAPON_SHORT_GROUPS := ["1b", "1h", "1s", "1t", "2b", "2c", "2w", "bow", "crossbow", "hh", "spell"]
+
+func _anim_player(sid: String) -> AnimationPlayer:
+	var n: Node = main.player if sid == "player" else host._nodes.get(sid)
+	if n == null or not is_instance_valid(n):
+		host._rebuild_nodes()
+		n = host._nodes.get(sid)
+	if n == null or not is_instance_valid(n):
+		return null
+	return n.find_child("AnimationPlayer", true, false) as AnimationPlayer
+
+func _anim_op(op: String, args: Array) -> Variant:
+	var sid := String(args[0])
+	if not main.state.is_enabled(sid) and sid != "player" and not sid.begins_with("lua#") and not sid.begins_with("inv|"):
+		return _ext_err("Can't use a disabled object")
+	var ap := _anim_player(sid)
+	if op == "anim.has":
+		return ap != null
+	if ap == null:
+		return _ext_err("Object has no animation")
+	var la = AnimLayersScript.of(ap)
+	match op:
+		"anim.query":
+			var what := String(args[1])
+			var g := String(args[2]).to_lower() if args[2] is String else ""
+			match what:
+				"hasGroup": return ap.has_animation(g)
+				"hasBone":
+					var sk: Skeleton3D = la.skeleton
+					return sk != null and sk.find_bone(String(args[2])) >= 0
+				"textKeyTime":
+					# „grupa: klucz” – czas względem klipu grupy (port: klip na grupę, OpenMW: czas w pliku KF)
+					var full := String(args[2]).to_lower()
+					var c := full.find(": ")
+					if c < 0:
+						return null
+					var t: float = la.key_time(full.substr(0, c), full.substr(c + 2))
+					return t if t >= 0.0 else null
+				"isPlaying": return la.is_playing(g)
+				"currentTime":
+					var ct: float = la.current_time(g)
+					return ct if ct >= 0.0 else null
+				"isLooping":
+					if la.key_time(g, "loop start") >= 0.0:
+						return true
+					var base := g
+					var suffix := 0
+					for sfx in WEAPON_SHORT_GROUPS:
+						if sfx.length() > suffix and g.ends_with(sfx):
+							suffix = sfx.length()
+					base = g.substr(0, g.length() - suffix)
+					return base in LOOPING_GROUPS
+				"completion":
+					var info: Dictionary = la.get_info(g)
+					return float(info.complete) if not info.is_empty() else null
+				"loopCount":
+					var info2: Dictionary = la.get_info(g)
+					return int(info2.loops) if not info2.is_empty() else null
+				"speed":
+					var st = la.states.get(g)
+					return float(st.speed) if st != null else null
+				"activeGroup":
+					return la.get_active_group(int(args[2]))
+		"anim.cancel":
+			la.disable(String(args[1]))
+			return null
+		"anim.setLooping":
+			la.set_looping_enabled(String(args[1]), bool(args[2]))
+			return null
+		"anim.setSpeed":
+			var st = la.states.get(String(args[1]).to_lower())
+			if st != null:
+				st.speed = float(args[2])                        # Animation::adjustSpeedMult
+			return null
+		"anim.play":
+			var o: Dictionary = args[2]
+			var g := String(args[1])
+			var force_loop := bool(o.get("forceLoop", false)) or bool(_anim_op("anim.query", [sid, "isLooping", g]))
+			la.play(g, o.priority, int(o.get("blendMask", 15)), bool(o.get("autoDisable", true)), float(o.get("speed", 1.0)),
+				String(o.get("startKey", "start")).to_lower(), String(o.get("stopKey", "stop")).to_lower(),
+				float(o.get("startPoint", 0.0)), int(o.get("loops", 0)), force_loop)
+			return null
+	return NOPE

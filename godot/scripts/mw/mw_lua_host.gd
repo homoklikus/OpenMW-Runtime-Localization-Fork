@@ -392,7 +392,14 @@ func _type_of(sid: String) -> String:
 		if not it.is_empty():
 			return KIND_TYPE.get(String(it.kind), "")
 		return _type_of_base(_base_of(sid))
-	return _type_of_base(_base_of(sid))
+	var base := _base_of(sid)
+	var t := _type_of_base(base)
+	if t == "" and base != "" and _inv() != null:
+		# przedmiot bez obiektu w objects.json (np. utworzony przez Lua i umieszczony w świecie) – rodzaj z rekordu
+		var it: Dictionary = _inv().item(base)
+		if not it.is_empty():
+			t = KIND_TYPE.get(String(it.kind), "")
+	return t
 
 func _fighter(sid: String) -> Dictionary:
 	if main.combat == null:
@@ -472,6 +479,70 @@ func lua_call(op: String, args: Array) -> Variant:
 		"obj.moveIntoApply":
 			_move_into(String(args[0]), String(args[1]), int(args[2]))
 			return null
+		"obj.setScale":
+			main.script_host.script_set_scale({"sid": String(args[0]), "node": _nodes.get(String(args[0]))}, float(args[1]))
+			_dirty = true
+			return null
+		"obj.split": return _split(String(args[0]), int(args[1]))
+		"obj.teleport":
+			return _teleport(String(args[0]), String(args[1]), args[2], args[3], bool(args[4]))
+		"obj.teleportFromContainer":
+			return _teleport_from_container(String(args[0]), String(args[1]), args[2], args[3], int(args[5]))
+		"cell.find":
+			# World::getCellByName / exterior przy pustej nazwie (pozycja → siatka komórek)
+			var nm := String(args[0])
+			if nm == "" and args.size() > 1 and args[1] is Array:
+				var pp: Array = args[1]
+				return "Esm3ExteriorCell:%d:%d" % [int(floor(float(pp[0]) / 8192.0)), int(floor(float(pp[1]) / 8192.0))]
+			var k := "int:" + nm.to_lower()
+			return nm.to_lower() if not main.db.find_cell(k).is_empty() else null
+		"cell.all":
+			return main.db.cell_index().map(func(c): return _cell_id(String(c["key"])))
+		"actor.stance":
+			# CreatureStats::getDrawState: 0 Nothing, 1 Weapon, 2 Spell
+			if String(args[0]) == "player":
+				return 2 if main.magic_ready else (1 if main.weapon_drawn else 0)
+			var fs := _fighter(String(args[0]))
+			if fs.is_empty():
+				return _err("Actor expected")
+			var ast: Dictionary = main.combat._actor_state(fs)
+			return 1 if bool(ast.get("weapon_drawn", ast.get("in_combat", false))) else 0
+		"actor.isDeathFinished":
+			# CreatureStats::isDeathAnimationFinished (port: koniec animacji śmierci – notifyDied)
+			if String(args[0]) == "player":
+				return bool(main.player_stats().get("has_died", false)) and String(main.game_state) == "ended"
+			var fd2 := _fighter(String(args[0]))
+			return not fd2.is_empty() and bool(main.combat._actor_state(fd2).get("has_died", false))
+		"actor.canMove":
+			# Class::getMaxSpeed > 0: martwy, sparaliżowany albo powalony – 0
+			var fc := _fighter(String(args[0]))
+			if fc.is_empty():
+				return false
+			if bool(main.combat.is_dead(fc)):
+				return false
+			return main.magic == null or float(main.magic.magnitude_of(fc, 45)) <= 0.0      # Paralyze
+		"door.isTeleport":
+			_rebuild_nodes()
+			var dn = _nodes.get(String(args[0]))
+			return dn != null and not (MWTravel.door_destination(dn) as Dictionary).is_empty()
+		"lockable.isLocked":
+			_rebuild_nodes()
+			var ln = _nodes.get(String(args[0]))
+			return ln != null and main.interaction.is_locked(ln)
+		"lockable.lockLevel":
+			_rebuild_nodes()
+			var ln2 = _nodes.get(String(args[0]))
+			return main.interaction.lock_level(ln2) if ln2 != null else 0
+		"item.isCarriable":
+			# Class::isItem: przedmioty; światło – tylko z flagą Carry
+			var t := _type_of(String(args[0]))
+			if t == "Light":
+				return bool(_record("light", _base_of(String(args[0]))).get("carry", true))
+			return KIND_TYPE.values().has(t)
+		"item.enchantmentCharge":
+			var ic: Dictionary = main.state.refs.get(String(args[0]), {})
+			var ch = ic.get("charge", null)
+			return float(ch) if ch != null and float(ch) >= 0.0 else null
 		"obj.activateBy":
 			_activate_by(String(args[0]), String(args[1]))
 			return null
@@ -630,6 +701,8 @@ func _obj_info(sid: String):
 	var r: Dictionary = main.base_ref(sid) if main.has_method("base_ref") else {}
 	if r.has("extra"):
 		base_count = int(r.extra.get("count", 1))
+	elif main.state.dynamic.has(sid):
+		base_count = int(main.state.dynamic[sid].get("count", 1))      # obiekt dynamiczny (dyn#N): liczba z wpisu
 	if n != null and is_instance_valid(n):
 		var p: Vector3 = MWCoords.godot_to_mw(n.global_position)
 		i.position = [p.x, p.y, p.z]
@@ -672,6 +745,8 @@ func _remove_apply(sid: String, n: int) -> void:
 	var r: Dictionary = main.base_ref(sid) if main.has_method("base_ref") else {}
 	if r.has("extra"):
 		base_count = int(r.extra.get("count", 1))
+	elif main.state.dynamic.has(sid):
+		base_count = int(main.state.dynamic[sid].get("count", 1))      # obiekt dynamiczny (dyn#N): liczba z wpisu
 	var cur: int = main.state.ref_count_of(sid, base_count)
 	if cur - n > 0:
 		main.state.set_ref_count(sid, cur - n)
@@ -712,6 +787,67 @@ func _activate_by(sid: String, actor: String) -> void:
 		main.activate(n)
 	elif sid != "":
 		runtime.object_activated(sid, actor)
+
+## GameObject:split – nowy obiekt (poza komórkami, jak „draft cell”) z liczbą count tego samego rekordu.
+func _split(sid: String, count: int) -> Variant:
+	var base: String = _base_of(sid) if not sid.begins_with("inv|") else _inv().base_id(sid.get_slice("|", 2))
+	if base == "":
+		return _err("Invalid object")
+	return _create_object(base, count)
+
+## GameObject:teleport (TeleportAction): gracz – World::changeToCell/moveObject; inny obiekt – nowa pozycja i obrót
+## w tej samej komórce (CellRef), zdarzenie onTeleported. Przeniesienie obiektu świata do innej komórki – port nie
+## przenosi referencji między komórkami: błąd w dzienniku.
+func _teleport(sid: String, cell_id: String, p: Array, rot, on_ground: bool) -> Variant:
+	var pos := Vector3(float(p[0]), float(p[1]), float(p[2]))
+	var rz := NAN
+	if rot is Array:
+		rz = rad_to_deg(float(rot[2]))
+	if sid == "player":
+		var key := _cell_key(cell_id)
+		if key != _player_cell_key():
+			if key.begins_with("int:"):
+				main.travel_to_cell(key.substr(4), pos, 0.0 if is_nan(rz) else rz)
+			else:
+				var t := Transform3D(Basis(Vector3.UP, -deg_to_rad(0.0 if is_nan(rz) else rz)), MWCoords.mw_to_godot(pos))
+				main.travel({"cell_key": "", "cell_name": "", "transform": t})
+		else:
+			main.script_host._move({"sid": "player", "node": main.player}, pos, rz)
+		runtime.object_teleported(sid)
+		return null
+	if sid.begins_with("lua#"):
+		var l: Dictionary = loose.get(sid, {})
+		if l.is_empty():
+			return _err("Invalid object")
+		var key2 := _cell_key(cell_id)
+		var r3: Vector3 = Vector3(float(rot[0]), float(rot[1]), float(rot[2])) if rot is Array else Vector3.ZERO
+		var dsid: String = main.state.add_dynamic(String(l.base), key2, pos, r3, int(l.get("count", 1)))
+		l["deleted"] = true
+		l["placed"] = dsid
+		_dirty = true
+		return null
+	_rebuild_nodes()
+	var cur := String(_node_cell.get(sid, ""))
+	if cur != "" and _cell_key(cell_id) != cur and not (cur.begins_with("ext:") and _cell_key(cell_id).begins_with("ext:")):
+		log_lines.append("[E] Teleporting objects between cells is not supported in the port: " + sid)
+		return null
+	var n = _nodes.get(sid)
+	var r0: Vector3 = Vector3(float(rot[0]), float(rot[1]), float(rot[2])) if rot is Array \
+		else main.script_host._mw_rot({"sid": sid, "node": n})
+	main.state.set_ref_mw(sid, pos, r0, main.script_host.ref_scale({"sid": sid, "node": n}))
+	if n != null and is_instance_valid(n):
+		(n as Node3D).global_position = MWCoords.mw_to_godot(pos)
+	runtime.object_teleported(sid)
+	return null
+
+## teleport przedmiotu z inwentarza: nowy obiekt w komórce (World::placeObject), stos w kontenerze zmniejszony
+## opóźnioną częścią removeFn
+func _teleport_from_container(sid: String, cell_id: String, p: Array, rot, count: int) -> Variant:
+	var base: String = _inv().base_id(sid.get_slice("|", 2)) if sid.begins_with("inv|") else _base_of(sid)
+	var r3: Vector3 = Vector3(float(rot[0]), float(rot[1]), float(rot[2])) if rot is Array else Vector3.ZERO
+	main.state.add_dynamic(base, _cell_key(cell_id), Vector3(float(p[0]), float(p[1]), float(p[2])), r3, count)
+	_dirty = true
+	return null
 
 func _create_object(rec_id: String, count: int) -> Variant:
 	var t := _type_of_base(rec_id)

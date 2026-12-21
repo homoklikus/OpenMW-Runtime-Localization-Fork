@@ -289,6 +289,7 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
      --content mwg_synthtown.esm --content mwg_synthtown_patch.esp --content mwg_actors.esp --content mwg_lua.esp \
      --cell Synthville --out "$WORK/lua_out" | grep -E "Gotowe")
   run_gd test_anim_blend.gd --world="$WORK/lua_out/world"     # animation-config.yaml (reguły przejść animacji)
+  run_gd test_anim_easing.gd --world="$WORK/lua_out/world"    # krzywe AnimBlendController (easing) zamiast liniowej
   LT="$ROOT/godot/tests/data/lua"
   rm -rf "$WORK/lua_api_saves"
   run_gd test_lua_api.gd --data="$WORK/lua_out" --project="$WORK/project_lua_api" --saves="$WORK/lua_api_saves" \
@@ -296,11 +297,25 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
   # world.pause / skala czasu: czas gry, fizyka, AI, animacje, MWScript, timery Lua (zgodnie z Engine::frame OpenMW)
   run_gd test_lua_pause.gd --data="$WORK/lua_out" --project="$WORK/project_lua_pause" \
     --pos=2300,2400,900 --lua-data="$LT" --lua-scripts="$LT/mwgtest.omwscripts"
+  # Lua a MWScript, zapis, śmierć, teleportacja, zmiana komórki, tworzenie/usuwanie obiektów, kosztowne skrypty
+  rm -rf "$WORK/lua_life_saves"
+  run_gd test_lua_lifecycle.gd --data="$WORK/lua_out" --project="$WORK/project_lua_life" --saves="$WORK/lua_life_saves" \
+    --pos=2300,2400,900 --lua-data="$LT" --lua-scripts="$LT/mwgtest.omwscripts"
   # wbudowane skrypty OpenMW (godot/mwlua/builtin_scripts.json): MENU, storage, l10n, input, ui, I.UI, I.SkillProgression
   LB="$ROOT/godot/tests/data/lua_builtin"
   rm -rf "$WORK/lua_builtin_saves"
   run_gd test_lua_builtin.gd --data="$WORK/lua_out" --project="$WORK/project_lua_builtin" --saves="$WORK/lua_builtin_saves" \
     --pos=2300,2400,900 --lua-builtin=1 --lua-data="$LB" --lua-scripts="$LB/mwgbuiltin.omwscripts"
+  if [[ -n "${OMW:-}" && -x "$OMW/openmw-0.51.0-Linux-64Bit/openmw.x86_64" ]] && command -v Xvfb >/dev/null; then
+    # API 11B (stats, l10n, markup, vfs, storage, input, ui, interfejsy, kamera, animacje) – OpenMW 0.51 = port
+    if GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_11b" --case api11b --omw "$OMW" \
+         --openmw-src "$ROOT/gdextension_lua/third_party/openmw" > "$WORK/lua_compare_11b.log" 2>&1; then
+      pass "lua_compare api11b (OpenMW 0.51 = OpenMWGodot)"
+    else
+      tail -40 "$WORK/lua_compare_11b.log"; echo "BŁĄD: lua_compare api11b"
+      [[ $KEEP_GOING -eq 1 ]] || exit 1
+      FAILED+=("lua_compare_api11b"); fi
+  fi
   # Potential Character Progression (MIT): GMST wtyczki moda przepisane na świat syntetyczny (master Morrowind.esm)
   PCP="${MWGODOT_LUA_MODS:-$HOME/e11mods}/Qlonever_pcp-openmw/00 Core"
   if [[ -f "$PCP/PotentialCharacterProgression.omwscripts" ]]; then

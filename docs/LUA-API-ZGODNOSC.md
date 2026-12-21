@@ -8,100 +8,100 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 
 | Moduł | Kontekst | oryginał | zgodne | zaimplementowane | częściowe | brak | nie dotyczy | razem |
 |---|---|---|---|---|---|---|---|---|
-| `openmw.ambient` | menu, player | 0 | 0 | 0 | 0 | 12 | 0 | 12 |
-| `openmw.animation` | local | 0 | 0 | 0 | 0 | 51 | 0 | 51 |
+| `openmw.ambient` | menu, player | 0 | 0 | 12 | 0 | 0 | 0 | 12 |
+| `openmw.animation` | local | 0 | 30 | 13 | 2 | 6 | 0 | 51 |
 | `openmw.async` | global, menu, local, player, load | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
-| `openmw.camera` | player | 0 | 0 | 0 | 0 | 49 | 0 | 49 |
+| `openmw.camera` | player | 0 | 6 | 36 | 2 | 5 | 0 | 49 |
 | `openmw.content` | load | 0 | 0 | 0 | 0 | 34 | 0 | 34 |
-| `openmw.core` | global, menu, local, player, load | 0 | 12 | 30 | 26 | 554 | 0 | 622 |
+| `openmw.core` | global, menu, local, player, load | 1 | 12 | 32 | 24 | 553 | 0 | 622 |
 | `openmw.debug` | player | 0 | 0 | 0 | 0 | 27 | 0 | 27 |
-| `openmw.input` | menu, player | 0 | 0 | 0 | 0 | 233 | 0 | 233 |
-| `openmw.interfaces` | global, menu, local, player | 0 | 0 | 0 | 0 | 12 | 0 | 12 |
-| `openmw.markup` | global, menu, local, player, load | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
-| `openmw.menu` | menu | 0 | 0 | 0 | 0 | 20 | 0 | 20 |
+| `openmw.input` | menu, player | 21 | 176 | 14 | 0 | 22 | 0 | 233 |
+| `openmw.interfaces` | global, menu, local, player | 0 | 0 | 0 | 12 | 0 | 0 | 12 |
+| `openmw.markup` | global, menu, local, player, load | 2 | 0 | 0 | 0 | 0 | 0 | 2 |
+| `openmw.menu` | menu | 0 | 0 | 20 | 0 | 0 | 0 | 20 |
 | `openmw.nearby` | local | 0 | 0 | 2 | 4 | 66 | 0 | 72 |
 | `openmw.postprocessing` | player | 0 | 0 | 0 | 0 | 21 | 0 | 21 |
 | `openmw.self` | local | 0 | 0 | 1 | 0 | 17 | 0 | 18 |
-| `openmw.storage` | global, menu, local, player, load | 0 | 0 | 0 | 0 | 18 | 0 | 18 |
-| `openmw.types` | global, local, player | 0 | 7 | 4 | 76 | 694 | 0 | 781 |
-| `openmw.ui` | menu, player | 0 | 0 | 0 | 0 | 72 | 0 | 72 |
+| `openmw.storage` | global, menu, local, player, load | 18 | 0 | 0 | 0 | 0 | 0 | 18 |
+| `openmw.types` | global, local, player | 0 | 42 | 8 | 154 | 577 | 0 | 781 |
+| `openmw.ui` | menu, player | 5 | 0 | 66 | 0 | 1 | 0 | 72 |
 | `openmw.util` | global, menu, local, player, load | 100 | 0 | 0 | 0 | 0 | 0 | 100 |
-| `openmw.vfs` | global, menu, local, player, load | 0 | 0 | 0 | 0 | 11 | 0 | 11 |
-| `openmw.world` | global | 0 | 2 | 7 | 12 | 14 | 0 | 35 |
-| **razem** | | **106** | **21** | **44** | **118** | **1907** | **0** | **2196** |
+| `openmw.vfs` | global, menu, local, player, load | 11 | 0 | 0 | 0 | 0 | 0 | 11 |
+| `openmw.world` | global | 0 | 2 | 11 | 8 | 14 | 0 | 35 |
+| **razem** | | **164** | **268** | **215** | **206** | **1343** | **0** | **2196** |
 
 ## `openmw.ambient`
 
 | Symbol | Rodzaj | Status | Test | Uwagi |
 |---|---|---|---|---|
-| `ambient.playSound` | funkcja | brak |  |  |
-| `ambient.playSoundFile` | funkcja | brak |  |  |
-| `ambient.stopSound` | funkcja | brak |  |  |
-| `ambient.stopSoundFile` | funkcja | brak |  |  |
-| `ambient.isSoundPlaying` | funkcja | brak |  |  |
-| `ambient.isSoundFilePlaying` | funkcja | brak |  |  |
-| `ambient.streamMusic` | funkcja | brak |  |  |
-| `ambient.stopMusic` | funkcja | brak |  |  |
-| `ambient.isMusicPlaying` | funkcja | brak |  |  |
-| `ambient.say` | funkcja | brak |  |  |
-| `ambient.stopSay` | funkcja | brak |  |  |
-| `ambient.Sound.isSayActive` | funkcja | brak |  |  |
+| `ambient.playSound` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | MWAudio/MWMusic portu (dźwięki 2D, pliki, muzyka, mowa) |
+| `ambient.playSoundFile` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | MWAudio/MWMusic portu (dźwięki 2D, pliki, muzyka, mowa) |
+| `ambient.stopSound` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | MWAudio/MWMusic portu (dźwięki 2D, pliki, muzyka, mowa) |
+| `ambient.stopSoundFile` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | MWAudio/MWMusic portu (dźwięki 2D, pliki, muzyka, mowa) |
+| `ambient.isSoundPlaying` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | MWAudio/MWMusic portu (dźwięki 2D, pliki, muzyka, mowa) |
+| `ambient.isSoundFilePlaying` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | MWAudio/MWMusic portu (dźwięki 2D, pliki, muzyka, mowa) |
+| `ambient.streamMusic` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | MWAudio/MWMusic portu (dźwięki 2D, pliki, muzyka, mowa) |
+| `ambient.stopMusic` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | MWAudio/MWMusic portu (dźwięki 2D, pliki, muzyka, mowa) |
+| `ambient.isMusicPlaying` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | MWAudio/MWMusic portu (dźwięki 2D, pliki, muzyka, mowa) |
+| `ambient.say` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | MWAudio/MWMusic portu (dźwięki 2D, pliki, muzyka, mowa) |
+| `ambient.stopSay` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | MWAudio/MWMusic portu (dźwięki 2D, pliki, muzyka, mowa) |
+| `ambient.Sound.isSayActive` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | MWAudio/MWMusic portu (dźwięki 2D, pliki, muzyka, mowa) |
 
 ## `openmw.animation`
 
 | Symbol | Rodzaj | Status | Test | Uwagi |
 |---|---|---|---|---|
-| `animation.PRIORITY` | pole | brak |  |  |
-| `animation.Priority` | typ | brak |  |  |
-| `animation.Priority.Default` | pole | brak |  |  |
-| `animation.Priority.WeaponLowerBody` | pole | brak |  |  |
-| `animation.Priority.SneakIdleLowerBody` | pole | brak |  |  |
-| `animation.Priority.SwimIdle` | pole | brak |  |  |
-| `animation.Priority.Jump` | pole | brak |  |  |
-| `animation.Priority.Movement` | pole | brak |  |  |
-| `animation.Priority.Hit` | pole | brak |  |  |
-| `animation.Priority.Weapon` | pole | brak |  |  |
-| `animation.Priority.Block` | pole | brak |  |  |
-| `animation.Priority.Knockdown` | pole | brak |  |  |
-| `animation.Priority.Torch` | pole | brak |  |  |
-| `animation.Priority.Storm` | pole | brak |  |  |
-| `animation.Priority.Death` | pole | brak |  |  |
-| `animation.Priority.Scripted` | pole | brak |  |  |
-| `animation.BLEND_MASK` | pole | brak |  |  |
-| `animation.BlendMask` | typ | brak |  |  |
-| `animation.BlendMask.LowerBody` | pole | brak |  |  |
-| `animation.BlendMask.Torso` | pole | brak |  |  |
-| `animation.BlendMask.LeftArm` | pole | brak |  |  |
-| `animation.BlendMask.RightArm` | pole | brak |  |  |
-| `animation.BlendMask.UpperBody` | pole | brak |  |  |
-| `animation.BlendMask.All` | pole | brak |  |  |
-| `animation.BONE_GROUP` | pole | brak |  |  |
-| `animation.BoneGroup` | typ | brak |  |  |
-| `animation.BoneGroup.LowerBody` | pole | brak |  |  |
-| `animation.BoneGroup.Torso` | pole | brak |  |  |
-| `animation.BoneGroup.LeftArm` | pole | brak |  |  |
-| `animation.BoneGroup.RightArm` | pole | brak |  |  |
-| `animation.hasAnimation` | funkcja | brak |  |  |
-| `animation.skipAnimationThisFrame` | funkcja | brak |  |  |
-| `animation.getTextKeyTime` | funkcja | brak |  |  |
-| `animation.isPlaying` | funkcja | brak |  |  |
-| `animation.getCurrentTime` | funkcja | brak |  |  |
-| `animation.isLoopingAnimation` | funkcja | brak |  |  |
-| `animation.cancel` | funkcja | brak |  |  |
-| `animation.setLoopingEnabled` | funkcja | brak |  |  |
-| `animation.getCompletion` | funkcja | brak |  |  |
-| `animation.getLoopCount` | funkcja | brak |  |  |
-| `animation.getSpeed` | funkcja | brak |  |  |
-| `animation.setSpeed` | funkcja | brak |  |  |
-| `animation.clearAnimationQueue` | funkcja | brak |  |  |
-| `animation.playQueued` | funkcja | brak |  |  |
-| `animation.playBlended` | funkcja | brak |  |  |
-| `animation.hasGroup` | funkcja | brak |  |  |
-| `animation.hasBone` | funkcja | brak |  |  |
-| `animation.getActiveGroup` | funkcja | brak |  |  |
-| `animation.addVfx` | funkcja | brak |  |  |
-| `animation.removeVfx` | funkcja | brak |  |  |
-| `animation.removeAllVfx` | funkcja | brak |  |  |
+| `animation.PRIORITY` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.Priority` | typ | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.Priority.Default` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.Priority.WeaponLowerBody` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.Priority.SneakIdleLowerBody` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.Priority.SwimIdle` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.Priority.Jump` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.Priority.Movement` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.Priority.Hit` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.Priority.Weapon` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.Priority.Block` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.Priority.Knockdown` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.Priority.Torch` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.Priority.Storm` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.Priority.Death` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.Priority.Scripted` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.BLEND_MASK` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.BlendMask` | typ | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.BlendMask.LowerBody` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.BlendMask.Torso` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.BlendMask.LeftArm` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.BlendMask.RightArm` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.BlendMask.UpperBody` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.BlendMask.All` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.BONE_GROUP` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.BoneGroup` | typ | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.BoneGroup.LowerBody` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.BoneGroup.Torso` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.BoneGroup.LeftArm` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.BoneGroup.RightArm` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.hasAnimation` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation) |
+| `animation.skipAnimationThisFrame` | funkcja | brak |  | kolejka CharacterController, SkipAnim i efekty VFX nie są przeniesione (błąd z komunikatem) |
+| `animation.getTextKeyTime` | funkcja | częściowe | godot/tests/test_lua_builtin.gd | czas względem klipu grupy (port), w OpenMW względem pliku KF |
+| `animation.isPlaying` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation) |
+| `animation.getCurrentTime` | funkcja | częściowe | godot/tests/test_lua_builtin.gd | czas względem klipu grupy (port), w OpenMW względem pliku KF |
+| `animation.isLoopingAnimation` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation) |
+| `animation.cancel` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation) |
+| `animation.setLoopingEnabled` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation) |
+| `animation.getCompletion` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation) |
+| `animation.getLoopCount` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation) |
+| `animation.getSpeed` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation) |
+| `animation.setSpeed` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation) |
+| `animation.clearAnimationQueue` | funkcja | brak |  | kolejka CharacterController, SkipAnim i efekty VFX nie są przeniesione (błąd z komunikatem) |
+| `animation.playQueued` | funkcja | brak |  | kolejka CharacterController, SkipAnim i efekty VFX nie są przeniesione (błąd z komunikatem) |
+| `animation.playBlended` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation) |
+| `animation.hasGroup` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation) |
+| `animation.hasBone` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation) |
+| `animation.getActiveGroup` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation) |
+| `animation.addVfx` | funkcja | brak |  | kolejka CharacterController, SkipAnim i efekty VFX nie są przeniesione (błąd z komunikatem) |
+| `animation.removeVfx` | funkcja | brak |  | kolejka CharacterController, SkipAnim i efekty VFX nie są przeniesione (błąd z komunikatem) |
+| `animation.removeAllVfx` | funkcja | brak |  | kolejka CharacterController, SkipAnim i efekty VFX nie są przeniesione (błąd z komunikatem) |
 
 ## `openmw.async`
 
@@ -118,55 +118,55 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 
 | Symbol | Rodzaj | Status | Test | Uwagi |
 |---|---|---|---|---|
-| `camera.Mode` | typ | brak |  |  |
-| `camera.MODE` | typ | brak |  |  |
-| `camera.MODE.Static` | pole | brak |  |  |
-| `camera.MODE.FirstPerson` | pole | brak |  |  |
-| `camera.MODE.ThirdPerson` | pole | brak |  |  |
-| `camera.MODE.Vanity` | pole | brak |  |  |
-| `camera.MODE.Preview` | pole | brak |  |  |
-| `camera.getMode` | funkcja | brak |  |  |
-| `camera.getQueuedMode` | funkcja | brak |  |  |
-| `camera.setMode` | funkcja | brak |  |  |
-| `camera.allowCharacterDeferredRotation` | funkcja | brak |  |  |
-| `camera.showCrosshair` | funkcja | brak |  |  |
-| `camera.getTrackedPosition` | funkcja | brak |  |  |
-| `camera.getPosition` | funkcja | brak |  |  |
-| `camera.getPitch` | funkcja | brak |  |  |
-| `camera.setPitch` | funkcja | brak |  |  |
-| `camera.getYaw` | funkcja | brak |  |  |
-| `camera.setYaw` | funkcja | brak |  |  |
-| `camera.getRoll` | funkcja | brak |  |  |
-| `camera.setRoll` | funkcja | brak |  |  |
-| `camera.getExtraPitch` | funkcja | brak |  |  |
-| `camera.setExtraPitch` | funkcja | brak |  |  |
-| `camera.getExtraYaw` | funkcja | brak |  |  |
-| `camera.setExtraYaw` | funkcja | brak |  |  |
-| `camera.getExtraRoll` | funkcja | brak |  |  |
-| `camera.setExtraRoll` | funkcja | brak |  |  |
-| `camera.setProjectionOffset` | funkcja | brak |  |  |
-| `camera.getProjectionOffset` | funkcja | brak |  |  |
-| `camera.setStaticPosition` | funkcja | brak |  |  |
-| `camera.getFirstPersonOffset` | funkcja | brak |  |  |
-| `camera.setFirstPersonOffset` | funkcja | brak |  |  |
-| `camera.getFocalPreferredOffset` | funkcja | brak |  |  |
-| `camera.setFocalPreferredOffset` | funkcja | brak |  |  |
-| `camera.getThirdPersonDistance` | funkcja | brak |  |  |
-| `camera.setPreferredThirdPersonDistance` | funkcja | brak |  |  |
-| `camera.getFocalTransitionSpeed` | funkcja | brak |  |  |
-| `camera.setFocalTransitionSpeed` | funkcja | brak |  |  |
-| `camera.instantTransition` | funkcja | brak |  |  |
-| `camera.getCollisionType` | funkcja | brak |  |  |
-| `camera.setCollisionType` | funkcja | brak |  |  |
-| `camera.getBaseFieldOfView` | funkcja | brak |  |  |
-| `camera.getFieldOfView` | funkcja | brak |  |  |
-| `camera.setFieldOfView` | funkcja | brak |  |  |
-| `camera.getBaseViewDistance` | funkcja | brak |  |  |
-| `camera.getViewDistance` | funkcja | brak |  |  |
-| `camera.setViewDistance` | funkcja | brak |  |  |
-| `camera.getViewTransform` | funkcja | brak |  |  |
-| `camera.viewportToWorldVector` | funkcja | brak |  |  |
-| `camera.worldToViewportVector` | funkcja | brak |  |  |
+| `camera.Mode` | typ | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `camera.MODE` | typ | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `camera.MODE.Static` | pole | brak |  | tryb statyczny, macierz widoku i przesunięcie rzutowania nie są przeniesione (błąd z komunikatem) |
+| `camera.MODE.FirstPerson` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `camera.MODE.ThirdPerson` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `camera.MODE.Vanity` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `camera.MODE.Preview` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `camera.getMode` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.getQueuedMode` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.setMode` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.allowCharacterDeferredRotation` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.showCrosshair` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.getTrackedPosition` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.getPosition` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.getPitch` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.setPitch` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.getYaw` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.setYaw` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.getRoll` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.setRoll` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.getExtraPitch` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.setExtraPitch` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.getExtraYaw` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.setExtraYaw` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.getExtraRoll` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.setExtraRoll` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.setProjectionOffset` | funkcja | brak |  | tryb statyczny, macierz widoku i przesunięcie rzutowania nie są przeniesione (błąd z komunikatem) |
+| `camera.getProjectionOffset` | funkcja | brak |  | tryb statyczny, macierz widoku i przesunięcie rzutowania nie są przeniesione (błąd z komunikatem) |
+| `camera.setStaticPosition` | funkcja | brak |  | tryb statyczny, macierz widoku i przesunięcie rzutowania nie są przeniesione (błąd z komunikatem) |
+| `camera.getFirstPersonOffset` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.setFirstPersonOffset` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.getFocalPreferredOffset` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.setFocalPreferredOffset` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.getThirdPersonDistance` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.setPreferredThirdPersonDistance` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.getFocalTransitionSpeed` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.setFocalTransitionSpeed` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.instantTransition` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.getCollisionType` | funkcja | częściowe | godot/tests/test_lua_builtin.gd | bity Camera/VisualOnly – warstwy kamery portu; bity fizyczne bez wpływu |
+| `camera.setCollisionType` | funkcja | częściowe | godot/tests/test_lua_builtin.gd | jak getCollisionType |
+| `camera.getBaseFieldOfView` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.getFieldOfView` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.setFieldOfView` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.getBaseViewDistance` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.getViewDistance` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.setViewDistance` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.getViewTransform` | funkcja | brak |  | tryb statyczny, macierz widoku i przesunięcie rzutowania nie są przeniesione (błąd z komunikatem) |
+| `camera.viewportToWorldVector` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.worldToViewportVector` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
 
 ## `openmw.content`
 
@@ -223,7 +223,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `core.getRealFrameDuration` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
 | `core.getGMST` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
 | `core.getGameDifficulty` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
-| `core.l10n` | funkcja | brak |  |  |
+| `core.l10n` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | components/lua/l10n.cpp, components/l10n (ICU 70.1 z filtrem danych OpenMW); GMST z rekordów, fallbacków i esmfallbacks.lua |
 | `core.contentFiles` | pole | zaimplementowane | godot/tests/test_lua_api.gd |  |
 | `core.ContentFiles` | typ | zaimplementowane | godot/tests/test_lua_api.gd |  |
 | `core.ContentFiles.list` | pole | zaimplementowane | godot/tests/test_lua_api.gd |  |
@@ -257,14 +257,14 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `core.GameObject.addScript` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
 | `core.GameObject.hasScript` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
 | `core.GameObject.removeScript` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
-| `core.GameObject.setScale` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
-| `core.GameObject.teleport` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
+| `core.GameObject.setScale` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
+| `core.GameObject.teleport` | funkcja | częściowe | godot/tests/test_lua_lifecycle.gd | w komórce i gracza między komórkami; obiekt świata do innej komórki – błąd w dzienniku |
 | `core.TeleportOptions` | typ | brak |  |  |
 | `core.TeleportOptions.rotation` | pole | brak |  |  |
 | `core.TeleportOptions.onGround` | pole | brak |  |  |
 | `core.GameObject.moveInto` | funkcja | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
 | `core.GameObject.remove` | funkcja | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
-| `core.GameObject.split` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
+| `core.GameObject.split` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
 | `core.GameObject.getBoundingBox` | funkcja | brak |  |  |
 | `core.ObjectList` | typ | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
 | `core.Cell` | typ | zaimplementowane | godot/tests/test_lua_api.gd |  |
@@ -870,21 +870,21 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 
 | Symbol | Rodzaj | Status | Test | Uwagi |
 |---|---|---|---|---|
-| `input.isIdle` | funkcja | brak |  |  |
-| `input.isActionPressed` | funkcja | brak |  |  |
-| `input.isKeyPressed` | funkcja | brak |  |  |
-| `input.isControllerButtonPressed` | funkcja | brak |  |  |
-| `input.isShiftPressed` | funkcja | brak |  |  |
-| `input.isCtrlPressed` | funkcja | brak |  |  |
-| `input.isAltPressed` | funkcja | brak |  |  |
-| `input.isSuperPressed` | funkcja | brak |  |  |
-| `input.isMouseButtonPressed` | funkcja | brak |  |  |
-| `input.getMouseMoveX` | funkcja | brak |  |  |
-| `input.getMouseMoveY` | funkcja | brak |  |  |
-| `input.getAxisValue` | funkcja | brak |  |  |
-| `input.getKeyName` | funkcja | brak |  |  |
-| `input.getControlSwitch` | funkcja | brak |  |  |
-| `input.setControlSwitch` | funkcja | brak |  |  |
+| `input.isIdle` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap) |
+| `input.isActionPressed` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap) |
+| `input.isKeyPressed` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap) |
+| `input.isControllerButtonPressed` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap) |
+| `input.isShiftPressed` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap) |
+| `input.isCtrlPressed` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap) |
+| `input.isAltPressed` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap) |
+| `input.isSuperPressed` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap) |
+| `input.isMouseButtonPressed` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap) |
+| `input.getMouseMoveX` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap) |
+| `input.getMouseMoveY` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap) |
+| `input.getAxisValue` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap) |
+| `input.getKeyName` | funkcja | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.getControlSwitch` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap) |
+| `input.setControlSwitch` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap) |
 | `input.ControlSwitch` | typ | brak |  |  |
 | `input.CONTROL_SWITCH` | typ | brak |  |  |
 | `input.CONTROL_SWITCH.move` | pole | brak |  |  |
@@ -894,264 +894,264 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `input.CONTROL_SWITCH.magic` | pole | brak |  |  |
 | `input.CONTROL_SWITCH.view` | pole | brak |  |  |
 | `input.CONTROL_SWITCH.time` | pole | brak |  |  |
-| `input.ACTION` | typ | brak |  |  |
-| `input.ACTION.GameMenu` | pole | brak |  |  |
-| `input.ACTION.Screenshot` | pole | brak |  |  |
-| `input.ACTION.Inventory` | pole | brak |  |  |
-| `input.ACTION.Console` | pole | brak |  |  |
-| `input.ACTION.MoveLeft` | pole | brak |  |  |
-| `input.ACTION.MoveRight` | pole | brak |  |  |
-| `input.ACTION.MoveForward` | pole | brak |  |  |
-| `input.ACTION.MoveBackward` | pole | brak |  |  |
-| `input.ACTION.Activate` | pole | brak |  |  |
-| `input.ACTION.Use` | pole | brak |  |  |
-| `input.ACTION.Jump` | pole | brak |  |  |
-| `input.ACTION.AutoMove` | pole | brak |  |  |
-| `input.ACTION.Journal` | pole | brak |  |  |
-| `input.ACTION.Run` | pole | brak |  |  |
-| `input.ACTION.CycleSpellLeft` | pole | brak |  |  |
-| `input.ACTION.CycleSpellRight` | pole | brak |  |  |
-| `input.ACTION.CycleWeaponLeft` | pole | brak |  |  |
-| `input.ACTION.CycleWeaponRight` | pole | brak |  |  |
-| `input.ACTION.AlwaysRun` | pole | brak |  |  |
-| `input.ACTION.Sneak` | pole | brak |  |  |
-| `input.ACTION.QuickSave` | pole | brak |  |  |
-| `input.ACTION.QuickLoad` | pole | brak |  |  |
-| `input.ACTION.QuickMenu` | pole | brak |  |  |
-| `input.ACTION.ToggleWeapon` | pole | brak |  |  |
-| `input.ACTION.ToggleSpell` | pole | brak |  |  |
-| `input.ACTION.TogglePOV` | pole | brak |  |  |
-| `input.ACTION.QuickKey1` | pole | brak |  |  |
-| `input.ACTION.QuickKey2` | pole | brak |  |  |
-| `input.ACTION.QuickKey3` | pole | brak |  |  |
-| `input.ACTION.QuickKey4` | pole | brak |  |  |
-| `input.ACTION.QuickKey5` | pole | brak |  |  |
-| `input.ACTION.QuickKey6` | pole | brak |  |  |
-| `input.ACTION.QuickKey7` | pole | brak |  |  |
-| `input.ACTION.QuickKey8` | pole | brak |  |  |
-| `input.ACTION.QuickKey9` | pole | brak |  |  |
-| `input.ACTION.QuickKey10` | pole | brak |  |  |
-| `input.ACTION.QuickKeysMenu` | pole | brak |  |  |
-| `input.ACTION.ToggleHUD` | pole | brak |  |  |
-| `input.ACTION.ToggleDebug` | pole | brak |  |  |
-| `input.ACTION.ZoomIn` | pole | brak |  |  |
-| `input.ACTION.ZoomOut` | pole | brak |  |  |
-| `input.ACTION.TogglePostProcessorHUD` | pole | brak |  |  |
-| `input.CONTROLLER_BUTTON` | typ | brak |  |  |
-| `input.CONTROLLER_BUTTON.A` | pole | brak |  |  |
-| `input.CONTROLLER_BUTTON.B` | pole | brak |  |  |
-| `input.CONTROLLER_BUTTON.X` | pole | brak |  |  |
-| `input.CONTROLLER_BUTTON.Y` | pole | brak |  |  |
-| `input.CONTROLLER_BUTTON.Back` | pole | brak |  |  |
-| `input.CONTROLLER_BUTTON.Guide` | pole | brak |  |  |
-| `input.CONTROLLER_BUTTON.Start` | pole | brak |  |  |
-| `input.CONTROLLER_BUTTON.LeftStick` | pole | brak |  |  |
-| `input.CONTROLLER_BUTTON.RightStick` | pole | brak |  |  |
-| `input.CONTROLLER_BUTTON.LeftShoulder` | pole | brak |  |  |
-| `input.CONTROLLER_BUTTON.RightShoulder` | pole | brak |  |  |
-| `input.CONTROLLER_BUTTON.DPadUp` | pole | brak |  |  |
-| `input.CONTROLLER_BUTTON.DPadDown` | pole | brak |  |  |
-| `input.CONTROLLER_BUTTON.DPadLeft` | pole | brak |  |  |
-| `input.CONTROLLER_BUTTON.DPadRight` | pole | brak |  |  |
-| `input.CONTROLLER_BUTTON.Misc1` | pole | brak |  |  |
-| `input.CONTROLLER_BUTTON.Paddle1` | pole | brak |  |  |
-| `input.CONTROLLER_BUTTON.Paddle2` | pole | brak |  |  |
-| `input.CONTROLLER_BUTTON.Paddle3` | pole | brak |  |  |
-| `input.CONTROLLER_BUTTON.Paddle4` | pole | brak |  |  |
-| `input.CONTROLLER_BUTTON.Touchpad` | pole | brak |  |  |
-| `input.CONTROLLER_AXIS` | typ | brak |  |  |
-| `input.CONTROLLER_AXIS.1)` | pole | brak |  |  |
-| `input.CONTROLLER_AXIS.menu)` | pole | brak |  |  |
+| `input.ACTION` | typ | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.GameMenu` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.Screenshot` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.Inventory` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.Console` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.MoveLeft` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.MoveRight` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.MoveForward` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.MoveBackward` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.Activate` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.Use` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.Jump` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.AutoMove` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.Journal` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.Run` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.CycleSpellLeft` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.CycleSpellRight` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.CycleWeaponLeft` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.CycleWeaponRight` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.AlwaysRun` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.Sneak` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickSave` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickLoad` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickMenu` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.ToggleWeapon` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.ToggleSpell` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.TogglePOV` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickKey1` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickKey2` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickKey3` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickKey4` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickKey5` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickKey6` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickKey7` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickKey8` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickKey9` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickKey10` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickKeysMenu` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.ToggleHUD` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.ToggleDebug` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.ZoomIn` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.ZoomOut` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.TogglePostProcessorHUD` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_BUTTON` | typ | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_BUTTON.A` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_BUTTON.B` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_BUTTON.X` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_BUTTON.Y` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_BUTTON.Back` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_BUTTON.Guide` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_BUTTON.Start` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_BUTTON.LeftStick` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_BUTTON.RightStick` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_BUTTON.LeftShoulder` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_BUTTON.RightShoulder` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_BUTTON.DPadUp` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_BUTTON.DPadDown` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_BUTTON.DPadLeft` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_BUTTON.DPadRight` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_BUTTON.Misc1` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_BUTTON.Paddle1` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_BUTTON.Paddle2` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_BUTTON.Paddle3` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_BUTTON.Paddle4` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_BUTTON.Touchpad` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_AXIS` | typ | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_AXIS.1)` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_AXIS.menu)` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
 | `input.KeyCode` | typ | brak |  |  |
-| `input.KEY` | typ | brak |  |  |
-| `input.KEY._0` | pole | brak |  |  |
-| `input.KEY._1` | pole | brak |  |  |
-| `input.KEY._2` | pole | brak |  |  |
-| `input.KEY._3` | pole | brak |  |  |
-| `input.KEY._4` | pole | brak |  |  |
-| `input.KEY._5` | pole | brak |  |  |
-| `input.KEY._6` | pole | brak |  |  |
-| `input.KEY._7` | pole | brak |  |  |
-| `input.KEY._8` | pole | brak |  |  |
-| `input.KEY._9` | pole | brak |  |  |
-| `input.KEY.NP_0` | pole | brak |  |  |
-| `input.KEY.NP_1` | pole | brak |  |  |
-| `input.KEY.NP_2` | pole | brak |  |  |
-| `input.KEY.NP_3` | pole | brak |  |  |
-| `input.KEY.NP_4` | pole | brak |  |  |
-| `input.KEY.NP_5` | pole | brak |  |  |
-| `input.KEY.NP_6` | pole | brak |  |  |
-| `input.KEY.NP_7` | pole | brak |  |  |
-| `input.KEY.NP_8` | pole | brak |  |  |
-| `input.KEY.NP_9` | pole | brak |  |  |
-| `input.KEY.NP_Divide` | pole | brak |  |  |
-| `input.KEY.NP_Enter` | pole | brak |  |  |
-| `input.KEY.NP_Minus` | pole | brak |  |  |
-| `input.KEY.NP_Multiply` | pole | brak |  |  |
-| `input.KEY.NP_Delete` | pole | brak |  |  |
-| `input.KEY.NP_Plus` | pole | brak |  |  |
-| `input.KEY.F1` | pole | brak |  |  |
-| `input.KEY.F2` | pole | brak |  |  |
-| `input.KEY.F3` | pole | brak |  |  |
-| `input.KEY.F4` | pole | brak |  |  |
-| `input.KEY.F5` | pole | brak |  |  |
-| `input.KEY.F6` | pole | brak |  |  |
-| `input.KEY.F7` | pole | brak |  |  |
-| `input.KEY.F8` | pole | brak |  |  |
-| `input.KEY.F9` | pole | brak |  |  |
-| `input.KEY.F10` | pole | brak |  |  |
-| `input.KEY.F11` | pole | brak |  |  |
-| `input.KEY.F12` | pole | brak |  |  |
-| `input.KEY.A` | pole | brak |  |  |
-| `input.KEY.B` | pole | brak |  |  |
-| `input.KEY.C` | pole | brak |  |  |
-| `input.KEY.D` | pole | brak |  |  |
-| `input.KEY.E` | pole | brak |  |  |
-| `input.KEY.F` | pole | brak |  |  |
-| `input.KEY.G` | pole | brak |  |  |
-| `input.KEY.H` | pole | brak |  |  |
-| `input.KEY.I` | pole | brak |  |  |
-| `input.KEY.J` | pole | brak |  |  |
-| `input.KEY.K` | pole | brak |  |  |
-| `input.KEY.L` | pole | brak |  |  |
-| `input.KEY.M` | pole | brak |  |  |
-| `input.KEY.N` | pole | brak |  |  |
-| `input.KEY.O` | pole | brak |  |  |
-| `input.KEY.P` | pole | brak |  |  |
-| `input.KEY.Q` | pole | brak |  |  |
-| `input.KEY.R` | pole | brak |  |  |
-| `input.KEY.S` | pole | brak |  |  |
-| `input.KEY.T` | pole | brak |  |  |
-| `input.KEY.U` | pole | brak |  |  |
-| `input.KEY.V` | pole | brak |  |  |
-| `input.KEY.W` | pole | brak |  |  |
-| `input.KEY.X` | pole | brak |  |  |
-| `input.KEY.Y` | pole | brak |  |  |
-| `input.KEY.Z` | pole | brak |  |  |
-| `input.KEY.LeftArrow` | pole | brak |  |  |
-| `input.KEY.RightArrow` | pole | brak |  |  |
-| `input.KEY.UpArrow` | pole | brak |  |  |
-| `input.KEY.DownArrow` | pole | brak |  |  |
-| `input.KEY.LeftAlt` | pole | brak |  |  |
-| `input.KEY.LeftCtrl` | pole | brak |  |  |
-| `input.KEY.LeftBracket` | pole | brak |  |  |
-| `input.KEY.LeftSuper` | pole | brak |  |  |
-| `input.KEY.LeftShift` | pole | brak |  |  |
-| `input.KEY.RightAlt` | pole | brak |  |  |
-| `input.KEY.RightCtrl` | pole | brak |  |  |
-| `input.KEY.RightBracket` | pole | brak |  |  |
-| `input.KEY.RightSuper` | pole | brak |  |  |
-| `input.KEY.RightShift` | pole | brak |  |  |
-| `input.KEY.Apostrophe` | pole | brak |  |  |
-| `input.KEY.BackSlash` | pole | brak |  |  |
-| `input.KEY.Backspace` | pole | brak |  |  |
-| `input.KEY.CapsLock` | pole | brak |  |  |
-| `input.KEY.Comma` | pole | brak |  |  |
-| `input.KEY.Delete` | pole | brak |  |  |
-| `input.KEY.End` | pole | brak |  |  |
-| `input.KEY.Enter` | pole | brak |  |  |
-| `input.KEY.Equals` | pole | brak |  |  |
-| `input.KEY.Escape` | pole | brak |  |  |
-| `input.KEY.Home` | pole | brak |  |  |
-| `input.KEY.Insert` | pole | brak |  |  |
-| `input.KEY.Minus` | pole | brak |  |  |
-| `input.KEY.NumLock` | pole | brak |  |  |
-| `input.KEY.PageDown` | pole | brak |  |  |
-| `input.KEY.PageUp` | pole | brak |  |  |
-| `input.KEY.Pause` | pole | brak |  |  |
-| `input.KEY.Period` | pole | brak |  |  |
-| `input.KEY.PrintScreen` | pole | brak |  |  |
-| `input.KEY.ScrollLock` | pole | brak |  |  |
-| `input.KEY.Semicolon` | pole | brak |  |  |
-| `input.KEY.Slash` | pole | brak |  |  |
-| `input.KEY.Space` | pole | brak |  |  |
-| `input.KEY.Tab` | pole | brak |  |  |
-| `input.KeyboardEvent` | typ | brak |  |  |
-| `input.KeyboardEvent.otherwise).` | pole | brak |  |  |
-| `input.KeyboardEvent.code.` | pole | brak |  |  |
-| `input.KeyboardEvent.pressed.` | pole | brak |  |  |
+| `input.KEY` | typ | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY._0` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY._1` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY._2` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY._3` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY._4` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY._5` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY._6` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY._7` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY._8` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY._9` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.NP_0` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.NP_1` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.NP_2` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.NP_3` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.NP_4` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.NP_5` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.NP_6` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.NP_7` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.NP_8` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.NP_9` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.NP_Divide` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.NP_Enter` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.NP_Minus` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.NP_Multiply` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.NP_Delete` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.NP_Plus` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.F1` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.F2` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.F3` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.F4` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.F5` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.F6` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.F7` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.F8` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.F9` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.F10` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.F11` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.F12` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.A` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.B` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.C` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.D` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.E` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.F` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.G` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.H` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.I` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.J` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.K` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.L` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.M` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.N` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.O` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.P` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.Q` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.R` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.S` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.T` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.U` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.V` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.W` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.X` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.Y` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.Z` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.LeftArrow` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.RightArrow` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.UpArrow` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.DownArrow` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.LeftAlt` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.LeftCtrl` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.LeftBracket` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.LeftSuper` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.LeftShift` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.RightAlt` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.RightCtrl` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.RightBracket` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.RightSuper` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.RightShift` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.Apostrophe` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.BackSlash` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.Backspace` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.CapsLock` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.Comma` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.Delete` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.End` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.Enter` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.Equals` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.Escape` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.Home` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.Insert` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.Minus` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.NumLock` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.PageDown` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.PageUp` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.Pause` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.Period` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.PrintScreen` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.ScrollLock` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.Semicolon` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.Slash` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.Space` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KEY.Tab` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.KeyboardEvent` | typ | zgodne | godot/tests/test_lua_builtin.gd | KeyEvent (SDL_Keysym): code/symbol/withShift… z klawiszy Godota (MWSdlKeys) |
+| `input.KeyboardEvent.otherwise).` | pole | zgodne | godot/tests/test_lua_builtin.gd | KeyEvent (SDL_Keysym): code/symbol/withShift… z klawiszy Godota (MWSdlKeys) |
+| `input.KeyboardEvent.code.` | pole | zgodne | godot/tests/test_lua_builtin.gd | KeyEvent (SDL_Keysym): code/symbol/withShift… z klawiszy Godota (MWSdlKeys) |
+| `input.KeyboardEvent.pressed.` | pole | zgodne | godot/tests/test_lua_builtin.gd | KeyEvent (SDL_Keysym): code/symbol/withShift… z klawiszy Godota (MWSdlKeys) |
 | `input.TouchEvent` | typ | brak |  |  |
 | `input.TouchEvent.page).` | pole | brak |  |  |
 | `input.TouchEvent.multitouch).` | pole | brak |  |  |
 | `input.TouchEvent.corner),` | pole | brak |  |  |
 | `input.TouchEvent.finger.` | pole | brak |  |  |
 | `input.ActionType` | typ | brak |  |  |
-| `input.ACTION_TYPE` | typ | brak |  |  |
-| `input.ACTION_TYPE.Boolean` | pole | brak |  |  |
-| `input.ACTION_TYPE.Number` | pole | brak |  |  |
-| `input.ACTION_TYPE.Range` | pole | brak |  |  |
-| `input.ActionInfo` | typ | brak |  |  |
+| `input.ACTION_TYPE` | typ | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
+| `input.ACTION_TYPE.Boolean` | pole | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
+| `input.ACTION_TYPE.Number` | pole | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
+| `input.ACTION_TYPE.Range` | pole | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
+| `input.ActionInfo` | typ | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
 | `input.Actioninfo.key` | pole | brak |  |  |
 | `input.Actioninfo.type` | pole | brak |  |  |
 | `input.Actioninfo.keys` | pole | brak |  |  |
 | `input.Actioninfo.name` | pole | brak |  |  |
 | `input.Actioninfo.description` | pole | brak |  |  |
 | `input.Actioninfo.action` | pole | brak |  |  |
-| `input.actions` | pole | brak |  |  |
-| `input.registerAction` | funkcja | brak |  |  |
-| `input.bindAction` | funkcja | brak |  |  |
-| `input.registerActionHandler` | funkcja | brak |  |  |
-| `input.getBooleanActionValue` | funkcja | brak |  |  |
-| `input.getNumberActionValue` | funkcja | brak |  |  |
-| `input.getRangeActionValue` | funkcja | brak |  |  |
-| `input.TriggerInfo` | typ | brak |  |  |
-| `input.TriggerInfo.key` | pole | brak |  |  |
-| `input.TriggerInfo.keys` | pole | brak |  |  |
-| `input.TriggerInfo.name` | pole | brak |  |  |
-| `input.TriggerInfo.description` | pole | brak |  |  |
-| `input.triggers` | pole | brak |  |  |
-| `input.registerTrigger` | funkcja | brak |  |  |
-| `input.registerTriggerHandler` | funkcja | brak |  |  |
-| `input.activateTrigger` | funkcja | brak |  |  |
+| `input.actions` | pole | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
+| `input.registerAction` | funkcja | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
+| `input.bindAction` | funkcja | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
+| `input.registerActionHandler` | funkcja | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
+| `input.getBooleanActionValue` | funkcja | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
+| `input.getNumberActionValue` | funkcja | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
+| `input.getRangeActionValue` | funkcja | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
+| `input.TriggerInfo` | typ | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
+| `input.TriggerInfo.key` | pole | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
+| `input.TriggerInfo.keys` | pole | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
+| `input.TriggerInfo.name` | pole | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
+| `input.TriggerInfo.description` | pole | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
+| `input.triggers` | pole | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
+| `input.registerTrigger` | funkcja | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
+| `input.registerTriggerHandler` | funkcja | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
+| `input.activateTrigger` | funkcja | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
 
 ## `openmw.interfaces`
 
 | Symbol | Rodzaj | Status | Test | Uwagi |
 |---|---|---|---|---|
-| `interfaces.Activation` | pole | brak |  |  |
-| `interfaces.AnimationController` | pole | brak |  |  |
-| `interfaces.AI` | pole | brak |  |  |
-| `interfaces.Camera` | pole | brak |  |  |
-| `interfaces.Combat` | pole | brak |  |  |
-| `interfaces.MWUI` | pole | brak |  |  |
-| `interfaces.Settings` | pole | brak |  |  |
-| `interfaces.UI` | pole | brak |  |  |
-| `interfaces.ItemUsage` | pole | brak |  |  |
-| `interfaces.SkillProgression` | pole | brak |  |  |
-| `interfaces.Crimes` | pole | brak |  |  |
-| `interfaces.__index` | funkcja | brak |  |  |
+| `interfaces.Activation` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | I.Settings, I.MWUI, I.UI, I.SkillProgression – oryginalne skrypty OpenMW (godot/mwlua/builtin_scripts.json); pozostałe interfejsy – skrypty zablokowane |
+| `interfaces.AnimationController` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | I.Settings, I.MWUI, I.UI, I.SkillProgression – oryginalne skrypty OpenMW (godot/mwlua/builtin_scripts.json); pozostałe interfejsy – skrypty zablokowane |
+| `interfaces.AI` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | I.Settings, I.MWUI, I.UI, I.SkillProgression – oryginalne skrypty OpenMW (godot/mwlua/builtin_scripts.json); pozostałe interfejsy – skrypty zablokowane |
+| `interfaces.Camera` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | I.Settings, I.MWUI, I.UI, I.SkillProgression – oryginalne skrypty OpenMW (godot/mwlua/builtin_scripts.json); pozostałe interfejsy – skrypty zablokowane |
+| `interfaces.Combat` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | I.Settings, I.MWUI, I.UI, I.SkillProgression – oryginalne skrypty OpenMW (godot/mwlua/builtin_scripts.json); pozostałe interfejsy – skrypty zablokowane |
+| `interfaces.MWUI` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | I.Settings, I.MWUI, I.UI, I.SkillProgression – oryginalne skrypty OpenMW (godot/mwlua/builtin_scripts.json); pozostałe interfejsy – skrypty zablokowane |
+| `interfaces.Settings` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | I.Settings, I.MWUI, I.UI, I.SkillProgression – oryginalne skrypty OpenMW (godot/mwlua/builtin_scripts.json); pozostałe interfejsy – skrypty zablokowane |
+| `interfaces.UI` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | I.Settings, I.MWUI, I.UI, I.SkillProgression – oryginalne skrypty OpenMW (godot/mwlua/builtin_scripts.json); pozostałe interfejsy – skrypty zablokowane |
+| `interfaces.ItemUsage` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | I.Settings, I.MWUI, I.UI, I.SkillProgression – oryginalne skrypty OpenMW (godot/mwlua/builtin_scripts.json); pozostałe interfejsy – skrypty zablokowane |
+| `interfaces.SkillProgression` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | I.Settings, I.MWUI, I.UI, I.SkillProgression – oryginalne skrypty OpenMW (godot/mwlua/builtin_scripts.json); pozostałe interfejsy – skrypty zablokowane |
+| `interfaces.Crimes` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | I.Settings, I.MWUI, I.UI, I.SkillProgression – oryginalne skrypty OpenMW (godot/mwlua/builtin_scripts.json); pozostałe interfejsy – skrypty zablokowane |
+| `interfaces.__index` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | I.Settings, I.MWUI, I.UI, I.SkillProgression – oryginalne skrypty OpenMW (godot/mwlua/builtin_scripts.json); pozostałe interfejsy – skrypty zablokowane |
 
 ## `openmw.markup`
 
 | Symbol | Rodzaj | Status | Test | Uwagi |
 |---|---|---|---|---|
-| `markup.decodeYaml` | funkcja | brak |  |  |
-| `markup.loadYaml` | funkcja | brak |  |  |
+| `markup.decodeYaml` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | components/lua/yamlloader.cpp (yaml-cpp w wersji OpenMW) + markupbindings z jawnym VFS |
+| `markup.loadYaml` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | components/lua/yamlloader.cpp (yaml-cpp w wersji OpenMW) + markupbindings z jawnym VFS |
 
 ## `openmw.menu`
 
 | Symbol | Rodzaj | Status | Test | Uwagi |
 |---|---|---|---|---|
-| `menu.STATE` | typ | brak |  |  |
-| `menu.STATE.NoGame` | pole | brak |  |  |
-| `menu.STATE.Running` | pole | brak |  |  |
-| `menu.STATE.Ended` | pole | brak |  |  |
-| `menu.getState` | funkcja | brak |  |  |
-| `menu.newGame` | funkcja | brak |  |  |
-| `menu.loadGame` | funkcja | brak |  |  |
-| `menu.deleteGame` | funkcja | brak |  |  |
-| `menu.getCurrentSaveDir` | funkcja | brak |  |  |
-| `menu.saveGame` | funkcja | brak |  |  |
-| `menu.SaveInfo` | typ | brak |  |  |
-| `menu.SaveInfo.description` | pole | brak |  |  |
-| `menu.SaveInfo.playerName` | pole | brak |  |  |
-| `menu.SaveInfo.playerLevel` | pole | brak |  |  |
-| `menu.SaveInfo.timePlayed` | pole | brak |  |  |
-| `menu.SaveInfo.creationTime` | pole | brak |  |  |
-| `menu.SaveInfo.contentFiles` | pole | brak |  |  |
-| `menu.getSaves` | funkcja | brak |  |  |
-| `menu.getAllSaves` | funkcja | brak |  |  |
-| `menu.quit` | funkcja | brak |  |  |
+| `menu.STATE` | typ | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
+| `menu.STATE.NoGame` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
+| `menu.STATE.Running` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
+| `menu.STATE.Ended` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
+| `menu.getState` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
+| `menu.newGame` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
+| `menu.loadGame` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
+| `menu.deleteGame` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
+| `menu.getCurrentSaveDir` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
+| `menu.saveGame` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
+| `menu.SaveInfo` | typ | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
+| `menu.SaveInfo.description` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
+| `menu.SaveInfo.playerName` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
+| `menu.SaveInfo.playerLevel` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
+| `menu.SaveInfo.timePlayed` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
+| `menu.SaveInfo.creationTime` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
+| `menu.SaveInfo.contentFiles` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
+| `menu.getSaves` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
+| `menu.getAllSaves` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
+| `menu.quit` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
 
 ## `openmw.nearby`
 
@@ -1283,24 +1283,24 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 
 | Symbol | Rodzaj | Status | Test | Uwagi |
 |---|---|---|---|---|
-| `storage.LIFE_TIME` | pole | brak |  |  |
-| `storage.LifeTime` | typ | brak |  |  |
-| `storage.LifeTime.Persistent` | pole | brak |  |  |
-| `storage.LifeTime.GameSession` | pole | brak |  |  |
-| `storage.LifeTime.Temporary` | pole | brak |  |  |
-| `storage.globalSection` | funkcja | brak |  |  |
-| `storage.playerSection` | funkcja | brak |  |  |
-| `storage.allGlobalSections` | funkcja | brak |  |  |
-| `storage.allPlayerSections` | funkcja | brak |  |  |
-| `storage.StorageSection` | typ | brak |  |  |
-| `storage.StorageSection.get` | funkcja | brak |  |  |
-| `storage.StorageSection.getCopy` | funkcja | brak |  |  |
-| `storage.StorageSection.subscribe` | funkcja | brak |  |  |
-| `storage.StorageSection.asTable` | funkcja | brak |  |  |
-| `storage.StorageSection.reset` | funkcja | brak |  |  |
-| `storage.StorageSection.removeOnExit` | funkcja | brak |  |  |
-| `storage.StorageSection.setLifeTime` | funkcja | brak |  |  |
-| `storage.StorageSection.set` | funkcja | brak |  |  |
+| `storage.LIFE_TIME` | pole | oryginał | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | components/lua/storage.cpp bez zmian; global_storage.bin / player_storage.bin w katalogu nad zapisami, zapis przy wyjściu |
+| `storage.LifeTime` | typ | oryginał | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | components/lua/storage.cpp bez zmian; global_storage.bin / player_storage.bin w katalogu nad zapisami, zapis przy wyjściu |
+| `storage.LifeTime.Persistent` | pole | oryginał | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | components/lua/storage.cpp bez zmian; global_storage.bin / player_storage.bin w katalogu nad zapisami, zapis przy wyjściu |
+| `storage.LifeTime.GameSession` | pole | oryginał | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | components/lua/storage.cpp bez zmian; global_storage.bin / player_storage.bin w katalogu nad zapisami, zapis przy wyjściu |
+| `storage.LifeTime.Temporary` | pole | oryginał | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | components/lua/storage.cpp bez zmian; global_storage.bin / player_storage.bin w katalogu nad zapisami, zapis przy wyjściu |
+| `storage.globalSection` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | components/lua/storage.cpp bez zmian; global_storage.bin / player_storage.bin w katalogu nad zapisami, zapis przy wyjściu |
+| `storage.playerSection` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | components/lua/storage.cpp bez zmian; global_storage.bin / player_storage.bin w katalogu nad zapisami, zapis przy wyjściu |
+| `storage.allGlobalSections` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | components/lua/storage.cpp bez zmian; global_storage.bin / player_storage.bin w katalogu nad zapisami, zapis przy wyjściu |
+| `storage.allPlayerSections` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | components/lua/storage.cpp bez zmian; global_storage.bin / player_storage.bin w katalogu nad zapisami, zapis przy wyjściu |
+| `storage.StorageSection` | typ | oryginał | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | components/lua/storage.cpp bez zmian; global_storage.bin / player_storage.bin w katalogu nad zapisami, zapis przy wyjściu |
+| `storage.StorageSection.get` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | components/lua/storage.cpp bez zmian; global_storage.bin / player_storage.bin w katalogu nad zapisami, zapis przy wyjściu |
+| `storage.StorageSection.getCopy` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | components/lua/storage.cpp bez zmian; global_storage.bin / player_storage.bin w katalogu nad zapisami, zapis przy wyjściu |
+| `storage.StorageSection.subscribe` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | components/lua/storage.cpp bez zmian; global_storage.bin / player_storage.bin w katalogu nad zapisami, zapis przy wyjściu |
+| `storage.StorageSection.asTable` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | components/lua/storage.cpp bez zmian; global_storage.bin / player_storage.bin w katalogu nad zapisami, zapis przy wyjściu |
+| `storage.StorageSection.reset` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | components/lua/storage.cpp bez zmian; global_storage.bin / player_storage.bin w katalogu nad zapisami, zapis przy wyjściu |
+| `storage.StorageSection.removeOnExit` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | components/lua/storage.cpp bez zmian; global_storage.bin / player_storage.bin w katalogu nad zapisami, zapis przy wyjściu |
+| `storage.StorageSection.setLifeTime` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | components/lua/storage.cpp bez zmian; global_storage.bin / player_storage.bin w katalogu nad zapisami, zapis przy wyjściu |
+| `storage.StorageSection.set` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | components/lua/storage.cpp bez zmian; global_storage.bin / player_storage.bin w katalogu nad zapisami, zapis przy wyjściu |
 
 ## `openmw.types`
 
@@ -1312,7 +1312,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.Actor.getBarterGold` | funkcja | brak |  |  |
 | `types.Actor.setBarterGold` | funkcja | brak |  |  |
 | `types.Actor.isDead` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
-| `types.Actor.isDeathFinished` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
+| `types.Actor.isDeathFinished` | funkcja | zaimplementowane | godot/tests/test_lua_lifecycle.gd | koniec animacji śmierci (notifyDied) |
 | `types.Actor.getPathfindingAgentBounds` | funkcja | brak |  |  |
 | `types.Actor.isInActorsProcessingRange` | funkcja | brak |  |  |
 | `types.Actor.objectIsInstance` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
@@ -1343,13 +1343,13 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.STANCE.Weapon` | pole | brak |  |  |
 | `types.STANCE.Spell` | pole | brak |  |  |
 | `types.Actor.STANCE` | pole | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
-| `types.Actor.canMove` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
+| `types.Actor.canMove` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd | martwy / sparaliżowany → false |
 | `types.Actor.getRunSpeed` | funkcja | brak |  |  |
 | `types.Actor.getWalkSpeed` | funkcja | brak |  |  |
 | `types.Actor.getCurrentSpeed` | funkcja | brak |  |  |
 | `types.Actor.isOnGround` | funkcja | brak |  |  |
 | `types.Actor.isSwimming` | funkcja | brak |  |  |
-| `types.Actor.getStance` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
+| `types.Actor.getStance` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
 | `types.Actor.setStance` | funkcja | brak |  |  |
 | `types.Actor.hasEquipped` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
 | `types.EquipmentTable` | typ | brak |  |  |
@@ -1377,100 +1377,100 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.ActorSpells.remove` | funkcja | brak |  |  |
 | `types.ActorSpells.clear` | funkcja | brak |  |  |
 | `types.ActorSpells.canUsePower` | funkcja | brak |  |  |
-| `types.SkillIncreasesForAttributeStats` | typ | brak |  |  |
-| `types.SkillIncreasesForAttributeStats.agility` | pole | brak |  |  |
-| `types.SkillIncreasesForAttributeStats.endurance` | pole | brak |  |  |
-| `types.SkillIncreasesForAttributeStats.intelligence` | pole | brak |  |  |
-| `types.SkillIncreasesForAttributeStats.luck` | pole | brak |  |  |
-| `types.SkillIncreasesForAttributeStats.personality` | pole | brak |  |  |
-| `types.SkillIncreasesForAttributeStats.speed` | pole | brak |  |  |
-| `types.SkillIncreasesForAttributeStats.strength` | pole | brak |  |  |
-| `types.SkillIncreasesForAttributeStats.willpower` | pole | brak |  |  |
-| `types.SkillIncreasesForSpecializationStats` | typ | brak |  |  |
-| `types.SkillIncreasesForSpecializationStats.combat` | pole | brak |  |  |
-| `types.SkillIncreasesForSpecializationStats.magic` | pole | brak |  |  |
-| `types.SkillIncreasesForSpecializationStats.stealth` | pole | brak |  |  |
-| `types.LevelStat` | typ | brak |  |  |
-| `types.LevelStat.current` | pole | brak |  |  |
-| `types.LevelStat.progress` | pole | brak |  |  |
-| `types.LevelStat.skillIncreasesForAttribute` | pole | brak |  |  |
-| `types.LevelStat.skillIncreasesForSpecialization` | pole | brak |  |  |
-| `types.DynamicStat` | typ | brak |  |  |
-| `types.DynamicStat.base` | pole | brak |  |  |
-| `types.DynamicStat.current` | pole | brak |  |  |
-| `types.DynamicStat.modifier` | pole | brak |  |  |
-| `types.AttributeStat` | typ | brak |  |  |
-| `types.AttributeStat.base` | pole | brak |  |  |
-| `types.AttributeStat.damage` | pole | brak |  |  |
-| `types.AttributeStat.modified` | pole | brak |  |  |
-| `types.AttributeStat.modifier` | pole | brak |  |  |
-| `types.SkillStat` | typ | brak |  |  |
-| `types.SkillStat.base` | pole | brak |  |  |
-| `types.SkillStat.damage` | pole | brak |  |  |
-| `types.SkillStat.modified` | pole | brak |  |  |
-| `types.SkillStat.modifier` | pole | brak |  |  |
-| `types.SkillStat.progress` | pole | brak |  |  |
-| `types.AIStat` | typ | brak |  |  |
-| `types.AIStat.base` | pole | brak |  |  |
-| `types.AIStat.modifier` | pole | brak |  |  |
-| `types.AIStat.modified` | pole | brak |  |  |
-| `types.ReputationStat` | typ | brak |  |  |
-| `types.ReputationStat.current` | pole | brak |  |  |
-| `types.DynamicStats` | typ | brak |  |  |
-| `types.DynamicStats.health` | funkcja | brak |  |  |
-| `types.DynamicStats.magicka` | funkcja | brak |  |  |
-| `types.DynamicStats.fatigue` | funkcja | brak |  |  |
-| `types.AIStats` | typ | brak |  |  |
-| `types.AIStats.alarm` | funkcja | brak |  |  |
-| `types.AIStats.fight` | funkcja | brak |  |  |
-| `types.AIStats.flee` | funkcja | brak |  |  |
-| `types.AIStats.hello` | funkcja | brak |  |  |
-| `types.AttributeStats` | typ | brak |  |  |
-| `types.AttributeStats.strength` | funkcja | brak |  |  |
-| `types.AttributeStats.intelligence` | funkcja | brak |  |  |
-| `types.AttributeStats.willpower` | funkcja | brak |  |  |
-| `types.AttributeStats.agility` | funkcja | brak |  |  |
-| `types.AttributeStats.speed` | funkcja | brak |  |  |
-| `types.AttributeStats.endurance` | funkcja | brak |  |  |
-| `types.AttributeStats.personality` | funkcja | brak |  |  |
-| `types.AttributeStats.luck` | funkcja | brak |  |  |
-| `types.SkillStats` | typ | brak |  |  |
-| `types.SkillStats.block` | funkcja | brak |  |  |
-| `types.SkillStats.armorer` | funkcja | brak |  |  |
-| `types.SkillStats.mediumarmor` | funkcja | brak |  |  |
-| `types.SkillStats.heavyarmor` | funkcja | brak |  |  |
-| `types.SkillStats.bluntweapon` | funkcja | brak |  |  |
-| `types.SkillStats.longblade` | funkcja | brak |  |  |
-| `types.SkillStats.axe` | funkcja | brak |  |  |
-| `types.SkillStats.spear` | funkcja | brak |  |  |
-| `types.SkillStats.athletics` | funkcja | brak |  |  |
-| `types.SkillStats.enchant` | funkcja | brak |  |  |
-| `types.SkillStats.destruction` | funkcja | brak |  |  |
-| `types.SkillStats.alteration` | funkcja | brak |  |  |
-| `types.SkillStats.illusion` | funkcja | brak |  |  |
-| `types.SkillStats.conjuration` | funkcja | brak |  |  |
-| `types.SkillStats.mysticism` | funkcja | brak |  |  |
-| `types.SkillStats.restoration` | funkcja | brak |  |  |
-| `types.SkillStats.alchemy` | funkcja | brak |  |  |
-| `types.SkillStats.unarmored` | funkcja | brak |  |  |
-| `types.SkillStats.security` | funkcja | brak |  |  |
-| `types.SkillStats.sneak` | funkcja | brak |  |  |
-| `types.SkillStats.acrobatics` | funkcja | brak |  |  |
-| `types.SkillStats.lightarmor` | funkcja | brak |  |  |
-| `types.SkillStats.shortblade` | funkcja | brak |  |  |
-| `types.SkillStats.marksman` | funkcja | brak |  |  |
-| `types.SkillStats.mercantile` | funkcja | brak |  |  |
-| `types.SkillStats.speechcraft` | funkcja | brak |  |  |
-| `types.SkillStats.handtohand` | funkcja | brak |  |  |
-| `types.ActorStats` | typ | brak |  |  |
-| `types.ActorStats.dynamic` | pole | brak |  |  |
-| `types.ActorStats.attributes` | pole | brak |  |  |
-| `types.ActorStats.ai` | pole | brak |  |  |
-| `types.ActorStats.level` | funkcja | brak |  |  |
-| `types.Actor.stats` | pole | brak |  |  |
-| `types.NpcStats` | typ | brak |  |  |
-| `types.NpcStats.skills` | pole | brak |  |  |
-| `types.NpcStats.reputation` | pole | brak |  |  |
+| `types.SkillIncreasesForAttributeStats` | typ | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.SkillIncreasesForAttributeStats.agility` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.SkillIncreasesForAttributeStats.endurance` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.SkillIncreasesForAttributeStats.intelligence` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.SkillIncreasesForAttributeStats.luck` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.SkillIncreasesForAttributeStats.personality` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.SkillIncreasesForAttributeStats.speed` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.SkillIncreasesForAttributeStats.strength` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.SkillIncreasesForAttributeStats.willpower` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.SkillIncreasesForSpecializationStats` | typ | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.SkillIncreasesForSpecializationStats.combat` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.SkillIncreasesForSpecializationStats.magic` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.SkillIncreasesForSpecializationStats.stealth` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.LevelStat` | typ | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (pamięć podręczna self, StatUpdateAction, porównanie api11b); NPC – odczyt z rekordu, zapis nie zmienia mechaniki portu |
+| `types.LevelStat.current` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (pamięć podręczna self, StatUpdateAction, porównanie api11b); NPC – odczyt z rekordu, zapis nie zmienia mechaniki portu |
+| `types.LevelStat.progress` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (pamięć podręczna self, StatUpdateAction, porównanie api11b); NPC – odczyt z rekordu, zapis nie zmienia mechaniki portu |
+| `types.LevelStat.skillIncreasesForAttribute` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (pamięć podręczna self, StatUpdateAction, porównanie api11b); NPC – odczyt z rekordu, zapis nie zmienia mechaniki portu |
+| `types.LevelStat.skillIncreasesForSpecialization` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (pamięć podręczna self, StatUpdateAction, porównanie api11b); NPC – odczyt z rekordu, zapis nie zmienia mechaniki portu |
+| `types.DynamicStat` | typ | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | gracz – base/current/modifier; NPC – bieżące zdrowie z walki portu, reszta z rekordu |
+| `types.DynamicStat.base` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | gracz – base/current/modifier; NPC – bieżące zdrowie z walki portu, reszta z rekordu |
+| `types.DynamicStat.current` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | gracz – base/current/modifier; NPC – bieżące zdrowie z walki portu, reszta z rekordu |
+| `types.DynamicStat.modifier` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | gracz – base/current/modifier; NPC – bieżące zdrowie z walki portu, reszta z rekordu |
+| `types.AttributeStat` | typ | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.AttributeStat.base` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.AttributeStat.damage` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.AttributeStat.modified` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.AttributeStat.modifier` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStat` | typ | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStat.base` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStat.damage` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStat.modified` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStat.modifier` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStat.progress` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.AIStat` | typ | częściowe | godot/tests/test_lua_builtin.gd | wartości z rekordu; zapis nie wpływa na AI portu |
+| `types.AIStat.base` | pole | częściowe | godot/tests/test_lua_builtin.gd | wartości z rekordu; zapis nie wpływa na AI portu |
+| `types.AIStat.modifier` | pole | częściowe | godot/tests/test_lua_builtin.gd | wartości z rekordu; zapis nie wpływa na AI portu |
+| `types.AIStat.modified` | pole | częściowe | godot/tests/test_lua_builtin.gd | wartości z rekordu; zapis nie wpływa na AI portu |
+| `types.ReputationStat` | typ | częściowe | godot/tests/test_lua_builtin.gd | wartości z rekordu; zapis nie wpływa na AI portu |
+| `types.ReputationStat.current` | pole | częściowe | godot/tests/test_lua_builtin.gd | wartości z rekordu; zapis nie wpływa na AI portu |
+| `types.DynamicStats` | typ | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | gracz – base/current/modifier; NPC – bieżące zdrowie z walki portu, reszta z rekordu |
+| `types.DynamicStats.health` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | gracz – base/current/modifier; NPC – bieżące zdrowie z walki portu, reszta z rekordu |
+| `types.DynamicStats.magicka` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | gracz – base/current/modifier; NPC – bieżące zdrowie z walki portu, reszta z rekordu |
+| `types.DynamicStats.fatigue` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | gracz – base/current/modifier; NPC – bieżące zdrowie z walki portu, reszta z rekordu |
+| `types.AIStats` | typ | częściowe | godot/tests/test_lua_builtin.gd | wartości z rekordu; zapis nie wpływa na AI portu |
+| `types.AIStats.alarm` | funkcja | częściowe | godot/tests/test_lua_builtin.gd | wartości z rekordu; zapis nie wpływa na AI portu |
+| `types.AIStats.fight` | funkcja | częściowe | godot/tests/test_lua_builtin.gd | wartości z rekordu; zapis nie wpływa na AI portu |
+| `types.AIStats.flee` | funkcja | częściowe | godot/tests/test_lua_builtin.gd | wartości z rekordu; zapis nie wpływa na AI portu |
+| `types.AIStats.hello` | funkcja | częściowe | godot/tests/test_lua_builtin.gd | wartości z rekordu; zapis nie wpływa na AI portu |
+| `types.AttributeStats` | typ | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.AttributeStats.strength` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.AttributeStats.intelligence` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.AttributeStats.willpower` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.AttributeStats.agility` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.AttributeStats.speed` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.AttributeStats.endurance` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.AttributeStats.personality` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.AttributeStats.luck` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats` | typ | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.block` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.armorer` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.mediumarmor` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.heavyarmor` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.bluntweapon` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.longblade` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.axe` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.spear` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.athletics` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.enchant` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.destruction` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.alteration` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.illusion` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.conjuration` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.mysticism` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.restoration` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.alchemy` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.unarmored` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.security` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.sneak` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.acrobatics` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.lightarmor` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.shortblade` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.marksman` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.mercantile` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.speechcraft` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.SkillStats.handtohand` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu |
+| `types.ActorStats` | typ | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | jak typy statystyk |
+| `types.ActorStats.dynamic` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | jak typy statystyk |
+| `types.ActorStats.attributes` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | jak typy statystyk |
+| `types.ActorStats.ai` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | jak typy statystyk |
+| `types.ActorStats.level` | funkcja | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | jak typy statystyk |
+| `types.Actor.stats` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | jak typy statystyk |
+| `types.NpcStats` | typ | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | jak typy statystyk |
+| `types.NpcStats.skills` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | jak typy statystyk |
+| `types.NpcStats.reputation` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | jak typy statystyk |
 | `types.Item` | pole | brak |  |  |
 | `types.Item.objectIsInstance` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
 | `types.Item.getEnchantmentCharge` | funkcja | brak |  |  |
@@ -1525,7 +1525,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.CreatureRecord.bloodType` | pole | brak |  |  |
 | `types.NPC` | pole | brak |  |  |
 | `types.NPC.baseType` | pole | brak |  |  |
-| `types.NPC.stats` | pole | brak |  |  |
+| `types.NPC.stats` | pole | częściowe | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | jak typy statystyk |
 | `types.NPC.createRecordDraft` | funkcja | brak |  |  |
 | `types.NPC.records` | pole | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
 | `types.NPC.objectIsInstance` | funkcja | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
@@ -1545,35 +1545,35 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.NPC.getBaseDisposition` | funkcja | brak |  |  |
 | `types.NPC.setBaseDisposition` | funkcja | brak |  |  |
 | `types.NPC.modifyBaseDisposition` | funkcja | brak |  |  |
-| `types.NPC.classes` | pole | brak |  |  |
+| `types.NPC.classes` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | id, name, attributes, majorSkills, minorSkills, specialization, isPlayable |
 | `types.Classes.records` | pole | brak |  |  |
 | `types.Classes.record` | funkcja | brak |  |  |
-| `types.ClassRecord` | typ | brak |  |  |
-| `types.ClassRecord.id` | pole | brak |  |  |
-| `types.ClassRecord.name` | pole | brak |  |  |
-| `types.ClassRecord.attributes` | pole | brak |  |  |
-| `types.ClassRecord.majorSkills` | pole | brak |  |  |
-| `types.ClassRecord.minorSkills` | pole | brak |  |  |
-| `types.ClassRecord.description` | pole | brak |  |  |
-| `types.ClassRecord.isPlayable` | pole | brak |  |  |
-| `types.ClassRecord.specialization` | pole | brak |  |  |
+| `types.ClassRecord` | typ | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.ClassRecord.id` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.ClassRecord.name` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.ClassRecord.attributes` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.ClassRecord.majorSkills` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.ClassRecord.minorSkills` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.ClassRecord.description` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.ClassRecord.isPlayable` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.ClassRecord.specialization` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
 | `types.NPC.isWerewolf` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
 | `types.NPC.setWerewolf` | funkcja | brak |  |  |
 | `types.NPC.record` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
-| `types.NPC.races` | pole | brak |  |  |
+| `types.NPC.races` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | id, name, skills, isPlayable, isBeast, height, weight, attributes; spells – lista id |
 | `types.Races.records` | pole | brak |  |  |
 | `types.Races.record` | funkcja | brak |  |  |
-| `types.RaceRecord` | typ | brak |  |  |
-| `types.RaceRecord.id` | pole | brak |  |  |
-| `types.RaceRecord.name` | pole | brak |  |  |
-| `types.RaceRecord.description` | pole | brak |  |  |
-| `types.RaceRecord.#number>` | pole | brak |  |  |
-| `types.RaceRecord.spells` | pole | brak |  |  |
-| `types.RaceRecord.isPlayable` | pole | brak |  |  |
-| `types.RaceRecord.isBeast` | pole | brak |  |  |
-| `types.RaceRecord.height` | pole | brak |  |  |
-| `types.RaceRecord.weight` | pole | brak |  |  |
-| `types.RaceRecord.#GenderedNumber>` | pole | brak |  |  |
+| `types.RaceRecord` | typ | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.RaceRecord.id` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.RaceRecord.name` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.RaceRecord.description` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.RaceRecord.#number>` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.RaceRecord.spells` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.RaceRecord.isPlayable` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.RaceRecord.isBeast` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.RaceRecord.height` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.RaceRecord.weight` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
+| `types.RaceRecord.#GenderedNumber>` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
 | `types.GenderedNumber` | typ | brak |  |  |
 | `types.GenderedNumber.male` | pole | brak |  |  |
 | `types.GenderedNumber.female` | pole | brak |  |  |
@@ -2008,7 +2008,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.Door.createRecordDraft` | funkcja | brak |  |  |
 | `types.Door.records` | pole | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
 | `types.Door.objectIsInstance` | funkcja | częściowe |  |  |
-| `types.Door.isTeleport` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
+| `types.Door.isTeleport` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
 | `types.Door.destPosition` | funkcja | brak |  |  |
 | `types.Door.destRotation` | funkcja | brak |  |  |
 | `types.Door.destCell` | funkcja | brak |  |  |
@@ -2092,78 +2092,78 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 
 | Symbol | Rodzaj | Status | Test | Uwagi |
 |---|---|---|---|---|
-| `ui.TYPE` | pole | brak |  |  |
-| `ui.ALIGNMENT` | typ | brak |  |  |
-| `ui.ALIGNMENT.Start` | pole | brak |  |  |
-| `ui.ALIGNMENT.Center` | pole | brak |  |  |
-| `ui.ALIGNMENT.End` | pole | brak |  |  |
-| `ui.layers` | pole | brak |  |  |
-| `ui.TYPE.Base` | pole | brak |  |  |
-| `ui.TYPE.Display` | pole | brak |  |  |
-| `ui.TYPE.Accepts` | pole | brak |  |  |
-| `ui.TYPE.Can` | pole | brak |  |  |
-| `ui.TYPE.Displays` | pole | brak |  |  |
-| `ui.TYPE.Aligns` | pole | brak |  |  |
-| `ui.TYPE.Automatically` | pole | brak |  |  |
-| `ui.showMessage` | funkcja | brak |  |  |
-| `ui.CONSOLE_COLOR` | pole | brak |  |  |
-| `ui.CONSOLE_COLOR.Default` | pole | brak |  |  |
-| `ui.CONSOLE_COLOR.Error` | pole | brak |  |  |
-| `ui.CONSOLE_COLOR.Success` | pole | brak |  |  |
-| `ui.CONSOLE_COLOR.Info` | pole | brak |  |  |
-| `ui.printToConsole` | funkcja | brak |  |  |
-| `ui.setConsoleMode` | funkcja | brak |  |  |
-| `ui.setConsoleSelectedObject` | funkcja | brak |  |  |
-| `ui.screenSize` | funkcja | brak |  |  |
-| `ui.content` | funkcja | brak |  |  |
-| `ui.create` | funkcja | brak |  |  |
-| `ui.registerSettingsPage` | funkcja | brak |  |  |
-| `ui.removeSettingsPage` | funkcja | brak |  |  |
-| `ui.SettingsPageOptions` | typ | brak |  |  |
-| `ui.SettingsPageOptions.name` | pole | brak |  |  |
-| `ui.SettingsPageOptions.searchHints` | pole | brak |  |  |
-| `ui.SettingsPageOptions.element` | pole | brak |  |  |
-| `ui.updateAll` | funkcja | brak |  |  |
-| `ui.Layout` | typ | brak |  |  |
-| `ui.Layout.Type` | pole | brak |  |  |
-| `ui.Layout.layer` | pole | brak |  |  |
-| `ui.Layout.name` | pole | brak |  |  |
-| `ui.Layout.props` | pole | brak |  |  |
-| `ui.Layout.events` | pole | brak |  |  |
-| `ui.Layout.content` | pole | brak |  |  |
-| `ui.Layout.template` | pole | brak |  |  |
-| `ui.Layout.external` | pole | brak |  |  |
-| `ui.Layout.Arbitrary` | pole | brak |  |  |
-| `ui.Template` | typ | brak |  |  |
-| `ui.Template.props` | pole | brak |  |  |
-| `ui.Template.content` | pole | brak |  |  |
-| `ui.Template.One` | pole | brak |  |  |
-| `ui.Layer` | typ | brak |  |  |
-| `ui.Layer.name` | pole | brak |  |  |
-| `ui.Layer.size` | pole | brak |  |  |
-| `ui.Layers` | typ | brak |  |  |
-| `ui.Layers.indexOf` | funkcja | brak |  |  |
-| `ui.Layers.insertAfter` | funkcja | brak |  |  |
-| `ui.Layers.insertBefore` | funkcja | brak |  |  |
+| `ui.TYPE` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.ALIGNMENT` | typ | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.ALIGNMENT.Start` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.ALIGNMENT.Center` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.ALIGNMENT.End` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.layers` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.TYPE.Base` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.TYPE.Display` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.TYPE.Accepts` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.TYPE.Can` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.TYPE.Displays` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.TYPE.Aligns` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.TYPE.Automatically` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.showMessage` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua |
+| `ui.CONSOLE_COLOR` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd | komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua |
+| `ui.CONSOLE_COLOR.Default` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd | komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua |
+| `ui.CONSOLE_COLOR.Error` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd | komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua |
+| `ui.CONSOLE_COLOR.Success` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd | komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua |
+| `ui.CONSOLE_COLOR.Info` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd | komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua |
+| `ui.printToConsole` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua |
+| `ui.setConsoleMode` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua |
+| `ui.setConsoleSelectedObject` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua |
+| `ui.screenSize` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.content` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | components/lua_ui/content.lua bez zmian |
+| `ui.create` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.registerSettingsPage` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.removeSettingsPage` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.SettingsPageOptions` | typ | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.SettingsPageOptions.name` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.SettingsPageOptions.searchHints` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.SettingsPageOptions.element` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.updateAll` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Layout` | typ | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Layout.Type` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Layout.layer` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Layout.name` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Layout.props` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Layout.events` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Layout.content` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Layout.template` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Layout.external` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Layout.Arbitrary` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Template` | typ | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Template.props` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Template.content` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Template.One` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Layer` | typ | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Layer.name` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Layer.size` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Layers` | typ | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Layers.indexOf` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Layers.insertAfter` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Layers.insertBefore` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
 | `ui.Content` | typ | brak |  |  |
-| `ui.Content.__index` | funkcja | brak |  |  |
-| `ui.Content.insert` | funkcja | brak |  |  |
-| `ui.Content.add` | funkcja | brak |  |  |
-| `ui.Content.indexOf` | funkcja | brak |  |  |
-| `ui.Element` | typ | brak |  |  |
-| `ui.Element.update` | funkcja | brak |  |  |
-| `ui.Element.destroy` | funkcja | brak |  |  |
-| `ui.Element.layout` | pole | brak |  |  |
-| `ui.MouseEvent` | typ | brak |  |  |
-| `ui.MouseEvent.position` | pole | brak |  |  |
-| `ui.MouseEvent.offset` | pole | brak |  |  |
-| `ui.MouseEvent.button` | pole | brak |  |  |
-| `ui.texture` | funkcja | brak |  |  |
-| `ui.TextureResource` | typ | brak |  |  |
-| `ui.TextureResourceOptions` | typ | brak |  |  |
-| `ui.TextureResourceOptions.path` | pole | brak |  |  |
-| `ui.TextureResourceOptions.offset` | pole | brak |  |  |
-| `ui.TextureResourceOptions.size` | pole | brak |  |  |
+| `ui.Content.__index` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | components/lua_ui/content.lua bez zmian |
+| `ui.Content.insert` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | components/lua_ui/content.lua bez zmian |
+| `ui.Content.add` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | components/lua_ui/content.lua bez zmian |
+| `ui.Content.indexOf` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | components/lua_ui/content.lua bez zmian |
+| `ui.Element` | typ | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Element.update` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Element.destroy` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.Element.layout` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.MouseEvent` | typ | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.MouseEvent.position` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.MouseEvent.offset` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.MouseEvent.button` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.texture` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.TextureResource` | typ | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.TextureResourceOptions` | typ | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.TextureResourceOptions.path` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.TextureResourceOptions.offset` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
+| `ui.TextureResourceOptions.size` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window) |
 
 ## `openmw.util`
 
@@ -2274,17 +2274,17 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 
 | Symbol | Rodzaj | Status | Test | Uwagi |
 |---|---|---|---|---|
-| `vfs.FileHandle` | typ | brak |  |  |
-| `vfs.FileHandle.fileName` | pole | brak |  |  |
-| `vfs.FileHandle.close` | funkcja | brak |  |  |
-| `vfs.FileHandle.lines` | funkcja | brak |  |  |
-| `vfs.FileHandle.seek` | funkcja | brak |  |  |
-| `vfs.FileHandle.read` | funkcja | brak |  |  |
-| `vfs.fileExists` | funkcja | brak |  |  |
-| `vfs.open` | funkcja | brak |  |  |
-| `vfs.lines` | funkcja | brak |  |  |
-| `vfs.pathsWithPrefix` | funkcja | brak |  |  |
-| `vfs.type` | funkcja | brak |  |  |
+| `vfs.FileHandle` | typ | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | apps/openmw/mwlua/vfsbindings.cpp – kopia z jawnym VFS (tools/build_mw_lua.sh) |
+| `vfs.FileHandle.fileName` | pole | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | apps/openmw/mwlua/vfsbindings.cpp – kopia z jawnym VFS (tools/build_mw_lua.sh) |
+| `vfs.FileHandle.close` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | apps/openmw/mwlua/vfsbindings.cpp – kopia z jawnym VFS (tools/build_mw_lua.sh) |
+| `vfs.FileHandle.lines` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | apps/openmw/mwlua/vfsbindings.cpp – kopia z jawnym VFS (tools/build_mw_lua.sh) |
+| `vfs.FileHandle.seek` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | apps/openmw/mwlua/vfsbindings.cpp – kopia z jawnym VFS (tools/build_mw_lua.sh) |
+| `vfs.FileHandle.read` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | apps/openmw/mwlua/vfsbindings.cpp – kopia z jawnym VFS (tools/build_mw_lua.sh) |
+| `vfs.fileExists` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | apps/openmw/mwlua/vfsbindings.cpp – kopia z jawnym VFS (tools/build_mw_lua.sh) |
+| `vfs.open` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | apps/openmw/mwlua/vfsbindings.cpp – kopia z jawnym VFS (tools/build_mw_lua.sh) |
+| `vfs.lines` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | apps/openmw/mwlua/vfsbindings.cpp – kopia z jawnym VFS (tools/build_mw_lua.sh) |
+| `vfs.pathsWithPrefix` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | apps/openmw/mwlua/vfsbindings.cpp – kopia z jawnym VFS (tools/build_mw_lua.sh) |
+| `vfs.type` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | apps/openmw/mwlua/vfsbindings.cpp – kopia z jawnym VFS (tools/build_mw_lua.sh) |
 
 ## `openmw.world`
 
@@ -2310,14 +2310,14 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `world.cells` | pole | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
 | `world.getSimulationTime` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
 | `world.getSimulationTimeScale` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
-| `world.setSimulationTimeScale` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
+| `world.setSimulationTimeScale` | funkcja | zaimplementowane | godot/tests/test_lua_pause.gd | Engine.time_scale |
 | `world.getGameTime` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
 | `world.getGameTimeScale` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
 | `world.setGameTimeScale` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
 | `world.isWorldPaused` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
-| `world.pause` | funkcja | częściowe |  | znaczniki pauzy zapamiętywane i Lua widzi pauzę; gra (fizyka, AI) nie jest wstrzymywana |
-| `world.unpause` | funkcja | częściowe |  | znaczniki pauzy zapamiętywane i Lua widzi pauzę; gra (fizyka, AI) nie jest wstrzymywana |
-| `world.getPausedTags` | funkcja | częściowe |  | znaczniki pauzy zapamiętywane i Lua widzi pauzę; gra (fizyka, AI) nie jest wstrzymywana |
+| `world.pause` | funkcja | zaimplementowane | godot/tests/test_lua_pause.gd | świat, fizyka, AI, animacje stoją; MWScript i GUI działają (Engine::frame) |
+| `world.unpause` | funkcja | zaimplementowane | godot/tests/test_lua_pause.gd |  |
+| `world.getPausedTags` | funkcja | zaimplementowane | godot/tests/test_lua_pause.gd |  |
 | `world.getObjectByFormId` | funkcja | brak |  |  |
 | `world.createObject` | funkcja | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
 | `world.createRecord` | funkcja | brak |  |  |

@@ -43,6 +43,24 @@ return {
         mwgtest_back = function(d) log('back', d.n .. ' ' .. d.id .. ' ' .. tostring(frame - (pingFrame or frame))) end,
         mwgtest_custom = function(d) log('custom', d.value) end,
         mwgtest_teleported = function(d) log('teleported', d.id) end,
+        mwgtest_died = function(d) log('died', d.id) end,
+        -- poprawny, ale kosztowny skrypt (limit instrukcji na wywołanie): sito Eratostenesa do n
+        mwgtest_heavy = function(d)
+            local n = d.n
+            local sieve = {}
+            local count = 0
+            for i = 2, n do
+                if not sieve[i] then
+                    count = count + 1
+                    for j = i * i, n, i do sieve[j] = true end
+                end
+            end
+            local acc = 0
+            for r = 1, d.rounds do
+                for i = 1, 100000 do acc = (acc + i * r) % 1000003 end
+            end
+            log('heavy', count .. ' ' .. acc)
+        end,
         mwgtest_inactive = function(d) log('inactive', d.id) end,
         mwgtest_timers = function(d)
             async:newSimulationTimer(d.sim, simTimer, 'sim')

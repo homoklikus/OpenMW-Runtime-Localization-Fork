@@ -12,6 +12,8 @@ return {
         onLoad = function(d) actives = d.actives; pongs = d.pongs end,
     },
     eventHandlers = {
+        -- LuaManager::actorDied
+        Died = function() core.sendGlobalEvent('mwgtest_died', { id = self.id }) end,
         mwgtest_pong = function(d)
             pongs = pongs + 1
             core.sendGlobalEvent('mwgtest_back', { n = d.n + 1, id = self.id })

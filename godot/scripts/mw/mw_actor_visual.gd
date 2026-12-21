@@ -508,24 +508,34 @@ static func movement_group_of(anim: String) -> String:
 
 ## CharacterController::refreshMovementAnims → playBlendedAnimation(grupa, „start”, „stop”): nowa grupa od klucza
 ## „start” (wstęp raz, potem pętla), ta sama grupa – dalej bez przerwy („start it from the point it ended”).
-## [Game] smooth animation transitions (etap 11B): reguły z animation-config.yaml (mw_anim_blend_rules.gd) – czas
-## przejścia z reguły (grupa:klucz → grupa:klucz); przenikanie Godota jest liniowe (krzywa „easing” – przybliżenie).
+## [Game] smooth animation transitions (etap 11B): reguły z animation-config.yaml (mw_anim_blend_rules.gd) –
+## przejście jak AnimBlendController OpenMW: krzywa „easing” reguły (sineOut, cubicInOut, springOut… – nie liniowe
+## przenikanie Godota) od pozy z chwili zmiany do nowej animacji, przez modyfikator szkieletu warstw (MWAnimLayers).
 static var blend_rules = null
 static var smooth_transitions := false
 
-static func rule_blend(ap: AnimationPlayer, to_group: String, to_key: String, default_blend: float) -> float:
+static func find_transition_rule(ap: AnimationPlayer, to_group: String, to_key: String):
 	if not smooth_transitions or blend_rules == null:
-		return default_blend
+		return null
 	var rules: Array = blend_rules.rules_for(String(ap.get_meta("mw_kf", "meshes/xbase_anim.kf")), true)
 	var from := movement_group_of(String(ap.current_animation))
-	var r = blend_rules.find_rule(rules, from, "loop stop", to_group, to_key)
+	return blend_rules.find_rule(rules, from, "loop stop", to_group, to_key)
+
+## Czas przejścia z reguły (zgodność wywołań); bez reguły – domyślny.
+static func rule_blend(ap: AnimationPlayer, to_group: String, to_key: String, default_blend: float) -> float:
+	var r = find_transition_rule(ap, to_group, to_key)
 	return float(r.duration) if r != null else default_blend
 
 static func play_movement(ap: AnimationPlayer, group: String, blend := 0.2) -> bool:
-	preload("res://scripts/mw/mw_anim_layers.gd").set_base_group(ap, group)
+	var AL := preload("res://scripts/mw/mw_anim_layers.gd")
+	AL.set_base_group(ap, group)
 	if movement_group_of(String(ap.current_animation)) == group and ap.is_playing():
 		return false
-	blend = rule_blend(ap, group, "start", blend)
+	var r = find_transition_rule(ap, group, "start")
+	if r != null:
+		# reguła: cięcie w AnimationPlayerze, wygładzenie krzywą reguły w modyfikatorze szkieletu
+		var la = AL.of(ap)
+		blend = 0.0 if la != null and la.blend_base(String(r.easing), float(r.duration)) else float(r.duration)
 	var intro := group + INTRO
 	ap.clear_queue()
 	if ap.has_animation(intro):

@@ -49,7 +49,11 @@ def _probe_dir(work: Path, case: dict) -> Path:
     d = work / f"probe_{case['name']}"
     (d / "scripts" / "rlfprobe").mkdir(parents=True, exist_ok=True)
     shutil.copy2(HERE / "probes" / case["probe"], d / "scripts" / "rlfprobe" / "global.lua")
-    (d / "rlfprobe.omwscripts").write_text("GLOBAL: scripts/rlfprobe/global.lua\n", encoding="utf-8")
+    lines = "GLOBAL: scripts/rlfprobe/global.lua\n"
+    if case.get("probe_player"):           # sonda gracza (statystyki self, input, ui …)
+        shutil.copy2(HERE / "probes" / case["probe_player"], d / "scripts" / "rlfprobe" / "player.lua")
+        lines += "PLAYER: scripts/rlfprobe/player.lua\n"
+    (d / "rlfprobe.omwscripts").write_text(lines, encoding="utf-8")
     return d
 
 
@@ -163,6 +167,8 @@ def run_godot(work: Path, case: dict, godot: str, display: int, timeout: float) 
     shutil.rmtree(proj, ignore_errors=True)
     cmd = [godot, "--path", str(ROOT / "godot"), "--", f"--data={work / 'port'}", f"--project={proj}",
            f"--cell={CELL}", f"--lua-data={';'.join(dirs)}", f"--lua-scripts={';'.join(files)}", "--seed=1"]
+    if case.get("builtin"):                # wbudowane skrypty OpenMW (lista dozwolonych portu) – OpenMW ma je zawsze
+        cmd.append("--lua-builtin=1")
     log = work / f"{case['name']}.godot.log"
     x = _xvfb(display)
     try:
@@ -195,8 +201,12 @@ def diff(work: Path, case: dict) -> dict:
         for k in sorted(set(x) | set(y)):
             if x.get(k) != y.get(k):
                 diffs.append({"actor": rid, "field": k, "openmw": x.get(k), "openmwgodot": y.get(k)})
-    if a.get("records") != b.get("records"):
-        diffs.append({"records": {"openmw": a.get("records"), "openmwgodot": b.get("records")}})
+    # rekordy sond: porównanie po rodzaju (kolejność wierszy sond GLOBAL/PLAYER może się przeplatać inaczej)
+    ra = {r["kind"]: r["data"] for r in a.get("records", [])}
+    rb = {r["kind"]: r["data"] for r in b.get("records", [])}
+    for k in sorted(set(ra) | set(rb)):
+        if ra.get(k) != rb.get(k):
+            diffs.append({"record": k, "openmw": ra.get(k), "openmwgodot": rb.get(k)})
     logs = {e: (work / f"{case['name']}.{e}.log").read_text(errors="replace") for e in ("omw", "godot")}
     for s in case.get("log_contains", []):
         for e, t in logs.items():

@@ -70,6 +70,7 @@ var _focal_speed := Vector2.ZERO
 var extra_pitch := 0.0                    # mExtraPitch/Yaw/Roll (kąty silnika, nie Lua)
 var extra_yaw := 0.0
 var extra_roll := 0.0
+var roll := 0.0                           # mRoll (camera.setRoll z Lua)
 var fp_offset := Vector3.ZERO             # mFirstPersonOffset (jednostki MW, z – w górę)
 var show_crosshair := true                # camera.showCrosshair
 var smoothed_speed := 0.0                 # camera.lua smoothedSpeed
@@ -699,7 +700,7 @@ func _update_position() -> void:
 	if mode == "first":
 		cam_position = tracked
 		camera_distance = 0.0
-		eye.rotation.z = extra_roll
+		eye.rotation.z = roll + extra_roll
 		return
 	eye.rotation.z = 0.0
 	var fpo := focal_point_offset()
@@ -717,7 +718,7 @@ func _update_position() -> void:
 		camera_distance *= c
 		offset = b.z * camera_distance / UPM
 	cam_position = focal + offset
-	view.global_transform = Transform3D(b * Basis(Vector3(0, 0, -1), extra_roll), cam_position)
+	view.global_transform = Transform3D(b * Basis(Vector3(0, 0, -1), roll + extra_roll), cam_position)
 	view.fov = eye.fov
 	view.far = eye.far
 	view.near = eye.near
