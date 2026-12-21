@@ -575,3 +575,155 @@ padł serwer Xvfb (błąd środowiska, nie gry) – po ponownym uruchomieniu Xvf
 konwertera (z `test_real_mods.py` i odblokowaniem MTA) i launcher (24 + 1 pominięty) – bez błędów. Na komputerze
 użytkownika (Godot headless): `test_lua_runtime` 11/11, `test_lua_api` 53/53, `test_lua_mta` 20/20,
 `test_anim_blend` 15/15, pomiar wydajności – § 15.6. Wyniki z Xvfb/lavapipe nie są równoważne testowi na RTX 5090.
+
+## 16. Część 11B – kontynuacja (2026-12-21): pauza, wbudowane skrypty, MENU, UI, PCP, kamera, animacje
+
+Polecenie: 2026-12-21 05:46. Odniesienie: OpenMW 0.51.0 (wydanie Linux w chmurze na Xvfb, kod źródłowy tagu
+`openmw-0.51.0`). Etap 11C nie jest rozpoczęty. Commity lokalne: `40aab788c8`, `9e8f805f93`, `db66945c1f`,
+`ca3ef7c896` i kolejne z tej części (push – użytkownik).
+
+### 16.1. world.pause i synchronizacja czasu (punkt 1)
+
+Pauza jak `DateTimeManager` + `OMW::Engine::frame`: tagi pauzy Lua, konsola, interaktywne okno komunikatu i stan
+„bez gry” wstrzymują czas gry i symulacji, fizykę, AI i animacje (pauza drzewa Godota); timery Lua (symulacji
+i gry) nie odpalają, `onUpdate` dostaje dt = 0, `onFrame` działa; MWScript wykonuje się dalej (jak w OpenMW –
+`GetSecondsPassed` rośnie o czas klatki); okna gry nie zdejmują pauzy nałożonej z Lua, tryby GUI pauzują przez
+`scripts/omw/ui.lua` (gdy włączone wbudowane skrypty). `setSimulationTimeScale` – `Engine.time_scale`. Test
+`test_lua_pause.gd` (22 sprawdzenia).
+
+### 16.2. Wbudowane skrypty OpenMW 0.51 (punkt 2)
+
+`files/data` i `files/data-mw` z tagu OpenMW (bez zmian) instalowane do `godot/lua/omw` przez
+`tools/build_mw_lua.sh`; `builtin.omwscripts` scalony z szablonu `@BUILTIN_SCRIPTS@`. Lista dozwolonych
+`godot/mwlua/builtin_scripts.json`: włączone 8 (`mwui/init`, `settings/menu|player|global`,
+`worldeventhandlers`, `ui.lua`, `skillhandlers`, `playerskillhandlers`) – każdy dopiero, gdy wszystkie jego
+pakiety, interfejsy i zdarzenia silnika działają naprawdę; 28 zablokowanych z powodem (kamera, ruch, walka, AI,
+muzyka, mechanika aktywacji… – zależności, których port jeszcze nie ma w Lua). Domyślny rozwój umiejętności idzie
+przez `playerskillhandlers.lua` (I.SkillProgression), gdy skrypty są włączone.
+
+### 16.3. Moduły i skrypty MENU (punkt 3)
+
+- `openmw.storage` – `components/lua/storage.cpp` bez zmian (sekcje globalne, gracza, menu; trwałe pliki
+  `global_storage.bin`/`player_storage.bin`, zapis przy wyjściu).
+- `core.l10n` – `components/l10n` z ICU 70.1 (statycznie, filtr danych `extern/icufilters.json` jak OpenMW);
+  GMST z rekordów, fallbacków i `esmfallbacks.lua`.
+- `openmw.markup` (yaml-cpp jak OpenMW), `openmw.vfs` (oryginalne `vfsbindings.cpp` z jawnym VFS).
+- `openmw.input` – przeniesione `inputbindings.cpp`: rejestry akcji/wyzwalaczy (`components/lua/inputactions`),
+  stałe SDL2 2.30, nazwy klawiszy z `SDL_scancode_names`, zdarzenia klawiatury/myszy/kontrolera z Godota
+  (InputProcessor: `onKeyPress`, `onKeyRelease`, `onMouseButton*`, `onMouseWheel`, `onControllerButton*`).
+- `openmw.ui` – `element.cpp` przeniesiony do Lua (szablony, gniazda, zagnieżdżone elementy, zdarzenia
+  z propagacją), widżety w Godocie (`mw_lua_ui.gd`: WidgetExtension, Flex, Container, Text, TextEdit, Image,
+  Window), warstwy `openmw_layers.xml`; `ui.showMessage`, konsola, tryby UI (`_setUiModeStack`), okna wyłączane
+  przez Lua (`setWindowDisabled`).
+- `openmw.ambient`, `core.sound`, `core.stats` (rekordy atrybutów/umiejętności), `types.Actor/NPC.stats`
+  (pamięć podręczna `self` i `StatUpdateAction` jak `SelfObject::cacheStat`), `NPC.classes/races`,
+  `Player.isCharGenFinished`, `CONTROL_SWITCH`, `sendMenuEvent`.
+- Skrypty MENU: `onStateChanged` (NoGame przy czyszczeniu, Running po wczytaniu, Ended po śmierci),
+  `onFrame`, `consoleCommand`, `openmw.menu`; kolejność `synchronizedUpdate` jak LuaManager.
+- Interfejsy: I.Settings (strony w oknie Opcje → Skrypty), I.MWUI, I.UI, I.SkillProgression.
+
+### 16.4. Potential Character Progression (punkt 4)
+
+PCP 1.1.1 (MIT, `Qlonever/pcp-openmw`, katalog `00 Core`, poza repozytorium; GMST z `.omwaddon` przepisane na
+świat syntetyczny – `synthetic_lua.write_plugin_gmsts`). Nowy przypadek porównania `tools/lua_compare` **pcp**
+(OpenMW 0.51 i port na tych samych danych): ustawienia (I.Settings, storage gracza), awanse umiejętności przez
+I.SkillProgression (potencjał atrybutów, postęp poziomu, dane umiejętności moda), okno awansu (I.UI `LevelUp` →
+okno `LevelUpDialog` moda), zakończenie menu (zdarzenie moda – atrybuty, doświadczenie), zdrowie z ustawień
+moda – **zgodne** (wszystkie rekordy równe). Porównanie znalazło i pozwoliło naprawić:
+
+| Błąd portu | Zachowanie OpenMW | Poprawka |
+|---|---|---|
+| zdrowie < 1 ustawione z Lua (PCP liczy maksimum z rasy/klasy – na świecie syntetycznym ujemne) nie zabijało gracza; warunek śmierci wymagał maksimum > 0 | `CreatureStats::setDynamic`: zdrowie < 1 → śmierć, bieżące = 0 | śmierć przy zdrowiu < 1 (dane bez rasy/klasy – nadal bez śmierci); zapis bieżącego zdrowia < 1 z Lua → 0 |
+| brak animacji śmierci → pytanie o wczytanie po stałych 3 s | `isAnimPlaying` = false → `askLoadRecent` w następnej klatce | następna klatka; `test_camera` dostaje grupę `death1` jako dane testu (sprawdza kolejkę widoku w trakcie animacji) |
+| menu główne nie było trybem UI dla Lua, zostawało widoczne nad oknem moda | `GM_MainMenu` na stosie trybów, okna niższego trybu ukryte | `MainMenu` w `I.UI.modes`, menu główne ukryte pod wyższym trybem, `_setUiModeStack` z MainMenu |
+| okno moda przesunięte (lewy górny róg w środku ekranu), za małe | `setChildren → updateChildren` i `updateCoord` każdego węzła przy budowie | to samo w `mw_lua_ui.gd`; kotwica liczy się z prawdziwego rozmiaru |
+| tekst `wordWrap` bez `multiline` nie zawijał się, nie był przycinany | MyGUI EditBox zawija wg szerokości | zawijanie przy `wordWrap`, przycinanie przy `autoSize = false` |
+| komunikaty pod oknem moda | warstwa Notification nad Windows | warstwy Lua jako osobne CanvasLayer przeplecione z oknami portu |
+| `ui.ALIGNMENT` – nazwy | `LuaUi::Alignment`: 0/1/2 | liczby (renderer przyjmuje oba) |
+
+Zrzuty okna awansu z obu silników (Xvfb, 800×600, `RLF_SHOT` w sondzie – `tools/lua_compare.py` robi zrzut
+ekranu, dane bez zasobów gry) po poprawkach: położenie i rozmiar okna, wiersze atrybutów, potencjał, poziom,
+tekst i przyciski w tych samych miejscach (± 3 px – metryka czcionki), komunikaty nad oknem; różnią się tylko
+brakujące tekstury gry (OpenMW rysuje zastępczy kolor, port nic). Test portu `test_lua_pcp.gd` (24 sprawdzenia:
+awans, okno, rozdział punktów, zapis/odczyt, ustawienia, ponowne wczytanie bez podwójnej rejestracji grup).
+
+PCP **nie jest odblokowany automatycznie** (`converter/mwcore/lua_verified.json`): `tools/lua_mod_api_usage.py`
+wymaga, by każdy użyty symbol był „zgodny” albo „oryginał”; zostają `ambient.playSound`/`streamMusic` (OpenMW
+w porównaniu działa bez dźwięku – nie da się potwierdzić), `ui.create`/`ui.showMessage`/`ui.texture`
+(potwierdzone obrazem, nie porównaniem danych) i `types.Player` (częściowe). Włączenie PCP pozostaje decyzją
+użytkownika (jawna zgoda w launcherze). Narzędzie zna teraz handlery InputProcessor/MENU i interfejsy
+wbudowanych skryptów (interfejs używany tylko warunkowo – `if I.CSC` – jest opcjonalny).
+
+### 16.5. Kamera, animacje, dźwięk (punkt 5)
+
+`openmw.camera` na kamerze gracza portu (tryby, kąty, dodatkowe kąty z rollem, odległość, FOV, zasięg widzenia,
+przesunięcia, `viewportToWorldVector`/`worldToViewportVector`); bez trybu statycznego, macierzy widoku
+i przesunięcia rzutowania (błąd z komunikatem, nie atrapa). `openmw.animation` na warstwach `MWAnimLayers`
+(hasAnimation/Group/Bone, isPlaying, completion, loop count, speed, cancel, playBlended, getActiveGroup);
+kolejka CharacterController (`playQueued`, `clearAnimationQueue`), `skipAnimationThisFrame` i VFX – błąd
+z komunikatem. `ambient`/`core.sound` – § 16.3.
+
+### 16.6. animation-config.yaml – krzywe AnimBlendController (punkt 6)
+
+Liniowe przenikanie Godota zastąpione mieszaniem jak `AnimBlendController`: przy zmianie grupy ruchu/bezczynności
+poza startowa kości jest zapamiętana, a pozy pośrednie = slerp/lerp(poza startowa, poza docelowa,
+easing(t/czas)) z funkcjami OpenMW (`mw_anim_layers.gd`, `mw_actor_visual.gd`); nieznana krzywa – ostrzeżenie
+i brak przejścia (OpenMW). `test_anim_easing.gd` (5 sprawdzeń, w tym poza w połowie przejścia dla `cubicIn`).
+Test `test_anim_blend.gd` sprawdzał plik reguł z konwersji, którego generator świata nie tworzył (zaliczał się
+tylko na maszynie z ręcznie dodanym plikiem) – `write_lua_test` zapisuje teraz `meshes/mwgtest/xanim.yaml`.
+
+### 16.7. Lua a MWScript, zapis, śmierć, teleport, komórki, obiekty (punkt 7) i limit instrukcji (punkt 8)
+
+`test_lua_lifecycle.gd` (24): zdarzenie `Died` po śmierci NPC (`LuaManager::actorDied`), teleport w komórce
+(`onTeleported`), gracz do wnętrza (obiekty z poprzedniej komórki nieaktywne – `onInactive`),
+`world.createObject` + umieszczenie i `remove`, zapis/odczyt po tych zmianach, zmienne globalne MWScript ↔
+Lua. Limit instrukcji: poprawny, kosztowny skrypt (sito, ~60 mln instrukcji na wywołanie, 5 wywołań) – bez
+przerwania; powyżej limitu (> 100 mln w jednym wywołaniu, jak domyślne OpenMW) – przerwanie z błędem tylko tego
+wywołania. Mechanizm nie zmienia wyniku normalnie działających modów (MTA, PCP, wbudowane skrypty – bez
+przerwań). Nowe operacje gospodarza znalezione skanem wywołań: `setScale`, `split`, `teleport` (także
+z pojemnika), `cell.find/all`, `stance`, `isDeathFinished`, `canMove`, `isTeleport`, `isLocked`/`lockLevel`,
+`isCarriable`, `enchantmentCharge`.
+
+### 16.8. Porównania z OpenMW (punkt 10) i tabela zgodności (punkt 12)
+
+`tools/lua_compare.py`: sonda gracza (`probe_player`), wbudowane skrypty w porcie (`builtin`), osobna wtyczka GMST
+przypadku (`gmst_plugin`), zrzuty ekranu (`RLF_SHOT`), rozdzielczość 800×600 w obu silnikach. Przypadki:
+`mta_equipment`, **api11b** (22 rekordy: core.stats, l10n, markup, vfs, storage, klasy i rasy, statystyki self –
+pamięć podręczna i zastosowanie, wszystkie stałe input z nazwami klawiszy, stałe I.SkillProgression/I.UI,
+camera.MODE, stałe animation, ui.TYPE/ALIGNMENT, screenSize, API_REVISION 129, getGMST) i **pcp** – wszystkie
+zgodne; dwa pierwsze i pcp w `run_tests.sh`, gdy ustawione `OMW` (i mody). Tabela `docs/LUA-API-ZGODNOSC.md`:
+2196 symboli – oryginał 164, zgodne 284, zaimplementowane 200, częściowe 206, brak 1342; „zgodne” tylko
+z porównaniem.
+
+### 16.9. Budowa (punkt 11)
+
+`build_mw_lua.sh`: ICU/yaml-cpp/SDL2 przypięte; nowa opcja `--fetch-only` (pobranie w środowisku z siecią,
+kompilacja tam, gdzie sieci nie ma); scons z venv innego interpretera przez `python3 -m SCons`; wzorce sparse
+checkout bez trybu cone przez `core.sparseCheckoutCone` (git 2.34 na komputerze użytkownika odrzucał plik
+`extern/icufilters.json` w trybie cone i nie zna `--no-cone`) – trzy błędy budowy z czystego klonu znalezione
+na komputerze użytkownika i poprawione.
+
+### 16.10. Regresja, RTX 5090, czysty klon (punkt 11)
+
+- **Chmura** (Godot 4.8-stable, Xvfb/lavapipe, `MWGODOT_LUA_MODS`, `OMW`): pełny `tools/run_tests.sh
+  --keep-going` na końcowym kodzie bez przerw – **wszystkie zaliczone**: pytest konwertera, launcher (25),
+  131 testów Godota (3838 sprawdzeń, w tym nowe `test_anim_easing`, `test_lua_lifecycle`, `test_lua_pcp`),
+  `lua_compare` api11b, pcp i mta_equipment (OpenMW 0.51 = OpenMWGodot), zrzuty. Wcześniejszy przebieg
+  (w trakcie zmian) wykazał `test_anim_blend` – brak pliku reguł w danych testu (§ 16.6).
+- **Komputer użytkownika, bez okna** (`.mwgodot-e11/job_lua_11b.sh`, commit `ca3ef7c896`): budowa mw_lua
+  (z ICU) 61 s; `test_lua_runtime` 11/11, `test_lua_api` 53/53, `test_lua_mta` 20/20, `test_lua_pause` 22/22,
+  `test_lua_builtin` 62/62, `test_lua_pcp` 24/24, `test_anim_blend` 16/16, `test_anim_easing` 5/5,
+  `test_lua_lifecycle` 24/24; pomiar 100/500/1000/2000 skryptów: 0,24/1,02/2,22/4,80 ms na klatkę, bez błędów.
+- **RTX 5090 z oknem** (Vulkan Forward+, „NVIDIA GeForce RTX 5090”, okno `--no-focus=1` – bez przejmowania
+  klawiatury, myszy i fokusu; profil i zapisy użytkownika nietknięte): `test_lua_builtin` 62/62, `test_lua_pcp`
+  24/24, `test_lua_lifecycle` 24/24, `test_lua_pause` 22/22, `test_lua_mta` 20/20, `test_anim_easing` 5/5.
+  W pierwszym z trzech przebiegów `test_lua_pcp` i `test_anim_easing` wypisały wynik (wszystkie sprawdzenia
+  zaliczone), ale proces nie zakończył się przed limitem 900 s; dwa kolejne przebiegi – bez zawieszenia.
+  Pod Xvfb nie występuje; przyczyna nieustalona (podejrzenie: wstrzymana prezentacja niewidocznego okna bez
+  fokusu) – do obserwacji. Okna testów pojawiały się na ekranie na czas przebiegu (kilkanaście sekund każde).
+- **Czysty klon**: `git clone` + `bash tools/build_mw_lua.sh --godot …` od zera w chmurze (pobranie OpenMW,
+  LuaJIT, OSG, godot-cpp, ICU, yaml-cpp, SDL2, budowa ICU i godot-cpp, instalacja, `test_lua_runtime` 11/11) –
+  kod wyjścia 0. Na komputerze użytkownika pobieranie z procesu gry nie ma sieci, więc źródła pobrane
+  `--fetch-only` w środowisku z siecią na tym samym katalogu, a budowa i testy – na komputerze (wyżej); tam
+  znalezione i poprawione 3 błędy budowy (§ 16.9). Dysk maszyny wirtualnej sesji był pełny (9,2/9,8 GB),
+  dlatego pełnego klonu nie budowano w niej.

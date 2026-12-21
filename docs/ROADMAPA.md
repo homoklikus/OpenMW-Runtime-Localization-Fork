@@ -147,8 +147,8 @@ nakładki), zapisy przy wyłączeniu/włączeniu moda, duże syntetyczne zestawy
 Otwarte:
 1. Patch for Purists, Tamriel Data + TR_Mainland – po uzyskaniu archiwów. *Użytkownik.*
 2. Restart serwera MCP openmw-rlf (profil `official-ref-mta` – teraz porównanie przez czasową podmianę cfg). *Użytkownik.*
-3. ~~`animations/animation-config.yaml` z modów~~ – zrobione w 11B (RAPORT-ETAP11 § 15.7; krzywa wygładzania
-   przybliżona liniowym przenikaniem).
+3. ~~`animations/animation-config.yaml` z modów~~ – zrobione w 11B (RAPORT-ETAP11 § 15.7; krzywe
+   AnimBlendController zamiast liniowego przenikania – § 16.6).
 
 ## 1b. Etap 11B – Lua zgodne z API OpenMW 0.51 (od 2026-12-18, `RAPORT-ETAP11.md` § 14)
 
@@ -163,9 +163,17 @@ zdarzenia, opóźnione akcje, zapis), openmw.core/world/types/self/nearby w zakr
 testów, porównanie z OpenMW 0.51 (`tools/lua_compare.py` – MTA zgodny), odblokowanie zweryfikowanych modów
 (`lua_verified.json`), limit instrukcji skuteczny też w kodzie JIT, pomiary wydajności, animation-config.yaml.
 
-Otwarte (kolejność): wbudowane skrypty `omw` (interfaces, storage, core.stats, l10n, input) → `openmw.ui`,
-I.Settings, I.UI → camera, animation, ambient/sound → MWScript ↔ Lua, śmierć, pauza, teleport między komórkami
-z porównaniem → Potential Character Progression. Etap 11C – po domknięciu zgodności API.
+Zrobione (2026-12-21, § 16): `world.pause` jak Engine::frame, 8 wbudowanych skryptów OpenMW (lista dozwolonych,
+28 zablokowanych z powodem), storage/l10n (ICU)/markup/vfs/input/ui/ambient/core.stats/Actor.stats, skrypty MENU,
+I.Settings, I.UI, I.SkillProgression, kamera i animacje (bez trybu statycznego, kolejki i VFX), krzywe
+AnimBlendController, cykl życia (MWScript, zapis, śmierć, teleport, komórki, obiekty), limit instrukcji na
+kosztownych skryptach, porównania api11b i pcp (zgodne, ze zrzutami okna PCP), 7 błędów portu znalezionych
+porównaniem PCP.
+
+Otwarte (kolejność): odblokowanie PCP – decyzja użytkownika (zostają ambient i ui potwierdzone tylko obrazem);
+pozostałe wbudowane skrypty (kamera `omw/camera`, ruch gracza `omw/playercontrols`, walka, AI, muzyka) z ich
+zależnościami w Lua → `nearby` (raycasty, nawigacja), `openmw.debug`, `postprocessing`, `content` (LOAD) →
+kolejne mody z GitHuba z porównaniem. Etap 11C – po domknięciu zgodności API.
 
 ## 5. Optymalizacja (na końcu – rozpoczęta)
 

@@ -82,10 +82,20 @@ if [[ ! -d "$TP/openmw/.git" ]]; then
   log "pobieranie OpenMW $OPENMW_TAG"
   git clone -q --depth 1 --branch "$OPENMW_TAG" --filter=blob:none --sparse https://github.com/OpenMW/openmw "$TP/openmw"
 fi
-git -C "$TP/openmw" sparse-checkout set components/lua components/misc components/esm components/esm3 components/esm4 \
-  components/debug components/vfs components/files components/platform components/toutf8 components/bsa \
-  components/l10n components/sceneutil components/lua_ui extern/sol3 extern/sol_config extern/icufilters.json \
-  files/data files/data-mw files/lua_api apps/openmw/mwlua apps/openmw/mwinput apps/opencs/model/world
+# wzorce bez trybu „cone” – jeden plik (extern/icufilters.json) zamiast całego extern; starszy git w trybie cone
+# odrzuca ścieżki plików („is not a directory”)
+OMW_PATHS=(components/lua components/misc components/esm components/esm3 components/esm4 components/debug
+  components/vfs components/files components/platform components/toutf8 components/bsa components/l10n
+  components/sceneutil components/lua_ui extern/sol3 extern/sol_config files/data files/data-mw files/lua_api
+  apps/openmw/mwlua apps/openmw/mwinput apps/opencs/model/world)
+OMW_PATTERNS=("/*" "!/*/")
+for d in "${OMW_PATHS[@]}"; do OMW_PATTERNS+=("/$d/"); done
+OMW_PATTERNS+=("/extern/icufilters.json")
+# bez zmiany, gdy wzorce już są ustawione (np. pobranie w innym środowisku: --fetch-only)
+if [[ "$(git -C "$TP/openmw" sparse-checkout list 2>/dev/null)" != "$(printf '%s\n' "${OMW_PATTERNS[@]}")" ]]; then
+  git -C "$TP/openmw" config --worktree core.sparseCheckoutCone false      # zamiast --no-cone (git < 2.35 go nie zna)
+  git -C "$TP/openmw" sparse-checkout set "${OMW_PATTERNS[@]}"
+fi
 check_commit "$TP/openmw" "$OPENMW_COMMIT"
 if [[ ! -d "$TP/luajit/.git" ]]; then
   log "pobieranie LuaJIT"
@@ -122,7 +132,8 @@ check_commit "$TP/yaml-cpp" "$YAML_CPP_COMMIT"
 if [[ ! -d "$TP/sdl2/.git" ]]; then
   log "pobieranie nagłówków SDL2 $SDL2_TAG (tylko stałe klawiszy i nazwy klawiszy)"
   git clone -q --depth 1 --branch "$SDL2_TAG" --filter=blob:none --sparse https://github.com/libsdl-org/SDL "$TP/sdl2"
-  git -C "$TP/sdl2" sparse-checkout set --no-cone /include /src/events/SDL_keyboard.c
+  git -C "$TP/sdl2" config --worktree core.sparseCheckoutCone false
+  git -C "$TP/sdl2" sparse-checkout set /include/ /src/events/SDL_keyboard.c
 fi
 check_commit "$TP/sdl2" "$SDL2_COMMIT"
 
