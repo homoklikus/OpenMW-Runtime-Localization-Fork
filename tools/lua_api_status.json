@@ -1244,18 +1244,18 @@
  },
  "ui.printToConsole": {
   "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_builtin.gd",
-  "note": "komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua"
+  "test": "godot/tests/test_lua_console.gd",
+  "note": "konsola portu (mw_console.gd), tryby Lua z wbudowanych console/*.lua"
  },
  "ui.setConsoleMode": {
   "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_builtin.gd",
-  "note": "komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua"
+  "test": "godot/tests/test_lua_console.gd",
+  "note": "konsola portu (mw_console.gd), tryby Lua z wbudowanych console/*.lua"
  },
  "ui.setConsoleSelectedObject": {
   "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_builtin.gd",
-  "note": "komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua"
+  "test": "godot/tests/test_lua_console.gd",
+  "note": "konsola portu (mw_console.gd), tryby Lua z wbudowanych console/*.lua"
  },
  "menu.*": {
   "status": "zaimplementowane",
@@ -1878,5 +1878,668 @@
   "status": "zgodne",
   "test": "godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json",
   "note": "promień i kula (radius) przez fizykę Godota; ignore (obiekt/lista/tablica), collisionType – klasy World/Door/Actor/HeightMap/Camera/VisualOnly z węzłów portu, Water – płaszczyzna poziomu wody komórki gracza; Projectile – pociski portu nie są ciałami fizyki (nie są trafiane); radius z ignore – błąd jak OpenMW. Porównanie: chybienie z ignore, kula trafiająca kapsułę gracza (ta sama wysokość), stałe; test portu: podłoże, NPC, ignore z tablicą"
+ },
+ "core.ActiveEffect": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty)"
+ },
+ "core.ActiveEffect.affectedSkill": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty)"
+ },
+ "core.ActiveEffect.affectedAttribute": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty)"
+ },
+ "core.ActiveEffect.id": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty)"
+ },
+ "core.ActiveEffect.name": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty)"
+ },
+ "core.ActiveEffect.magnitude": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty)"
+ },
+ "core.ActiveEffect.magnitudeBase": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty)"
+ },
+ "core.ActiveEffect.magnitudeModifier": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty)"
+ },
+ "nearby.NAVIGATOR_FLAGS": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "wartości DetourNavigator"
+ },
+ "nearby.NAVIGATOR_FLAGS.area.": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "wartości DetourNavigator"
+ },
+ "nearby.NAVIGATOR_FLAGS.surface.": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "wartości DetourNavigator"
+ },
+ "nearby.NAVIGATOR_FLAGS.way.": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "wartości DetourNavigator"
+ },
+ "nearby.NAVIGATOR_FLAGS.files.": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "wartości DetourNavigator"
+ },
+ "nearby.COLLISION_SHAPE_TYPE": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "wartości DetourNavigator"
+ },
+ "nearby.COLLISION_SHAPE_TYPE.symmetric": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "wartości DetourNavigator"
+ },
+ "nearby.COLLISION_SHAPE_TYPE.and": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "wartości DetourNavigator"
+ },
+ "nearby.COLLISION_SHAPE_TYPE.Creatures.": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "wartości DetourNavigator"
+ },
+ "nearby.FIND_PATH_STATUS": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "wartości DetourNavigator"
+ },
+ "nearby.FIND_PATH_STATUS.found.": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "wartości DetourNavigator"
+ },
+ "nearby.FIND_PATH_STATUS.position": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "wartości DetourNavigator"
+ },
+ "nearby.FIND_PATH_STATUS.navigation": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "wartości DetourNavigator"
+ },
+ "nearby.FIND_PATH_STATUS.available": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "wartości DetourNavigator"
+ },
+ "nearby.FIND_PATH_STATUS.from": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "wartości DetourNavigator"
+ },
+ "nearby.FIND_PATH_STATUS.imperfect": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "wartości DetourNavigator"
+ },
+ "nearby.FIND_PATH_STATUS.to": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "wartości DetourNavigator"
+ },
+ "nearby.FIND_PATH_STATUS.input": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "wartości DetourNavigator"
+ },
+ "nearby.FIND_PATH_STATUS.world": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "wartości DetourNavigator"
+ },
+ "nearby.AgentBounds": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+ },
+ "nearby.AgentBounds.shapeType.": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+ },
+ "nearby.AgentBounds.halfExtents.": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+ },
+ "nearby.AreaCosts": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+ },
+ "nearby.AreaCosts.1).": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+ },
+ "nearby.AreaCosts.@{#NAVIGATOR_FLAGS.OpenDoor}": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "wartości DetourNavigator"
+ },
+ "nearby.AreaCosts.@{#NAVIGATOR_FLAGS.UsePathgrid}": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "wartości DetourNavigator"
+ },
+ "nearby.FindPathOptions": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+ },
+ "nearby.FindPathOptions.use.": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+ },
+ "nearby.FindPathOptions.@{#NAVIGATOR_FLAGS}": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "wartości DetourNavigator"
+ },
+ "nearby.FindPathOptions.area.": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+ },
+ "nearby.FindPathOptions.allowed": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+ },
+ "nearby.FindPathOptions.possible.": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+ },
+ "nearby.NavMeshOptions": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+ },
+ "nearby.NavMeshOptions.use.": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+ },
+ "nearby.NavMeshOptions.@{#NAVIGATOR_FLAGS}": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "wartości DetourNavigator"
+ },
+ "nearby.FindNearestNavMeshPositionOptions": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+ },
+ "nearby.NavMeshOptions.around": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+ },
+ "nearby.findPath": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+ },
+ "nearby.findRandomPointAroundCircle": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+ },
+ "nearby.castNavigationRay": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+ },
+ "nearby.findNearestNavMeshPosition": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+ },
+ "postprocessing.load": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_console.gd",
+  "note": "port nie ma potoku post-processingu OpenMW: łańcuch pusty, load – błąd jak dla nieznalezionego shadera"
+ },
+ "postprocessing.getChain": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_console.gd",
+  "note": "port nie ma potoku post-processingu OpenMW: łańcuch pusty, load – błąd jak dla nieznalezionego shadera"
+ },
+ "types.Actor.getEncumbrance": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/actortypes.json"
+ },
+ "types.Actor.getCapacity": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/actortypes.json"
+ },
+ "types.Actor.getBarterGold": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/actortypes.json"
+ },
+ "types.Actor.setBarterGold": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/actortypes.json"
+ },
+ "types.Actor.getRunSpeed": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/actortypes.json"
+ },
+ "types.Actor.getWalkSpeed": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/actortypes.json"
+ },
+ "types.Actor.getCurrentSpeed": {
+  "status": "częściowe",
+  "test": "tools/lua_compare/cases/actortypes.json",
+  "note": "prędkość pozioma z fizyki portu (OpenMW: ustawienie ruchu); w porównaniu tylko 0 dla stojącego gracza"
+ },
+ "types.Actor.isOnGround": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/actortypes.json"
+ },
+ "types.Actor.isSwimming": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/actortypes.json"
+ },
+ "types.Actor.activeEffects": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty)"
+ },
+ "types.ActorActiveEffects": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty)"
+ },
+ "types.ActorActiveEffects.getEffect": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty)"
+ },
+ "types.ActorActiveEffects.remove": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty)"
+ },
+ "types.ActorActiveEffects.set": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty)"
+ },
+ "types.ActorActiveEffects.modify": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty)"
+ },
+ "types.NPC.setFactionRank": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/actortypes.json"
+ },
+ "types.NPC.modifyFactionRank": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/actortypes.json"
+ },
+ "types.NPC.joinFaction": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/actortypes.json"
+ },
+ "types.NPC.leaveFaction": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/actortypes.json"
+ },
+ "types.NPC.getFactionReputation": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/actortypes.json",
+  "note": "frakcje gracza i frakcja główna NPC (stan dialogów portu); reputacja/wydalenie NPC innych niż gracz – nie przechowywane (0/false)"
+ },
+ "types.NPC.setFactionReputation": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/actortypes.json",
+  "note": "frakcje gracza i frakcja główna NPC (stan dialogów portu); reputacja/wydalenie NPC innych niż gracz – nie przechowywane (0/false)"
+ },
+ "types.NPC.modifyFactionReputation": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/actortypes.json",
+  "note": "frakcje gracza i frakcja główna NPC (stan dialogów portu); reputacja/wydalenie NPC innych niż gracz – nie przechowywane (0/false)"
+ },
+ "types.NPC.expel": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/actortypes.json",
+  "note": "frakcje gracza i frakcja główna NPC (stan dialogów portu); reputacja/wydalenie NPC innych niż gracz – nie przechowywane (0/false)"
+ },
+ "types.NPC.clearExpelled": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/actortypes.json",
+  "note": "frakcje gracza i frakcja główna NPC (stan dialogów portu); reputacja/wydalenie NPC innych niż gracz – nie przechowywane (0/false)"
+ },
+ "types.NPC.isExpelled": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/actortypes.json",
+  "note": "frakcje gracza i frakcja główna NPC (stan dialogów portu); reputacja/wydalenie NPC innych niż gracz – nie przechowywane (0/false)"
+ },
+ "types.NPC.getDisposition": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/actortypes.json"
+ },
+ "types.NPC.getBaseDisposition": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/actortypes.json"
+ },
+ "types.NPC.setBaseDisposition": {
+  "status": "zaimplementowane",
+  "test": "tools/lua_compare/cases/actortypes.json"
+ },
+ "types.NPC.modifyBaseDisposition": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/actortypes.json"
+ },
+ "types.NPC.setWerewolf": {
+  "status": "zaimplementowane",
+  "test": "godot/scripts/mw/mw_scripts.gd (set_werewolf)"
+ },
+ "types.DoorSTATE": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "stany drzwi portu (MWDoors)"
+ },
+ "types.DoorSTATE.Idle": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "stany drzwi portu (MWDoors)"
+ },
+ "types.DoorSTATE.Opening": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "stany drzwi portu (MWDoors)"
+ },
+ "types.DoorSTATE.Closing": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "stany drzwi portu (MWDoors)"
+ },
+ "types.Door.STATE": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "stany drzwi portu (MWDoors)"
+ },
+ "types.Door.getDoorState": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "stany drzwi portu (MWDoors)"
+ },
+ "types.Door.isOpen": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "stany drzwi portu (MWDoors)"
+ },
+ "types.Door.isClosed": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "stany drzwi portu (MWDoors)"
+ },
+ "types.Door.activateDoor": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "stany drzwi portu (MWDoors)"
+ },
+ "types.ESM4Activator": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Ammunition": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Armor": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Book": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Clothing": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Door": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Flora": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Terminal": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Ingredient": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4ItemMod": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Light": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Miscellaneous": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4MovableStatic": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Potion": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Static": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4StaticCollection": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Weapon": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Terminal.records": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Terminal.objectIsInstance": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Terminal.record": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4TerminalRecord": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4TerminalRecord.id": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4TerminalRecord.editorId": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4TerminalRecord.name": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4TerminalRecord.model": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4TerminalRecord.text": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4TerminalRecord.resultText": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Door.baseType": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Door.objectIsInstance": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Door.isTeleport": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Door.destPosition": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Door.destRotation": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Door.destCell": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Door.record": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4Door.records": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4DoorRecord": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4DoorRecord.id": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4DoorRecord.name": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4DoorRecord.model": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4DoorRecord.openSound": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "types.ESM4DoorRecord.closeSound": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
+  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+ },
+ "ui.CONSOLE_COLOR": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_console.gd",
+  "note": "konsola portu (mw_console.gd), tryby Lua z wbudowanych console/*.lua"
+ },
+ "ui.CONSOLE_COLOR.Default": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_console.gd",
+  "note": "konsola portu (mw_console.gd), tryby Lua z wbudowanych console/*.lua"
+ },
+ "ui.CONSOLE_COLOR.Error": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_console.gd",
+  "note": "konsola portu (mw_console.gd), tryby Lua z wbudowanych console/*.lua"
+ },
+ "ui.CONSOLE_COLOR.Success": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_console.gd",
+  "note": "konsola portu (mw_console.gd), tryby Lua z wbudowanych console/*.lua"
+ },
+ "ui.CONSOLE_COLOR.Info": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_console.gd",
+  "note": "konsola portu (mw_console.gd), tryby Lua z wbudowanych console/*.lua"
  }
 }

@@ -13,22 +13,22 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `openmw.async` | global, menu, local, player, load | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
 | `openmw.camera` | player | 0 | 6 | 36 | 2 | 5 | 0 | 49 |
 | `openmw.content` | load | 0 | 0 | 0 | 0 | 34 | 0 | 34 |
-| `openmw.core` | global, menu, local, player, load | 1 | 15 | 30 | 24 | 552 | 0 | 622 |
+| `openmw.core` | global, menu, local, player, load | 1 | 23 | 30 | 24 | 544 | 0 | 622 |
 | `openmw.debug` | player | 0 | 0 | 9 | 0 | 18 | 0 | 27 |
 | `openmw.input` | menu, player | 21 | 176 | 14 | 0 | 22 | 0 | 233 |
 | `openmw.interfaces` | global, menu, local, player | 0 | 0 | 0 | 12 | 0 | 0 | 12 |
 | `openmw.markup` | global, menu, local, player, load | 2 | 0 | 0 | 0 | 0 | 0 | 2 |
 | `openmw.menu` | menu | 0 | 0 | 20 | 0 | 0 | 0 | 20 |
-| `openmw.nearby` | local | 0 | 20 | 2 | 4 | 46 | 0 | 72 |
-| `openmw.postprocessing` | player | 0 | 0 | 0 | 0 | 21 | 0 | 21 |
+| `openmw.nearby` | local | 0 | 20 | 25 | 22 | 5 | 0 | 72 |
+| `openmw.postprocessing` | player | 0 | 0 | 0 | 2 | 19 | 0 | 21 |
 | `openmw.self` | local | 0 | 0 | 1 | 0 | 17 | 0 | 18 |
 | `openmw.storage` | global, menu, local, player, load | 18 | 0 | 0 | 0 | 0 | 0 | 18 |
-| `openmw.types` | global, local, player | 0 | 42 | 9 | 155 | 575 | 0 | 781 |
+| `openmw.types` | global, local, player | 0 | 78 | 52 | 156 | 495 | 0 | 781 |
 | `openmw.ui` | menu, player | 5 | 40 | 26 | 0 | 1 | 0 | 72 |
 | `openmw.util` | global, menu, local, player, load | 100 | 0 | 0 | 0 | 0 | 0 | 100 |
 | `openmw.vfs` | global, menu, local, player, load | 11 | 0 | 0 | 0 | 0 | 0 | 11 |
 | `openmw.world` | global | 0 | 2 | 11 | 8 | 14 | 0 | 35 |
-| **razem** | | **164** | **339** | **174** | **207** | **1312** | **0** | **2196** |
+| **razem** | | **164** | **383** | **240** | **228** | **1181** | **0** | **2196** |
 
 ## `openmw.ambient`
 
@@ -558,14 +558,14 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `core.MagicEffectWithParams.magnitudeMax` | pole | brak |  |  |
 | `core.MagicEffectWithParams.duration` | pole | brak |  |  |
 | `core.MagicEffectWithParams.index` | pole | brak |  |  |
-| `core.ActiveEffect` | typ | brak |  |  |
-| `core.ActiveEffect.affectedSkill` | pole | brak |  |  |
-| `core.ActiveEffect.affectedAttribute` | pole | brak |  |  |
-| `core.ActiveEffect.id` | pole | brak |  |  |
-| `core.ActiveEffect.name` | pole | brak |  |  |
-| `core.ActiveEffect.magnitude` | pole | brak |  |  |
-| `core.ActiveEffect.magnitudeBase` | pole | brak |  |  |
-| `core.ActiveEffect.magnitudeModifier` | pole | brak |  |  |
+| `core.ActiveEffect` | typ | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty) |
+| `core.ActiveEffect.affectedSkill` | pole | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty) |
+| `core.ActiveEffect.affectedAttribute` | pole | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty) |
+| `core.ActiveEffect.id` | pole | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty) |
+| `core.ActiveEffect.name` | pole | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty) |
+| `core.ActiveEffect.magnitude` | pole | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty) |
+| `core.ActiveEffect.magnitudeBase` | pole | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty) |
+| `core.ActiveEffect.magnitudeModifier` | pole | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty) |
 | `core.sound` | pole | brak |  |  |
 | `core.Sound.isEnabled` | funkcja | brak |  |  |
 | `core.Sound.playSound3d` | funkcja | brak |  |  |
@@ -1188,47 +1188,47 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `nearby.CastRenderingRayOptions.ignore` | pole | brak |  |  |
 | `nearby.castRenderingRay` | funkcja | brak |  |  |
 | `nearby.asyncCastRenderingRay` | funkcja | brak |  |  |
-| `nearby.NAVIGATOR_FLAGS` | typ | brak |  |  |
-| `nearby.NAVIGATOR_FLAGS.area.` | pole | brak |  |  |
-| `nearby.NAVIGATOR_FLAGS.surface.` | pole | brak |  |  |
-| `nearby.NAVIGATOR_FLAGS.way.` | pole | brak |  |  |
-| `nearby.NAVIGATOR_FLAGS.files.` | pole | brak |  |  |
-| `nearby.COLLISION_SHAPE_TYPE` | typ | brak |  |  |
-| `nearby.COLLISION_SHAPE_TYPE.symmetric` | pole | brak |  |  |
-| `nearby.COLLISION_SHAPE_TYPE.and` | pole | brak |  |  |
-| `nearby.COLLISION_SHAPE_TYPE.Creatures.` | pole | brak |  |  |
-| `nearby.FIND_PATH_STATUS` | typ | brak |  |  |
-| `nearby.FIND_PATH_STATUS.found.` | pole | brak |  |  |
-| `nearby.FIND_PATH_STATUS.position` | pole | brak |  |  |
-| `nearby.FIND_PATH_STATUS.navigation` | pole | brak |  |  |
-| `nearby.FIND_PATH_STATUS.available` | pole | brak |  |  |
-| `nearby.FIND_PATH_STATUS.from` | pole | brak |  |  |
-| `nearby.FIND_PATH_STATUS.imperfect` | pole | brak |  |  |
-| `nearby.FIND_PATH_STATUS.to` | pole | brak |  |  |
-| `nearby.FIND_PATH_STATUS.input` | pole | brak |  |  |
-| `nearby.FIND_PATH_STATUS.world` | pole | brak |  |  |
-| `nearby.AgentBounds` | typ | brak |  |  |
-| `nearby.AgentBounds.shapeType.` | pole | brak |  |  |
-| `nearby.AgentBounds.halfExtents.` | pole | brak |  |  |
-| `nearby.AreaCosts` | typ | brak |  |  |
-| `nearby.AreaCosts.1).` | pole | brak |  |  |
-| `nearby.AreaCosts.@{#NAVIGATOR_FLAGS.OpenDoor}` | pole | brak |  |  |
-| `nearby.AreaCosts.@{#NAVIGATOR_FLAGS.UsePathgrid}` | pole | brak |  |  |
-| `nearby.FindPathOptions` | typ | brak |  |  |
-| `nearby.FindPathOptions.use.` | pole | brak |  |  |
-| `nearby.FindPathOptions.@{#NAVIGATOR_FLAGS}` | pole | brak |  |  |
-| `nearby.FindPathOptions.area.` | pole | brak |  |  |
-| `nearby.FindPathOptions.allowed` | pole | brak |  |  |
-| `nearby.FindPathOptions.possible.` | pole | brak |  |  |
-| `nearby.NavMeshOptions` | typ | brak |  |  |
-| `nearby.NavMeshOptions.use.` | pole | brak |  |  |
-| `nearby.NavMeshOptions.@{#NAVIGATOR_FLAGS}` | pole | brak |  |  |
-| `nearby.FindNearestNavMeshPositionOptions` | typ | brak |  |  |
-| `nearby.NavMeshOptions.around` | pole | brak |  |  |
-| `nearby.findPath` | funkcja | brak |  |  |
-| `nearby.findRandomPointAroundCircle` | funkcja | brak |  |  |
-| `nearby.castNavigationRay` | funkcja | brak |  |  |
-| `nearby.findNearestNavMeshPosition` | funkcja | brak |  |  |
+| `nearby.NAVIGATOR_FLAGS` | typ | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
+| `nearby.NAVIGATOR_FLAGS.area.` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
+| `nearby.NAVIGATOR_FLAGS.surface.` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
+| `nearby.NAVIGATOR_FLAGS.way.` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
+| `nearby.NAVIGATOR_FLAGS.files.` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
+| `nearby.COLLISION_SHAPE_TYPE` | typ | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
+| `nearby.COLLISION_SHAPE_TYPE.symmetric` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
+| `nearby.COLLISION_SHAPE_TYPE.and` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
+| `nearby.COLLISION_SHAPE_TYPE.Creatures.` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
+| `nearby.FIND_PATH_STATUS` | typ | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
+| `nearby.FIND_PATH_STATUS.found.` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
+| `nearby.FIND_PATH_STATUS.position` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
+| `nearby.FIND_PATH_STATUS.navigation` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
+| `nearby.FIND_PATH_STATUS.available` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
+| `nearby.FIND_PATH_STATUS.from` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
+| `nearby.FIND_PATH_STATUS.imperfect` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
+| `nearby.FIND_PATH_STATUS.to` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
+| `nearby.FIND_PATH_STATUS.input` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
+| `nearby.FIND_PATH_STATUS.world` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
+| `nearby.AgentBounds` | typ | częściowe | godot/tests/test_lua_ai.gd | siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki |
+| `nearby.AgentBounds.shapeType.` | pole | częściowe | godot/tests/test_lua_ai.gd | siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki |
+| `nearby.AgentBounds.halfExtents.` | pole | częściowe | godot/tests/test_lua_ai.gd | siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki |
+| `nearby.AreaCosts` | typ | częściowe | godot/tests/test_lua_ai.gd | siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki |
+| `nearby.AreaCosts.1).` | pole | częściowe | godot/tests/test_lua_ai.gd | siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki |
+| `nearby.AreaCosts.@{#NAVIGATOR_FLAGS.OpenDoor}` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
+| `nearby.AreaCosts.@{#NAVIGATOR_FLAGS.UsePathgrid}` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
+| `nearby.FindPathOptions` | typ | częściowe | godot/tests/test_lua_ai.gd | siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki |
+| `nearby.FindPathOptions.use.` | pole | częściowe | godot/tests/test_lua_ai.gd | siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki |
+| `nearby.FindPathOptions.@{#NAVIGATOR_FLAGS}` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
+| `nearby.FindPathOptions.area.` | pole | częściowe | godot/tests/test_lua_ai.gd | siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki |
+| `nearby.FindPathOptions.allowed` | pole | częściowe | godot/tests/test_lua_ai.gd | siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki |
+| `nearby.FindPathOptions.possible.` | pole | częściowe | godot/tests/test_lua_ai.gd | siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki |
+| `nearby.NavMeshOptions` | typ | częściowe | godot/tests/test_lua_ai.gd | siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki |
+| `nearby.NavMeshOptions.use.` | pole | częściowe | godot/tests/test_lua_ai.gd | siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki |
+| `nearby.NavMeshOptions.@{#NAVIGATOR_FLAGS}` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
+| `nearby.FindNearestNavMeshPositionOptions` | typ | częściowe | godot/tests/test_lua_ai.gd | siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki |
+| `nearby.NavMeshOptions.around` | pole | częściowe | godot/tests/test_lua_ai.gd | siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki |
+| `nearby.findPath` | funkcja | częściowe | godot/tests/test_lua_ai.gd | siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki |
+| `nearby.findRandomPointAroundCircle` | funkcja | częściowe | godot/tests/test_lua_ai.gd | siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki |
+| `nearby.castNavigationRay` | funkcja | częściowe | godot/tests/test_lua_ai.gd | siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki |
+| `nearby.findNearestNavMeshPosition` | funkcja | częściowe | godot/tests/test_lua_ai.gd | siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki |
 
 ## `openmw.postprocessing`
 
@@ -1239,8 +1239,8 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `postprocessing.Shader.description` | pole | brak |  |  |
 | `postprocessing.Shader.author` | pole | brak |  |  |
 | `postprocessing.Shader.version` | pole | brak |  |  |
-| `postprocessing.load` | funkcja | brak |  |  |
-| `postprocessing.getChain` | funkcja | brak |  |  |
+| `postprocessing.load` | funkcja | częściowe | godot/tests/test_lua_console.gd | port nie ma potoku post-processingu OpenMW: łańcuch pusty, load – błąd jak dla nieznalezionego shadera |
+| `postprocessing.getChain` | funkcja | częściowe | godot/tests/test_lua_console.gd | port nie ma potoku post-processingu OpenMW: łańcuch pusty, load – błąd jak dla nieznalezionego shadera |
 | `postprocessing.Shader.enable` | funkcja | brak |  |  |
 | `postprocessing.Shader.disable` | funkcja | brak |  |  |
 | `postprocessing.Shader.isEnabled` | funkcja | brak |  |  |
@@ -1307,10 +1307,10 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | Symbol | Rodzaj | Status | Test | Uwagi |
 |---|---|---|---|---|
 | `types.Actor` | pole | brak |  |  |
-| `types.Actor.getEncumbrance` | funkcja | brak |  |  |
-| `types.Actor.getCapacity` | funkcja | brak |  |  |
-| `types.Actor.getBarterGold` | funkcja | brak |  |  |
-| `types.Actor.setBarterGold` | funkcja | brak |  |  |
+| `types.Actor.getEncumbrance` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json |  |
+| `types.Actor.getCapacity` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json |  |
+| `types.Actor.getBarterGold` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json |  |
+| `types.Actor.setBarterGold` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json |  |
 | `types.Actor.isDead` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
 | `types.Actor.isDeathFinished` | funkcja | zaimplementowane | godot/tests/test_lua_lifecycle.gd | koniec animacji śmierci (notifyDied) |
 | `types.Actor.getPathfindingAgentBounds` | funkcja | brak |  |  |
@@ -1344,11 +1344,11 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.STANCE.Spell` | pole | brak |  |  |
 | `types.Actor.STANCE` | pole | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
 | `types.Actor.canMove` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd | martwy / sparaliżowany → false |
-| `types.Actor.getRunSpeed` | funkcja | brak |  |  |
-| `types.Actor.getWalkSpeed` | funkcja | brak |  |  |
-| `types.Actor.getCurrentSpeed` | funkcja | brak |  |  |
-| `types.Actor.isOnGround` | funkcja | brak |  |  |
-| `types.Actor.isSwimming` | funkcja | brak |  |  |
+| `types.Actor.getRunSpeed` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json |  |
+| `types.Actor.getWalkSpeed` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json |  |
+| `types.Actor.getCurrentSpeed` | funkcja | częściowe | tools/lua_compare/cases/actortypes.json | prędkość pozioma z fizyki portu (OpenMW: ustawienie ruchu); w porównaniu tylko 0 dla stojącego gracza |
+| `types.Actor.isOnGround` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json |  |
+| `types.Actor.isSwimming` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json |  |
 | `types.Actor.getStance` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
 | `types.Actor.setStance` | funkcja | brak |  |  |
 | `types.Actor.hasEquipped` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
@@ -1360,12 +1360,12 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.Actor.clearSelectedCastable` | funkcja | brak |  |  |
 | `types.Actor.getSelectedEnchantedItem` | funkcja | brak |  |  |
 | `types.Actor.setSelectedEnchantedItem` | funkcja | brak |  |  |
-| `types.Actor.activeEffects` | funkcja | brak |  |  |
-| `types.ActorActiveEffects` | typ | brak |  |  |
-| `types.ActorActiveEffects.getEffect` | funkcja | brak |  |  |
-| `types.ActorActiveEffects.remove` | funkcja | brak |  |  |
-| `types.ActorActiveEffects.set` | funkcja | brak |  |  |
-| `types.ActorActiveEffects.modify` | funkcja | brak |  |  |
+| `types.Actor.activeEffects` | funkcja | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty) |
+| `types.ActorActiveEffects` | typ | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty) |
+| `types.ActorActiveEffects.getEffect` | funkcja | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty) |
+| `types.ActorActiveEffects.remove` | funkcja | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty) |
+| `types.ActorActiveEffects.set` | funkcja | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty) |
+| `types.ActorActiveEffects.modify` | funkcja | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty) |
 | `types.Actor.activeSpells` | funkcja | brak |  |  |
 | `types.ActorActiveSpells` | typ | brak |  |  |
 | `types.ActorActiveSpells.isSpellActive` | funkcja | brak |  |  |
@@ -1531,20 +1531,20 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.NPC.objectIsInstance` | funkcja | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
 | `types.NPC.getFactions` | funkcja | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
 | `types.NPC.getFactionRank` | funkcja | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
-| `types.NPC.setFactionRank` | funkcja | brak |  |  |
-| `types.NPC.modifyFactionRank` | funkcja | brak |  |  |
-| `types.NPC.joinFaction` | funkcja | brak |  |  |
-| `types.NPC.leaveFaction` | funkcja | brak |  |  |
-| `types.NPC.getFactionReputation` | funkcja | brak |  |  |
-| `types.NPC.setFactionReputation` | funkcja | brak |  |  |
-| `types.NPC.modifyFactionReputation` | funkcja | brak |  |  |
-| `types.NPC.expel` | funkcja | brak |  |  |
-| `types.NPC.clearExpelled` | funkcja | brak |  |  |
-| `types.NPC.isExpelled` | funkcja | brak |  |  |
-| `types.NPC.getDisposition` | funkcja | brak |  |  |
-| `types.NPC.getBaseDisposition` | funkcja | brak |  |  |
-| `types.NPC.setBaseDisposition` | funkcja | brak |  |  |
-| `types.NPC.modifyBaseDisposition` | funkcja | brak |  |  |
+| `types.NPC.setFactionRank` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json |  |
+| `types.NPC.modifyFactionRank` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json |  |
+| `types.NPC.joinFaction` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json |  |
+| `types.NPC.leaveFaction` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json |  |
+| `types.NPC.getFactionReputation` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json | frakcje gracza i frakcja główna NPC (stan dialogów portu); reputacja/wydalenie NPC innych niż gracz – nie przechowywane (0/false) |
+| `types.NPC.setFactionReputation` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json | frakcje gracza i frakcja główna NPC (stan dialogów portu); reputacja/wydalenie NPC innych niż gracz – nie przechowywane (0/false) |
+| `types.NPC.modifyFactionReputation` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json | frakcje gracza i frakcja główna NPC (stan dialogów portu); reputacja/wydalenie NPC innych niż gracz – nie przechowywane (0/false) |
+| `types.NPC.expel` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json | frakcje gracza i frakcja główna NPC (stan dialogów portu); reputacja/wydalenie NPC innych niż gracz – nie przechowywane (0/false) |
+| `types.NPC.clearExpelled` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json | frakcje gracza i frakcja główna NPC (stan dialogów portu); reputacja/wydalenie NPC innych niż gracz – nie przechowywane (0/false) |
+| `types.NPC.isExpelled` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json | frakcje gracza i frakcja główna NPC (stan dialogów portu); reputacja/wydalenie NPC innych niż gracz – nie przechowywane (0/false) |
+| `types.NPC.getDisposition` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json |  |
+| `types.NPC.getBaseDisposition` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json |  |
+| `types.NPC.setBaseDisposition` | funkcja | zaimplementowane | tools/lua_compare/cases/actortypes.json |  |
+| `types.NPC.modifyBaseDisposition` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json |  |
 | `types.NPC.classes` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | id, name, attributes, majorSkills, minorSkills, specialization, isPlayable |
 | `types.Classes.records` | pole | brak |  |  |
 | `types.Classes.record` | funkcja | brak |  |  |
@@ -1558,7 +1558,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.ClassRecord.isPlayable` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
 | `types.ClassRecord.specialization` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
 | `types.NPC.isWerewolf` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
-| `types.NPC.setWerewolf` | funkcja | brak |  |  |
+| `types.NPC.setWerewolf` | funkcja | zaimplementowane | godot/scripts/mw/mw_scripts.gd (set_werewolf) |  |
 | `types.NPC.record` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
 | `types.NPC.races` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | id, name, skills, isPlayable, isBeast, height, weight, attributes; spells – lista id |
 | `types.Races.records` | pole | brak |  |  |
@@ -2000,11 +2000,11 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.ContainerRecord.isRespawning` | pole | brak |  |  |
 | `types.Door` | pole | brak |  |  |
 | `types.Door.baseType` | pole | częściowe |  |  |
-| `types.DoorSTATE` | typ | brak |  |  |
-| `types.DoorSTATE.Idle` | pole | brak |  |  |
-| `types.DoorSTATE.Opening` | pole | brak |  |  |
-| `types.DoorSTATE.Closing` | pole | brak |  |  |
-| `types.Door.STATE` | pole | brak |  |  |
+| `types.DoorSTATE` | typ | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | stany drzwi portu (MWDoors) |
+| `types.DoorSTATE.Idle` | pole | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | stany drzwi portu (MWDoors) |
+| `types.DoorSTATE.Opening` | pole | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | stany drzwi portu (MWDoors) |
+| `types.DoorSTATE.Closing` | pole | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | stany drzwi portu (MWDoors) |
+| `types.Door.STATE` | pole | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | stany drzwi portu (MWDoors) |
 | `types.Door.createRecordDraft` | funkcja | brak |  |  |
 | `types.Door.records` | pole | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
 | `types.Door.objectIsInstance` | funkcja | częściowe |  |  |
@@ -2013,10 +2013,10 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.Door.destRotation` | funkcja | brak |  |  |
 | `types.Door.destCell` | funkcja | brak |  |  |
 | `types.Door.record` | funkcja | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
-| `types.Door.getDoorState` | funkcja | brak |  |  |
-| `types.Door.isOpen` | funkcja | brak |  |  |
-| `types.Door.isClosed` | funkcja | brak |  |  |
-| `types.Door.activateDoor` | funkcja | brak |  |  |
+| `types.Door.getDoorState` | funkcja | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | stany drzwi portu (MWDoors) |
+| `types.Door.isOpen` | funkcja | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | stany drzwi portu (MWDoors) |
+| `types.Door.isClosed` | funkcja | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | stany drzwi portu (MWDoors) |
+| `types.Door.activateDoor` | funkcja | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | stany drzwi portu (MWDoors) |
 | `types.DoorRecord` | typ | brak |  |  |
 | `types.DoorRecord.id` | pole | brak |  |  |
 | `types.DoorRecord.name` | pole | brak |  |  |
@@ -2046,47 +2046,47 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.LevelledListItem` | typ | brak |  |  |
 | `types.LevelledListItem.id` | pole | brak |  |  |
 | `types.LevelledListItem.level` | pole | brak |  |  |
-| `types.ESM4Activator` | pole | brak |  |  |
-| `types.ESM4Ammunition` | pole | brak |  |  |
-| `types.ESM4Armor` | pole | brak |  |  |
-| `types.ESM4Book` | pole | brak |  |  |
-| `types.ESM4Clothing` | pole | brak |  |  |
-| `types.ESM4Door` | pole | brak |  |  |
-| `types.ESM4Flora` | pole | brak |  |  |
-| `types.ESM4Terminal` | pole | brak |  |  |
-| `types.ESM4Ingredient` | pole | brak |  |  |
-| `types.ESM4ItemMod` | pole | brak |  |  |
-| `types.ESM4Light` | pole | brak |  |  |
-| `types.ESM4Miscellaneous` | pole | brak |  |  |
-| `types.ESM4MovableStatic` | pole | brak |  |  |
-| `types.ESM4Potion` | pole | brak |  |  |
-| `types.ESM4Static` | pole | brak |  |  |
-| `types.ESM4StaticCollection` | pole | brak |  |  |
-| `types.ESM4Weapon` | pole | brak |  |  |
-| `types.ESM4Terminal.records` | pole | brak |  |  |
-| `types.ESM4Terminal.objectIsInstance` | funkcja | brak |  |  |
-| `types.ESM4Terminal.record` | funkcja | brak |  |  |
-| `types.ESM4TerminalRecord` | typ | brak |  |  |
-| `types.ESM4TerminalRecord.id` | pole | brak |  |  |
-| `types.ESM4TerminalRecord.editorId` | pole | brak |  |  |
-| `types.ESM4TerminalRecord.name` | pole | brak |  |  |
-| `types.ESM4TerminalRecord.model` | pole | brak |  |  |
-| `types.ESM4TerminalRecord.text` | pole | brak |  |  |
-| `types.ESM4TerminalRecord.resultText` | pole | brak |  |  |
-| `types.ESM4Door.baseType` | pole | brak |  |  |
-| `types.ESM4Door.objectIsInstance` | funkcja | brak |  |  |
-| `types.ESM4Door.isTeleport` | funkcja | brak |  |  |
-| `types.ESM4Door.destPosition` | funkcja | brak |  |  |
-| `types.ESM4Door.destRotation` | funkcja | brak |  |  |
-| `types.ESM4Door.destCell` | funkcja | brak |  |  |
-| `types.ESM4Door.record` | funkcja | brak |  |  |
-| `types.ESM4Door.records` | pole | brak |  |  |
-| `types.ESM4DoorRecord` | typ | brak |  |  |
-| `types.ESM4DoorRecord.id` | pole | brak |  |  |
-| `types.ESM4DoorRecord.name` | pole | brak |  |  |
-| `types.ESM4DoorRecord.model` | pole | brak |  |  |
-| `types.ESM4DoorRecord.openSound` | pole | brak |  |  |
-| `types.ESM4DoorRecord.closeSound` | pole | brak |  |  |
+| `types.ESM4Activator` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Ammunition` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Armor` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Book` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Clothing` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Door` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Flora` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Terminal` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Ingredient` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4ItemMod` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Light` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Miscellaneous` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4MovableStatic` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Potion` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Static` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4StaticCollection` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Weapon` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Terminal.records` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Terminal.objectIsInstance` | funkcja | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Terminal.record` | funkcja | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4TerminalRecord` | typ | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4TerminalRecord.id` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4TerminalRecord.editorId` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4TerminalRecord.name` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4TerminalRecord.model` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4TerminalRecord.text` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4TerminalRecord.resultText` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Door.baseType` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Door.objectIsInstance` | funkcja | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Door.isTeleport` | funkcja | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Door.destPosition` | funkcja | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Door.destRotation` | funkcja | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Door.destCell` | funkcja | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Door.record` | funkcja | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4Door.records` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4DoorRecord` | typ | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4DoorRecord.id` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4DoorRecord.name` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4DoorRecord.model` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4DoorRecord.openSound` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
+| `types.ESM4DoorRecord.closeSound` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
 
 ## `openmw.ui`
 
@@ -2106,14 +2106,14 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `ui.TYPE.Aligns` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
 | `ui.TYPE.Automatically` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
 | `ui.showMessage` | funkcja | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json | element.cpp przeniesiony do Lua; widżety Godota (mw_lua_ui.gd) z przycinaniem do rodzica jak MyGUI; warstwy openmw_layers.xml przeplecione z oknami portu. Okno PCP z teksturami testowymi porównane automatycznie ze zrzutem OpenMW 0.51 (pcp shot_check: średnia różnica 12,1, piksele > 40: 7,3 %) |
-| `ui.CONSOLE_COLOR` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd | komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua |
-| `ui.CONSOLE_COLOR.Default` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd | komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua |
-| `ui.CONSOLE_COLOR.Error` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd | komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua |
-| `ui.CONSOLE_COLOR.Success` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd | komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua |
-| `ui.CONSOLE_COLOR.Info` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd | komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua |
-| `ui.printToConsole` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua |
-| `ui.setConsoleMode` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua |
-| `ui.setConsoleSelectedObject` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua |
+| `ui.CONSOLE_COLOR` | pole | zaimplementowane | godot/tests/test_lua_console.gd | konsola portu (mw_console.gd), tryby Lua z wbudowanych console/*.lua |
+| `ui.CONSOLE_COLOR.Default` | pole | zaimplementowane | godot/tests/test_lua_console.gd | konsola portu (mw_console.gd), tryby Lua z wbudowanych console/*.lua |
+| `ui.CONSOLE_COLOR.Error` | pole | zaimplementowane | godot/tests/test_lua_console.gd | konsola portu (mw_console.gd), tryby Lua z wbudowanych console/*.lua |
+| `ui.CONSOLE_COLOR.Success` | pole | zaimplementowane | godot/tests/test_lua_console.gd | konsola portu (mw_console.gd), tryby Lua z wbudowanych console/*.lua |
+| `ui.CONSOLE_COLOR.Info` | pole | zaimplementowane | godot/tests/test_lua_console.gd | konsola portu (mw_console.gd), tryby Lua z wbudowanych console/*.lua |
+| `ui.printToConsole` | funkcja | zaimplementowane | godot/tests/test_lua_console.gd | konsola portu (mw_console.gd), tryby Lua z wbudowanych console/*.lua |
+| `ui.setConsoleMode` | funkcja | zaimplementowane | godot/tests/test_lua_console.gd | konsola portu (mw_console.gd), tryby Lua z wbudowanych console/*.lua |
+| `ui.setConsoleSelectedObject` | funkcja | zaimplementowane | godot/tests/test_lua_console.gd | konsola portu (mw_console.gd), tryby Lua z wbudowanych console/*.lua |
 | `ui.screenSize` | funkcja | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
 | `ui.content` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | components/lua_ui/content.lua bez zmian |
 | `ui.create` | funkcja | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json | element.cpp przeniesiony do Lua; widżety Godota (mw_lua_ui.gd) z przycinaniem do rodzica jak MyGUI; warstwy openmw_layers.xml przeplecione z oknami portu. Okno PCP z teksturami testowymi porównane automatycznie ze zrzutem OpenMW 0.51 (pcp shot_check: średnia różnica 12,1, piksele > 40: 7,3 %) |
