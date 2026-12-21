@@ -90,6 +90,17 @@ run_gd() {  # $1 = skrypt, reszta = argumenty
   grep RESULT "$log" | cut -c1-400
   pass "$s"
 }
+# test + brak wycieków przy zamykaniu (ObjectDB/RID): elementy UI Lua poza drzewem sceny i cykle odwołań
+run_gd_noleak() {
+  local s="$1"
+  run_gd "$@"
+  local log="$WORK/$(basename "$s" .gd).log"
+  if grep -qE "ObjectDB instances were leaked|RIDs of type .* were leaked" "$log"; then
+    grep -E "were leaked" "$log" | head -5; echo "BŁĄD: $s – wycieki przy zamykaniu"
+    [[ $KEEP_GOING -eq 1 ]] || exit 1
+    FAILED+=("$s (wycieki)")
+  fi
+}
 step "5. Godot: testy"
 run_gd test_import.gd --data="$OUT"
 run_gd test_editor_import.gd
@@ -343,14 +354,14 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
        --content mwg_synthtown.esm --content mwg_synthtown_patch.esp --content mwg_actors.esp --content mwg_lua.esp \
        --content mwg_pcp_gmst.esp --cell Synthville --out "$WORK/lua_pcp_out" | grep -E "Gotowe")
     rm -rf "$WORK/lua_pcp_saves"
-    run_gd test_lua_pcp.gd --data="$WORK/lua_pcp_out" --project="$WORK/project_lua_pcp" --saves="$WORK/lua_pcp_saves" \
+    run_gd_noleak test_lua_pcp.gd --data="$WORK/lua_pcp_out" --project="$WORK/project_lua_pcp" --saves="$WORK/lua_pcp_saves" \
       --pos=2300,2400,900 --lua-builtin=1 --lua-data="$PCP" --lua-scripts="$PCP/PotentialCharacterProgression.omwscripts"
     # wiele modów naraz: PCP + MTA + mody testowe A/B/C (komunikacja, izolacja błędów, zapis)
     MTA_M="${MWGODOT_LUA_MODS:-$HOME/e11mods}/wgrodzicki_dynamic-morag-tong-armor"
     if [[ -d "$MTA_M" ]]; then
       LM="$ROOT/godot/tests/data/lua_multi"
       rm -rf "$WORK/lua_multi_saves"
-      run_gd test_lua_multi.gd --data="$WORK/lua_pcp_out" --project="$WORK/project_lua_multi" --saves="$WORK/lua_multi_saves" \
+      run_gd_noleak test_lua_multi.gd --data="$WORK/lua_pcp_out" --project="$WORK/project_lua_multi" --saves="$WORK/lua_multi_saves" \
         --pos=2300,2400,900 --lua-builtin=1 "--lua-data=$LM/moda;$LM/modb;$LM/modc;$MTA_M;$PCP" \
         "--lua-scripts=$LM/moda/mwgma.omwscripts;$LM/modb/mwgmb.omwscripts;$LM/modc/mwgmc.omwscripts;$MTA_M/dynamic_morag_tong_armor.omwscripts;$PCP/PotentialCharacterProgression.omwscripts"
     else

@@ -429,7 +429,7 @@ func destroy(element_id: int) -> void:
 		e.parent.children.erase(e)
 	_free_ext(e, true)
 
-func _free_ext(e: Ext, detach_nested_roots: bool) -> void:
+func _free_ext(e: Ext, detach_nested_roots: bool, now := false) -> void:
 	# detachElements: korzenie innych elementów użyte jako dzieci przeżywają usunięcie rodzica
 	for c in e.children + e.template_children:
 		if c.is_root() and c != e and detach_nested_roots:
@@ -437,11 +437,41 @@ func _free_ext(e: Ext, detach_nested_roots: bool) -> void:
 				c.control.get_parent().remove_child(c.control)
 			c.parent = null
 		else:
-			_free_ext(c, detach_nested_roots)
+			_free_ext(c, detach_nested_roots, now)
 	if e.control != null and is_instance_valid(e.control):
 		if e.control.get_parent() != null:
 			e.control.get_parent().remove_child(e.control)
-		e.control.queue_free()
+		# kontrolki poza drzewem sceny (elementy bez warstwy, np. strony ustawień modów) nie są zwalniane przez
+		# silnik przy zamykaniu – zwalniane jawnie
+		if now:
+			e.control.free()
+		else:
+			e.control.queue_free()
+	# Ext to RefCounted: odwołania rodzic ↔ dzieci i do renderera tworzą cykle – zerwane, żeby obiekty zwolnić
+	e.control = null
+	e.label = null
+	e.edit = null
+	e.children = []
+	e.template_children = []
+	e.parent = null
+	e.slot = null
+	e.r = null
+
+## Zamykanie gry / usunięcie renderera: wszystkie elementy (także te bez warstwy i jeszcze bez rodzica) zwalniane
+## od razu – bez tego kontrolki poza drzewem i cykle Ext zostają w pamięci do końca procesu.
+func _exit_tree() -> void:
+	for id in elements.keys():
+		var e: Ext = elements[id]
+		if e != null and e.r != null:
+			_free_ext(e, false, true)
+	elements.clear()
+	element_layer.clear()
+	for k in _pending_roots.keys():
+		var e = _pending_roots[k]
+		if e is Ext and (e as Ext).r != null:
+			_free_ext(e, false, true)
+	_pending_roots.clear()
+	_tex_cache.clear()
 
 func _build(node: Dictionary, _is_root: bool) -> Ext:
 	var e := Ext.new()
