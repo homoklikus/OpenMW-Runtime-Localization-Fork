@@ -15,6 +15,13 @@ var always_run := false             # ustawienie alwaysRun (playercontrols.lua: 
 var auto_move := false              # A_AutoMove (playercontrols.lua: ruch do przodu do pierwszego ruchu przód/tył)
 var camera = null                   # mw_camera.gd
 var _sneak_down := false
+## Etap 11B: sterowanie gracza należy do Lua (mechanics.json „player_controls”: input/playercontrols.lua,
+## mechanics/playercontroller.lua) – wejście czytają skrypty, ruch przychodzi z self.controls przez
+## Actors::updateLuaControls (MWLuaRuntime.update_lua_controls). null – sterowanie GDScript (gra bez Lua).
+var lua_host = null
+var rot_input := Vector2.ZERO       # Movement::mRotation gracza z myszy/pada: x – [0] pochylenie, y – [2] obrót
+var lua_use := {}                   # ostatnie sterowanie „use” (attacking, attackType) – main.lua_player_use
+var lua_control_frames := 0         # klatki z zastosowanym sterowaniem Lua (test jednokrotnego wykonania)
 
 func _ok(kind: String) -> bool:
 	return not allowed.is_valid() or bool(allowed.call(kind))
@@ -34,7 +41,19 @@ func attach(a: CharacterBody3D) -> void:
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
+## main.mechanic_ran (test_mechanics_owner / test_lua_controls: każda mechanika wykonywana jedną stroną).
+func _ran(side: String) -> void:
+	var m = camera.main if camera != null else null
+	if m != null and m.has_method("mechanic_ran"):
+		m.mechanic_ran("player_controls", side)
+
+func lua_controls() -> bool:
+	return lua_host != null and lua_host.enabled
+
 func control(a, _delta: float) -> void:
+	if lua_controls():
+		return                               # ruch z self.controls – lua_frame() po onFrame skryptów (main.gd)
+	_ran("gdscript")
 	if not _ok("controls"):          # DisablePlayerControls: bez ruchu i skoku (rozglądanie wg …Looking)
 		a.move_input = Vector2.ZERO
 		a.want_run = false
@@ -73,6 +92,43 @@ func control(a, _delta: float) -> void:
 		a.want_jump = true
 	if camera != null:
 		camera.move360_controls(a, _delta)
+
+## Actors::updateLuaControls dla gracza (isPlayer = true): stan Movement i flag → self.controls zmienione przez
+## skrypty w tej klatce zastępują ruch, obrót (pitchChange/yawChange), bieg, skradanie, skok i atak; obrót z myszy
+## (mRotation) wraca do controls.pitchChange/yawChange (stosowany w następnej klatce, gdy Lua zmienia sterowanie –
+## jak w OpenMW). Potem CharacterController: obrót postaci i oka, skok przy ruchu.
+## Raz na klatkę Lua (po LuaManager::synchronizedUpdate, przed fizyką – jak Actors::update w OpenMW).
+func lua_frame() -> void:
+	if not lua_controls() or actor == null:
+		return
+	_lua_control(actor)
+	_ran("lua")
+
+func _lua_control(a) -> void:
+	var rt = lua_host.runtime
+	var st := {"side": a.move_input.x, "move": -a.move_input.y, "jump": a.want_jump, "rotX": rot_input.x,
+		"rotZ": rot_input.y, "run": a.want_run, "sneak": a.want_sneak, "attacking": bool(lua_use.get("attacking", false))}
+	rot_input = Vector2.ZERO
+	var r: Dictionary = rt.update_lua_controls("player", true, st)
+	if r.is_empty():
+		return
+	rt.reset_lua_jump("player")              # Actors::update po CharacterController: skok przetworzony → mJump = false
+	if bool(r.changed):
+		lua_control_frames += 1
+		a.move_input = Vector2(float(r.side), -float(r.move)).limit_length(1.0)
+		a.want_run = bool(r.run)
+		a.want_sneak = bool(r.sneak)
+		if bool(r.jump):
+			a.want_jump = true
+		lua_use = {"attacking": bool(r.attacking), "attackType": String(r.attackType)}
+		if camera != null and camera.main != null and camera.main.has_method("lua_player_use"):
+			camera.main.lua_player_use(bool(r.attacking))
+	var rz := float(r.rotZ)
+	var rx := float(r.rotX)
+	if rz != 0.0:
+		actor.rotate_y(-rz)                  # mRotation[2] – zgodnie ze wskazówkami zegara (Lua yawChange)
+	if rx != 0.0:
+		cam.rotation.x = clampf(cam.rotation.x - rx, -1.5, 1.5)
 
 func _setting(key: String) -> bool:
 	var m = camera.main if camera != null else null
@@ -120,6 +176,11 @@ func look(yaw: float, pitch: float) -> void:
 	if camera != null and camera.rotate_view(-yaw, -pitch):
 		return
 	if not _ok("looking"):
+		if lua_controls() and camera != null:
+			camera.deferred_disabled = true  # World::disableDeferredPreviewRotation
+		return
+	if lua_controls():
+		rot_input += Vector2(pitch, yaw)     # Player::yaw/pitch: movement.mRotation += (MouseManager::mouseMoved)
 		return
 	actor.rotate_y(-yaw)
 	cam.rotation.x = clampf(cam.rotation.x - pitch, -1.5, 1.5)

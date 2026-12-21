@@ -796,6 +796,13 @@ local function makeActorFunctions(T)
         return host('actor.stance', objectId(o))
     end
     T.stance = T.getStance
+    -- types/actor.cpp setStance(SelfObject, stance): tylko self; Nothing/Weapon/Spell, magia wymaga wybranego
+    -- czaru albo przedmiotu, przygotowanie ataku przerwane, trwający atak – bez zmiany
+    T.setStance = function(o, stance)
+        if not isObject(o) or objectKind(o) ~= K_SELF then argError('setStance', 1, 'SelfObject', type(o)) end
+        if type(stance) ~= 'number' then argError('setStance', 2, 'number', type(stance)) end
+        host('actor.setStance', objectId(o), stance)
+    end
     T.isDead = function(o)
         checkType('Actor', o, 'isDead')
         return host('actor.isDead', objectId(o))
@@ -1336,7 +1343,18 @@ api._selfFields = {
     end,
     -- localscripts.cpp: self.object – zwykły obiekt (LObject) tego samego obiektu, np. do wysłania w zdarzeniu
     object = function(o) return newObject(objectId(o), K_LOCAL) end,
+    -- self.controls (MWBase::LuaManager::ActorControls): zapis ustawia mChanged; silnik portu stosuje je w
+    -- Actors::updateLuaControls (main.gd/mw_ai.gd → MWLuaRuntime.update_lua_controls)
+    controls = function(o) return native.controls(objectId(o)) end,
+    enableAI = function(o)
+        return function(self, v)
+            if type(v) ~= 'boolean' then argError('enableAI', 2, 'boolean', type(v)) end
+            native.enableAI(objectId(self), v)
+        end
+    end,
+    ATTACK_TYPE = function(o) return api._ATTACK_TYPE end,
 }
+api._ATTACK_TYPE = strictReadOnly({ NoAttack = 0, Any = 1, Chop = 2, Slash = 3, Thrust = 4 })
 api._selfSetters = {}
 
 -- AI (localscripts.cpp: _isFleeing, _getActiveAiPackage, _iterateAndFilterAiSequence, _startAi*) – na sekwencji AI

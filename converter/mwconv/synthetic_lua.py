@@ -49,6 +49,18 @@ set mwgluasecs to mwgluasecs + GetSecondsPassed
 End"""
 
 
+BUILTIN_GMST_F = {"fVanityDelay": 30.0, "fCombatArmorMinMult": 0.25, "fDifficultyMult": 5.0, "fLightMaxMod": 0.6,
+                  "fMedMaxMod": 0.9, "fUnarmoredBase1": 0.1, "fUnarmoredBase2": 0.065}
+BUILTIN_GMST_I = {"iBaseArmorSkill": 30, "iBootsWeight": 20, "iCuirassWeight": 30, "iGauntletWeight": 5,
+                  "iGreavesWeight": 15, "iHelmWeight": 5, "iPauldronWeight": 10, "iShieldWeight": 15}
+
+
+# ESM::Skill 0–26: (atrybut ESM::Attribute, specjalizacja 0 walka / 1 magia / 2 skradanie)
+SKILL_ATTR_SPEC = [(3, 0), (0, 0), (5, 0), (5, 0), (5, 0), (0, 0), (0, 0), (5, 0), (4, 0), (1, 1), (2, 1), (2, 1),
+                   (6, 1), (1, 1), (2, 1), (2, 1), (1, 1), (4, 1), (1, 2), (3, 2), (0, 2), (3, 2), (4, 2), (3, 2),
+                   (6, 2), (6, 2), (4, 2)]
+
+
 def write_lua_test(data_dir: Path) -> Path:
     from .synthetic_actor import _script_rec
     data_dir = Path(data_dir)
@@ -60,6 +72,14 @@ def write_lua_test(data_dir: Path) -> Path:
     # tekstowe GMST interfejsu, których szukają wbudowane skrypty (strony ustawień, mwui) – gra ma je zawsze;
     # wartość = nazwa (bez tekstów gry)
     recs += [_gmst(n, "s", n) for n in ("sYes", "sNo", "sOK", "sCancel", "sClose", "sOn", "sOff", "sNone")]
+    # liczbowe GMST czytane przez wbudowane skrypty (camera.lua, combat/local.lua) – domyślne wartości gry
+    # (apps/opencs/model/world/defaultgmsts.cpp)
+    recs += [_gmst(n, "f", v) for n, v in BUILTIN_GMST_F.items()]
+    recs += [_gmst(n, "i", v) for n, v in BUILTIN_GMST_I.items()]
+    # pozostałe rekordy SKIL (gra ma wszystkie 27; mwg_actors.esp definiuje część) – atrybut i specjalizacja gry
+    defined = {5, 16, 20, 8, 24, 9, 10, 14, 15}
+    recs += [W.record("SKIL", [W.sub("INDX", struct.pack("<i", i)), W.sub("SKDT", struct.pack("<ii4f", a, sp, 1, 1, 1, 1))])
+             for i, (a, sp) in enumerate(SKILL_ATTR_SPEC) if i not in defined]
     for rn, (nid, rank, *_rest) in LUA_REFS.items():
         if rank >= 0:
             recs.append(_npc(nid, False, START_INVENTORY, faction="Morag Tong", rank=rank))

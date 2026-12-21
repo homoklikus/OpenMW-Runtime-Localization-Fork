@@ -344,6 +344,10 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
   LA="$ROOT/godot/tests/data/lua_act"
   run_gd test_lua_activation.gd --data="$WORK/lua_out" --project="$WORK/project_lua_act" --saves="$WORK/lua_act_saves" \
     --pos=2300,2400,900 --lua-data="$LA" --lua-scripts="$LA/mwgact.omwscripts"
+  # blok A: kamera (camera/*.lua) i sterowanie (playercontrols.lua …) z Lua – self.controls gracza i NPC, klawiatura,
+  # mysz, pad, tryb Static, przejścia, perspektywa, strony ustawień Lua; jednokrotne wykonanie mechanik
+  run_gd test_lua_controls.gd --data="$WORK/lua_out" --project="$WORK/project_lua_ctl" --saves="$WORK/lua_ctl_saves" \
+    --pos=2300,2400,900 --lua-data="$LT" --lua-scripts="$LT/mwgtest.omwscripts"
   # wbudowane skrypty OpenMW (godot/mwlua/builtin_scripts.json): MENU, storage, l10n, input, ui, I.UI, I.SkillProgression
   LB="$ROOT/godot/tests/data/lua_builtin"
   rm -rf "$WORK/lua_builtin_saves"
@@ -362,6 +366,7 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
     lua_cmp activation 93 "aktywacja, drzwi, activeEffects"
     # types.Actor (obciążenie, udźwig, prędkości, złoto handlowe, podłoże, pływanie), types.NPC (dyspozycja, frakcje)
     lua_cmp actortypes 94 "types.Actor i types.NPC"
+    lua_cmp controls 95 "kamera i sterowanie z wbudowanych skryptów (blok A)"
     # openmw.ambient z nagraniem dźwięku obu silników (OpenAL „wave” / AudioEffectRecord) i music.lua
     if GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_amb" --case ambient --omw "$OMW" --display 89 \
          --openmw-src "$ROOT/gdextension_lua/third_party/openmw" > "$WORK/lua_compare_amb.log" 2>&1; then

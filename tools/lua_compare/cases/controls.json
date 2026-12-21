@@ -1,0 +1,9 @@
+{
+ "name": "controls",
+ "description": "Etap 11B, blok A: wbudowane skrypty kamery i sterowania (camera/*.lua, input/playercontrols.lua, actionbindings.lua, smoothmovement.lua, gamepadcontrols.lua) – zarejestrowane akcje i wyzwalacze, ustawienia domyślne, I.Camera/I.Controls/I.GamepadControls, self.controls (ruch z nadpisania, yawChange), self.ATTACK_TYPE, tryb Static kamery (setStaticPosition, błąd poza trybem), przesunięcie projekcji, getViewTransform – OpenMW 0.51 i port.",
+ "probe": "controls_global.lua",
+ "probe_player": "controls_player.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+}

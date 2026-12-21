@@ -556,7 +556,7 @@ func _process(_dt: float) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if main == null or String(main.get("game_state")) != "running" or main.player == null:
 		return
-	if e.is_action_pressed("quick_keys_menu"):
+	if e.is_action_pressed("quick_keys_menu") and not (main.has_method("lua_owns") and main.lua_owns("player_controls")):
 		if main.control_allowed("controls"):
 			toggle()
 		get_viewport().set_input_as_handled()

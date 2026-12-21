@@ -3207,8 +3207,12 @@ func _process(_d: float) -> void:
 	_shot_perf_tick(_d)
 	if game_state == "nogame":
 		return
+	_apply_lua_ownership()
 	if lua_host != null:
 		lua_host.frame_begin()               # LuaManager::synchronizedUpdate – opóźnione akcje Lua, onFrame gracza
+		if player != null and player.controller != null and player.controller.has_method("lua_frame") \
+				and not get_tree().paused:
+			player.controller.lua_frame()    # Actors::update → updateLuaControls gracza (raz na klatkę)
 	if player != null and audio != null:
 		var moved: float = Vector2(player.global_position.x - _last_pos.x, player.global_position.z - _last_pos.z).length()
 		_last_pos = player.global_position
@@ -3577,6 +3581,9 @@ func _movement_allowed() -> bool:
 ## AlwaysRun, AutoMove (playercontrols.lua) i Cycle* (ActionManager::executeAction, z padem także
 ## Użyj/Skok przy wciśniętym „broń”/„magia” – BindingsManager::actionValueChanged). → zdarzenie obsłużone
 func _player_controls_action(e: InputEvent) -> bool:
+	var lua_pc := lua_owns("player_controls")
+	if lua_pc and (e.is_action_pressed("always_run") or e.is_action_pressed("auto_move")):
+		return false                       # playercontrols.lua: wyzwalacze AlwaysRun / AutoMove
 	if e.is_action_pressed("always_run"):
 		if _movement_allowed():
 			player.controller.always_run = not player.controller.always_run
@@ -3739,6 +3746,11 @@ func _unhandled_input(e: InputEvent) -> void:
 		print("MWGODOT_POS ", line)
 	if _player_controls_action(e):
 		get_viewport().set_input_as_handled()
+		return
+	# Lua (playercontrols.lua) prowadzi ToggleWeapon/ToggleSpell (Actor.setStance), Use (self.controls.use)
+	# i Inventory (I.UI) – ActionManager::executeAction ich nie obsługuje
+	if lua_owns("player_controls") and (e.is_action("ready_weapon") or e.is_action("ready_magic") \
+			or e.is_action("attack") or e.is_action("inventory") or e.is_action("menu_mode")):
 		return
 	if e.is_action_pressed("ready_weapon") and player and control_allowed("fighting"):
 		weapon_drawn = not weapon_drawn
@@ -5438,6 +5450,120 @@ func cleanup() -> void:
 ## GDScript tej mechaniki nie może jej wykonać drugi raz; false – GDScript (także gdy brak środowiska Lua).
 func lua_owns(mechanic: String) -> bool:
 	return lua_host != null and lua_host.lua_owns(mechanic)
+
+## Etap 11B, blok A: właściciel sterowania gracza (player_controls) i logiki kamery (camera) – kontroler gracza
+## czyta self.controls, kamera portu wykonuje tylko część silnika (MWRender::Camera), a tryby, zoom, podgląd,
+## vanity, kołysanie głowy, move360 i ramię prowadzą scripts/omw/camera/*.lua.
+func _apply_lua_ownership() -> void:
+	if player == null or player.controller == null:
+		return
+	var pc = player.controller
+	var lua_pc: bool = lua_owns("player_controls")
+	if pc.get("lua_host") != null or lua_pc:
+		pc.lua_host = lua_host if lua_pc else null
+	var cam = pc.get("camera")
+	if cam != null:
+		cam.lua_owned = lua_owns("camera")
+
+## Sterowanie „use” gracza z Lua (updateLuaControls: setAttackingOrSpell(use != NoAttack)): w postawie broni
+## początek trzymania (zamach) i puszczenie (cios/strzał), w postawie magii – rzucenie wybranego czaru.
+func lua_player_use(attacking: bool) -> void:
+	var was := _lua_attacking
+	_lua_attacking = attacking
+	if player == null or attacking == was:
+		return
+	mechanic_ran("player_controls", "lua_use")
+	if attacking and magic_ready:
+		if not _player_cast_animated():
+			player_cast()
+	elif attacking and weapon_drawn:
+		_attack_hold = 0.0
+	elif not attacking and _attack_hold >= 0.0:
+		if weapon_anim_active():
+			_attack_hold = -1.0
+		else:
+			player_attack()
+
+var _lua_attacking := false
+
+## Actors::updateLuaControls dla NPC/stworzenia: controls.use → setAttackingOrSpell. Postawa broni – zamach trwa,
+## dopóki skrypt trzyma „use” (puszczenie = cios z siłą z czasu zamachu), typ z controls.use (getDesiredAttackType)
+## albo losowy; cel – getHitContact w chwili zamachu (aktor przed napastnikiem w zasięgu broni). Postawa magii –
+## rzucenie wybranego czaru (ActionSpell).
+func npc_lua_use(n: Node, attacking: bool, attack_type: String) -> void:
+	mechanic_ran("actor_controls", "lua_use")
+	if not attacking:
+		n.set_meta("mw_attack", false)          # AttackWindUp → AttackRelease
+		if n.has_meta("mw_lua_attack_t0"):
+			# bez animacji broni (szkielet bez grup): cios od razu, siła z czasu trzymania jak u gracza
+			var held := (Time.get_ticks_msec() - int(n.get_meta("mw_lua_attack_t0"))) / 1000.0
+			n.remove_meta("mw_lua_attack_t0")
+			var at := ["chop", "slash", "thrust"].find(String(n.get_meta("mw_attack_type", "chop")))
+			_npc_weapon_hit(n, clampf(held / ATTACK_WINDUP_SECONDS, 0.0, 1.0), at)
+		return
+	var f: Dictionary = combat.fighter_of(n)
+	if f.is_empty() or ai == null:
+		return
+	var ds: int = ai.draw_state(n)
+	if ds == 1:
+		var w: Dictionary = combat.weapon(f)
+		var wt := int(w.rec.get("weapon_type", -3)) if not w.is_empty() else -3
+		if npc_weapon_anim(n, wt) == null:
+			n.set_meta("mw_lua_attack_t0", Time.get_ticks_msec())
+		n.set_meta("mw_attack", true)
+		n.set_meta("mw_attack_strength", 2.0)  # bez automatycznego puszczenia (AiCombatStorage) – trzyma skrypt
+		n.set_meta("mw_attack_type", attack_type if attack_type in ["chop", "slash", "thrust"] else ["chop", "slash", "thrust"][randi() % 3])
+		n.set_meta("mw_attack_target", actor_hit_contact(n, float(combat.reach(f, w))))
+	elif ds == 2:
+		var sel: String = ai.selected_spell(n)
+		if sel.is_empty():
+			return
+		var tgt = actor_hit_contact(n, float(combat._gmst("fCombatDistance", 128.0)) * 30.0)
+		scripted_cast(n, tgt if tgt != null else n, sel)
+
+## getHitContact dla aktora: najbliższy żywy aktor (także gracz) przed nim w zasięgu (kąt fCombatAngleXY).
+func actor_hit_contact(n: Node, reach_units: float):
+	var nmw := MWCoords.godot_to_mw((n as Node3D).global_position)
+	var fwd := -(n as Node3D).global_transform.basis.z
+	var dir := Vector2(fwd.x, -fwd.z).normalized()
+	var axy := float(combat._gmst("fCombatAngleXY", 60.0)) / 90.0
+	var best = null
+	var best_d := INF
+	var cands: Array = ai.actor_nodes() if ai != null else []
+	cands = cands + [player]
+	for c in cands:
+		if c == n or c == null or not is_instance_valid(c):
+			continue
+		var cf: Dictionary = combat.fighter_of(c)
+		if cf.is_empty() or combat.is_dead(cf):
+			continue
+		var cmw := MWCoords.godot_to_mw((c as Node3D).global_position)
+		var d := cmw.distance_to(nmw) - 58.0
+		if d >= reach_units or d >= best_d:
+			continue
+		var to := Vector2(cmw.x - nmw.x, cmw.y - nmw.y).normalized()
+		if to.dot(dir) <= 0.0 or absf(to.x * dir.y - to.y * dir.x) > axy:
+			continue
+		best = c
+		best_d = d
+	return best
+
+## Actor.setStance gracza (apps/openmw/mwlua/types/actor.cpp): 0 brak, 1 broń, 2 magia. Magia tylko z wybranym
+## czarem albo przedmiotem; przygotowanie ataku (zamach) przerwane, trwający cios/rzucanie – zmiana pominięta.
+func set_player_stance(v: int) -> bool:
+	var cur := 2 if magic_ready else (1 if weapon_drawn else 0)
+	if v == cur:
+		return true
+	if v == 2 and selected_magic().is_empty():
+		return false
+	if _attack_hold >= 0.0 or (weapon_anim != null and weapon_anim.state == WeaponAnim.WINDUP):
+		_attack_hold = -1.0                     # isAttackPreparing → setAttackingOrSpell(false)
+		_lua_attacking = false
+	elif weapon_anim != null and weapon_anim.state in [WeaponAnim.RELEASE, WeaponAnim.ATTACK_END, WeaponAnim.CASTING]:
+		return false                            # isAttackingOrSpell – nie da się przerwać
+	weapon_drawn = v == 1
+	magic_ready = v == 2
+	return true
 
 ## Licznik wykonań mechanik „replace” po stronie Lua i GDScript (test_mechanics_owner: każda mechanika jedną stroną).
 var mechanic_runs := {}

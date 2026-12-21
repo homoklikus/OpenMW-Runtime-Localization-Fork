@@ -30,7 +30,12 @@ var enabled := false               # [GUI] controller menus
 var trigger_press := 30720         # [GUI] controller trigger press (1–32767)
 var trigger_release := 26624       # [GUI] controller trigger release
 var active := {"inventory": 1}     # mActiveControllerWindows (tryb ekwipunku – strona ekwipunku)
-var cursor_visible := false        # WindowManager::getCursorVisible (kursor ruszony gałką)
+var cursor_visible := false        # WindowManager::mCursorVisible (kursor ruszony gałką)
+var cursor_active := true          # WindowManager::mCursorActive (input._setGamepadCursorActive z Lua)
+
+## WindowManager::getCursorVisible: mCursorVisible && mCursorActive.
+func get_cursor_visible() -> bool:
+	return cursor_visible and cursor_active
 var controller_type := ""          # "psx" | "xbox" | "switch" | "" (SDL_GameControllerGetType)
 var bar: Panel = null              # ControllerButtonsOverlay
 var _bar_box: HBoxContainer = null
@@ -307,7 +312,7 @@ func cursor_allowed() -> bool:
 func button(b: int) -> bool:
 	if not enabled:
 		return false
-	var treat_as_mouse := cursor_visible
+	var treat_as_mouse := get_cursor_visible()
 	cursor_visible = false
 	var w = active_window()
 	if w == null:

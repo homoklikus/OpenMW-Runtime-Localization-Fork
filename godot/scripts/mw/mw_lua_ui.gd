@@ -27,6 +27,7 @@ var element_layer := {}        # id → nazwa warstwy
 var data_dirs: PackedStringArray = []
 var _tex_cache := {}
 var _pending_roots := {}       # element → Ext jeszcze bez rodzica (dziecko innego elementu)
+var attached := {}             # element → Control: LuaAdapter (strona ustawień skryptów w oknie opcji)
 
 class Ext:
 	var r                        # renderer
@@ -135,7 +136,8 @@ class Ext:
 	# --- współrzędne --------------------------------------------------------------------------------------
 	func parent_size() -> Vector2i:
 		if parent == null:
-			return r.layer_size()
+			# LuaAdapter: korzeń strony ustawień w LuaContainer (rozmiar dzieci liczony od zera)
+			return Vector2i.ZERO if r.attached.has(element_id) else r.layer_size()
 		if template_child:
 			return parent.template_scaling_size()
 		return parent.child_scaling_size()
@@ -404,7 +406,43 @@ func render(element_id: int, tree: Dictionary, layer_name: String, _menu: bool):
 		(layers[_layer_index(layer_name)].node as Control).add_child(root.control)
 		_set_interactive(root, bool(layers[_layer_index(layer_name)].interactive))
 		root.update_coord()
+	elif attached.has(element_id):
+		_attach_root(element_id)              # Element::update strony podpiętej do LuaAdapter
 	return null
+
+## LuaAdapter::attach (scriptsettings.cpp attachPageAt): korzeń elementu bez warstwy w kontrolce okna opcji;
+## rozmiar kontrolki = rozmiar elementu (setCanvasSize widoku przewijania).
+func attach(element_id: int, parent: Control) -> bool:
+	detach_all()
+	if not elements.has(element_id) or parent == null:
+		return false
+	attached[element_id] = parent
+	_attach_root(element_id)
+	return true
+
+func _attach_root(element_id: int) -> void:
+	var e: Ext = elements.get(element_id)
+	var parent: Control = attached.get(element_id)
+	if e == null or parent == null or not is_instance_valid(parent):
+		return
+	if e.control.get_parent() != parent:
+		if e.control.get_parent() != null:
+			e.control.get_parent().remove_child(e.control)
+		parent.add_child(e.control)
+	_set_interactive(e, true)
+	e.update_coord()
+	parent.custom_minimum_size = Vector2(e.coord.size)
+
+## LuaAdapter::detach: korzenie wracają bez rodzica (element dalej istnieje w Lua).
+func detach_all() -> void:
+	for id in attached.keys():
+		var e: Ext = elements.get(id)
+		var parent: Control = attached[id]
+		if e != null and is_instance_valid(e.control) and e.control.get_parent() != null:
+			e.control.get_parent().remove_child(e.control)
+		if parent != null and is_instance_valid(parent):
+			parent.custom_minimum_size = Vector2.ZERO
+	attached.clear()
 
 func _root_of(e: Ext) -> Ext:
 	var r := e
@@ -425,6 +463,7 @@ func destroy(element_id: int) -> void:
 		return
 	elements.erase(element_id)
 	element_layer.erase(element_id)
+	attached.erase(element_id)
 	if e.parent != null:
 		e.parent.children.erase(e)
 	_free_ext(e, true)

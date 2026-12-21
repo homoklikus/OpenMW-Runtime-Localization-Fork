@@ -530,7 +530,7 @@ func _process(_dt: float) -> void:
 		return
 	var vpt := get_viewport()
 	var cm = main.get("controller_menus")
-	if cm != null and cm.enabled and not cm.cursor_visible:
+	if cm != null and cm.enabled and not cm.get_cursor_visible():
 		# ToolTips::onFrame (controller menus): kursor ukryty – podpowiedź tylko, gdy widoczna podpowiedź pada,
 		# w miejscu „przeniesionego” kursora (środek, ćwierć wysokości kontrolki z fokusem)
 		var tc: Control = cm.tooltip_control()

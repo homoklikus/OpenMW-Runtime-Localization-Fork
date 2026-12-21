@@ -37,7 +37,14 @@ var actor: CharacterBody3D
 var eye: Camera3D                         # oko gracza (pierwsza osoba; kierunek celowania, pociski, linia wzroku)
 var view: Camera3D                        # kamera trzeciej osoby / podglądu / vanity
 var main = null                           # main.gd (GMST, blokady, efekty, tryb GUI)
-var mode := "first"                       # first | third | preview | vanity
+var mode := "first"                       # first | third | preview | vanity | static
+## Etap 11B: logika skryptów kamery (camera.lua, third_person, head_bobbing, move360, first_person_auto_switch)
+## należy do Lua (mechanics.json „camera”) – ten węzeł wykonuje wtedy tylko MWRender::Camera (tryby z kolejką,
+## obrót odroczony, przejście ogniskowej, kolizje, pozycja, celownik); bez Lua – całość w GDScript.
+var lua_owned := false
+var static_position := Vector3.ZERO       # mPosition w trybie Static (camera.setStaticPosition), metry Godota
+var projection_offset := Vector2.ZERO     # RenderingManager::mProjectionOffset (piksele)
+var lua_frames := 0                       # klatki samej części silnika (test jednokrotnego wykonania)
 var primary := "first"
 var first_person_view := true             # mFirstPersonView
 var base_distance := 192.0                # third_person.baseDistance (zapisywane – onSave)
@@ -250,10 +257,15 @@ func _update_focal(dt: float) -> void:
 
 ## Camera::rotateCameraToTrackingPtr.
 func rotate_to_player() -> void:
+	if mode == "static":
+		return                             # rotateCameraToTrackingPtr: Static – bez śledzenia
 	pitch = clampf(eye.rotation.x - deferred.x, -PITCH_LIMIT, PITCH_LIMIT)
 	yaw = wrapf(actor.rotation.y - deferred.y, -PI, PI)
 
 func _calculate_deferred_rotation() -> void:
+	if mode == "static":
+		deferred = Vector2.ZERO
+		return
 	if mode in ["preview", "vanity"]:
 		return
 	if first_person_view:
@@ -283,7 +295,7 @@ func _apply_deferred(dt: float) -> void:
 
 ## World::vanityRotateCamera: w podglądzie i vanity mysz obraca kamerę zamiast gracza.
 func rotate_view(dyaw: float, dpitch: float) -> bool:
-	if not (mode in ["preview", "vanity"]):
+	if not (mode in ["preview", "vanity"]):     # World::vanityRotateCamera: tylko Preview/Vanity (nie Static)
 		return false
 	pitch = clampf(pitch + dpitch, -PITCH_LIMIT, PITCH_LIMIT)
 	yaw = wrapf(yaw + dyaw, -PI, PI)
@@ -295,6 +307,8 @@ func note_input() -> void:
 
 ## ZoomIn / ZoomOut (actionbindings.lua: zoomInOut × 10).
 func add_zoom(clicks: float) -> void:
+	if lua_owned:
+		return                             # actionbindings.lua: ZoomIn/ZoomOut → Zoom3rdPerson (camera.lua)
 	zoom_input += clicks * 10.0
 
 # --- camera.lua -------------------------------------------------------------------------------------------------
@@ -325,18 +339,27 @@ func _update_vanity(dt: float) -> void:
 		else:
 			yaw = wrapf(yaw - deg_to_rad(3.0) * dt, -PI, PI)     # camera.setYaw(getYaw() + 3°·dt) – yaw Lua rośnie w prawo
 
-func _update_idle(dt: float) -> void:
-	var moving: bool = actor.get("move_input") != Vector2.ZERO or bool(actor.get("want_jump"))
-	for act in ["move_forward", "move_back", "move_left", "move_right", "jump", "sneak", "toggle_pov"]:
+## ActionManager::update: czas bezczynności wejścia (mTimeIdle) – aktywne akcje ruchu, skoku, skradania,
+## TogglePOV i zoomu zerują go co klatkę; InputManager::isIdle = mTimeIdle > 0,5 s (input.isIdle w Lua).
+func _input_idle_tick(dt: float) -> void:
+	for act in ["move_forward", "move_back", "move_left", "move_right", "jump", "sneak", "toggle_pov", "zoom_in", "zoom_out"]:
 		if InputMap.has_action(act) and Input.is_action_pressed(act):
 			idle_input = 0.0
-	if idle_input <= 0.5:                  # !input.isIdle()
+			return
+	idle_input += dt
+
+func input_idle() -> bool:
+	return idle_input > 0.5
+
+## camera.lua updateIdleTimer.
+func _update_idle(dt: float) -> void:
+	var moving: bool = actor.get("move_input") != Vector2.ZERO or bool(actor.get("want_jump"))
+	if not input_idle():                   # !input.isIdle()
 		idle_timer = 0.0
 	elif moving:
 		idle_timer = 0.0
 	else:
 		idle_timer += dt
-	idle_input += dt
 
 func zoom(delta: float) -> void:
 	if not _allowed("viewswitch") or not _allowed("controls"):
@@ -371,7 +394,19 @@ func frame(dt: float) -> void:
 	if not queued.is_empty() and _upper_body_ready():
 		set_mode(queued)
 	var z := 0.0
-	if not gui and dt > 0.0:
+	if dt > 0.0:
+		_input_idle_tick(dt)
+	if lua_owned:
+		zoom_input = 0.0
+		if not gui and dt > 0.0:
+			lua_frames += 1
+			if main != null and main.has_method("mechanic_ran"):
+				main.mechanic_ran("camera", "lua")   # logika w camera.lua, tu tylko MWRender::Camera
+			_apply_deferred(dt)            # World::applyDeferredPreviewRotationToPlayer
+			_update_focal(dt)              # Camera::update: tylko bez pauzy
+	elif not gui and dt > 0.0:
+		if main != null and main.has_method("mechanic_ran"):
+			main.mechanic_ran("camera", "gdscript")
 		# onUpdate
 		extra_pitch = 0.0
 		extra_yaw = 0.0
@@ -694,9 +729,25 @@ func _sweep(shape: SphereShape3D, from: Vector3, motion: Vector3) -> float:
 	var r := space.cast_motion(q)
 	return float(r[0]) if r.size() > 0 else 1.0
 
+## Camera::setStaticPosition (tylko w trybie Static).
+func set_static_position(p: Vector3) -> bool:
+	if mode != "static":
+		return false
+	static_position = p
+	return true
+
 ## Camera::updatePosition.
 func _update_position() -> void:
 	tracked = tracked_position()
+	if mode == "static":
+		cam_position = static_position
+		eye.rotation.z = 0.0
+		view.global_transform = Transform3D(_view_basis() * Basis(Vector3(0, 0, -1), roll + extra_roll), cam_position)
+		view.fov = eye.fov
+		view.far = eye.far
+		view.near = eye.near
+		_apply_projection(view)
+		return
 	if mode == "first":
 		cam_position = tracked
 		camera_distance = 0.0
@@ -722,6 +773,30 @@ func _update_position() -> void:
 	view.fov = eye.fov
 	view.far = eye.far
 	view.near = eye.near
+	_apply_projection(view)
+
+## RenderingManager::updateProjectionMatrix z mProjectionOffset: przesunięcie obrazu o (x, y) pikseli –
+## translacja w przestrzeni NDC (2x/szer., 2y/wys.) → ostrosłup przesunięty (Camera3D.PROJECTION_FRUSTUM
+## o tym samym polu widzenia); bez przesunięcia – zwykła perspektywa.
+func _apply_projection(c: Camera3D) -> void:
+	if c == null:
+		return
+	if projection_offset == Vector2.ZERO:
+		if c.projection != Camera3D.PROJECTION_PERSPECTIVE:
+			c.projection = Camera3D.PROJECTION_PERSPECTIVE
+		return
+	var vs := c.get_viewport().get_visible_rect().size if c.get_viewport() != null else Vector2(1280, 720)
+	var aspect := vs.x / vs.y if vs.y > 0.0 else 1.0
+	var half_h := c.near * tan(deg_to_rad(c.fov) * 0.5)
+	var ndc := Vector2(projection_offset.x / vs.x * 2.0, projection_offset.y / vs.y * 2.0)
+	c.projection = Camera3D.PROJECTION_FRUSTUM
+	c.size = half_h * 2.0                     # keep_aspect = KEEP_HEIGHT: wysokość ostrosłupa przy near
+	c.frustum_offset = Vector2(-ndc.x * half_h * aspect, -ndc.y * half_h)
+
+func set_projection_offset(v: Vector2) -> void:
+	projection_offset = v
+	_apply_projection(eye)
+	_apply_projection(view)
 
 func _view_changed() -> void:
 	if actor != null and actor.has_method("camera_view_changed"):

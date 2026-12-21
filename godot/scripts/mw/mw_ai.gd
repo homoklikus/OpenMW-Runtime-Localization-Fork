@@ -584,6 +584,52 @@ func tick(dt: float) -> void:
 	if perf:
 		main.perf_add("ai.avoid_collisions", (Time.get_ticks_usec() - t0) / 1000.0)
 
+# --- self.controls aktorów (Actors::updateLuaControls, isPlayer = false) --------------------------------------
+
+var lua_ai_skipped := 0                # klatki aktorów z wyłączonym AI (self:enableAI(false)) – testy
+var lua_controls_applied := 0          # zastosowane sterowania Lua aktorów – testy
+
+func _lua_rt():
+	var lh = main.get("lua_host") if main != null else null
+	return lh.runtime if lh != null and lh.enabled and lh.runtime != null else null
+
+## Przytomny aktor ze skryptami lokalnymi: stan ruchu → self.controls; zmienione przez skrypt sterowanie zastępuje
+## ruch (kierunek × mSpeedFactor), bieg, skradanie, skok, obrót i atak (setAttackingOrSpell).
+func _update_lua_controls(n: CharacterBody3D, sid: String, lrt) -> void:
+	if sid.is_empty():
+		return
+	var f: Dictionary = main.combat.fighter_of(n)
+	if f.is_empty() or main.combat.is_dead(f) or main.combat.knocked_down(f) \
+			or (main.magic != null and main.magic.magnitude_of(f, main.magic.FX_PARALYZE) > 0.0):
+		return                               # isConscious
+	var mi: Vector2 = n.move_input
+	var r := _rt(n)
+	var st := {"side": mi.x, "move": -mi.y, "jump": bool(n.want_jump), "rotX": 0.0, "rotZ": 0.0,
+		"run": bool(n.want_run), "sneak": bool(n.want_sneak), "attacking": bool(r.get("attacking", false)) or bool(r.get("lua_attacking", false)),
+		"speedFactor": 1.0}
+	var res: Dictionary = lrt.update_lua_controls(sid, false, st)
+	if res.is_empty() or not bool(res.get("changed", false)):
+		return
+	lua_controls_applied += 1
+	var mv := Vector2(float(res.side), float(res.move))
+	var sf := float(res.speedFactor)
+	if mv.length() > 0.0:
+		mv = mv.normalized() * minf(sf, 1.0)  # CharacterController: kierunek mPosition × min(mSpeedFactor, 1)
+	n.move_input = Vector2(mv.x, -mv.y)
+	n.want_run = bool(res.run)
+	n.want_sneak = bool(res.sneak)
+	if bool(res.jump):
+		n.want_jump = true
+	if float(res.rotZ) != 0.0:
+		n.rotate_y(-float(res.rotZ))
+	if float(res.rotX) != 0.0:
+		n.ai_pitch = clampf(float(n.ai_pitch) + float(res.rotX), -PI / 2.0, PI / 2.0)
+	var att := bool(res.attacking)
+	if att != bool(r.get("lua_attacking", false)):
+		r.lua_attacking = att
+		if main.has_method("npc_lua_use"):
+			main.npc_lua_use(n, att, String(res.attackType))
+
 ## Kąt Z w układzie MW (0 = +Y, zgodnie z ruchem wskazówek) z obrotu węzła Godota.
 static func rot_z(n: Node3D) -> float:
 	return -n.rotation.y
@@ -738,8 +784,17 @@ var _out_of_range := false             # bieżący aktor poza zasięgiem przetwa
 func update_actor(n: CharacterBody3D, dt: float) -> void:
 	var in_range := mw_pos(n).distance_to(mw_pos(main.player)) <= processing_range()
 	_out_of_range = not in_range
-	_update_actor_ai(n, dt)
+	var lrt = _lua_rt()
+	var sid := String(n.get_meta("mw_sid", ""))
+	if lrt != null and lrt.actor_ai_disabled(sid):
+		_update_awareness(n, dt)             # self:enableAI(false): bez AiSequence::execute
+		lua_ai_skipped += 1
+	else:
+		_update_actor_ai(n, dt)
 	_out_of_range = false
+	if lrt != null and in_range:
+		_update_lua_controls(n, sid, lrt)
+		_lua_stance_weapon(n)
 	var active := in_range
 	if not active and _alive(n) and not main.combat.knocked_down(main.combat.fighter_of(n)) \
 			and not (main.magic != null and main.magic.magnitude_of(main.combat.fighter_of(n), main.magic.FX_PARALYZE) > 0.0):
@@ -2075,6 +2130,37 @@ func set_draw_state(n: Node, v: int) -> void:
 	if sid.is_empty():
 		return
 	main.combat._actor_state({"sid": sid})["draw_state"] = v
+	n.remove_meta("mw_stance_lua")            # postawę ustawia teraz AI (pakiet), nie Actor.setStance
+
+## Actor.setStance z Lua (CreatureStats::setDrawState): postawa trwa, dopóki nie zmieni jej skrypt albo pakiet AI;
+## CharacterController dobywa broń/czar według niej co klatkę (_lua_stance_weapon).
+func set_draw_state_lua(n: Node, v: int) -> void:
+	set_draw_state(n, v)
+	if v != 0:
+		n.set_meta("mw_stance_lua", v)
+
+func _lua_stance_weapon(n: Node) -> void:
+	if not n.has_meta("mw_stance_lua") or not main.has_method("npc_weapon_anim"):
+		return
+	if Engine.get_process_frames() == int(n.get_meta("mw_want_frame", -1)):
+		return                               # AI zgłosiło broń w tej klatce
+	var v := int(n.get_meta("mw_stance_lua"))
+	if v == 2:
+		main.npc_weapon_anim(n, -2)
+	else:
+		var w: Dictionary = main.combat.weapon(main.combat.fighter_of(n))
+		main.npc_weapon_anim(n, int(w.rec.get("weapon_type", -3)) if not w.is_empty() else -3)
+
+## CreatureStats::getSpells().getSelectedSpell() NPC/stworzenia: czar wybrany przez AiCombat (ActionSpell::prepare)
+## albo przedmiot z zaklęciem (ActionEnchantedItem) – pusty poza walką czarami.
+func selected_spell(n: Node) -> String:
+	var sid := String(n.get_meta("mw_sid", ""))
+	if sid.is_empty() or not rt.has(sid):
+		return ""
+	var act = rt[sid].get("action")
+	if act is Dictionary and String((act as Dictionary).get("kind", "")) in ["spell", "enchant"]:
+		return String((act as Dictionary).get("spell", (act as Dictionary).get("item", "")))
+	return ""
 
 func draw_state(n: Node) -> int:
 	var sid := String(n.get_meta("mw_sid", ""))

@@ -70,6 +70,16 @@ func _run() -> void:
 			check(not main.lua_owns(String(id)), "%s: bez Lua właścicielem jest GDScript" % id)
 	print("MECHANICS ", JSON.stringify(owners))
 
+	# sterowanie gracza i kamera (blok A): co klatkę dokładnie jedna strona
+	main.mechanic_runs.clear()
+	await _frames(30)
+	print("BLOCKA paused=%s gui=%s" % [paused, main.gui.get_mode() if main.get("gui") != null else ""])
+	for mid in ["player_controls", "camera"]:
+		var s_side := "lua" if main.lua_owns(mid) else "gdscript"
+		var s_other := "gdscript" if s_side == "lua" else "lua"
+		check(int(main.mechanic_runs.get(mid + ":" + s_side, 0)) > 0, "%s: wykonania po stronie %s (%s)" % [mid, s_side, main.mechanic_runs])
+		check(int(main.mechanic_runs.get(mid + ":" + s_other, 0)) == 0, "%s: 0 wykonań po stronie %s (%s)" % [mid, s_other, main.mechanic_runs])
+
 	# --- wykonanie jedną stroną
 	var side := "lua" if main.lua_owns("skill_progression") else "gdscript"
 	var other := "gdscript" if side == "lua" else "lua"

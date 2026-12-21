@@ -1,8 +1,10 @@
 #include "mw_lua_runtime.h"
+#include <cmath>
 #include "mw_lua_objects.h"
 #include "port_input.h"
 #include "port_packages.h"
 
+#include <cmath>
 #include <components/esm/defs.hpp>
 #include <components/esm/luascripts.hpp>
 #include <components/esm/refid.hpp>
@@ -68,6 +70,22 @@ namespace mwlua
         EngineHandlerList mOnActivateHandlers{ "onActivate" };
         EngineHandlerList mOnUseItemHandlers{ "_onUseItem" };
         EngineHandlerList mOnNewExteriorHandlers{ "onNewExterior" };
+    };
+
+    // MWBase::LuaManager::ActorControls (apps/openmw/mwbase/luamanager.hpp) – self.controls skryptów lokalnych;
+    // mUse – MWMechanics::AttackType (NoAttack, Any, Chop, Slash, Thrust)
+    struct ActorControls
+    {
+        bool mDisableAI = false;
+        bool mChanged = false;
+        bool mJump = false;
+        bool mRun = false;
+        bool mSneak = false;
+        float mMovement = 0;
+        float mSideMovement = 0;
+        float mPitchChange = 0;
+        float mYawChange = 0;
+        int mUse = 0;
     };
 
     class LocalScripts : public LuaUtil::ScriptsContainer
@@ -143,6 +161,8 @@ namespace mwlua
 
         const std::string mId;
         const bool mPlayer;
+        // LocalScripts::SelfObject::mControls – współdzielone z wartością Lua (self.controls)
+        std::shared_ptr<ActorControls> mControls = std::make_shared<ActorControls>();
 
     private:
         friend class InputProcessor<LocalScripts>;
@@ -637,6 +657,27 @@ namespace mwlua
             [cp](const PortList& l) { return std::make_tuple(sol::main_object(cp->listPairs), l, 0); },
             sol::meta_function::to_string, [](const PortList& l) {
                 return "{" + std::to_string(l.mIds->size()) + " objects}"; });
+        // localscripts.cpp initializeSelfPackage: usertype ActorControls – każdy zapis ustawia mChanged
+        {
+            using AC = ActorControls;
+            sol::usertype<AC> controls = s.new_usertype<AC>("ActorControls", sol::no_constructor);
+#define MWG_CONTROL(TYPE, FIELD)                                                                                     \
+    sol::property([](const AC& c) { return c.FIELD; },                                                                 \
+        [](AC& c, const TYPE& v) {                                                                                     \
+            c.FIELD = v;                                                                                               \
+            c.mChanged = true;                                                                                         \
+        })
+            controls["movement"] = MWG_CONTROL(float, mMovement);
+            controls["sideMovement"] = MWG_CONTROL(float, mSideMovement);
+            controls["pitchChange"] = MWG_CONTROL(float, mPitchChange);
+            controls["yawChange"] = MWG_CONTROL(float, mYawChange);
+            controls["run"] = MWG_CONTROL(bool, mRun);
+            controls["sneak"] = MWG_CONTROL(bool, mSneak);
+            controls["jump"] = MWG_CONTROL(bool, mJump);
+            // MWMechanics::AttackType bez sprawdzania zakresu (sol2 rzutuje liczbę na enum – jak OpenMW)
+            controls["use"] = MWG_CONTROL(int, mUse);
+#undef MWG_CONTROL
+        }
         auto call = [](const sol::main_table& impl, const char* name, auto&&... args) -> sol::object {
             sol::object f = impl[name];
             if (f.get_type() != sol::type::function)
@@ -768,6 +809,19 @@ namespace mwlua
         n["isSynchronizedUpdateRunning"] = [cp] { return cp->runningSync; };
         n["isActive"] = [cp](const std::string& id) { return cp->active.count(id) > 0 || id == cp->player; };
         n["hasLocalScripts"] = [cp](const std::string& id) { return cp->locals.count(id) > 0; };
+        // SelfObject: controls (readonly_property → &mControls), enableAI (mControls.mDisableAI = !v)
+        n["controls"] = [cp](const std::string& id) -> std::shared_ptr<ActorControls> {
+            LocalScripts* ls = cp->local(id);
+            if (ls == nullptr)
+                throw std::runtime_error("MWGodot: no local scripts for " + id);
+            return ls->mControls;
+        };
+        n["enableAI"] = [cp](const std::string& id, bool v) {
+            LocalScripts* ls = cp->local(id);
+            if (ls == nullptr)
+                throw std::runtime_error("MWGodot: no local scripts for " + id);
+            ls->mControls->mDisableAI = !v;
+        };
         n["util"] = c.util; // ten sam pakiet co openmw.util skryptów (jedna rejestracja typów wektorów)
         n["newSandboxEnv"] = [cp] { return sol::table(cp->lua->newInternalLibEnvironment()); };
         n["runInEnv"] = [](std::string_view code, sol::table env, sol::this_state ts) -> sol::object {
@@ -1240,6 +1294,100 @@ namespace mwlua
         mCore->engineEvents.push_back(EvUseItem{ utf8(sid), utf8(actor), force });
     }
 
+    // Actors::updateLuaControls (apps/openmw/mwmechanics/actors.cpp) – stan ruchu aktora (Movement, flagi
+    // CreatureStats) ↔ self.controls. state: side, move, jump, rotX, rotZ, run, sneak, attacking, speedFactor.
+    // Wynik: changed (czy zastosowano sterowanie Lua) i nowy stan (te same klucze + attackType); {} – aktor bez
+    // skryptów lokalnych (getActorControls == nullptr).
+    Dictionary MWLuaRuntime::update_lua_controls(const String& sid, bool is_player, const Dictionary& state)
+    {
+        Dictionary out;
+        Core& c = *mCore;
+        LocalScripts* ls = c.lua ? c.local(utf8(sid)) : nullptr;
+        if (ls == nullptr)
+            return out;
+        ActorControls& controls = *ls->mControls;
+        const float speedFactor = is_player ? 1.f : float(double(state.get("speedFactor", 1.0)));
+        float side = float(double(state.get("side", 0.0)));
+        float move = float(double(state.get("move", 0.0)));
+        bool jumpState = bool(state.get("jump", false));
+        float rotX = float(double(state.get("rotX", 0.0)));
+        float rotZ = float(double(state.get("rotZ", 0.0)));
+        bool run = bool(state.get("run", false));
+        bool sneak = bool(state.get("sneak", false));
+        bool attacking = bool(state.get("attacking", false));
+        const float movementX = side * speedFactor;
+        const float movementY = move * speedFactor;
+        const float rotationX = rotX;
+        const float rotationZ = rotZ;
+        const bool jump = jumpState;
+        const bool runFlag = run;
+        const bool sneakFlag = sneak;
+        const bool attackingOrSpell = attacking;
+        float outSpeedFactor = float(double(state.get("speedFactor", 1.0)));
+        static const char* attackNames[] = { "", "any", "chop", "slash", "thrust" };
+        String attackType;
+        bool changed = controls.mChanged;
+        if (controls.mChanged)
+        {
+            side = controls.mSideMovement;
+            move = controls.mMovement;
+            if (controls.mJump)
+                jumpState = true;
+            rotX = controls.mPitchChange;
+            rotZ = controls.mYawChange;
+            outSpeedFactor = std::sqrt(controls.mMovement * controls.mMovement
+                + controls.mSideMovement * controls.mSideMovement);
+            run = controls.mRun;
+            sneak = controls.mSneak;
+            attacking = controls.mUse != 0;
+            attackType = (controls.mUse >= 0 && controls.mUse <= 4) ? attackNames[controls.mUse] : "";
+            controls.mChanged = false;
+        }
+        if (!is_player)
+        {
+            controls.mSideMovement = movementX;
+            controls.mMovement = movementY;
+            controls.mJump = jump;
+            controls.mRun = runFlag;
+            controls.mSneak = sneakFlag;
+            if (!attackingOrSpell)
+                controls.mUse = 0;
+            else if (controls.mUse == 0)
+                controls.mUse = 1;
+        }
+        controls.mPitchChange = rotationX;
+        controls.mYawChange = rotationZ;
+        out["changed"] = changed;
+        out["side"] = side;
+        out["move"] = move;
+        out["jump"] = jumpState;
+        out["rotX"] = rotX;
+        out["rotZ"] = rotZ;
+        out["run"] = run;
+        out["sneak"] = sneak;
+        out["attacking"] = attacking;
+        out["attackType"] = attackType;
+        out["speedFactor"] = outSpeedFactor;
+        out["disableAI"] = controls.mDisableAI;
+        return out;
+    }
+
+    // Actors::update (gracz): luaControls->mJump = false, gdy ruch nie zawiera już skoku
+    void MWLuaRuntime::reset_lua_jump(const String& sid)
+    {
+        Core& c = *mCore;
+        if (LocalScripts* ls = c.lua ? c.local(utf8(sid)) : nullptr)
+            ls->mControls->mJump = false;
+    }
+
+    // self:enableAI(false) → CharacterController: aiInactive (mDisableAI)
+    bool MWLuaRuntime::actor_ai_disabled(const String& sid) const
+    {
+        const Core& c = *mCore;
+        auto it = c.locals.find(utf8(sid));
+        return it != c.locals.end() && it->second->mControls->mDisableAI;
+    }
+
     void MWLuaRuntime::object_teleported(const String& sid)
     {
         Core& c = *mCore;
@@ -1677,7 +1825,8 @@ namespace mwlua
             return;
         Capture cap(c);
         c.lua->protectedCall([&](LuaUtil::LuaView&) {
-            c.actions.clear();
+            // LuaManager::clear nie czyści kolejki akcji (mActionQueue) – np. „Create UI” skryptów MENU sprzed
+            // nowej gry/wczytania wykonuje się w następnej synchronizacji
             c.locals.clear();
             c.active.clear();
             c.objects.clear();
@@ -2042,6 +2191,10 @@ namespace mwlua
         ClassDB::bind_method(D_METHOD("object_teleported", "sid"), &MWLuaRuntime::object_teleported);
         ClassDB::bind_method(D_METHOD("actor_consumed", "actor", "item"), &MWLuaRuntime::actor_consumed);
         ClassDB::bind_method(D_METHOD("use_item", "sid", "actor", "force"), &MWLuaRuntime::use_item);
+        ClassDB::bind_method(
+            D_METHOD("update_lua_controls", "sid", "is_player", "state"), &MWLuaRuntime::update_lua_controls);
+        ClassDB::bind_method(D_METHOD("reset_lua_jump", "sid"), &MWLuaRuntime::reset_lua_jump);
+        ClassDB::bind_method(D_METHOD("actor_ai_disabled", "sid"), &MWLuaRuntime::actor_ai_disabled);
         ClassDB::bind_method(D_METHOD("quest_updated", "quest", "stage"), &MWLuaRuntime::quest_updated);
         ClassDB::bind_method(D_METHOD("update", "dt", "simulation_time", "game_time"), &MWLuaRuntime::update);
         ClassDB::bind_method(D_METHOD("update_frame", "dt", "paused", "simulation_time", "game_time"),

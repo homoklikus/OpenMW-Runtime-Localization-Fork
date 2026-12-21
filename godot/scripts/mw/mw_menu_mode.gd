@@ -504,7 +504,12 @@ func is_suspended_gui() -> bool:
 func _unhandled_input(e: InputEvent) -> void:
 	if not visible or is_suspended_gui():
 		return
-	if e.is_action_pressed("menu_mode") or e.is_action_pressed("inventory") or e.is_action_pressed("magic_menu") \
+	var lua_inv: bool = main != null and main.has_method("lua_owns") and main.lua_owns("player_controls")
+	if not lua_inv and (e.is_action_pressed("menu_mode") or e.is_action_pressed("inventory")):
+		close()                            # bez Lua: A_Inventory zamyka tryb (playercontrols.lua: removeMode)
+		get_viewport().set_input_as_handled()
+		return
+	if e.is_action_pressed("magic_menu") \
 			or e.is_action_pressed("map_menu") or e.is_action_pressed("ui_cancel") or e.is_action_pressed("menu"):
 		close()
 		get_viewport().set_input_as_handled()

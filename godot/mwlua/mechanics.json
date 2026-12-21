@@ -97,19 +97,23 @@
   "camera": {
    "mode": "replace",
    "lua_scripts": [
-    "scripts/omw/camera/camera.lua"
+    "scripts/omw/camera/camera.lua",
+    "scripts/omw/camera/settings.lua"
    ],
    "openmw": "files/data/scripts/omw/camera/*.lua (tryby, third person, move360, head bobbing)",
-   "gdscript": "scripts/mw/mw_camera.gd"
+   "gdscript": "scripts/mw/mw_camera.gd: logika camera.lua/third_person/head_bobbing/move360/first_person_auto_switch (część MWRender::Camera zostaje w GDScript zawsze)"
   },
   "player_controls": {
    "mode": "replace",
    "lua_scripts": [
     "scripts/omw/input/playercontrols.lua",
-    "scripts/omw/mechanics/playercontroller.lua"
+    "scripts/omw/input/actionbindings.lua",
+    "scripts/omw/input/smoothmovement.lua",
+    "scripts/omw/input/settings.lua",
+    "scripts/omw/input/gamepadcontrols.lua"
    ],
    "openmw": "files/data/scripts/omw/input/playercontrols.lua → self.controls",
-   "gdscript": "scripts/mw/mw_player_controller.gd (ruch z wejścia)"
+   "gdscript": "scripts/mw/mw_player_controller.gd control (ruch z wejścia), main.gd: AlwaysRun/AutoMove/ToggleWeapon/ToggleSpell/Use/Inventory, mw_menu_key.gd (Journal), mw_quick_keys.gd (QuickKeysMenu)"
   },
   "actor_controls": {
    "mode": "replace",
@@ -118,6 +122,14 @@
    ],
    "openmw": "self.controls aktorów (actorcontroller.lua)",
    "gdscript": "scripts/mw/mw_ai.gd / mw_actor.gd"
+  },
+  "esm4_auto_doors": {
+   "mode": "replace",
+   "lua_scripts": [
+    "scripts/omw/mechanics/playercontroller.lua"
+   ],
+   "openmw": "files/data/scripts/omw/mechanics/playercontroller.lua (automatyczne drzwi ESM4 w 300 j., zdarzenie ShowMessage)",
+   "gdscript": "brak odpowiednika: port nie wczytuje rekordów ESM4 (drzwi ESM4 nie istnieją bez Lua); ShowMessage – tylko zdarzenie Lua"
   },
   "console_lua": {
    "mode": "hook",

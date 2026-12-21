@@ -43,6 +43,7 @@ var _player_set := false
 # etap 11B
 var ext = null                     # MWLuaHostExt – ui, input, ambient, stats, menu
 var ui_renderer = null             # MWLuaUI (CanvasLayer z widżetami openmw.ui)
+var actions_sent := 0              # zdarzenia akcji (LuaManager::inputEvent Action) – testy
 var builtin_scripts := {}          # włączone wbudowane skrypty OpenMW (godot/mwlua/builtin_scripts.json)
 var last_input_msec := 0
 
@@ -149,6 +150,10 @@ func on_input(e: InputEvent) -> void:
 		return
 	var to_player: bool = not (main.get("msgbox") != null and main.msgbox != null and is_instance_valid(main.msgbox) \
 		and main.msgbox.visible) and not (main.get("console") != null and main.console != null and main.console.is_open())
+	# ActionManager::executeAction → LuaManager::inputEvent(Action) – po zdarzeniu urządzenia (InputManager)
+	for a in ext.actions_pressed(e):
+		actions_sent += 1
+		runtime.input_event(4, a, to_player)
 	if e is InputEventKey:
 		var k := e as InputEventKey
 		if k.echo:
@@ -541,6 +546,25 @@ func lua_call(op: String, args: Array) -> Variant:
 				if int(wa.weapon_type) != -1 and int(wa.state) != 0 and int(wa.state) != 6:   # dobyta (nie NONE/UNEQUIPPING)
 					return 2 if int(wa.weapon_type) == -2 else 1
 			return main.ai.draw_state(nd) if nd != null and main.ai != null else 0
+		"actor.setStance":
+			var st := int(args[1])
+			if st < 0 or st > 2:
+				return _err("Incorrect stance")
+			if String(args[0]) == "player":
+				main.set_player_stance(st)
+				return null
+			var nd = _nodes.get(String(args[0]))
+			if nd == null or _fighter(String(args[0])).is_empty():
+				return _err("Actor expected")
+			if nd.has_meta("mw_weapon_anim"):
+				var wa = nd.get_meta("mw_weapon_anim")
+				if int(wa.state) in [4, 5, 7]:          # RELEASE, ATTACK_END, CASTING – nie do przerwania
+					return null
+			if st == 2 and main.ai != null and String(main.ai.selected_spell(nd)).is_empty():
+				return null                             # bez wybranego czaru (CreatureStats::getSpells().getSelectedSpell())
+			if main.ai != null:
+				main.ai.set_draw_state_lua(nd, st)
+			return null
 		"actor.isDeathFinished":
 			# CreatureStats::isDeathAnimationFinished (port: koniec animacji śmierci – notifyDied)
 			if String(args[0]) == "player":

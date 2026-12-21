@@ -4,7 +4,7 @@
 -- z odwrotnym znakiem jak w OpenMW, obrót odroczony w trzeciej osobie), dodatkowe kąty, odległość trzeciej osoby,
 -- przesunięcie ogniskowej, pole widzenia i zasięg widoku, przeliczenia ekran ↔ świat. Stan kamery – kamera gracza
 -- portu (godot/scripts/mw/mw_camera.gd, przeniesienie Camera i scripts/omw/camera) przez gospodarza.
--- getViewTransform i projekcja z przesunięciem nie są przeniesione – zwracają błąd (bez wartości zastępczych).
+-- getViewTransform – macierz widoku kamery renderującej; projekcja z przesunięciem – ostrosłup przesunięty.
 local ctx = ...
 local native, host, util = ctx.native, ctx.host, ctx.util
 local readOnly, strictReadOnly = ctx.readOnly, ctx.strictReadOnly
@@ -65,9 +65,15 @@ function M.package()
     api.setViewDistance = function(v) host('camera.set', 'viewDistance', finite(v, 'setViewDistance')) end
     api.viewportToWorldVector = function(pos) return v3(host('camera.viewportToWorld', pos.x, pos.y)) end
     api.worldToViewportVector = function(pos) return v3(host('camera.worldToViewport', pos.x, pos.y, pos.z)) end
-    api.getViewTransform = function() error('camera.getViewTransform is not implemented in the port', 2) end
-    api.getProjectionOffset = function() error('camera.getProjectionOffset is not implemented in the port', 2) end
-    api.setProjectionOffset = function() error('camera.setProjectionOffset is not implemented in the port', 2) end
+    -- Camera::getViewMatrix (TransformM): z obrotu i przesunięcia kamery renderującej portu
+    api.getViewTransform = function()
+        local v = host('camera.get', 'viewTransform')
+        return util.transform.move(util.vector3(v[1], v[2], v[3]))
+            * util.transform.rotate(v[7], util.vector3(v[4], v[5], v[6]))
+    end
+    -- RenderingManager::get/setProjectionOffset (piksele, przesunięcie macierzy projekcji)
+    api.getProjectionOffset = function() return v2(host('camera.get', 'projectionOffset')) end
+    api.setProjectionOffset = function(v) host('camera.set', 'projectionOffset', { v.x, v.y }) end
     pkg = readOnly(api)
     return pkg
 end

@@ -1240,15 +1240,54 @@ const ACTION_NAMES := {0: "menu", 2: "screenshot", 3: "inventory", 4: "console",
 	28: "ready_weapon", 29: "ready_magic", 30: "toggle_pov", 41: "quick_keys_menu", 42: "toggle_hud", 43: "toggle_debug",
 	48: "zoom_in", 49: "zoom_out"}
 
+# akcje portu → MWInput::Actions dla LuaManager::inputEvent (Action) – ActionManager::executeAction; „menu_mode”
+# (prawy przycisk) to A_Inventory OpenMW, „inventory” (I) – dodatkowe przypisanie tej samej akcji
+const ACTION_EVENTS := {"menu": 0, "screenshot": 2, "menu_mode": 3, "inventory": 3, "console": 4, "move_left": 5,
+	"move_right": 6, "move_forward": 7, "move_back": 8, "activate": 9, "attack": 10, "jump": 11, "auto_move": 12,
+	"rest": 13, "journal": 14, "run": 17, "cycle_spell_left": 18, "cycle_spell_right": 19, "cycle_weapon_left": 20,
+	"cycle_weapon_right": 21, "always_run": 23, "sneak": 24, "quick_save": 25, "quick_load": 26, "ready_weapon": 28,
+	"ready_magic": 29, "toggle_pov": 30, "quick_key_1": 31, "quick_key_2": 32, "quick_key_3": 33, "quick_key_4": 34,
+	"quick_key_5": 35, "quick_key_6": 36, "quick_key_7": 37, "quick_key_8": 38, "quick_key_9": 39, "quick_key_10": 40,
+	"quick_keys_menu": 41, "toggle_hud": 42, "toggle_debug": 43, "zoom_in": 48, "zoom_out": 49}
+
+## BindingsManager::actionValueChanged: akcje, które zdarzenie właśnie uaktywniło (z padem Użyj/Skok przy
+## wciśniętym „broń”/„magia” → Cycle*Right/Left, gdy sterowanie gracza włączone).
+func actions_pressed(e: InputEvent) -> Array:
+	var out := []
+	if e is InputEventKey and (e as InputEventKey).echo:
+		return out
+	var pad := e is InputEventJoypadButton or e is InputEventJoypadMotion
+	for name in ACTION_EVENTS:
+		if InputMap.has_action(name) and e.is_action_pressed(name):
+			var a: int = ACTION_EVENTS[name]
+			if pad and (not main.has_method("control_allowed") or main.control_allowed("controls")):
+				if a == 10 and Input.is_action_pressed("ready_weapon"):
+					a = 21
+				elif a == 10 and Input.is_action_pressed("ready_magic"):
+					a = 19
+				elif a == 11 and Input.is_action_pressed("ready_weapon"):
+					a = 20
+				elif a == 11 and Input.is_action_pressed("ready_magic"):
+					a = 18
+			if not out.has(a):
+				out.append(a)
+	return out
+
 func _input_op(op: String, args: Array) -> Variant:
 	match op:
 		"input.isIdle":
-			# InputManager::isIdle: brak wejścia od chwili (port: czas bezczynności z MWInput)
-			return Time.get_ticks_msec() - host.last_input_msec > 1000
+			# InputManager::isIdle: ActionManager::mTimeIdle > 0,5 s (licznik w kamerze portu – mw_camera.gd)
+			var cam = main.player_camera() if main.has_method("player_camera") else null
+			if cam != null:
+				return bool(cam.input_idle())
+			return Time.get_ticks_msec() - host.last_input_msec > 500
 		"input.isActionPressed":
 			var a := int(args[0])
 			if a >= 31 and a <= 40:
 				return Input.is_key_pressed(KEY_1 + (a - 31)) if a < 40 else Input.is_key_pressed(KEY_0)
+			if a == 3:
+				return (InputMap.has_action("menu_mode") and Input.is_action_pressed("menu_mode")) \
+					or (InputMap.has_action("inventory") and Input.is_action_pressed("inventory"))
 			var name := String(ACTION_NAMES.get(a, ""))
 			return name != "" and InputMap.has_action(name) and Input.is_action_pressed(name)
 		"input.isKeyPressed":
@@ -1287,10 +1326,16 @@ func _input_op(op: String, args: Array) -> Variant:
 				main.script_host.set_control(_switch_name(String(args[0])), bool(args[1]))
 			return null
 		"input.isGamepadCursorActive":
-			return main.get("controller_menus") != null and main.controller_menus != null and bool(main.controller_menus.get("cursor_active"))
+			# InputManager::isGamepadGuiCursorEnabled – ControllerManager::mGamepadGuiCursorEnabled (mw_gamepad.gd)
+			return main.get("gamepad") != null and main.gamepad != null and bool(main.gamepad.gui_cursor)
 		"input.isControllerMenusEnabled":
 			return main.get("controller_menus") != null and main.controller_menus != null and main.controller_menus.enabled
 		"input.setGamepadCursorActive":
+			# setGamepadGuiCursorEnabled + WindowManager::setCursorActive (kursor GUI z gałki)
+			if main.get("gamepad") != null and main.gamepad != null:
+				main.gamepad.gui_cursor = bool(args[0])
+			if main.get("controller_menus") != null and main.controller_menus != null:
+				main.controller_menus.cursor_active = bool(args[0])
 			return null
 	return NOPE
 
@@ -1579,8 +1624,8 @@ func _saves_of(c: Dictionary) -> Dictionary:
 # openmw.camera (camerabindings.cpp) – kamera gracza portu (mw_camera.gd)
 # =============================================================================================================
 
-const CAMERA_MODES := {"first": 1, "third": 2, "vanity": 3, "preview": 4}
-const CAMERA_MODE_NAMES := {1: "first", 2: "third", 3: "vanity", 4: "preview"}
+const CAMERA_MODES := {"static": 0, "first": 1, "third": 2, "vanity": 3, "preview": 4}
+const CAMERA_MODE_NAMES := {0: "static", 1: "first", 2: "third", 3: "vanity", 4: "preview"}
 var camera_collision_type := 15 | 64        # nearby.COLLISION_TYPE.Default | Camera (camera.lua)
 
 static func _gd_to_mw_dir(v: Vector3) -> Vector3:
@@ -1616,19 +1661,32 @@ func _camera_op(op: String, args: Array) -> Variant:
 				"fieldOfView": return deg_to_rad(cam.render_camera().fov)
 				"baseViewDistance": return float(main.settings.get("viewing_distance", 7168.0))
 				"viewDistance": return cam.render_camera().far * MWCoords.UNITS_PER_METER
+				"projectionOffset": return [cam.projection_offset.x, cam.projection_offset.y]
+				"viewTransform":
+					# Camera::getViewMatrix: świat MW (jednostki) → przestrzeń kamery OSG (x w prawo, y w górę,
+					# −z przed kamerą, jednostki MW) = skala(UPM) · odwrotność transformacji kamery · (MW → Godot).
+					# Zwracane jako obrót (oś, kąt) i przesunięcie: util.transform.move(t) * rotate(kąt, oś).
+					var ct: Transform3D = cam.render_camera().global_transform
+					var a := Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0))   # kolumny: MW x,y,z → Godot
+					var r: Basis = ct.basis.orthonormalized().transposed() * a
+					var t: Vector3 = -(ct.basis.orthonormalized().transposed() * ct.origin) * MWCoords.UNITS_PER_METER
+					var q := r.get_rotation_quaternion()
+					var ang := q.get_angle()
+					var ax := q.get_axis() if ang > 1e-9 else Vector3(0, 0, 1)
+					return [t.x, t.y, t.z, ax.x, ax.y, ax.z, ang]
 		"camera.set":
 			var v = args[1]
 			match String(args[0]):
 				"mode":
 					var m := int(v)
-					if m == 0:
-						return _ext_err("Static camera mode is not supported in the port")
 					if not CAMERA_MODE_NAMES.has(m):
 						return _ext_err("Invalid camera mode: %d" % m)
 					cam.set_mode(CAMERA_MODE_NAMES[m], bool(args[2]) if args.size() > 2 else false)
 				"deferredRotation": cam.deferred_allowed = bool(v)
 				"crosshair": cam.show_crosshair = bool(v)
-				"staticPosition": return _ext_err("Static camera mode is not supported in the port")
+				"staticPosition":
+					if not cam.set_static_position(MWCoords.mw_to_godot(Vector3(float(v[0]), float(v[1]), float(v[2])))):
+						return _ext_err("setStaticPosition can be used only if camera is in Static mode")
 				# Camera::setPitch(-v, true) / setYaw(-v, true); w trzeciej osobie calculateDeferredRotation
 				"pitch":
 					cam.pitch = -float(v)
@@ -1642,7 +1700,8 @@ func _camera_op(op: String, args: Array) -> Variant:
 				"extraPitch": cam.extra_pitch = -float(v)
 				"extraYaw": cam.extra_yaw = -float(v)
 				"extraRoll": cam.extra_roll = -float(v)
-				"preferredThirdPersonDistance": cam.preferred_distance = float(v)
+				# Camera::setPreferredCameraDistance (mPreferredCameraDistance – przed kolizją)
+				"preferredThirdPersonDistance": cam._pref_camera_distance = float(v)
 				"firstPersonOffset": cam.fp_offset = Vector3(float(v[0]), float(v[1]), float(v[2]))
 				"focalPreferredOffset": cam.set_focal_target(Vector2(float(v[0]), float(v[1])))
 				"focalTransitionSpeed": cam.focal_speed_coef = float(v)
@@ -1661,6 +1720,8 @@ func _camera_op(op: String, args: Array) -> Variant:
 					for c in [cam.eye, cam.view]:
 						if c != null:
 							c.fov = rad_to_deg(float(v))
+							cam._apply_projection(c)
+				"projectionOffset": cam.set_projection_offset(Vector2(float(v[0]), float(v[1])))
 				"viewDistance":
 					for c in [cam.eye, cam.view]:
 						if c != null:

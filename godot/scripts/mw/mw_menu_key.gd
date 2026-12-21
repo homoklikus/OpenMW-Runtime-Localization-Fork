@@ -7,7 +7,8 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e.is_action_pressed("journal") and main and main.get("journal_window") != null:
+	if e.is_action_pressed("journal") and main and main.get("journal_window") != null \
+			and not (main.has_method("lua_owns") and main.lua_owns("player_controls")):   # z Lua: wyzwalacz Journal
 		var dw = main.get("dialogue_window")
 		if main.journal_window.visible or ((dw == null or not dw.visible) and not main.get_tree().paused):
 			main.journal_window.toggle()     # J działa też przy pauzie (zamykanie dziennika)

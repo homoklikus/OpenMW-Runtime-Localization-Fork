@@ -107,7 +107,9 @@ func close() -> void:
 	closed.emit()
 
 func _unhandled_input(e: InputEvent) -> void:
-	if visible and (e.is_action_pressed("menu") or e.is_action_pressed("ui_cancel") or e.is_action_pressed("inventory")):
+	var lua_inv: bool = main != null and main.has_method("lua_owns") and main.lua_owns("player_controls")
+	if visible and (e.is_action_pressed("menu") or e.is_action_pressed("ui_cancel") \
+			or (e.is_action_pressed("inventory") and not lua_inv)):      # z Lua: Inventory → I.UI.removeMode
 		close()
 		get_viewport().set_input_as_handled()
 

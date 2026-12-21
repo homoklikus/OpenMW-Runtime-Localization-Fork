@@ -911,8 +911,25 @@ var _script_rows := {}               # "grupa/klucz" → kontrolka renderera (te
 func _script_settings():
 	return main.get("script_settings") if main != null else null
 
+## Etap 11B: działające środowisko Lua (wbudowane skrypty z camera/settings.lua, input/settings.lua i modami)
+## rejestruje strony przez ui.registerSettingsPage – okno pokazuje wtedy wyłącznie strony Lua (jak OpenMW:
+## LuaUi::scriptSettingsPageAt), a strony GDScript (mw_script_settings.gd) tylko bez Lua.
+func _lua_ui_host():
+	var lh = main.get("lua_host") if main != null else null
+	return lh if lh != null and bool(lh.enabled) and lh.ext != null and lh.ui_renderer != null else null
+
+func lua_pages_mode() -> bool:
+	var lh = _lua_ui_host()
+	return lh != null and lh.lua_owns("camera")
+
+func _lua_pages() -> Array:
+	var lh = _lua_ui_host()
+	return lh.ext.settings_pages if lh != null else []
+
 ## Strony istnieją, gdy działa świat gry (strony graczy rejestrowane przez skrypty gracza).
 func scripts_available() -> bool:
+	if lua_pages_mode():
+		return not _lua_pages().is_empty()   # disabled = scriptSettingsPageCount() == 0
 	return _script_settings() != null and main.get("game_state") in ["running", "ended"] and main.get("player") != null
 
 func _build_scripts(pg: Control, pw: float, ph: float) -> void:
@@ -970,6 +987,9 @@ func _page_hints(page: Array) -> String:
 func render_script_settings() -> void:
 	if script_list == null:
 		return
+	var lh = _lua_ui_host()
+	if lh != null:
+		lh.ui_renderer.detach_all()          # renderScriptSettings: mScriptAdapter->detach()
 	var available := scripts_available()
 	script_filter.visible = available
 	script_list.visible = available
@@ -985,12 +1005,21 @@ func render_script_settings() -> void:
 	for wd in script_filter.text.to_lower().split(" ", false):
 		words.append(wd)
 	var weighted := []
-	for i in ScriptSettings.PAGES.size():
-		var pgd: Array = ScriptSettings.PAGES[i]
-		var nw := _weighted(_page_name(pgd), words)
-		var hw := _weighted(_page_hints(pgd), words)
-		if nw + hw > 0:
-			weighted.append([i, _page_name(pgd), nw, hw])
+	if lua_pages_mode():
+		var lp := _lua_pages()
+		for i in lp.size():
+			var pg: Dictionary = lp[i]
+			var nw := _weighted(String(pg.get("name", "")), words)
+			var hw := _weighted(String(pg.get("searchHints", "")), words)
+			if nw + hw > 0:
+				weighted.append([i, String(pg.get("name", "")), nw, hw])
+	else:
+		for i in ScriptSettings.PAGES.size():
+			var pgd: Array = ScriptSettings.PAGES[i]
+			var nw := _weighted(_page_name(pgd), words)
+			var hw := _weighted(_page_hints(pgd), words)
+			if nw + hw > 0:
+				weighted.append([i, _page_name(pgd), nw, hw])
 	weighted.sort_custom(func(a, b):
 		if a[2] != b[2]:
 			return a[2] > b[2]
@@ -1043,9 +1072,22 @@ func _spacer(h: float) -> Control:
 
 ## LuaUi::attachPageAt: strona jak renderPage (menu.lua).
 func _attach_script_page(i: int) -> void:
+	var lh = _lua_ui_host()
+	if lh != null:
+		lh.ui_renderer.detach_all()          # LuaAdapter::detach
 	for c in script_view.get_children():
 		c.queue_free()
 	_script_rows = {}
+	if lua_pages_mode():
+		var lp := _lua_pages()
+		if i < 0 or i >= lp.size():
+			return
+		var holder := Control.new()          # LuaAdapter (rozmiar = rozmiar strony)
+		holder.name = "LuaPage"
+		holder.mouse_filter = Control.MOUSE_FILTER_PASS
+		script_view.add_child(holder)
+		lh.ui_renderer.attach(int((lp[i] as Dictionary).get("element", -1)), holder)
+		return
 	if i < 0 or i >= ScriptSettings.PAGES.size():
 		return
 	var page: Array = ScriptSettings.PAGES[i]
@@ -1235,6 +1277,9 @@ func close() -> void:
 		main.remove_static_message_box()
 	if not changed.is_empty():
 		main.save_ingame_settings(changed)
+	var lh = _lua_ui_host()
+	if lh != null:
+		lh.ui_renderer.detach_all()          # strona Lua wraca do elementu (nie jest zwalniana z oknem)
 	if _root != null:
 		_root.queue_free()
 		_root = null
