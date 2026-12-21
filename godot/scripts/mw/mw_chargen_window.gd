@@ -177,7 +177,10 @@ func _finish_if_closed() -> void:
 	if not mode.is_empty():
 		return
 	visible = false
-	get_tree().paused = false
+	if main != null and main.has_method("release_gui_pause"):
+		main.release_gui_pause()
+	else:
+		get_tree().paused = false
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 

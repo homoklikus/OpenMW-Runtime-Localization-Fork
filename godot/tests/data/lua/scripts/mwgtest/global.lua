@@ -3,6 +3,10 @@
 local core = require('openmw.core')
 local world = require('openmw.world')
 local types = require('openmw.types')
+local async = require('openmw.async')
+local simTimer = async:registerTimerCallback('mwgtest_sim', function(tag) print('MWGTEST simtimer ' .. tostring(tag)) end)
+local gameTimer = async:registerTimerCallback('mwgtest_game', function(tag) print('MWGTEST gametimer ' .. tostring(tag)) end)
+local dtLog = false
 local state = { actorActive = 0, objectActive = 0, playerAdded = 0, newGame = 0, loads = 0, saves = 0 }
 local frame = 0
 local pingFrame = nil
@@ -16,7 +20,10 @@ return {
         onActorActive = function(a) state.actorActive = state.actorActive + 1 end,
         onObjectActive = function(o) state.objectActive = state.objectActive + 1 end,
         onActivate = function(o, actor) log('activate', o.recordId .. ' ' .. actor.recordId) end,
-        onUpdate = function(dt) frame = frame + 1 end,
+        onUpdate = function(dt)
+            frame = frame + 1
+            if dtLog then log('dt', string.format('%.4f', dt)) end
+        end,
         onSave = function()
             state.saves = state.saves + 1
             return { state = state }
@@ -37,6 +44,11 @@ return {
         mwgtest_custom = function(d) log('custom', d.value) end,
         mwgtest_teleported = function(d) log('teleported', d.id) end,
         mwgtest_inactive = function(d) log('inactive', d.id) end,
+        mwgtest_timers = function(d)
+            async:newSimulationTimer(d.sim, simTimer, 'sim')
+            async:newGameTimer(d.game, gameTimer, 'game')
+        end,
+        mwgtest_dtlog = function(on) dtLog = on end,
         mwgtest_hang = function() local x = 0; while true do x = x + 1 end end,   -- zawieszony skrypt
         mwgtest_error = function() error('mwgtest deliberate error') end,
     },

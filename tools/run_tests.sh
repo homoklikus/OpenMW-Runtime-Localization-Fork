@@ -293,6 +293,9 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
   rm -rf "$WORK/lua_api_saves"
   run_gd test_lua_api.gd --data="$WORK/lua_out" --project="$WORK/project_lua_api" --saves="$WORK/lua_api_saves" \
     --pos=2300,2400,900 --lua-data="$LT" --lua-scripts="$LT/mwgtest.omwscripts"
+  # world.pause / skala czasu: czas gry, fizyka, AI, animacje, MWScript, timery Lua (zgodnie z Engine::frame OpenMW)
+  run_gd test_lua_pause.gd --data="$WORK/lua_out" --project="$WORK/project_lua_pause" \
+    --pos=2300,2400,900 --lua-data="$LT" --lua-scripts="$LT/mwgtest.omwscripts"
   # mody Lua (MIT, poza repozytorium): MWGODOT_LUA_MODS=katalog z klonami (np. wgrodzicki_dynamic-morag-tong-armor)
   MTA="${MWGODOT_LUA_MODS:-$HOME/e11mods}/wgrodzicki_dynamic-morag-tong-armor"
   if [[ -f "$MTA/dynamic_morag_tong_armor.omwscripts" ]]; then

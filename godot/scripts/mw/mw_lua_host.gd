@@ -92,6 +92,10 @@ func start_new_game() -> void:
 	_ensure_player()
 
 func _reset_world_tracking() -> void:
+	# DateTimeManager::clear (nowa gra, wczytanie): bez znaczników pauzy, skala symulacji 1
+	paused_tags.clear()
+	sim_time_scale = 1.0
+	Engine.time_scale = 1.0
 	_active.clear()
 	_dirty = true
 	_player_set = false
@@ -156,9 +160,10 @@ func frame_end(dt: float, paused: bool) -> void:
 	if not enabled:
 		return
 	sync_scene()
+	# dt z _process jest już przeskalowane przez Engine.time_scale (skala czasu symulacji)
 	if not paused:
-		sim_time += dt * sim_time_scale
-	runtime.update_frame(dt * sim_time_scale, paused, sim_time, game_time())
+		sim_time += dt
+	runtime.update_frame(dt, paused, sim_time, game_time())
 	_flush_log()
 
 func game_time() -> float:
@@ -389,13 +394,17 @@ func lua_call(op: String, args: Array) -> Variant:
 				main.scripts.set_global("timescale", float(args[0]))
 			return null
 		"time.setSimulationTimeScale":
+			# DateTimeManager::setSimulationTimeScale: skala czasu całej symulacji (fizyka, animacje, AI, dźwięk)
 			sim_time_scale = maxf(0.0, float(args[0]))
+			Engine.time_scale = sim_time_scale
 			return null
 		"time.pause":
 			paused_tags[String(args[0])] = true
+			_apply_pause()
 			return null
 		"time.unpause":
 			paused_tags.erase(String(args[0]))
+			_apply_pause()
 			return null
 		"time.pausedTags": return paused_tags.keys()
 		"mwscript.getGlobal": return main.scripts.get_global(String(args[0])) if main.scripts != null else 0.0
@@ -410,6 +419,16 @@ func lua_call(op: String, args: Array) -> Variant:
 			main.get_tree().quit(0)
 			return null
 	return _err("MWGodot: operation not implemented in the port: " + op)
+
+## world.pause/unpause: DateTimeManager::updateIsPaused – świat stoi, gdy jest znacznik pauzy z Lua albo okno gry.
+## Pauza drzewa Godota zatrzymuje fizykę, AI i animacje; MWScript i GUI działają dalej (Engine::frame).
+func _apply_pause() -> void:
+	if not paused_tags.is_empty():
+		main.get_tree().paused = true
+	elif main.get("gui") != null and main.gui != null:
+		main.gui.update_visible()
+	else:
+		main.get_tree().paused = false
 
 func _content_from_index() -> Array:
 	var m = MWWorldDB._read_json(main.db.wpath("manifest.json"))

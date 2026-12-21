@@ -42,9 +42,19 @@ def _fact() -> bytes:
                     + [W.sub("FADT", fadt)])
 
 
+# skrypt globalny do testów pauzy i współpracy z Lua: licznik klatek, w których działa MWScript, i GetSecondsPassed
+LUA_MWSCRIPT = """Begin mwg_lua_tick
+set mwgluatick to mwgluatick + 1
+set mwgluasecs to mwgluasecs + GetSecondsPassed
+End"""
+
+
 def write_lua_test(data_dir: Path) -> Path:
+    from .synthetic_actor import _script_rec
     data_dir = Path(data_dir)
-    recs = [_fact()]
+    recs = [_fact(), _script_rec("mwg_lua_tick", LUA_MWSCRIPT)]
+    for g in ("mwgluatick", "mwgluasecs"):
+        recs.append(W.record("GLOB", [W.sub("NAME", W.zs(g)), W.sub("FNAM", b"f"), W.sub("FLTV", struct.pack("<f", 0.0))]))
     recs += [_armor(k, t, 5.0, 10, 100, 10, "a\\a_synth_cuirass.nif", []) for k, t in LUA_ARMORS.items()]
     recs += [_clothing(k, t, 5, "c\\c_synth_shirt_cheap.nif", []) for k, t in LUA_CLOTHES.items()]
     for rn, (nid, rank, *_rest) in LUA_REFS.items():

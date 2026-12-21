@@ -3138,7 +3138,7 @@ func _process(_d: float) -> void:
 	if scripts != null and player != null and not get_tree().paused and arg("scripts", "1") != "0" and scripts_enabled:
 		scripts.tick(_d, script_host.scripted_refs())
 	if lua_host != null and player != null:
-		lua_host.frame_end(_d, get_tree().paused or not lua_host.paused_tags.is_empty())   # LuaManager::update
+		lua_host.frame_end(_d, get_tree().paused)   # LuaManager::update (pauza okien albo world.pause)
 	_perf_mark("scripts")
 	_capture_tick()
 	_wolf_diag_tick(_d)
@@ -5165,7 +5165,7 @@ func _enter_nogame() -> void:
 		mw_hud.visible = false
 	if hud != null:
 		hud.visible = false
-	get_tree().paused = false
+	get_tree().paused = false            # menu główne bez gry – bez pauzy świata
 
 ## Engine::go: logo firmy (Movies_Company_Logo) w trakcie wczytywania danych, potem menu główne, muzyka tytułowa
 ## (music/special/morrowind title.mp3) i logo Morrowinda (Movies_Morrowind_Logo, bez wyciszania dźwięków).
@@ -5196,7 +5196,7 @@ func close_main_menu() -> void:
 		return
 	main_menu.close()
 	if game_state == "running" and not (msgbox != null and is_instance_valid(msgbox) and msgbox.visible):
-		get_tree().paused = false
+		release_gui_pause()
 		if DisplayServer.get_name() != "headless":
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -5275,6 +5275,14 @@ func cleanup() -> void:
 ## Etap 11B: skrypty Lua – konfiguracja z konwersji (world/lua.json: katalogi VFS i pliki .omwscripts modów
 ## w kolejności ładowania) albo z argumentów testów (--lua-data=a;b, --lua-scripts=x.omwscripts;…, --lua-builtin=1).
 ## Bez skryptów Lua – bez środowiska (zero kosztu).
+## Pauza świata jak DateTimeManager::updateIsPaused: okna gry (tryby GUI) albo znaczniki world.pause(tag) skryptów Lua.
+## Miejsca, które zdejmują pauzę okien, zostawiają ją, gdy trwa pauza z Lua.
+func lua_pause_active() -> bool:
+	return lua_host != null and not lua_host.paused_tags.is_empty()
+
+func release_gui_pause() -> void:
+	get_tree().paused = lua_pause_active()
+
 func _setup_lua() -> void:
 	var cfg = MWWorldDB._read_json(db.wpath("lua.json"))
 	var dirs := PackedStringArray()
@@ -5358,7 +5366,7 @@ func new_game() -> void:
 	if fader != null:
 		fader.fade_screen_out(0)
 		fader.fade_screen_in(1)
-	get_tree().paused = false
+	release_gui_pause()
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 

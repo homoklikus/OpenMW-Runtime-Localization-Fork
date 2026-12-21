@@ -167,7 +167,7 @@ func update_visible() -> void:
 		if DisplayServer.get_name() != "headless":
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif not other_ui:
-		main.get_tree().paused = false
+		main.get_tree().paused = main.lua_pause_active() if main.has_method("lua_pause_active") else false
 		if String(main.get("game_state")) == "running":
 			cursor = "captured"
 			if DisplayServer.get_name() != "headless":
