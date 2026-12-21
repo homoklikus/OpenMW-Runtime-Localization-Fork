@@ -54,6 +54,10 @@ namespace mwlua
         void itemActive(const PortObj& o) { callEngineHandlers(mItemActiveHandlers, o); }
         void playerAdded(const PortObj& o) { callEngineHandlers(mPlayerAddedHandlers, o); }
         void onActivate(const PortObj& o, const PortObj& actor) { callEngineHandlers(mOnActivateHandlers, o, actor); }
+        void onUseItem(const PortObj& o, const PortObj& actor, bool force)
+        {
+            callEngineHandlers(mOnUseItemHandlers, o, actor, force);
+        }
 
     private:
         EngineHandlerList mObjectActiveHandlers{ "onObjectActive" };
@@ -226,13 +230,18 @@ namespace mwlua
     {
         std::string actor, skill, source;
     };
+    struct EvUseItem // EngineEvents::OnUseItem (LuaManager::useItem)
+    {
+        std::string obj, actor;
+        bool force;
+    };
     struct EvJailTimeServed
     {
         std::string actor;
         int days;
     };
     using EngineEvent = std::variant<EvActive, EvInactive, EvTeleported, EvActivate, EvConsume, EvSkillUse,
-        EvSkillLevelUp, EvJailTimeServed>;
+        EvSkillLevelUp, EvJailTimeServed, EvUseItem>;
 
     struct ObjInfo
     {
@@ -1226,6 +1235,11 @@ namespace mwlua
         mCore->engineEvents.push_back(EvActivate{ utf8(sid), utf8(actor) });
     }
 
+    void MWLuaRuntime::use_item(const String& sid, const String& actor, bool force)
+    {
+        mCore->engineEvents.push_back(EvUseItem{ utf8(sid), utf8(actor), force });
+    }
+
     void MWLuaRuntime::object_teleported(const String& sid)
     {
         Core& c = *mCore;
@@ -1301,6 +1315,10 @@ namespace mwlua
                         c.globals->onActivate(PortObj{ e.obj, ObjKind::Global }, PortObj{ e.actor, ObjKind::Global });
                         if (LocalScripts* ls = c.local(e.obj))
                             ls->onActivated(PortObj{ e.actor, ObjKind::Local });
+                    }
+                    else if constexpr (std::is_same_v<T, EvUseItem>)
+                    {
+                        c.globals->onUseItem(PortObj{ e.obj, ObjKind::Global }, PortObj{ e.actor, ObjKind::Global }, e.force);
                     }
                     else if constexpr (std::is_same_v<T, EvConsume>)
                     {
@@ -2022,6 +2040,7 @@ namespace mwlua
         ClassDB::bind_method(D_METHOD("object_activated", "sid", "actor"), &MWLuaRuntime::object_activated);
         ClassDB::bind_method(D_METHOD("object_teleported", "sid"), &MWLuaRuntime::object_teleported);
         ClassDB::bind_method(D_METHOD("actor_consumed", "actor", "item"), &MWLuaRuntime::actor_consumed);
+        ClassDB::bind_method(D_METHOD("use_item", "sid", "actor", "force"), &MWLuaRuntime::use_item);
         ClassDB::bind_method(D_METHOD("quest_updated", "quest", "stage"), &MWLuaRuntime::quest_updated);
         ClassDB::bind_method(D_METHOD("update", "dt", "simulation_time", "game_time"), &MWLuaRuntime::update);
         ClassDB::bind_method(D_METHOD("update_frame", "dt", "paused", "simulation_time", "game_time"),

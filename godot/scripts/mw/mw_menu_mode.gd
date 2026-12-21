@@ -1794,7 +1794,7 @@ func dropped_on(target: String, data: Dictionary) -> void:
 	elif target in ["inventory", "avatar"] and src == "container":
 		ask_count(id, _stack_avail(_count(cont_sid, cont_rec, id)), "sTake", data, func(n: int): take_item(id, n))
 	elif target == "avatar" and src == "inventory":
-		use_item(id)
+		main.use_item_dragged(id)
 
 # --- DragAndDrop (apps/openmw/mwgui/draganddrop.cpp): przedmiot „przy kursorze” ---------------------------------
 ## Kliknięcie przedmiotu podnosi go (z pojemnika – od razu do ekwipunku gracza, jak startDrag; założony – zdjęty,
@@ -1862,7 +1862,7 @@ func held_drop(target: String, screen = null) -> void:
 				return
 			put_item(id, n)
 		"avatar":
-			use_item(id)
+			main.use_item_dragged(id)
 		"world":
 			_drop_count(id, n, screen)
 		_:
@@ -1966,7 +1966,7 @@ static func set_item_tip(c: Control, id: String, count := 1, extra := "") -> voi
 
 ## Użycie przedmiotu (InventoryWindow::useItem) – logika okna przedmiotów (mikstury, składniki, aparaty, książki,
 ## kamienie dusz, zakładanie).
-func use_item(id: String) -> void:
+func use_item(id: String, force := false) -> void:
 	var iw = main.item_window
 	iw.mode = "inventory"
 	iw.refresh()
@@ -1976,7 +1976,7 @@ func use_item(id: String) -> void:
 	var it: Dictionary = main.interaction.inventory.item(id)
 	var k := String(it.get("kind", ""))
 	# alchemia, książka, naprawa, kamień dusz: tryb GUI na stosie nad ekwipunkiem (po zamknięciu – powrót tutaj)
-	iw.use_item(i)
+	iw.use_item(i, force)
 	iw.visible = false
 	refresh()
 

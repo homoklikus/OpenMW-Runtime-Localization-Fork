@@ -12,12 +12,12 @@
   "scripts/omw/ai.lua": "I.AI: sekwencja AI portu (MWAi) przez self:_getActiveAiPackage/_iterateAndFilterAiSequence/_startAi*",
   "scripts/omw/music/music.lua": "playlisty muzyki (MWMusic.lua_playlists – logika GDScript wyłączona, SoundManager portu)",
   "scripts/omw/music/settings.lua": "strona ustawień muzyki (CombatMusicEnabled czyta music.lua)",
-  "scripts/omw/music/actor.lua": "cele walki aktorów (I.AI.getTargets, nearby.players) → OMWMusicCombatTargetsChanged"
+  "scripts/omw/music/actor.lua": "cele walki aktorów (I.AI.getTargets, nearby.players) → OMWMusicCombatTargetsChanged",
+  "scripts/omw/activationhandlers.lua": "I.Activation: aktywacja gracza (Player::activate), obj:activateBy i AI (AiActivate, drzwi) idzie do onActivate; domyślna akcja tylko z world._runStandardActivationAction (main.activate_standard, door_activated_by) – mechanika „activation” w mechanics.json",
+  "scripts/omw/usehandlers.lua": "I.ItemUsage: przeciągnięcie przedmiotu na postać (onAvatarClicked) → _onUseItem; domyślne użycie tylko z world._runStandardUseAction (okno przedmiotów portu) – mechanika „item_usage”",
+  "scripts/omw/crimes.lua": "I.Crimes: commitCrime → types.Player._runStandardCommitCrime (MWCrime.commit portu); interfejs dla skryptów – silnik nie kieruje przez niego własnych przestępstw (jak OpenMW), więc bez podwójnego wykonania"
  },
  "blocked": {
-  "scripts/omw/activationhandlers.lua": "I.Activation: port nie kieruje aktywacji przez Lua (_onActivate, handlery typów)",
-  "scripts/omw/usehandlers.lua": "I.ItemUsage: port nie kieruje użycia przedmiotów przez Lua (_onUseItem)",
-  "scripts/omw/crimes.lua": "I.Crimes: brak types.Player._runStandardCommitCrime",
   "scripts/omw/mechanics/animationcontroller.lua": "openmw.animation – niezaimplementowane w pełni",
   "scripts/omw/mechanics/playercontroller.lua": "sterowanie gracza z Lua (self.controls) – nie przeniesione",
   "scripts/omw/mechanics/actorcontroller.lua": "self.controls aktorów – nie przeniesione",

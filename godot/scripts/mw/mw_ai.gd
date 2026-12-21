@@ -1248,30 +1248,52 @@ func open_doors(n: Node3D, r: Dictionary) -> void:
 	var locked := bool(snap.get("locked", int(snap.get("lock", 0)) > 0))
 	var trap := String(snap.get("trap", ""))
 	if trap.is_empty() and not locked:
-		main.doors.activate(door)
+		_npc_activate(n, door)
 		return
 	var key := String((snap.get("extra", {}) as Dictionary).get("key", "")).to_lower()
 	if key.is_empty():
 		return
 	if main.interaction.inventory.count_of(String(n.get_meta("mw_sid", "")), main.combat.fighter_of(n).get("rec", {}), key) > 0:
-		# Door::activate (aktor z kluczem): zamek otwarty i pułapka rozbrojona; pułapka bez zamka – ActionTrap
-		# na NPC (pułapka znika, drzwi zostają zamknięte)
-		var dsid := String(door.get_meta("mw_sid", ""))
-		var at := door.global_position
-		if locked:
-			main.interaction.unlock_sid(dsid, snap.get("extra", {}))
-			if not trap.is_empty():
-				main.state.set_trap(dsid, "")
-				if main.get("audio") != null and main.audio != null:
-					main.audio.play("Disarm Trap", at)
-		elif not trap.is_empty():
+		_npc_activate(n, door)
+
+## AiPackage::openDoors → LuaManager::objectActivated(door, actor): z activationhandlers.lua aktywacja idzie przez
+## Lua (domyślna akcja – world._runStandardActivationAction → door_activated_by); bez Lua – od razu.
+func _npc_activate(n: Node3D, door: Node3D) -> void:
+	if main.lua_owns("activation"):
+		main.mechanic_ran("activation", "lua")
+		main.lua_host.on_activated(String(door.get_meta("mw_sid", "")), String(n.get_meta("mw_sid", "")))
+		return
+	door_activated_by(n, door)
+
+## Door::activate dla aktora innego niż gracz: zamknięte drzwi z kluczem – zamek otwarty i pułapka rozbrojona;
+## pułapka bez zamka – ActionTrap na aktorze (pułapka znika, drzwi zostają zamknięte); potem World::activateDoor.
+func door_activated_by(n: Node3D, door: Node3D) -> void:
+	main.mechanic_ran("activation", "default")
+	var snap: Dictionary = main.interaction.snapshot(door)
+	var locked := bool(snap.get("locked", int(snap.get("lock", 0)) > 0))
+	var trap := String(snap.get("trap", ""))
+	if not locked and trap.is_empty():
+		main.doors.activate(door)
+		return
+	var key := String((snap.get("extra", {}) as Dictionary).get("key", "")).to_lower()
+	if key.is_empty() or main.interaction.inventory.count_of(String(n.get_meta("mw_sid", "")), main.combat.fighter_of(n).get("rec", {}), key) <= 0:
+		return                                     # FailedAction (zamknięte, bez klucza)
+	var dsid := String(door.get_meta("mw_sid", ""))
+	var at := door.global_position
+	if locked:
+		main.interaction.unlock_sid(dsid, snap.get("extra", {}))
+		if not trap.is_empty():
 			main.state.set_trap(dsid, "")
-			if main.has_method("_trap_spell"):
-				main._trap_spell(trap, main.combat.fighter_of(n))
-			return
-		door = main.doors.node_of(dsid)            # zmiana zamka/pułapki przebudowuje węzeł (main._on_ref_changed)
-		if door != null:
-			main.doors.activate(door)
+			if main.get("audio") != null and main.audio != null:
+				main.audio.play("Disarm Trap", at)
+	elif not trap.is_empty():
+		main.state.set_trap(dsid, "")
+		if main.has_method("_trap_spell"):
+			main._trap_spell(trap, main.combat.fighter_of(n))
+		return
+	var d2 = main.doors.node_of(dsid)              # zmiana zamka/pułapki przebudowuje węzeł (main._on_ref_changed)
+	if d2 != null:
+		main.doors.activate(d2)
 
 ## World::rotateDoor → AiAvoidDoor: aktor, w którego stronę obracają się drzwi, usuwa się z drogi
 ## (tylko gdy już tego nie robi).
@@ -1501,7 +1523,13 @@ func _activate(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float) -> b
 		return true                       # cel nie istnieje – pakiet kończy się (AiActivate)
 	var reach := float(_gmst("iMaxActivateDist", 192))
 	if path_to(n, mw_pos(t), dt, reach):
-		if main.scripts != null:
+		# AiActivate::execute → LuaManager::objectActivated(target, actor); bez Lua – RefData::activate (flaga
+		# OnActivate skryptu celu)
+		if main.lua_owns("activation"):
+			main.mechanic_ran("activation", "lua")
+			main.lua_host.on_activated(String(t.get_meta("mw_sid", "")), String(n.get_meta("mw_sid", "")))
+		elif main.scripts != null:
+			main.mechanic_ran("activation", "default")
 			main.scripts.activated[String(t.get_meta("mw_sid", ""))] = true
 		return true
 	return false

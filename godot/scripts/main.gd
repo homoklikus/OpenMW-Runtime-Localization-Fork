@@ -863,22 +863,26 @@ func skill_used(skill: int, use: String, scale := 1.0) -> void:
 		return
 	# etap 11B: z wbudowanymi skryptami OpenMW rozwój umiejętności prowadzi Lua (Npc::skillUsageSucceeded →
 	# LuaManager::skillUse → I.SkillProgression, files/data-mw/scripts/omw/playerskillhandlers.lua)
-	if lua_host != null and lua_host.uses_lua_skills():
+	if lua_owns("skill_progression"):
 		var names: Array = character.skill_names()
 		if skill >= 0 and skill < names.size():
+			mechanic_ran("skill_progression", "lua")
 			lua_host.skill_used("player", String(names[skill]), int(character.SKILL_USE.get(use, 0)), scale)
 		return
+	mechanic_ran("skill_progression", "gdscript")
 	for m in character.use_skill(st, skill, int(character.SKILL_USE.get(use, 0)), scale):
 		_skill_message(m)
 
 ## Podniesienie umiejętności z książki/trenera (MWWorld::ActionRead, TrainingWindow): z Lua – LuaManager::skillLevelUp
 ## (I.SkillProgression.skillLevelUp), bez Lua – domyślna obsługa portu. → true, gdy obsłużyła Lua.
 func skill_level_up_source(st: Dictionary, skill: int, source: String) -> bool:
-	if lua_host != null and lua_host.uses_lua_skills():
+	if lua_owns("skill_progression"):
 		var names: Array = character.skill_names()
 		if skill >= 0 and skill < names.size():
+			mechanic_ran("skill_progression", "lua")
 			lua_host.skill_level_up("player", String(names[skill]), source)
 		return true
+	mechanic_ran("skill_progression", "gdscript")
 	for m in character.skill_level_up(st, skill, source):
 		_skill_message(m)
 	return false
@@ -1341,7 +1345,7 @@ func equipped_slot_of(id: String) -> int:
 ## Załóż przedmiot gracza. Broń dwuręczna zdejmuje tarczę i odwrotnie (okno ekwipunku – InventoryWindow::useItem);
 ## resolve = false – jak sama ActionEquip (przedmioty przywołane): bez zdejmowania kolidującej broni/tarczy.
 ## → komunikat ("" = gotowe)
-func equip_item(id: String, resolve := true) -> String:
+func equip_item(id: String, resolve := true, force := false) -> String:
 	var k := id.to_lower()
 	if interaction.inventory.count_of("player", {}, k) <= 0 and not k.contains("#"):
 		# identyfikator rekordu: egzemplarz o niepełnym stanie („id#c:N”), jeśli tylko taki jest
@@ -1354,6 +1358,14 @@ func equip_item(id: String, resolve := true) -> String:
 	var slots := item_slots(k)
 	if slots.is_empty():
 		return "This item cannot be equipped."
+	# ActionEquip (bez force) → Armor/Clothing::canBeEquipped: rasa zwierzęca nie założy pełnego hełmu
+	# (sNotifyMessage13) ani butów (sNotifyMessage14 – pancerz, sNotifyMessage15 – odzież); komunikat i bez zmian
+	if not force:
+		var deny := _beast_equip_message(interaction.inventory.item(k))
+		if not deny.is_empty():
+			if dialogue != null:
+				_toast(dialogue.gmst_text(deny, deny))
+			return deny
 	var eq := _equipment()
 	var slot: int = slots[0]
 	if slots.size() > 1 and eq.has(str(slots[0])) and not eq.has(str(slots[1])):
@@ -1372,6 +1384,20 @@ func equip_item(id: String, resolve := true) -> String:
 	_weight_cache = -1.0
 	if scripts != null:
 		scripts.item_equipped(k)             # OnPCEquip
+	return ""
+
+func _beast_equip_message(it: Dictionary) -> String:
+	if it.is_empty() or not String(it.get("kind", "")) in ["armor", "clothing"]:
+		return ""
+	var race: Dictionary = builder.actors.record("race", String(player_stats().get("race", ""))) if builder != null else {}
+	if not bool(race.get("beast", false)):
+		return ""
+	for p in (it.get("rec", {}) as Dictionary).get("parts", []):
+		var prt := int(p.get("part", -1))
+		if prt == EQ.PRT_HEAD:
+			return "sNotifyMessage13"
+		if prt == EQ.PRT_LFOOT or prt == EQ.PRT_RFOOT:
+			return "sNotifyMessage14" if String(it.kind) == "armor" else "sNotifyMessage15"
 	return ""
 
 func unequip_slot(slot: int) -> void:
@@ -3826,8 +3852,34 @@ func _move_followers(sids: Array, dest: Dictionary) -> void:
 		state.dynamic_changed.emit(sid)
 
 ## Aktywacja referencji (etap 3): drzwi (zamki, pułapki, podróż), przedmioty (podnoszenie), pojemniki (okno).
+## Aktywacja przez gracza (Player::activate) i obj:activateBy. Z wbudowanym activationhandlers.lua (mechanika
+## „activation” należy do Lua) – jak OpenMW 0.51: tylko LuaManager::objectActivated (onActivate globalny
+## i onActivated lokalny); domyślną akcję wykonuje world._runStandardActivationAction z Lua (activate_standard),
+## o ile handlery jej nie zablokują. Bez Lua – od razu domyślna akcja. MWScript Activate (force_default) nie
+## przechodzi przez Lua (InterpreterContext::executeActivation).
 func activate(r: Node, force_default := false) -> bool:
-	events.activated.emit(String(r.get_meta("mw_sid", "")), String(r.get_meta("mw_base", "")), "player")
+	if not force_default:                         # MWScript Activate nie powiadamia Lua (executeActivation)
+		events.activated.emit(String(r.get_meta("mw_sid", "")), String(r.get_meta("mw_base", "")), "player")
+	if not force_default and lua_owns("activation"):
+		mechanic_ran("activation", "lua")
+		return true
+	return activate_standard(r, force_default)
+
+## Użycie przedmiotu z ekwipunku przeciągnięciem na postać (InventoryWindow::onAvatarClicked →
+## LuaManager::useItem): z usehandlers.lua (I.ItemUsage) przez Lua – domyślne użycie z world._runStandardUseAction;
+## bez Lua – od razu (WindowManager::useItem). Szybkie klawisze i cykl przedmiotów – bez Lua (jak OpenMW).
+func use_item_dragged(id: String) -> void:
+	if lua_owns("item_usage"):
+		mechanic_ran("item_usage", "lua")
+		lua_host.runtime.use_item("inv|player|" + id, "player", false)
+		return
+	mechanic_ran("item_usage", "default")
+	menu_mode.use_item(id)
+
+## Domyślna aktywacja (RefData::activate + Class::activate(...)->execute): skrypt z OnActivate przejmuje ją,
+## inaczej akcja klasy obiektu.
+func activate_standard(r: Node, force_default := false) -> bool:
+	mechanic_ran("activation", "default")
 	# skrypt z OnActivate przejmuje aktywację (domyślna akcja tylko po „Activate” w skrypcie) – jak w Morrowindzie
 	var scr := String(db.get_object(String(r.get_meta("mw_base", ""))).get("script", ""))
 	if not force_default and scripts != null and not scr.is_empty() and scripts.uses(scr, "onactivate"):
@@ -4642,7 +4694,7 @@ func _update_sound_world(delta: float) -> void:
 	var dead: bool = combat != null and combat.is_dead(combat.player_fighter())
 	if music != null:
 		# playlisty prowadzi scripts/omw/music/music.lua, gdy działa (wbudowane skrypty Lua) – bez podwójnej obsługi
-		music.lua_playlists = lua_host != null and lua_host.enabled and lua_host.builtin_scripts.has("scripts/omw/music/music.lua")
+		music.lua_playlists = lua_owns("music")
 		music.tick(delta, fighting and debug_ai_enabled(), dead)
 	_perf_mark("sound.music")
 	if anim_sounds != null:
@@ -5382,6 +5434,18 @@ func cleanup() -> void:
 ## Bez skryptów Lua – bez środowiska (zero kosztu).
 ## Pauza świata jak DateTimeManager::updateIsPaused: okna gry (tryby GUI) albo znaczniki world.pause(tag) skryptów Lua.
 ## Miejsca, które zdejmują pauzę okien, zostawiają ją, gdy trwa pauza z Lua.
+## Właściciel mechaniki (godot/mwlua/mechanics.json): true – wykonuje ją wbudowany skrypt Lua OpenMW, a kod
+## GDScript tej mechaniki nie może jej wykonać drugi raz; false – GDScript (także gdy brak środowiska Lua).
+func lua_owns(mechanic: String) -> bool:
+	return lua_host != null and lua_host.lua_owns(mechanic)
+
+## Licznik wykonań mechanik „replace” po stronie Lua i GDScript (test_mechanics_owner: każda mechanika jedną stroną).
+var mechanic_runs := {}
+
+func mechanic_ran(mechanic: String, side: String) -> void:
+	var k := mechanic + ":" + side
+	mechanic_runs[k] = int(mechanic_runs.get(k, 0)) + 1
+
 func lua_pause_active() -> bool:
 	return lua_host != null and not lua_host.paused_tags.is_empty()
 
@@ -5401,7 +5465,10 @@ func _setup_lua() -> void:
 		dirs = PackedStringArray(arg("lua-data").split(";", false))
 	if not arg("lua-scripts").is_empty():
 		files = PackedStringArray(arg("lua-scripts").split(";", false))
-	var builtin := arg("lua-builtin", "1" if cfg is Dictionary and bool(cfg.get("builtin", false)) else "0") == "1"
+	# Jak OpenMW: środowisko Lua z modami zawsze ładuje wbudowane skrypty (builtin.omwscripts) – podział mechanik
+	# (mechanics.json) nie zależy wtedy od zestawu modów. --lua-builtin=0 tylko w testach samego rdzenia Lua.
+	var builtin_def := "1" if (cfg is Dictionary and bool(cfg.get("builtin", false))) or not files.is_empty() else "0"
+	var builtin := arg("lua-builtin", builtin_def) == "1"
 	if files.is_empty() and not builtin:
 		return
 	var LuaHost := preload("res://scripts/mw/mw_lua_host.gd")

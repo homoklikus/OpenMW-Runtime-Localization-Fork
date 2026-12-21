@@ -54,6 +54,7 @@ namespace mwlua
         void object_activated(const godot::String& sid, const godot::String& actor); // EngineEvents::OnActivate
         void object_teleported(const godot::String& sid); // OnTeleported
         void actor_consumed(const godot::String& actor, const godot::String& item); // OnConsume
+        void use_item(const godot::String& sid, const godot::String& actor, bool force); // OnUseItem
         void quest_updated(const godot::String& quest, int stage); // PlayerScripts::onQuestUpdate
         // Klatka: update (zdarzenia, timery, handlery silnika, onUpdate), synchronized_update (onNewGame, onFrame
         // gracza, opóźnione akcje) – kolejność jak w OpenMW (update w wątku Lua, potem synchronizedUpdate).

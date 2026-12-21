@@ -30,7 +30,18 @@ local function loadModule(name)
     local f = native.loadInternal(name)
     return f(moduleCtx)
 end
+-- ESM::MagicEffect::sMagicEffectIds (loadmgef.cpp, OpenMW 0.51): indeks → nazwa; identyfikator Lua = nazwa małymi
+-- literami (RefId::serializeText)
+local MAGIC_EFFECT_NAMES = { 'WaterBreathing', 'SwiftSwim', 'WaterWalking', 'Shield', 'FireShield', 'LightningShield', 'FrostShield', 'Burden', 'Feather', 'Jump', 'Levitate', 'SlowFall', 'Lock', 'Open', 'FireDamage', 'ShockDamage', 'FrostDamage', 'DrainAttribute', 'DrainHealth', 'DrainMagicka', 'DrainFatigue', 'DrainSkill', 'DamageAttribute', 'DamageHealth', 'DamageMagicka', 'DamageFatigue', 'DamageSkill', 'Poison', 'WeaknessToFire', 'WeaknessToFrost', 'WeaknessToShock', 'WeaknessToMagicka', 'WeaknessToCommonDisease', 'WeaknessToBlightDisease', 'WeaknessToCorprusDisease', 'WeaknessToPoison', 'WeaknessToNormalWeapons', 'DisintegrateWeapon', 'DisintegrateArmor', 'Invisibility', 'Chameleon', 'Light', 'Sanctuary', 'NightEye', 'Charm', 'Paralyze', 'Silence', 'Blind', 'Sound', 'CalmHumanoid', 'CalmCreature', 'FrenzyHumanoid', 'FrenzyCreature', 'DemoralizeHumanoid', 'DemoralizeCreature', 'RallyHumanoid', 'RallyCreature', 'Dispel', 'Soultrap', 'Telekinesis', 'Mark', 'Recall', 'DivineIntervention', 'AlmsiviIntervention', 'DetectAnimal', 'DetectEnchantment', 'DetectKey', 'SpellAbsorption', 'Reflect', 'CureCommonDisease', 'CureBlightDisease', 'CureCorprusDisease', 'CurePoison', 'CureParalyzation', 'RestoreAttribute', 'RestoreHealth', 'RestoreMagicka', 'RestoreFatigue', 'RestoreSkill', 'FortifyAttribute', 'FortifyHealth', 'FortifyMagicka', 'FortifyFatigue', 'FortifySkill', 'FortifyMaximumMagicka', 'AbsorbAttribute', 'AbsorbHealth', 'AbsorbMagicka', 'AbsorbFatigue', 'AbsorbSkill', 'ResistFire', 'ResistFrost', 'ResistShock', 'ResistMagicka', 'ResistCommonDisease', 'ResistBlightDisease', 'ResistCorprusDisease', 'ResistPoison', 'ResistNormalWeapons', 'ResistParalysis', 'RemoveCurse', 'TurnUndead', 'SummonScamp', 'SummonClannfear', 'SummonDaedroth', 'SummonDremora', 'SummonAncestralGhost', 'SummonSkeletalMinion', 'SummonBonewalker', 'SummonGreaterBonewalker', 'SummonBonelord', 'SummonWingedTwilight', 'SummonHunger', 'SummonGoldenSaint', 'SummonFlameAtronach', 'SummonFrostAtronach', 'SummonStormAtronach', 'FortifyAttack', 'CommandCreature', 'CommandHumanoid', 'BoundDagger', 'BoundLongsword', 'BoundMace', 'BoundBattleAxe', 'BoundSpear', 'BoundLongbow', 'ExtraSpell', 'BoundCuirass', 'BoundHelm', 'BoundBoots', 'BoundShield', 'BoundGloves', 'Corprus', 'Vampirism', 'SummonCenturionSphere', 'SunDamage', 'StuntedMagicka', 'SummonFabricant', 'SummonWolf', 'SummonBear', 'SummonBonewolf', 'SummonCreature04', 'SummonCreature05' }
+-- MagicEffect::sGmstEffectIds – GMST nazwy efektu (ESM::MagicEffect::mName)
+local MAGIC_EFFECT_GMST = { 'sEffectWaterBreathing', 'sEffectSwiftSwim', 'sEffectWaterWalking', 'sEffectShield', 'sEffectFireShield', 'sEffectLightningShield', 'sEffectFrostShield', 'sEffectBurden', 'sEffectFeather', 'sEffectJump', 'sEffectLevitate', 'sEffectSlowFall', 'sEffectLock', 'sEffectOpen', 'sEffectFireDamage', 'sEffectShockDamage', 'sEffectFrostDamage', 'sEffectDrainAttribute', 'sEffectDrainHealth', 'sEffectDrainSpellpoints', 'sEffectDrainFatigue', 'sEffectDrainSkill', 'sEffectDamageAttribute', 'sEffectDamageHealth', 'sEffectDamageMagicka', 'sEffectDamageFatigue', 'sEffectDamageSkill', 'sEffectPoison', 'sEffectWeaknesstoFire', 'sEffectWeaknesstoFrost', 'sEffectWeaknesstoShock', 'sEffectWeaknesstoMagicka', 'sEffectWeaknesstoCommonDisease', 'sEffectWeaknesstoBlightDisease', 'sEffectWeaknesstoCorprusDisease', 'sEffectWeaknesstoPoison', 'sEffectWeaknesstoNormalWeapons', 'sEffectDisintegrateWeapon', 'sEffectDisintegrateArmor', 'sEffectInvisibility', 'sEffectChameleon', 'sEffectLight', 'sEffectSanctuary', 'sEffectNightEye', 'sEffectCharm', 'sEffectParalyze', 'sEffectSilence', 'sEffectBlind', 'sEffectSound', 'sEffectCalmHumanoid', 'sEffectCalmCreature', 'sEffectFrenzyHumanoid', 'sEffectFrenzyCreature', 'sEffectDemoralizeHumanoid', 'sEffectDemoralizeCreature', 'sEffectRallyHumanoid', 'sEffectRallyCreature', 'sEffectDispel', 'sEffectSoultrap', 'sEffectTelekinesis', 'sEffectMark', 'sEffectRecall', 'sEffectDivineIntervention', 'sEffectAlmsiviIntervention', 'sEffectDetectAnimal', 'sEffectDetectEnchantment', 'sEffectDetectKey', 'sEffectSpellAbsorption', 'sEffectReflect', 'sEffectCureCommonDisease', 'sEffectCureBlightDisease', 'sEffectCureCorprusDisease', 'sEffectCurePoison', 'sEffectCureParalyzation', 'sEffectRestoreAttribute', 'sEffectRestoreHealth', 'sEffectRestoreSpellPoints', 'sEffectRestoreFatigue', 'sEffectRestoreSkill', 'sEffectFortifyAttribute', 'sEffectFortifyHealth', 'sEffectFortifySpellpoints', 'sEffectFortifyFatigue', 'sEffectFortifySkill', 'sEffectFortifyMagickaMultiplier', 'sEffectAbsorbAttribute', 'sEffectAbsorbHealth', 'sEffectAbsorbSpellPoints', 'sEffectAbsorbFatigue', 'sEffectAbsorbSkill', 'sEffectResistFire', 'sEffectResistFrost', 'sEffectResistShock', 'sEffectResistMagicka', 'sEffectResistCommonDisease', 'sEffectResistBlightDisease', 'sEffectResistCorprusDisease', 'sEffectResistPoison', 'sEffectResistNormalWeapons', 'sEffectResistParalysis', 'sEffectRemoveCurse', 'sEffectTurnUndead', 'sEffectSummonScamp', 'sEffectSummonClannfear', 'sEffectSummonDaedroth', 'sEffectSummonDremora', 'sEffectSummonAncestralGhost', 'sEffectSummonSkeletalMinion', 'sEffectSummonLeastBonewalker', 'sEffectSummonGreaterBonewalker', 'sEffectSummonBonelord', 'sEffectSummonWingedTwilight', 'sEffectSummonHunger', 'sEffectSummonGoldenSaint', 'sEffectSummonFlameAtronach', 'sEffectSummonFrostAtronach', 'sEffectSummonStormAtronach', 'sEffectFortifyAttackBonus', 'sEffectCommandCreatures', 'sEffectCommandHumanoids', 'sEffectBoundDagger', 'sEffectBoundLongsword', 'sEffectBoundMace', 'sEffectBoundBattleAxe', 'sEffectBoundSpear', 'sEffectBoundLongbow', 'sEffectExtraSpell', 'sEffectBoundCuirass', 'sEffectBoundHelm', 'sEffectBoundBoots', 'sEffectBoundShield', 'sEffectBoundGloves', 'sEffectCorpus', 'sEffectVampirism', 'sEffectSummonCenturionSphere', 'sEffectSunDamage', 'sEffectStuntedMagicka', 'sEffectSummonFabricant', 'sEffectSummonCreature01', 'sEffectSummonCreature02', 'sEffectSummonCreature03', 'sEffectSummonCreature04', 'sEffectSummonCreature05' }
+local MAGIC_EFFECT_INDEX = {}
+for i, n in ipairs(MAGIC_EFFECT_NAMES) do MAGIC_EFFECT_INDEX[string.lower(n)] = i - 1 end
+-- efekty z argumentem (ESM::MagicEffect::TargetAttribute / TargetSkill)
+local FX_ATTR = { [17] = true, [22] = true, [74] = true, [79] = true, [85] = true }
+local FX_SKILL = { [21] = true, [26] = true, [78] = true, [83] = true, [89] = true }
 local statsM = loadModule('mwport.stats')
+local coreStatsPkg = statsM.coreStats()
 local uiM = loadModule('mwport.ui')
 local soundM = loadModule('mwport.sound')
 local cameraM = loadModule('mwport.camera')
@@ -613,8 +624,101 @@ local function addRecordAccess(t, tname)
     t.records = recordStore(tname)
 end
 
+-- magicbindings.cpp: ActorActiveEffects / ActiveEffect (MagicEffects aktora portu: czary, ekwipunek, modifyBase)
+local function effectKey(idStr, argStr, fn)
+    if type(idStr) ~= 'string' then argError(fn, 2, 'string', type(idStr)) end
+    local idx = MAGIC_EFFECT_INDEX[string.lower(idStr)]
+    if idx == nil then error('Magic effect not found: ' .. idStr, 3) end
+    local arg = nil
+    if argStr ~= nil and (FX_ATTR[idx] or FX_SKILL[idx]) then arg = string.lower(argStr) end
+    return idx, arg
+end
+local ActiveEffectMT = {}
+ActiveEffectMT.__index = function(e, k) return rawget(e, '_f')[k] end
+ActiveEffectMT.__newindex = function() error('ActiveEffect is read-only', 2) end
+ActiveEffectMT.__tostring = function(e) return 'ActiveEffect["' .. rawget(e, '_f').id .. '"]' end
+-- EffectKey::toString → getMagicEffectString (magiceffects.cpp): sAbsorb/sDamage/sDrain/sFortify/sRestore + nazwa
+-- atrybutu/umiejętności dla efektów z argumentem, inaczej nazwa efektu (GMST)
+local FX_PREFIX = { [85] = 'sAbsorb', [89] = 'sAbsorb', [22] = 'sDamage', [26] = 'sDamage', [17] = 'sDrain',
+    [21] = 'sDrain', [79] = 'sFortify', [83] = 'sFortify', [74] = 'sRestore', [78] = 'sRestore' }
+local function gmstStr(name)
+    local v = host('core.gmstString', name)
+    return type(v) == 'string' and v or ''
+end
+local function effectString(idx, arg)
+    local line = ''
+    if arg and FX_PREFIX[idx] then line = gmstStr(FX_PREFIX[idx]) end
+    if line == '' then line = gmstStr(MAGIC_EFFECT_GMST[idx + 1]) end
+    if arg and FX_SKILL[idx] then
+        local r = coreStatsPkg.Skill.record(arg)
+        if r then line = line .. ' ' .. r.name end
+    elseif arg and FX_ATTR[idx] then
+        local r = coreStatsPkg.Attribute.record(arg)
+        if r then line = line .. ' ' .. r.name end
+    end
+    return line
+end
+local function activeEffect(idx, arg, mag, base)
+    local id = string.lower(MAGIC_EFFECT_NAMES[idx + 1])
+    local f = { id = id, magnitude = mag, magnitudeBase = base, magnitudeModifier = mag - base,
+        name = effectString(idx, arg) }
+    if FX_ATTR[idx] then f.affectedAttribute = arg end
+    if FX_SKILL[idx] then f.affectedSkill = arg end
+    return setmetatable({ _f = f }, ActiveEffectMT)
+end
+local ActorActiveEffects = {}
+ActorActiveEffects.__index = ActorActiveEffects
+ActorActiveEffects.__newindex = function() error('ActorActiveEffects is read-only', 2) end
+ActorActiveEffects.__tostring = function(self) return 'ActorActiveEffects[' .. tostring(rawget(self, 'obj')) .. ']' end
+local function checkModify(self)
+    if objectKind(rawget(self, 'obj')) == K_LOCAL then
+        error('Local scripts can modify effect only on the actor they are attached to.', 3)
+    end
+end
+function ActorActiveEffects.getEffect(self, idStr, argStr)
+    local idx, arg = effectKey(idStr, argStr, 'getEffect')
+    local r = host('magic.effect', objectId(rawget(self, 'obj')), idx, arg)
+    return activeEffect(idx, arg, r and r[1] or 0, r and r[2] or 0)
+end
+function ActorActiveEffects.remove(self, idStr, argStr)
+    checkModify(self)
+    local idx, arg = effectKey(idStr, argStr, 'remove')
+    local id = objectId(rawget(self, 'obj'))
+    -- ActiveSpells::purgeEffect jako akcja (jak OpenMW)
+    native.addAction(function() host('magic.purgeEffect', id, idx, arg) end, 'removeEffect')
+end
+function ActorActiveEffects.set(self, value, idStr, argStr)
+    checkModify(self)
+    if type(value) ~= 'number' then argError('set', 2, 'number', type(value)) end
+    local idx, arg = effectKey(idStr, argStr, 'set')
+    local id = objectId(rawget(self, 'obj'))
+    local cur = host('magic.effect', id, idx, arg)
+    host('magic.modifyBase', id, idx, arg, math.floor(value) - math.floor(cur and cur[1] or 0))
+end
+function ActorActiveEffects.modify(self, value, idStr, argStr)
+    checkModify(self)
+    if type(value) ~= 'number' then argError('modify', 2, 'number', type(value)) end
+    local idx, arg = effectKey(idStr, argStr, 'modify')
+    host('magic.modifyBase', objectId(rawget(self, 'obj')), idx, arg, math.floor(value))
+end
+ActorActiveEffects.__pairs = function(self)
+    local l = host('magic.effects', objectId(rawget(self, 'obj'))) or {}
+    local i = 0
+    return function()
+        i = i + 1
+        local e = l[i]
+        if e == nil then return nil end
+        local ae = activeEffect(e[1], e[2], e[3], e[4])
+        return ae.name, ae
+    end, self, nil
+end
+
 local function makeActorFunctions(T)
     T.EQUIPMENT_SLOT = strictReadOnly(EQUIPMENT_SLOT)
+    T.activeEffects = function(o)
+        checkType('Actor', o, 'activeEffects')
+        return setmetatable({ obj = o }, ActorActiveEffects)
+    end
     T.STANCE = strictReadOnly(STANCE)
     T.inventory = function(o)
         checkType('Actor', o, 'inventory')
@@ -769,6 +873,18 @@ local function makeTypes()
         checkPlayer(o, 'isTeleportingEnabled')
         return host('player.isTeleportingEnabled')
     end
+    -- types/player.cpp: OFFENSE_TYPE, _runStandardCommitCrime (MechanicsManager::commitCrime – MWCrime.commit portu)
+    Player.OFFENSE_TYPE = strictReadOnly({ Theft = 0, Assault = 1, Murder = 2, Trespassing = 3,
+        SleepingInOwnedBed = 4, Pickpocket = 5 })
+    Player._runStandardCommitCrime = function(o, victim, ctype, faction, arg, victimAware)
+        checkPlayer(o, '_runStandardCommitCrime')
+        if victim ~= nil and isObject(victim) then checkType('NPC', victim, '_runStandardCommitCrime') end
+        if objectKind(o) ~= K_GLOBAL then error('Only global scripts can commit crime', 2) end
+        if type(ctype) ~= 'number' or ctype < 0 or ctype > 5 then error('Invalid offense type', 2) end
+        faction = faction or ''
+        return host('player.commitCrime', victim ~= nil and objectId(victim) or nil, math.floor(ctype),
+            string.lower(faction), math.floor(arg or 0), victimAware == true)
+    end
     Player.CONTROL_SWITCH = strictReadOnly({ Controls = 'playercontrols', Fighting = 'playerfighting',
         Jumping = 'playerjumping', Looking = 'playerlooking', Magic = 'playermagic', ViewMode = 'playerviewswitch',
         VanityMode = 'vanitymode' })
@@ -807,6 +923,27 @@ local function makeTypes()
         return makeInventory(o)
     end
     types.Container.content = types.Container.inventory
+    -- types/door.cpp: STATE, getDoorState, isOpen, isClosed, activateDoor (World::activateDoor – bez dźwięku)
+    types.Door.STATE = strictReadOnly({ Idle = 0, Opening = 1, Closing = 2 })
+    types.Door.getDoorState = function(o)
+        checkType('Door', o, 'getDoorState')
+        return host('door.state', objectId(o))
+    end
+    types.Door.isOpen = function(o)
+        checkType('Door', o, 'isOpen')
+        return host('door.isOpen', objectId(o))
+    end
+    types.Door.isClosed = function(o)
+        checkType('Door', o, 'isClosed')
+        return host('door.isClosed', objectId(o))
+    end
+    types.Door.activateDoor = function(o, openState)
+        checkType('Door', o, 'activateDoor')
+        if not (objectKind(o) == K_GLOBAL or objectKind(o) == K_SELF) then
+            error('Can only be used in global scripts or in local scripts on self.', 2)
+        end
+        host('door.activateDoor', objectId(o), openState == nil and -1 or (openState and 1 or 2))
+    end
     types.Door.isTeleport = function(o)
         checkType('Door', o, 'isTeleport')
         return host('door.isTeleport', objectId(o))
@@ -814,6 +951,29 @@ local function makeTypes()
     for _, tname in ipairs({ 'Activator', 'Static' }) do
         local t = newType(tname)
         addRecordAccess(t, tname)
+    end
+    -- types.cpp: typy ESM4 (Oblivion/Skyrim/Fallout 4). Port wczytuje wyłącznie ESM3 (Morrowind), więc nie ma
+    -- obiektów ani rekordów tych typów: objectIsInstance zawsze false, magazyn rekordów pusty, record → nil – tak
+    -- samo jak OpenMW bez plików ESM4. Potrzebne m.in. scripts/omw/activationhandlers.lua (handlery ESM4Door/Book).
+    local emptyStore = native.newProxy({
+        len = function() return 0 end,
+        index = function() return nil end,
+        pairs = function() return function() return nil end, nil, 0 end,
+    })
+    for _, tname in ipairs({ 'ESM4Activator', 'ESM4Ammunition', 'ESM4Armor', 'ESM4Book', 'ESM4Clothing',
+        'ESM4Container', 'ESM4Door', 'ESM4Flora', 'ESM4Furniture', 'ESM4Ingredient', 'ESM4ItemMod', 'ESM4Light',
+        'ESM4Miscellaneous', 'ESM4MovableStatic', 'ESM4Potion', 'ESM4Static', 'ESM4StaticCollection', 'ESM4Terminal',
+        'ESM4Tree', 'ESM4Weapon' }) do
+        local t = newType(tname)
+        if tname == 'ESM4Door' then t.baseType = Lockable end
+        t.record = function(objOrId)
+            if isObject(objOrId) then checkType(tname, objOrId, 'record') end
+            return nil
+        end
+        t.records = emptyStore
+    end
+    for _, fn in ipairs({ 'isTeleport', 'destCell', 'destPosition', 'destRotation' }) do
+        types.ESM4Door[fn] = function(o) checkType('ESM4Door', o, fn) end
     end
     for name, t in pairs(types) do types[name] = readOnly(t) end
     -- obiekty zwracają w `type` te same (tylko do odczytu) tabele
@@ -824,7 +984,19 @@ end
 -- --------------------------------------------------------------------------------------------------------------
 -- openmw.core (corebindings.cpp)
 -- --------------------------------------------------------------------------------------------------------------
-local coreStatsPkg = statsM.coreStats()
+-- magicbindings.cpp initCoreMagicBindings: stałe (RANGE, SPELL_TYPE, ENCHANTMENT_TYPE, EFFECT_TYPE). Magazyny
+-- rekordów czarów, zaklęć i efektów (spells/enchantments/effects) – jeszcze nie przeniesione (brak pól w tabeli).
+local coreMagicPkg
+do
+    local effectType = {}
+    for _, n in ipairs(MAGIC_EFFECT_NAMES) do effectType[n] = string.lower(n) end
+    coreMagicPkg = readOnly({
+        RANGE = strictReadOnly({ Self = 0, Touch = 1, Target = 2 }),
+        SPELL_TYPE = strictReadOnly({ Spell = 0, Ability = 1, Blight = 2, Disease = 3, Curse = 4, Power = 5 }),
+        ENCHANTMENT_TYPE = strictReadOnly({ CastOnce = 0, CastOnStrike = 1, CastOnUse = 2, ConstantEffect = 3 }),
+        EFFECT_TYPE = strictReadOnly(effectType),
+    })
+end
 local function makeCore(ctx)
     local core = {}
     core.API_REVISION = API_REVISION
@@ -856,6 +1028,7 @@ local function makeCore(ctx)
         end
     end
     core.stats = coreStatsPkg
+    core.magic = coreMagicPkg
     core.l10n = native.l10n
     local list = host('content.list') or {}
     local lower = {}
@@ -905,6 +1078,20 @@ local function makeWorld()
     world.getGameTime = function() return native.gameTime() end
     world.getGameTimeScale = function() return host('time.gameTimeScale') end
     world.setGameTimeScale = function(scale) host('time.setGameTimeScale', scale) end
+    -- worldbindings.cpp: _runStandardActivationAction – domyślna aktywacja jako akcja po aktualizacji Lua
+    world._runStandardActivationAction = function(object, actor)
+        if not isObject(object) then argError('_runStandardActivationAction', 1, 'GameObject', type(object)) end
+        if not isObject(actor) then argError('_runStandardActivationAction', 2, 'GameObject', type(actor)) end
+        local oid, aid = objectId(object), objectId(actor)
+        native.addAction(function() host('world.runStandardActivation', oid, aid) end, '_runStandardActivationAction')
+    end
+    -- worldbindings.cpp: _runStandardUseAction – domyślne użycie przedmiotu jako akcja
+    world._runStandardUseAction = function(object, actor, force)
+        if not isObject(object) then argError('_runStandardUseAction', 1, 'GameObject', type(object)) end
+        if not isObject(actor) then argError('_runStandardUseAction', 2, 'GameObject', type(actor)) end
+        local oid, aid = objectId(object), objectId(actor)
+        native.addAction(function() host('world.runStandardUse', oid, aid, force == true) end, '_runStandardUseAction')
+    end
     world.isWorldPaused = function() return native.isPaused() end
     world.pause = function(tag) host('time.pause', tag or 'paused') end
     world.unpause = function(tag) host('time.unpause', tag or 'paused') end

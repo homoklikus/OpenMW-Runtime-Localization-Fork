@@ -101,6 +101,16 @@ run_gd_noleak() {
     FAILED+=("$s (wycieki)")
   fi
 }
+# porównanie przypadku tools/lua_compare z OpenMW 0.51: $1 przypadek, $2 ekran Xvfb, $3 opis
+lua_cmp() {
+  if GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_$1" --case "$1" --omw "$OMW" --display "$2" \
+       --openmw-src "$ROOT/gdextension_lua/third_party/openmw" > "$WORK/lua_compare_$1.log" 2>&1; then
+    pass "lua_compare $1 (OpenMW 0.51 = OpenMWGodot: $3)"
+  else
+    tail -40 "$WORK/lua_compare_$1.log"; echo "BŁĄD: lua_compare $1"
+    [[ $KEEP_GOING -eq 1 ]] || exit 1
+    FAILED+=("lua_compare_$1"); fi
+}
 step "5. Godot: testy"
 run_gd test_import.gd --data="$OUT"
 run_gd test_editor_import.gd
@@ -309,6 +319,11 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
   run_gd test_anim_easing.gd --world="$WORK/lua_out/world"    # krzywe AnimBlendController (easing) zamiast liniowej
   LT="$ROOT/godot/tests/data/lua"
   rm -rf "$WORK/lua_api_saves"
+  # podział mechanik GDScript ↔ wbudowane skrypty Lua (mechanics.json): bez modów Lua i z modem Lua
+  run_gd test_mechanics_owner.gd --data="$WORK/lua_out" --project="$WORK/project_mech0" --saves="$WORK/mech0_saves" --pos=2300,2400,900
+  cp "$WORK/test_mechanics_owner.log" "$WORK/test_mechanics_owner_nolua.log"
+  run_gd test_mechanics_owner.gd --data="$WORK/lua_out" --project="$WORK/project_mech1" --saves="$WORK/mech1_saves" \
+    --pos=2300,2400,900 --lua-data="$LT" --lua-scripts="$LT/mwgtest.omwscripts"
   run_gd test_lua_api.gd --data="$WORK/lua_out" --project="$WORK/project_lua_api" --saves="$WORK/lua_api_saves" \
     --pos=2300,2400,900 --lua-data="$LT" --lua-scripts="$LT/mwgtest.omwscripts"
   # world.pause / skala czasu: czas gry, fizyka, AI, animacje, MWScript, timery Lua (zgodnie z Engine::frame OpenMW)
@@ -321,6 +336,10 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
   rm -rf "$WORK/lua_life_saves"
   run_gd_noleak test_lua_lifecycle.gd --data="$WORK/lua_out" --project="$WORK/project_lua_life" --saves="$WORK/lua_life_saves" \
     --pos=2300,2400,900 --lua-data="$LT" --lua-scripts="$LT/mwgtest.omwscripts"
+  # aktywacja przez Lua (I.Activation, world._runStandardActivationAction – domyślna akcja raz), activeEffects
+  LA="$ROOT/godot/tests/data/lua_act"
+  run_gd test_lua_activation.gd --data="$WORK/lua_out" --project="$WORK/project_lua_act" --saves="$WORK/lua_act_saves" \
+    --pos=2300,2400,900 --lua-data="$LA" --lua-scripts="$LA/mwgact.omwscripts"
   # wbudowane skrypty OpenMW (godot/mwlua/builtin_scripts.json): MENU, storage, l10n, input, ui, I.UI, I.SkillProgression
   LB="$ROOT/godot/tests/data/lua_builtin"
   rm -rf "$WORK/lua_builtin_saves"
@@ -335,6 +354,8 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
       tail -40 "$WORK/lua_compare_multi.log"; echo "BŁĄD: lua_compare multi"
       [[ $KEEP_GOING -eq 1 ]] || exit 1
       FAILED+=("lua_compare_multi"); fi
+    # aktywacja przez Lua (activationhandlers.lua, I.Activation), types.Door, activeEffects, core.magic.EFFECT_TYPE
+    lua_cmp activation 93 "aktywacja, drzwi, activeEffects"
     # openmw.ambient z nagraniem dźwięku obu silników (OpenAL „wave” / AudioEffectRecord) i music.lua
     if GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_amb" --case ambient --omw "$OMW" --display 89 \
          --openmw-src "$ROOT/gdextension_lua/third_party/openmw" > "$WORK/lua_compare_amb.log" 2>&1; then

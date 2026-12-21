@@ -602,10 +602,12 @@ func serve_jail_time(days: int) -> Dictionary:
 	main.envr.advance(days * 24.0)
 	if main.has_method("pass_magic_time"):
 		main.pass_magic_time(days * 24.0 * 3600.0)
-	if main.lua_host != null and main.lua_host.uses_lua_skills():
+	if main.lua_owns("skill_progression"):
 		# LuaManager::jailTimeServed → playerskillhandlers.lua (losowanie umiejętności, I.UI.showInteractiveMessage)
+		main.mechanic_ran("skill_progression", "lua")
 		main.lua_host.jail_time_served("player", days)
 		return {"days": days, "skills": [], "changes": [], "lua": true}
+	main.mechanic_ran("skill_progression", "gdscript")
 	var names: Array = main.builder.actors.records_index().get("skills", [])
 	var before: Array = (st().get("skills", []) as Array).duplicate()
 	var picked := []

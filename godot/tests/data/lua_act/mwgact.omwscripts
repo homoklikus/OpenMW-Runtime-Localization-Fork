@@ -1,0 +1,2 @@
+GLOBAL: scripts/mwgact/global.lua
+PLAYER: scripts/mwgact/player.lua

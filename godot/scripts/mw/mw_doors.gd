@@ -65,19 +65,40 @@ func activate(node: Node3D) -> void:
 	if st == IDLE and door_rot != 0.0:
 		opening = false
 	var rec: Dictionary = main.db.get_object(String(node.get_meta("mw_base", "")))
-	var snd := String(rec.get("open_sound" if opening else "close_sound", ""))
+	# drzwi bez dźwięku (pusty SNAM/ANAM w rekordzie – w danych null) – bez dźwięku, jak Door::activate
+	var snd_v = rec.get("open_sound" if opening else "close_sound")
+	var snd := String(snd_v) if snd_v != null else ""
 	if main.get("audio") != null and main.audio != null and not snd.is_empty():
 		main.audio.play(snd, node.global_position)
-	# World::activateDoor
-	match st:
-		IDLE:
-			st = CLOSING if door_rot != 0.0 else OPENING
-		CLOSING:
-			st = OPENING
-		_:
-			st = CLOSING
+	activate_door(sid)
+
+## World::activateDoor(door) – zmiana kierunku ruchu (bez dźwięku; types.Door.activateDoor z Lua) albo
+## activateDoor(door, stan) z wymuszonym kierunkiem (Opening/Closing; Idle – close_now).
+func activate_door(sid: String, forced := -1) -> void:
+	var st := state_of(sid)
+	if forced == OPENING or forced == CLOSING:
+		st = forced
+	elif forced == IDLE:
+		close_now(sid)
+		return
+	else:
+		var door_rot := current_rot(sid).z - base_rot(sid).z
+		match st:
+			IDLE:
+				st = CLOSING if door_rot != 0.0 else OPENING
+			CLOSING:
+				st = OPENING
+			_:
+				st = CLOSING
 	_set_state(sid, st)
 	moving[sid] = st
+
+## types.Door.isOpen / isClosed: w spoczynku i obrót różny/równy obrotowi z CellRef.
+func is_open_idle(sid: String) -> bool:
+	return state_of(sid) == IDLE and current_rot(sid).z != base_rot(sid).z
+
+func is_closed_idle(sid: String) -> bool:
+	return state_of(sid) == IDLE and current_rot(sid).z == base_rot(sid).z
 
 ## World::processDoors.
 func process(dt: float) -> void:

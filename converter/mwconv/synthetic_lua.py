@@ -68,6 +68,8 @@ def write_lua_test(data_dir: Path) -> Path:
     refs = []
     for rn, (nid, _rank, x, y, rz) in LUA_REFS.items():
         refs.append(W.ref_subs(rn, nid, (x, y, height_at(x, y)), (0, 0, math.radians(rz))))
+    # drzwi bez teleportu i zamka (rekord synth_door świata syntetycznego) – test_lua_activation (I.Activation)
+    refs.append(W.ref_subs(len(LUA_REFS) + 1, "synth_door", (2650.0, 2250.0, height_at(2650.0, 2250.0)), (0, 0, 0)))
     recs.append(W.cell("Synthville", (0, 0), False, refs, region="Synthetic Region"))
     esp = data_dir / "mwg_lua.esp"
     esp.write_bytes(W.header([("mwg_synthtown.esm", 0), ("mwg_actors.esp", 0)], len(recs),
@@ -170,6 +172,10 @@ def write_luacmp(data_dir: Path, default_gmsts: Path) -> Path:
         recs.append(_npc(nid, False, START_INVENTORY, faction="Morag Tong" if rank >= 0 else "", rank=max(rank, 0)))
     refs = [W.ref_subs(rn, nid, (x - 2350.0, y - 2550.0 + 300.0, 0.0), (0, 0, math.radians(rz)))
             for rn, (nid, _rank, x, y, rz) in LUA_REFS.items()]
+    # drzwi bez teleportu, zamka i dźwięku – przypadek porównania activation (I.Activation, types.Door)
+    recs.append(W.record("DOOR", [W.sub("NAME", W.zs("mwg_cmp_door")), W.sub("MODL", W.zs("mwg\\cmp_door.nif")),
+                                  W.sub("FNAM", W.zs("Test Door"))]))
+    refs.append(W.ref_subs(len(LUA_REFS) + 1, "mwg_cmp_door", (250.0, 300.0, 0.0), (0, 0, 0)))
     recs.append(W.cell(LUACMP_CELL, (0, 0), True, refs, water=-1000.0, ambient=(0x404040, 0x808080, 0x202020, 0.5)))
     recs += _luacmp_assets(data_dir)
     esm = data_dir / "mwg_luacmp.esm"

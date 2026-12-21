@@ -25,6 +25,7 @@ var _next := ""
 var _skipped_frame := false
 var rng := RandomNumberGenerator.new()
 var started := 0               # testy: ile utworów rozpoczęto
+var logic_runs := 0            # test_mechanics_owner: ile klatek wykonała logika playlist GDScript
 
 func setup(root: String) -> void:
 	data_root = root
@@ -69,6 +70,7 @@ func tick(delta: float, in_combat: bool, dead := false) -> void:
 	update(delta)
 	if lua_playlists or not enabled:
 		return
+	logic_runs += 1
 	if not _skipped_frame:                   # „Skip a first frame to allow other scripts to update playlists state”
 		_skipped_frame = true
 		return

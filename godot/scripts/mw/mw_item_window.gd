@@ -165,9 +165,9 @@ func _move_from_right(i: int) -> void:
 
 ## Użycie przedmiotu (InventoryWindow::useItem, etap 7d): mikstura – wypicie, składnik – zjedzenie, aparat –
 ## alchemia, kamień dusz z duszą – zaklinanie, zwój – wybór jako magia; inne – załóż/zdejmij.
-func use_item(i: int) -> void:
+func use_item(i: int, force := false) -> void:
 	if i < 0 or i >= _right_ids.size() or main == null or mode != "inventory" or main.get("magic") == null:
-		toggle_equip(i)
+		toggle_equip(i, force)
 		return
 	var id: String = _right_ids[i]
 	var it: Dictionary = interaction.inventory.item(id)
@@ -188,7 +188,7 @@ func use_item(i: int) -> void:
 			if main.magic.is_soul_gem(id):
 				use_soul_gem(id)
 				return
-			toggle_equip(i)
+			toggle_equip(i, force)
 			return
 		"book":
 			# ActionRead jak w OpenMW (także zwoje z zaklęciem – rzuca się je z okna magii M)
@@ -200,12 +200,13 @@ func use_item(i: int) -> void:
 			main.repair_window.open(id)
 			return
 		_:
-			toggle_equip(i)
+			toggle_equip(i, force)
 			return
 	refresh()
 
 ## Załóż albo zdejmij zaznaczony przedmiot gracza (etap 7).
-func toggle_equip(i: int) -> void:
+## force – WindowManager::useItem(bypassBeastRestrictions) (z Lua: world._runStandardUseAction(…, force)).
+func toggle_equip(i: int, force := false) -> void:
 	if i < 0 or i >= _right_ids.size() or main == null:
 		return
 	var id: String = _right_ids[i]
@@ -213,9 +214,10 @@ func toggle_equip(i: int) -> void:
 	if slot >= 0:
 		main.unequip_slot(slot)
 	else:
-		var msg: String = main.equip_item(id)
+		var msg: String = main.equip_item(id, true, force)
 		if not msg.is_empty():
-			info.text = msg
+			if not msg.begins_with("sNotifyMessage"):     # komunikat rasy zwierzęcej pokazuje już equip_item
+				info.text = msg
 			return
 	if main.get("audio") != null:
 		main.audio.play("Item Armor Light Up" if slot < 0 else "Item Armor Light Down")

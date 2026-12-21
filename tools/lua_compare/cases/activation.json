@@ -1,0 +1,9 @@
+{
+ "name": "activation",
+ "description": "Etap 11B: aktywacja przez Lua – wbudowany scripts/omw/activationhandlers.lua (I.Activation): onActivate, obj:activateBy, handler typu i obiektu (blokada domyślnej akcji), world._runStandardActivationAction (drzwi ruszają w następnej klatce), types.Door (STATE, getDoorState, isOpen/isClosed, activateDoor); types.Actor.activeEffects (getEffect, set, modify, pairs) i core.magic.EFFECT_TYPE.",
+ "probe": "activation_global.lua",
+ "probe_player": "activation_player.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+}

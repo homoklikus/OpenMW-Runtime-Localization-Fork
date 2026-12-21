@@ -1,0 +1,165 @@
+{
+ "_opis": "Etap 11B: podział odpowiedzialności GDScript ↔ wbudowane skrypty Lua OpenMW 0.51. Każda mechanika ma jednego właściciela w danej konfiguracji. Tryby: replace – w OpenMW mechanikę wykonuje skrypt Lua; gdy wszystkie skrypty z lua_scripts są włączone (środowisko Lua aktywne), port wykonuje ją w Lua, a implementacja GDScript jest wyłączona; bez środowiska Lua (gra bez modów Lua) – GDScript, zgodny z tym skryptem (porównania tools/lua_compare). hook – w OpenMW mechanika jest w C++, a skrypt Lua dostaje zdarzenia/handlery (może zablokować domyślne działanie): wykonuje GDScript, Lua tylko przez punkty zaczepienia w tym samym miejscu co OpenMW. gdscript – w OpenMW wyłącznie C++ (bez odpowiednika Lua). Środowisko Lua z modami zawsze ładuje wbudowane skrypty (jak OpenMW), więc właściciel nie zależy od zestawu modów. Sprawdzenie: godot/tests/test_mechanics_owner.gd.",
+ "mechanics": {
+  "ui_modes": {
+   "mode": "replace",
+   "lua_scripts": [
+    "scripts/omw/ui.lua"
+   ],
+   "openmw": "files/data/scripts/omw/ui.lua (I.UI, stos trybów)",
+   "gdscript": "scripts/mw/mw_gui_modes.gd (stos trybów bez Lua)"
+  },
+  "skill_progression": {
+   "mode": "replace",
+   "lua_scripts": [
+    "scripts/omw/skillhandlers.lua",
+    "scripts/omw/playerskillhandlers.lua"
+   ],
+   "openmw": "files/data/scripts/omw/skillhandlers.lua, files/data-mw/scripts/omw/playerskillhandlers.lua",
+   "gdscript": "main.gd skill_used/skill_level_up_source, mw_crime.gd (Security)"
+  },
+  "music": {
+   "mode": "replace",
+   "lua_scripts": [
+    "scripts/omw/music/music.lua",
+    "scripts/omw/music/actor.lua"
+   ],
+   "openmw": "files/data/scripts/omw/music/music.lua, actor.lua (playlisty, muzyka walki i śmierci)",
+   "gdscript": "scripts/mw/mw_music.gd tick (logika music.lua w GDScript)"
+  },
+  "ai_interface": {
+   "mode": "hook",
+   "lua_scripts": [
+    "scripts/omw/ai.lua"
+   ],
+   "openmw": "C++ AiSequence + I.AI (ai.lua) jako interfejs",
+   "gdscript": "scripts/mw/mw_ai.gd (MWAi wykonuje pakiety; I.AI tylko je odczytuje/dodaje)"
+  },
+  "pause_events": {
+   "mode": "hook",
+   "lua_scripts": [
+    "scripts/omw/worldeventhandlers.lua"
+   ],
+   "openmw": "C++ DateTimeManager + zdarzenia Pause/Unpause",
+   "gdscript": "main.gd release_gui_pause/lua_pause_active"
+  },
+  "settings_pages": {
+   "mode": "replace",
+   "lua_scripts": [
+    "scripts/omw/settings/menu.lua",
+    "scripts/omw/settings/player.lua",
+    "scripts/omw/settings/global.lua"
+   ],
+   "openmw": "I.Settings (strony ustawień skryptów)",
+   "gdscript": "brak – ustawienia skryptów istnieją tylko w Lua"
+  },
+  "mwui_templates": {
+   "mode": "replace",
+   "lua_scripts": [
+    "scripts/omw/mwui/init.lua"
+   ],
+   "openmw": "I.MWUI (szablony widżetów Lua)",
+   "gdscript": "brak – szablony istnieją tylko w Lua"
+  },
+  "activation": {
+   "mode": "hook",
+   "lua_scripts": [
+    "scripts/omw/activationhandlers.lua"
+   ],
+   "openmw": "C++ Actions + I.Activation (activationhandlers.lua: handlery, mogą zablokować domyślną aktywację)",
+   "gdscript": "main.gd activate → mw_interaction.gd/mw_doors.gd (domyślna aktywacja)"
+  },
+  "item_usage": {
+   "mode": "hook",
+   "lua_scripts": [
+    "scripts/omw/usehandlers.lua"
+   ],
+   "openmw": "C++ ActionEquip/użycie + I.ItemUsage (usehandlers.lua)",
+   "gdscript": "main.gd equip_item, mw_inventory.gd, mw_magic.gd use_item"
+  },
+  "crimes": {
+   "mode": "hook",
+   "lua_scripts": [
+    "scripts/omw/crimes.lua"
+   ],
+   "openmw": "C++ MechanicsManager::commitCrime + I.Crimes.commitCrime",
+   "gdscript": "scripts/mw/mw_crime.gd"
+  },
+  "combat_hit": {
+   "mode": "replace",
+   "lua_scripts": [
+    "scripts/omw/combat/local.lua",
+    "scripts/omw/combat/interface.lua"
+   ],
+   "openmw": "files/data/scripts/omw/combat/local.lua (onHit: obrażenia, pancerz, blok, dźwięki, I.Combat)",
+   "gdscript": "scripts/mw/mw_combat.gd (trafienie i obrażenia)"
+  },
+  "camera": {
+   "mode": "replace",
+   "lua_scripts": [
+    "scripts/omw/camera/camera.lua"
+   ],
+   "openmw": "files/data/scripts/omw/camera/*.lua (tryby, third person, move360, head bobbing)",
+   "gdscript": "scripts/mw/mw_camera.gd"
+  },
+  "player_controls": {
+   "mode": "replace",
+   "lua_scripts": [
+    "scripts/omw/input/playercontrols.lua",
+    "scripts/omw/mechanics/playercontroller.lua"
+   ],
+   "openmw": "files/data/scripts/omw/input/playercontrols.lua → self.controls",
+   "gdscript": "scripts/mw/mw_player_controller.gd (ruch z wejścia)"
+  },
+  "actor_controls": {
+   "mode": "replace",
+   "lua_scripts": [
+    "scripts/omw/mechanics/actorcontroller.lua"
+   ],
+   "openmw": "self.controls aktorów (actorcontroller.lua)",
+   "gdscript": "scripts/mw/mw_ai.gd / mw_actor.gd"
+  },
+  "console_lua": {
+   "mode": "hook",
+   "lua_scripts": [
+    "scripts/omw/console/player.lua"
+   ],
+   "openmw": "konsola: tryb Lua (lua player/global/local)",
+   "gdscript": "scripts/mw/mw_console.gd (MWScript)"
+  },
+  "cell_handlers": {
+   "mode": "hook",
+   "lua_scripts": [
+    "scripts/omw/cellhandlers.lua"
+   ],
+   "openmw": "C++ zmiana komórki + onNewExterior/teleport w Lua",
+   "gdscript": "main.gd zmiana komórki"
+  },
+  "esm_fallbacks": {
+   "mode": "hook",
+   "lua_scripts": [
+    "scripts/omw/esmfallbacks.lua"
+   ],
+   "openmw": "kontekst LOAD (openmw.content)",
+   "gdscript": "konwerter (rekordy z ESM)"
+  },
+  "movement_physics": {
+   "mode": "gdscript",
+   "lua_scripts": [],
+   "openmw": "C++ MWPhysics",
+   "gdscript": "mw_player_controller.gd/mw_actor.gd"
+  },
+  "magic_effects": {
+   "mode": "gdscript",
+   "lua_scripts": [],
+   "openmw": "C++ MWMechanics::ActiveSpells",
+   "gdscript": "scripts/mw/mw_magic.gd"
+  },
+  "mwscript": {
+   "mode": "gdscript",
+   "lua_scripts": [],
+   "openmw": "C++ interpreter MWScript",
+   "gdscript": "scripts/mw/mw_script_host.gd"
+  }
+ }
+}

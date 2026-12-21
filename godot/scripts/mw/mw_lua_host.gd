@@ -104,12 +104,41 @@ func filter_builtin(text: String) -> String:
 			builtin_scripts[path] = true
 	return "\n".join(out) + "\n"
 
+## Podział odpowiedzialności GDScript ↔ wbudowane skrypty Lua (godot/mwlua/mechanics.json): mechanika
+## „replace”/„hook” należy do Lua, gdy środowisko działa i wszystkie jej skrypty są włączone; inaczej – GDScript.
+static var _mechanics: Dictionary = {}
+
+static func mechanics() -> Dictionary:
+	if _mechanics.is_empty():
+		var cfg = JSON.parse_string(FileAccess.get_file_as_string("res://mwlua/mechanics.json"))
+		_mechanics = cfg.get("mechanics", {}) if cfg is Dictionary else {}
+	return _mechanics
+
+func lua_owns(mechanic: String) -> bool:
+	var m: Dictionary = mechanics().get(mechanic, {})
+	assert(not m.is_empty(), "nieznana mechanika: " + mechanic)
+	if not enabled or m.is_empty() or String(m.get("mode", "")) == "gdscript":
+		return false
+	var scripts: Array = m.get("lua_scripts", [])
+	if scripts.is_empty():
+		return false
+	for sc in scripts:
+		if not builtin_scripts.has(String(sc)):
+			return false
+	return true
+
+## właściciel każdej mechaniki w bieżącej konfiguracji: id → "lua" | "gdscript"
+func mechanic_owners() -> Dictionary:
+	var out := {}
+	for id in mechanics():
+		out[id] = "lua" if lua_owns(String(id)) else "gdscript"
+	return out
+
 func uses_lua_skills() -> bool:
-	return enabled and builtin_scripts.has("scripts/omw/skillhandlers.lua") \
-		and builtin_scripts.has("scripts/omw/playerskillhandlers.lua")
+	return lua_owns("skill_progression")
 
 func uses_lua_ui_modes() -> bool:
-	return enabled and ext != null and ext.lua_ui_modes
+	return lua_owns("ui_modes") and ext != null and ext.lua_ui_modes
 
 # --- zdarzenia silnika etapu 11B (LuaManager) --------------------------------------------------------------
 

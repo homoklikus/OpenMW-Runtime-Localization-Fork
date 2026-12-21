@@ -98,6 +98,24 @@ func call_op(op: String, args: Array) -> Variant:
 		"anim": return _anim_op(op, args)
 		"ai": return _ai_op(op, args)
 		"debug": return _debug_op(op, args)
+		"magic": return _magic_op(op, args)
+		"door":
+			if main.doors != null and op in ["door.state", "door.isOpen", "door.isClosed", "door.activateDoor"]:
+				var dsid := String(args[0])
+				match op:
+					"door.state": return main.doors.state_of(dsid)
+					"door.isOpen": return main.doors.is_open_idle(dsid)
+					"door.isClosed": return main.doors.is_closed_idle(dsid)
+					"door.activateDoor":
+						main.doors.activate_door(dsid, int(args[1]))
+						return null
+		"world":
+			if op == "world.runStandardActivation":
+				run_standard_activation(String(args[0]), String(args[1]))
+				return null
+			if op == "world.runStandardUse":
+				run_standard_use(String(args[0]), String(args[1]), bool(args[2]))
+				return null
 		"nearby":
 			if op == "nearby.castRay":
 				return cast_ray(args[0], args[1], (args[2] as Dictionary).values() if args[2] is Dictionary else args[2], int(args[3]), float(args[4]))
@@ -110,6 +128,109 @@ func call_op(op: String, args: Array) -> Variant:
 		return main.player != null and main.ai != null \
 			and MWCoords.godot_to_mw((n as Node3D).global_position).distance_to(MWCoords.godot_to_mw(main.player.global_position)) <= main.ai.processing_range()
 	return NOPE
+
+# =============================================================================================================
+# types.Actor.activeEffects (magicbindings.cpp: ActorActiveEffects) – MagicEffects aktora portu (MWMagic.effects:
+# czary, ekwipunek, modifyBase „effect_base”); efekty z argumentem kluczowane „indeks:numer atrybutu/umiejętności”
+# =============================================================================================================
+
+const FX_ATTR_IDX := [17, 22, 74, 79, 85]
+const FX_SKILL_IDX := [21, 26, 78, 83, 89]
+const ATTR_NAMES := ["strength", "intelligence", "willpower", "agility", "speed", "endurance", "personality", "luck"]
+
+func _fx_key(idx: int, arg) -> String:
+	if arg == null:
+		return str(idx)
+	var names: Array = ATTR_NAMES if idx in FX_ATTR_IDX else (main.character.skill_names() as Array).map(func(x): return String(x).to_lower())
+	var i := names.find(String(arg).to_lower())
+	return "%d:%d" % [idx, i] if i >= 0 else ""
+
+func _fx_arg_name(idx: int, i: int) -> Variant:
+	if idx in FX_ATTR_IDX:
+		return ATTR_NAMES[i] if i >= 0 and i < ATTR_NAMES.size() else null
+	var names: Array = main.character.skill_names()
+	return String(names[i]).to_lower() if i >= 0 and i < names.size() else null
+
+func _magic_op(op: String, args: Array) -> Variant:
+	var f: Dictionary = host._fighter(String(args[0]))
+	if f.is_empty() or main.magic == null:
+		return null
+	match op:
+		"magic.effects":
+			var fx: Dictionary = main.magic.effects(f)
+			var eb: Dictionary = (main.combat._actor_state(f) if f.kind != "player" else main.player_stats()).get("effect_base", {})
+			var out := []
+			var keys := fx.keys()
+			keys.sort_custom(func(a, b): return String(a).naturalnocasecmp_to(String(b)) < 0)
+			for k in keys:
+				var mag := float(fx[k])
+				if mag == 0.0:
+					continue
+				var parts := String(k).split(":")
+				var idx := int(parts[0])
+				var arg = _fx_arg_name(idx, int(parts[1])) if parts.size() > 1 else null
+				out.append([idx, arg, mag, float(eb.get(String(k), 0.0))])
+			return out
+		"magic.effect":
+			var key := _fx_key(int(args[1]), args[2])
+			if key.is_empty():
+				return [0.0, 0.0]
+			var eb: Dictionary = (main.combat._actor_state(f) if f.kind != "player" else main.player_stats()).get("effect_base", {})
+			return [float(main.magic.effects(f).get(key, 0.0)), float(eb.get(key, 0.0))]
+		"magic.purgeEffect":
+			main.magic._purge_effect(f, int(args[1]))       # ActiveSpells::purgeEffect (port: wszystkie argumenty)
+			return null
+		"magic.modifyBase":
+			var key := _fx_key(int(args[1]), args[2])
+			if key.is_empty():
+				return null
+			var st: Dictionary = main.combat._actor_state(f) if f.kind != "player" else main.player_stats()
+			if not st.get("effect_base") is Dictionary:
+				st["effect_base"] = {}
+			st.effect_base[key] = float(st.effect_base.get(key, 0.0)) + float(args[3])
+			main.magic.sync_dynamic(f)
+			return null
+	return NOPE
+
+# =============================================================================================================
+# world._runStandardActivationAction (worldbindings.cpp): RefData::activate + Class::activate(obj, actor)->execute
+# – wykonywane jako akcja po aktualizacji Lua (addAction w api.lua)
+# =============================================================================================================
+
+func run_standard_activation(sid: String, actor: String) -> void:
+	host._rebuild_nodes()
+	var n = host._nodes.get(sid)
+	if n == null or not is_instance_valid(n):
+		return
+	if actor == "player":
+		main.activate_standard(n)
+		return
+	var a = _actor_node(actor)
+	if a == null:
+		return
+	# RefData::activate: obiekt ze skryptem OnActivate – tylko flaga (skrypt sam decyduje)
+	var scr := String(main.db.get_object(String((n as Node).get_meta("mw_base", ""))).get("script", ""))
+	if main.scripts != null and not scr.is_empty() and main.scripts.uses(scr, "onactivate"):
+		main.mechanic_ran("activation", "default")
+		main.scripts.activated[sid] = true
+		return
+	if main.doors != null and main.doors.node_of(sid) != null:
+		main.ai.door_activated_by(a, n)          # Door::activate dla aktora
+		return
+	push_warning("MWGodot: standard activation of %s by actor %s is not supported by the port (only doors and scripted objects)" % [sid, actor])
+
+## world._runStandardUseAction: gracz – WindowManager::useItem (okno przedmiotów portu: mikstury, składniki,
+## księgi, zakładanie…); inny aktor – Class::use → akcja na aktorze (port: nieobsługiwane – ostrzeżenie).
+func run_standard_use(sid: String, actor: String, force: bool) -> void:
+	var parts := sid.split("|")
+	if parts.size() < 3 or parts[0] != "inv":
+		push_warning("MWGodot: _runStandardUseAction: %s is not an inventory item" % sid)
+		return
+	if actor == "player" and parts[1] == "player":
+		main.mechanic_ran("item_usage", "default")
+		main.menu_mode.use_item("|".join(parts.slice(2)), force)
+		return
+	push_warning("MWGodot: standard use of %s by actor %s is not supported by the port (only the player)" % [sid, actor])
 
 # =============================================================================================================
 # nearby.castRay (nearbybindings.cpp → RayCastingInterface::castRay/castSphere, MWPhysics::CollisionType)
@@ -675,6 +796,17 @@ func _player_op(op: String, args: Array) -> Variant:
 			return main.scripts != null and int(main.scripts.get_global("chargenstate")) == -1
 		"player.crimeLevel":
 			return int(main.player_stats().get("bounty", 0))
+		"player.commitCrime":
+			# MechanicsManager::commitCrime (MWCrime.commit): OFFENSE_TYPE → typ przestępstwa portu
+			var fac := String(args[2])
+			if not fac.is_empty() and (host._records() == null or host._records().record("faction", fac).is_empty()):
+				return host._err("Faction does not exist")
+			var types := [main.crime.THEFT, main.crime.ASSAULT, main.crime.MURDER, main.crime.TRESPASS,
+				main.crime.SLEEPING, main.crime.PICKPOCKET]
+			var victim = null
+			if args[0] != null:
+				victim = _actor_node(String(args[0]))
+			return main.crime.commit(victim, types[int(args[1])], fac, int(args[3]), bool(args[4]))
 		"player.isTeleportingEnabled":
 			return bool(main.get("teleporting_enabled")) if main.get("teleporting_enabled") != null else true
 	return NOPE
