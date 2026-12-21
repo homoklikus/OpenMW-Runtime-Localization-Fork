@@ -727,3 +727,181 @@ na komputerze użytkownika i poprawione.
   `--fetch-only` w środowisku z siecią na tym samym katalogu, a budowa i testy – na komputerze (wyżej); tam
   znalezione i poprawione 3 błędy budowy (§ 16.9). Dysk maszyny wirtualnej sesji był pełny (9,2/9,8 GB),
   dlatego pełnego klonu nie budowano w niej.
+
+## 17. Część 11B – zamykanie silnika, dźwięk, PCP, AI/muzyka/debug, wiele modów (2026-12-21, druga tura)
+
+Polecenie: 2026-12-21 16:18 (9 punktów). Odniesienie: OpenMW 0.51.0. Etap 11C nie jest rozpoczęty. Commity
+lokalne: `89772db7dc`, `23546583ee`, `a35f5c1f6f`, `782bfa5a3f` i commit dokumentacji (push – użytkownik).
+
+### 17.1. Zawieszanie procesów Godota przy zamykaniu na RTX 5090 (punkt 1)
+
+Objaw: po wypisaniu wyniku (`RESULT`, wszystkie sprawdzenia zaliczone) proces testu z oknem nie kończył się
+i zostawał przerwany limitem czasu (najczęściej `test_lua_pcp` i `test_anim_easing`). Pod Xvfb – nigdy.
+
+Diagnoza (`.mwgodot-e11/job_exit_diag.sh`, lokalnie: N przebiegów, przy zawieszeniu stan wątków z `/proc`
+i `gdb -p … thread apply all bt`):
+
+- 9 z 40 uruchomień z oknem Wayland zawiesiło się; we **wszystkich** wątek główny czekał w `pthread_join`
+  (`WaylandThread::destroy` → `events_thread.wait_to_finish`), a futex w `$rdi` należał do wątku
+  „Wayland Events”, który był w `poll(fd, -1)`. Wątki rozszerzenia Lua już nie istniały, `test_anim_easing`
+  w ogóle nie tworzy środowiska Lua – przyczyną nie są destruktory rozszerzenia, zwalnianie zasobów Lua ani
+  kolejność wyrejestrowania klas.
+- Kod Godota 4.8 (`platform/linuxbsd/wayland/wayland_thread.cpp`): `destroy()` ustawia `thread_done`,
+  robi `wl_display_roundtrip` i czeka na wątek. Jeśli wątek zdarzeń wchodzi do `poll` dopiero po roundtripie,
+  nic już nie przychodzi z gniazda – wyścig w silniku (nie w porcie).
+- Sterownik X11 (XWayland): 0 zawieszeń na 24 uruchomienia. Domyślna kolejność sterowników gry to x11 →
+  wayland; testy na komputerze użytkownika trafiały na Wayland, bo proces zadania miał nieaktualny
+  `XAUTHORITY` (X11 odmawiał połączenia, Godot przechodził na Wayland).
+
+Poprawka (`gdextension_lua/src/register_types.cpp`, tylko Linux i tylko przy sterowniku Wayland): przy
+deinicjalizacji poziomu SCENE (gra już zapisana, okno jeszcze istnieje) startuje wątek pomocniczy, który co
+100 ms sprawdza w `/proc/self/task`, czy wątek „Wayland Events” czeka w `poll`, i wysyła mu sygnał
+czasu rzeczywistego z pustą obsługą (instalowaną tylko, gdy nikt inny jej nie używa). `poll` wraca z EINTR,
+pętla wątku sprawdza `thread_done` i kończy się, więc `pthread_join` wraca normalnie – proces kończy się sam,
+z własnym kodem wyjścia. Przerwanie `poll` przed ustawieniem `thread_done` jest nieszkodliwe (odczyt zdarzeń
+zwraca EAGAIN → 0, pętla wraca do `poll`). Gdyby zamykanie mimo to trwało > 8 s, strażnik kończy proces kodem
+3 ze znacznikiem `MWGODOT_EXIT_WATCHDOG` – w testach to **błąd**, nie zaliczenie.
+
+Wynik na RTX 5090 (Wayland, okno bez fokusu): 50/50 uruchomień (`test_anim_easing` ×25, `test_lua_pcp` ×25)
+zakończonych samodzielnie kodem 0; w 5 uruchomieniach PCP wątek zdarzeń czekał w `poll` 100 ms po
+deinicjalizacji (znacznik `MWGODOT_WAYLAND_WAKE`) – po sygnale proces się zakończył; strażnik nie zadziałał
+ani razu. Wcześniejsza wersja z samym strażnikiem: 1 na 12 uruchomień kończona kodem 3.
+
+Harness: limit czasu = błąd (kod ≠ 0), `job_lua_rtx.sh` wypisuje liczbę wybudzeń i znaczników strażnika,
+`XAUTHORITY` z bieżącego Xwayland (ścieżka nie trafia do logu). Okna testów na komputerze użytkownika
+uruchamiane z `--display-driver wayland`: okno X11 (XWayland) bez fokusu i zasłonięte dostaje od kompozytora
+klatki co kilkaset ms (`test_lua_builtin` 162 s zamiast 4 s, `test_lua_pause` – czas symulacji 0,2 s na
+1 s; to samo z `--disable-vsync`), a Godot na Wayland obsługuje stan „suspended” bez blokowania.
+`test_anim_easing` przyjmuje `--no-focus=1` (okno bez przejmowania fokusu jak pozostałe testy).
+
+### 17.2. Potential Character Progression: dźwięk, tekstury, okna, komunikaty – odblokowanie (punkt 2)
+
+Kontrolowane środowisko audio (bez głośników i bez wpływu na sesję użytkownika – wszystko w chmurze na Xvfb):
+OpenMW 0.51 z OpenAL Soft na sterowniku „wave” (`ALSOFT_DRIVERS=wave`, plik WAV), port ze sterownikiem
+`Dummy` i `--audio-record` (AudioEffectRecord na szynie Master, zapis przy zamykaniu). `tools/lua_compare.py`
+parsuje oba WAV (także float/extensible), dzieli na segmenty (okna 20 ms, FFT) i porównuje częstotliwość
+(±4 %), czas (±0,1 s / 15 %) i poziom względny (±3 dB). Zasoby testu generowane (`synthetic_lua.
+_luacmp_assets`): tony WAV dla rekordów SOUN, MP3 muzyki (ffmpeg), tekstury DDS ramek mwui, przycisków, pasków,
+ikon atrybutów i obrazów klas okna awansu – bez zasobów gry.
+
+Przypadek **ambient** (ton, klik z głośnością, plik z wysokością 2, pętla i stop, `streamMusic`/`stopMusic`
+z music.lua, stany `is*Playing`): po poprawkach zgodny (segmenty 440 Hz 1 s, 1200 Hz 0,12 s −6 dB, 880 Hz
+0,5 s −12 dB, pętla 440 Hz −6 dB). Znalezione i poprawione błędy portu:
+
+| Błąd portu | OpenMW | Poprawka |
+|---|---|---|
+| pętla dźwięku z przerwą między powtórzeniami | OpenAL zapętla bufor bez przerwy | strumienie zapętlone (`MWAudio.looped`: WAV `LOOP_FORWARD` na całą długość, MP3/Ogg `loop`) |
+| `ambient.streamMusic` traktowane jak muzyka MWScript (chroniona), playlisty GDScript obok music.lua | Lua → `MusicType::Normal`, MWScript → `MWScript`; muzykę wybiera `scripts/omw/music/music.lua` | `mw_music.gd` przepisany jak `SoundManager` (typy muzyki, `updateMusic`, fade); gdy music.lua włączony, playlisty GDScript nie działają (bez podwójnej mechaniki) |
+
+Jedno świadome okno tolerancji (`audio_latency_windows` w `ambient.json`): muzyka uruchomiona `streamMusic`
+i zatrzymana przez music.lua w następnej klatce – w porcie słychać ~0,1 s początku, w OpenMW nic (OpenAL Soft
+buforuje strumień dłużej niż klatka). To opóźnienie wyjścia, nie semantyka API; stan `isMusicPlaying` jest
+porównywany, a dłuższy segment tej częstotliwości nadal jest błędem.
+
+Przypadek **pcp** rozszerzony o tekstury i zrzut okna awansu (`shot_check`: ten sam prostokąt w obu silnikach,
+średnia różnica pikseli 12,1, udział pikseli różnych o > 40 – 7,3 %, progi 16 / 12 %) i rekord gracza
+(`p_pcp_record`). Poprawione: dzieci widżetów nie były przycinane do rodzica (MyGUI przycina – `clip_contents`),
+pusta nazwa rekordu gracza (zapas: rekord NPC `player`). Komunikaty (`ui.showMessage`) i okna (`ui.create`,
+warstwy) potwierdzone porównaniem i zrzutem.
+
+`tools/lua_mod_api_usage.py`: aliasy typów (`local Player = types.Player`), dziedziczenie Player → NPC → Actor,
+interfejsy opcjonalne. PCP: wszystkie używane symbole „oryginał” (8) albo „zgodne” (26) → **odblokowany**
+(`converter/mwcore/lua_verified.json`: GitHub `Qlonever/pcp-openmw`, commit `fca67512…`, MIT, skróty 10 plików
+`00 Core`, dowody: porównania ambient/pcp, testy portu). Mod pozostaje wyłączony, dopóki użytkownik go nie
+włączy w profilu.
+
+### 17.3. Wbudowane skrypty OpenMW (punkt 3)
+
+Włączone teraz 12 (było 8): doszły `scripts/omw/ai.lua` (I.AI), `music/music.lua`, `music/settings.lua`,
+`music/actor.lua`. Zablokowane 24 z powodem w `godot/mwlua/builtin_scripts.json`: aktywacja/użycie
+przedmiotów przez Lua (`activationhandlers`, `usehandlers` – mechanika portu w GDScript, przejęcie wymaga
+przeniesienia kolejności handlerów), `crimes`, kontrolery mechaniki (`self.controls`), kamera Lua i jej
+ustawienia, sterowanie i przypisania akcji, walka (I.Combat, `onHit`), konsola Lua, `cellhandlers`,
+`esmfallbacks` (kontekst LOAD). Strony ustawień tych skryptów nie są włączane, dopóki port ich nie czyta
+(byłyby atrapą).
+
+### 17.4. Kamera, animacje, efekty, ruch, walka, AI, muzyka (punkt 4)
+
+- **AI** (`localscripts.cpp`): `_isFleeing`, `_getActiveAiPackage`, `_iterateAndFilterAiSequence`,
+  `_startAiCombat/Pursue/Follow/Escort/Wander/Travel` na `MWAi` (pakiety tylko do odczytu: type, target,
+  sideWithTarget, destPosition, distance, duration, isRepeat, idle) – I.AI z `scripts/omw/ai.lua` bez zmian.
+  `actor.stance` z AI: stan dobycia jak `ActionWeapon/ActionSpell::prepare` (wander/travel/escort/follow/
+  pursue/activate chowają broń).
+- **Muzyka**: § 17.2 (music.lua, actor.lua – zdarzenia celów walki `OMWMusicCombatTargetsChanged`, śmierć).
+- **Kamera / kolejka animacji / VFX / ruch gracza z Lua / walka z Lua** – nie przeniesione w tej turze (tabela
+  zgodności: brak albo częściowe; zablokowane skrypty z § 17.3).
+
+### 17.5. API: debug, nearby (punkt 5)
+
+- `openmw.debug` (pakiet gracza): `RENDER_MODE` (liczby jak OpenMW), `toggleRenderMode` (tryby, które port ma:
+  Wireframe, Scene, Pathgrid, CollisionDebug, Water – przez konsolę; pozostałe – błąd), `toggleGodMode/
+  isGodMode`, `toggleAI/isAIEnabled`, `toggleCollision/isCollisionEnabled`, `toggleMWScript/
+  isMWScriptEnabled`; brak: `reloadLua`, NAV_MESH_RENDER_MODE, `setNavMeshRenderMode`, przeładowanie shaderów.
+- `types.Actor.isInActorsProcessingRange`.
+- `nearby.castRay` + `COLLISION_TYPE` + `RayCastingResult`: promień i kula (radius) przez fizykę Godota,
+  `ignore` (obiekt, lista, tablica), klasy kolizji z węzłów portu (World/Door/Actor/HeightMap/Camera/
+  VisualOnly), Water – płaszczyzna poziomu wody komórki gracza; `radius` z `ignore` – błąd jak OpenMW.
+  Porównanie z OpenMW (`api11b`, rekord `p_castray`): chybienie z `ignore`, kula trafiająca kapsułę gracza na
+  tej samej wysokości (+130), stałe – zgodne; test portu: podłoże, NPC, `ignore` z tablicą.
+- **Nie zrobione**: `castRenderingRay`, nawigacja (`findPath`, `castNavigationRay`…), `openmw.postprocessing`
+  (port nie ma łańcucha post-processingu OpenMW), `openmw.content` (kontekst LOAD). Tabela:
+  `docs/LUA-API-ZGODNOSC.md` – 2196 symboli: oryginał 164, zgodne 339, zaimplementowane 174, częściowe 207,
+  brak 1312.
+
+### 17.6. Wbudowane skrypty a GDScript – bez podwójnej mechaniki (punkt 6)
+
+Zasada: skrypt wbudowany jest włączany dopiero wtedy, gdy odpowiadająca mechanika GDScript ustępuje mu
+miejsca albo jej nie dubluje. Sprawdzone: music.lua włączony → `mw_music.lua_playlists`, playlisty i muzyka
+śmierci GDScript wyłączone (`test_lua_ai`: walka nie przełącza muzyki obok music.lua); `ai.lua` steruje tym
+samym `MWAi` (pakiety jedne, test usunięcia walki); skrypty walki, aktywacji, kontrolerów pozostają
+zablokowane, bo mechanika portu działa bez nich (włączenie dałoby podwójne wykonanie).
+
+### 17.7. Wiele modów Lua naraz (punkt 7)
+
+`test_lua_multi.gd` (16 sprawdzeń) i przypadek porównania **multi** (OpenMW 0.51 = port): trzy mody
+testowe (A – interfejs i zdarzenia, B – globalny stan w zapisie, C – celowe błędy: wyjątek w handlerze
+zdarzenia, w `onUpdate` i błąd składni) razem z MTA i PCP: komunikacja przez interfejsy i zdarzenia globalne/
+lokalne, kolejność ładowania, trwałość danych każdego moda po zapisie i wczytaniu, izolacja błędów (błąd
+moda C wyłącza tylko jego skrypt/handler, pozostałe mody i MTA/PCP działają dalej).
+
+### 17.8. Regresja i RTX 5090 (punkt 8)
+
+- **Komputer użytkownika, RTX 5090** (commit `782bfa5a3f`, `.mwgodot-e11/job_final.sh`): budowa mw_lua 7 s;
+  bez okna: `test_lua_runtime` 11, `test_lua_api` 53, `test_lua_mta` 20, `test_lua_pause` 22, `test_lua_builtin` 62,
+  `test_lua_pcp` 24, `test_anim_blend` 16, `test_anim_easing` 5, `test_lua_ai` 30, `test_lua_multi` 16,
+  `test_lua_lifecycle` 24 – wszystkie zaliczone, kod 0, bez wycieków; pomiar 100/500/1000/2000 skryptów:
+  0,29/1,29/2,23/4,14 ms na klatkę. **Z oknem** (Vulkan Forward+ „NVIDIA GeForce RTX 5090”, Wayland, okno bez
+  fokusu – bez przejmowania klawiatury i myszy; profil i zapisy użytkownika nietknięte), 3 kolejne przebiegi:
+  8 testów (`builtin`, `pcp`, `lifecycle`, `pause`, `mta`, `anim_easing`, `ai`, `multi`) + 3 uruchomienia gry na
+  prawdziwych danych (konwersja lokalna `.mwgodot-e11/prof_mta` + `base`, Vivec Arena, wbudowane skrypty, MTA i
+  PCP, 900 klatek, wyjście) w każdym – **33/33 uruchomień zakończonych samodzielnie kodem 0**, 0 zadziałań
+  strażnika, 0 wycieków przy zamykaniu, 0 błędów Lua i GDScript w grze; wybudzenia wątku Wayland: 2 (oba
+  zakończone normalnie). Wcześniej ten sam przebieg wykazał: spowolnienie okien X11 (§ 17.1), 6 błędów MTA przy
+  uruchomieniu gry bez wtyczki moda w danych (błąd konfiguracji zadania – poprawiony na profil `prof_mta`)
+  i wycieki przy zamykaniu (niżej).
+- **Wycieki przy zamykaniu** (punkt 1 – zwalnianie zasobów): gra z PCP zostawiała 16 456 obiektów i 7 774
+  zasobów CanvasItem – elementy UI Lua bez warstwy (np. strony ustawień) nie były w drzewie sceny, a `Ext`
+  (RefCounted) tworzył cykle rodzic ↔ dzieci. `mw_lua_ui.gd` zwalnia teraz wszystkie elementy w `_exit_tree`
+  i zrywa cykle → 0. `test_lua_lifecycle` bez okna zostawiał 2 obiekty (5 na 6 uruchomień na komputerze
+  użytkownika): grający utwór muzyki – AudioServer zwalnia odtwarzanie dopiero w następnym przebiegu pętli,
+  a `MWMusic.update` od razu startował kolejny utwór. Wyjście z gry (`request_quit`, także `core.quit` z Lua)
+  wyłącza dźwięk i muzykę, zatrzymuje odtwarzanie i czeka 0,1 s + klatkę → 0 w 6/6. `run_tests.sh` sprawdza
+  wycieki w `test_lua_pcp`, `test_lua_multi`, `test_lua_lifecycle` (wyciek = błąd).
+- **Chmura** (Godot 4.8-stable, Xvfb/lavapipe, OpenMW 0.51, mody MTA i PCP z GitHuba): pełny
+  `tools/run_tests.sh --keep-going` na końcowym kodzie (`782bfa5a3f`) – **wszystkie zaliczone**: pytest konwertera, launcher
+  (25), konwersja i wypiekanie przyrostowe, 149 uruchomień testów Godota (≥ 3884 sprawdzeń, w tym `test_lua_ai`
+  30, `test_lua_multi` 16, `test_lua_pcp` 24, `test_lua_lifecycle` 24 z kontrolą wycieków), porównania z OpenMW
+  0.51: **multi, ambient (nagranie dźwięku), api11b (z castRay), pcp (ze zrzutem), mta_equipment** – zgodne,
+  zrzuty. Dodatkowo przypadek ambient 3 razy z rzędu – zgodny za każdym razem.
+- Budowa z czystego klonu – nie powtarzana w tej turze (zmiana tylko w `register_types.cpp`; budowa
+  przyrostowa na komputerze użytkownika i w chmurze bez ostrzeżeń); ostatnia pełna – § 16.10.
+- Wyniki Xvfb/lavapipe nie zastępują testu na RTX 5090; na RTX sprawdzone są testy Lua, animacji i uruchomienia
+  gry z modami wymienione wyżej, nie cały zestaw 144 testów.
+
+### 17.9. Otwarte
+
+Kamera Lua (tryb statyczny, macierze), kolejka animacji i VFX, `self.controls` (ruch gracza i aktorów z Lua),
+walka przez I.Combat, aktywacja/użycie przez Lua, przestępstwa, konsola Lua, `castRenderingRay`, nawigacja
+(`findPath`…), `openmw.postprocessing`, `openmw.content` (LOAD), 575 brakujących symboli `openmw.types`
+(głównie rekordy i pola typów rzadko używanych przez mody). Kolejność: według użycia w modach z GitHuba
+(`tools/lua_mod_api_usage.py`).
