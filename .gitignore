@@ -36,3 +36,7 @@ godot/lua/
 gdextension_lua/**/*.os
 gdextension_lua/.sconsign.dblite
 gdextension_lua/gen/
+
+# etap 11B: obiekty budowy mw_platform
+gdextension_platform/src/*.os
+gdextension_platform/.sconsign*.dblite

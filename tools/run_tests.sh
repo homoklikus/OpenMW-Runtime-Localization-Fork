@@ -288,6 +288,12 @@ run_gd test_engine_settings.gd
 else
   echo "(GDExtension niezbudowane – pominięto; patrz docs/DEBIAN13.md)"
 fi
+# etap 11B: mw_platform – obejście zawieszenia przy zamykaniu (Godot 4.8, Wayland), niezależne od Lua
+if ls "$ROOT/godot/bin/"libmw_platform* >/dev/null 2>&1; then
+  grep -q mw_platform.gdextension "$ROOT/godot/.godot/extension_list.cfg" 2>/dev/null || \
+    "$GODOT" --headless --path "$ROOT/godot" --import >/dev/null 2>&1 || true
+  run_gd test_platform.gd
+fi
 # etap 11B: rdzeń Lua OpenMW (GDExtension mw_lua – bash tools/build_mw_lua.sh)
 if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua_libs/util.lua" ]]; then
   grep -q mw_lua.gdextension "$ROOT/godot/.godot/extension_list.cfg" 2>/dev/null || \

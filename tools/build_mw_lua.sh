@@ -196,6 +196,11 @@ log "budowanie mw_lua ($TARGET)"
 (cd "$ROOT/gdextension_lua" && "${SCONS[@]}" -j"$JOBS" platform=linux target="$TARGET" GODOT_CPP="$TP/godot-cpp" \
   build_profile="$ROOT/gdextension/build_profile.json")
 
+# 3b. mw_platform – obejścia błędów platformy/silnika (zawieszenie przy zamykaniu, Godot 4.8 Wayland), osobno od Lua
+log "budowanie mw_platform ($TARGET)"
+(cd "$ROOT/gdextension_platform" && "${SCONS[@]}" -j"$JOBS" platform=linux target="$TARGET" GODOT_CPP="$TP/godot-cpp" \
+  build_profile="$ROOT/gdextension/build_profile.json")
+
 # 4. zasoby Lua
 log "instalacja zasobów Lua do godot/lua"
 mkdir -p "$ROOT/godot/lua/lua_libs" "$ROOT/godot/lua/omw"
@@ -224,7 +229,10 @@ if [[ -n "$GODOT" ]]; then
   "$GODOT" --headless --path "$ROOT/godot" --import >/dev/null 2>&1 || true
   grep -q "mw_lua.gdextension" "$ROOT/godot/.godot/extension_list.cfg" \
     || { echo "BŁĄD: Godot nie zarejestrował mw_lua.gdextension"; exit 1; }
+  grep -q "mw_platform.gdextension" "$ROOT/godot/.godot/extension_list.cfg" \
+    || { echo "BŁĄD: Godot nie zarejestrował mw_platform.gdextension"; exit 1; }
   log "test"
   "$GODOT" --headless --path "$ROOT/godot" -s res://tests/test_lua_runtime.gd 2>&1 | grep -E "RESULT|FAIL"
+  "$GODOT" --headless --path "$ROOT/godot" -s res://tests/test_platform.gd 2>&1 | grep -E "RESULT|FAIL"
 fi
-log "gotowe: $(for f in "$ROOT"/godot/bin/libmw_lua.*; do basename "$f"; done)"
+log "gotowe: $(for f in "$ROOT"/godot/bin/libmw_lua.* "$ROOT"/godot/bin/libmw_platform.*; do basename "$f"; done)"

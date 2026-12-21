@@ -1,0 +1,13 @@
+#!/usr/bin/env python
+# GDExtension mw_platform (etap 11B): obejścia błędów platformy/silnika niezależne od Lua i mechaniki gry.
+# Budowa: bash tools/build_mw_lua.sh (krok „mw_platform”) albo
+#   scons -C gdextension_platform platform=linux target=template_debug GODOT_CPP=/ścieżka/godot-cpp
+import os
+
+godot_cpp = ARGUMENTS.get("GODOT_CPP", os.environ.get("GODOT_CPP", "godot-cpp"))
+env = SConscript(os.path.join(godot_cpp, "SConstruct"))
+env.Append(CPPPATH=["src"])
+env.Append(LINKFLAGS=["-Wl,--no-undefined"])
+env.Append(LIBS=["dl", "pthread"])
+lib = env.SharedLibrary("../godot/bin/libmw_platform{}{}".format(env["suffix"], env["SHLIBSUFFIX"]), source=Glob("src/*.cpp"))
+Default(lib)
