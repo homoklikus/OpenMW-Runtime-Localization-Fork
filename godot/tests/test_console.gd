@@ -93,7 +93,7 @@ func _run() -> void:
 	check(con.text_log.find("[color=#FF2222]") >= 0, "błąd kompilacji na czerwono (#FF2222)")
 	var before: int = con.plain_log.length()
 	con.execute("lua print(1)")
-	check(con.plain_log.length() > before and "Error" in con.plain_log.substr(before), "lua – komunikat o błędzie")
+	check(con.plain_log.length() > before and "No Lua handlers for console" in con.plain_log.substr(before), "lua bez środowiska Lua – No Lua handlers for console (LuaManager::handleConsoleCommand)")
 	# 3. wybór obiektu: tytuł z refid, zmienne lokalne jego skryptu
 	var npc: Node = main.script_host.find_ref_by_base("synth_villager")
 	check(npc != null, "NPC synth_villager w świecie")

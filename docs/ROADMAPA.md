@@ -179,11 +179,19 @@ music.lua/actor.lua/settings.lua zamiast playlist GDScript, MusicType jak SoundM
 `openmw.debug`; `nearby.castRay`/`COLLISION_TYPE` (porównane); wiele modów naraz (komunikacja, zapis, izolacja
 błędów – porównane); 12 wbudowanych skryptów włączonych, 24 zablokowane z powodem.
 
-Otwarte (kolejność): kamera Lua (tryb statyczny, `omw/camera`), kolejka animacji i VFX, `self.controls`
-(ruch gracza i aktorów, `playercontrols`, kontrolery mechaniki), I.Combat i `onHit`, aktywacja/użycie
-przedmiotów przez Lua, `crimes`, konsola Lua → `castRenderingRay`, nawigacja (`findPath`…),
-`openmw.postprocessing`, `openmw.content` (LOAD) → brakujące pola `openmw.types` według użycia w modach →
-kolejne mody z GitHuba z porównaniem. Etap 11C – po domknięciu zgodności API.
+Zrobione (2026-12-21, trzecia tura, § 18): obejście Waylanda wydzielone do `mw_platform` (Linux/4.8/Wayland,
+przypięcie biblioteki, wolny sygnał RT; pusty projekt bez rozszerzeń: 5/60 zawieszeń bez obejścia, 0/60 z nim)
+i zgłoszenie błędu dla Godota (`docs/GODOT-ZGLOSZENIE-WAYLAND-EXIT.md`); rejestr podziału mechanik
+(`godot/mwlua/mechanics.json`, `lua_owns`, test pojedynczego wykonania); aktywacja, użycie przedmiotów,
+przestępstwa i konsola przez oryginalne skrypty Lua (19 wbudowanych włączonych); nawigacja `nearby`
+(częściowo); ~130 symboli `types`/`core` (brak 1312 → 1181); porównania activation i actortypes.
+
+Otwarte (kolejność): mechaniki „replace” z wyłączeniem kodu GDScript i porównaniem – kamera (`camera.lua`
+zamiast `mw_camera.gd`, tryb statyczny, macierz widoku, przesunięcie projekcji), `self.controls` i sterowanie
+(`playercontrols`, kontrolery mechaniki, kolejka animacji, VFX), walka (`combat/local.lua` zamiast trafienia
+w `mw_combat.gd`, I.Combat) → `castRenderingRay`, `openmw.content` i skrypty LOAD (`esmfallbacks`),
+`cellhandlers` → pozostałe pola rekordów `types`/`core` według użycia w modach → kolejne mody z GitHuba.
+Etap 11C – po domknięciu zgodności API.
 
 ## 5. Optymalizacja (na końcu – rozpoczęta)
 

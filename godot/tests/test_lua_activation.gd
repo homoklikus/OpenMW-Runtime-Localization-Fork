@@ -85,7 +85,10 @@ func _run() -> void:
 	check(int(main.mechanic_runs.get("activation:default", 0)) == 1 and int(main.mechanic_runs.get("activation:lua", 0)) == 1,
 		"aktywacja: jedno przejście przez Lua i jedna domyślna akcja (%s)" % [main.mechanic_runs])
 	# --- handler obiektu blokuje
-	await _frames(120)                         # drzwi dojeżdżają (Idle)
+	var tw := Time.get_ticks_msec()              # drzwi dojeżdżają (Idle) – czas zależy od FPS, nie od liczby klatek
+	while main.doors.state_of(sid) != main.doors.IDLE and Time.get_ticks_msec() - tw < 10000:
+		await _frames(1)
+	check(main.doors.state_of(sid) == main.doors.IDLE, "drzwi dojechały (Idle) przed kolejną aktywacją")
 	lh.runtime.send_global_event("mwgact_block", {"id": sid, "on": true})
 	await _frames(3)
 	check(_logged("block").back() == "true\ttrue" if not _logged("block").is_empty() else false, "handler obiektu zarejestrowany (%s)" % [_logged("block")])
