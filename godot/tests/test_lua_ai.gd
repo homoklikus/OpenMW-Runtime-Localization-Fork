@@ -133,6 +133,19 @@ func _run() -> void:
 	await _frames(3)
 	check(_last("player", "debug") == "true\tfalse\ttrue\ttrue\ttrue\ttrue\t1", "openmw.debug: AI (włączone, po toggleAI wyłączone, z powrotem), god mode (włączony w teście), kolizje, MWScript, RENDER_MODE.Wireframe = 1 (%s)" % _last("player", "debug"))
 	check(main.ai.enabled, "AI z powrotem włączone")
+	# --- nearby.castRay
+	rt.send_local_event("player", "mwgai_ray", {})
+	await _frames(3)
+	var ry := _last("player", "ray").split("\t")
+	check(ry.size() == 12, "nearby.castRay: wynik (%s)" % [ry])
+	if ry.size() == 12:
+		check(ry[0] == "true" and absf(float(ry[1])) <= 20.0 and float(ry[2]) > 0.9 and ry[3] == "nil",
+			"castRay w dół: trafienie podłoża pod graczem (Δz %s, normalna z %s, bez obiektu – teren)" % [ry[1], ry[2]])
+		check(ry[4] == "true" and ry[5] == "true", "castRay COLLISION_TYPE.Actor trafia NPC na linii do strażnika (%s)" % ry[5])
+		check(ry[6] == "false", "ignore z tablicą obiektów pomija strażnika")
+		check(ry[7] == "true" and absf(float(ry[8])) <= 20.0, "castRay z radius (kula) trafia podłoże (Δz %s)" % ry[8])
+		check(ry[9] == "true", "radius > 0 razem z ignore – błąd jak w OpenMW")
+		check(ry[10] == "15" and ry[11] == "63", "COLLISION_TYPE.Default = 15, AnyPhysical = 63")
 	rt.send_local_event("player", "mwgai_range", {})
 	await _frames(3)
 	var rg := _last("player", "range").split("\t")

@@ -9,6 +9,7 @@ local ui = require('openmw.ui')
 local I = require('openmw.interfaces')
 local camera = require('openmw.camera')
 local animation = require('openmw.animation')
+local util = require('openmw.util')
 local t = 0
 local stage = 0
 local before
@@ -65,6 +66,17 @@ return { engineHandlers = { onUpdate = function(dt)
     local ss = ui.screenSize()
     out('p_ui_consts', { type = dump(ui.TYPE), align = dump(ui.ALIGNMENT), screen = { ss.x, ss.y },
       api = core.API_REVISION, gmst = { core.getGMST('iLevelupTotal'), core.getGMST('fFatigueBase'), core.getGMST('sLevel') } })
+    do  -- nearby.castRay: promień i kula w dół spod gracza (podłoże), stałe COLLISION_TYPE
+      local nearby = require('openmw.nearby')
+      local p = self.position
+      local r = nearby.castRay(p + util.vector3(0, 0, 300), p - util.vector3(0, 0, 2000), { ignore = self })
+      local s = nearby.castRay(p + util.vector3(0, 0, 300), p - util.vector3(0, 0, 2000), { radius = 10 })
+      local miss = nearby.castRay(p + util.vector3(0, 0, 300), p + util.vector3(0, 0, 900), { ignore = self })
+      local function r10(x) return math.floor(x / 10 + 0.5) * 10 end
+      out('p_castray', { hit = r.hit, dz = r.hit and r10(r.hitPos.z - p.z) or 'nil', nz = r.hit and string.format('%.1f', r.hitNormal.z) or 'nil',
+        obj = tostring(r.hitObject), shit = s.hit, sdz = s.hit and r10(s.hitPos.z - p.z) or 'nil', miss = miss.hit,
+        missPos = tostring(miss.hitPos), ct = dump(nearby.COLLISION_TYPE) })
+    end
     out('p_animation', { animation.PRIORITY.Scripted, animation.BLEND_MASK.UpperBody, animation.BONE_GROUP.RightArm })
   elseif stage == 1 then
     stage = 2   -- następna klatka: StatUpdateAction zastosowany

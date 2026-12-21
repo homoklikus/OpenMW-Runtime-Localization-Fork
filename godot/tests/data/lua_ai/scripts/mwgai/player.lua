@@ -3,6 +3,7 @@ local debug = require('openmw.debug')
 local types = require('openmw.types')
 local self = require('openmw.self')
 local nearby = require('openmw.nearby')
+local util = require('openmw.util')
 local function log(...) print('MWGAI', 'player', ...) end
 return {
   eventHandlers = {
@@ -18,6 +19,25 @@ return {
       debug.toggleAI()
       log('debug', tostring(a), tostring(b), tostring(debug.isAIEnabled()), tostring(debug.isGodMode()),
         tostring(debug.isCollisionEnabled()), tostring(debug.isMWScriptEnabled()), tostring(debug.RENDER_MODE.Wireframe))
+    end,
+    mwgai_ray = function()
+      local CT = nearby.COLLISION_TYPE
+      local p = self.position
+      local down = nearby.castRay(p + util.vector3(0, 0, 300), p - util.vector3(0, 0, 2000), { ignore = self })
+      local guard
+      for _, a in ipairs(nearby.actors) do
+        if a.recordId:find('synth_guard') then guard = a end
+      end
+      local eye = util.vector3(0, 0, 90)
+      local toGuard = nearby.castRay(p + eye, guard.position + eye, { ignore = self, collisionType = CT.Actor })
+      local noActor = nearby.castRay(p + eye, guard.position + eye, { ignore = { self, guard }, collisionType = CT.Actor })
+      local sphere = nearby.castRay(p + util.vector3(0, 0, 300), p - util.vector3(0, 0, 2000), { radius = 10, collisionType = CT.HeightMap + CT.World })
+      local ok, err = pcall(nearby.castRay, p, p + eye, { ignore = self, radius = 5 })
+      log('ray', tostring(down.hit), string.format('%.0f', down.hitPos.z - p.z), string.format('%.2f', down.hitNormal.z),
+        tostring(down.hitObject), tostring(toGuard.hit), toGuard.hitObject and tostring(types.NPC.objectIsInstance(toGuard.hitObject)) or 'nil',
+        tostring(noActor.hitObject ~= nil and noActor.hitObject == guard),
+        tostring(sphere.hit), string.format('%.0f', sphere.hit and (sphere.hitPos.z - p.z) or 0),
+        tostring(not ok and tostring(err):find("doesn't support `ignore`") ~= nil), CT.Default, CT.AnyPhysical)
     end,
     mwgai_range = function()
       local inR, outR = 0, 0

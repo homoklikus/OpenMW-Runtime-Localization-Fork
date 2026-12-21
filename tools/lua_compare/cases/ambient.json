@@ -10,5 +10,12 @@
   "failed. Lua error",
   "SCRIPT ERROR"
  ],
- "builtin": true
+ "builtin": true,
+ "audio_latency_windows": [
+  {
+   "freq": 330,
+   "max_dur": 0.25,
+   "reason": "krok 7: streamMusic(mwg_theme 330 Hz), music.lua zatrzymuje muzykę w następnej klatce (brak utworów eksploracji) – słyszalny początek zależy tylko od opóźnienia wyjścia dźwięku silnika; stan isMusicPlaying porównywany w p_amb_8/9, dłuższy segment 330 Hz nadal jest błędem"
+  }
+ ]
 }

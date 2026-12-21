@@ -219,6 +219,20 @@ def audio_segments(path: Path) -> list:
     return out
 
 
+def audio_filter_latency(segs: list, windows: list) -> tuple:
+    """Usuwa krótkie segmenty dźwięku, którego zatrzymanie następuje w następnej klatce po starcie (np. streamMusic
+    zatrzymane przez music.lua): czy cokolwiek zabrzmi, zależy wyłącznie od opóźnienia wyjścia dźwięku silnika
+    (OpenAL Soft buforuje strumień, Godot miesza od razu), a nie od semantyki API. Okno: częstotliwość (±4 %)
+    i maksymalna długość – dłuższy segment tej częstotliwości nadal jest porównywany."""
+    kept, dropped = [], []
+    for x in segs:
+        if any(abs(x["freq"] - w["freq"]) <= 0.04 * w["freq"] and x["dur"] <= w["max_dur"] for w in windows):
+            dropped.append(x)
+        else:
+            kept.append(x)
+    return kept, dropped
+
+
 def audio_compare(a: list, b: list) -> list:
     """Kolejne segmenty obu nagrań: ta sama częstotliwość (±4 %), czas (±0,1 s lub 15 %), poziom względny (±3 dB)."""
     diffs = []
@@ -379,7 +393,14 @@ def diff(work: Path, case: dict) -> dict:
             diffs.append({"audio": "brak nagrania", "openmw": wa.is_file(), "openmwgodot": wb.is_file()})
         else:
             audio = {"openmw": audio_segments(wa), "openmwgodot": audio_segments(wb)}
-            diffs += audio_compare(audio["openmw"], audio["openmwgodot"])
+            win = case.get("audio_latency_windows") or []
+            if win:
+                sa, da = audio_filter_latency(audio["openmw"], win)
+                sb, db = audio_filter_latency(audio["openmwgodot"], win)
+                audio["latency_ignored"] = {"openmw": da, "openmwgodot": db}
+            else:
+                sa, sb = audio["openmw"], audio["openmwgodot"]
+            diffs += audio_compare(sa, sb)
     shots = {}
     for name, sc in (case.get("shot_check") or {}).items():
         # zrzuty okien modu z obu silników: ten sam prostokąt (okno OpenMW wyśrodkowane na ekranie Xvfb – przesunięcie

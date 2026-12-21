@@ -937,10 +937,52 @@ end
 -- --------------------------------------------------------------------------------------------------------------
 -- openmw.nearby (nearbybindings.cpp) – skrypty lokalne
 -- --------------------------------------------------------------------------------------------------------------
+local function vecArg(v) return { v.x, v.y, v.z } end
 local function makeNearby()
     local nearby = {}
     local lists = { actors = 'actors', items = 'items', players = 'players', doors = 'doors',
         containers = 'containers', activators = 'activators' }
+    -- MWPhysics::CollisionType (collisiontype.hpp)
+    nearby.COLLISION_TYPE = strictReadOnly({ World = 1, Door = 2, Actor = 4, HeightMap = 8, Projectile = 16,
+        Water = 32, Default = 15, AnyPhysical = 63, Camera = 64, VisualOnly = 128 })
+    -- parseIgnoreList: obiekt, lista obiektów albo tablica obiektów
+    local function ignoreList(options)
+        local v = options.ignore
+        if v == nil then return {} end
+        if isObject(v) then return { objectId(v) } end
+        local ids = {}
+        if isList(v) then
+            for _, o in ipairs(v) do ids[#ids + 1] = objectId(o) end
+            return ids
+        end
+        if type(v) ~= 'table' then error('bad argument: ignore must be an object, an object list or a table', 3) end
+        for _, o in pairs(v) do
+            if isObject(o) then ids[#ids + 1] = objectId(o) end
+        end
+        return ids
+    end
+    -- RayCastingResult: hit, hitPos/hitNormal (nil bez trafienia), hitObject (nil – teren, woda, brak obiektu)
+    local function rayResult(r)
+        local hit = r ~= nil and r[1] == true
+        return readOnly({
+            hit = hit,
+            hitPos = hit and vec3(r[2]) or nil,
+            hitNormal = hit and vec3(r[3]) or nil,
+            hitObject = (hit and r[4] ~= nil) and newObject(r[4], K_LOCAL) or nil,
+        })
+    end
+    nearby.castRay = function(from, to, options)
+        local ignore, ctype, radius = {}, 15, 0
+        if options ~= nil then
+            ignore = ignoreList(options)
+            ctype = options.collisionType or ctype
+            radius = options.radius or 0
+        end
+        if radius > 0 and #ignore > 0 then
+            error("Currently castRay doesn't support `ignore` when radius > 0", 2)
+        end
+        return rayResult(host('nearby.castRay', vecArg(from), vecArg(to), ignore, math.floor(ctype), radius))
+    end
     return readOnly(setmetatable(nearby, {
         __index = function(_, key)
             local l = lists[key]
@@ -978,7 +1020,6 @@ end
 local function selfMethod(f)
     return function(o) return function(self, ...) return f(objectId(self), ...) end end
 end
-local function vecArg(v) return { v.x, v.y, v.z } end
 api._selfFields._isFleeing = selfMethod(function(id) return host('ai.isFleeing', id) end)
 api._selfFields._getActiveAiPackage = selfMethod(function(id)
     local l = host('ai.packages', id)

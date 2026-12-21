@@ -98,6 +98,9 @@ func call_op(op: String, args: Array) -> Variant:
 		"anim": return _anim_op(op, args)
 		"ai": return _ai_op(op, args)
 		"debug": return _debug_op(op, args)
+		"nearby":
+			if op == "nearby.castRay":
+				return cast_ray(args[0], args[1], (args[2] as Dictionary).values() if args[2] is Dictionary else args[2], int(args[3]), float(args[4]))
 	if op == "actor.inProcessingRange":
 		var n = _actor_node(String(args[0]))
 		if n == null:
@@ -107,6 +110,116 @@ func call_op(op: String, args: Array) -> Variant:
 		return main.player != null and main.ai != null \
 			and MWCoords.godot_to_mw((n as Node3D).global_position).distance_to(MWCoords.godot_to_mw(main.player.global_position)) <= main.ai.processing_range()
 	return NOPE
+
+# =============================================================================================================
+# nearby.castRay (nearbybindings.cpp → RayCastingInterface::castRay/castSphere, MWPhysics::CollisionType)
+# =============================================================================================================
+
+const CT_WORLD := 1
+const CT_DOOR := 2
+const CT_ACTOR := 4
+const CT_HEIGHTMAP := 8
+const CT_PROJECTILE := 16
+const CT_WATER := 32
+const CT_CAMERA := 64
+const CT_VISUAL := 128
+
+## Klasa kolizji trafionego ciała portu (warstwy fizyki portu nie rozróżniają klas OpenMW): gracz i NPC/stworzenia –
+## Actor, drzwi – Door, teren (węzły Terrain_x_y) – HeightMap, ciała na warstwie kamery/wizualnej – Camera/VisualOnly,
+## pozostałe – World. Zwraca [klasa, sid obiektu albo null].
+func _ray_class(collider: Object) -> Array:
+	if collider is CollisionObject3D:
+		var co := collider as CollisionObject3D
+		if co.collision_layer & MWCoords.LAYER_CAMERA_ONLY:
+			return [CT_CAMERA, null]
+		if co.collision_layer & MWCoords.LAYER_VISUAL_ONLY:
+			return [CT_VISUAL, null]
+	var n: Node = collider as Node
+	while n != null:
+		if n == main.player:
+			return [CT_ACTOR, "player"]
+		if n.has_meta("mw_sid"):
+			var sid := String(n.get_meta("mw_sid"))
+			var t := String(host._type_of(sid))
+			if t in ["NPC", "Creature"]:
+				return [CT_ACTOR, sid]
+			if t == "Door":
+				return [CT_DOOR, sid]
+			return [CT_WORLD, sid]
+		if String(n.name).begins_with("Terrain_"):
+			return [CT_HEIGHTMAP, null]
+		n = n.get_parent()
+	return [CT_WORLD, null]
+
+## Promień (radius 0) albo kula (radius > 0) od from do to (jednostki MW). Ciała klas spoza collision_type
+## i obiekty z ignore są pomijane (kolejne zapytanie z wykluczeniem); woda (Water) – płaszczyzna poziomu wody
+## bieżącej komórki gracza. Projectile – pociski portu nie są ciałami fizyki, więc nie są trafiane.
+## Wynik: null (brak trafienia) albo [true, pozycja, normalna, sid|null].
+func cast_ray(from_a: Array, to_a: Array, ignore: Array, collision_type: int, radius: float) -> Variant:
+	if main.player == null:
+		return null
+	var from := MWCoords.mw_to_godot(Vector3(float(from_a[0]), float(from_a[1]), float(from_a[2])))
+	var to := MWCoords.mw_to_godot(Vector3(float(to_a[0]), float(to_a[1]), float(to_a[2])))
+	var space: PhysicsDirectSpaceState3D = main.player.get_world_3d().direct_space_state
+	var mask := MWCoords.MASK_WORLD
+	if collision_type & CT_CAMERA:
+		mask |= MWCoords.LAYER_CAMERA_ONLY
+	if collision_type & CT_VISUAL:
+		mask |= MWCoords.LAYER_VISUAL_ONLY
+	var exclude: Array[RID] = []
+	host._rebuild_nodes()
+	for id in ignore:
+		var n = main.player if String(id) == "player" else host._nodes.get(String(id))
+		if n is CollisionObject3D:
+			exclude.append((n as CollisionObject3D).get_rid())
+		elif n is Node:
+			for c in (n as Node).find_children("*", "CollisionObject3D", true, false):
+				exclude.append((c as CollisionObject3D).get_rid())
+	var best: Variant = null
+	for _i in 32:
+		var hit := {}
+		if radius <= 0.0:
+			var q := PhysicsRayQueryParameters3D.create(from, to, mask, exclude)
+			q.hit_back_faces = false
+			hit = space.intersect_ray(q)
+		else:
+			var sph := SphereShape3D.new()
+			sph.radius = radius / MWCoords.UNITS_PER_METER
+			var sq := PhysicsShapeQueryParameters3D.new()
+			sq.shape = sph
+			sq.transform = Transform3D(Basis(), from)
+			sq.motion = to - from
+			sq.collision_mask = mask
+			sq.exclude = exclude
+			var frac := space.cast_motion(sq)
+			if frac.size() == 2 and frac[1] < 1.0:
+				sq.transform = Transform3D(Basis(), from + (to - from) * frac[1])
+				sq.motion = Vector3.ZERO
+				var info := space.get_rest_info(sq)
+				if not info.is_empty():
+					# RayCastingInterface::castSphere: punkt styku (m_hitPointWorld), nie środek kuli
+					hit = {"position": info.point, "normal": info.normal,
+						"collider": instance_from_id(int(info.collider_id)), "rid": info.rid}
+		if hit.is_empty():
+			break
+		var cls := _ray_class(hit.collider)
+		if int(cls[0]) & collision_type:
+			best = [true, hit.position, hit.normal, cls[1]]
+			break
+		exclude.append(hit.rid)
+	if collision_type & CT_WATER and main.player.water_level > -INF:
+		var wl := float(main.player.water_level)
+		if (from.y - wl) * (to.y - wl) < 0.0:
+			var t := (from.y - wl) / (from.y - to.y)
+			var wp := from + (to - from) * t
+			if best == null or from.distance_to(wp) < from.distance_to(best[1]):
+				best = [true, wp, Vector3.UP if from.y > wl else Vector3.DOWN, null]
+	if best == null:
+		return null
+	var p := MWCoords.godot_to_mw(best[1])
+	var nrm: Vector3 = best[2]
+	nrm = Vector3(nrm.x, -nrm.z, nrm.y)   # osie Godot → MW (jak mw_to_godot bez skali)
+	return [true, [p.x, p.y, p.z], [nrm.x, nrm.y, nrm.z], best[3]]
 
 # =============================================================================================================
 # AI (localscripts.cpp: _isFleeing, _getActiveAiPackage, _iterateAndFilterAiSequence, _startAi*) – MWAi

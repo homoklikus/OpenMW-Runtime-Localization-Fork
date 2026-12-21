@@ -1778,5 +1778,105 @@
   "status": "brak",
   "test": "",
   "note": "przeładowanie skryptów, siatka nawigacji i przeładowanie shaderów nie są przeniesione"
+ },
+ "nearby.COLLISION_TYPE": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json",
+  "note": "wartości MWPhysics::CollisionType; porównanie p_castray"
+ },
+ "nearby.COLLISION_TYPE.World": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json",
+  "note": "wartości MWPhysics::CollisionType; porównanie p_castray"
+ },
+ "nearby.COLLISION_TYPE.Door": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json",
+  "note": "wartości MWPhysics::CollisionType; porównanie p_castray"
+ },
+ "nearby.COLLISION_TYPE.Actor": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json",
+  "note": "wartości MWPhysics::CollisionType; porównanie p_castray"
+ },
+ "nearby.COLLISION_TYPE.HeightMap": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json",
+  "note": "wartości MWPhysics::CollisionType; porównanie p_castray"
+ },
+ "nearby.COLLISION_TYPE.Projectile": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json",
+  "note": "wartości MWPhysics::CollisionType; porównanie p_castray"
+ },
+ "nearby.COLLISION_TYPE.Water": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json",
+  "note": "wartości MWPhysics::CollisionType; porównanie p_castray"
+ },
+ "nearby.COLLISION_TYPE.World+Door+Actor+HeightMap": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json",
+  "note": "wartości MWPhysics::CollisionType; porównanie p_castray"
+ },
+ "nearby.COLLISION_TYPE.World+Door+Actor+HeightMap+Projectile+Water": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json",
+  "note": "wartości MWPhysics::CollisionType; porównanie p_castray"
+ },
+ "nearby.COLLISION_TYPE.camera": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json",
+  "note": "wartości MWPhysics::CollisionType; porównanie p_castray"
+ },
+ "nearby.COLLISION_TYPE.world": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json",
+  "note": "wartości MWPhysics::CollisionType; porównanie p_castray"
+ },
+ "nearby.RayCastingResult": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json",
+  "note": "promień i kula (radius) przez fizykę Godota; ignore (obiekt/lista/tablica), collisionType – klasy World/Door/Actor/HeightMap/Camera/VisualOnly z węzłów portu, Water – płaszczyzna poziomu wody komórki gracza; Projectile – pociski portu nie są ciałami fizyki (nie są trafiane); radius z ignore – błąd jak OpenMW. Porównanie: chybienie z ignore, kula trafiająca kapsułę gracza (ta sama wysokość), stałe; test portu: podłoże, NPC, ignore z tablicą"
+ },
+ "nearby.RayCastingResult.(true/false)": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json",
+  "note": "promień i kula (radius) przez fizykę Godota; ignore (obiekt/lista/tablica), collisionType – klasy World/Door/Actor/HeightMap/Camera/VisualOnly z węzłów portu, Water – płaszczyzna poziomu wody komórki gracza; Projectile – pociski portu nie są ciałami fizyki (nie są trafiane); radius z ignore – błąd jak OpenMW. Porównanie: chybienie z ignore, kula trafiająca kapsułę gracza (ta sama wysokość), stałe; test portu: podłoże, NPC, ignore z tablicą"
+ },
+ "nearby.RayCastingResult.collision)": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json",
+  "note": "promień i kula (radius) przez fizykę Godota; ignore (obiekt/lista/tablica), collisionType – klasy World/Door/Actor/HeightMap/Camera/VisualOnly z węzłów portu, Water – płaszczyzna poziomu wody komórki gracza; Projectile – pociski portu nie są ciałami fizyki (nie są trafiane); radius z ignore – błąd jak OpenMW. Porównanie: chybienie z ignore, kula trafiająca kapsułę gracza (ta sama wysokość), stałe; test portu: podłoże, NPC, ignore z tablicą"
+ },
+ "nearby.RayCastingResult.nil)": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json",
+  "note": "promień i kula (radius) przez fizykę Godota; ignore (obiekt/lista/tablica), collisionType – klasy World/Door/Actor/HeightMap/Camera/VisualOnly z węzłów portu, Water – płaszczyzna poziomu wody komórki gracza; Projectile – pociski portu nie są ciałami fizyki (nie są trafiane); radius z ignore – błąd jak OpenMW. Porównanie: chybienie z ignore, kula trafiająca kapsułę gracza (ta sama wysokość), stałe; test portu: podłoże, NPC, ignore z tablicą"
+ },
+ "nearby.CastRayOptions": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json",
+  "note": "promień i kula (radius) przez fizykę Godota; ignore (obiekt/lista/tablica), collisionType – klasy World/Door/Actor/HeightMap/Camera/VisualOnly z węzłów portu, Water – płaszczyzna poziomu wody komórki gracza; Projectile – pociski portu nie są ciałami fizyki (nie są trafiane); radius z ignore – błąd jak OpenMW. Porównanie: chybienie z ignore, kula trafiająca kapsułę gracza (ta sama wysokość), stałe; test portu: podłoże, NPC, ignore z tablicą"
+ },
+ "nearby.CastRayOptions.ignore": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json",
+  "note": "promień i kula (radius) przez fizykę Godota; ignore (obiekt/lista/tablica), collisionType – klasy World/Door/Actor/HeightMap/Camera/VisualOnly z węzłów portu, Water – płaszczyzna poziomu wody komórki gracza; Projectile – pociski portu nie są ciałami fizyki (nie są trafiane); radius z ignore – błąd jak OpenMW. Porównanie: chybienie z ignore, kula trafiająca kapsułę gracza (ta sama wysokość), stałe; test portu: podłoże, NPC, ignore z tablicą"
+ },
+ "nearby.CastRayOptions.collisionType": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json",
+  "note": "promień i kula (radius) przez fizykę Godota; ignore (obiekt/lista/tablica), collisionType – klasy World/Door/Actor/HeightMap/Camera/VisualOnly z węzłów portu, Water – płaszczyzna poziomu wody komórki gracza; Projectile – pociski portu nie są ciałami fizyki (nie są trafiane); radius z ignore – błąd jak OpenMW. Porównanie: chybienie z ignore, kula trafiająca kapsułę gracza (ta sama wysokość), stałe; test portu: podłoże, NPC, ignore z tablicą"
+ },
+ "nearby.CastRayOptions.radius": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json",
+  "note": "promień i kula (radius) przez fizykę Godota; ignore (obiekt/lista/tablica), collisionType – klasy World/Door/Actor/HeightMap/Camera/VisualOnly z węzłów portu, Water – płaszczyzna poziomu wody komórki gracza; Projectile – pociski portu nie są ciałami fizyki (nie są trafiane); radius z ignore – błąd jak OpenMW. Porównanie: chybienie z ignore, kula trafiająca kapsułę gracza (ta sama wysokość), stałe; test portu: podłoże, NPC, ignore z tablicą"
+ },
+ "nearby.castRay": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json",
+  "note": "promień i kula (radius) przez fizykę Godota; ignore (obiekt/lista/tablica), collisionType – klasy World/Door/Actor/HeightMap/Camera/VisualOnly z węzłów portu, Water – płaszczyzna poziomu wody komórki gracza; Projectile – pociski portu nie są ciałami fizyki (nie są trafiane); radius z ignore – błąd jak OpenMW. Porównanie: chybienie z ignore, kula trafiająca kapsułę gracza (ta sama wysokość), stałe; test portu: podłoże, NPC, ignore z tablicą"
  }
 }
