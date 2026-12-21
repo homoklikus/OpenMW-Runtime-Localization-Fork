@@ -63,13 +63,19 @@ bool is_poll_syscall(long nr)
 #endif
 }
 
-// tid wątku „Wayland Events” czekającego w poll (0 – brak)
-pid_t wayland_thread_in_poll()
+// Wątek „Wayland Events”: tid (0 – nie istnieje, czyli pthread_join w WaylandThread::destroy już się zakończył)
+// i czy czeka w poll/ppoll.
+struct WaylandThreadState {
+    pid_t tid = 0;
+    bool in_poll = false;
+};
+
+WaylandThreadState wayland_thread_state()
 {
+    WaylandThreadState st;
     DIR* d = opendir("/proc/self/task");
     if (d == nullptr)
-        return 0;
-    pid_t found = 0;
+        return st;
     while (dirent* e = readdir(d)) {
         if (e->d_name[0] < '0' || e->d_name[0] > '9')
             continue;
@@ -83,6 +89,7 @@ pid_t wayland_thread_in_poll()
         std::fclose(f);
         if (!ok || std::strncmp(comm, "Wayland Events", 14) != 0)
             continue;
+        st.tid = (pid_t)std::atol(e->d_name);
         std::snprintf(path, sizeof(path), "/proc/self/task/%s/syscall", e->d_name);
         long nr = -1;
         f = std::fopen(path, "r");
@@ -91,13 +98,42 @@ pid_t wayland_thread_in_poll()
                 nr = -1;
             std::fclose(f);
         }
-        if (nr == -1 || !is_poll_syscall(nr))    // nie w poll (albo „running”) – nie przerywać
-            continue;
-        found = (pid_t)std::atol(e->d_name);
+        st.in_poll = nr != -1 && is_poll_syscall(nr);
         break;
     }
     closedir(d);
-    return found;
+    return st;
+}
+
+// Stan wątków procesu na stderr (diagnostyka przy zadziałaniu strażnika): tid, nazwa, numer wywołania systemowego.
+void dump_threads()
+{
+    DIR* d = opendir("/proc/self/task");
+    if (d == nullptr)
+        return;
+    while (dirent* e = readdir(d)) {
+        if (e->d_name[0] < '0' || e->d_name[0] > '9')
+            continue;
+        char path[320], comm[32] = {0}, sc[64] = {0};
+        std::snprintf(path, sizeof(path), "/proc/self/task/%s/comm", e->d_name);
+        if (FILE* f = std::fopen(path, "r")) {
+            if (std::fgets(comm, sizeof(comm), f) == nullptr)
+                comm[0] = 0;
+            std::fclose(f);
+        }
+        std::snprintf(path, sizeof(path), "/proc/self/task/%s/syscall", e->d_name);
+        if (FILE* f = std::fopen(path, "r")) {
+            if (std::fgets(sc, sizeof(sc), f) == nullptr)
+                sc[0] = 0;
+            std::fclose(f);
+        }
+        comm[std::strcspn(comm, "\n")] = 0;
+        char* sp = std::strchr(sc, ' ');
+        if (sp != nullptr)
+            *sp = 0;
+        std::fprintf(stderr, "MWGODOT_EXIT_THREAD %s %s syscall=%s\n", e->d_name, comm, sc);
+    }
+    closedir(d);
 }
 
 // Kod tej biblioteki pozostaje w pamięci do końca procesu (wątek pomocniczy i obsługa sygnału przeżywają
@@ -164,15 +200,21 @@ bool wayland_exit_fix_arm()
         int wakes = 0;
         for (int i = 0; i < 80; i++) {
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
-            const pid_t tid = wayland_thread_in_poll();
-            if (tid != 0 && syscall(SYS_tgkill, pid, tid, sig) == 0 && ++wakes <= 3) {
+            const WaylandThreadState st = wayland_thread_state();
+            // wątek zdarzeń zakończony – pthread_join w WaylandThread::destroy wrócił, błąd nie wystąpi; dalsze
+            // zamykanie silnika (np. oczekiwanie na zadania puli wątków) nie jest sprawą tego obejścia
+            if (st.tid == 0)
+                return;
+            if (st.in_poll && syscall(SYS_tgkill, pid, st.tid, sig) == 0 && ++wakes <= 3) {
                 std::fprintf(stderr, "MWGODOT_WAYLAND_WAKE %d (%d ms po deinicjalizacji)\n", wakes, (i + 1) * 100);
                 std::fflush(stderr);
             }
         }
+        // > 8 s, a wątek „Wayland Events” nadal istnieje (mimo wybudzeń) – zawieszenie, którego obejście nie usunęło
         std::fprintf(stderr,
-            "MWGODOT_EXIT_WATCHDOG zamykanie silnika trwa > 8 s (Godot 4.8 Wayland, wybudzenia watku "
-            "\"Wayland Events\": %d) - wymuszone zakonczenie z kodem 3\n", wakes);
+            "MWGODOT_EXIT_WATCHDOG zamykanie silnika trwa > 8 s, watek \"Wayland Events\" nadal dziala (wybudzenia: %d)"
+            " - wymuszone zakonczenie z kodem 3\n", wakes);
+        dump_threads();
         std::fflush(stderr);
         std::fflush(stdout);
         _exit(3);
