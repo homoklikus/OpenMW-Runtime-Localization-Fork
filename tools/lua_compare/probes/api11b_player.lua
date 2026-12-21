@@ -62,6 +62,9 @@ return { engineHandlers = { onUpdate = function(dt)
     out('p_input_keynames', names)
     out('p_anim_consts', { p = dump(animation.PRIORITY), m = dump(animation.BLEND_MASK), b = dump(animation.BONE_GROUP) })
     out('p_camera', dump(camera.MODE))
+    local ss = ui.screenSize()
+    out('p_ui_consts', { type = dump(ui.TYPE), align = dump(ui.ALIGNMENT), screen = { ss.x, ss.y },
+      api = core.API_REVISION, gmst = { core.getGMST('iLevelupTotal'), core.getGMST('fFatigueBase'), core.getGMST('sLevel') } })
     out('p_animation', { animation.PRIORITY.Scripted, animation.BLEND_MASK.UpperBody, animation.BONE_GROUP.RightArm })
   elseif stage == 1 then
     stage = 2   -- następna klatka: StatUpdateAction zastosowany

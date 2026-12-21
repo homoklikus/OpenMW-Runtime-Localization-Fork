@@ -244,8 +244,8 @@ class Ext:
 		if total_grow > 0:
 			grow_size = prim.call(flex_size) - prim.call(cs)
 			grow_factor = grow_size / total_grow
-		var align := String(prop("align", "Start"))
-		var arrange := String(prop("arrange", "Start"))
+		var align := MWLuaUiAlign.name_of(prop("align", 0))
+		var arrange := MWLuaUiAlign.name_of(prop("arrange", 0))
 		var p_pos := RendererUtil.align_size(prim.call(flex_size) - grow_size, prim.call(cs), align)
 		for w in children:
 			var s: Vector2i = w.calculate_size()
@@ -268,6 +268,14 @@ class Ext:
 			w.update_coord()
 
 	# LuaContainer::updateSizeToFit
+	# WidgetExtension::setChildren → updateChildren (przy budowie drzewa, od liści): LuaFlex – rozmiar dzieci i ich
+	# rozmieszczenie, LuaContainer – updateSizeToFit; bez tego zakotwiczenie (anchor) liczyło się z rozmiarem 0
+	func update_children() -> void:
+		if type == "Flex":
+			update_flex_children()
+		elif type == "Container":
+			update_size_to_fit()
+
 	func update_size_to_fit() -> void:
 		var inner := Vector2i.ZERO
 		for w in children:
@@ -279,6 +287,13 @@ class Ext:
 			outer = outer.max(c.position + c.size)
 		inner_size = inner
 		outer_size = outer
+
+class MWLuaUiAlign:
+	## LuaUi::Alignment: Start = 0, Center = 1, End = 2 (ui.ALIGNMENT); nazwa dopuszczona dla zgodności wstecznej
+	static func name_of(v) -> String:
+		if v is int or v is float:
+			return ["Start", "Center", "End"][clampi(int(v), 0, 2)]
+		return String(v) if v != null else "Start"
 
 class RendererUtil:
 	static func align_size(container: int, content: int, a: String) -> int:
@@ -298,14 +313,31 @@ func _input(e: InputEvent) -> void:
 	if host != null:
 		host.on_input(e)
 
+## Warstwy openmw_layers.xml przeplecione z warstwami okien portu (CanvasLayer): HUD 5, okna gry 20–25, MainMenu
+## 40, Settings 41, Notification portu (komunikaty) 45, ekran ładowania 59 … – okna Lua („Windows”) nad oknami
+## portu, ale pod menu głównym i komunikatami (warstwa Notification OpenMW jest nad Windows).
+const LAYER_CANVAS := {"Scene": 1, "FadeToBlack": 4, "HitOverlay": 4, "HUD": 5, "JournalBooks": 22, "Windows": 26,
+	"DragAndDrop": 27, "DrowningBar": 28, "MainMenuBackground": 39, "MainMenu": 40, "Settings": 41,
+	"ControllerButtons": 44, "LoadingScreenBackground": 58, "LoadingScreen": 59, "Debug": 62, "Console": 63,
+	"Modal": 64, "Popup": 65, "Notification": 66, "Video": 120, "InputBlocker": 121, "Pointer": 122}
+
 func _add_layer(index: int, lname: String, interactive: bool) -> void:
+	var cl := CanvasLayer.new()
+	cl.name = "Layer_" + lname
+	var ci := 26
+	if LAYER_CANVAS.has(lname):
+		ci = int(LAYER_CANVAS[lname])
+	elif index > 0 and index - 1 < layers.size():
+		ci = int((layers[index - 1].canvas as CanvasLayer).layer)    # własna warstwa: obok sąsiedniej
+	cl.layer = ci
 	var c := Control.new()
-	c.name = "Layer_" + lname
+	c.name = "Root"
 	c.set_anchors_preset(Control.PRESET_FULL_RECT)
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(c)
-	move_child(c, index)
-	layers.insert(index, {"name": lname, "interactive": interactive, "node": c})
+	cl.add_child(c)
+	add_child(cl)
+	move_child(cl, mini(index, get_child_count() - 1))
+	layers.insert(index, {"name": lname, "interactive": interactive, "node": c, "canvas": cl})
 
 func layer_size() -> Vector2i:
 	var vp := get_viewport()
@@ -471,6 +503,8 @@ func _build(node: Dictionary, _is_root: bool) -> Ext:
 		ce.template_child = false
 		e.children.append(ce)
 		e.slot.control.add_child(ce.control)
+	e.update_children()
+	e.update_coord()                       # updateWidget: ext->updateCoord() każdego węzła (od liści)
 	_connect_events(e)
 	return e
 
@@ -501,11 +535,15 @@ func style_label(l: Label, e: Ext) -> void:
 		l.add_theme_constant_override("shadow_offset_x", 1)
 		l.add_theme_constant_override("shadow_offset_y", 1)
 	var multiline := bool(e.prop("multiline", false))
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if bool(e.prop("wordWrap", false)) and multiline else TextServer.AUTOWRAP_OFF
+	# MyGUI EditBox (LuaText: setEditWordWrap) zawija wg szerokości widżetu także bez multiline; tekst bez
+	# autoSize jest przycinany do prostokąta widżetu
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if bool(e.prop("wordWrap", false)) else TextServer.AUTOWRAP_OFF
+	if e.type == "Text" and e.control != null:
+		e.control.clip_contents = not bool(e.prop("autoSize", true))
 	if not multiline:
 		l.text = l.text.replace("\n", " ")
-	l.horizontal_alignment = _h_align(String(e.prop("textAlignH", "Start")))
-	l.vertical_alignment = _v_align(String(e.prop("textAlignV", "Start")))
+	l.horizontal_alignment = _h_align(MWLuaUiAlign.name_of(e.prop("textAlignH", 0)))
+	l.vertical_alignment = _v_align(MWLuaUiAlign.name_of(e.prop("textAlignV", 0)))
 
 func text_size(l: Label) -> Vector2i:
 	var f: Font = l.get_theme_font("font")
@@ -540,7 +578,7 @@ func style_edit(ed: Control, e: Ext) -> void:
 	if ed is TextEdit:
 		(ed as TextEdit).wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY if bool(e.prop("wordWrap", false)) else TextEdit.LINE_WRAPPING_NONE
 	if ed is LineEdit:
-		(ed as LineEdit).alignment = _h_align(String(e.prop("textAlignH", "Start")))
+		(ed as LineEdit).alignment = _h_align(MWLuaUiAlign.name_of(e.prop("textAlignH", 0)))
 	if String(ed.get("text")) != t:
 		ed.set_block_signals(true)
 		ed.set("text", t)
@@ -745,7 +783,7 @@ func dump(element_id: int) -> String:
 	return _dump(e, 0) if e != null else ""
 
 func _dump(e: Ext, depth: int) -> String:
-	var out := "  ".repeat(depth) + "%s:%s%s\n" % [e.type, e.name, " [root %d]" % e.element_id if e.is_root() else ""]
+	var out := "  ".repeat(depth) + "%s:%s%s %s\n" % [e.type, e.name, " [root %d]" % e.element_id if e.is_root() else "", e.coord]
 	for c in e.template_children:
 		out += "  ".repeat(depth + 1) + "(t)" + _dump(c, depth + 1).strip_edges(true, false) + "\n"
 	for c in e.children:

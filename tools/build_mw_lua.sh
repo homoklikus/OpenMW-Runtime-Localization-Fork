@@ -1,7 +1,10 @@
 #!/bin/bash
 # Etap 11B: pobranie przypiętych zależności, kompilacja i instalacja GDExtension mw_lua (rdzeń Lua OpenMW 0.51).
 #
-#   bash tools/build_mw_lua.sh [--godot ŚCIEŻKA_DO_GODOTA] [--jobs N] [--release]
+#   bash tools/build_mw_lua.sh [--godot ŚCIEŻKA_DO_GODOTA] [--jobs N] [--release] [--fetch-only]
+#
+# --fetch-only: tylko krok 1 (pobranie i sprawdzenie źródeł, łatki) – np. w środowisku z siecią, gdy kompilacja
+# odbywa się potem w innym (bez sieci) na tym samym katalogu.
 #
 # Kroki (każdy pomijany, gdy wynik już jest i pasuje do przypiętej wersji):
 #  1. gdextension_lua/third_party/: OpenMW (tag openmw-0.51.0, tylko potrzebne katalogi), LuaJIT, OpenSceneGraph
@@ -16,11 +19,13 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GODOT=""
 JOBS="$(nproc 2>/dev/null || echo 2)"
 TARGET=template_debug
+FETCH_ONLY=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --godot) GODOT="$2"; shift 2;;
     --jobs) JOBS="$2"; shift 2;;
     --release) TARGET=template_release; shift;;
+    --fetch-only) FETCH_ONLY=1; shift;;
     *) echo "nieznana opcja $1"; exit 2;;
   esac
 done
@@ -48,12 +53,20 @@ log() { echo "== mw_lua: $*"; }
 for t in git make cc c++ python3; do
   command -v "$t" >/dev/null || { echo "BŁĄD: brak narzędzia $t (Debian: apt install build-essential git python3-venv)"; exit 1; }
 done
-SCONS="$TP/venv/bin/scons"
-if [[ "$("$SCONS" --version 2>/dev/null | grep -o "v$SCONS_VERSION")" != "v$SCONS_VERSION" ]]; then
+# scons to czysty Python: venv utworzony innym interpreterem (np. w drugim środowisku na tym samym katalogu)
+# działa przez python3 -m SCons z jego site-packages
+SCONS=("$TP/venv/bin/scons")
+scons_ok() { [[ "$("${SCONS[@]}" --version 2>/dev/null | grep -o "v$SCONS_VERSION")" == "v$SCONS_VERSION" ]]; }
+if ! scons_ok; then
+  SP="$(ls -d "$TP"/venv/lib/python3*/site-packages 2>/dev/null | head -1 || true)"
+  [[ -n "$SP" ]] && SCONS=(env PYTHONPATH="$SP" python3 -m SCons)
+fi
+if [[ $FETCH_ONLY -eq 0 ]] && ! scons_ok; then
   log "instalacja scons $SCONS_VERSION w $TP/venv"
   rm -rf "$TP/venv"
   python3 -m venv "$TP/venv" && "$TP/venv/bin/pip" install -q "scons==$SCONS_VERSION" \
     || { echo "BŁĄD: nie udało się zainstalować scons (python3-venv, dostęp do PyPI)"; exit 1; }
+  SCONS=("$TP/venv/bin/scons")
 fi
 
 check_commit() {  # katalog oczekiwany_commit
@@ -138,6 +151,10 @@ mkdir -p "$ROOT/gdextension_lua/gen"
 awk '/static const char \*SDL_scancode_names\[SDL_NUM_SCANCODES\] = \{/{f=1} f{print} f&&/^};/{exit}' \
     "$TP/sdl2/src/events/SDL_keyboard.c" > "$ROOT/gdextension_lua/gen/sdl_scancode_names.inc"
 [[ -s "$ROOT/gdextension_lua/gen/sdl_scancode_names.inc" ]] || { echo "BŁĄD: brak SDL_scancode_names"; exit 1; }
+if [[ $FETCH_ONLY -eq 1 ]]; then
+  log "źródła pobrane i sprawdzone (--fetch-only)"
+  exit 0
+fi
 
 # 2. LuaJIT
 # LUAJIT_ENABLE_CHECKHOOK: kod skompilowany przez JIT sprawdza haki, więc limit instrukcji na wywołanie
@@ -165,7 +182,7 @@ fi
 
 # 3. godot-cpp + mw_lua (scons buduje godot-cpp przy pierwszym przebiegu)
 log "budowanie mw_lua ($TARGET)"
-(cd "$ROOT/gdextension_lua" && "$SCONS" -j"$JOBS" platform=linux target="$TARGET" GODOT_CPP="$TP/godot-cpp" \
+(cd "$ROOT/gdextension_lua" && "${SCONS[@]}" -j"$JOBS" platform=linux target="$TARGET" GODOT_CPP="$TP/godot-cpp" \
   build_profile="$ROOT/gdextension/build_profile.json")
 
 # 4. zasoby Lua

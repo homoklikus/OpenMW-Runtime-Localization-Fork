@@ -90,8 +90,9 @@
   "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
  },
  "core.API_REVISION": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_api.gd"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api11b.json",
+  "note": "129 (OpenMW 0.51.0)"
  },
  "core.sendGlobalEvent": {
   "status": "zaimplementowane",
@@ -114,8 +115,9 @@
   "test": "godot/tests/test_lua_api.gd"
  },
  "core.getGMST": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_api.gd"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/api11b.json",
+  "note": "rekordy GMST + domyślne z esmfallbacks.lua"
  },
  "core.contentFiles": {
   "status": "zaimplementowane",
@@ -1149,88 +1151,86 @@
  },
  "ui.create": {
   "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px)"
  },
  "ui.updateAll": {
   "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px)"
  },
  "ui.Element*": {
   "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px)"
  },
  "ui.Layout*": {
   "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px)"
  },
  "ui.Template*": {
   "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px)"
  },
  "ui.TYPE*": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json"
  },
  "ui.ALIGNMENT*": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json",
+  "note": "Start = 0, Center = 1, End = 2 (LuaUi::Alignment) – wcześniej nazwy; błąd znaleziony porównaniem"
  },
  "ui.MouseEvent*": {
   "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px)"
  },
  "ui.texture": {
   "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px)"
  },
  "ui.TextureResource*": {
   "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px)"
  },
  "ui.layers": {
   "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px)"
  },
  "ui.Layer*": {
   "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px)"
  },
  "ui.Layers*": {
   "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px)"
  },
  "ui.screenSize": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json"
  },
  "ui.registerSettingsPage": {
   "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px)"
  },
  "ui.removeSettingsPage": {
   "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px)"
  },
  "ui.SettingsPageOptions*": {
   "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją); widżety w Godocie (mw_lua_ui.gd – WidgetExtension, Flex, Container, Text, TextEdit, Image, Window)"
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json",
+  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px)"
  },
  "ui.showMessage": {
   "status": "zaimplementowane",
@@ -1630,7 +1630,16 @@
  },
  "interfaces.*": {
   "status": "częściowe",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/pcp.json",
   "note": "I.Settings, I.MWUI, I.UI, I.SkillProgression – oryginalne skrypty OpenMW (godot/mwlua/builtin_scripts.json); pozostałe interfejsy – skrypty zablokowane"
+ },
+ "core.stats": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json"
+ },
+ "types.Player": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_pcp.gd",
+  "note": "tabela typu; funkcje – osobne wiersze"
  }
 }

@@ -1,0 +1,11 @@
+{
+  "name": "pcp",
+  "description": "Etap 11B: Potential Character Progression 1.1.1 (MIT) – ustawienia (I.Settings, storage gracza), rozwój postaci przez I.SkillProgression (potencjał atrybutów, postęp poziomu, dane umiejętności), okno awansu (I.UI LevelUp → LevelUpDialog moda), zakończenie menu (zdarzenie moda), zdrowie. GMST z PotentialCharacterProgression.omwaddon przepisane na wtyczkę świata syntetycznego.",
+  "mods": [{"dir": "$MODS/Qlonever_pcp-openmw/00 Core", "omwscripts": "PotentialCharacterProgression.omwscripts"}],
+  "gmst_plugin": {"src": "$MODS/Qlonever_pcp-openmw/00 Core/PotentialCharacterProgression.omwaddon", "name": "mwg_pcp_cmp.esp"},
+  "probe": "pcp_global.lua",
+  "probe_player": "pcp_player.lua",
+  "builtin": true,
+  "timeout": 90,
+  "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+}

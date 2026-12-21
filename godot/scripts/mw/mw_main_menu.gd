@@ -30,18 +30,40 @@ func _ready() -> void:
 		if visible:
 			update_menu())
 
+var opened := false                # GM_MainMenu na stosie trybów
+var covered := false               # wyższy tryb GUI (np. LevelUp z Lua) – okna MainMenu ukryte (GuiModeState::update)
+
 func is_open() -> bool:
-	return visible
+	return opened
+
+var base_depth := 0                # tryby pod GM_MainMenu w chwili otwarcia (MainMenu na wierzchu)
 
 func open() -> void:
+	if not opened:
+		base_depth = main.gui.stack.size() if main != null and main.get("gui") != null and main.gui != null else 0
+	opened = true
+	covered = false
 	visible = true
 	update_menu()
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func close() -> void:
+	opened = false
 	visible = false
 	_show_background(false)
+
+## pushGuiMode innego trybu nad GM_MainMenu ukrywa jego okna, zdjęcie ostatniego z nich – pokazuje je ponownie.
+func set_covered_by(depth: int) -> void:
+	set_covered(opened and depth > base_depth)
+
+func set_covered(c: bool) -> void:
+	if covered == c:
+		return
+	covered = c
+	visible = opened and not c
+	if visible:
+		update_menu()
 
 func _scale() -> float:
 	return UI.ui_scale()

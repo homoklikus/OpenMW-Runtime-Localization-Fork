@@ -69,6 +69,12 @@ def write_lua_test(data_dir: Path) -> Path:
     esp = data_dir / "mwg_lua.esp"
     esp.write_bytes(W.header([("mwg_synthtown.esm", 0), ("mwg_actors.esp", 0)], len(recs),
                              desc="synthetic Lua test", is_master=False) + b"".join(recs))
+    # plik reguł przejść animacji „moda” obok animacji modelu (animation-config.yaml – test_anim_blend: eksport
+    # konwertera do world/anim_blend.json); treść własna testu
+    yml = data_dir / "meshes" / "mwgtest" / "xanim.yaml"
+    yml.parent.mkdir(parents=True, exist_ok=True)
+    yml.write_text('# synthetic mod rules\nblending_rules:\n  - from: "walkforward"\n    to: "runforward"\n'
+                   '    easing: "sineInOut"\n    duration: 0.9\n', encoding="utf-8")
     return esp
 
 

@@ -99,7 +99,7 @@ func _run() -> void:
 	check(int(main.player_stats().get("level", 1)) == level0 + 1, "poziom +1 (PCP showMenu)")
 	check(_errors().is_empty(), "showMenu bez błędów: %s" % [_errors().slice(0, 5)])
 	var ui = lh.ui_renderer
-	if eid >= 0 and ui.find_named(eid, "autoButton") == null:
+	if eid >= 0 and (ui.find_named(eid, "autoButton") == null or OS.get_environment("MWG_UI_DUMP") != ""):
 		print(ui.dump(eid))
 	if eid >= 0 and ui.find_named(eid, "autoButton") != null:
 		ui.click(ui.find_named(eid, "autoButton"))

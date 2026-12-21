@@ -370,8 +370,9 @@ func _set_player_stat(st: Dictionary, kind: String, index, prop: String, value) 
 							st["dyn_base"] = {}
 						st.dyn_base[k] = [float(value), keys.get(k, [])]
 				"current":
-					# DynamicStat::setCurrent(value, allowDecreaseBelowZero = true, allowIncreaseAboveModified = true)
-					st[k] = float(value)
+					# DynamicStat::setCurrent(value, allowDecreaseBelowZero = true, allowIncreaseAboveModified = true);
+					# CreatureStats::setDynamic: zdrowie < 1 → śmierć i bieżące zdrowie 0
+					st[k] = 0.0 if k == "health" and float(value) < 1.0 else float(value)
 				"modifier":
 					if not st.get("lua_dyn_mod") is Dictionary:
 						st["lua_dyn_mod"] = {}
@@ -790,8 +791,19 @@ func _apply_window_disabled(window_id: String) -> void:
 ## zastąpiła Lua (wtedy tryb nie ma własnych okien silnika); inaczej błąd w dzienniku.
 func set_mode_stack(new_stack: Array, arg) -> void:
 	var cur := mode_stack()
-	if not cur.is_empty() and cur[0] == "MainMenu":
+	var mm_open: bool = not cur.is_empty() and cur[0] == "MainMenu"
+	if mm_open:
 		cur.remove_at(0)
+	# GM_MainMenu (w porcie poza stosem trybów – mw_main_menu.gd, pod trybami ze stosu)
+	var want: Array = new_stack.duplicate()
+	var mm_want: bool = not want.is_empty() and String(want[0]) == "MainMenu"
+	if mm_want:
+		want.remove_at(0)
+	new_stack = want
+	if mm_open and not mm_want:
+		main.close_main_menu()
+	elif mm_want and not mm_open:
+		main.open_main_menu()
 	var common := 0
 	while common < mini(cur.size(), new_stack.size()) and cur[common] == String(new_stack[common]):
 		common += 1

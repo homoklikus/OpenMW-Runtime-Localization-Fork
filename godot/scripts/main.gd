@@ -2273,16 +2273,30 @@ func _player_died() -> void:
 		t = player_body.play_death(player != null and bool(player.swimming), kd and not fat_out, kd and fat_out)
 	# czas animacji śmierci – czas gry (skala czasu jak animacje; wcześniej czas rzeczywisty: przy długich klatkach
 	# pytanie o wczytanie pojawiało się przed końcem animacji liczonej w klatkach – test_camera w pełnym przebiegu)
-	get_tree().create_timer(t if t > 0.0 else DEATH_ANIM_SECONDS, true, false, false).timeout.connect(ask_load_recent)
+	# bez grupy śmierci (playRandomDeath bez animacji): isAnimPlaying(mCurrentDeath) = false – w następnej klatce
+	# Result_DeathAnimJustFinished i askLoadRecent
+	if t > 0.0:
+		get_tree().create_timer(t, true, false, false).timeout.connect(ask_load_recent)
+	else:
+		get_tree().process_frame.connect(ask_load_recent, CONNECT_ONE_SHOT)
 
-const DEATH_ANIM_SECONDS := 3.0         # bez grupy śmierci w szkielecie gracza
+## Postać gracza zbudowana (rasa/klasa/atrybuty) – kontrola śmierci killDeadActors nie dotyczy danych zerowych.
+func _player_built() -> bool:
+	if combat != null and combat.max_health(combat.player_fighter()) > 0.0:
+		return true
+	for a in player_stats().get("attributes", []):
+		if float(a) > 0.0:
+			return true
+	return false
+
+const DEATH_ANIM_SECONDS := 3.0         # zgodność (test_start_game): górna granica oczekiwania na pytanie
 
 ## Resurrect na graczu (StateManager::resumeGame): koniec gry cofnięty, pytanie o wczytanie już się nie pojawi.
 func resume_after_death() -> void:
 	if game_state == "ended":
 		game_state = "running"
 	# CreatureStats::resurrect: zdrowie = maksimum – inaczej kontrola śmierci w _process zabiłaby gracza ponownie
-	if combat != null and float(player_stats().get("health", 1.0)) <= 0.0:
+	if combat != null and float(player_stats().get("health", 1.0)) < 1.0:
 		player_stats()["health"] = float(combat.max_health(combat.player_fighter()))
 		player_stats().erase("has_died")
 	_death_handled = false
@@ -3140,9 +3154,10 @@ func _process(_d: float) -> void:
 		_update_player_rpg(_d)
 		# Actors::update → killDeadActors: śmierć gracza z każdego źródła (cios, czar, skrypt SetHealth, choroba);
 		# is_dead(gracz) wynika z samego zdrowia, więc ścieżki „health ≤ 0 i nie martwy” nie widziały śmierci gracza
-		# (maksimum > 0: postać zbudowana – dane bez ras/klas, np. test launchera, mają same zera)
+		# CreatureStats::setDynamic: zdrowie < 1 → mDead (także przy ujemnym maksimum, np. z Lua – PCP)
+		# (postać zbudowana: dane bez ras/klas, np. test launchera, mają same zera – tam bez śmierci)
 		if game_state == "running" and not _death_handled and combat != null \
-				and float(player_stats().get("health", 1.0)) <= 0.0 and combat.max_health(combat.player_fighter()) > 0.0:
+				and float(player_stats().get("health", 1.0)) < 1.0 and _player_built():
 			on_actor_died(combat.player_fighter(), {})
 		_update_werewolf_view()
 		if ai != null and player_body != null:              # setVisibility(1) gracza: Niewidzialność, Kameleon
@@ -5212,14 +5227,20 @@ func _startup_sequence() -> void:
 func open_main_menu() -> void:
 	if main_menu == null:
 		return
+	var was_open: bool = main_menu.is_open()
 	main_menu.open()
 	if game_state != "nogame":
 		get_tree().paused = true
+	if not was_open and lua_host != null:
+		lua_host.on_ui_mode_changed()       # pushGuiMode(GM_MainMenu) → LuaManager::uiModeChanged
 
 func close_main_menu() -> void:
 	if main_menu == null:
 		return
+	var was_open: bool = main_menu.is_open()
 	main_menu.close()
+	if was_open and lua_host != null:
+		lua_host.on_ui_mode_changed()       # popGuiMode(GM_MainMenu)
 	if game_state == "running" and not (msgbox != null and is_instance_valid(msgbox) and msgbox.visible):
 		release_gui_pause()
 		if DisplayServer.get_name() != "headless":

@@ -137,9 +137,18 @@ func clear() -> void:
 
 ## WindowManager::pushGuiMode/popGuiMode/removeGuiMode → LuaManager::uiModeChanged (scripts/omw/ui.lua)
 func _notify_lua() -> void:
+	_cover_main_menu()
 	var lh = main.get("lua_host") if main != null else null
 	if lh != null:
 		lh.on_ui_mode_changed()
+
+## Menu główne (GM_MainMenu) pod trybami ze stosu: ukryte, gdy nad nim jest inny tryb.
+func _cover_main_menu() -> void:
+	var mm = main.get("main_menu") if main != null else null
+	if mm != null and mm.has_method("set_covered_by"):
+		if stack.size() < mm.base_depth:
+			mm.base_depth = stack.size()
+		mm.set_covered_by(stack.size())
 
 ## GuiModeState::update: okno wspólne z trybem docelowym (np. ekwipunek w handlu) nie jest ukrywane.
 func _set_visible(windows: Array, on: bool, keep: Array, resumed := false) -> void:

@@ -32,7 +32,31 @@ HANDLERS = {"global": {"onNewGame", "onPlayerAdded", "onObjectActive", "onActorA
             "menu": {"onStateChanged"}}
 IMPLEMENTED_HANDLERS = {"onNewGame", "onPlayerAdded", "onObjectActive", "onActorActive", "onItemActive", "onActivate",
                         "onActive", "onInactive", "onTeleported", "onActivated", "onConsume", "onInit", "onUpdate",
-                        "onSave", "onLoad", "onInterfaceOverride", "onFrame", "onQuestUpdate"}
+                        "onSave", "onLoad", "onInterfaceOverride", "onFrame", "onQuestUpdate",
+                        # 11B: InputProcessor (wejście Godota → zdarzenia SDL), skrypty MENU, konsola
+                        "onKeyPress", "onKeyRelease", "onControllerButtonPress", "onControllerButtonRelease",
+                        "onMouseButtonPress", "onMouseButtonRelease", "onMouseWheel", "onConsoleCommand",
+                        "onStateChanged"}
+
+
+def builtin_interfaces() -> set:
+    """Interfejsy dostarczane przez włączone wbudowane skrypty OpenMW (godot/mwlua/builtin_scripts.json)."""
+    p = ROOT / "godot" / "mwlua" / "builtin_scripts.json"
+    names = set()
+    try:
+        cfg = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return names
+    omw = ROOT / "gdextension_lua" / "third_party" / "openmw" / "files"
+    for rel in cfg.get("enabled", []):
+        path = rel if isinstance(rel, str) else rel.get("script", "")
+        for base in (omw / "data", omw / "data-mw"):
+            f = base / path
+            if f.is_file():
+                m = re.search(r"interfaceName\s*=\s*['\"](\w+)['\"]", f.read_text(encoding="utf-8", errors="replace"))
+                if m:
+                    names.add(m.group(1))
+    return names
 
 
 def scripts_of(mod: Path) -> dict:
@@ -78,10 +102,17 @@ def analyze(mod: Path) -> dict:
         if st.get("status", "brak") == "brak" and name.startswith("self."):
             st = lookup(status, "core.GameObject." + name.split(".", 1)[1])   # SelfObject jest obiektem gry
         rows.append({"symbol": name, "status": st.get("status", "brak"), "files": sorted(used[name])})
-    ready = all(r["status"] in ("zgodne", "oryginał") for r in rows) and not interfaces \
+    provided = builtin_interfaces()
+    texts = "\n".join((mod / rel).read_text(encoding="utf-8", errors="replace") for rel in scripts_of(mod))
+    # interfejs używany tylko warunkowo („if I.CSC then”) – opcjonalny (inny mod)
+    optional = {i.split(".")[0] for i in interfaces
+                if re.search(r"\bif\s+(not\s+)?I\.%s\b" % re.escape(i.split(".")[0]), texts)}
+    missing_if = sorted({i.split(".")[0] for i in interfaces} - provided - optional)
+    ready = all(r["status"] in ("zgodne", "oryginał") for r in rows) and not missing_if \
         and handlers <= IMPLEMENTED_HANDLERS
     return {"mod": mod.name, "symbols": rows, "interfaces": sorted(interfaces), "handlers": sorted(handlers),
             "handlers_missing": sorted(handlers - IMPLEMENTED_HANDLERS),
+            "interfaces_missing": missing_if, "interfaces_optional": sorted(optional),
             "summary": {s: sum(1 for r in rows if r["status"] == s) for s in
                         ("oryginał", "zgodne", "zaimplementowane", "częściowe", "brak")},
             "api_ready": ready}
@@ -96,6 +127,8 @@ def main() -> int:
         print(f"{rep['mod']}: gotowy do odblokowania (API) = {rep['api_ready']}; {rep['summary']}")
         print("  interfejsy:", ", ".join(rep["interfaces"]) or "—")
         print("  handlery:", ", ".join(rep["handlers"]), "| brak:", ", ".join(rep["handlers_missing"]) or "—")
+        print("  interfejsy bez dostawcy:", ", ".join(rep["interfaces_missing"]) or "—",
+              "| opcjonalne:", ", ".join(rep["interfaces_optional"]) or "—")
         for r in rep["symbols"]:
             if r["status"] not in ("zgodne", "oryginał"):
                 print(f"  {r['status']:16} {r['symbol']}")

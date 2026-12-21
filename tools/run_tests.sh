@@ -308,7 +308,7 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
     --pos=2300,2400,900 --lua-builtin=1 --lua-data="$LB" --lua-scripts="$LB/mwgbuiltin.omwscripts"
   if [[ -n "${OMW:-}" && -x "$OMW/openmw-0.51.0-Linux-64Bit/openmw.x86_64" ]] && command -v Xvfb >/dev/null; then
     # API 11B (stats, l10n, markup, vfs, storage, input, ui, interfejsy, kamera, animacje) – OpenMW 0.51 = port
-    if GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_11b" --case api11b --omw "$OMW" \
+    if GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_11b" --case api11b --omw "$OMW" --display 87 \
          --openmw-src "$ROOT/gdextension_lua/third_party/openmw" > "$WORK/lua_compare_11b.log" 2>&1; then
       pass "lua_compare api11b (OpenMW 0.51 = OpenMWGodot)"
     else
@@ -326,6 +326,17 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
     rm -rf "$WORK/lua_pcp_saves"
     run_gd test_lua_pcp.gd --data="$WORK/lua_pcp_out" --project="$WORK/project_lua_pcp" --saves="$WORK/lua_pcp_saves" \
       --pos=2300,2400,900 --lua-builtin=1 --lua-data="$PCP" --lua-scripts="$PCP/PotentialCharacterProgression.omwscripts"
+    if [[ -n "${OMW:-}" && -x "$OMW/openmw-0.51.0-Linux-64Bit/openmw.x86_64" ]] && command -v Xvfb >/dev/null; then
+      # PCP w OpenMW 0.51 i w porcie: ustawienia, rozwój postaci, okno awansu, zakończenie menu, zdrowie/śmierć
+      if MODS="$(dirname "$(dirname "$PCP")")" GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_pcp" \
+           --case pcp --omw "$OMW" --display 85 --openmw-src "$ROOT/gdextension_lua/third_party/openmw" \
+           > "$WORK/lua_compare_pcp.log" 2>&1; then
+        pass "lua_compare pcp (OpenMW 0.51 = OpenMWGodot)"
+      else
+        tail -40 "$WORK/lua_compare_pcp.log"; echo "BŁĄD: lua_compare pcp"
+        [[ $KEEP_GOING -eq 1 ]] || exit 1
+        FAILED+=("lua_compare_pcp"); fi
+    fi
   else
     echo "POMINIĘTO: test_lua_pcp.gd (brak klonu Qlonever/pcp-openmw w MWGODOT_LUA_MODS)"
   fi

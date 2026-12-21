@@ -387,7 +387,7 @@ function M.package(menu)
     })
     api.layers = layersProxy
     api.TYPE = strictReadOnly(TYPE)
-    api.ALIGNMENT = strictReadOnly({ Start = 'Start', Center = 'Center', End = 'End' })
+    api.ALIGNMENT = strictReadOnly({ Start = 0, Center = 1, End = 2 })   -- LuaUi::Alignment (alignment.hpp)
     api.registerSettingsPage = registerSettingsPage
     api.removeSettingsPage = removeSettingsPage
     api.texture = function(options)

@@ -42,7 +42,28 @@ def _case(path: str) -> dict:
     mods_root = os.environ.get("MODS", str(Path.home() / "e11mods"))
     for m in c.get("mods", []):
         m["dir"] = m["dir"].replace("$MODS", mods_root)
+    if c.get("gmst_plugin"):
+        c["gmst_plugin"]["src"] = c["gmst_plugin"]["src"].replace("$MODS", mods_root)
     return c
+
+
+def prepare_case(work: Path, case: dict, openmw_src: Path) -> Path:
+    """GMST z wtyczki moda (master Morrowind.esm) przepisane na wtyczkę świata porównania (master mwg_luacmp.esm),
+    osobna konwersja portu DIR/port_<przypadek>. Bez wtyczki – wspólne DIR/port."""
+    g = case.get("gmst_plugin")
+    if not g:
+        return work / "port"
+    sys.path.insert(0, str(ROOT / "converter"))
+    from mwconv.synthetic_lua import write_plugin_gmsts
+    write_plugin_gmsts(Path(g["src"]), work / "data" / g["name"], master=CONTENT,
+                       default_gmsts=openmw_src / "apps/opencs/model/world/defaultgmsts.cpp")
+    out = work / f"port_{case['name']}"
+    r = subprocess.run([sys.executable, "-m", "mwconv", "convert", "--data", str(work / "data"), "--content", CONTENT,
+                        "--content", g["name"], "--cell", CELL, "--out", str(out)], cwd=ROOT / "converter",
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit("konwersja: " + r.stderr[-2000:])
+    return out
 
 
 def _probe_dir(work: Path, case: dict) -> Path:
@@ -79,9 +100,27 @@ def _xvfb(display: int):
     return p
 
 
-def _wait(proc, log: Path, timeout: float, done_marker: str) -> str:
+def _shots(log: Path, display: int, prefix: Path, taken: set) -> None:
+    """Wiersz sondy „RLF_SHOT <nazwa>” → zrzut ekranu Xvfb (ImageMagick import) DIR/<przypadek>.<silnik>.<nazwa>.png
+    – porównanie wyglądu okien modów (oceniane wzrokowo; dane bez zasobów gry, więc bez tekstur Bethesdy)."""
+    if not log.is_file():
+        return
+    for m in re.finditer(r"RLF_SHOT (\w+)", log.read_text(errors="replace")):
+        name = m.group(1)
+        if name in taken:
+            continue
+        taken.add(name)
+        time.sleep(0.3)
+        subprocess.run(["import", "-display", f":{display}", "-window", "root", f"{prefix}.{name}.png"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, check=False)
+
+
+def _wait(proc, log: Path, timeout: float, done_marker: str, display: int = 0, shot_prefix: Path | None = None) -> str:
     end = time.time() + timeout
+    taken: set = set()
     while time.time() < end:
+        if shot_prefix is not None:
+            _shots(log, display, shot_prefix, taken)
         if proc.poll() is not None:
             if log.is_file() and done_marker in log.read_text(errors="replace"):
                 return "done"            # core.quit() po wierszu DONE
@@ -120,6 +159,8 @@ def run_omw(work: Path, case: dict, omw: Path, display: int, timeout: float) -> 
         lines.append(f'data="{m["dir"]}"')
     lines.append(f'data="{probe}"')
     lines.append(f"content={CONTENT}")
+    if case.get("gmst_plugin"):
+        lines.append(f"content={case['gmst_plugin']['name']}")
     for m in case.get("mods", []):
         lines.append(f"content={m['omwscripts']}")
     lines.append("content=rlfprobe.omwscripts")
@@ -144,7 +185,7 @@ def run_omw(work: Path, case: dict, omw: Path, display: int, timeout: float) -> 
     try:
         with open(log, "w") as out:
             p = subprocess.Popen(cmd, cwd=rel, env=env, stdout=out, stderr=subprocess.STDOUT)
-            status = _wait(p, log, timeout, "RLF_LUA DONE")
+            status = _wait(p, log, timeout, "RLF_LUA DONE", display, work / f"{case['name']}.omw")
             if p.poll() is None:
                 p.terminate()
                 try:
@@ -159,13 +200,14 @@ def run_omw(work: Path, case: dict, omw: Path, display: int, timeout: float) -> 
     return res
 
 
-def run_godot(work: Path, case: dict, godot: str, display: int, timeout: float) -> dict:
+def run_godot(work: Path, case: dict, godot: str, display: int, timeout: float, port: Path | None = None) -> dict:
     probe = _probe_dir(work, case)
+    port = port or work / "port"
     dirs = [m["dir"] for m in case.get("mods", [])] + [str(probe)]
     files = [str(Path(m["dir"]) / m["omwscripts"]) for m in case.get("mods", [])] + [str(probe / "rlfprobe.omwscripts")]
     proj = work / f"godot_proj_{case['name']}"
     shutil.rmtree(proj, ignore_errors=True)
-    cmd = [godot, "--path", str(ROOT / "godot"), "--", f"--data={work / 'port'}", f"--project={proj}",
+    cmd = [godot, "--path", str(ROOT / "godot"), "--resolution", "800x600", "--position", "0,0", "--", f"--data={port}", f"--project={proj}",
            f"--cell={CELL}", f"--lua-data={';'.join(dirs)}", f"--lua-scripts={';'.join(files)}", "--seed=1"]
     if case.get("builtin"):                # wbudowane skrypty OpenMW (lista dozwolonych portu) – OpenMW ma je zawsze
         cmd.append("--lua-builtin=1")
@@ -174,7 +216,7 @@ def run_godot(work: Path, case: dict, godot: str, display: int, timeout: float) 
     try:
         with open(log, "w") as out:
             p = subprocess.Popen(cmd, env=dict(os.environ, DISPLAY=f":{display}"), stdout=out, stderr=subprocess.STDOUT)
-            status = _wait(p, log, timeout, "RLF_LUA DONE")
+            status = _wait(p, log, timeout, "RLF_LUA DONE", display, work / f"{case['name']}.godot")
             if p.poll() is None:
                 p.terminate()
                 try:
@@ -241,11 +283,15 @@ def main() -> int:
         if a.cmd == "prepare":
             return 0
     case = _case(a.case)
+    timeout = max(a.timeout, float(case.get("timeout", 0)))
+    port = work / "port"
+    if a.cmd in ("omw", "godot", "all"):
+        port = prepare_case(work, case, Path(a.openmw_src))
     if a.cmd in ("omw", "all"):
-        r = run_omw(work, case, Path(a.omw), a.display, a.timeout)
+        r = run_omw(work, case, Path(a.omw), a.display, timeout)
         print("openmw:", r["status"], len(r["actors"]), "aktorów")
     if a.cmd in ("godot", "all"):
-        r = run_godot(work, case, a.godot, a.display + 1, a.timeout)
+        r = run_godot(work, case, a.godot, a.display + 1, timeout, port)
         print("openmwgodot:", r["status"], len(r["actors"]), "aktorów")
     if a.cmd in ("diff", "all"):
         rep = diff(work, case)

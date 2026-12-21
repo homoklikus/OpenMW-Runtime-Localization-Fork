@@ -212,6 +212,15 @@ func _run() -> void:
 	# --- śmierć: kamera trzeciej osoby, zmiana na pierwszą w kolejce do końca animacji śmierci ---
 	# czas gry spowolniony od śmierci do sprawdzenia kolejki: animacja śmierci (≥ 3 s czasu gry) kończy się pytaniem
 	# o wczytanie (tryb GUI – wciśnięcia ignorowane); pod obciążeniem pełnego przebiegu klatki są długie
+	# szkielet syntetyczny nie ma grup śmierci (wtedy OpenMW pyta o wczytanie już w następnej klatce – sprawdzone
+	# w test_start_game/porównaniu pcp); kolejka zmiany widoku dotyczy trwającej animacji śmierci – grupa „death1”
+	# (3 s, bez ścieżek) dodana do animacji modelu gracza jako dane testu
+	var ap: AnimationPlayer = body.player()
+	if ap != null and not ap.has_animation("death1"):
+		var da := Animation.new()
+		da.length = 3.0
+		var lib: AnimationLibrary = ap.get_animation_library(ap.get_animation_library_list()[0])
+		lib.add_animation("death1", da)
 	var ts_death := Engine.time_scale
 	Engine.time_scale = 0.01
 	main._player_died()
