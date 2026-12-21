@@ -57,6 +57,9 @@ def write_lua_test(data_dir: Path) -> Path:
         recs.append(W.record("GLOB", [W.sub("NAME", W.zs(g)), W.sub("FNAM", b"f"), W.sub("FLTV", struct.pack("<f", 0.0))]))
     recs += [_armor(k, t, 5.0, 10, 100, 10, "a\\a_synth_cuirass.nif", []) for k, t in LUA_ARMORS.items()]
     recs += [_clothing(k, t, 5, "c\\c_synth_shirt_cheap.nif", []) for k, t in LUA_CLOTHES.items()]
+    # tekstowe GMST interfejsu, których szukają wbudowane skrypty (strony ustawień, mwui) – gra ma je zawsze;
+    # wartość = nazwa (bez tekstów gry)
+    recs += [_gmst(n, "s", n) for n in ("sYes", "sNo", "sOK", "sCancel", "sClose", "sOn", "sOff", "sNone")]
     for rn, (nid, rank, *_rest) in LUA_REFS.items():
         if rank >= 0:
             recs.append(_npc(nid, False, START_INVENTORY, faction="Morag Tong", rank=rank))
@@ -168,9 +171,76 @@ def write_luacmp(data_dir: Path, default_gmsts: Path) -> Path:
     refs = [W.ref_subs(rn, nid, (x - 2350.0, y - 2550.0 + 300.0, 0.0), (0, 0, math.radians(rz)))
             for rn, (nid, _rank, x, y, rz) in LUA_REFS.items()]
     recs.append(W.cell(LUACMP_CELL, (0, 0), True, refs, water=-1000.0, ambient=(0x404040, 0x808080, 0x202020, 0.5)))
+    recs += _luacmp_assets(data_dir)
     esm = data_dir / "mwg_luacmp.esm"
     esm.write_bytes(W.header([], len(recs), desc="synthetic Lua comparison", is_master=True) + b"".join(recs))
     return esm
+
+
+# Etap 11B: zasoby testowe porównań okien i dźwięku modów (PCP, mwui) – własne, generowane (bez plików gry).
+LUACMP_SIDES = ("top", "bottom", "left", "right")
+LUACMP_CORNERS = ("top_left", "top_right", "bottom_left", "bottom_right")
+LUACMP_CLASSES = ("acrobat", "agent", "archer", "assassin", "barbarian", "bard", "battlemage", "crusader", "healer",
+                  "knight", "mage", "monk", "nightblade", "pilgrim", "rogue", "scout", "sorcerer", "spellsword",
+                  "thief", "warrior", "witchhunter")
+LUACMP_ATTRS = ("strength", "intelligence", "willpower", "agility", "speed", "endurance", "personality", "luck")
+LUACMP_SOUNDS = {"Menu Click": ("Fx\\menu click.wav", 1200.0, 0.12), "MWG Tone": ("Fx\\mwg_tone.wav", 440.0, 1.0)}
+LUACMP_MUSIC = {"Music/Special/MW_Triumph.mp3": (660.0, 2.0), "Music/mwg/mwg_theme.mp3": (330.0, 3.0)}
+
+
+def _dds(path: Path, size: tuple, color: tuple, mark: tuple | None = None) -> None:
+    """Nieskompresowany RGBA DDS: wypełnienie, ramka 1 px i (opcjonalnie) przekątna – widać skalowanie i obrót."""
+    from PIL import Image, ImageDraw
+    im = Image.new("RGBA", size, color)
+    if mark is not None:
+        d = ImageDraw.Draw(im)
+        d.rectangle([0, 0, size[0] - 1, size[1] - 1], outline=mark)
+        d.line([0, 0, size[0] - 1, size[1] - 1], fill=mark)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    im.save(path)
+
+
+def _luacmp_assets(data_dir: Path) -> list:
+    import hashlib
+    from .synthetic_actor import _wav
+    def col(name: str) -> tuple:
+        h = hashlib.md5(name.encode()).digest()
+        return (60 + h[0] % 180, 60 + h[1] % 180, 60 + h[2] % 180, 255)
+    tex = data_dir / "textures"
+    for th, px in (("thin", 2), ("thick", 4)):
+        for k in LUACMP_SIDES:
+            _dds(tex / f"menu_{th}_border_{k}.dds", (32, px) if k in ("top", "bottom") else (px, 32), col(th + k))
+        for k in LUACMP_CORNERS:
+            _dds(tex / f"menu_{th}_border_{k}_corner.dds", (px, px), col(th + k))
+    for k in LUACMP_SIDES:
+        _dds(tex / f"menu_button_frame_{k}.dds", (32, 4) if k in ("top", "bottom") else (4, 32), col("bf" + k))
+    for k in LUACMP_CORNERS:
+        _dds(tex / f"menu_button_frame_{k}_corner.dds", (4, 4), col("bf" + k))
+    _dds(tex / "menu_bar_gray.dds", (32, 8), (200, 200, 200, 255), (90, 90, 90, 255))
+    for c in LUACMP_CLASSES:
+        _dds(tex / "levelup" / f"{c}.dds", (256, 128), col(c), (255, 255, 255, 255))
+    icons = data_dir / "icons"
+    for rel in ("default icon.dds", "menu_number_dec.dds", "menu_number_inc.dds", "tx_goldicon.dds"):
+        _dds(icons / rel, (32, 32), col(rel), (20, 20, 20, 255))
+    for a in LUACMP_ATTRS:
+        _dds(icons / "k" / f"attribute_{a}.dds", (32, 32), col(a), (250, 250, 250, 255))
+    recs = []
+    for sid, (rel, freq, secs) in LUACMP_SOUNDS.items():
+        _wav(data_dir / "Sound" / rel.replace("\\", "/"), freq, secs)
+        recs.append(W.record("SOUN", [W.sub("NAME", W.zs(sid)), W.sub("FNAM", W.zs(rel)), W.sub("DATA", bytes([255, 0, 255]))]))
+    # muzyka: MP3 przez ffmpeg (gdy jest); bez ffmpeg porównanie muzyki zgłasza brak pliku, nie atrapę
+    import shutil, subprocess, tempfile
+    if shutil.which("ffmpeg"):
+        for rel, (freq, secs) in LUACMP_MUSIC.items():
+            out = data_dir / rel
+            out.parent.mkdir(parents=True, exist_ok=True)
+            if not out.is_file():
+                with tempfile.TemporaryDirectory() as td:
+                    w = Path(td) / "t.wav"
+                    _wav(w, freq, secs)
+                    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(w), "-codec:a", "libmp3lame",
+                                    "-b:a", "128k", str(out)], check=True)
+    return recs
 
 
 def write_plugin_gmsts(src: Path, out: Path, master: str = "mwg_synthtown.esm", default_gmsts: Path | None = None) -> Path:

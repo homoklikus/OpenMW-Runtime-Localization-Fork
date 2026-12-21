@@ -113,11 +113,11 @@ func _run() -> void:
 	await _until(func(): return mu.track != first, 200)
 	check(mu.track != first and mu.track.begins_with("music/explore/"), "po utworze następny z playlisty (%s → %s)" % [first, mu.track])
 	main.scripts.start("synth_music")
-	await _until(func(): return mu.music_type == "script" and mu.is_playing() and mu.track.contains("battle"), 1500)
-	check(mu.music_type == "script" and mu.track == "music/battle/synth_battle.wav", "StreamMusic ze skryptu (%s)" % mu.track)
+	await _until(func(): return mu.music_type == "mwscript" and mu.is_playing() and mu.track.contains("battle"), 1500)
+	check(mu.music_type == "mwscript" and mu.track == "music/battle/synth_battle.wav", "StreamMusic ze skryptu (%s)" % mu.track)
 	main.ai.start_combat(guard, main.player)
 	await _frames(20)
-	check(mu.music_type == "script", "muzyki skryptu nie przerywa playlista bitwy")
+	check(mu.music_type == "mwscript", "muzyki skryptu nie przerywa playlista bitwy")
 	main.ai.stop_combat(guard)
 
 	report["played"] = au.stats.played

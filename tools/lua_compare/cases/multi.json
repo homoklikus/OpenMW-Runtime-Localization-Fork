@@ -1,0 +1,14 @@
+{
+  "name": "multi",
+  "description": "Etap 11B: kilka modów Lua naraz (mody testowe z godot/tests/data/lua_multi): interfejs jednego moda używany przez drugi, zdarzenia globalne ↔ gracz, błąd w handlerze zdarzenia moda C nie przerywa handlera moda B, błąd w onUpdate i błąd składni moda C nie zatrzymują modów A i B; ten sam przebieg w OpenMW 0.51 i w porcie.",
+  "mods": [
+    {"dir": "$TESTDATA/lua_multi/moda", "omwscripts": "mwgma.omwscripts"},
+    {"dir": "$TESTDATA/lua_multi/modb", "omwscripts": "mwgmb.omwscripts"},
+    {"dir": "$TESTDATA/lua_multi/modc", "omwscripts": "mwgmc.omwscripts"}
+  ],
+  "probe": "multi_global.lua",
+  "probe_player": "multi_player.lua",
+  "timeout": 90,
+  "log_contains": ["mwgmc deliberate event error", "mwgmc deliberate update error", "mwgmc/syntax.lua"],
+  "log_absent": ["SCRIPT ERROR"]
+}

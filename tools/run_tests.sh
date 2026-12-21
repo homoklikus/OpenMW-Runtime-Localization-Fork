@@ -297,6 +297,9 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
   # world.pause / skala czasu: czas gry, fizyka, AI, animacje, MWScript, timery Lua (zgodnie z Engine::frame OpenMW)
   run_gd test_lua_pause.gd --data="$WORK/lua_out" --project="$WORK/project_lua_pause" \
     --pos=2300,2400,900 --lua-data="$LT" --lua-scripts="$LT/mwgtest.omwscripts"
+  # I.AI (scripts/omw/ai.lua) na sekwencji AI portu, openmw.debug, music.lua/actor.lua (bez podwójnej obsługi)
+  run_gd test_lua_ai.gd --data="$WORK/lua_out" --project="$WORK/project_lua_ai" --pos=2300,2400,900 --lua-builtin=1 \
+    --lua-data="$ROOT/godot/tests/data/lua_ai" --lua-scripts="$ROOT/godot/tests/data/lua_ai/mwgai.omwscripts"
   # Lua a MWScript, zapis, śmierć, teleportacja, zmiana komórki, tworzenie/usuwanie obiektów, kosztowne skrypty
   rm -rf "$WORK/lua_life_saves"
   run_gd test_lua_lifecycle.gd --data="$WORK/lua_out" --project="$WORK/project_lua_life" --saves="$WORK/lua_life_saves" \
@@ -307,6 +310,22 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
   run_gd test_lua_builtin.gd --data="$WORK/lua_out" --project="$WORK/project_lua_builtin" --saves="$WORK/lua_builtin_saves" \
     --pos=2300,2400,900 --lua-builtin=1 --lua-data="$LB" --lua-scripts="$LB/mwgbuiltin.omwscripts"
   if [[ -n "${OMW:-}" && -x "$OMW/openmw-0.51.0-Linux-64Bit/openmw.x86_64" ]] && command -v Xvfb >/dev/null; then
+    # wiele modów naraz (mody testowe A/B/C): komunikacja i izolacja błędów jak w OpenMW
+    if GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_multi" --case multi --omw "$OMW" --display 91 \
+         --openmw-src "$ROOT/gdextension_lua/third_party/openmw" > "$WORK/lua_compare_multi.log" 2>&1; then
+      pass "lua_compare multi (OpenMW 0.51 = OpenMWGodot)"
+    else
+      tail -40 "$WORK/lua_compare_multi.log"; echo "BŁĄD: lua_compare multi"
+      [[ $KEEP_GOING -eq 1 ]] || exit 1
+      FAILED+=("lua_compare_multi"); fi
+    # openmw.ambient z nagraniem dźwięku obu silników (OpenAL „wave” / AudioEffectRecord) i music.lua
+    if GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_amb" --case ambient --omw "$OMW" --display 89 \
+         --openmw-src "$ROOT/gdextension_lua/third_party/openmw" > "$WORK/lua_compare_amb.log" 2>&1; then
+      pass "lua_compare ambient (OpenMW 0.51 = OpenMWGodot, nagranie dźwięku)"
+    else
+      tail -40 "$WORK/lua_compare_amb.log"; echo "BŁĄD: lua_compare ambient"
+      [[ $KEEP_GOING -eq 1 ]] || exit 1
+      FAILED+=("lua_compare_ambient"); fi
     # API 11B (stats, l10n, markup, vfs, storage, input, ui, interfejsy, kamera, animacje) – OpenMW 0.51 = port
     if GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_11b" --case api11b --omw "$OMW" --display 87 \
          --openmw-src "$ROOT/gdextension_lua/third_party/openmw" > "$WORK/lua_compare_11b.log" 2>&1; then
@@ -326,6 +345,17 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
     rm -rf "$WORK/lua_pcp_saves"
     run_gd test_lua_pcp.gd --data="$WORK/lua_pcp_out" --project="$WORK/project_lua_pcp" --saves="$WORK/lua_pcp_saves" \
       --pos=2300,2400,900 --lua-builtin=1 --lua-data="$PCP" --lua-scripts="$PCP/PotentialCharacterProgression.omwscripts"
+    # wiele modów naraz: PCP + MTA + mody testowe A/B/C (komunikacja, izolacja błędów, zapis)
+    MTA_M="${MWGODOT_LUA_MODS:-$HOME/e11mods}/wgrodzicki_dynamic-morag-tong-armor"
+    if [[ -d "$MTA_M" ]]; then
+      LM="$ROOT/godot/tests/data/lua_multi"
+      rm -rf "$WORK/lua_multi_saves"
+      run_gd test_lua_multi.gd --data="$WORK/lua_pcp_out" --project="$WORK/project_lua_multi" --saves="$WORK/lua_multi_saves" \
+        --pos=2300,2400,900 --lua-builtin=1 "--lua-data=$LM/moda;$LM/modb;$LM/modc;$MTA_M;$PCP" \
+        "--lua-scripts=$LM/moda/mwgma.omwscripts;$LM/modb/mwgmb.omwscripts;$LM/modc/mwgmc.omwscripts;$MTA_M/dynamic_morag_tong_armor.omwscripts;$PCP/PotentialCharacterProgression.omwscripts"
+    else
+      echo "(test_lua_multi pominięty – brak moda MTA w $MTA_M)"
+    fi
     if [[ -n "${OMW:-}" && -x "$OMW/openmw-0.51.0-Linux-64Bit/openmw.x86_64" ]] && command -v Xvfb >/dev/null; then
       # PCP w OpenMW 0.51 i w porcie: ustawienia, rozwój postaci, okno awansu, zakończenie menu, zdrowie/śmierć
       if MODS="$(dirname "$(dirname "$PCP")")" GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_pcp" \

@@ -49,6 +49,34 @@ func stream(sound_id: String) -> AudioStream:
 	_cache[k] = s
 	return s
 
+## Kopia strumienia z pętlą bez przerwy (WAV: LOOP_FORWARD na całe dane; MP3/Ogg: loop) – pamięć podręczna
+## strumieni bez pętli zostaje nietknięta.
+var _loop_cache := {}
+
+func looped(s: AudioStream) -> AudioStream:
+	if s == null:
+		return null
+	if _loop_cache.has(s):
+		return _loop_cache[s]
+	var l: AudioStream = null
+	if s is AudioStreamWAV:
+		var w := (s as AudioStreamWAV).duplicate() as AudioStreamWAV
+		var bytes_per := (2 if w.format == AudioStreamWAV.FORMAT_16_BITS else 1) * (2 if w.stereo else 1)
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_begin = 0
+		w.loop_end = w.data.size() / bytes_per if w.format != AudioStreamWAV.FORMAT_IMA_ADPCM else int(w.get_length() * w.mix_rate)
+		l = w
+	elif s is AudioStreamMP3:
+		var m := (s as AudioStreamMP3).duplicate() as AudioStreamMP3
+		m.loop = true
+		l = m
+	elif s is AudioStreamOggVorbis:
+		var o := (s as AudioStreamOggVorbis).duplicate() as AudioStreamOggVorbis
+		o.loop = true
+		l = o
+	_loop_cache[s] = l
+	return l
+
 ## Dźwięki skryptów przypisane do obiektu (klucz „obiekt|id dźwięku”), jak w OpenMW SoundManager: na jednym
 ## obiekcie gra naraz tylko jedna kopia danego dźwięku – GetSoundPlaying/StopSound je sprawdzają i zatrzymują,
 ## a PlayLoopSound3D, gdy ta pętla już gra, niczego nie dokłada. Bez tego skrypty w rodzaju
@@ -72,7 +100,14 @@ func play_on(owner_key: String, sound_id: String, at = null, volume := 1.0, pitc
 	if loop:
 		p.set_meta("mw_loop", true)
 		p.finished.disconnect(p.queue_free)
-		p.finished.connect(p.play)
+		# pętla w strumieniu (OpenAL AL_LOOPING – bez przerwy między powtórzeniami; ponowne play() po „finished”
+		# dawało ~1 klatkę ciszy na styku)
+		var ls := looped(p.get("stream"))
+		if ls != null:
+			p.set("stream", ls)
+			p.call("play")
+		else:
+			p.finished.connect(p.play)
 	_tracked[k] = p
 	p.tree_exiting.connect(func():
 		if _tracked.get(k) == p:

@@ -456,7 +456,10 @@ func _build(node: Dictionary, _is_root: bool) -> Ext:
 		e.events[String(ev)] = true
 	e.control = Control.new()
 	e.control.name = e.name if e.name != "" else e.type
-	e.control.clip_contents = false
+	# MyGUI przycina widżety do prostokąta rodzica (Widget::_updateView, mCroppedParent) – dzieci wystające poza
+	# rodzica są ucinane (np. przyciski 32×32 w kolumnie 10 px okna PCP); tekst z autoSize – bez cięcia (metryka
+	# czcionki Godota bywa o 1–2 px większa)
+	e.control.clip_contents = true
 	e.control.mouse_filter = Control.MOUSE_FILTER_STOP
 	match e.type:
 		"Text":

@@ -1,0 +1,14 @@
+{
+ "name": "ambient",
+ "description": "Etap 11B: openmw.ambient – playSound (głośność, pętla, stop), playSoundFile (głośność, wysokość), streamMusic/stopMusic ze skryptem music.lua (bez utworów eksploracji zatrzymuje muzykę), stany odtwarzania; nagranie dźwięku obu silników (OpenMW: OpenAL Soft „wave”, port: AudioEffectRecord szyny Master przy sterowniku Dummy) i porównanie segmentów (częstotliwość, czas, poziom względny). Zasoby dźwięku – generowane tony (synthetic_lua._luacmp_assets).",
+ "probe": "pcp_global.lua",
+ "probe_player": "ambient_player.lua",
+ "audio": true,
+ "timeout": 90,
+ "log_absent": [
+  "Can't start",
+  "failed. Lua error",
+  "SCRIPT ERROR"
+ ],
+ "builtin": true
+}

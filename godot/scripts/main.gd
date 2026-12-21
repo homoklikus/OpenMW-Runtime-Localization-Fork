@@ -125,6 +125,7 @@ func flag(name: String) -> bool:
 
 func _ready() -> void:
 	LoadProf.on = arg("load-prof", "0") != "0"
+	_audio_record_start(arg("audio-record"))
 	_phys_steps_fixed = clampi(int(arg("physics-max-steps", "0")), 0, 10)    # 0 – jak OpenMW (calculateStepConfig)
 	ActorVisual.anim_cache = arg("anim-cache", "1") != "0"     # biblioteki animacji z user://anim_cache
 	MWInput.register_defaults()
@@ -748,7 +749,33 @@ func _on_character_created(st: Dictionary) -> void:
 	_init_player_items()
 
 ## Obrażenia od upadku (OpenMW getFallDamage; w wodzie bez obrażeń). Śmierć i jej skutki – etap 7.
+## --audio-record=PLIK.wav: nagranie szyny Master (AudioEffectRecord) do porównań dźwięku z OpenMW (tools/lua_compare
+## – OpenAL Soft OpenMW z wyjściem „wave”); np. z --audio-driver Dummy, bez wyjścia na głośniki użytkownika.
+var _audio_rec: AudioEffectRecord = null
+var _audio_rec_path := ""
+
+func _audio_record_start(path: String) -> void:
+	if path.is_empty():
+		return
+	_audio_rec = AudioEffectRecord.new()
+	_audio_rec.format = AudioStreamWAV.FORMAT_16_BITS
+	AudioServer.add_bus_effect(0, _audio_rec, 0)
+	_audio_rec.set_recording_active(true)
+	_audio_rec_path = path
+	print("MWGODOT_AUDIO_RECORD ", AudioServer.get_mix_rate(), " Hz → ", path)
+
+func audio_record_save() -> void:
+	if _audio_rec == null:
+		return
+	var w: AudioStreamWAV = _audio_rec.get_recording()
+	_audio_rec.set_recording_active(false)
+	if w != null:
+		var err := w.save_to_wav(_audio_rec_path)
+		print("MWGODOT_AUDIO_RECORD zapis ", _audio_rec_path, " ", error_string(err), " %.2f s" % w.get_length())
+	_audio_rec = null
+
 func _exit_tree() -> void:
+	audio_record_save()
 	if lua_host != null:
 		lua_host.save_permanent_storage()    # OMW::Engine: LuaManager::savePermanentStorage przy wyjściu
 	if navmesh != null:
@@ -4576,6 +4603,10 @@ func _update_map(delta: float) -> void:
 			visited[vk] = true
 			state.player["map_visited"] = visited
 
+## helpers.isInCombat: walka tylko przy włączonym AI (debug.isAIEnabled).
+func debug_ai_enabled() -> bool:
+	return ai == null or bool(ai.enabled)
+
 ## Etap 10: muzyka (walka, gdy któryś aktor w zasięgu walczy), dźwięki otoczenia regionu, pętle pogody,
 ## dźwięk pod wodą (głowa gracza pod powierzchnią).
 func _update_sound_world(delta: float) -> void:
@@ -4590,7 +4621,9 @@ func _update_sound_world(delta: float) -> void:
 	_perf_mark("sound.fighting")
 	var dead: bool = combat != null and combat.is_dead(combat.player_fighter())
 	if music != null:
-		music.tick(delta, fighting, dead)
+		# playlisty prowadzi scripts/omw/music/music.lua, gdy działa (wbudowane skrypty Lua) – bez podwójnej obsługi
+		music.lua_playlists = lua_host != null and lua_host.enabled and lua_host.builtin_scripts.has("scripts/omw/music/music.lua")
+		music.tick(delta, fighting and debug_ai_enabled(), dead)
 	_perf_mark("sound.music")
 	if anim_sounds != null:
 		anim_sounds.tick(delta)

@@ -18,6 +18,9 @@ func check(c: bool, m: String) -> void:
 		printerr("FAIL: ", m)
 
 func _init() -> void:
+	# --no-focus=1 (przebiegi z oknem na komputerze użytkownika): okno nie przejmuje klawiatury, myszy ani fokusu
+	if "--no-focus=1" in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS, true)
 	_run.call_deferred()
 
 func _anim(angle: float) -> Animation:

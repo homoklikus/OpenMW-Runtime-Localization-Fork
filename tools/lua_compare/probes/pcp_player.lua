@@ -75,6 +75,8 @@ return { engineHandlers = { onFrame = function()
       groups[g] = plain
     end
     out('p_pcp_settings', groups)
+    local rec = types.Player.record(self)
+    out('p_pcp_record', { id = rec.id, class = rec.class, race = rec.race, isMale = rec.isMale, name = rec.name })
     out('p_pcp_modes0', modes())
     out('p_pcp_init', { chargen = types.Player.isCharGenFinished(self), version = I.PCP.version, vars = pcpVars(),
       level = level(), skills = skills(tracked), attrs = attrs(), hp = A.dynamic.health(self).base, hpc = A.dynamic.health(self).current, dead = types.Actor.isDead(self) })

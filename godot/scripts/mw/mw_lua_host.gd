@@ -505,8 +505,13 @@ func lua_call(op: String, args: Array) -> Variant:
 			var fs := _fighter(String(args[0]))
 			if fs.is_empty():
 				return _err("Actor expected")
-			var ast: Dictionary = main.combat._actor_state(fs)
-			return 1 if bool(ast.get("weapon_drawn", ast.get("in_combat", false))) else 0
+			# NPC/stworzenie z warstwą broni (MWWeaponAnim – CharacterController): stan dobycia jak getDrawState
+			var nd = _nodes.get(String(args[0]))
+			if nd != null and nd.has_meta("mw_weapon_anim"):
+				var wa = nd.get_meta("mw_weapon_anim")
+				if int(wa.weapon_type) != -1 and int(wa.state) != 0 and int(wa.state) != 6:   # dobyta (nie NONE/UNEQUIPPING)
+					return 2 if int(wa.weapon_type) == -2 else 1
+			return main.ai.draw_state(nd) if nd != null and main.ai != null else 0
 		"actor.isDeathFinished":
 			# CreatureStats::isDeathAnimationFinished (port: koniec animacji śmierci – notifyDied)
 			if String(args[0]) == "player":

@@ -41,7 +41,7 @@ def _case(path: str) -> dict:
     c = json.loads(p.read_text(encoding="utf-8"))
     mods_root = os.environ.get("MODS", str(Path.home() / "e11mods"))
     for m in c.get("mods", []):
-        m["dir"] = m["dir"].replace("$MODS", mods_root)
+        m["dir"] = m["dir"].replace("$MODS", mods_root).replace("$TESTDATA", str(ROOT / "godot" / "tests" / "data"))
     if c.get("gmst_plugin"):
         c["gmst_plugin"]["src"] = c["gmst_plugin"]["src"].replace("$MODS", mods_root)
     return c
@@ -149,6 +149,99 @@ def parse(text: str) -> dict:
     return res
 
 
+def _wait_exit(p, seconds: float) -> None:
+    try:
+        p.wait(seconds)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def audio_segments(path: Path) -> list:
+    """Segmenty dźwięku z pliku WAV (16/32 bit, mono/stereo): okna 20 ms, RMS i dominująca częstotliwość (FFT);
+    sąsiednie okna z dźwiękiem o tej samej częstotliwości (±4 %) – jeden segment {freq, dur, db} (db względem
+    najgłośniejszego segmentu)."""
+    import struct as st
+    import numpy as np
+    data = path.read_bytes()
+    i, fmt, raw = 12, None, b""
+    while i + 8 <= len(data):              # RIFF: fmt (PCM 1, float 3, WAVE_FORMAT_EXTENSIBLE) i data
+        cid, size = data[i:i + 4], st.unpack_from("<I", data, i + 4)[0]
+        body = data[i + 8:i + 8 + size]
+        if cid == b"fmt ":
+            tag, ch, sr, _br, _ba, bits = st.unpack_from("<HHIIHH", body, 0)
+            if tag == 0xFFFE and len(body) >= 26:
+                tag = st.unpack_from("<H", body, 24)[0]
+            fmt = (tag, ch, sr, bits)
+        elif cid == b"data":
+            raw = body
+        i += 8 + size + (size & 1)
+    if fmt is None:
+        raise ValueError("WAV bez fmt")
+    tag, ch, sr, bits = fmt
+    if tag == 3:
+        x = np.frombuffer(raw[:len(raw) - len(raw) % 4], dtype=np.float32).astype(np.float64)
+    elif bits == 16:
+        x = np.frombuffer(raw[:len(raw) - len(raw) % 2], dtype=np.int16).astype(np.float64) / 32767.0
+    elif bits == 32:
+        x = np.frombuffer(raw[:len(raw) - len(raw) % 4], dtype=np.int32).astype(np.float64) / 2147483647.0
+    else:
+        raise ValueError(f"nieobsługiwany format WAV {fmt}")
+    if ch > 1:
+        x = x[:len(x) - len(x) % ch].reshape(-1, ch).mean(axis=1)
+    win = int(sr * 0.02)
+    segs, cur = [], None
+    for i in range(0, len(x) - win, win):
+        f = x[i:i + win]
+        rms = float(np.sqrt(np.mean(f * f)))
+        if rms < 0.002:
+            if cur:
+                segs.append(cur)
+            cur = None
+            continue
+        spec = np.abs(np.fft.rfft(f * np.hanning(win), n=win * 8))
+        freq = float(np.argmax(spec) * sr / (win * 8))
+        if cur and abs(freq - cur["freq"]) <= 0.04 * cur["freq"]:
+            cur["n"] += 1
+            cur["e"] += rms * rms
+        else:
+            if cur:
+                segs.append(cur)
+            cur = {"freq": freq, "n": 1, "e": rms * rms, "t": i / sr}
+    if cur:
+        segs.append(cur)
+    segs = [s for s in segs if s["n"] >= 3]           # krótsze niż 60 ms – przejścia/trzaski
+    out = [{"freq": round(s["freq"]), "dur": round(s["n"] * 0.02, 2), "rms": (s["e"] / s["n"]) ** 0.5, "t": round(s["t"], 2)}
+           for s in segs]
+    top = max((s["rms"] for s in out), default=1.0) or 1.0
+    import math
+    for s in out:
+        s["db"] = round(20 * math.log10(s.pop("rms") / top), 1)
+    return out
+
+
+def audio_compare(a: list, b: list) -> list:
+    """Kolejne segmenty obu nagrań: ta sama częstotliwość (±4 %), czas (±0,1 s lub 15 %), poziom względny (±3 dB)."""
+    diffs = []
+    if len(a) != len(b):
+        diffs.append({"audio": "liczba segmentów", "openmw": a, "openmwgodot": b})
+        return diffs
+    for i, (x, y) in enumerate(zip(a, b)):
+        bad = []
+        if abs(x["freq"] - y["freq"]) > 0.04 * x["freq"]:
+            bad.append("częstotliwość")
+        if x["dur"] > 1.15 or y["dur"] > 1.15:
+            # pętla albo utwór przerwany przez skrypt: długość zależy od chwili wywołania – oba dłuższe niż ton
+            if not (x["dur"] > 1.15 and y["dur"] > 1.15):
+                bad.append("czas")
+        elif abs(x["dur"] - y["dur"]) > max(0.1, 0.15 * x["dur"]):
+            bad.append("czas")
+        if abs(x["db"] - y["db"]) > 3.0:
+            bad.append("poziom")
+        if bad:
+            diffs.append({"audio": f"segment {i}: " + ", ".join(bad), "openmw": x, "openmwgodot": y})
+    return diffs
+
+
 def run_omw(work: Path, case: dict, omw: Path, display: int, timeout: float) -> dict:
     probe = _probe_dir(work, case)
     cfg = work / f"omw_{case['name']}"
@@ -179,13 +272,26 @@ def run_omw(work: Path, case: dict, omw: Path, display: int, timeout: float) -> 
     else:
         env["LD_LIBRARY_PATH"] = str(rel / "lib")
         cmd = [str(rel / "openmw.x86_64")]
-    cmd += ["--skip-menu", "--start", CELL, "--no-sound"]
+    cmd += ["--skip-menu", "--start", CELL]
+    wav = work / f"{case['name']}.omw.wav"
+    if case.get("audio"):
+        # OpenAL Soft (z wydania OpenMW): wyjście „wave” do pliku zamiast urządzenia – bez głośników użytkownika
+        wav.unlink(missing_ok=True)
+        conf = cfg / "alsoft.conf"
+        conf.write_text(f"[general]\ndrivers=wave\nfrequency=48000\nchannels=stereo\n[wave]\nfile={wav}\n",
+                        encoding="utf-8")
+        env["ALSOFT_CONF"] = str(conf)
+        env["ALSOFT_DRIVERS"] = "wave"
+    else:
+        cmd.append("--no-sound")
     log = work / f"{case['name']}.omw.log"
     x = _xvfb(display)
     try:
         with open(log, "w") as out:
             p = subprocess.Popen(cmd, cwd=rel, env=env, stdout=out, stderr=subprocess.STDOUT)
             status = _wait(p, log, timeout, "RLF_LUA DONE", display, work / f"{case['name']}.omw")
+            if case.get("audio"):
+                _wait_exit(p, 20)          # plik dźwięku domyka się przy zamknięciu silnika
             if p.poll() is None:
                 p.terminate()
                 try:
@@ -207,8 +313,14 @@ def run_godot(work: Path, case: dict, godot: str, display: int, timeout: float, 
     files = [str(Path(m["dir"]) / m["omwscripts"]) for m in case.get("mods", [])] + [str(probe / "rlfprobe.omwscripts")]
     proj = work / f"godot_proj_{case['name']}"
     shutil.rmtree(proj, ignore_errors=True)
-    cmd = [godot, "--path", str(ROOT / "godot"), "--resolution", "800x600", "--position", "0,0", "--", f"--data={port}", f"--project={proj}",
+    pre = ["--audio-driver", "Dummy"] if case.get("audio") else []
+    wav = work / f"{case['name']}.godot.wav"
+    cmd = [godot, "--path", str(ROOT / "godot"), "--resolution", "800x600", "--position", "0,0", *pre, "--",
+           f"--data={port}", f"--project={proj}",
            f"--cell={CELL}", f"--lua-data={';'.join(dirs)}", f"--lua-scripts={';'.join(files)}", "--seed=1"]
+    if case.get("audio"):
+        wav.unlink(missing_ok=True)
+        cmd.append(f"--audio-record={wav}")
     if case.get("builtin"):                # wbudowane skrypty OpenMW (lista dozwolonych portu) – OpenMW ma je zawsze
         cmd.append("--lua-builtin=1")
     log = work / f"{case['name']}.godot.log"
@@ -217,6 +329,8 @@ def run_godot(work: Path, case: dict, godot: str, display: int, timeout: float, 
         with open(log, "w") as out:
             p = subprocess.Popen(cmd, env=dict(os.environ, DISPLAY=f":{display}"), stdout=out, stderr=subprocess.STDOUT)
             status = _wait(p, log, timeout, "RLF_LUA DONE", display, work / f"{case['name']}.godot")
+            if case.get("audio"):
+                _wait_exit(p, 20)
             if p.poll() is None:
                 p.terminate()
                 try:
@@ -258,7 +372,35 @@ def diff(work: Path, case: dict) -> dict:
         for e, t in logs.items():
             if s in t:
                 diffs.append({"log": e, "unexpected": s})
-    rep = {"case": case["name"], "status": {"openmw": a["status"], "openmwgodot": b["status"]},
+    audio = None
+    if case.get("audio"):
+        wa, wb = work / f"{case['name']}.omw.wav", work / f"{case['name']}.godot.wav"
+        if not wa.is_file() or not wb.is_file():
+            diffs.append({"audio": "brak nagrania", "openmw": wa.is_file(), "openmwgodot": wb.is_file()})
+        else:
+            audio = {"openmw": audio_segments(wa), "openmwgodot": audio_segments(wb)}
+            diffs += audio_compare(audio["openmw"], audio["openmwgodot"])
+    shots = {}
+    for name, sc in (case.get("shot_check") or {}).items():
+        # zrzuty okien modu z obu silników: ten sam prostokąt (okno OpenMW wyśrodkowane na ekranie Xvfb – przesunięcie
+        # omw_offset, port w (0,0)); średnia różnica pikseli i udział pikseli różnych o > 40 – progi w przypadku
+        pa, pb = work / f"{case['name']}.omw.{name}.png", work / f"{case['name']}.godot.{name}.png"
+        if not pa.is_file() or not pb.is_file():
+            diffs.append({"shot": name, "missing": [str(x) for x in (pa, pb) if not x.is_file()]})
+            continue
+        from PIL import Image
+        import numpy as np
+        x0, y0, x1, y1 = sc["box"]
+        ox, oy = sc.get("omw_offset", [0, 0])
+        ia = np.asarray(Image.open(pa).convert("RGB").crop((ox + x0, oy + y0, ox + x1, oy + y1)), dtype=np.int32)
+        ib = np.asarray(Image.open(pb).convert("RGB").crop((x0, y0, x1, y1)), dtype=np.int32)
+        d = np.abs(ia - ib)
+        mad, frac = float(d.mean()), float((d.max(axis=2) > 40).mean())
+        shots[name] = {"mad": round(mad, 2), "frac40": round(frac, 4)}
+        if mad > sc.get("max_mad", 16) or frac > sc.get("max_frac40", 0.12):
+            diffs.append({"shot": name, **shots[name], "limits": [sc.get("max_mad", 16), sc.get("max_frac40", 0.12)]})
+    rep = {"case": case["name"], "status": {"openmw": a["status"], "openmwgodot": b["status"]}, "audio": audio,
+           "shots": shots,
            "actors": len(a["actors"]), "differences": diffs, "match": not diffs and a["status"] == "done"
            and b["status"] == "done"}
     (work / f"{case['name']}.diff.json").write_text(json.dumps(rep, indent=1, ensure_ascii=False), encoding="utf-8")

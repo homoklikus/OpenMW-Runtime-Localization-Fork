@@ -17,6 +17,33 @@
     "tools/lua_compare/cases/mta_equipment.json (OpenMW 0.51.0 = OpenMWGodot)",
     "tools/lua_mod_api_usage.py: api_ready = true"
    ]
+  },
+  {
+   "name": "Potential Character Progression",
+   "source": "https://github.com/Qlonever/pcp-openmw",
+   "commit": "fca67512284abae25401b8d6c5820b2361892b2a",
+   "license": "MIT",
+   "verified": "2026-12-21",
+   "layer": "00 Core (opcjonalnie z jednym z folderów „01 Modified Level-Up Requirements” – same wtyczki GMST, bez skryptów)",
+   "files": {
+    "potentialcharacterprogression.omwscripts": "c53600b86fa20667a616c6f93bfe72483fc2cc2360d4a150d5825e9e680aeae3",
+    "scripts/potentialcharacterprogression/info.lua": "fb1c292f1687a053c981fcddc635b0e4b88f969640a6dd56a19859b92b580e96",
+    "scripts/potentialcharacterprogression/m_renderer.lua": "2ceaa3baf0cde7bbed4c2a882c7fceb7fc203109e9d32b8c4f6b3d0d40e7d871",
+    "scripts/potentialcharacterprogression/myui.lua": "82284627b14774c65329b490c377bc5722697c25263401da19106dbd8e38c706",
+    "scripts/potentialcharacterprogression/p_health.lua": "399a49695528d6d01f9149cf2775cc7937ce7fca4d5c62f1eb560fe0902b02ae",
+    "scripts/potentialcharacterprogression/p_interface.lua": "0818cb24c5a7cb68b8b5e53e317964e90f75a4d98b699b611adea8bb3ffab3d8",
+    "scripts/potentialcharacterprogression/p_main.lua": "8f413e42acf3cdcd00dac7da05a3a2a6a8a5524dc3dc3c1a419780bd1ac3fe99",
+    "scripts/potentialcharacterprogression/p_mwdata.lua": "012f972c6793243cd5bb833abd4e4a88d8199ad2fe15c6c84ae2482580cee84c",
+    "scripts/potentialcharacterprogression/p_settings.lua": "053f0f64b43d448d0259538571ea9b5bb7dc1708b53622218e2144dff13b0452",
+    "scripts/potentialcharacterprogression/p_ui.lua": "a548fc6413a2094728fc5a80e95810b1b800ccf6cb36c9b4356f9f62dac2a2dc"
+   },
+   "evidence": [
+    "godot/tests/test_lua_pcp.gd",
+    "godot/tests/test_lua_multi.gd (z MTA i modami testowymi)",
+    "tools/lua_compare/cases/pcp.json (OpenMW 0.51.0 = OpenMWGodot: rozwój postaci, ustawienia, okno awansu – rekordy i zrzut z teksturami)",
+    "tools/lua_compare/cases/ambient.json (OpenMW 0.51.0 = OpenMWGodot: playSound, streamMusic – nagranie dźwięku)",
+    "tools/lua_mod_api_usage.py: api_ready = true"
+   ]
   }
  ]
 }

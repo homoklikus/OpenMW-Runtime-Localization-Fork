@@ -96,6 +96,147 @@ func call_op(op: String, args: Array) -> Variant:
 		"menu": return _menu_op(op, args)
 		"camera": return _camera_op(op, args)
 		"anim": return _anim_op(op, args)
+		"ai": return _ai_op(op, args)
+		"debug": return _debug_op(op, args)
+	if op == "actor.inProcessingRange":
+		var n = _actor_node(String(args[0]))
+		if n == null:
+			return false
+		if n == main.player:
+			return true
+		return main.player != null and main.ai != null \
+			and MWCoords.godot_to_mw((n as Node3D).global_position).distance_to(MWCoords.godot_to_mw(main.player.global_position)) <= main.ai.processing_range()
+	return NOPE
+
+# =============================================================================================================
+# AI (localscripts.cpp: _isFleeing, _getActiveAiPackage, _iterateAndFilterAiSequence, _startAi*) – MWAi
+# =============================================================================================================
+
+const AI_TYPE_NAMES := {"wander": "Wander", "travel": "Travel", "escort": "Escort", "follow": "Follow",
+	"activate": "Activate", "combat": "Combat", "pursue": "Pursue", "avoiddoor": "AvoidDoor", "face": "Face",
+	"breathe": "Breathe", "cast": "Cast"}
+
+func _actor_node(id: String):
+	if id == "player":
+		return main.player
+	host._rebuild_nodes()
+	var n = host._nodes.get(id)
+	return n if n is CharacterBody3D else null
+
+## Cel pakietu jako obiekt Lua: walka/pościg – sid albo „player”; follow/escort/activate – id rekordu (AI_F/AI_E/
+## AI_A) → pierwszy aktor z tym rekordem w zasięgu skryptów.
+func _ai_target_id(t: String) -> Variant:
+	if t.is_empty():
+		return null
+	if t == "player" or host._nodes.has(t):
+		return t
+	for sid in host._nodes:
+		var n = host._nodes[sid]
+		if is_instance_valid(n) and String(n.get_meta("mw_base", "")).to_lower() == t.to_lower():
+			return sid
+	return null
+
+func _ai_op(op: String, args: Array) -> Variant:
+	var n = _actor_node(String(args[0]))
+	if n == null or main.ai == null:
+		return host._err("Actor expected") if op != "ai.isFleeing" else false
+	match op:
+		"ai.isFleeing":
+			return main.ai.is_fleeing(n)
+		"ai.packages":
+			var out := []
+			for p in main.ai.ai_state(n).packages:
+				var t := String(p.get("type", ""))
+				var pos = p.get("pos", null)
+				var d := {"type": String(AI_TYPE_NAMES.get(t, "Unknown")),
+					"sideWithTarget": t in ["follow", "escort"],
+					"destPosition": pos if pos is Array else [0.0, 0.0, 0.0],
+					"distance": float(p.get("distance", 0)) if t == "wander" else 0.0,
+					"duration": float(p.get("duration", 0)) if t in ["wander", "follow", "escort"] else 0.0,
+					"isRepeat": bool(p.get("repeat", false))}
+				var tid = _ai_target_id(String(p.get("target", "")))
+				if tid != null:
+					d["target"] = tid
+				if t == "wander" and p.get("idle") is Array and not (p.idle as Array).is_empty():
+					d["idle"] = p.idle
+				out.append(d)
+			return out
+		"ai.filter":
+			# AiSequence::erasePackagesIf – pakiety, dla których wywołanie zwróciło false, są usuwane
+			var keep: Array = args[1] if args[1] is Array else []
+			var st: Dictionary = main.ai.ai_state(n)
+			var kept := []
+			for i in (st.packages as Array).size():
+				if i >= keep.size() or bool(keep[i]):
+					kept.append(st.packages[i])
+			if kept.size() != (st.packages as Array).size():
+				st.packages = kept
+				main.ai.reset_path(main.ai._rt(n))
+			return null
+		"ai.start":
+			var kind := String(args[1])
+			var o: Dictionary = args[2] if args[2] is Dictionary else {}
+			var cancel := bool(o.get("cancelOther", true))
+			var tgt = null
+			if o.has("target"):
+				tgt = _actor_node(String(o.target))
+			match kind:
+				"combat":
+					if tgt == null:
+						return host._err("target required")
+					if cancel:
+						main.ai.stack(n, {"type": "combat", "target": String(o.target), "priority": 1}, true)
+					else:
+						main.ai.start_combat(n, tgt)
+				"pursue":
+					main.ai.stack(n, {"type": "pursue", "target": String(o.target)}, cancel)
+				"follow", "escort":
+					var rec := "player" if String(o.get("target", "")) == "player" \
+						else String(tgt.get_meta("mw_base", "")) if tgt != null else ""
+					var dur := float(o.get("duration", 0))
+					if kind == "escort":
+						dur = ceilf(dur / 3600.0)        # AiEscort: godziny gry
+					main.ai.stack(n, {"type": kind, "target": rec, "pos": o.get("dest", [0.0, 0.0, 0.0]), "duration": dur,
+						"cell": String(o.get("cell", "")), "repeat": bool(o.get("isRepeat", false))}, cancel)
+				"wander":
+					var idle: Array = o.get("idle", [])
+					main.ai.stack(n, {"type": "wander", "distance": int(o.get("distance", 0)), "duration": int(o.get("duration", 0)),
+						"time_of_day": 0, "idle": idle, "repeat": bool(o.get("isRepeat", false))}, cancel)
+				"travel":
+					main.ai.stack(n, {"type": "travel", "pos": o.get("dest", [0.0, 0.0, 0.0]), "repeat": bool(o.get("isRepeat", false))}, cancel)
+				_:
+					return host._err("Unsupported AI Package: " + kind)
+			return null
+	return NOPE
+
+# =============================================================================================================
+# openmw.debug – przełączniki konsoli portu
+# =============================================================================================================
+
+const RENDER_MODES := ["CollisionDebug", "Wireframe", "Pathgrid", "Water", "Scene", "NavMesh", "ActorsPaths", "RecastMesh"]
+
+func _debug_op(op: String, args: Array) -> Variant:
+	match op:
+		"debug.toggleRenderMode":
+			var i := int(args[0])
+			if i < 0 or i >= RENDER_MODES.size():
+				return host._err("invalid render mode")
+			if main.console == null or main.console.toggle_render_mode(RENDER_MODES[i]) == null:
+				push_warning("openmw.debug.toggleRenderMode: %s – tryb nie jest rysowany w OpenMWGodot" % RENDER_MODES[i])
+			return null
+		"debug.toggle":
+			match String(args[0]):
+				"god": main.god_mode = not main.god_mode
+				"ai": main.ai.enabled = not main.ai.enabled
+				"collision": main.toggle_collision()
+				"mwscript": main.scripts_enabled = not main.scripts_enabled
+			return null
+		"debug.state":
+			match String(args[0]):
+				"god": return bool(main.god_mode)
+				"ai": return main.ai != null and bool(main.ai.enabled)
+				"collision": return main.player == null or not bool(main.player.fly)
+				"mwscript": return bool(main.scripts_enabled)
 	return NOPE
 
 # =============================================================================================================
@@ -428,7 +569,13 @@ func _player_op(op: String, args: Array) -> Variant:
 ## Rekord NPC gracza (types/npc.cpp record() dla gracza – rekord dynamiczny z kreatora postaci).
 func player_record() -> Dictionary:
 	var st: Dictionary = main.player_stats()
-	return {"id": "player", "name": String(st.get("name", "")), "race": String(st.get("race", "")).to_lower(),
+	# nazwa: z kreatora (World::getPlayer… setName), a bez niej – z rekordu NPC „player” danych (jak OpenMW)
+	var nm := String(st.get("name", ""))
+	if nm.is_empty():
+		var r = host._records()
+		if r != null:
+			nm = String((r.record("npc", "player") as Dictionary).get("name", ""))
+	return {"id": "player", "name": nm, "race": String(st.get("race", "")).to_lower(),
 		"class": String(st.get("class", "")).to_lower(), "hair": String(st.get("hair", "")).to_lower(),
 		"head": String(st.get("head", "")).to_lower(), "isMale": not bool(st.get("female", false)),
 		"baseDisposition": 0, "baseGold": 0, "isEssential": false, "isRespawning": false,
@@ -508,13 +655,13 @@ func _sound_op(op: String, args: Array) -> Variant:
 			return audio != null and audio.enabled
 		"music.stream":
 			if main.music != null:
-				main.music.stream_script(String(args[0]), float(args[1]))
+				main.music.stream_lua(String(args[0]), float(args[1]))
 			return null
 		"music.isPlaying":
 			return main.music != null and main.music.is_playing()
 		"music.stop":
 			if main.music != null:
-				main.music.stop_music()
+				main.music.stop_lua()
 			return null
 	if audio == null:
 		return null if not op.begins_with("sound.is") else false
@@ -543,7 +690,11 @@ func _sound_op(op: String, args: Array) -> Variant:
 			p.set_meta("lua_file", _owner_key(sid) + "|" + String(args[1]).to_lower())
 			audio.add_child(p)
 			if bool(o.get("loop", false)):
-				p.finished.connect(p.play)
+				var ls: AudioStream = audio.looped(s)
+				if ls != null:
+					p.stream = ls
+				else:
+					p.finished.connect(p.play)
 			else:
 				p.finished.connect(p.queue_free)
 			p.play(float(o.get("timeOffset", 0.0)))

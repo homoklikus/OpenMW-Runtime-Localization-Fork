@@ -1125,8 +1125,8 @@
   "test": "godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json"
  },
  "types.Player.isCharGenFinished": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_pcp.gd",
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json",
   "note": "CharGenState == -1"
  },
  "types.Player.sendMenuEvent": {
@@ -1150,29 +1150,29 @@
   "test": "godot/tests/test_lua_builtin.gd"
  },
  "ui.create": {
-  "status": "zaimplementowane",
+  "status": "zgodne",
   "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px)"
+  "note": "element.cpp przeniesiony do Lua; widżety Godota (mw_lua_ui.gd) z przycinaniem do rodzica jak MyGUI; warstwy openmw_layers.xml przeplecione z oknami portu. Okno PCP z teksturami testowymi porównane automatycznie ze zrzutem OpenMW 0.51 (pcp shot_check: średnia różnica 12,1, piksele > 40: 7,3 %)"
  },
  "ui.updateAll": {
-  "status": "zaimplementowane",
+  "status": "zgodne",
   "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px)"
+  "note": "element.cpp przeniesiony do Lua; widżety Godota (mw_lua_ui.gd) z przycinaniem do rodzica jak MyGUI; warstwy openmw_layers.xml przeplecione z oknami portu. Okno PCP z teksturami testowymi porównane automatycznie ze zrzutem OpenMW 0.51 (pcp shot_check: średnia różnica 12,1, piksele > 40: 7,3 %)"
  },
  "ui.Element*": {
-  "status": "zaimplementowane",
+  "status": "zgodne",
   "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px)"
+  "note": "element.cpp przeniesiony do Lua; widżety Godota (mw_lua_ui.gd) z przycinaniem do rodzica jak MyGUI; warstwy openmw_layers.xml przeplecione z oknami portu. Okno PCP z teksturami testowymi porównane automatycznie ze zrzutem OpenMW 0.51 (pcp shot_check: średnia różnica 12,1, piksele > 40: 7,3 %)"
  },
  "ui.Layout*": {
-  "status": "zaimplementowane",
+  "status": "zgodne",
   "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px)"
+  "note": "element.cpp przeniesiony do Lua; widżety Godota (mw_lua_ui.gd) z przycinaniem do rodzica jak MyGUI; warstwy openmw_layers.xml przeplecione z oknami portu. Okno PCP z teksturami testowymi porównane automatycznie ze zrzutem OpenMW 0.51 (pcp shot_check: średnia różnica 12,1, piksele > 40: 7,3 %)"
  },
  "ui.Template*": {
-  "status": "zaimplementowane",
+  "status": "zgodne",
   "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px)"
+  "note": "element.cpp przeniesiony do Lua; widżety Godota (mw_lua_ui.gd) z przycinaniem do rodzica jak MyGUI; warstwy openmw_layers.xml przeplecione z oknami portu. Okno PCP z teksturami testowymi porównane automatycznie ze zrzutem OpenMW 0.51 (pcp shot_check: średnia różnica 12,1, piksele > 40: 7,3 %)"
  },
  "ui.TYPE*": {
   "status": "zgodne",
@@ -1189,14 +1189,14 @@
   "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px)"
  },
  "ui.texture": {
-  "status": "zaimplementowane",
+  "status": "zgodne",
   "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px)"
+  "note": "element.cpp przeniesiony do Lua; widżety Godota (mw_lua_ui.gd) z przycinaniem do rodzica jak MyGUI; warstwy openmw_layers.xml przeplecione z oknami portu. Okno PCP z teksturami testowymi porównane automatycznie ze zrzutem OpenMW 0.51 (pcp shot_check: średnia różnica 12,1, piksele > 40: 7,3 %)"
  },
  "ui.TextureResource*": {
-  "status": "zaimplementowane",
+  "status": "zgodne",
   "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json",
-  "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px)"
+  "note": "element.cpp przeniesiony do Lua; widżety Godota (mw_lua_ui.gd) z przycinaniem do rodzica jak MyGUI; warstwy openmw_layers.xml przeplecione z oknami portu. Okno PCP z teksturami testowymi porównane automatycznie ze zrzutem OpenMW 0.51 (pcp shot_check: średnia różnica 12,1, piksele > 40: 7,3 %)"
  },
  "ui.layers": {
   "status": "zaimplementowane",
@@ -1233,9 +1233,9 @@
   "note": "element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px)"
  },
  "ui.showMessage": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_builtin.gd",
-  "note": "komunikaty w synchronized_update (LuaManager::addUIMessage); konsola portu bez trybów Lua"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json",
+  "note": "element.cpp przeniesiony do Lua; widżety Godota (mw_lua_ui.gd) z przycinaniem do rodzica jak MyGUI; warstwy openmw_layers.xml przeplecione z oknami portu. Okno PCP z teksturami testowymi porównane automatycznie ze zrzutem OpenMW 0.51 (pcp shot_check: średnia różnica 12,1, piksele > 40: 7,3 %)"
  },
  "ui.CONSOLE_COLOR*": {
   "status": "zaimplementowane",
@@ -1261,11 +1261,6 @@
   "status": "zaimplementowane",
   "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
   "note": "StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame"
- },
- "ambient.*": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
-  "note": "MWAudio/MWMusic portu (dźwięki 2D, pliki, muzyka, mowa)"
  },
  "core.sound.*": {
   "status": "zaimplementowane",
@@ -1641,5 +1636,147 @@
   "status": "częściowe",
   "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_pcp.gd",
   "note": "tabela typu; funkcje – osobne wiersze"
+ },
+ "ambient.playSound": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/ambient.json",
+  "note": "nagranie obu silników (OpenAL „wave” / AudioEffectRecord): częstotliwość, czas, poziom względny; stany odtwarzania; streamMusic/stopMusic z music.lua"
+ },
+ "ambient.playSoundFile": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/ambient.json",
+  "note": "nagranie obu silników (OpenAL „wave” / AudioEffectRecord): częstotliwość, czas, poziom względny; stany odtwarzania; streamMusic/stopMusic z music.lua"
+ },
+ "ambient.stopSound": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/ambient.json",
+  "note": "nagranie obu silników (OpenAL „wave” / AudioEffectRecord): częstotliwość, czas, poziom względny; stany odtwarzania; streamMusic/stopMusic z music.lua"
+ },
+ "ambient.isSoundPlaying": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/ambient.json",
+  "note": "nagranie obu silników (OpenAL „wave” / AudioEffectRecord): częstotliwość, czas, poziom względny; stany odtwarzania; streamMusic/stopMusic z music.lua"
+ },
+ "ambient.isSoundFilePlaying": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/ambient.json",
+  "note": "nagranie obu silników (OpenAL „wave” / AudioEffectRecord): częstotliwość, czas, poziom względny; stany odtwarzania; streamMusic/stopMusic z music.lua"
+ },
+ "ambient.streamMusic": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/ambient.json",
+  "note": "nagranie obu silników (OpenAL „wave” / AudioEffectRecord): częstotliwość, czas, poziom względny; stany odtwarzania; streamMusic/stopMusic z music.lua"
+ },
+ "ambient.stopMusic": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/ambient.json",
+  "note": "nagranie obu silników (OpenAL „wave” / AudioEffectRecord): częstotliwość, czas, poziom względny; stany odtwarzania; streamMusic/stopMusic z music.lua"
+ },
+ "ambient.isMusicPlaying": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/ambient.json",
+  "note": "nagranie obu silników (OpenAL „wave” / AudioEffectRecord): częstotliwość, czas, poziom względny; stany odtwarzania; streamMusic/stopMusic z music.lua"
+ },
+ "ambient.stopSoundFile": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "MWAudio portu; bez porównania nagrania"
+ },
+ "ambient.say": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "MWAudio portu; bez porównania nagrania"
+ },
+ "ambient.stopSay": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "MWAudio portu; bez porównania nagrania"
+ },
+ "ambient.isSayActive": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "MWAudio portu; bez porównania nagrania"
+ },
+ "types.Player.stats": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json, tools/lua_compare/cases/api11b.json",
+  "note": "statystyki gracza (pamięć podręczna self, StatUpdateAction); NPC – types.NPC.stats"
+ },
+ "types.Player.record": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/pcp.json",
+  "note": "rekord NPC gracza (nazwa z kreatora albo z rekordu „player”); błąd pustej nazwy znaleziony porównaniem"
+ },
+ "types.Actor.isInActorsProcessingRange": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "odległość od gracza ≤ zasięg przetwarzania aktorów (MWAi.processing_range)"
+ },
+ "debug.RENDER_MODE*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "MWRender::RenderMode 0..7"
+ },
+ "debug.toggleRenderMode": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_ai.gd",
+  "note": "CollisionDebug, Wireframe, Pathgrid, Water, Scene – jak konsola portu; NavMesh, ActorsPaths, RecastMesh – port ich nie rysuje (ostrzeżenie)"
+ },
+ "debug.toggleGodMode": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd"
+ },
+ "debug.isGodMode": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd"
+ },
+ "debug.toggleAI": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd"
+ },
+ "debug.isAIEnabled": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd"
+ },
+ "debug.toggleCollision": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd"
+ },
+ "debug.isCollisionEnabled": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd"
+ },
+ "debug.toggleMWScript": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd"
+ },
+ "debug.isMWScriptEnabled": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ai.gd"
+ },
+ "debug.reloadLua": {
+  "status": "brak",
+  "test": "",
+  "note": "przeładowanie skryptów, siatka nawigacji i przeładowanie shaderów nie są przeniesione"
+ },
+ "debug.NAV_MESH_RENDER_MODE*": {
+  "status": "brak",
+  "test": "",
+  "note": "przeładowanie skryptów, siatka nawigacji i przeładowanie shaderów nie są przeniesione"
+ },
+ "debug.setNavMeshRenderMode": {
+  "status": "brak",
+  "test": "",
+  "note": "przeładowanie skryptów, siatka nawigacji i przeładowanie shaderów nie są przeniesione"
+ },
+ "debug.triggerShaderReload": {
+  "status": "brak",
+  "test": "",
+  "note": "przeładowanie skryptów, siatka nawigacji i przeładowanie shaderów nie są przeniesione"
+ },
+ "debug.setShaderHotReloadEnabled": {
+  "status": "brak",
+  "test": "",
+  "note": "przeładowanie skryptów, siatka nawigacji i przeładowanie shaderów nie są przeniesione"
  }
 }

@@ -1,0 +1,3 @@
+PLAYER: scripts/mwgmc/bad_update.lua
+PLAYER: scripts/mwgmc/syntax.lua
+GLOBAL: scripts/mwgmc/bad_event.lua

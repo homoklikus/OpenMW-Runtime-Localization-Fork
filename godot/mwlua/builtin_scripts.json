@@ -8,13 +8,16 @@
   "scripts/omw/worldeventhandlers.lua": "zdarzenia Pause/Unpause → world.pause/unpause (pauza GUI z ui.lua)",
   "scripts/omw/ui.lua": "I.UI: stos trybów GUI portu ↔ _setUiModeStack/_getUiModeStack, okna zastępowane przez Lua",
   "scripts/omw/skillhandlers.lua": "I.SkillProgression: _onSkillUse/_onSkillLevelUp z mechaniki portu",
-  "scripts/omw/playerskillhandlers.lua": "domyślne handlery rozwoju umiejętności (files/data-mw) – zastępują mechanikę GDScript"
+  "scripts/omw/playerskillhandlers.lua": "domyślne handlery rozwoju umiejętności (files/data-mw) – zastępują mechanikę GDScript",
+  "scripts/omw/ai.lua": "I.AI: sekwencja AI portu (MWAi) przez self:_getActiveAiPackage/_iterateAndFilterAiSequence/_startAi*",
+  "scripts/omw/music/music.lua": "playlisty muzyki (MWMusic.lua_playlists – logika GDScript wyłączona, SoundManager portu)",
+  "scripts/omw/music/settings.lua": "strona ustawień muzyki (CombatMusicEnabled czyta music.lua)",
+  "scripts/omw/music/actor.lua": "cele walki aktorów (I.AI.getTargets, nearby.players) → OMWMusicCombatTargetsChanged"
  },
  "blocked": {
   "scripts/omw/activationhandlers.lua": "I.Activation: port nie kieruje aktywacji przez Lua (_onActivate, handlery typów)",
   "scripts/omw/usehandlers.lua": "I.ItemUsage: port nie kieruje użycia przedmiotów przez Lua (_onUseItem)",
   "scripts/omw/crimes.lua": "I.Crimes: brak types.Player._runStandardCommitCrime",
-  "scripts/omw/ai.lua": "I.AI: brak API AI (self:_getActivePackage, _startAiPackage …)",
   "scripts/omw/mechanics/animationcontroller.lua": "openmw.animation – niezaimplementowane w pełni",
   "scripts/omw/mechanics/playercontroller.lua": "sterowanie gracza z Lua (self.controls) – nie przeniesione",
   "scripts/omw/mechanics/actorcontroller.lua": "self.controls aktorów – nie przeniesione",
@@ -34,9 +37,6 @@
   "scripts/omw/console/player.lua": "openmw.camera, debug, postprocessing, animation – niezaimplementowane",
   "scripts/omw/console/global.lua": "konsola Lua – konsola portu nie ma trybów Lua",
   "scripts/omw/console/local.lua": "openmw.animation – niezaimplementowane",
-  "scripts/omw/music/actor.lua": "I.AI.getTargets – brak API AI",
-  "scripts/omw/music/music.lua": "system muzyki portu (MWMusic) – zastąpienie wymaga przeniesienia playlist",
-  "scripts/omw/music/settings.lua": "ustawienia muzyki Lua – muzyka portu ich nie czyta",
   "scripts/omw/cellhandlers.lua": "onNewExterior/teleport z Lua – nie przeniesione",
   "scripts/omw/esmfallbacks.lua": "kontekst LOAD (openmw.content) – niezaimplementowany"
  }

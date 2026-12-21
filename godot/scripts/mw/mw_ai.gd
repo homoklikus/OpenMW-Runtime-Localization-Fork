@@ -851,6 +851,9 @@ func _update_actor_ai(n: CharacterBody3D, dt: float) -> void:
 	if r.greet == "progress" and t in ["wander", "travel"]:
 		_stop(n)
 	else:
+		# CreatureStats::setDrawState(Nothing) w execute pakietów wander/travel/escort/follow/pursue/activate
+		if t in ["wander", "travel", "escort", "follow", "pursue", "activate"]:
+			set_draw_state(n, 0)
 		match t:
 			"wander": finished = _wander(n, r, st, p, dt, react)
 			"travel": finished = _travel(n, r, p, dt)
@@ -1880,6 +1883,10 @@ func _combat(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react:
 	r.cooldown = float(r.get("cooldown", 0.0)) - dt
 	if react and (not r.has("action") or (r.action as Dictionary).is_empty() or float(r.cooldown) <= 0.0 and not bool(r.get("attacking", false))):
 		r.action = _choose_action(n, target)
+		# ActionWeapon/ActionSpell::prepare → setDrawState(Weapon / Spell)
+		match String((r.action as Dictionary).get("kind", "")):
+			"spell", "enchant": set_draw_state(n, 2)
+			"melee", "ranged", "weapon": set_draw_state(n, 1)
 		var fleeing: bool = r.action.kind == "flee"
 		if fleeing and not bool(r.get("flee", false)) and main.dialogue != null:
 			main.dialogue.say_voice(n, "flee")
@@ -2031,3 +2038,16 @@ func choose_best_attack(w: Dictionary) -> int:
 		return 2
 	return 0
 
+
+
+## CreatureStats::get/setDrawState aktora (0 Nothing, 1 Weapon, 2 Spell) – types.Actor.getStance, scripts/omw/music/
+## actor.lua; warstwa animacji broni (MWWeaponAnim) ma pierwszeństwo, gdy aktor ją ma.
+func set_draw_state(n: Node, v: int) -> void:
+	var sid := String(n.get_meta("mw_sid", ""))
+	if sid.is_empty():
+		return
+	main.combat._actor_state({"sid": sid})["draw_state"] = v
+
+func draw_state(n: Node) -> int:
+	var sid := String(n.get_meta("mw_sid", ""))
+	return int(main.combat._actor_state({"sid": sid}).get("draw_state", 0)) if not sid.is_empty() else 0

@@ -313,24 +313,12 @@ func _console_only(name: String, args: Array, ref, who: Dictionary) -> void:
 		"ts", "togglesky":
 			print_ok("Sky -> %s" % ("On" if main.envr.toggle_sky() else "Off"))
 		"twa", "togglewater":
-			print_ok("Water -> %s" % ("On" if main.envr.toggle_water() else "Off"))
+			print_ok("Water -> %s" % ("On" if toggle_render_mode("Water") else "Off"))
 		"twf", "togglewireframe":
-			# RenderingManager::toggleRenderMode(Render_Wireframe): cała scena w siatce
-			var vp: Viewport = main.get_viewport()
-			var on: bool = vp.debug_draw != Viewport.DEBUG_DRAW_WIREFRAME
-			vp.debug_draw = Viewport.DEBUG_DRAW_WIREFRAME if on else Viewport.DEBUG_DRAW_DISABLED
-			print_ok("Wireframe Rendering -> %s" % ("On" if on else "Off"))
+			print_ok("Wireframe Rendering -> %s" % ("On" if toggle_render_mode("Wireframe") else "Off"))
 		"tw", "toggleworld":
-			# Render_Scene: świat (bez nieba i interfejsu) niewidoczny
-			var cam: Camera3D = main.get_viewport().get_camera_3d()
-			if cam != null:
-				var on2: bool = cam.cull_mask == 0
-				if on2:
-					cam.cull_mask = int(main.get_meta("world_cull_mask", 0xFFFFF & ~(1 << 19)))
-				else:
-					main.set_meta("world_cull_mask", cam.cull_mask)
-					cam.cull_mask = 0
-				print_ok("World -> %s" % ("On" if on2 else "Off"))
+			if main.get_viewport().get_camera_3d() != null:
+				print_ok("World -> %s" % ("On" if toggle_render_mode("Scene") else "Off"))
 		"togglescripts":
 			# World::toggleScripts: skrypty lokalne i globalne wstrzymane
 			main.scripts_enabled = not main.scripts_enabled
@@ -344,10 +332,10 @@ func _console_only(name: String, args: Array, ref, who: Dictionary) -> void:
 				main.map_window._build_local()                 # applyFogOfWar: tekstury mgły od razu
 			print_ok("Fog of war -> %s" % ("On" if main.fog_of_war else "Off"))
 		"tpg", "togglepathgrid":
-			var on3: bool = main.debug_render.toggle("pathgrid")
+			var on3: bool = toggle_render_mode("Pathgrid")
 			print_ok("Path Grid rendering -> On" if on3 else "Path Grid Rendering -> Off")     # sic: OpenMW
 		"tcb", "togglecollisionboxes", "tcg", "togglecollisiongrid":
-			print_ok("Collision Mesh Rendering -> %s" % ("On" if main.debug_render.toggle("collision") else "Off"))
+			print_ok("Collision Mesh Rendering -> %s" % ("On" if toggle_render_mode("CollisionDebug") else "Off"))
 		"tb", "toggleborders":
 			print_ok("Border Rendering -> %s" % ("On" if main.debug_render.toggle("borders") else "Off"))
 		"testcells", "testinteriorcells":
@@ -680,3 +668,32 @@ func _append_history_file(cm: String) -> void:
 	f.seek_end()
 	f.store_line(cm)
 	f.close()
+
+
+## RenderingManager::toggleRenderMode (konsola: twf, tw, tpg, tcb, twa; openmw.debug.toggleRenderMode). Zwraca
+## nowy stan; tryb, którego port nie rysuje (NavMesh, ActorsPaths, RecastMesh) – null.
+func toggle_render_mode(mode: String) -> Variant:
+	match mode:
+		"Wireframe":
+			var vp: Viewport = main.get_viewport()
+			var on: bool = vp.debug_draw != Viewport.DEBUG_DRAW_WIREFRAME
+			vp.debug_draw = Viewport.DEBUG_DRAW_WIREFRAME if on else Viewport.DEBUG_DRAW_DISABLED
+			return on
+		"Scene":
+			var cam: Camera3D = main.get_viewport().get_camera_3d()
+			if cam == null:
+				return false
+			var on2: bool = cam.cull_mask == 0
+			if on2:
+				cam.cull_mask = int(main.get_meta("world_cull_mask", 0xFFFFF & ~(1 << 19)))
+			else:
+				main.set_meta("world_cull_mask", cam.cull_mask)
+				cam.cull_mask = 0
+			return on2
+		"Pathgrid":
+			return main.debug_render.toggle("pathgrid")
+		"CollisionDebug":
+			return main.debug_render.toggle("collision")
+		"Water":
+			return main.envr.toggle_water()
+	return null

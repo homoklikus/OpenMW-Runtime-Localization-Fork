@@ -676,6 +676,11 @@ local function makeActorFunctions(T)
         checkType('Actor', o, 'canMove')
         return host('actor.canMove', objectId(o))
     end
+    -- MechanicsManager::isActorInActorsProcessingRange (odległość od gracza ≤ zasięg przetwarzania aktorów)
+    T.isInActorsProcessingRange = function(o)
+        checkType('Actor', o, 'isInActorsProcessingRange')
+        return host('actor.inProcessingRange', objectId(o))
+    end
 end
 
 local function makeTypes()
@@ -955,6 +960,80 @@ api._selfFields = {
 }
 api._selfSetters = {}
 
+-- AI (localscripts.cpp: _isFleeing, _getActiveAiPackage, _iterateAndFilterAiSequence, _startAi*) – na sekwencji AI
+-- portu (MWAi.ai_state.packages); pakiet – tabela tylko do odczytu z polami AiPackage (type, target, sideWithTarget,
+-- destPosition, distance, duration, idle, isRepeat).
+local AI_IDLE = { 'idle2', 'idle3', 'idle4', 'idle5', 'idle6', 'idle7', 'idle8', 'idle9' }
+local function aiPackage(p)
+    local t = { type = p.type, sideWithTarget = p.sideWithTarget, destPosition = vec3(p.destPosition),
+        distance = p.distance, duration = p.duration, isRepeat = p.isRepeat }
+    if p.target ~= nil then t.target = wrap(p.target, K_LOCAL) end
+    if p.idle ~= nil then
+        local idle = {}
+        for i, name in ipairs(AI_IDLE) do idle[name] = p.idle[i] or 0 end
+        t.idle = idle
+    end
+    return readOnly(t)
+end
+local function selfMethod(f)
+    return function(o) return function(self, ...) return f(objectId(self), ...) end end
+end
+local function vecArg(v) return { v.x, v.y, v.z } end
+api._selfFields._isFleeing = selfMethod(function(id) return host('ai.isFleeing', id) end)
+api._selfFields._getActiveAiPackage = selfMethod(function(id)
+    local l = host('ai.packages', id)
+    if l == nil or l[1] == nil then return nil end
+    return aiPackage(l[1])
+end)
+api._selfFields._iterateAndFilterAiSequence = selfMethod(function(id, callback)
+    local l = host('ai.packages', id) or {}
+    local keep = {}
+    for i, p in ipairs(l) do
+        keep[i] = callback(aiPackage(p)) == true
+    end
+    host('ai.filter', id, keep)
+end)
+local function aiStart(kind, args)
+    return selfMethod(function(id, ...) host('ai.start', id, kind, args(...)) end)
+end
+api._selfFields._startAiCombat = aiStart('combat', function(target, cancel)
+    return { target = objectId(target), cancelOther = cancel } end)
+api._selfFields._startAiPursue = aiStart('pursue', function(target, cancel)
+    return { target = objectId(target), cancelOther = cancel } end)
+api._selfFields._startAiFollow = aiStart('follow', function(target, cell, duration, dest, rep, cancel)
+    return { target = objectId(target), cell = cell and rawget(cell, '__cellId') or nil, duration = duration,
+        dest = vecArg(dest), isRepeat = rep, cancelOther = cancel } end)
+api._selfFields._startAiEscort = aiStart('escort', function(target, cell, duration, dest, rep, cancel)
+    return { target = objectId(target), cell = cell and rawget(cell, '__cellId') or nil, duration = duration,
+        dest = vecArg(dest), isRepeat = rep, cancelOther = cancel } end)
+api._selfFields._startAiWander = aiStart('wander', function(distance, duration, idle, rep, cancel)
+    local l = {}
+    for i = 1, #idle do l[i] = idle[i] end
+    return { distance = distance, duration = duration, idle = l, isRepeat = rep, cancelOther = cancel } end)
+api._selfFields._startAiTravel = aiStart('travel', function(dest, rep, cancel)
+    return { dest = vecArg(dest), isRepeat = rep, cancelOther = cancel } end)
+
+-- openmw.debug (debugbindings.cpp) – tryby rysowania i przełączniki konsoli portu (tgm, tai, tcl, togglescripts)
+local function makeDebug()
+    local d = {}
+    -- MWRender::RenderMode
+    d.RENDER_MODE = strictReadOnly({ CollisionDebug = 0, Wireframe = 1, Pathgrid = 2, Water = 3, Scene = 4,
+        NavMesh = 5, ActorsPaths = 6, RecastMesh = 7 })
+    d.toggleRenderMode = function(mode)
+        if type(mode) ~= 'number' then error('bad argument #1 to toggleRenderMode (number expected)', 2) end
+        native.addAction(function() host('debug.toggleRenderMode', mode) end, 'ToggleRenderModeAction')
+    end
+    d.toggleGodMode = function() host('debug.toggle', 'god') end
+    d.isGodMode = function() return host('debug.state', 'god') end
+    d.toggleAI = function() host('debug.toggle', 'ai') end
+    d.isAIEnabled = function() return host('debug.state', 'ai') end
+    d.toggleCollision = function() host('debug.toggle', 'collision') end
+    d.isCollisionEnabled = function() return host('debug.state', 'collision') end
+    d.toggleMWScript = function() host('debug.toggle', 'mwscript') end
+    d.isMWScriptEnabled = function() return host('debug.state', 'mwscript') end
+    return readOnly(d)
+end
+
 -- --------------------------------------------------------------------------------------------------------------
 -- pakiety kontekstów
 -- --------------------------------------------------------------------------------------------------------------
@@ -997,6 +1076,7 @@ local worldPkg = makeWorld()
 local nearbyPkg = makeNearby()
 local menuPkg = makeMenu()
 local ambientPkg = soundM.ambient()
+local debugPkg = makeDebug()
 
 function api.globalPackages()
     return {
@@ -1022,6 +1102,7 @@ function api.localPackages(id, player)
         pkgs['openmw.input'] = native.input.player
         pkgs['openmw.ui'] = uiM.package(false)
         pkgs['openmw.storage'] = native.storage['player']
+        pkgs['openmw.debug'] = debugPkg
     end
     return pkgs
 end

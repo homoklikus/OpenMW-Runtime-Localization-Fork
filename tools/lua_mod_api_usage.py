@@ -89,16 +89,35 @@ def analyze(mod: Path) -> dict:
                 for m in re.finditer(r"\b%s\.(\w+)(?:\.(\w+))?" % re.escape(var), text):
                     interfaces.add(m.group(1) + ("." + m.group(2) if m.group(2) else ""))
                 continue
+            # aliasy typów: „local Player = types.Player” → Player.stats = types.Player.stats (sama tabela typu
+            # to tylko przestrzeń nazw – nie jest osobnym symbolem)
+            aliases = {m.group(1): m.group(2) for m in
+                       re.finditer(r"\blocal\s+(\w+)\s*=\s*%s\.([A-Z]\w*)\s*(?:\n|;|--)" % re.escape(var), text)}
             for m in re.finditer(r"\b%s\.(\w+)(?:\.(\w+))?" % re.escape(var), text):
                 name = f"{module}.{m.group(1)}"
+                if m.group(1) in aliases.values() and not m.group(2):
+                    continue
                 full = f"{name}.{m.group(2)}" if m.group(2) and m.group(1)[:1].isupper() else name
                 used.setdefault(full, set()).add(rel)
+            for alias, tname in aliases.items():
+                for m in re.finditer(r"\b%s\.(\w+)" % re.escape(alias), text):
+                    used.setdefault(f"{module}.{tname}.{m.group(1)}", set()).add(rel)
         for m in re.finditer(r"\b(on[A-Z]\w+)\s*=", text):
             if any(m.group(1) in s for s in HANDLERS.values()):
                 handlers.add(m.group(1))
     rows = []
     for name in sorted(used):
         st = lookup(status, name)
+        # dziedziczenie typów (types.Player → NPC → Actor; Creature → Actor) jak w typesbindings
+        chain = {"types.Player.": ["types.NPC.", "types.Actor."], "types.NPC.": ["types.Actor."],
+                 "types.Creature.": ["types.Actor."]}
+        for pre, parents in chain.items():
+            if st.get("status", "brak") == "brak" and name.startswith(pre):
+                for par in parents:
+                    st2 = lookup(status, par + name[len(pre):])
+                    if st2.get("status", "brak") != "brak":
+                        st = st2
+                        break
         if st.get("status", "brak") == "brak" and name.startswith("self."):
             st = lookup(status, "core.GameObject." + name.split(".", 1)[1])   # SelfObject jest obiektem gry
         rows.append({"symbol": name, "status": st.get("status", "brak"), "files": sorted(used[name])})

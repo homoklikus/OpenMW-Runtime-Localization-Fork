@@ -1,11 +1,39 @@
 {
-  "name": "pcp",
-  "description": "Etap 11B: Potential Character Progression 1.1.1 (MIT) – ustawienia (I.Settings, storage gracza), rozwój postaci przez I.SkillProgression (potencjał atrybutów, postęp poziomu, dane umiejętności), okno awansu (I.UI LevelUp → LevelUpDialog moda), zakończenie menu (zdarzenie moda), zdrowie. GMST z PotentialCharacterProgression.omwaddon przepisane na wtyczkę świata syntetycznego.",
-  "mods": [{"dir": "$MODS/Qlonever_pcp-openmw/00 Core", "omwscripts": "PotentialCharacterProgression.omwscripts"}],
-  "gmst_plugin": {"src": "$MODS/Qlonever_pcp-openmw/00 Core/PotentialCharacterProgression.omwaddon", "name": "mwg_pcp_cmp.esp"},
-  "probe": "pcp_global.lua",
-  "probe_player": "pcp_player.lua",
-  "builtin": true,
-  "timeout": 90,
-  "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+ "name": "pcp",
+ "description": "Etap 11B: Potential Character Progression 1.1.1 (MIT) – ustawienia (I.Settings, storage gracza), rozwój postaci przez I.SkillProgression (potencjał atrybutów, postęp poziomu, dane umiejętności), okno awansu (I.UI LevelUp → LevelUpDialog moda), zakończenie menu (zdarzenie moda), zdrowie. GMST z PotentialCharacterProgression.omwaddon przepisane na wtyczkę świata syntetycznego. Zrzut okna awansu z teksturami testowymi (ramki, paski, przyciski, ikony atrybutów) porównany automatycznie z OpenMW (shot_check: średnia różnica pikseli ≤ 16, piksele różne o > 40 ≤ 12 %).",
+ "mods": [
+  {
+   "dir": "$MODS/Qlonever_pcp-openmw/00 Core",
+   "omwscripts": "PotentialCharacterProgression.omwscripts"
+  }
+ ],
+ "gmst_plugin": {
+  "src": "$MODS/Qlonever_pcp-openmw/00 Core/PotentialCharacterProgression.omwaddon",
+  "name": "mwg_pcp_cmp.esp"
+ },
+ "probe": "pcp_global.lua",
+ "probe_player": "pcp_player.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": [
+  "Can't start",
+  "failed. Lua error",
+  "SCRIPT ERROR"
+ ],
+ "shot_check": {
+  "pcp_levelup": {
+   "box": [
+    220,
+    120,
+    580,
+    440
+   ],
+   "omw_offset": [
+    112,
+    84
+   ],
+   "max_mad": 16,
+   "max_frac40": 0.12
+  }
+ }
 }
