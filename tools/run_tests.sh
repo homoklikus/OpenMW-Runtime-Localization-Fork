@@ -313,7 +313,7 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
     --lua-data="$ROOT/godot/tests/data/lua_ai" --lua-scripts="$ROOT/godot/tests/data/lua_ai/mwgai.omwscripts"
   # Lua a MWScript, zapis, śmierć, teleportacja, zmiana komórki, tworzenie/usuwanie obiektów, kosztowne skrypty
   rm -rf "$WORK/lua_life_saves"
-  run_gd test_lua_lifecycle.gd --data="$WORK/lua_out" --project="$WORK/project_lua_life" --saves="$WORK/lua_life_saves" \
+  run_gd_noleak test_lua_lifecycle.gd --data="$WORK/lua_out" --project="$WORK/project_lua_life" --saves="$WORK/lua_life_saves" \
     --pos=2300,2400,900 --lua-data="$LT" --lua-scripts="$LT/mwgtest.omwscripts"
   # wbudowane skrypty OpenMW (godot/mwlua/builtin_scripts.json): MENU, storage, l10n, input, ui, I.UI, I.SkillProgression
   LB="$ROOT/godot/tests/data/lua_builtin"

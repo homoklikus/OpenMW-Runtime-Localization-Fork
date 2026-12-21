@@ -632,7 +632,7 @@ func lua_call(op: String, args: Array) -> Variant:
 				or not _record("global", String(args[0]).to_lower()).is_empty())
 		"game.quit":
 			push_warning("Quit requested by a Lua script.")
-			main.get_tree().quit(0)
+			main.request_quit()
 			return null
 	if ext != null:
 		var r = ext.call_op(op, args)

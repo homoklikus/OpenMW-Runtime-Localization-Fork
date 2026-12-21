@@ -784,6 +784,26 @@ func _exit_tree() -> void:
 	if A.land_sound.is_valid() and A.land_sound.get_object() == self:
 		A.land_sound = Callable()
 
+## Zatrzymanie wszystkich odtwarzanych dźwięków; true – coś grało. AudioServer usuwa odtwarzanie w wątku
+## miksowania (wygaszenie → usunięcie z listy), a zwalnia je w wątku głównym dopiero w następnym przebiegu pętli
+## (AudioServer::update → maybe_cleanup); AudioServer::finish tej listy nie czyści – dźwięk grający w chwili wyjścia
+## zostawał jako wyciek AudioStreamPlaybackWAV/AudioStreamWAV.
+func _stop_all_audio() -> bool:
+	var playing := false
+	# nowe dźwięki i kolejne utwory nie startują już do końca (MWMusic.update wybrałby następny utwór)
+	if audio != null:
+		audio.enabled = false
+	if music != null:
+		music.enabled = false
+	for cls in ["AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D"]:
+		for n in get_tree().root.find_children("*", cls, true, false):
+			if n.playing:
+				playing = true
+				if OS.is_stdout_verbose():
+					print("MWAUDIO stop at exit: ", n.get_path(), " ", n.stream.resource_path if n.stream else "")
+			n.stop()
+	return playing
+
 ## CharacterController::update: po wylądowaniu NPC (także gracz) – „DefaultLandWater” w wodzie lub na niej,
 ## „DefaultLand” na podłożu (playSound3D, Foot); stworzenia bez dźwięku.
 func _actor_land_sound(a: Node3D, in_water: bool) -> void:
@@ -5287,7 +5307,13 @@ func close_settings() -> void:
 		settings_window.close()
 
 func request_quit() -> void:
+	if quit_requested:
+		return
 	quit_requested = true
+	# dźwięki zatrzymane przed wyjściem: kilka kroków miksowania i przebieg pętli zwalniający odtwarzanie (wyżej)
+	if _stop_all_audio():
+		await get_tree().create_timer(0.1, true, false, true).timeout
+		await get_tree().process_frame
 	get_tree().quit(0)
 
 func message_box(text: String) -> void:

@@ -197,6 +197,8 @@ func _stop() -> void:
 
 func _start(file: String) -> void:
 	_stop()
+	if not enabled:                                   # wyłączona (np. zamykanie gry) – nic nie startuje
+		return
 	track = file
 	var path := MWModelCache.resolve_root(data_root, file).path_join(file)
 	var s: AudioStream = null

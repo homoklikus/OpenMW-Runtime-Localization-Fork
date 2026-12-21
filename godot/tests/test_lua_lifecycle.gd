@@ -133,4 +133,8 @@ func _run() -> void:
 	check(_logged("load").size() > 0, "onLoad skryptu globalnego po odczycie")
 	check(String(main.interior).to_lower() == "synthville, test house", "komórka gracza po odczycie")
 	print("RESULT ", JSON.stringify({"test": "lua_lifecycle", "checks": checks, "failures": failures}))
+	# wyjście jak main.request_quit: dźwięki zatrzymane i zwolnione przed końcem (run_tests sprawdza wycieki)
+	if main._stop_all_audio():
+		await create_timer(0.1, true, false, true).timeout
+		await process_frame
 	quit(0 if failures.is_empty() else 1)

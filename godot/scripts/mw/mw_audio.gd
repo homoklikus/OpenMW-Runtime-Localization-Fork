@@ -84,6 +84,8 @@ func looped(s: AudioStream) -> AudioStream:
 var _tracked := {}
 
 func play_on(owner_key: String, sound_id: String, at = null, volume := 1.0, pitch := 1.0, loop := false) -> Node:
+	if not enabled:
+		return null
 	var k := owner_key + "|" + sound_id.to_lower()
 	var old = _tracked.get(k)
 	if old != null and is_instance_valid(old):

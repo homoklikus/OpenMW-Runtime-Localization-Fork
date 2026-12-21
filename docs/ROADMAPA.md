@@ -170,9 +170,19 @@ AnimBlendController, cykl życia (MWScript, zapis, śmierć, teleport, komórki,
 kosztownych skryptach, porównania api11b i pcp (zgodne, ze zrzutami okna PCP), 7 błędów portu znalezionych
 porównaniem PCP.
 
-Otwarte (kolejność): odblokowanie PCP – decyzja użytkownika (zostają ambient i ui potwierdzone tylko obrazem);
-pozostałe wbudowane skrypty (kamera `omw/camera`, ruch gracza `omw/playercontrols`, walka, AI, muzyka) z ich
-zależnościami w Lua → `nearby` (raycasty, nawigacja), `openmw.debug`, `postprocessing`, `content` (LOAD) →
+Zrobione (2026-12-21, druga tura, § 17): zawieszanie procesów przy zamykaniu na RTX 5090 – wyścig wątku
+„Wayland Events” w Godocie 4.8 (diagnoza gdb), wybudzenie sygnałem z rozszerzenia mw_lua (50/50 czystych zamknięć),
+okna testów na Wayland (XWayland dławi niewidoczne okna); zwalnianie elementów UI Lua przy zamykaniu (16 tys.
+wycieków z PCP → 0); kontrolowane środowisko audio (OpenAL „wave” / AudioEffectRecord) i porównanie dźwięku
+ambient – zgodne; PCP z teksturami, oknami i komunikatami porównany i **odblokowany** (`lua_verified.json`);
+music.lua/actor.lua/settings.lua zamiast playlist GDScript, MusicType jak SoundManager; I.AI (`ai.lua`);
+`openmw.debug`; `nearby.castRay`/`COLLISION_TYPE` (porównane); wiele modów naraz (komunikacja, zapis, izolacja
+błędów – porównane); 12 wbudowanych skryptów włączonych, 24 zablokowane z powodem.
+
+Otwarte (kolejność): kamera Lua (tryb statyczny, `omw/camera`), kolejka animacji i VFX, `self.controls`
+(ruch gracza i aktorów, `playercontrols`, kontrolery mechaniki), I.Combat i `onHit`, aktywacja/użycie
+przedmiotów przez Lua, `crimes`, konsola Lua → `castRenderingRay`, nawigacja (`findPath`…),
+`openmw.postprocessing`, `openmw.content` (LOAD) → brakujące pola `openmw.types` według użycia w modach →
 kolejne mody z GitHuba z porównaniem. Etap 11C – po domknięciu zgodności API.
 
 ## 5. Optymalizacja (na końcu – rozpoczęta)
