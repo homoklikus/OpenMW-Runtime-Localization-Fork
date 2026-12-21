@@ -905,3 +905,129 @@ walka przez I.Combat, aktywacja/użycie przez Lua, przestępstwa, konsola Lua, `
 (`findPath`…), `openmw.postprocessing`, `openmw.content` (LOAD), 575 brakujących symboli `openmw.types`
 (głównie rekordy i pola typów rzadko używanych przez mody). Kolejność: według użycia w modach z GitHuba
 (`tools/lua_mod_api_usage.py`).
+
+## 18. Część 11B – obejście Waylanda, podział mechanik, aktywacja/użycie/przestępstwa/konsola przez Lua, nawigacja, typy (2026-12-21, trzecia tura)
+
+Polecenie: 2026-12-21 18:57 (11 punktów). Odniesienie: OpenMW 0.51.0. Etap 11C nie jest rozpoczęty. Commity lokalne:
+`f72dfb0ba3`, `aac0a193b0`, `44eaa405fc`, `19499a8e98`, `b7e5302ae7`, `d944e861ec` i commit dokumentacji (push – użytkownik).
+
+### 18.1. Obejście błędu zamykania Waylanda – bezpieczeństwo, izolacja, zgłoszenie (punkt 1)
+
+- **Izolacja**: obejście przeniesione z rozszerzenia Lua do osobnego GDExtension `mw_platform`
+  (`gdextension_platform/`, `godot/mw_platform.gdextension`), budowanego w `tools/build_mw_lua.sh` obok `mw_lua`.
+  `mw_lua` nie ma już kodu zamykania; `mw_platform` nie zależy od Lua ani mechaniki gry.
+- **Zakres** (wszystkie warunki naraz, inaczej nic nie jest instalowane): Linux, Godot 4.8.x
+  (`Engine::get_version_info`), DisplayServer „Wayland”, poza edytorem, `MWGODOT_WAYLAND_EXIT_FIX` różne od `0`.
+  `MWPlatform.wayland_exit_fix_status()` podaje stan albo powód pominięcia (`test_platform.gd`: headless, X11,
+  wyłącznik; na RTX 5090 z Waylandem – „aktywne przy zamykaniu”).
+- **Bezpieczeństwo** (przegląd poprzedniej wersji):
+  - biblioteka przypinana w pamięci (`dlopen(RTLD_NOLOAD | RTLD_NODELETE)`) – wątek pomocniczy i obsługa sygnału
+    nie mogą trafić w odmapowany kod, gdy silnik wyładowuje rozszerzenia (wcześniej zależało to od przypadkowego
+    braku `dlclose`);
+  - sygnał RT wybierany spośród wolnych (obsługa domyślna, bez `SA_SIGINFO`), z `SA_RESTART` – inne wywołania
+    systemowe wątku są wznawiane; obsługa pusta (bezpieczna asynchronicznie); `poll()` zwraca EINTR zawsze;
+  - sygnał tylko do wątku „Wayland Events”, gdy jego bieżące wywołanie systemowe to `poll`/`ppoll`
+    (`/proc/self/task/*/syscall`); przerwanie przed ustawieniem `thread_done` jest nieszkodliwe (odczyt bez danych
+    → EAGAIN → 0, pętla wraca do `poll`);
+  - pomocnik kończy się, gdy wątek „Wayland Events” przestaje istnieć (`pthread_join` w `destroy` wrócił) –
+    dalsze zamykanie silnika (np. oczekiwanie na zadania puli wątków) nie jest objęte obejściem; strażnik (kod 3,
+    `MWGODOT_EXIT_WATCHDOG` + stan wszystkich wątków na stderr) działa tylko, gdy ten wątek nadal istnieje po 8 s.
+    Poprzednia wersja kończyła proces po 8 s niezależnie od przyczyny – w jednym z 54 uruchomień na RTX
+    (`test_lua_pcp`, 1 wybudzenie) zadziałała, przyczyny nie dało się już ustalić (brak zrzutu); test policzony
+    jako błąd.
+- **Dowód na RTX 5090** (pusty projekt bez żadnych rozszerzeń, `--display-driver wayland`, 60 uruchomień
+  w każdym wariancie, `.mwgodot-e11/job_wl_repro.sh`): **bez obejścia 5/60 zawieszeń** (wątek główny w futex,
+  „Wayland Events” w `poll`), **z samym `mw_platform` 0/60** (6 wybudzeń, wszystkie zakończone normalnie).
+  Testy gry: 40/40 czystych zamknięć z obejściem.
+- **Zgłoszenie dla projektu Godot**: `docs/GODOT-ZGLOSZENIE-WAYLAND-EXIT.md` (po angielsku: wersja, kroki,
+  minimalny projekt, analiza `WaylandThread::destroy`/`_poll_events_thread` – `wl_display_roundtrip` w wątku
+  głównym zjada odpowiedź, wątek zdarzeń zostaje w `poll(-1)`; trzy propozycje poprawki, m.in. `wl_display_sync`
+  + `flush` bez dyspozycji w wątku głównym; drobny błąd `revents | POLLIN`). Nie wysłane – decyzja użytkownika.
+
+### 18.2. Podział odpowiedzialności GDScript ↔ wbudowane skrypty Lua (punkt 2)
+
+`godot/mwlua/mechanics.json` – rejestr 20 mechanik z trybem:
+**replace** (w OpenMW mechanikę wykonuje skrypt Lua – gdy jego skrypty są włączone, port wykonuje ją w Lua,
+a kod GDScript jest wyłączony: UI modes, rozwój umiejętności, muzyka, strony ustawień, szablony mwui, kamera,
+sterowanie gracza i aktorów, trafienie w walce), **hook** (w OpenMW C++ z handlerami Lua – GDScript wykonuje,
+Lua dostaje zdarzenia w tych samych miejscach i może zablokować: AI, pauza, aktywacja, użycie przedmiotów,
+przestępstwa, konsola, komórki, LOAD), **gdscript** (tylko C++: fizyka ruchu, efekty magii, MWScript).
+`main.lua_owns(mechanika)` / `MWLuaHost.lua_owns` zastąpiły doraźne warunki; `main.mechanic_ran` liczy wykonania
+po obu stronach. Środowisko Lua z modami zawsze ładuje wbudowane skrypty (jak OpenMW), więc właściciel nie zależy
+od zestawu modów; bez modów Lua nie ma środowiska – wszystko GDScript (odpowiedniki sprawdzane porównaniami).
+`test_mechanics_owner.gd` (bez Lua i z modem Lua; 161/163 sprawdzeń): spójność rejestru z `builtin_scripts.json`
+i `builtin.omwscripts`, właściciel każdej mechaniki, rozwój umiejętności (użycie, książka, odsiadka) dokładnie
+jedną stroną, playlisty GDScript nieaktywne obok music.lua.
+
+### 18.3–18.5. Aktywacja, użycie przedmiotów, przestępstwa przez Lua (punkt 4) i odblokowane skrypty (punkt 8)
+
+- **Aktywacja** (`activationhandlers.lua`, I.Activation): `Player::activate` i `obj:activateBy` → tylko
+  `objectActivated` (onActivate globalny, onActivated lokalny); domyślna akcja wyłącznie z
+  `world._runStandardActivationAction` (akcja po aktualizacji Lua – `main.activate_standard`, dla aktora innego
+  niż gracz: skrypt OnActivate albo drzwi `door_activated_by`). AI (AiActivate, otwieranie drzwi przez NPC)
+  także przez Lua. MWScript `Activate` – bez Lua (jak `InterpreterContext::executeActivation`). Typy ESM4
+  (puste – port wczytuje tylko ESM3), `types.Actor.activeEffects` (getEffect/set/modify/remove/pairs, nazwy jak
+  `EffectKey::toString` z GMST), `core.magic` (stałe, `EFFECT_TYPE` – 143 efekty), `types.Door` (STATE,
+  getDoorState, isOpen, isClosed, activateDoor).
+- **Użycie przedmiotów** (`usehandlers.lua`, I.ItemUsage): przeciągnięcie na postać (`onAvatarClicked`) →
+  `_onUseItem`; domyślne użycie z `world._runStandardUseAction` z `force` (`bypassBeastRestrictions`); szybkie
+  klawisze i cykl przedmiotów – bez Lua (jak OpenMW).
+- **Przestępstwa** (`crimes.lua`, I.Crimes): `types.Player.OFFENSE_TYPE`, `_runStandardCommitCrime` → MWCrime.
+- **Konsola Lua** (`console/menu|player|global|local.lua`): `Console::execute` → `handleConsoleCommand` (luap,
+  luag, luas na zaznaczonym obiekcie, tryb w tytule, „No Lua handlers for console”), `self.object`,
+  `ui.setConsoleSelectedObject`; `openmw.postprocessing` – port nie ma potoku post-processingu: łańcuch pusty,
+  `load` kończy się błędem jak dla nieznalezionego shadera (bez udawanych shaderów).
+- **Porównania z OpenMW 0.51** (nowe przypadki `activation`, `actortypes`): kolejność handlerów obiektu → typu →
+  onActivate, blokada, ruch drzwi w następnej klatce, stany drzwi, `activateDoor`, activeEffects, EFFECT_TYPE,
+  `commitCrime` – zgodne. **Wbudowane skrypty: włączone 19 (było 12), zablokowane 17** z powodem: kontrolery mechaniki ×4
+  (w tym `animationcontroller`), kamera i jej ustawienia, sterowanie ×5 (ustawienia, playercontrols,
+  actionbindings, smoothmovement, gamepad), walka ×4, `cellhandlers`, `esmfallbacks`.
+- **Błędy znalezione po drodze i poprawione**: drzwi bez dźwięku otwarcia (null w danych) przerywały aktywację
+  błędem skryptu; gracz rasy zwierzęcej zakładał pełne hełmy i buty (brak `canBeEquipped` – sNotifyMessage13/14/15);
+  MWScript `Activate` powiadamiał Lua; **`tools/lua_compare.py` pomijał po cichu wiersze sond niebędące poprawnym
+  JSON-em** (sondy z tekstem bez cudzysłowów – część rekordów nie była porównywana; teraz to błąd porównania,
+  sondy poprawione, wszystkie przypadki porównane ponownie – zgodne); zrzut okna PCP pod obciążeniem robiony po
+  zamknięciu okna (okno trzymane dłużej); testy z uproszczonym `main` bez nowych metod.
+
+### 18.6. Nawigacja i typy (punkty 5 i 7)
+
+- `nearby.findPath` (punkty kontrolne, tolerancja, statusy DetourNavigator), `findNearestNavMeshPosition`,
+  `findRandomPointAroundCircle`, `castNavigationRay`, `NAVIGATOR_FLAGS`, `COLLISION_SHAPE_TYPE`,
+  `FIND_PATH_STATUS` na siatce portu (NavigationServer3D) – **częściowe**: jeden rozmiar agenta, `areaCosts`
+  i `UsePathgrid` bez odpowiednika; test portu w `test_lua_ai.gd` (39 sprawdzeń). `castRenderingRay` – brak.
+- `types.Actor`: getEncumbrance, getCapacity, getWalkSpeed/getRunSpeed (+ aliasy), getBarterGold/setBarterGold,
+  isOnGround, isSwimming (porównane – zgodne), getCurrentSpeed (częściowe). `types.NPC`: dyspozycja,
+  set/modifyFactionRank (gracz i frakcja główna NPC), join/leaveFaction, reputacja, expel/clearExpelled/isExpelled
+  (porównane – zgodne, także komunikaty błędów), setWerewolf.
+- Tabela: 2196 symboli – oryginał 164, **zgodne 383** (było 339), zaimplementowane 240, częściowe 228,
+  **brak 1181** (było 1312).
+
+### 18.7. Czego nie zrobiono w tej turze (punkty 3–7)
+
+Kamera Lua (`camera.lua` – zastąpienie `mw_camera.gd`, tryb statyczny, macierz widoku, przesunięcie projekcji),
+kolejka animacji (`playQueued`, `clearAnimationQueue`) i VFX (`addVfx`…), `self.controls` (ruch gracza
+i aktorów z Lua – `playercontrols`, kontrolery mechaniki), I.Combat (`combat/local.lua` zastępujące trafienie
+w `mw_combat.gd`), `castRenderingRay`, `openmw.content` i skrypty LOAD (`esmfallbacks.lua`), pozostałe
+~1180 symboli (głównie pola rekordów `openmw.types` i `core`). Są to mechaniki „replace”: ich włączenie wymaga
+wyłączenia odpowiadającego kodu GDScript i porównania zachowania – zostają w kolejności z roadmapy.
+
+### 18.8. Regresja, czysty klon, RTX 5090 (punkty 9–10)
+
+- **Czysty klon** (chmura): `git clone` + `bash tools/build_mw_lua.sh --godot … --jobs 2` od zera – pobranie
+  OpenMW 0.51, LuaJIT, OSG, godot-cpp, ICU, yaml-cpp, SDL2, budowa ICU, `mw_lua` i nowego `mw_platform`,
+  rejestracja obu rozszerzeń, `test_lua_runtime` 11/11 i `test_platform` 3/3 – kod 0.
+- **Pełna regresja w chmurze** (Godot 4.8-stable, Xvfb/lavapipe, OpenMW 0.51, mody MTA i PCP) na końcowym kodzie
+  (`d944e861ec`) – **wszystkie zaliczone**: pytest, launcher, konwersja, 155 uruchomień testów Godota (≥ 4282
+  sprawdzeń, w tym nowe `test_platform`, `test_mechanics_owner` ×2, `test_lua_activation`, `test_lua_console` ×2)
+  i **7 porównań z OpenMW 0.51**: multi, activation, actortypes, ambient, api11b, pcp, mta_equipment. Mechanika
+  bez modów (cała reszta zestawu – gra bez środowiska Lua) i z wieloma modami Lua (multi, PCP+MTA+mody testowe).
+  Wcześniejsze przebiegi tej tury znalazły: test AI z uproszczonym `main`, test wbudowanych skryptów oczekujący
+  zablokowanego `activationhandlers`, test konsoli oczekujący starego komunikatu, zrzut PCP pod obciążeniem –
+  poprawione.
+- **RTX 5090** (`d944e861ec`, `.mwgodot-e11/job_final2.sh`): budowa `mw_lua` + `mw_platform` 9 s; bez okna 17/17
+  testów; z oknem (Wayland, bez fokusu) **4 przebiegi × 18 uruchomień = 72/72 zakończonych samodzielnie kodem 0**
+  (13 testów, 3 uruchomienia gry na prawdziwych danych z wbudowanymi skryptami, MTA i PCP – bez błędów Lua
+  i GDScript, 2 uruchomienia gry bez modów – bez środowiska Lua), 0 zadziałań strażnika, 0 wycieków; pusty projekt
+  z `mw_platform` 20/20. Wcześniejszy przebieg tej tury: jedno zadziałanie strażnika w starej wersji (§ 18.1)
+  i jeden błąd testu aktywacji zależny od FPS (drzwi nie dojechały w 120 klatek przy wysokim FPS – test czeka
+  teraz na stan Idle według czasu).
