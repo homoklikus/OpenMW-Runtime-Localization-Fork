@@ -602,12 +602,12 @@ func serve_jail_time(days: int) -> Dictionary:
 	main.envr.advance(days * 24.0)
 	if main.has_method("pass_magic_time"):
 		main.pass_magic_time(days * 24.0 * 3600.0)
-	if main.lua_owns("skill_progression"):
+	if _main_lua_owns("skill_progression"):
 		# LuaManager::jailTimeServed → playerskillhandlers.lua (losowanie umiejętności, I.UI.showInteractiveMessage)
-		main.mechanic_ran("skill_progression", "lua")
+		_main_ran("skill_progression", "lua")
 		main.lua_host.jail_time_served("player", days)
 		return {"days": days, "skills": [], "changes": [], "lua": true}
-	main.mechanic_ran("skill_progression", "gdscript")
+	_main_ran("skill_progression", "gdscript")
 	var names: Array = main.builder.actors.records_index().get("skills", [])
 	var before: Array = (st().get("skills", []) as Array).duplicate()
 	var picked := []
@@ -721,3 +721,11 @@ func confiscate_to_owner(item: String, a: Dictionary, count: int) -> void:
 	inv.add(String(a.get("sid", "")), a.get("rec", {}), item, take)
 	inv.remove("player", {}, item, take)
 	commit(a.get("node"), THEFT, fac if key.begins_with("faction:") else "", take * int(main.trade.item_value(item)))
+
+## Podział mechanik (main.lua_owns/mechanic_ran) – testy z uproszczonym „main” bez tych metod: GDScript.
+func _main_lua_owns(m: String) -> bool:
+	return main != null and main.has_method("lua_owns") and main.lua_owns(m)
+
+func _main_ran(m: String, side: String) -> void:
+	if main != null and main.has_method("mechanic_ran"):
+		main.mechanic_ran(m, side)

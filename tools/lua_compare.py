@@ -141,6 +141,8 @@ def parse(text: str) -> dict:
         try:
             d = json.loads(body)
         except ValueError:
+            # wiersz sondy niebędący poprawnym JSON-em to błąd sondy – nie może zniknąć z porównania
+            res.setdefault("parse_errors", []).append(kind)
             continue
         if kind == "actor":
             res["actors"][d.get("recordId", "?")] = d
@@ -371,6 +373,9 @@ def diff(work: Path, case: dict) -> dict:
         for k in sorted(set(x) | set(y)):
             if x.get(k) != y.get(k):
                 diffs.append({"actor": rid, "field": k, "openmw": x.get(k), "openmwgodot": y.get(k)})
+    for e, d in (("openmw", a), ("openmwgodot", b)):
+        for k in d.get("parse_errors", []):
+            diffs.append({"record": k, "unparseable_in": e})
     # rekordy sond: porównanie po rodzaju (kolejność wierszy sond GLOBAL/PLAYER może się przeplatać inaczej)
     ra = {r["kind"]: r["data"] for r in a.get("records", [])}
     rb = {r["kind"]: r["data"] for r in b.get("records", [])}

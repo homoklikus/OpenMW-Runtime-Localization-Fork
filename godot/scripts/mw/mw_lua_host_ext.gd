@@ -99,6 +99,8 @@ func call_op(op: String, args: Array) -> Variant:
 		"ai": return _ai_op(op, args)
 		"debug": return _debug_op(op, args)
 		"magic": return _magic_op(op, args)
+		"actorx": return _actorx_op(op, args)
+		"npcx": return _npcx_op(op, args)
 		"door":
 			if main.doors != null and op in ["door.state", "door.isOpen", "door.isClosed", "door.activateDoor"]:
 				var dsid := String(args[0])
@@ -117,6 +119,8 @@ func call_op(op: String, args: Array) -> Variant:
 				run_standard_use(String(args[0]), String(args[1]), bool(args[2]))
 				return null
 		"nearby":
+			if op in ["nearby.findPath", "nearby.randomPoint", "nearby.navRay", "nearby.nearestNav"]:
+				return _nav_op(op, args)
 			if op == "nearby.castRay":
 				return cast_ray(args[0], args[1], (args[2] as Dictionary).values() if args[2] is Dictionary else args[2], int(args[3]), float(args[4]))
 	if op == "actor.inProcessingRange":
@@ -193,6 +197,149 @@ func _magic_op(op: String, args: Array) -> Variant:
 	return NOPE
 
 # =============================================================================================================
+# types.Actor (actor.cpp): obciążenie, udźwig, złoto handlowe, prędkości, podłoże, pływanie
+# =============================================================================================================
+
+func _actorx_op(op: String, args: Array) -> Variant:
+	var sid := String(args[0])
+	var f: Dictionary = host._fighter(sid)
+	var n = _actor_node(sid)
+	match op:
+		"actorx.encumbrance":
+			if sid == "player":
+				return float(main.player_weight())
+			return float(main.magic.encumbrance(f)) if not f.is_empty() and main.magic != null else 0.0
+		"actorx.capacity":
+			if sid == "player":
+				return float(main.character.capacity(main.player_stats()))
+			if f.is_empty():
+				return 0.0
+			var strength := float(main.combat.attributes(f)[0])
+			return strength * (5.0 if f.kind == "creature" else float(main.combat._gmst("fEncumbranceStrMult", 5.0)))
+		"actorx.barterGold":
+			if sid == "player" or main.get("trade") == null or f.is_empty():
+				return 0
+			return main.trade.merchant_gold(main.dialogue.make_actor(n)) if n != null else int(f.rec.get("gold", 0))
+		"actorx.setBarterGold":
+			if n != null and main.get("trade") != null and sid != "player":
+				main.trade.set_merchant_gold(main.dialogue.make_actor(n), int(args[1]))
+			return null
+		"actorx.speed":
+			if n == null or main.ai == null:
+				return 0.0
+			var sp: Vector2 = main.ai.speeds(n)
+			match String(args[1]):
+				"walk": return sp.x
+				"run": return sp.y
+				_:
+					var v: Vector3 = (n as CharacterBody3D).velocity if n is CharacterBody3D else Vector3.ZERO
+					return Vector2(v.x, v.z).length() * MWCoords.UNITS_PER_METER
+		"actorx.onGround":
+			return n is CharacterBody3D and (n as CharacterBody3D).is_on_floor()
+		"actorx.swimming":
+			return n != null and bool(n.get("swimming"))
+	return NOPE
+
+# =============================================================================================================
+# types.NPC (npc.cpp): dyspozycja, frakcje, reputacja, wydalenie, wilkołak – stan dialogów portu
+# (frakcje gracza: state.player.character.factions, ranga NPC: state.dialogue.npcs[sid].rank)
+# =============================================================================================================
+
+func _npcx_op(op: String, args: Array) -> Variant:
+	var sid := String(args[0])
+	var dl = main.dialogue
+	if op == "npcx.factionExists":
+		return host._records() != null and not host._records().record("faction", sid).is_empty()
+	var n = _actor_node(sid)
+	var a: Dictionary = dl.make_actor(n) if n != null and sid != "player" else {}
+	match op:
+		"npcx.disposition":
+			if a.is_empty():
+				return 0
+			return dl.derived_disposition(a) if String(args[1]) == "derived" else dl.base_disposition(a)
+		"npcx.setDisposition":
+			if not a.is_empty():
+				dl.set_base_disposition(a, int(args[1]) + (dl.base_disposition(a) if bool(args[2]) else 0))
+			return null
+		"npcx.setFactionRank":
+			var fac := String(args[1])
+			var ranks := _faction_ranks(fac)
+			var v := int(args[2])
+			var modify := bool(args[3])
+			if sid == "player":
+				var pf: Dictionary = dl.player_factions()
+				if not pf.has(fac) or int(pf[fac].get("rank", -1)) < 0:
+					return "Target actor is not a member of faction \"%s\"" % _faction_display_id(fac)
+				if modify:
+					pf[fac]["rank"] = clampi(int(pf[fac].rank) + v, 0, ranks - 1)
+				else:
+					if v <= 0 or v > ranks:
+						return "Requested rank does not exist"
+					pf[fac]["rank"] = v - 1
+				return null
+			if a.is_empty() or String(a.rec.get("faction", "")).to_lower() != fac:
+				return "Only players can modify ranks in non-primary factions"
+			if not modify and (v <= 0 or v > ranks):
+				return "Requested rank does not exist"
+			var cur: int = dl.faction_rank_of(a)
+			dl._npc_state(a)["rank"] = clampi(cur + v, 0, ranks - 1) if modify else v - 1
+			return null
+		"npcx.joinFaction":
+			if sid != "player":
+				return "Only player can join factions" if bool(args[2]) else "Only player can leave factions"
+			var pf: Dictionary = dl.player_factions()
+			var fac := String(args[1])
+			if bool(args[2]):
+				if not pf.has(fac) or int(pf[fac].get("rank", -1)) < 0:
+					pf[fac] = {"rank": 0, "expelled": bool((pf.get(fac, {}) as Dictionary).get("expelled", false))}
+			elif pf.has(fac):
+				pf[fac]["rank"] = -1
+			return null
+		"npcx.reputation":
+			return dl.faction_reputation(String(args[1])) if sid == "player" else 0
+		"npcx.setReputation":
+			if sid == "player":
+				var fac := String(args[1])
+				dl.set_faction_reputation(fac, int(args[2]) + (dl.faction_reputation(fac) if bool(args[3]) else 0))
+			return null
+		"npcx.expel":
+			if sid == "player":
+				var pf: Dictionary = dl.player_factions()
+				var fac := String(args[1])
+				if bool(args[2]):
+					if not pf.has(fac):
+						pf[fac] = {"rank": -1, "expelled": false}
+					pf[fac]["expelled"] = true
+				elif pf.has(fac):
+					pf[fac]["expelled"] = false
+			return null
+		"npcx.isExpelled":
+			if sid != "player":
+				return false
+			return bool((dl.player_factions().get(String(args[1]), {}) as Dictionary).get("expelled", false))
+		"npcx.setWerewolf":
+			var f: Dictionary = host._fighter(sid)
+			if not f.is_empty() and main.scripts != null:
+				main.scripts.set_werewolf(f, bool(args[1]))
+			return null
+	return NOPE
+
+## identyfikator frakcji z pisownią z danych (RefId::toDebugString – w cudzysłowie w komunikatach)
+func _faction_display_id(fac: String) -> String:
+	var r: Dictionary = host._records().record("faction", fac) if host._records() != null else {}
+	return String(r.get("id", fac))
+
+## liczba rang frakcji (getValidRanksCount: niepuste nazwy rang)
+func _faction_ranks(fac: String) -> int:
+	var r: Dictionary = host._records().record("faction", fac) if host._records() != null else {}
+	var cnt := 0
+	for x in r.get("ranks", []):
+		if String(x).is_empty():
+			break
+		cnt += 1
+	return cnt
+
+# =============================================================================================================
 # world._runStandardActivationAction (worldbindings.cpp): RefData::activate + Class::activate(obj, actor)->execute
 # – wykonywane jako akcja po aktualizacji Lua (addAction w api.lua)
 # =============================================================================================================
@@ -231,6 +378,107 @@ func run_standard_use(sid: String, actor: String, force: bool) -> void:
 		main.menu_mode.use_item("|".join(parts.slice(2)), force)
 		return
 	push_warning("MWGodot: standard use of %s by actor %s is not supported by the port (only the player)" % [sid, actor])
+
+# =============================================================================================================
+# nearby: findPath, findRandomPointAroundCircle, castNavigationRay, findNearestNavMeshPosition (DetourNavigator)
+# na siatce portu (MWNavmesh) w przestrzeni świata komórki gracza
+# =============================================================================================================
+
+const MWNavmesh := preload("res://scripts/mw/mw_navmesh.gd")
+
+func _nav_layers(flags: int) -> int:
+	var l := 0
+	if flags & 1:
+		l |= MWNavmesh.LAYER_GROUND
+	if flags & 2:
+		l |= MWNavmesh.LAYER_WATER
+	if flags & 4:
+		l |= MWNavmesh.LAYER_DOOR
+	return l
+
+func _v(a: Array) -> Vector3:
+	return Vector3(float(a[0]), float(a[1]), float(a[2]))
+
+func _nav_op(op: String, args: Array) -> Variant:
+	var nm = main.get("navmesh")
+	var key: String = host._player_cell_key()
+	var ready: bool = nm != null and nm.enabled and nm.has_cell(key)
+	var layers := _nav_layers(int(args[2]))
+	match op:
+		"nearby.findPath":
+			if not ready:
+				return [2, []]                                  # NavMeshNotFound
+			var pts := [_v(args[0])]
+			for c in args[4]:
+				pts.append(_v(c))
+			pts.append(_v(args[1]))
+			var path: Array = []
+			var status := 0
+			for i in pts.size() - 1:
+				var r: Dictionary = nm.find_path(key, pts[i], pts[i + 1], layers)
+				if String(r.status) == "not_found":
+					return [2, []]
+				var seg: Array = r.path
+				if seg.is_empty():
+					return [3, []]                              # StartPolygonNotFound
+				if not path.is_empty():
+					seg = seg.slice(1)
+				path.append_array(seg)
+				if String(r.status) == "partial":
+					var last: Vector3 = path.back()
+					var tol := float(args[3])
+					if last.distance_to(pts[i + 1]) > tol:
+						status = 1                              # PartialPath
+			return [status, path.map(func(p): return [p.x, p.y, p.z])]
+		"nearby.nearestNav":
+			if not ready:
+				return null
+			var m: RID = nm._map_for(key)
+			var p := _v(args[0])
+			var q := NavigationServer3D.map_get_closest_point(m, MWCoords.mw_to_godot(p))
+			var qm := MWCoords.godot_to_mw(q)
+			var he: Vector3 = _v(args[1]) if args[1] != null else Vector3(MWNavmesh.PATHFIND_HALF.x, MWNavmesh.PATHFIND_HALF.y, MWNavmesh.PATHFIND_HALF.z) * 2.0
+			if absf(qm.x - p.x) > he.x or absf(qm.y - p.y) > he.y or absf(qm.z - p.z) > he.z:
+				return null
+			return [qm.x, qm.y, qm.z]
+		"nearby.randomPoint":
+			if not ready:
+				return null
+			var m: RID = nm._map_for(key)
+			var c := _v(args[0])
+			var rad := float(args[1])
+			for _i in 24:
+				var a := randf() * TAU
+				var d := sqrt(randf()) * rad
+				var cand := c + Vector3(cos(a) * d, sin(a) * d, 0.0)
+				var q := MWCoords.godot_to_mw(NavigationServer3D.map_get_closest_point(m, MWCoords.mw_to_godot(cand)))
+				if Vector2(q.x - c.x, q.y - c.y).length() > rad:
+					continue
+				var r: Dictionary = nm.find_path(key, c, q, layers)
+				if String(r.status) == "ok":
+					return [q.x, q.y, q.z]
+			return null
+		"nearby.navRay":
+			if not ready:
+				return null
+			var m: RID = nm._map_for(key)
+			var a := _v(args[0])
+			var b := _v(args[1])
+			var start := MWCoords.godot_to_mw(NavigationServer3D.map_get_closest_point(m, MWCoords.mw_to_godot(a)))
+			if Vector2(start.x - a.x, start.y - a.y).length() > MWNavmesh.PATHFIND_HALF.x * 2.0:
+				return null                                     # punkt startowy poza siatką
+			# ruch po powierzchni siatki wzdłuż odcinka (krok ½ komórki rastra): koniec przy pierwszym odchyleniu rzutu
+			var steps := maxi(1, int(Vector2(b.x - a.x, b.y - a.y).length() / (MWNavmesh.CELL_SIZE * 0.5)))
+			var last := start
+			for i in range(1, steps + 1):
+				var t := float(i) / steps
+				var want := a.lerp(b, t)
+				var q := MWCoords.godot_to_mw(NavigationServer3D.map_get_closest_point(m, MWCoords.mw_to_godot(want)))
+				if Vector2(q.x - want.x, q.y - want.y).length() > MWNavmesh.CELL_SIZE:
+					return [last.x, last.y, last.z]
+				last = q
+			return [last.x, last.y, last.z]
+	return NOPE
 
 # =============================================================================================================
 # nearby.castRay (nearbybindings.cpp → RayCastingInterface::castRay/castSphere, MWPhysics::CollisionType)
@@ -1119,14 +1367,23 @@ func _ui_op(op: String, args: Array) -> Variant:
 		"ui.printToConsole":
 			if main.console != null:
 				var c: Array = args[1]
-				main.console.print_line(String(args[0]).trim_suffix("\n"), Color(float(c[0]), float(c[1]), float(c[2])))
+				main.console.print_line(String(args[0]).trim_suffix("\n") + "\n", "#" + Color(float(c[0]), float(c[1]), float(c[2])).to_html(false))
 			return null
 		"ui.setConsoleMode":
 			console_mode = String(args[0])
+			if main.console != null and main.console.has_method("_update_title"):
+				main.console._update_title()
 			return null
 		"ui.getConsoleMode":
 			return console_mode
 		"ui.setConsoleSelectedObject":
+			# Console::setSelectedObject (z akcji po aktualizacji Lua)
+			if main.console != null:
+				var node = null
+				if args.size() > 0 and args[0] != null:
+					host._rebuild_nodes()
+					node = main.player if String(args[0]) == "player" else host._nodes.get(String(args[0]))
+				main.console.set_selected(node)
 			return null
 		"ui.settingsPages":
 			settings_pages = args[0]

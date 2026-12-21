@@ -66,7 +66,9 @@ func _run() -> void:
 	for p in ["scripts/omw/mwui/init.lua", "scripts/omw/settings/menu.lua", "scripts/omw/ui.lua",
 			"scripts/omw/skillhandlers.lua", "scripts/omw/playerskillhandlers.lua", "scripts/omw/worldeventhandlers.lua"]:
 		check(lh.builtin_scripts.has(p), "włączony wbudowany skrypt " + p)
-	check(not lh.builtin_scripts.has("scripts/omw/activationhandlers.lua"), "zablokowany skrypt bez zależności")
+	var bcfg = JSON.parse_string(FileAccess.get_file_as_string("res://mwlua/builtin_scripts.json"))
+	for p in (bcfg.get("blocked", {}) as Dictionary):
+		check(not lh.builtin_scripts.has(p), "zablokowany skrypt nie jest ładowany: " + String(p))
 	var errs := []
 	for l in logbuf:
 		if l.contains("[E]") or l.contains("ERROR") or l.contains("Can't start"):

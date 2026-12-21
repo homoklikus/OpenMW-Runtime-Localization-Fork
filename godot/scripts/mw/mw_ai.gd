@@ -1259,8 +1259,8 @@ func open_doors(n: Node3D, r: Dictionary) -> void:
 ## AiPackage::openDoors → LuaManager::objectActivated(door, actor): z activationhandlers.lua aktywacja idzie przez
 ## Lua (domyślna akcja – world._runStandardActivationAction → door_activated_by); bez Lua – od razu.
 func _npc_activate(n: Node3D, door: Node3D) -> void:
-	if main.lua_owns("activation"):
-		main.mechanic_ran("activation", "lua")
+	if _main_lua_owns("activation"):
+		_main_ran("activation", "lua")
 		main.lua_host.on_activated(String(door.get_meta("mw_sid", "")), String(n.get_meta("mw_sid", "")))
 		return
 	door_activated_by(n, door)
@@ -1268,7 +1268,7 @@ func _npc_activate(n: Node3D, door: Node3D) -> void:
 ## Door::activate dla aktora innego niż gracz: zamknięte drzwi z kluczem – zamek otwarty i pułapka rozbrojona;
 ## pułapka bez zamka – ActionTrap na aktorze (pułapka znika, drzwi zostają zamknięte); potem World::activateDoor.
 func door_activated_by(n: Node3D, door: Node3D) -> void:
-	main.mechanic_ran("activation", "default")
+	_main_ran("activation", "default")
 	var snap: Dictionary = main.interaction.snapshot(door)
 	var locked := bool(snap.get("locked", int(snap.get("lock", 0)) > 0))
 	var trap := String(snap.get("trap", ""))
@@ -1525,11 +1525,11 @@ func _activate(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float) -> b
 	if path_to(n, mw_pos(t), dt, reach):
 		# AiActivate::execute → LuaManager::objectActivated(target, actor); bez Lua – RefData::activate (flaga
 		# OnActivate skryptu celu)
-		if main.lua_owns("activation"):
-			main.mechanic_ran("activation", "lua")
+		if _main_lua_owns("activation"):
+			_main_ran("activation", "lua")
 			main.lua_host.on_activated(String(t.get_meta("mw_sid", "")), String(n.get_meta("mw_sid", "")))
 		elif main.scripts != null:
-			main.mechanic_ran("activation", "default")
+			_main_ran("activation", "default")
 			main.scripts.activated[String(t.get_meta("mw_sid", ""))] = true
 		return true
 	return false
@@ -2079,3 +2079,11 @@ func set_draw_state(n: Node, v: int) -> void:
 func draw_state(n: Node) -> int:
 	var sid := String(n.get_meta("mw_sid", ""))
 	return int(main.combat._actor_state({"sid": sid}).get("draw_state", 0)) if not sid.is_empty() else 0
+
+## Podział mechanik (main.lua_owns/mechanic_ran) – testy z uproszczonym „main” bez tych metod: GDScript.
+func _main_lua_owns(m: String) -> bool:
+	return main != null and main.has_method("lua_owns") and main.lua_owns(m)
+
+func _main_ran(m: String, side: String) -> void:
+	if main != null and main.has_method("mechanic_ran"):
+		main.mechanic_ran(m, side)

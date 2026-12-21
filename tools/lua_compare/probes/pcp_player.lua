@@ -91,7 +91,7 @@ return { engineHandlers = { onFrame = function()
     stage = 3
     out('p_pcp_levelup', { modes = modes(), vars = pcpVars(), level = level(), skills = skills(tracked) })
     print('RLF_SHOT pcp_levelup')       -- zrzut okna awansu moda (Xvfb, oba silniki) – tools/lua_compare.py
-  elseif stage == 3 and t > 7 then
+  elseif stage == 3 and t > 11 then   -- okno awansu otwarte ≥ 6 s: zrzut (odpytanie dziennika co 0,5 s + import) zdąży także pod obciążeniem
     stage = 4
     local ua = {}
     for _, rec in ipairs(core.stats.Attribute.records) do
@@ -100,7 +100,7 @@ return { engineHandlers = { onFrame = function()
     ua.strength.ups = 2
     ua.speed.ups = 1
     self:sendEvent('PotentialCharacterProgressionFinishMenu', { uiAttributes = ua, uiExperience = I.PCP.get('experience') - 3 })
-  elseif stage == 4 and t > 8 then
+  elseif stage == 4 and t > 12 then
     stage = 5
     out('p_pcp_finish', { modes = modes(), vars = pcpVars(), attrs = attrs(), hp = A.dynamic.health(self).base, hpc = A.dynamic.health(self).current, dead = types.Actor.isDead(self),
       level = level() })

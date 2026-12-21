@@ -39,6 +39,20 @@ return {
         tostring(sphere.hit), string.format('%.0f', sphere.hit and (sphere.hitPos.z - p.z) or 0),
         tostring(not ok and tostring(err):find("doesn't support `ignore`") ~= nil), CT.Default, CT.AnyPhysical)
     end,
+    mwgai_nav = function()
+      local p = self.position
+      local dst = p + util.vector3(300, 150, 0)
+      local st, path = nearby.findPath(p, dst)
+      local last = path[#path]
+      local near = nearby.findNearestNavMeshPosition(p + util.vector3(0, 0, 30))
+      local rnd = nearby.findRandomPointAroundCircle(p, 200)
+      local ray = nearby.castNavigationRay(p, dst)
+      local st2 = nearby.findPath(p, dst, { includeFlags = nearby.NAVIGATOR_FLAGS.Swim })
+      log('nav', st, #path, last and string.format('%.0f', util.vector2(last.x - dst.x, last.y - dst.y):length()) or -1,
+        near and string.format('%.0f', (near - p):length()) or -1,
+        rnd and string.format('%.0f', util.vector2(rnd.x - p.x, rnd.y - p.y):length()) or -1,
+        ray and 'v' or 'nil', st2, nearby.FIND_PATH_STATUS.NavMeshNotFound, nearby.NAVIGATOR_FLAGS.UsePathgrid)
+    end,
     mwgai_range = function()
       local inR, outR = 0, 0
       for _, a in ipairs(nearby.actors) do

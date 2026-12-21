@@ -4,12 +4,18 @@ local core = require('openmw.core')
 local world = require('openmw.world')
 local types = require('openmw.types')
 local I = require('openmw.interfaces')
-local function out(kind, v)
-  local parts = {}
-  for k, x in pairs(v) do parts[#parts + 1] = string.format('%q:%s', k, tostring(x)) end
-  table.sort(parts)
-  print('RLF_LUA ' .. kind .. ' {' .. table.concat(parts, ',') .. '}')
+-- JSON jednego poziomu (zagnieżdżone tablice – rekurencyjnie): liczby i wartości logiczne wprost, reszta jako tekst
+local function js(x)
+  if type(x) == 'number' or type(x) == 'boolean' then return tostring(x) end
+  if type(x) == 'table' then
+    local parts = {}
+    for k, y in pairs(x) do parts[#parts + 1] = js(tostring(k)) .. ':' .. js(y) end
+    table.sort(parts)
+    return '{' .. table.concat(parts, ',') .. '}'
+  end
+  return '"' .. tostring(x):gsub('[%c"\\]', function(c) return string.format('\\u%04x', c:byte()) end) .. '"'
 end
+local function out(kind, v) print('RLF_LUA ' .. kind .. ' ' .. js(v)) end
 local ev = {}
 local block = false
 local door, player

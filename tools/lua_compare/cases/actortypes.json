@@ -1,0 +1,9 @@
+{
+ "name": "actortypes",
+ "description": "Etap 11B: types.Actor (getEncumbrance, getCapacity, getWalkSpeed/getRunSpeed/getCurrentSpeed, getBarterGold/setBarterGold, isOnGround, isSwimming) i types.NPC (getDisposition/getBaseDisposition/modifyBaseDisposition, joinFaction/leaveFaction, setFactionRank/modifyFactionRank gracza i frakcji głównej NPC, reputacja, expel/clearExpelled/isExpelled, błędy) – OpenMW 0.51 i port.",
+ "probe": "actortypes_global.lua",
+ "probe_player": "actortypes_player.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+}

@@ -146,6 +146,25 @@ func _run() -> void:
 		check(ry[7] == "true" and absf(float(ry[8])) <= 20.0, "castRay z radius (kula) trafia podłoże (Δz %s)" % ry[8])
 		check(ry[9] == "true", "radius > 0 razem z ignore – błąd jak w OpenMW")
 		check(ry[10] == "15" and ry[11] == "63", "COLLISION_TYPE.Default = 15, AnyPhysical = 63")
+	# --- nawigacja (nearby.findPath i pozostałe) na siatce portu
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 60000:                # wypiek w tle (pula wątków)
+		if main.navmesh != null and main.navmesh.has_cell(lh._player_cell_key()):
+			break
+		await _frames(1)
+	check(main.navmesh != null and main.navmesh.has_cell(lh._player_cell_key()), "siatka nawigacji komórki gracza wypieczona")
+	rt.send_local_event("player", "mwgai_nav", {})
+	await _frames(3)
+	var nv := _last("player", "nav").split("\t")
+	check(nv.size() == 9, "nearby nawigacja: wynik (%s)" % [nv])
+	if nv.size() == 9:
+		check(nv[0] in ["0", "1"] and int(nv[1]) >= 2, "findPath: Success/PartialPath i droga ≥ 2 punkty (%s, %s)" % [nv[0], nv[1]])
+		check(nv[0] != "0" or float(nv[2]) <= 32.0, "findPath Success kończy się przy celu (odległość pozioma %s)" % nv[2])
+		check(float(nv[3]) >= 0.0 and float(nv[3]) <= 80.0, "findNearestNavMeshPosition przy graczu (%s)" % nv[3])
+		check(float(nv[4]) >= 0.0 and float(nv[4]) <= 200.0, "findRandomPointAroundCircle w promieniu 200 (%s)" % nv[4])
+		check(nv[5] == "v", "castNavigationRay zwraca punkt")
+		check(nv[6] != "0", "findPath tylko po wodzie (Swim) na lądzie – bez drogi (%s)" % nv[6])
+		check(nv[7] == "2" and nv[8] == "8", "FIND_PATH_STATUS / NAVIGATOR_FLAGS")
 	rt.send_local_event("player", "mwgai_range", {})
 	await _frames(3)
 	var rg := _last("player", "range").split("\t")

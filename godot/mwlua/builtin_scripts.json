@@ -15,7 +15,11 @@
   "scripts/omw/music/actor.lua": "cele walki aktorów (I.AI.getTargets, nearby.players) → OMWMusicCombatTargetsChanged",
   "scripts/omw/activationhandlers.lua": "I.Activation: aktywacja gracza (Player::activate), obj:activateBy i AI (AiActivate, drzwi) idzie do onActivate; domyślna akcja tylko z world._runStandardActivationAction (main.activate_standard, door_activated_by) – mechanika „activation” w mechanics.json",
   "scripts/omw/usehandlers.lua": "I.ItemUsage: przeciągnięcie przedmiotu na postać (onAvatarClicked) → _onUseItem; domyślne użycie tylko z world._runStandardUseAction (okno przedmiotów portu) – mechanika „item_usage”",
-  "scripts/omw/crimes.lua": "I.Crimes: commitCrime → types.Player._runStandardCommitCrime (MWCrime.commit portu); interfejs dla skryptów – silnik nie kieruje przez niego własnych przestępstw (jak OpenMW), więc bez podwójnego wykonania"
+  "scripts/omw/crimes.lua": "I.Crimes: commitCrime → types.Player._runStandardCommitCrime (MWCrime.commit portu); interfejs dla skryptów – silnik nie kieruje przez niego własnych przestępstw (jak OpenMW), więc bez podwójnego wykonania",
+  "scripts/omw/console/menu.lua": "konsola Lua (MENU): Console::execute → LuaManager::handleConsoleCommand (mw_console.gd)",
+  "scripts/omw/console/player.lua": "konsola Lua (PLAYER): luap/luag/luas, tryb konsoli (ui.setConsoleMode), zaznaczony obiekt; openmw.postprocessing bez potoku (load – błąd, łańcuch pusty)",
+  "scripts/omw/console/global.lua": "konsola Lua (GLOBAL): OMWConsoleEval/StartLocal",
+  "scripts/omw/console/local.lua": "konsola Lua (CUSTOM): dodawany do zaznaczonego obiektu przez global.lua"
  },
  "blocked": {
   "scripts/omw/mechanics/animationcontroller.lua": "openmw.animation – niezaimplementowane w pełni",
@@ -33,10 +37,6 @@
   "scripts/omw/combat/local.lua": "openmw.debug, onHit – niezaimplementowane",
   "scripts/omw/combat/global.lua": "strona ustawień walki – mechanika portu jej nie czyta",
   "scripts/omw/combat/menu.lua": "strona ustawień walki – mechanika portu jej nie czyta",
-  "scripts/omw/console/menu.lua": "konsola Lua – konsola portu nie ma trybów Lua",
-  "scripts/omw/console/player.lua": "openmw.camera, debug, postprocessing, animation – niezaimplementowane",
-  "scripts/omw/console/global.lua": "konsola Lua – konsola portu nie ma trybów Lua",
-  "scripts/omw/console/local.lua": "openmw.animation – niezaimplementowane",
   "scripts/omw/cellhandlers.lua": "onNewExterior/teleport z Lua – nie przeniesione",
   "scripts/omw/esmfallbacks.lua": "kontekst LOAD (openmw.content) – niezaimplementowany"
  }

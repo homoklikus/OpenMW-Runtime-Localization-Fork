@@ -336,6 +336,10 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
   rm -rf "$WORK/lua_life_saves"
   run_gd_noleak test_lua_lifecycle.gd --data="$WORK/lua_out" --project="$WORK/project_lua_life" --saves="$WORK/lua_life_saves" \
     --pos=2300,2400,900 --lua-data="$LT" --lua-scripts="$LT/mwgtest.omwscripts"
+  # konsola Lua (scripts/omw/console/*.lua): bez Lua – brak obsługi, z Lua – luap/luag/luas, wynik, exit()
+  run_gd test_lua_console.gd --data="$WORK/lua_out" --project="$WORK/project_lua_con0" --saves="$WORK/lua_con0_saves" --pos=2300,2400,900
+  run_gd test_lua_console.gd --data="$WORK/lua_out" --project="$WORK/project_lua_con" --saves="$WORK/lua_con_saves" \
+    --pos=2300,2400,900 --lua-data="$LT" --lua-scripts="$LT/mwgtest.omwscripts"
   # aktywacja przez Lua (I.Activation, world._runStandardActivationAction – domyślna akcja raz), activeEffects
   LA="$ROOT/godot/tests/data/lua_act"
   run_gd test_lua_activation.gd --data="$WORK/lua_out" --project="$WORK/project_lua_act" --saves="$WORK/lua_act_saves" \
@@ -356,6 +360,8 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
       FAILED+=("lua_compare_multi"); fi
     # aktywacja przez Lua (activationhandlers.lua, I.Activation), types.Door, activeEffects, core.magic.EFFECT_TYPE
     lua_cmp activation 93 "aktywacja, drzwi, activeEffects"
+    # types.Actor (obciążenie, udźwig, prędkości, złoto handlowe, podłoże, pływanie), types.NPC (dyspozycja, frakcje)
+    lua_cmp actortypes 94 "types.Actor i types.NPC"
     # openmw.ambient z nagraniem dźwięku obu silników (OpenAL „wave” / AudioEffectRecord) i music.lua
     if GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_amb" --case ambient --omw "$OMW" --display 89 \
          --openmw-src "$ROOT/gdextension_lua/third_party/openmw" > "$WORK/lua_compare_amb.log" 2>&1; then

@@ -167,7 +167,14 @@ func _update_title() -> void:
 	var t := L10n.ctx_text("OMWEngine", "ConsoleWindow", "Console")
 	if selected != null and is_instance_valid(selected):
 		t += " (%s)" % String(selected.get_meta("mw_base", selected.name))
+	if not console_mode().is_empty():                    # Console::updateConsoleTitle: tryb Lua przed tytułem
+		t = console_mode() + " " + t
 	title.text = t
+
+## Tryb konsoli (ui.setConsoleMode z Lua – np. „Lua[Player]”); pusty – MWScript.
+func console_mode() -> String:
+	var lh = main.get("lua_host") if main != null else null
+	return String(lh.ext.console_mode) if lh != null and lh.enabled and lh.ext != null else ""
 
 # --- historia tekstu ---------------------------------------------------------------------------------------
 
@@ -202,9 +209,18 @@ func accept_command() -> void:
 
 ## Console::execute.
 func execute(cmd: String) -> void:
-	print_line("> " + cmd + "\n")
-	if cmd.length() >= 3 and cmd.substr(0, 3) == "lua":
-		print_error("Error: Lua console is not available")        # brak Lua w porcie
+	var mode := console_mode()
+	print_line(("> " if mode.is_empty() else mode + " ") + cmd + "\n")
+	# Console::execute → LuaManager::handleConsoleCommand: tryb Lua albo polecenie zaczynające się od „lua”
+	if not mode.is_empty() or (cmd.length() >= 3 and cmd.substr(0, 3) == "lua"):
+		var lh = main.get("lua_host")
+		var processed := false
+		if lh != null and lh.enabled:
+			var sel := String(selected.get_meta("mw_sid", "")) if selected != null and is_instance_valid(selected) else ""
+			processed = lh.runtime.console_command(mode, cmd, sel)
+			lh._flush_log()
+		if not processed:
+			print_error("No Lua handlers for console")
 		return
 	var locals := {}
 	var ctx_who := {}

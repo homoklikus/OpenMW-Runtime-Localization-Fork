@@ -175,7 +175,7 @@ def write_luacmp(data_dir: Path, default_gmsts: Path) -> Path:
     # drzwi bez teleportu, zamka i dźwięku – przypadek porównania activation (I.Activation, types.Door)
     recs.append(W.record("DOOR", [W.sub("NAME", W.zs("mwg_cmp_door")), W.sub("MODL", W.zs("mwg\\cmp_door.nif")),
                                   W.sub("FNAM", W.zs("Test Door"))]))
-    refs.append(W.ref_subs(len(LUA_REFS) + 1, "mwg_cmp_door", (250.0, 300.0, 0.0), (0, 0, 0)))
+    refs.append(W.ref_subs(len(LUA_REFS) + 1, "mwg_cmp_door", (0.0, -500.0, 0.0), (0, 0, 0)))   # za graczem – poza zrzutami okien
     recs.append(W.cell(LUACMP_CELL, (0, 0), True, refs, water=-1000.0, ambient=(0x404040, 0x808080, 0x202020, 0.5)))
     recs += _luacmp_assets(data_dir)
     esm = data_dir / "mwg_luacmp.esm"

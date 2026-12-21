@@ -715,6 +715,34 @@ end
 
 local function makeActorFunctions(T)
     T.EQUIPMENT_SLOT = strictReadOnly(EQUIPMENT_SLOT)
+    -- types/actor.cpp: obciążenie, udźwig, złoto handlowe, prędkości, podłoże, pływanie
+    T.getEncumbrance = function(o) checkType('Actor', o, 'getEncumbrance'); return host('actorx.encumbrance', objectId(o)) end
+    T.getCapacity = function(o) checkType('Actor', o, 'getCapacity'); return host('actorx.capacity', objectId(o)) end
+    T.getBarterGold = function(o) checkType('Actor', o, 'getBarterGold'); return host('actorx.barterGold', objectId(o)) end
+    T.setBarterGold = function(o, gold)
+        checkType('Actor', o, 'setBarterGold')
+        if type(gold) ~= 'number' then argError('setBarterGold', 2, 'number', type(gold)) end
+        if gold < 0 then error('Barter gold must be positive', 2) end
+        if not (objectKind(o) == K_GLOBAL or objectKind(o) == K_SELF) then
+            error('Can only be used in global scripts or in local scripts on self.', 2)
+        end
+        local id, g = objectId(o), math.floor(gold)
+        native.addAction(function() host('actorx.setBarterGold', id, g) end, 'setBarterGold')
+    end
+    T.getWalkSpeed = function(o) checkType('Actor', o, 'getWalkSpeed'); return host('actorx.speed', objectId(o), 'walk') end
+    T.getRunSpeed = function(o) checkType('Actor', o, 'getRunSpeed'); return host('actorx.speed', objectId(o), 'run') end
+    T.getCurrentSpeed = function(o) checkType('Actor', o, 'getCurrentSpeed'); return host('actorx.speed', objectId(o), 'current') end
+    T.walkSpeed, T.runSpeed, T.currentSpeed = T.getWalkSpeed, T.getRunSpeed, T.getCurrentSpeed
+    T.isOnGround = function(o)
+        checkType('Actor', o, 'isOnGround')
+        if objectKind(o) == K_GLOBAL then error('isOnGround is available only in local scripts', 2) end
+        return host('actorx.onGround', objectId(o))
+    end
+    T.isSwimming = function(o)
+        checkType('Actor', o, 'isSwimming')
+        if objectKind(o) == K_GLOBAL then error('isSwimming is available only in local scripts', 2) end
+        return host('actorx.swimming', objectId(o))
+    end
     T.activeEffects = function(o)
         checkType('Actor', o, 'activeEffects')
         return setmetatable({ obj = o }, ActorActiveEffects)
@@ -829,6 +857,88 @@ local function makeTypes()
     NPC.isWerewolf = function(o)
         checkType('NPC', o, 'isWerewolf')
         return host('npc.isWerewolf', objectId(o))
+    end
+    -- types/npc.cpp: dyspozycja (MechanicsManager::getDerivedDisposition, NpcStats::base), frakcje gracza i frakcja
+    -- główna NPC, reputacja, wydalenie, wilkołak
+    local function onlySelf(o)
+        if objectKind(o) == K_LOCAL then error('Local scripts can modify only self', 3) end
+    end
+    local function needPlayer(p)
+        if not (isObject(p) and sinfo(p).type == 'Player') then error('The argument must be a player!', 3) end
+    end
+    NPC.getDisposition = function(o, player)
+        needPlayer(player); checkType('NPC', o, 'getDisposition')
+        return host('npcx.disposition', objectId(o), 'derived')
+    end
+    NPC.getBaseDisposition = function(o, player)
+        needPlayer(player); checkType('NPC', o, 'getBaseDisposition')
+        return host('npcx.disposition', objectId(o), 'base')
+    end
+    NPC.setBaseDisposition = function(o, player, value)
+        onlySelf(o); needPlayer(player); checkType('NPC', o, 'setBaseDisposition')
+        host('npcx.setDisposition', objectId(o), math.floor(value), false)
+    end
+    NPC.modifyBaseDisposition = function(o, player, value)
+        onlySelf(o); needPlayer(player); checkType('NPC', o, 'modifyBaseDisposition')
+        host('npcx.setDisposition', objectId(o), math.floor(value), true)
+    end
+    local function facId(f)
+        if type(f) ~= 'string' then error('bad argument: faction id expected', 3) end
+        local id = string.lower(f)
+        if not host('npcx.factionExists', id) then error("Faction '" .. f .. "' does not exist", 3) end
+        return id
+    end
+    NPC.setFactionRank = function(o, faction, value)
+        onlySelf(o); checkType('NPC', o, 'setFactionRank')
+        local r = host('npcx.setFactionRank', objectId(o), facId(faction), math.floor(value), false)
+        if type(r) == 'string' then error(r, 2) end
+    end
+    NPC.modifyFactionRank = function(o, faction, value)
+        onlySelf(o); checkType('NPC', o, 'modifyFactionRank')
+        if value == 0 then return end
+        if type(faction) ~= 'string' or not host('npcx.factionExists', string.lower(faction)) then return end
+        local r = host('npcx.setFactionRank', objectId(o), string.lower(faction), math.floor(value), true)
+        if type(r) == 'string' then error(r, 2) end
+    end
+    NPC.joinFaction = function(o, faction)
+        onlySelf(o); checkType('NPC', o, 'joinFaction')
+        local r = host('npcx.joinFaction', objectId(o), facId(faction), true)
+        if type(r) == 'string' then error(r, 2) end
+    end
+    NPC.leaveFaction = function(o, faction)
+        onlySelf(o); checkType('NPC', o, 'leaveFaction')
+        local r = host('npcx.joinFaction', objectId(o), facId(faction), false)
+        if type(r) == 'string' then error(r, 2) end
+    end
+    NPC.getFactionReputation = function(o, faction)
+        checkType('NPC', o, 'getFactionReputation')
+        return host('npcx.reputation', objectId(o), facId(faction))
+    end
+    NPC.setFactionReputation = function(o, faction, value)
+        onlySelf(o); checkType('NPC', o, 'setFactionReputation')
+        host('npcx.setReputation', objectId(o), facId(faction), math.floor(value), false)
+    end
+    NPC.modifyFactionReputation = function(o, faction, value)
+        onlySelf(o); checkType('NPC', o, 'modifyFactionReputation')
+        host('npcx.setReputation', objectId(o), facId(faction), math.floor(value), true)
+    end
+    NPC.expel = function(o, faction)
+        onlySelf(o); checkType('NPC', o, 'expel')
+        host('npcx.expel', objectId(o), facId(faction), true)
+    end
+    NPC.clearExpelled = function(o, faction)
+        onlySelf(o); checkType('NPC', o, 'clearExpelled')
+        host('npcx.expel', objectId(o), facId(faction), false)
+    end
+    NPC.isExpelled = function(o, faction)
+        checkType('NPC', o, 'isExpelled')
+        return host('npcx.isExpelled', objectId(o), facId(faction))
+    end
+    NPC.setWerewolf = function(o, werewolf)
+        checkType('NPC', o, 'setWerewolf')
+        if objectKind(o) == K_LOCAL then error('Local scripts can modify only self', 2) end
+        local id, w = objectId(o), werewolf == true
+        native.addAction(function() host('npcx.setWerewolf', id, w) end, 'setWerewolf')
     end
 
     local Creature = newType('Creature')
@@ -1158,6 +1268,44 @@ local function makeNearby()
             hitObject = (hit and r[4] ~= nil) and newObject(r[4], K_LOCAL) or nil,
         })
     end
+    -- nawigacja (nearbybindings.cpp → DetourNavigator): siatka portu (MWNavmesh, NavigationServer3D, jeden rozmiar
+    -- agenta = domyślny OpenMW); flagi Walk/Swim/OpenDoor → warstwy podłoża/wody/drzwi; UsePathgrid i areaCosts – bez
+    -- odpowiednika w siatce portu (pomijane)
+    nearby.NAVIGATOR_FLAGS = strictReadOnly({ Walk = 1, Swim = 2, OpenDoor = 4, UsePathgrid = 8 })
+    nearby.COLLISION_SHAPE_TYPE = strictReadOnly({ Aabb = 0, RotatingBox = 1, Cylinder = 2 })
+    nearby.FIND_PATH_STATUS = strictReadOnly({ Success = 0, PartialPath = 1, NavMeshNotFound = 2,
+        StartPolygonNotFound = 3, EndPolygonNotFound = 4, TargetPolygonNotFound = 5, MoveAlongSurfaceFailed = 6,
+        FindPathOverPolygonsFailed = 7, InitNavMeshQueryFailed = 8, FindStraightPathFailed = 9 })
+    local function navFlags(options) return (options and options.includeFlags) or 15 end
+    nearby.findPath = function(source, destination, options)
+        local tol, cps = 1, {}
+        if options ~= nil then
+            tol = options.destinationTolerance or 1
+            if options.checkpoints ~= nil then
+                for k, v in pairs(options.checkpoints) do
+                    if k ~= #cps + 1 then error('checkpoints is not an array', 2) end
+                    cps[#cps + 1] = vecArg(v)
+                end
+            end
+        end
+        local r = host('nearby.findPath', vecArg(source), vecArg(destination), navFlags(options), tol, cps)
+        local path = {}
+        for i, p in ipairs(r[2]) do path[i] = vec3(p) end
+        return r[1], path
+    end
+    nearby.findRandomPointAroundCircle = function(position, maxRadius, options)
+        local r = host('nearby.randomPoint', vecArg(position), maxRadius, navFlags(options))
+        return r and vec3(r) or nil
+    end
+    nearby.castNavigationRay = function(from, to, options)
+        local r = host('nearby.navRay', vecArg(from), vecArg(to), navFlags(options))
+        return r and vec3(r) or nil
+    end
+    nearby.findNearestNavMeshPosition = function(position, options)
+        local he = options and options.searchAreaHalfExtents
+        local r = host('nearby.nearestNav', vecArg(position), he and vecArg(he) or nil, navFlags(options))
+        return r and vec3(r) or nil
+    end
     nearby.castRay = function(from, to, options)
         local ignore, ctype, radius = {}, 15, 0
         if options ~= nil then
@@ -1186,6 +1334,8 @@ api._selfFields = {
     isActive = function(o)
         return function(self) return native.isActive(objectId(self)) end
     end,
+    -- localscripts.cpp: self.object – zwykły obiekt (LObject) tego samego obiektu, np. do wysłania w zdarzeniu
+    object = function(o) return newObject(objectId(o), K_LOCAL) end,
 }
 api._selfSetters = {}
 
@@ -1315,6 +1465,16 @@ function api.globalPackages()
     }
 end
 
+-- openmw.postprocessing (postprocessingbindings.cpp). Port nie ma potoku post-processingu OpenMW (technik .omwfx):
+-- łańcuch jest pusty, a load kończy się błędem jak w OpenMW dla shadera nieznalezionego/niepoprawnego.
+local postprocessingPkg = readOnly({
+    load = function(name)
+        if type(name) ~= 'string' then argError('load', 1, 'string', type(name)) end
+        error(string.format("Failed loading shader '%s'", name), 2)
+    end,
+    getChain = function() return {} end,
+})
+
 -- initLocalPackages; gracz dodatkowo initPlayerPackages (ambient, input, ui, storage gracza)
 function api.localPackages(id, player)
     local pkgs = {
@@ -1331,6 +1491,7 @@ function api.localPackages(id, player)
         pkgs['openmw.ui'] = uiM.package(false)
         pkgs['openmw.storage'] = native.storage['player']
         pkgs['openmw.debug'] = debugPkg
+        pkgs['openmw.postprocessing'] = postprocessingPkg
     end
     return pkgs
 end

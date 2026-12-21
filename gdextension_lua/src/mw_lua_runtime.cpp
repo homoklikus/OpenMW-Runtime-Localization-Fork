@@ -1908,12 +1908,13 @@ namespace mwlua
     {
         // LuaManager::handleConsoleCommand: najpierw MENU, potem gracz (z zaznaczonym obiektem)
         Core& c = *mCore;
-        if (!c.menu)
+        if (!c.lua)
             return false;
         Capture cap(c);
         bool processed = false;
         c.lua->protectedCall([&](LuaUtil::LuaView& view) {
-            processed = c.menu->consoleCommand(utf8(mode), utf8(command));
+            if (c.menu)
+                processed = c.menu->consoleCommand(utf8(mode), utf8(command));
             if (LocalScripts* ls = c.local(c.player))
             {
                 sol::object sel = selected.is_empty()
