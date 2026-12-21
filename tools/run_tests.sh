@@ -296,6 +296,24 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
   # world.pause / skala czasu: czas gry, fizyka, AI, animacje, MWScript, timery Lua (zgodnie z Engine::frame OpenMW)
   run_gd test_lua_pause.gd --data="$WORK/lua_out" --project="$WORK/project_lua_pause" \
     --pos=2300,2400,900 --lua-data="$LT" --lua-scripts="$LT/mwgtest.omwscripts"
+  # wbudowane skrypty OpenMW (godot/mwlua/builtin_scripts.json): MENU, storage, l10n, input, ui, I.UI, I.SkillProgression
+  LB="$ROOT/godot/tests/data/lua_builtin"
+  rm -rf "$WORK/lua_builtin_saves"
+  run_gd test_lua_builtin.gd --data="$WORK/lua_out" --project="$WORK/project_lua_builtin" --saves="$WORK/lua_builtin_saves" \
+    --pos=2300,2400,900 --lua-builtin=1 --lua-data="$LB" --lua-scripts="$LB/mwgbuiltin.omwscripts"
+  # Potential Character Progression (MIT): GMST wtyczki moda przepisane na świat syntetyczny (master Morrowind.esm)
+  PCP="${MWGODOT_LUA_MODS:-$HOME/e11mods}/Qlonever_pcp-openmw/00 Core"
+  if [[ -f "$PCP/PotentialCharacterProgression.omwscripts" ]]; then
+    (cd "$ROOT/converter" && $PY -c "from mwconv.synthetic_lua import write_plugin_gmsts; write_plugin_gmsts('$PCP/PotentialCharacterProgression.omwaddon', '$DATA/mwg_pcp_gmst.esp', default_gmsts='$ROOT/gdextension_lua/third_party/openmw/apps/opencs/model/world/defaultgmsts.cpp')")
+    (cd "$ROOT/converter" && $PY -m mwconv convert --data "$DATA" --archive "$DATA/synth.bsa" \
+       --content mwg_synthtown.esm --content mwg_synthtown_patch.esp --content mwg_actors.esp --content mwg_lua.esp \
+       --content mwg_pcp_gmst.esp --cell Synthville --out "$WORK/lua_pcp_out" | grep -E "Gotowe")
+    rm -rf "$WORK/lua_pcp_saves"
+    run_gd test_lua_pcp.gd --data="$WORK/lua_pcp_out" --project="$WORK/project_lua_pcp" --saves="$WORK/lua_pcp_saves" \
+      --pos=2300,2400,900 --lua-builtin=1 --lua-data="$PCP" --lua-scripts="$PCP/PotentialCharacterProgression.omwscripts"
+  else
+    echo "POMINIĘTO: test_lua_pcp.gd (brak klonu Qlonever/pcp-openmw w MWGODOT_LUA_MODS)"
+  fi
   # mody Lua (MIT, poza repozytorium): MWGODOT_LUA_MODS=katalog z klonami (np. wgrodzicki_dynamic-morag-tong-armor)
   MTA="${MWGODOT_LUA_MODS:-$HOME/e11mods}/wgrodzicki_dynamic-morag-tong-armor"
   if [[ -f "$MTA/dynamic_morag_tong_armor.omwscripts" ]]; then

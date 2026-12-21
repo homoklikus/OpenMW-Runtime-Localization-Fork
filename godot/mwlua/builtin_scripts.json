@@ -1,0 +1,43 @@
+{
+ "_opis": "Etap 11B: wbudowane skrypty OpenMW 0.51 (files/data + files/data-mw) włączane w porcie. Skrypt włączony tylko wtedy, gdy wszystkie jego zależności (pakiety, interfejsy, zdarzenia silnika) działają naprawdę; pozostałe – z powodem. Kolejność i konteksty z builtin.omwscripts.",
+ "enabled": {
+  "scripts/omw/mwui/init.lua": "openmw.ui (renderer widżetów w Godocie), openmw_aux.ui, util – szablony I.MWUI",
+  "scripts/omw/settings/menu.lua": "I.Settings (MENU): storage, menu, ui, async; strony ustawień w oknie Opcje → Skrypty",
+  "scripts/omw/settings/player.lua": "I.Settings (PLAYER): storage gracza",
+  "scripts/omw/settings/global.lua": "I.Settings (GLOBAL): storage globalny",
+  "scripts/omw/worldeventhandlers.lua": "zdarzenia Pause/Unpause → world.pause/unpause (pauza GUI z ui.lua)",
+  "scripts/omw/ui.lua": "I.UI: stos trybów GUI portu ↔ _setUiModeStack/_getUiModeStack, okna zastępowane przez Lua",
+  "scripts/omw/skillhandlers.lua": "I.SkillProgression: _onSkillUse/_onSkillLevelUp z mechaniki portu",
+  "scripts/omw/playerskillhandlers.lua": "domyślne handlery rozwoju umiejętności (files/data-mw) – zastępują mechanikę GDScript"
+ },
+ "blocked": {
+  "scripts/omw/activationhandlers.lua": "I.Activation: port nie kieruje aktywacji przez Lua (_onActivate, handlery typów)",
+  "scripts/omw/usehandlers.lua": "I.ItemUsage: port nie kieruje użycia przedmiotów przez Lua (_onUseItem)",
+  "scripts/omw/crimes.lua": "I.Crimes: brak types.Player._runStandardCommitCrime",
+  "scripts/omw/ai.lua": "I.AI: brak API AI (self:_getActivePackage, _startAiPackage …)",
+  "scripts/omw/mechanics/animationcontroller.lua": "openmw.animation – niezaimplementowane w pełni",
+  "scripts/omw/mechanics/playercontroller.lua": "sterowanie gracza z Lua (self.controls) – nie przeniesione",
+  "scripts/omw/mechanics/actorcontroller.lua": "self.controls aktorów – nie przeniesione",
+  "scripts/omw/mechanics/globalcontroller.lua": "zależy od actorcontroller/playercontroller",
+  "scripts/omw/camera/camera.lua": "openmw.camera, openmw.debug – niezaimplementowane",
+  "scripts/omw/camera/settings.lua": "ustawienia kamery Lua – kamera portu ich nie czyta (strona ustawień byłaby atrapą)",
+  "scripts/omw/input/settings.lua": "ustawienia sterowania Lua – sterowanie portu ich nie czyta",
+  "scripts/omw/input/playercontrols.lua": "sterowanie gracza z Lua (self.controls) – nie przeniesione",
+  "scripts/omw/input/actionbindings.lua": "przypisania akcji z Lua – sterowanie portu ich nie używa",
+  "scripts/omw/input/smoothmovement.lua": "self.controls – nie przeniesione",
+  "scripts/omw/input/gamepadcontrols.lua": "zależy od playercontrols",
+  "scripts/omw/combat/interface.lua": "I.Combat: mechanika walki portu nie woła interfejsu",
+  "scripts/omw/combat/local.lua": "openmw.debug, onHit – niezaimplementowane",
+  "scripts/omw/combat/global.lua": "strona ustawień walki – mechanika portu jej nie czyta",
+  "scripts/omw/combat/menu.lua": "strona ustawień walki – mechanika portu jej nie czyta",
+  "scripts/omw/console/menu.lua": "konsola Lua – konsola portu nie ma trybów Lua",
+  "scripts/omw/console/player.lua": "openmw.camera, debug, postprocessing, animation – niezaimplementowane",
+  "scripts/omw/console/global.lua": "konsola Lua – konsola portu nie ma trybów Lua",
+  "scripts/omw/console/local.lua": "openmw.animation – niezaimplementowane",
+  "scripts/omw/music/actor.lua": "I.AI.getTargets – brak API AI",
+  "scripts/omw/music/music.lua": "system muzyki portu (MWMusic) – zastąpienie wymaga przeniesienia playlist",
+  "scripts/omw/music/settings.lua": "ustawienia muzyki Lua – muzyka portu ich nie czyta",
+  "scripts/omw/cellhandlers.lua": "onNewExterior/teleport z Lua – nie przeniesione",
+  "scripts/omw/esmfallbacks.lua": "kontekst LOAD (openmw.content) – niezaimplementowany"
+ }
+}

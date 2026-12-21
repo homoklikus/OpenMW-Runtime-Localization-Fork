@@ -749,6 +749,8 @@ func _on_character_created(st: Dictionary) -> void:
 
 ## Obrażenia od upadku (OpenMW getFallDamage; w wodzie bez obrażeń). Śmierć i jej skutki – etap 7.
 func _exit_tree() -> void:
+	if lua_host != null:
+		lua_host.save_permanent_storage()    # OMW::Engine: LuaManager::savePermanentStorage przy wyjściu
 	if navmesh != null:
 		navmesh.clear_all()                   # regiony i mapy NavigationServer (wcześniej „RID … leaked at exit”)
 	var A := preload("res://scripts/mw/mw_actor.gd")
@@ -812,8 +814,27 @@ func skill_used(skill: int, use: String, scale := 1.0) -> void:
 	var st := player_stats()
 	if st.is_empty() or character == null:
 		return
+	# etap 11B: z wbudowanymi skryptami OpenMW rozwój umiejętności prowadzi Lua (Npc::skillUsageSucceeded →
+	# LuaManager::skillUse → I.SkillProgression, files/data-mw/scripts/omw/playerskillhandlers.lua)
+	if lua_host != null and lua_host.uses_lua_skills():
+		var names: Array = character.skill_names()
+		if skill >= 0 and skill < names.size():
+			lua_host.skill_used("player", String(names[skill]), int(character.SKILL_USE.get(use, 0)), scale)
+		return
 	for m in character.use_skill(st, skill, int(character.SKILL_USE.get(use, 0)), scale):
 		_skill_message(m)
+
+## Podniesienie umiejętności z książki/trenera (MWWorld::ActionRead, TrainingWindow): z Lua – LuaManager::skillLevelUp
+## (I.SkillProgression.skillLevelUp), bez Lua – domyślna obsługa portu. → true, gdy obsłużyła Lua.
+func skill_level_up_source(st: Dictionary, skill: int, source: String) -> bool:
+	if lua_host != null and lua_host.uses_lua_skills():
+		var names: Array = character.skill_names()
+		if skill >= 0 and skill < names.size():
+			lua_host.skill_level_up("player", String(names[skill]), source)
+		return true
+	for m in character.skill_level_up(st, skill, source):
+		_skill_message(m)
+	return false
 
 func _skill_message(m: Dictionary) -> void:
 	if m.kind == "skill":
@@ -1724,6 +1745,8 @@ func _death_anim_finished(f: Dictionary) -> void:
 	var ds: Dictionary = dialogue._ds()
 	ds.deaths[f.base] = int(ds.deaths.get(f.base, 0)) + 1     # Actors::notifyDied: ++mDeathCount
 	a["has_died"] = true                   # CreatureStats::notifyDied – OnDeath
+	if lua_host != null:
+		lua_host.actor_died(String(f.sid))  # LuaManager::actorDied – zdarzenie „Died”
 
 ## Ciało: animacja śmierci jak CharacterController::playRandomDeath (swimdeath w wodzie, deathknockdown /
 ## deathknockout przy powaleniu, inaczej losowa deathN – chooseRandomGroup), ostatnia klatka zostaje; grupa
@@ -2234,6 +2257,9 @@ func _player_died() -> void:
 		return
 	_death_handled = true
 	game_state = "ended"
+	if lua_host != null:
+		lua_host.actor_died("player")      # Actors::notifyDied gracza
+		lua_host.runtime.game_ended()      # StateManager::endGame → onStateChanged w MENU
 	# CharacterController::playRandomDeath: animacje pierwszej osoby nie mają śmierci – World::useDeathCamera
 	# (trzecia osoba), potem losowa animacja śmierci; askLoadRecent po jej końcu (Result_DeathAnimJustFinished)
 	var cam = player_camera()
@@ -3922,8 +3948,7 @@ func read_book(id: String, node: Node = null) -> bool:
 	if skill >= 0 and not read.has(rid) and character != null and not player_stats().is_empty():
 		read[rid] = true
 		state.player["books_read"] = read
-		for m in character.skill_level_up(player_stats(), skill, "book"):
-			_skill_message(m)
+		skill_level_up_source(player_stats(), skill, "book")
 	return true
 
 func _player_in_combat() -> bool:

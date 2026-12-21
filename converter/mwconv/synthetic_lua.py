@@ -165,3 +165,29 @@ def write_luacmp(data_dir: Path, default_gmsts: Path) -> Path:
     esm = data_dir / "mwg_luacmp.esm"
     esm.write_bytes(W.header([], len(recs), desc="synthetic Lua comparison", is_master=True) + b"".join(recs))
     return esm
+
+
+def write_plugin_gmsts(src: Path, out: Path, master: str = "mwg_synthtown.esm", default_gmsts: Path | None = None) -> Path:
+    """Etap 11B: GMST z wtyczki moda (np. PotentialCharacterProgression.omwaddon – masterem jest Morrowind.esm,
+    którego świat syntetyczny nie ma) przepisane bez zmian do wtyczki na świecie syntetycznym. Rekordy kopiowane
+    bajt w bajt z pliku moda (tylko odczyt); powstaje osobny plik w katalogu danych testu. default_gmsts
+    (apps/opencs/model/world/defaultgmsts.cpp) – dodatkowo tekstowe GMST gry (tekst = nazwa, bez tekstów Bethesdy),
+    z których korzystają okna modów; liczbowe zostają z danych świata."""
+    data = Path(src).read_bytes()
+    recs = []
+    i = 0
+    while i + 16 <= len(data):
+        tag = data[i:i + 4]
+        size = struct.unpack_from("<I", data, i + 4)[0]
+        if tag == b"GMST":
+            recs.append(data[i:i + 16 + size])
+        i += 16 + size
+    if default_gmsts is not None:
+        have = {r[16 + 8:16 + 8 + struct.unpack_from("<I", r, 20)[0]].rstrip(b"\0").decode("latin-1").lower() for r in recs}
+        for name, typ, val in _default_gmsts(default_gmsts):
+            if typ == "s" and name.lower() not in have:
+                recs.append(_gmst(name, typ, val))
+    out = Path(out)
+    out.write_bytes(W.header([(master, 0)], len(recs), desc="GMST stand-in: " + Path(src).name, is_master=False)
+                    + b"".join(recs))
+    return out

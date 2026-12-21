@@ -34,6 +34,14 @@ namespace mwlua
         ObjKind mKind = ObjKind::Global;
     };
 
+    // Magazyn rekordów / tablica tylko do odczytu jako userdata (w OpenMW: usertype MWWorld::Store itp.) – LuaJIT
+    // (semantyka Lua 5.1) nie wywołuje __len ani __pairs dla zwykłych tablic, więc `#records` i iteracja wymagają
+    // userdata. Zachowanie (index, len, pairs, tostring, newindex) – funkcje warstwy API w `impl`.
+    struct PortProxy
+    {
+        sol::main_table impl;
+    };
+
     // MWLua::Serializer: obiekty i listy obiektów w danych zdarzeń, onSave, storage. localSerializer – po odczycie
     // obiekty lokalne (LObject), inaczej globalne (GObject), jak w OpenMW.
     class PortSerializer final : public LuaUtil::UserdataSerializer

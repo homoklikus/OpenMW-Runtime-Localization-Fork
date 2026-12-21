@@ -71,6 +71,7 @@ func push(mode: String, windows: Array, exit := Callable()) -> void:
 	_set_visible(windows, true, [])
 	history.append("push:" + mode)
 	update_visible()
+	_notify_lua()
 	var cm = main.get("controller_menus") if main != null else null
 	if cm != null and cm.enabled:
 		cm.mode_pushed.call_deferred(mode)          # pushGuiMode: aktywne okno pada
@@ -87,6 +88,7 @@ func pop() -> void:
 		if _nav() != null:
 			_nav().restore_focus.call_deferred(String(stack.back().mode))   # restoreFocus(mode)
 	update_visible()
+	_notify_lua()
 	var cm = main.get("controller_menus") if main != null else null
 	if cm != null and cm.enabled:
 		cm.mode_resumed.call_deferred()              # popGuiMode: reapplyActiveControllerWindow
@@ -100,10 +102,13 @@ func remove(mode: String) -> void:
 	for e in stack:
 		if String(e.mode) != mode:
 			keep.append(e)
-	if keep.size() != stack.size():
+	var changed := keep.size() != stack.size()
+	if changed:
 		history.append("remove:" + mode)
 	stack = keep
 	update_visible()
+	if changed:
+		_notify_lua()
 
 ## exitCurrentGuiMode (Esc). → czy tryb obsłużył klawisz
 func exit_current() -> bool:
@@ -124,8 +129,17 @@ func exit_current() -> bool:
 func clear() -> void:
 	for e in stack:
 		_set_visible(e.windows, true, [])
+	var had := not stack.is_empty()
 	stack = []
 	update_visible()
+	if had:
+		_notify_lua()
+
+## WindowManager::pushGuiMode/popGuiMode/removeGuiMode → LuaManager::uiModeChanged (scripts/omw/ui.lua)
+func _notify_lua() -> void:
+	var lh = main.get("lua_host") if main != null else null
+	if lh != null:
+		lh.on_ui_mode_changed()
 
 ## GuiModeState::update: okno wspólne z trybem docelowym (np. ekwipunek w handlu) nie jest ukrywane.
 func _set_visible(windows: Array, on: bool, keep: Array, resumed := false) -> void:
@@ -161,8 +175,11 @@ func update_visible() -> void:
 	var other_ui: bool = (main.get("main_menu") != null and main.main_menu != null and main.main_menu.is_open()) \
 		or (main.get("msgbox") != null and main.msgbox != null and is_instance_valid(main.msgbox)) \
 		or (main.get("chargen") != null and main.chargen != null and main.chargen.visible)
+	var lh = main.get("lua_host")
+	var lua_modes: bool = lh != null and lh.uses_lua_ui_modes()
 	if not stack.is_empty() or is_console_mode():
-		main.get_tree().paused = true
+		# z wbudowanym scripts/omw/ui.lua pauzę w trybach GUI włącza Lua (Pause 'ui' → world.pause), nie silnik
+		main.get_tree().paused = main.lua_pause_active() if lua_modes and not is_console_mode() else true
 		cursor = "visible"
 		if DisplayServer.get_name() != "headless":
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

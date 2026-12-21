@@ -1,0 +1,763 @@
+extends CanvasLayer
+## Etap 11B: renderer elementów openmw.ui w Godocie.
+##
+## Przeniesienie components/lua_ui OpenMW 0.51 (widget.cpp, flex.cpp, container.cpp, text.cpp, textedit.cpp,
+## image.cpp, window.cpp, layers.cpp): drzewo WidgetExtension z dziećmi i dziećmi szablonu, gniazdo („slot”),
+## właściwości (props → właściwości szablonu → wartość domyślna), współrzędne (position/size + relativePosition/
+## relativeSize × rozmiar rodzica − anchor × rozmiar; wymuszone przez Flex), LuaFlex (grow, stretch, align,
+## arrange, autoSize), LuaContainer (rozmiar do zawartości), LuaText (autoSize – rozmiar tekstu), LuaTextEdit,
+## LuaImage (atlas, kafelkowanie, kolor), LuaWindow (przeciąganie „caption”/„action”, zdarzenie windowDrag),
+## zdarzenia myszy, klawiatury i fokusu z propagacją do rodzica (propagateEvents, wynik callbacku). Warstwy jak
+## files/data/mygui/openmw_layers.xml (pick → interaktywna). Elementy z MENU przetrwają wczytanie gry.
+
+const UIScript := preload("res://scripts/mw/mw_ui.gd")
+
+# openmw_layers.xml: nazwa, pick (interaktywna)
+const DEFAULT_LAYERS := [["Scene", false], ["FadeToBlack", false], ["HitOverlay", false], ["HUD", true],
+	["JournalBooks", true], ["Windows", true], ["DragAndDrop", false], ["DrowningBar", false],
+	["MainMenuBackground", true], ["MainMenu", true], ["Settings", true], ["ControllerButtons", false],
+	["LoadingScreenBackground", true], ["LoadingScreen", true], ["Debug", true], ["Console", true],
+	["Modal", true], ["Popup", true], ["Notification", false], ["Video", true], ["InputBlocker", true],
+	["Pointer", false]]
+
+var host                       # MWLuaHost (runtime.ui_event)
+var layers: Array = []         # [{"name", "interactive", "node": Control}]
+var elements := {}             # id → Ext (korzeń elementu)
+var element_layer := {}        # id → nazwa warstwy
+var data_dirs: PackedStringArray = []
+var _tex_cache := {}
+var _pending_roots := {}       # element → Ext jeszcze bez rodzica (dziecko innego elementu)
+
+class Ext:
+	var r                        # renderer
+	var type := "Widget"
+	var name := ""
+	var id := ""                 # identyfikator węzła dla zdarzeń (Lua: nodeCallbacks)
+	var element_id := -1         # korzeń elementu
+	var props: Dictionary = {}
+	var tprops: Dictionary = {}
+	var external: Dictionary = {}
+	var events: Dictionary = {}
+	var children: Array = []
+	var template_children: Array = []
+	var parent: Ext = null
+	var template_child := false
+	var slot: Ext = null
+	var control: Control
+	var force_pos := false
+	var force_size := false
+	var forced := Rect2i()
+	var visible_prop := true
+	var propagate := true
+	var abs_pos := Vector2i.ZERO
+	var abs_size := Vector2i.ZERO
+	var rel_pos := Vector2.ZERO
+	var rel_size := Vector2.ZERO
+	var anchor := Vector2.ZERO
+	var coord := Rect2i()
+	# typy szczególne
+	var children_size := Vector2i.ZERO     # Flex
+	var inner_size := Vector2i.ZERO        # Container
+	var outer_size := Vector2i.ZERO
+	var label: Label                       # Text / caption
+	var edit: Control                      # TextEdit
+	var move_resize := Rect2i()            # Window
+	var change_scale := Rect2i()
+	var prev_mouse := Vector2i.ZERO
+
+	func prop(n: String, def):
+		if props.has(n) and props[n] != null:
+			return props[n]
+		if tprops.has(n) and tprops[n] != null:
+			return tprops[n]
+		return def
+
+	func ext_value(n: String, def):
+		return external[n] if external.has(n) and external[n] != null else def
+
+	func is_root() -> bool:
+		return element_id >= 0
+
+	# --- WidgetExtension::updateProperties i pochodne ---------------------------------------------------
+	func update_properties() -> void:
+		propagate = bool(prop("propagateEvents", true))
+		abs_pos = Vector2i(r.vec(prop("position", null), Vector2.ZERO))
+		abs_size = Vector2i(r.vec(prop("size", null), Vector2.ZERO))
+		rel_pos = r.vec(prop("relativePosition", null), Vector2.ZERO)
+		rel_size = r.vec(prop("relativeSize", null), Vector2.ZERO)
+		anchor = r.vec(prop("anchor", null), Vector2.ZERO)
+		visible_prop = bool(prop("visible", true))
+		control.modulate.a = float(prop("alpha", 1.0))
+		match type:
+			"Text":
+				r.style_label(label, self)
+			"TextEdit":
+				r.style_edit(edit, self)
+			"Image":
+				r.style_image(self)
+			"Window":
+				var cap := find_deep_in_templates("caption")
+				if cap != null and cap.label != null:
+					cap.label.text = String(prop("caption", ""))
+				move_resize = Rect2i()
+				clear_forced()
+
+	func find_deep(flag: String) -> Ext:
+		for w in children:
+			var res: Ext = w.find_deep(flag)
+			if res != null:
+				return res
+		if bool(ext_value(flag, false)):
+			return self
+		return null
+
+	func find_all(flag: String, out: Array) -> void:
+		if bool(ext_value(flag, false)):
+			out.append(self)
+		for w in children:
+			w.find_all(flag, out)
+
+	func find_deep_in_templates(flag: String) -> Ext:
+		for w in template_children:
+			var res: Ext = w.find_deep(flag)
+			if res != null:
+				return res
+		return null
+
+	func update_template() -> void:
+		var s := find_deep_in_templates("slot")
+		slot = self if s == null else s.slot
+
+	func clear_forced() -> void:
+		force_pos = false
+		force_size = false
+
+	# --- współrzędne --------------------------------------------------------------------------------------
+	func parent_size() -> Vector2i:
+		if parent == null:
+			return r.layer_size()
+		if template_child:
+			return parent.template_scaling_size()
+		return parent.child_scaling_size()
+
+	func base_size() -> Vector2i:
+		if force_size:
+			return forced.size
+		var p := parent_size()
+		return Vector2i(abs_size.x + int(rel_size.x * p.x), abs_size.y + int(rel_size.y * p.y))
+
+	func calculate_size() -> Vector2i:
+		match type:
+			"Flex":
+				var sz := base_size()
+				if bool(prop("autoSize", true)):
+					sz = sz.max(children_size)
+				return sz
+			"Container":
+				return outer_size
+			"Text":
+				if bool(prop("autoSize", true)):
+					return r.text_size(label)
+			"TextEdit":
+				var sz2 := base_size()
+				var ro := bool(prop("readOnly", false))
+				var ml := bool(prop("multiline", false))
+				if (ro or not ml) and bool(prop("autoSize", false)):
+					var font_h := int(prop("textSize", 10))
+					var th: int = r.text_size_edit(edit, sz2.x).y if ml else font_h
+					sz2.y = maxi(sz2.y, th)
+				return sz2
+		return base_size()
+
+	func calculate_position(size: Vector2i) -> Vector2i:
+		if force_pos:
+			return forced.position
+		var p := parent_size()
+		return Vector2i(abs_pos.x + int(rel_pos.x * p.x - anchor.x * size.x),
+			abs_pos.y + int(rel_pos.y * p.y - anchor.y * size.y))
+
+	func calculate_coord() -> Rect2i:
+		var s := calculate_size()
+		return Rect2i(calculate_position(s), s)
+
+	func child_scaling_size() -> Vector2i:
+		match type:
+			"Container":
+				return Vector2i.ZERO
+			"Flex":
+				var sz := base_size()
+				if bool(prop("autoSize", true)):
+					if bool(prop("horizontal", false)):
+						sz.x = 0
+					else:
+						sz.y = 0
+				return sz
+		return slot.coord.size if slot != self else coord.size
+
+	func template_scaling_size() -> Vector2i:
+		if type == "Container":
+			return inner_size
+		return coord.size
+
+	func update_coord() -> void:
+		if type == "Flex":
+			update_flex_children()
+		elif type == "Container":
+			update_size_to_fit()
+		control.visible = visible_prop
+		coord = calculate_coord()
+		control.position = Vector2(coord.position)
+		control.size = Vector2(coord.size)
+		if edit != null:
+			edit.position = Vector2.ZERO
+			edit.size = Vector2(coord.size)
+		if label != null and type == "Text":
+			label.position = Vector2.ZERO
+			label.size = Vector2(coord.size)
+		for w in template_children:
+			w.update_coord()
+		for w in children:
+			w.update_coord()
+		if type == "Image":
+			r.layout_image(self)
+
+	# LuaFlex::updateChildren
+	func update_flex_children() -> void:
+		var horizontal := bool(prop("horizontal", false))
+		var total_grow := 0.0
+		var cs := Vector2i.ZERO
+		for w in children:
+			w.clear_forced()
+			var s: Vector2i = w.calculate_size()
+			if horizontal:
+				cs.x += s.x
+				cs.y = maxi(cs.y, s.y)
+			else:
+				cs.y += s.y
+				cs.x = maxi(cs.x, s.x)
+			total_grow += maxf(0.0, float(w.ext_value("grow", 0.0)))
+		children_size = cs
+		var flex_size := calculate_size()
+		var grow_size := 0
+		var grow_factor := 0.0
+		var prim := func(v: Vector2i) -> int: return v.x if horizontal else v.y
+		if total_grow > 0:
+			grow_size = prim.call(flex_size) - prim.call(cs)
+			grow_factor = grow_size / total_grow
+		var align := String(prop("align", "Start"))
+		var arrange := String(prop("arrange", "Start"))
+		var p_pos := RendererUtil.align_size(prim.call(flex_size) - grow_size, prim.call(cs), align)
+		for w in children:
+			var s: Vector2i = w.calculate_size()
+			var stretch := clampf(float(w.ext_value("stretch", 0.0)), 0.0, 1.0)
+			var g := int(grow_factor * maxf(0.0, float(w.ext_value("grow", 0.0))))
+			var pos := Vector2i.ZERO
+			if horizontal:
+				s.x += g
+				s.y = maxi(s.y, int(stretch * flex_size.y))
+				pos = Vector2i(p_pos, RendererUtil.align_size(flex_size.y, s.y, arrange))
+				p_pos += s.x
+			else:
+				s.y += g
+				s.x = maxi(s.x, int(stretch * flex_size.x))
+				pos = Vector2i(RendererUtil.align_size(flex_size.x, s.x, arrange), p_pos)
+				p_pos += s.y
+			w.force_pos = true
+			w.force_size = true
+			w.forced = Rect2i(pos, s)
+			w.update_coord()
+
+	# LuaContainer::updateSizeToFit
+	func update_size_to_fit() -> void:
+		var inner := Vector2i.ZERO
+		for w in children:
+			var c: Rect2i = w.calculate_coord()
+			inner = inner.max(c.position + c.size)
+		var outer := inner
+		for w in template_children:
+			var c: Rect2i = w.calculate_coord()
+			outer = outer.max(c.position + c.size)
+		inner_size = inner
+		outer_size = outer
+
+class RendererUtil:
+	static func align_size(container: int, content: int, a: String) -> int:
+		match a:
+			"Center": return (container - content) / 2
+			"End": return container - content
+		return 0
+
+func _init() -> void:
+	layer = 50
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	for l in DEFAULT_LAYERS:
+		_add_layer(layers.size(), String(l[0]), bool(l[1]))
+
+## LuaManager::inputEvent – zdarzenia wejścia do skryptów MENU i gracza (bez przechwytywania)
+func _input(e: InputEvent) -> void:
+	if host != null:
+		host.on_input(e)
+
+func _add_layer(index: int, lname: String, interactive: bool) -> void:
+	var c := Control.new()
+	c.name = "Layer_" + lname
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(c)
+	move_child(c, index)
+	layers.insert(index, {"name": lname, "interactive": interactive, "node": c})
+
+func layer_size() -> Vector2i:
+	var vp := get_viewport()
+	return Vector2i(vp.get_visible_rect().size) if vp != null else Vector2i(1920, 1080)
+
+func layer_list() -> Array:
+	var s := layer_size()
+	return layers.map(func(l): return {"name": l.name, "size": [s.x, s.y]})
+
+func _layer_index(lname: String) -> int:
+	for i in layers.size():
+		if layers[i].name == lname:
+			return i
+	return -1
+
+## Layer::insert (insertAfter: where = 1, insertBefore: where = 0)
+func insert_layer(ref: String, lname: String, interactive: bool, where: int):
+	var i := _layer_index(ref)
+	if i < 0:
+		return "Couldn't insert %s non-existent layer %s" % ["after" if where == 1 else "before", ref]
+	if _layer_index(lname) >= 0:
+		return null
+	_add_layer(i + where, lname, interactive)
+	return null
+
+# --- wartości właściwości z Lua -------------------------------------------------------------------------
+
+func vec(v, def: Vector2) -> Vector2:
+	if v is Dictionary and (v as Dictionary).has("__vec2"):
+		return Vector2(float(v.__vec2[0]), float(v.__vec2[1]))
+	return def
+
+func color(v, def: Color) -> Color:
+	if v is Dictionary and (v as Dictionary).has("__color"):
+		var c: Array = v.__color
+		return Color(float(c[0]), float(c[1]), float(c[2]), float(c[3]) if c.size() > 3 else 1.0)
+	return def
+
+# --- budowa drzewa ------------------------------------------------------------------------------------
+
+## Element::create / update: drzewo z Lua → widżety. Zwraca null albo komunikat błędu (rzucany w Lua).
+func render(element_id: int, tree: Dictionary, layer_name: String, _menu: bool):
+	if layer_name != "" and _layer_index(layer_name) < 0:
+		return "Layer %s doesn't exist" % layer_name
+	var old: Ext = elements.get(element_id)
+	var parent_ext: Ext = old.parent if old != null else null
+	var root := _build(tree, true)
+	root.element_id = element_id
+	elements[element_id] = root
+	element_layer[element_id] = layer_name
+	if old != null:
+		_free_ext(old, true)
+	if parent_ext != null:
+		# korzeń używany jako dziecko innego elementu – podmiana w miejscu (Element::update)
+		var idx := parent_ext.children.find(old)
+		if idx >= 0:
+			parent_ext.children[idx] = root
+			root.parent = parent_ext
+			root.template_child = false
+			parent_ext.slot.control.add_child(root.control)
+			_root_of(parent_ext).update_coord()
+			return null
+	if layer_name != "":
+		(layers[_layer_index(layer_name)].node as Control).add_child(root.control)
+		_set_interactive(root, bool(layers[_layer_index(layer_name)].interactive))
+		root.update_coord()
+	return null
+
+func _root_of(e: Ext) -> Ext:
+	var r := e
+	while r.parent != null:
+		r = r.parent
+	return r
+
+func _set_interactive(e: Ext, on: bool) -> void:
+	e.control.mouse_filter = Control.MOUSE_FILTER_STOP if on else Control.MOUSE_FILTER_IGNORE
+	if e.label != null:
+		e.label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for c in e.children + e.template_children:
+		_set_interactive(c, on)
+
+func destroy(element_id: int) -> void:
+	var e: Ext = elements.get(element_id)
+	if e == null:
+		return
+	elements.erase(element_id)
+	element_layer.erase(element_id)
+	if e.parent != null:
+		e.parent.children.erase(e)
+	_free_ext(e, true)
+
+func _free_ext(e: Ext, detach_nested_roots: bool) -> void:
+	# detachElements: korzenie innych elementów użyte jako dzieci przeżywają usunięcie rodzica
+	for c in e.children + e.template_children:
+		if c.is_root() and c != e and detach_nested_roots:
+			if c.control.get_parent() != null:
+				c.control.get_parent().remove_child(c.control)
+			c.parent = null
+		else:
+			_free_ext(c, detach_nested_roots)
+	if e.control != null and is_instance_valid(e.control):
+		if e.control.get_parent() != null:
+			e.control.get_parent().remove_child(e.control)
+		e.control.queue_free()
+
+func _build(node: Dictionary, _is_root: bool) -> Ext:
+	var e := Ext.new()
+	e.r = self
+	e.type = String(node.get("t", "Widget"))
+	e.name = String(node.get("n", "")) if node.get("n") != null else ""
+	e.id = String(node.get("id", ""))
+	e.props = node.get("p", {}) if node.get("p") is Dictionary else {}
+	e.tprops = node.get("tp", {}) if node.get("tp") is Dictionary else {}
+	e.external = node.get("ext", {}) if node.get("ext") is Dictionary else {}
+	for ev in node.get("ev", []):
+		e.events[String(ev)] = true
+	e.control = Control.new()
+	e.control.name = e.name if e.name != "" else e.type
+	e.control.clip_contents = false
+	e.control.mouse_filter = Control.MOUSE_FILTER_STOP
+	match e.type:
+		"Text":
+			e.label = Label.new()
+			e.label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			e.control.add_child(e.label)
+		"TextEdit":
+			e.edit = _make_edit(e)
+			e.control.add_child(e.edit)
+		"Image":
+			var tr := TextureRect.new()
+			tr.name = "Image"
+			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tr.stretch_mode = TextureRect.STRETCH_SCALE
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			e.control.add_child(tr)
+			e.control.set_meta("image", tr)
+	e.slot = e
+	# szablon: właściwości, dzieci (setTemplate), potem właściwości i dzieci układu
+	for c in node.get("tc", []):
+		var ce := _child(c)
+		if ce == null:
+			continue
+		ce.parent = e
+		ce.template_child = true
+		e.template_children.append(ce)
+		e.control.add_child(ce.control)
+	e.update_template()
+	if e.type == "Window":
+		var actions := []
+		var cap := e.find_deep_in_templates("caption")
+		if cap != null:
+			actions.append(cap)
+		for w in e.template_children:
+			w.find_all("action", actions)
+		for a in actions:
+			_connect_window_action(e, a)
+	e.update_properties()
+	for c in node.get("c", []):
+		var ce := _child(c)
+		if ce == null:
+			continue
+		ce.parent = e
+		ce.template_child = false
+		e.children.append(ce)
+		e.slot.control.add_child(ce.control)
+	_connect_events(e)
+	return e
+
+func _child(c: Dictionary) -> Ext:
+	if c.has("element"):
+		var r: Ext = elements.get(int(c.element))
+		if r == null:
+			return null
+		if r.control.get_parent() != null:
+			r.control.get_parent().remove_child(r.control)
+		if r.parent != null:
+			r.parent.children.erase(r)
+		return r
+	return _build(c, false)
+
+# --- typy szczególne --------------------------------------------------------------------------------------
+
+func _font_size(e: Ext) -> int:
+	return int(e.prop("textSize", 10))
+
+func style_label(l: Label, e: Ext) -> void:
+	l.text = String(e.prop("text", ""))
+	l.add_theme_font_override("font", UIScript.font())
+	l.add_theme_font_size_override("font_size", _font_size(e))
+	l.add_theme_color_override("font_color", color(e.prop("textColor", null), Color(0, 0, 0, 1)))
+	if bool(e.prop("textShadow", false)):
+		l.add_theme_color_override("font_shadow_color", color(e.prop("textShadowColor", null), Color(0, 0, 0, 1)))
+		l.add_theme_constant_override("shadow_offset_x", 1)
+		l.add_theme_constant_override("shadow_offset_y", 1)
+	var multiline := bool(e.prop("multiline", false))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if bool(e.prop("wordWrap", false)) and multiline else TextServer.AUTOWRAP_OFF
+	if not multiline:
+		l.text = l.text.replace("\n", " ")
+	l.horizontal_alignment = _h_align(String(e.prop("textAlignH", "Start")))
+	l.vertical_alignment = _v_align(String(e.prop("textAlignV", "Start")))
+
+func text_size(l: Label) -> Vector2i:
+	var f: Font = l.get_theme_font("font")
+	var fs := l.get_theme_font_size("font_size")
+	if l.text.is_empty():
+		return Vector2i(0, 0)
+	var s := f.get_multiline_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+	return Vector2i(ceili(s.x), ceili(s.y))
+
+func _make_edit(e: Ext) -> Control:
+	var multiline := bool(e.props.get("multiline", e.tprops.get("multiline", false)))
+	var ed: Control
+	if multiline:
+		var te := TextEdit.new()
+		te.text_changed.connect(func(): _fire(e, "textChanged", te.text))
+		ed = te
+	else:
+		var le := LineEdit.new()
+		le.text_changed.connect(func(t: String): _fire(e, "textChanged", t))
+		ed = le
+	ed.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	ed.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	ed.add_theme_stylebox_override("read_only", StyleBoxEmpty.new())
+	return ed
+
+func style_edit(ed: Control, e: Ext) -> void:
+	var t := String(e.prop("text", ""))
+	ed.add_theme_font_override("font", UIScript.font())
+	ed.add_theme_font_size_override("font_size", _font_size(e))
+	ed.add_theme_color_override("font_color", color(e.prop("textColor", null), Color(0, 0, 0, 1)))
+	ed.set("editable", not bool(e.prop("readOnly", false)))
+	if ed is TextEdit:
+		(ed as TextEdit).wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY if bool(e.prop("wordWrap", false)) else TextEdit.LINE_WRAPPING_NONE
+	if ed is LineEdit:
+		(ed as LineEdit).alignment = _h_align(String(e.prop("textAlignH", "Start")))
+	if String(ed.get("text")) != t:
+		ed.set_block_signals(true)
+		ed.set("text", t)
+		ed.set_block_signals(false)
+
+func text_size_edit(ed: Control, width: int) -> Vector2i:
+	var f: Font = ed.get_theme_font("font")
+	var fs := ed.get_theme_font_size("font_size")
+	var s := f.get_multiline_string_size(String(ed.get("text")), HORIZONTAL_ALIGNMENT_LEFT, width if width > 0 else -1, fs)
+	return Vector2i(ceili(s.x), ceili(s.y))
+
+func style_image(e: Ext) -> void:
+	var tr: TextureRect = e.control.get_meta("image")
+	var res = e.prop("resource", null)
+	tr.texture = null
+	if res is Dictionary and (res as Dictionary).has("__texture"):
+		var tex := load_texture(String(res.path))
+		if tex != null:
+			var off: Array = res.get("offset") if res.get("offset") is Array else [0, 0]
+			var sz: Array = res.get("size") if res.get("size") is Array else [0, 0]
+			var w := int(sz[0]) if int(sz[0]) != 0 else tex.get_width()
+			var h := int(sz[1]) if int(sz[1]) != 0 else tex.get_height()
+			if int(off[0]) != 0 or int(off[1]) != 0 or w != tex.get_width() or h != tex.get_height():
+				var at := AtlasTexture.new()
+				at.atlas = tex
+				at.region = Rect2(int(off[0]), int(off[1]), w, h)
+				tr.texture = at
+			else:
+				tr.texture = tex
+	tr.self_modulate = color(e.prop("color", null), Color(1, 1, 1, 1))
+	tr.set_meta("tileH", bool(e.prop("tileH", false)))
+	tr.set_meta("tileV", bool(e.prop("tileV", false)))
+
+## LuaTileRect: kafelkowanie w poziomie/pionie wg rozmiaru atlasu, bez kafelkowania – rozciągnięcie
+func layout_image(e: Ext) -> void:
+	var tr: TextureRect = e.control.get_meta("image")
+	tr.position = Vector2.ZERO
+	tr.size = Vector2(e.coord.size)
+	var th := bool(tr.get_meta("tileH", false))
+	var tv := bool(tr.get_meta("tileV", false))
+	tr.stretch_mode = TextureRect.STRETCH_TILE if (th or tv) else TextureRect.STRETCH_SCALE
+	if (th != tv) and tr.texture != null:
+		# kafelki tylko w jednym kierunku: drugi wymiar rozciągnięty
+		tr.stretch_mode = TextureRect.STRETCH_TILE
+		tr.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+
+func load_texture(path: String) -> Texture2D:
+	if _tex_cache.has(path):
+		return _tex_cache[path]
+	var t: Texture2D = null
+	if path == "white":
+		var img := Image.create(1, 1, false, Image.FORMAT_RGBA8)
+		img.fill(Color.WHITE)
+		t = ImageTexture.create_from_image(img)
+	else:
+		t = UIScript.texture(path)
+		if t == null:
+			# pliki z katalogów danych Lua (wbudowane tekstury OpenMW, mody) – DDS/PNG/TGA wprost
+			for d in data_dirs:
+				var p := d.path_join(path)
+				for cand in [p, p.get_basename() + ".dds", p.get_basename() + ".png", p.get_basename() + ".tga"]:
+					if FileAccess.file_exists(cand):
+						var img := Image.load_from_file(cand)
+						if img != null and not img.is_empty():
+							if img.is_compressed():
+								img.decompress()
+							t = ImageTexture.create_from_image(img)
+							break
+				if t != null:
+					break
+	if t == null:
+		push_warning("Lua UI: texture not found: " + path)
+	_tex_cache[path] = t
+	return t
+
+static func _h_align(a: String) -> HorizontalAlignment:
+	match a:
+		"Center": return HORIZONTAL_ALIGNMENT_CENTER
+		"End": return HORIZONTAL_ALIGNMENT_RIGHT
+	return HORIZONTAL_ALIGNMENT_LEFT
+
+static func _v_align(a: String) -> VerticalAlignment:
+	match a:
+		"Center": return VERTICAL_ALIGNMENT_CENTER
+		"End": return VERTICAL_ALIGNMENT_BOTTOM
+	return VERTICAL_ALIGNMENT_TOP
+
+# --- zdarzenia --------------------------------------------------------------------------------------------
+
+var _press_target: Ext = null
+
+func _connect_events(e: Ext) -> void:
+	var target: Control = e.edit if e.edit != null else e.control
+	target.gui_input.connect(func(ev: InputEvent): _on_input(e, ev))
+	target.mouse_entered.connect(func(): _propagate(e, "focusGain", null))
+	target.mouse_exited.connect(func(): _propagate(e, "focusLoss", null))
+	if e.edit != null:
+		e.edit.focus_entered.connect(func(): _propagate(e, "focusGain", null))
+		e.edit.focus_exited.connect(func(): _propagate(e, "focusLoss", null))
+
+func _mouse_arg(e: Ext, pos: Vector2, button: int) -> Dictionary:
+	var abs := Vector2(e.control.get_global_rect().position)
+	var d := {"position": [pos.x, pos.y], "offset": [pos.x - abs.x, pos.y - abs.y]}
+	if button != 0:
+		d["button"] = button
+	return d
+
+func _on_input(e: Ext, ev: InputEvent) -> void:
+	if ev is InputEventMouseButton:
+		var mb := ev as InputEventMouseButton
+		var b := MWSdlKeys.sdl_mouse_button(mb.button_index)
+		if b == 0:
+			return
+		var gp := mb.global_position
+		if mb.pressed:
+			_press_target = e
+			_propagate(e, "mousePress", _mouse_arg(e, gp, b))
+			if mb.double_click and b == 1:
+				_propagate(e, "mouseDoubleClick", null)
+		else:
+			_propagate(e, "mouseRelease", _mouse_arg(e, gp, b))
+			if b == 1 and _press_target == e and e.control.get_global_rect().has_point(gp):
+				_propagate(e, "mouseClick", null)
+			_press_target = null
+		e.control.accept_event()
+	elif ev is InputEventMouseMotion:
+		var mm := ev as InputEventMouseMotion
+		var b := 1 if (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0 else (3 if (mm.button_mask & MOUSE_BUTTON_MASK_RIGHT) != 0 else 0)
+		_propagate(e, "mouseMove", _mouse_arg(e, mm.global_position, b))
+	elif ev is InputEventKey:
+		var k := ev as InputEventKey
+		var key := MWSdlKeys.key_event(k)
+		if k.pressed:
+			_propagate(e, "keyPress", {"__key": key})
+			if k.unicode >= 32:
+				_propagate(e, "textInput", String.chr(k.unicode))
+		else:
+			_propagate(e, "keyRelease", {"__key": key})
+
+## WidgetExtension::propagateEvent: callback widżetu; dalej do rodzica, gdy propagateEvents i callback zwrócił true
+## (bez callbacku – zawsze dalej).
+func _propagate(e: Ext, name: String, arg) -> void:
+	var w := e
+	while w != null:
+		var should := true
+		if w.events.has(name) and host != null and host.runtime != null:
+			should = bool(host.runtime.ui_event(w.id, name, arg))
+		if w.parent != null and w.propagate and should:
+			w = w.parent
+		else:
+			break
+	if host != null:
+		host._flush_log()
+
+func _fire(e: Ext, name: String, arg) -> void:
+	if e.events.has(name) and host != null and host.runtime != null:
+		host.runtime.ui_event(e.id, name, arg)
+		host._flush_log()
+
+## LuaWindow: przeciąganie i zmiana rozmiaru przez widżety szablonu „caption”/„action” (external move, resize)
+func _connect_window_action(win: Ext, a: Ext) -> void:
+	a.control.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT \
+				and (ev as InputEventMouseButton).pressed:
+			win.prev_mouse = Vector2i((ev as InputEventMouseButton).global_position)
+			var mv = a.ext_value("move", null)
+			var rs = a.ext_value("resize", null)
+			var m := Vector2i(vec(mv, Vector2(1, 1))) if mv != null else Vector2i(1, 1)
+			var r := Vector2i(vec(rs, Vector2.ZERO))
+			win.change_scale = Rect2i(m, r)
+		elif ev is InputEventMouseMotion and ((ev as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+			var p := Vector2i((ev as InputEventMouseMotion).global_position)
+			var d := p - win.prev_mouse
+			var ch := win.change_scale
+			win.move_resize = Rect2i(win.move_resize.position + Vector2i(ch.position.x * d.x, ch.position.y * d.y),
+				win.move_resize.size + Vector2i(ch.size.x * d.x, ch.size.y * d.y))
+			win.force_pos = true
+			win.force_size = true
+			win.forced = win.move_resize
+			win.update_coord()
+			win.prev_mouse = p
+			_fire(win, "windowDrag", {"position": [win.coord.position.x, win.coord.position.y],
+				"size": [win.coord.size.x, win.coord.size.y]}))
+
+## Testy / diagnostyka: widżet po nazwie (pierwszy w głąb) w elemencie.
+func find_named(element_id: int, wname: String) -> Ext:
+	var e: Ext = elements.get(element_id)
+	return _find_named(e, wname) if e != null else null
+
+func _find_named(e: Ext, wname: String) -> Ext:
+	if e.name == wname:
+		return e
+	for c in e.template_children + e.children:
+		var r := _find_named(c, wname)
+		if r != null:
+			return r
+	return null
+
+## Diagnostyka: drzewo nazw widżetów elementu („typ:nazwa” w głąb).
+func dump(element_id: int) -> String:
+	var e: Ext = elements.get(element_id)
+	return _dump(e, 0) if e != null else ""
+
+func _dump(e: Ext, depth: int) -> String:
+	var out := "  ".repeat(depth) + "%s:%s%s\n" % [e.type, e.name, " [root %d]" % e.element_id if e.is_root() else ""]
+	for c in e.template_children:
+		out += "  ".repeat(depth + 1) + "(t)" + _dump(c, depth + 1).strip_edges(true, false) + "\n"
+	for c in e.children:
+		out += _dump(c, depth + 1)
+	return out
+
+func element_ids() -> Array:
+	return elements.keys()
+
+## Testy: kliknięcie widżetu (mousePress, mouseRelease, mouseClick z propagacją)
+func click(e: Ext) -> void:
+	var c := e.control.get_global_rect().get_center()
+	_propagate(e, "mousePress", _mouse_arg(e, c, 1))
+	_propagate(e, "mouseRelease", _mouse_arg(e, c, 1))
+	_propagate(e, "mouseClick", null)

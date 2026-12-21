@@ -79,6 +79,28 @@ namespace mwlua
         godot::Variant run_global_snippet(const godot::String& code);
         godot::Variant run_local_snippet(const godot::String& sid, const godot::String& code);
 
+        // --- etap 11B: MENU, wejście, magazyn, zdarzenia mechaniki ---
+        // LuaManager::inputEvent: type – MWBase::LuaManager::InputEvent (0 KeyPressed … 10 MouseWheel), value:
+        // klawisz {"sym","scancode","mod"} (SDL), liczba (przycisk/akcja) albo {"x","y"} (kółko). to_player=false
+        // gdy okno modalne/konsola (wtedy tylko MENU).
+        void input_event(int type, const godot::Variant& value, bool to_player);
+        void set_main_menu(bool main_menu); // GM_MainMenu w stosie GUI
+        void ui_mode_changed(const godot::String& arg); // LuaManager::uiModeChanged
+        void skill_used(const godot::String& actor, const godot::String& skill, int use_type, double scale);
+        void skill_level_up(const godot::String& actor, const godot::String& skill, const godot::String& source);
+        void jail_time_served(const godot::String& actor, int days);
+        void actor_died(const godot::String& actor); // zdarzenie lokalne „Died”
+        void game_ended(); // LuaManager::gameEnded – onStateChanged w MENU
+        void no_game(); // LuaManager::noGame – clear + onStateChanged
+        bool console_command(const godot::String& mode, const godot::String& command, const godot::String& selected);
+        void send_menu_event(const godot::String& name, const godot::Variant& data);
+        // Zdarzenie widżetu openmw.ui (gospodarz → callback z layoutu: mouseClick, textChanged, …)
+        bool ui_event(const godot::String& node, const godot::String& name, const godot::Variant& arg);
+        // LuaManager::savePermanentStorage (OpenMW: przy wyjściu z gry)
+        void save_permanent_storage();
+        godot::Variant run_menu_snippet(const godot::String& code);
+        godot::Dictionary input_action_values(); // stan rejestru akcji (testy)
+
     protected:
         static void _bind_methods();
 

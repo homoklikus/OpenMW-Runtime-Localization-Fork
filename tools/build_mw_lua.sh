@@ -31,6 +31,13 @@ OPENMW_COMMIT=f4bec41444214a7903bebd178389ca22ca13f646
 LUAJIT_COMMIT=b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
 OSG_COMMIT=8cead3e3340e521726127e1c7aa802c1a37b6214
 GODOT_CPP_COMMIT=27d9dd23c83871e0619fca5dc2cddfbfd69e926a
+# etap 11B: l10n (core.l10n) i openmw.markup – te same wersje co zależności OpenMW 0.51 (extern/CMakeLists.txt:
+# ICU 70.1 budowane statycznie z filtrem danych extern/icufilters.json, yaml-cpp), stałe klawiszy SDL2
+ICU_TAG=release-70-1
+ICU_COMMIT=a56dde820dc35665a66f2e9ee8ba58e75049b668
+YAML_CPP_COMMIT=c2680200486572baf8221ba052ef50b58ecd816e
+SDL2_TAG=release-2.30.10
+SDL2_COMMIT=9c821dc21ccbd69b2bda421fdb35cb4ae2da8f5e
 SCONS_VERSION=4.8.1          # instalowany w third_party/venv (pip) – ta sama wersja niezależnie od systemu
 
 TP="$ROOT/gdextension_lua/third_party"
@@ -64,9 +71,8 @@ if [[ ! -d "$TP/openmw/.git" ]]; then
 fi
 git -C "$TP/openmw" sparse-checkout set components/lua components/misc components/esm components/esm3 components/esm4 \
   components/debug components/vfs components/files components/platform components/toutf8 components/bsa \
-  components/l10n components/sceneutil extern/sol3 extern/sol_config files/data/scripts files/data/l10n \
-  files/data/animations \
-  files/lua_api apps/openmw/mwlua apps/opencs/model/world
+  components/l10n components/sceneutil components/lua_ui extern/sol3 extern/sol_config extern/icufilters.json \
+  files/data files/data-mw files/lua_api apps/openmw/mwlua apps/openmw/mwinput apps/opencs/model/world
 check_commit "$TP/openmw" "$OPENMW_COMMIT"
 if [[ ! -d "$TP/luajit/.git" ]]; then
   log "pobieranie LuaJIT"
@@ -88,6 +94,25 @@ fi
 git -C "$TP/godot-cpp" checkout -q "$GODOT_CPP_COMMIT"
 check_commit "$TP/godot-cpp" "$GODOT_CPP_COMMIT"
 
+if [[ ! -d "$TP/icu/.git" ]]; then
+  log "pobieranie ICU $ICU_TAG (icu4c)"
+  git clone -q --depth 1 --branch "$ICU_TAG" --filter=blob:none --sparse https://github.com/unicode-org/icu "$TP/icu"
+  git -C "$TP/icu" sparse-checkout set icu4c/source
+fi
+check_commit "$TP/icu" "$ICU_COMMIT"
+if [[ ! -d "$TP/yaml-cpp/.git" ]]; then
+  log "pobieranie yaml-cpp"
+  git clone -q https://github.com/jbeder/yaml-cpp "$TP/yaml-cpp"
+fi
+git -C "$TP/yaml-cpp" checkout -q "$YAML_CPP_COMMIT"
+check_commit "$TP/yaml-cpp" "$YAML_CPP_COMMIT"
+if [[ ! -d "$TP/sdl2/.git" ]]; then
+  log "pobieranie nagłówków SDL2 $SDL2_TAG (tylko stałe klawiszy i nazwy klawiszy)"
+  git clone -q --depth 1 --branch "$SDL2_TAG" --filter=blob:none --sparse https://github.com/libsdl-org/SDL "$TP/sdl2"
+  git -C "$TP/sdl2" sparse-checkout set --no-cone /include /src/events/SDL_keyboard.c
+fi
+check_commit "$TP/sdl2" "$SDL2_COMMIT"
+
 # Misc::Color bez sceneutil (jedyna użyta funkcja: colourFromRGB)
 mkdir -p "$TP/patched"
 sed -e 's#<components/sceneutil/util.hpp>#<osg/Vec4f>#' \
@@ -96,6 +121,23 @@ sed -e 's#<components/sceneutil/util.hpp>#<osg/Vec4f>#' \
     "$TP/openmw/components/misc/color.cpp" > "$TP/patched/color.cpp.new"
 cmp -s "$TP/patched/color.cpp.new" "$TP/patched/color.cpp" 2>/dev/null && rm "$TP/patched/color.cpp.new" \
   || mv "$TP/patched/color.cpp.new" "$TP/patched/color.cpp"
+
+# openmw.vfs: oryginalne apps/openmw/mwlua/vfsbindings.cpp; VFS przekazywany jawnie zamiast MWBase::Environment,
+# [Lua] lua debug = false (wartość domyślna OpenMW – ostrzeżenie o czytaniu dużych plików jest wyłączone)
+sed -e '/#include <components\/resource\/resourcesystem.hpp>/d' -e '/#include <components\/settings\/values.hpp>/d' \
+    -e '/#include "..\/mwbase\/environment.hpp"/d' -e '/#include "vfsbindings.hpp"/d' -e 's#"context.hpp"#"port_packages.h"\n\#include <components/debug/debuglog.hpp>#' \
+    -e 's#Settings::lua().mLuaDebug#false#' \
+    -e 's#sol::table initVFSPackage(const Context& context)#sol::table initVFSPackage(sol::state_view luaState, const VFS::Manager* vfs)#' \
+    -e 's#context.mLua->unsafeState()#luaState#' -e 's#context.sol()#luaState#' \
+    -e '/auto vfs = MWBase::Environment::get().getResourceSystem()->getVFS();/d' \
+    "$TP/openmw/apps/openmw/mwlua/vfsbindings.cpp" > "$TP/patched/vfsbindings.cpp.new"
+cmp -s "$TP/patched/vfsbindings.cpp.new" "$TP/patched/vfsbindings.cpp" 2>/dev/null && rm "$TP/patched/vfsbindings.cpp.new" \
+  || mv "$TP/patched/vfsbindings.cpp.new" "$TP/patched/vfsbindings.cpp"
+# nazwy klawiszy (input.getKeyName) – tablica SDL_scancode_names z SDL_keyboard.c (SDL 2.30.10, zlib)
+mkdir -p "$ROOT/gdextension_lua/gen"
+awk '/static const char \*SDL_scancode_names\[SDL_NUM_SCANCODES\] = \{/{f=1} f{print} f&&/^};/{exit}' \
+    "$TP/sdl2/src/events/SDL_keyboard.c" > "$ROOT/gdextension_lua/gen/sdl_scancode_names.inc"
+[[ -s "$ROOT/gdextension_lua/gen/sdl_scancode_names.inc" ]] || { echo "BŁĄD: brak SDL_scancode_names"; exit 1; }
 
 # 2. LuaJIT
 # LUAJIT_ENABLE_CHECKHOOK: kod skompilowany przez JIT sprawdza haki, więc limit instrukcji na wywołanie
@@ -109,6 +151,18 @@ if [[ ! -f "$TP/luajit/src/libluajit.a" || "$(cat "$TP/luajit/src/.mwgodot_flags
   echo "$LJ_FLAGS" > "$TP/luajit/src/.mwgodot_flags"
 fi
 
+# ICU statycznie (-fPIC), dane z filtrem OpenMW (tylko potrzebne lokalizacje i usługi) – jak extern/CMakeLists.txt
+ICU_STAMP="$ICU_COMMIT $(sha256sum "$TP/openmw/extern/icufilters.json" | cut -c1-16)"
+if [[ ! -f "$TP/icu/build/lib/libicuuc.a" || "$(cat "$TP/icu/build/.mwgodot_stamp" 2>/dev/null)" != "$ICU_STAMP" ]]; then
+  log "budowanie ICU 70.1 (statycznie, filtr danych OpenMW)"
+  rm -rf "$TP/icu/build" && mkdir -p "$TP/icu/build"
+  (cd "$TP/icu/build" && ICU_DATA_FILTER_FILE="$TP/openmw/extern/icufilters.json" CC=cc CXX=c++ \
+     CFLAGS="-fPIC -O2" CXXFLAGS="-fPIC -O2 -std=c++17" ../icu4c/source/configure --enable-static --disable-shared \
+     --disable-tests --disable-samples --disable-icuio --disable-extras --prefix="$TP/icu/build/install" >/dev/null \
+   && make -j"$JOBS" >/dev/null)
+  echo "$ICU_STAMP" > "$TP/icu/build/.mwgodot_stamp"
+fi
+
 # 3. godot-cpp + mw_lua (scons buduje godot-cpp przy pierwszym przebiegu)
 log "budowanie mw_lua ($TARGET)"
 (cd "$ROOT/gdextension_lua" && "$SCONS" -j"$JOBS" platform=linux target="$TARGET" GODOT_CPP="$TP/godot-cpp" \
@@ -118,14 +172,22 @@ log "budowanie mw_lua ($TARGET)"
 log "instalacja zasobów Lua do godot/lua"
 mkdir -p "$ROOT/godot/lua/lua_libs" "$ROOT/godot/lua/omw"
 cp "$TP/openmw/components/lua/util.lua" "$ROOT/godot/lua/lua_libs/util.lua"
-rm -rf "$ROOT/godot/lua/omw/scripts" "$ROOT/godot/lua/omw/l10n" "$ROOT/godot/lua/omw/animations"
-cp -r "$TP/openmw/files/data/animations" "$ROOT/godot/lua/omw/animations"   # domyślne reguły przejść animacji
-cp -r "$TP/openmw/files/data/scripts" "$ROOT/godot/lua/omw/scripts"
-mkdir -p "$ROOT/godot/lua/omw/l10n"
-for d in "$TP/openmw/files/data/l10n"/*; do
-  [[ -d "$d" ]] && cp -r "$d" "$ROOT/godot/lua/omw/l10n/"
+cp "$TP/openmw/components/lua_ui/content.lua" "$ROOT/godot/lua/lua_libs/content.lua"   # ui.content
+# katalog danych „data” OpenMW: files/data i nakładka gry files/data-mw (jak instalacja OpenMW – builtin.omwscripts
+# z files/data + skrypty specyficzne dla Morrowinda z builtin.omwscripts.in)
+rm -rf "$ROOT/godot/lua/omw" && mkdir -p "$ROOT/godot/lua/omw"
+for d in animations fonts l10n openmw_aux scripts textures; do
+  [[ -d "$TP/openmw/files/data/$d" ]] && cp -r "$TP/openmw/files/data/$d" "$ROOT/godot/lua/omw/$d"
 done
-cp "$TP/openmw/files/data/builtin.omwscripts" "$ROOT/godot/lua/omw/builtin.omwscripts" 2>/dev/null || true
+cp -r "$TP/openmw/files/data-mw/." "$ROOT/godot/lua/omw/"
+rm -f "$ROOT/godot/lua/omw/CMakeLists.txt" "$ROOT/godot/lua/omw/builtin.omwscripts.in"
+python3 - "$TP/openmw/files/data/builtin.omwscripts" "$TP/openmw/files/data-mw/builtin.omwscripts.in" \
+    "$ROOT/godot/lua/omw/builtin.omwscripts" <<'PYEOF'
+import sys
+base = open(sys.argv[1], encoding="utf-8").read()
+tmpl = open(sys.argv[2], encoding="utf-8").read()
+open(sys.argv[3], "w", encoding="utf-8").write(tmpl.replace("@BUILTIN_SCRIPTS@", base.rstrip("\n")))
+PYEOF
 echo "$OPENMW_TAG $OPENMW_COMMIT" > "$ROOT/godot/lua/VERSION"
 
 # 5. rejestracja i test

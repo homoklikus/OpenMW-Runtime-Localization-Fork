@@ -160,6 +160,8 @@ func _finished() -> void:
 		main.fader.fade_screen_in(0.5)
 	var r: Dictionary = main.crime.serve_jail_time(days)
 	history.append("finished")
+	if bool(r.get("lua", false)):
+		return                                       # komunikat pokazuje skrypt Lua (I.UI.showInteractiveMessage)
 	var lines := [_released_text(days)]
 	for d in r.get("changes", []):
 		var key := "sNotifyMessage39" if int(d.diff) > 0 else "sNotifyMessage44"

@@ -22,6 +22,18 @@ local isObject, isList = native.isObject, native.isList
 local function readOnly(t) return native.makeReadOnly(t) end
 local function strictReadOnly(t) return native.makeStrictReadOnly(t) end
 
+-- moduły portu (biblioteki wewnętrzne mwport.*) dostają te same narzędzia
+local moduleCtx = { native = native, host = host, util = util, objectId = objectId, objectKind = objectKind,
+    isObject = isObject, K_GLOBAL = K_GLOBAL, K_LOCAL = K_LOCAL, K_SELF = K_SELF, readOnly = readOnly,
+    strictReadOnly = strictReadOnly }
+local function loadModule(name)
+    local f = native.loadInternal(name)
+    return f(moduleCtx)
+end
+local statsM = loadModule('mwport.stats')
+local uiM = loadModule('mwport.ui')
+local soundM = loadModule('mwport.sound')
+
 local function vec3(a)
     if a == nil then return nil end
     return util.vector3(a[1] or 0, a[2] or 0, a[3] or 0)
@@ -510,15 +522,16 @@ local function makeRecord(tname, rid)
 end
 
 local function recordStore(tname)
+    -- usertype magazynu (recordstore.hpp: tablica tylko do odczytu – #, [i], [id], ipairs/pairs)
     local ids = nil
-    local store = {}
     local function load()
         if ids == nil then ids = host('record.ids', tname) or {} end
         return ids
     end
-    local mt = {
-        __len = function() return #load() end,
-        __index = function(_, k)
+    local proxy
+    proxy = native.newProxy({
+        len = function() return #load() end,
+        index = function(k)
             if type(k) == 'number' then
                 local id = load()[k]
                 return id and makeRecord(tname, id) or nil
@@ -526,16 +539,16 @@ local function recordStore(tname)
                 return makeRecord(tname, string.lower(k))
             end
         end,
-        __pairs = function()
+        pairs = function()
             local l = load()
             return function(_, i)
                 i = i + 1
                 if l[i] ~= nil then return i, makeRecord(tname, l[i]) end
-            end, store, 0
+            end, proxy, 0
         end,
-    }
-    mt.__ipairs = mt.__pairs
-    return setmetatable(store, mt)
+        tostring = function() return '{' .. #load() .. ' ' .. tname .. ' records}' end,
+    })
+    return proxy
 end
 
 -- --------------------------------------------------------------------------------------------------------------
@@ -712,10 +725,55 @@ local function makeTypes()
     makeActorFunctions(Creature)
     addRecordAccess(Creature, 'Creature')
 
+    -- stats.cpp: Actor.stats (Creature dziedziczy), NPC.stats (skills, reputation + Actor.stats)
+    local actorStats = statsM.actorStats()
+    Actor.stats = readOnly(actorStats)
+    Creature.stats = Actor.stats
+    NPC.stats = readOnly(statsM.npcStats(actorStats))
+    -- classbindings.cpp / racebindings.cpp
+    NPC.classes = readOnly({ record = function(id) return makeRecord('Class', type(id) == 'string' and string.lower(id) or id) end,
+        records = recordStore('Class') })
+    NPC.races = readOnly({ record = function(id) return makeRecord('Race', type(id) == 'string' and string.lower(id) or id) end,
+        records = recordStore('Race') })
+
     local Player = newType('Player')
     Player.baseType = NPC
     for k, v in pairs(NPC) do
         if Player[k] == nil and k ~= 'objectIsInstance' and k ~= 'baseType' then Player[k] = v end
+    end
+    -- types/player.cpp
+    local function checkPlayer(o, fn)
+        local i = checkType('Player', o, fn)
+        return i
+    end
+    Player.isCharGenFinished = function(o)
+        checkPlayer(o, 'isCharGenFinished')
+        return host('player.isCharGenFinished')
+    end
+    Player.sendMenuEvent = function(o, eventName, eventData)
+        checkPlayer(o, 'sendMenuEvent')
+        native.sendMenuEvent(eventName, eventData)
+    end
+    Player.getCrimeLevel = function(o)
+        checkPlayer(o, 'getCrimeLevel')
+        return host('player.crimeLevel')
+    end
+    Player.isTeleportingEnabled = function(o)
+        checkPlayer(o, 'isTeleportingEnabled')
+        return host('player.isTeleportingEnabled')
+    end
+    Player.CONTROL_SWITCH = strictReadOnly({ Controls = 'playercontrols', Fighting = 'playerfighting',
+        Jumping = 'playerjumping', Looking = 'playerlooking', Magic = 'playermagic', ViewMode = 'playerviewswitch',
+        VanityMode = 'vanitymode' })
+    Player.getControlSwitch = function(o, key)
+        checkPlayer(o, 'getControlSwitch')
+        return host('input.getControlSwitch', key)
+    end
+    Player.setControlSwitch = function(o, key, v)
+        if not (isObject(o) and objectKind(o) ~= K_LOCAL) then
+            error('Only player and global scripts can toggle control switches.', 2)
+        end
+        host('input.setControlSwitch', key, v)
     end
 
     for _, tname in ipairs({ 'Armor', 'Book', 'Clothing', 'Ingredient', 'Light', 'Miscellaneous', 'Potion', 'Weapon',
@@ -759,6 +817,7 @@ end
 -- --------------------------------------------------------------------------------------------------------------
 -- openmw.core (corebindings.cpp)
 -- --------------------------------------------------------------------------------------------------------------
+local coreStatsPkg = statsM.coreStats()
 local function makeCore(ctx)
     local core = {}
     core.API_REVISION = API_REVISION
@@ -777,10 +836,20 @@ local function makeCore(ctx)
         return host('gmst', setting)
     end
     core.getGameDifficulty = function() return host('settings.difficulty') end
-    core.sendGlobalEvent = function(eventName, eventData)
-        if type(eventName) ~= 'string' then argError('sendGlobalEvent', 1, 'string', type(eventName)) end
-        native.sendGlobalEvent(eventName, eventData)
+    if ctx ~= 'menu' then
+        core.sendGlobalEvent = function(eventName, eventData)
+            if type(eventName) ~= 'string' then argError('sendGlobalEvent', 1, 'string', type(eventName)) end
+            native.sendGlobalEvent(eventName, eventData)
+        end
+        core.sound = soundM.coreSound()
+    else
+        core.sendGlobalEvent = function(eventName, eventData)
+            if host('menu.state') == 0 then error("Can't send global events when no game is loaded", 2) end
+            native.sendGlobalEvent(eventName, eventData)
+        end
     end
+    core.stats = coreStatsPkg
+    core.l10n = native.l10n
     local list = host('content.list') or {}
     local lower = {}
     for i, f in ipairs(list) do lower[string.lower(f)] = i end
@@ -887,33 +956,110 @@ api._selfSetters = {}
 -- --------------------------------------------------------------------------------------------------------------
 -- pakiety kontekstów
 -- --------------------------------------------------------------------------------------------------------------
+-- openmw.menu (menuscripts.cpp: initMenuPackage)
+local function makeMenu()
+    local menu = {}
+    menu.STATE = strictReadOnly({ NoGame = 0, Running = 1, Ended = 2 })
+    menu.getState = function() return host('menu.state') end
+    menu.newGame = function() host('menu.newGame') end
+    menu.loadGame = function(dir, slotName)
+        local e = host('menu.loadGame', dir, slotName)
+        if e then error(e, 2) end
+    end
+    menu.deleteGame = function(dir, slotName)
+        local e = host('menu.deleteGame', dir, slotName)
+        if e then error(e, 2) end
+    end
+    menu.getCurrentSaveDir = function() return host('menu.currentSaveDir') end
+    menu.saveGame = function(description, slotName)
+        if not native.isSynchronizedUpdateRunning() then
+            error('menu.saveGame can only be used during engine or event handler processing', 2)
+        end
+        host('menu.saveGame', description, slotName)
+    end
+    menu.getSaves = function(dir)
+        local s = host('menu.saves', dir)
+        if s == nil then error('Saves not found: ' .. tostring(dir), 2) end
+        return s
+    end
+    menu.getAllSaves = function() return host('menu.allSaves') or {} end
+    menu.quit = function() host('game.quit') end
+    return readOnly(menu)
+end
+
 local typesPkg = makeTypes()
 local globalCore = makeCore('global')
 local localCore = makeCore('local')
+local menuCore = makeCore('menu')
 local worldPkg = makeWorld()
 local nearbyPkg = makeNearby()
+local menuPkg = makeMenu()
+local ambientPkg = soundM.ambient()
 
 function api.globalPackages()
     return {
         ['openmw.core'] = globalCore,
         ['openmw.types'] = typesPkg,
         ['openmw.world'] = worldPkg,
+        ['openmw.storage'] = native.storage['global'],
     }
 end
 
+-- initLocalPackages; gracz dodatkowo initPlayerPackages (ambient, input, ui, storage gracza)
 function api.localPackages(id, player)
-    return {
+    local pkgs = {
         ['openmw.core'] = localCore,
         ['openmw.types'] = typesPkg,
         ['openmw.nearby'] = nearbyPkg,
+        ['openmw.storage'] = native.storage['local'],
     }
+    if player then
+        pkgs['openmw.ambient'] = ambientPkg
+        pkgs['openmw.input'] = native.input.player
+        pkgs['openmw.ui'] = uiM.package(false)
+        pkgs['openmw.storage'] = native.storage['player']
+    end
+    return pkgs
+end
+
+-- initMenuPackages
+function api.menuPackages()
+    return {
+        ['openmw.core'] = menuCore,
+        ['openmw.ambient'] = ambientPkg,
+        ['openmw.ui'] = uiM.package(true),
+        ['openmw.menu'] = menuPkg,
+        ['openmw.input'] = native.input.menu,
+        ['openmw.storage'] = native.storage['menu'],
+    }
+end
+
+function api.uiDispatch(node, name, arg)
+    return uiM.dispatch(node, name, arg)
+end
+
+function api.settingsPages()
+    return uiM.settingsPagesInfo()
 end
 
 -- Fragment kodu w kontekście globalnym albo lokalnym (testy regresji, porównania MCP).
 function api.runSnippet(code, selfId)
     api.invalidate()
-    local pkgs = selfId == '' and api.globalPackages() or api.localPackages(selfId, selfId == native.playerId())
-    if selfId ~= '' then pkgs['openmw.self'] = newObject(selfId, K_SELF) end
+    local pkgs
+    if selfId == '\1menu' then
+        pkgs = api.menuPackages()
+    elseif selfId == '' then
+        pkgs = api.globalPackages()
+    else
+        pkgs = api.localPackages(selfId, selfId == native.playerId())
+        pkgs['openmw.self'] = newObject(selfId, K_SELF)
+        -- interfejsy skryptów obiektu (ScriptsContainer::callInterface) – tylko dla fragmentów testowych
+        pkgs['openmw.interfaces'] = setmetatable({}, { __index = function(_, iname)
+            return setmetatable({}, { __index = function(_, fname)
+                return function(a, b) return native.callInterface(selfId, iname, fname, a, b) end
+            end })
+        end })
+    end
     pkgs['openmw.util'] = util
     local env = native.newSandboxEnv()
     for _, name in ipairs({ 'coroutine', 'math', 'string', 'table', 'utf8', 'os' }) do pkgs[name] = env[name] end
@@ -927,6 +1073,8 @@ end
 
 function api.clear()
     cellCache = setmetatable({}, { __mode = 'v' })
+    statsM.clear()
+    uiM.clearGame()
 end
 
 return api

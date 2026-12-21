@@ -522,8 +522,7 @@ func train(a: Dictionary, skill: int) -> Dictionary:
 		var attr := int(srec.get("attribute", -1))
 		if attr >= 0 and float(st.skills[skill]) >= float(main.character.derived(st).attributes[attr]):
 			return {"ok": false, "message": _dl().gmst_text("sNotifyMessage17", "Your governing attribute is too low.")}
-		for m in main.character.skill_level_up(st, skill, "trainer"):
-			main._skill_message(m)
+		main.skill_level_up_source(st, skill, "trainer")
 		main.interaction.inventory.remove("player", {}, "gold_001", int(o.price))
 		set_merchant_gold(a, merchant_gold(a) + int(o.price))
 		for h in 2:

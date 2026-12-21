@@ -1,0 +1,909 @@
+extends RefCounted
+## Etap 11B: operacje gospodarza Lua dla pakietów openmw.ui, openmw.input, openmw.ambient, core.sound,
+## core.stats / Actor.stats / NPC.stats, openmw.menu oraz l10n (GMST). Wywoływane z MWLuaHost.lua_call.
+## Każda operacja odpowiada funkcji silnika OpenMW 0.51, z której korzysta powiązanie (komentarze), i działa na
+## stanie gry portu – bez wartości zastępczych: nieobsługiwany przypadek zwraca błąd albo nil jak OpenMW.
+
+const NOPE := {"__nope": true}
+
+# --- tryby GUI ↔ nazwy OpenMW (uibindings.cpp modeToName) ------------------------------------------------
+const PORT_TO_MODE := {"inventory": "Interface", "map": "Interface", "container": "Container",
+	"companion": "Companion", "journal": "Journal", "scroll": "Scroll", "book": "Book", "alchemy": "Alchemy",
+	"repair": "Repair", "dialogue": "Dialogue", "barter": "Barter", "rest": "Rest", "spellbuying": "SpellBuying",
+	"travel": "Travel", "spellcreation": "SpellCreation", "enchanting": "Enchanting", "recharge": "Recharge",
+	"training": "Training", "merchantrepair": "MerchantRepair", "levelup": "LevelUp", "jail": "Jail",
+	"quickkeys": "QuickKeysMenu"}
+const MODE_TO_PORT := {"Interface": "inventory", "Container": "container", "Companion": "companion",
+	"Journal": "journal", "Scroll": "scroll", "Book": "book", "Alchemy": "alchemy", "Repair": "repair",
+	"Dialogue": "dialogue", "Barter": "barter", "Rest": "rest", "SpellBuying": "spellbuying", "Travel": "travel",
+	"SpellCreation": "spellcreation", "Enchanting": "enchanting", "Recharge": "recharge", "Training": "training",
+	"MerchantRepair": "merchantrepair", "LevelUp": "levelup", "Jail": "jail", "QuickKeysMenu": "quickkeys"}
+# WindowManager::getAllowedWindowIds (GuiModeState okien; Interface – mapa, ekwipunek, magia, statystyki)
+const ALLOWED_WINDOWS := {"Interface": ["Map", "Inventory", "Magic", "Stats"], "Container": ["Container", "Inventory"],
+	"Companion": ["Inventory", "Companion"], "Barter": ["Inventory", "Trade"], "Dialogue": ["Dialogue"],
+	"Journal": ["Journal"], "Scroll": ["Scroll"], "Book": ["Book"], "Alchemy": ["Alchemy"], "Repair": ["Repair"],
+	"Rest": ["WaitDialog"], "SpellBuying": ["SpellBuying"], "Travel": ["Travel"],
+	"SpellCreation": ["SpellCreationDialog"], "Enchanting": ["EnchantingDialog"], "Recharge": ["Recharge"],
+	"Training": ["Training"], "MerchantRepair": ["MerchantRepair"], "LevelUp": ["LevelUpDialog"],
+	"Jail": ["JailScreen"], "QuickKeysMenu": ["QuickKeys"]}
+const WINDOW_IDS := ["Alchemy", "Book", "Companion", "Container", "Dialogue", "EnchantingDialog", "Inventory",
+	"Journal", "JailScreen", "LevelUpDialog", "Magic", "Map", "MerchantRepair", "QuickKeys", "Recharge", "Repair",
+	"Scroll", "SpellBuying", "SpellCreationDialog", "Stats", "Trade", "Training", "Travel", "WaitDialog"]
+
+# --- atrybuty i umiejętności (MWWorld::Store<ESM::Attribute/Skill>::setUp) ---------------------------------
+const ATTRIBUTE_GMST := [["sAttributeStrength", "sStrDesc", "icons\\k\\attribute_strength.dds"],
+	["sAttributeIntelligence", "sIntDesc", "icons\\k\\attribute_int.dds"],
+	["sAttributeWillpower", "sWilDesc", "icons\\k\\attribute_wilpower.dds"],
+	["sAttributeAgility", "sAgiDesc", "icons\\k\\attribute_agility.dds"],
+	["sAttributeSpeed", "sSpdDesc", "icons\\k\\attribute_speed.dds"],
+	["sAttributeEndurance", "sEndDesc", "icons\\k\\attribute_endurance.dds"],
+	["sAttributePersonality", "sPerDesc", "icons\\k\\attribute_personality.dds"],
+	["sAttributeLuck", "sLucDesc", "icons\\k\\attribute_luck.dds"]]
+const SKILL_GMST := [["sSkillBlock", "icons\\k\\combat_block.dds", ""], ["sSkillArmorer", "icons\\k\\combat_armor.dds", ""],
+	["sSkillMediumarmor", "icons\\k\\combat_mediumarmor.dds", ""], ["sSkillHeavyarmor", "icons\\k\\combat_heavyarmor.dds", ""],
+	["sSkillBluntweapon", "icons\\k\\combat_blunt.dds", ""], ["sSkillLongblade", "icons\\k\\combat_longblade.dds", ""],
+	["sSkillAxe", "icons\\k\\combat_axe.dds", ""], ["sSkillSpear", "icons\\k\\combat_spear.dds", ""],
+	["sSkillAthletics", "icons\\k\\combat_athletics.dds", ""], ["sSkillEnchant", "icons\\k\\magic_enchant.dds", ""],
+	["sSkillDestruction", "icons\\k\\magic_destruction.dds", "destruction"],
+	["sSkillAlteration", "icons\\k\\magic_alteration.dds", "alteration"],
+	["sSkillIllusion", "icons\\k\\magic_illusion.dds", "illusion"],
+	["sSkillConjuration", "icons\\k\\magic_conjuration.dds", "conjuration"],
+	["sSkillMysticism", "icons\\k\\magic_mysticism.dds", "mysticism"],
+	["sSkillRestoration", "icons\\k\\magic_restoration.dds", "restoration"],
+	["sSkillAlchemy", "icons\\k\\magic_alchemy.dds", ""], ["sSkillUnarmored", "icons\\k\\magic_unarmored.dds", ""],
+	["sSkillSecurity", "icons\\k\\stealth_security.dds", ""], ["sSkillSneak", "icons\\k\\stealth_sneak.dds", ""],
+	["sSkillAcrobatics", "icons\\k\\stealth_acrobatics.dds", ""], ["sSkillLightarmor", "icons\\k\\stealth_lightarmor.dds", ""],
+	["sSkillShortblade", "icons\\k\\stealth_shortblade.dds", ""], ["sSkillMarksman", "icons\\k\\stealth_marksman.dds", ""],
+	["sSkillMercantile", "icons\\k\\stealth_mercantile.dds", ""], ["sSkillSpeechcraft", "icons\\k\\stealth_speechcraft.dds", ""],
+	["sSkillHandtohand", "icons\\k\\stealth_handtohand.dds", ""]]
+const SPECIALIZATIONS := ["combat", "magic", "stealth"]     # ESM::Class::specializationIndexToLuaId
+const DYN := ["health", "magicka", "fatigue"]
+
+var host                       # MWLuaHost
+var main
+var disabled_windows := {}     # WindowBase::setDisabledByLua
+var hud_visible := true
+var settings_pages: Array = []
+var ui = null                  # MWLuaUI (renderer widżetów)
+var lua_ui_modes := false      # wbudowany scripts/omw/ui.lua aktywny: pauza GUI pochodzi z Lua (ui.lua → Pause 'ui')
+var mouse_move := Vector2.ZERO
+var console_mode := ""
+var state_nogame := false      # StateManager::cleanup – stan NoGame w trakcie LuaManager::noGame
+
+func _init(lua_host) -> void:
+	host = lua_host
+	main = lua_host.main
+
+func call_op(op: String, args: Array) -> Variant:
+	var dot := op.find(".")
+	var ns := op.substr(0, dot) if dot > 0 else op
+	match ns:
+		"stats": return _stats_op(op, args)
+		"actor":
+			match op:
+				"actor.stat": return _actor_stat(String(args[0]), String(args[1]), args[2], String(args[3]))
+				"actor.setStats":
+					_actor_set_stats(String(args[0]), args[1])
+					return null
+		"player": return _player_op(op, args)
+		"core":
+			if op == "core.gmstString":
+				var v = gmst_value(String(args[0]))
+				return v if v is String else null
+		"sound", "music": return _sound_op(op, args)
+		"input": return _input_op(op, args)
+		"ui": return _ui_op(op, args)
+		"menu": return _menu_op(op, args)
+	return NOPE
+
+# =============================================================================================================
+# GMST po wczytaniu treści (files/data-mw/scripts/omw/esmfallbacks.lua – kontekst LOAD OpenMW 0.51):
+# wartości domyślne brakujących GMST oraz wszystkie fallbacki z openmw.cfg (Fallback::Map) w magazynie GMST.
+# Port nie ma kontekstu LOAD, więc warstwa jest liczona tutaj z tego samego pliku skryptu.
+# =============================================================================================================
+
+var _gmst_defaults = null
+var _fallback_gmst = null
+
+func _load_gmst_layers() -> void:
+	_gmst_defaults = {}
+	_fallback_gmst = {}
+	var src := FileAccess.get_file_as_string("res://lua/omw/scripts/omw/esmfallbacks.lua")
+	var a := src.find("local function generateDefaultGMSTs()")
+	if a >= 0:
+		var b := src.find("local store = content.gameSettings.records", a)
+		var re := RegEx.create_from_string("^\\s*([A-Za-z0-9_]+)\\s*=\\s*('([^']*)'|\"([^\"]*)\"|(-?[0-9.]+))\\s*,")
+		for line in src.substr(a, b - a).split("\n"):
+			var m := re.search(line)
+			if m == null:
+				continue
+			var v: Variant
+			if m.get_string(5) != "":
+				v = float(m.get_string(5)) if m.get_string(5).contains(".") else int(m.get_string(5))
+			else:
+				v = m.get_string(3) if m.get_string(3) != "" or line.contains("''") else m.get_string(4)
+			_gmst_defaults[m.get_string(1).to_lower()] = v
+	var fb: Dictionary = preload("res://scripts/mw/mw_ui.gd")._fallbacks().fb
+	for k in fb:
+		var t := String(fb[k])
+		var v: Variant = t
+		if t.is_valid_int():
+			v = int(t)                                 # Fallback::Map: liczby całkowite, zmiennoprzecinkowe, tekst
+		elif t.is_valid_float():
+			v = float(t)
+		_fallback_gmst[String(k).to_lower()] = v
+
+## core.getGMST: fallback (nadpisuje) → rekord GMST → wartość domyślna esmfallbacks.lua
+func gmst_value(id: String) -> Variant:
+	if _gmst_defaults == null:
+		_load_gmst_layers()
+	var k := id.to_lower()
+	if _fallback_gmst.has(k):
+		return _fallback_gmst[k]
+	var r: Dictionary = host._record("gmst", k)
+	if not r.is_empty():
+		match String(r.get("type", "")):
+			"float": return float(r.value)
+			"int", "short", "long": return int(r.value)
+		return r.get("value")
+	return _gmst_defaults.get(k)
+
+# =============================================================================================================
+# statystyki (stats.cpp)
+# =============================================================================================================
+
+func _records_index() -> Dictionary:
+	var r = host._records()
+	return r.records_index() if r != null else {}
+
+func attribute_ids() -> Array:
+	return _records_index().get("attributes", [])
+
+func skill_ids() -> Array:
+	return _records_index().get("skills", [])
+
+func _gmst_str(id: String) -> String:
+	var g: Dictionary = host._record("gmst", id.to_lower())
+	return String(g.get("value", "")) if not g.is_empty() else ""
+
+static func _icon(p: String) -> String:
+	return p.replace("\\", "/").to_lower()
+
+func _stats_op(op: String, args: Array) -> Variant:
+	match op:
+		"stats.attributeIds": return attribute_ids()
+		"stats.skillIds": return skill_ids()
+		"stats.record":
+			var kind := String(args[0])
+			var id := String(args[1])
+			if kind == "attribute":
+				var i := attribute_ids().find(id)
+				if i < 0 or i >= ATTRIBUTE_GMST.size():
+					return null
+				var a: Array = ATTRIBUTE_GMST[i]
+				return {"id": id, "name": _gmst_str(a[0]), "description": _gmst_str(a[1]), "icon": _icon(a[2])}
+			var si := skill_ids().find(id)
+			if si < 0:
+				return null
+			var rec: Dictionary = host._record("skill", id)
+			var sg: Array = SKILL_GMST[si] if si < SKILL_GMST.size() else ["", "", ""]
+			var uv: Array = rec.get("use_values", [0.0, 0.0, 0.0, 0.0])
+			var attrs := attribute_ids()
+			var ai := int(rec.get("attribute", -1))
+			var sp := int(rec.get("specialization", 0))
+			var o := {"id": id, "name": _gmst_str(sg[0]), "description": String(rec.get("description", "")),
+				"specialization": SPECIALIZATIONS[clampi(sp, 0, 2)], "icon": _icon(sg[1]),
+				"attribute": String(attrs[ai]) if ai >= 0 and ai < attrs.size() else "",
+				"skillGain": uv.map(func(v): return float(v))}
+			var school := String(sg[2])
+			if school != "":
+				o["school"] = {"name": _gmst_str("sSchool" + school), "areaSound": school + " area",
+					"boltSound": school + " bolt", "castSound": school + " cast",
+					"failureSound": "spell failure " + school, "hitSound": school + " hit"}
+			return o
+	return NOPE
+
+func _character():
+	return main.character
+
+## Stan statystyk aktora: gracz – GameState.player.character, NPC/stworzenie – rekord + stan walki (combat).
+func _npc_lua_stats(sid: String) -> Dictionary:
+	var f: Dictionary = host._fighter(sid)
+	if f.is_empty():
+		return {}
+	var st: Dictionary = main.combat._actor_state(f)
+	if not st.get("lua_stats") is Dictionary:
+		st["lua_stats"] = {}
+	return st.lua_stats
+
+func _actor_stat(sid: String, kind: String, index, prop: String) -> Variant:
+	if sid == "player":
+		return _player_stat(kind, index, prop)
+	return _npc_stat(sid, kind, index, prop)
+
+func _player_stat(kind: String, index, prop: String) -> Variant:
+	var st: Dictionary = main.player_stats()
+	var ch = _character()
+	ch._ensure_progress(st)
+	var d: Dictionary = ch.derived(st)
+	match kind:
+		"level":
+			if prop == "current":
+				return int(st.get("level", 1))
+			return int(st.get("level_progress", 0))
+		"skillIncreasesForAttribute":
+			var i := attribute_ids().find(String(index))
+			return int(st.skill_increases[i]) if i >= 0 else null
+		"skillIncreasesForSpecialization":
+			var s := SPECIALIZATIONS.find(String(index))
+			return int(st.spec_increases[s]) if s >= 0 else null
+		"dynamic":
+			var k: String = DYN[int(index)]
+			var dd: Dictionary = d[k]
+			match prop:
+				"base": return float(dd.base)
+				"current": return float(st.get(k, dd.modified))
+				"modifier": return float(dd.modified) - float(dd.base)
+		"attribute":
+			var i := attribute_ids().find(String(index))
+			if i < 0:
+				return null
+			var base := float(st.attributes[i])
+			var dmg := _damage(st, "attributes", i)
+			match prop:
+				"base": return base
+				"damage": return dmg
+				"modifier": return float(d.attributes[i]) - base + dmg
+		"skill":
+			var i := skill_ids().find(String(index))
+			if i < 0:
+				return null
+			var base := float(st.skills[i])
+			var dmg := _damage(st, "skills", i)
+			match prop:
+				"base": return base
+				"damage": return dmg
+				"modifier": return float(d.skills[i]) - base + dmg
+				"progress": return float(st.skill_progress[i])
+		"ai":
+			var ai: Dictionary = st.get("ai_settings", {})
+			return int(ai.get(String(index) + ":" + prop, 0 if prop == "modifier" else (30 if String(index) == "hello" else 0)))
+		"reputation":
+			return int(st.get("reputation", 0))
+	return null
+
+static func _damage(st: Dictionary, key: String, i: int) -> float:
+	var a: Array = st.get("magic_damage", {}).get(key, [])
+	return float(a[i]) if i < a.size() else 0.0
+
+func _npc_stat(sid: String, kind: String, index, prop: String) -> Variant:
+	var rec: Dictionary = host._owner_rec(sid)
+	if rec.is_empty():
+		return null
+	var ls := _npc_lua_stats(sid)
+	var key := "%s:%s:%s" % [kind, str(index), prop]
+	if ls.has(key):
+		return ls[key]
+	var f: Dictionary = host._fighter(sid)
+	match kind:
+		"level":
+			return int(rec.get("level", 1)) if prop == "current" else 0
+		"skillIncreasesForAttribute", "skillIncreasesForSpecialization":
+			return 0
+		"dynamic":
+			var k: String = DYN[int(index)]
+			var base := float(rec.get(k, 0))
+			match prop:
+				"base": return base
+				"current":
+					if k == "health" and not f.is_empty():
+						return float(main.combat.health(f))
+					return base
+				"modifier": return 0.0
+		"attribute":
+			var i := attribute_ids().find(String(index))
+			var a: Array = rec.get("attributes", [])
+			if i < 0 or i >= a.size():
+				return null
+			return float(a[i]) if prop == "base" else 0.0
+		"skill":
+			var i := skill_ids().find(String(index))
+			var s: Array = rec.get("skills", [])
+			if i < 0 or i >= s.size():
+				return null
+			return float(s[i]) if prop == "base" else 0.0
+		"ai":
+			var ai: Dictionary = rec.get("ai", {})
+			return int(ai.get(String(index), 0)) if prop == "base" else 0
+		"reputation":
+			return int(rec.get("reputation", 0))
+	return null
+
+## LocalScripts::applyStatsCache – zapisy w kolejności ich dokonania (StatUpdateAction).
+func _actor_set_stats(sid: String, entries: Array) -> void:
+	if sid == "player":
+		var st: Dictionary = main.player_stats()
+		_character()._ensure_progress(st)
+		for e in entries:
+			_set_player_stat(st, String(e.kind), e.get("index"), String(e.prop), e.value)
+		if main.has_method("player_stats_changed"):
+			main.player_stats_changed()
+		return
+	var ls := _npc_lua_stats(sid)
+	var f: Dictionary = host._fighter(sid)
+	for e in entries:
+		var kind := String(e.kind)
+		var prop := String(e.prop)
+		if kind == "dynamic" and int(e.index) == 0 and prop == "current" and not f.is_empty():
+			main.combat.set_health(f, float(e.value))         # DynamicStat::setCurrent(v, true, true)
+			continue
+		ls["%s:%s:%s" % [kind, str(e.get("index")), prop]] = e.value
+
+func _set_player_stat(st: Dictionary, kind: String, index, prop: String, value) -> void:
+	var ch = _character()
+	match kind:
+		"level":
+			if prop == "current":
+				st["level"] = int(value)                        # CreatureStats::setLevel
+			else:
+				st["level_progress"] = int(value)               # NpcStats::setLevelProgress
+		"skillIncreasesForAttribute":
+			var i := attribute_ids().find(String(index))
+			if i >= 0:
+				st.skill_increases[i] = int(value)
+		"skillIncreasesForSpecialization":
+			var s := SPECIALIZATIONS.find(String(index))
+			if s >= 0:
+				st.spec_increases[s] = int(value)
+		"dynamic":
+			var k: String = DYN[int(index)]
+			var d: Dictionary = ch.derived(st)
+			match prop:
+				"base":
+					if k == "health":
+						st["health_base"] = float(value)
+					else:
+						var keys: Dictionary = d.get("dyn_keys", {})
+						if not st.get("dyn_base") is Dictionary:
+							st["dyn_base"] = {}
+						st.dyn_base[k] = [float(value), keys.get(k, [])]
+				"current":
+					# DynamicStat::setCurrent(value, allowDecreaseBelowZero = true, allowIncreaseAboveModified = true)
+					st[k] = float(value)
+				"modifier":
+					if not st.get("lua_dyn_mod") is Dictionary:
+						st["lua_dyn_mod"] = {}
+					st.lua_dyn_mod[k] = float(value) - (float(d[k].modified) - float(d[k].base) - float(st.lua_dyn_mod.get(k, 0.0)))
+		"attribute", "skill":
+			var ids := attribute_ids() if kind == "attribute" else skill_ids()
+			var key := "attributes" if kind == "attribute" else "skills"
+			var i := ids.find(String(index))
+			if i < 0:
+				return
+			match prop:
+				"base":
+					st[key][i] = float(value)
+				"damage":
+					if not st.get("magic_damage") is Dictionary:
+						st["magic_damage"] = {}
+					var a: Array = st.magic_damage.get(key, [])
+					while a.size() < ids.size():
+						a.append(0.0)
+					a[i] = maxf(0.0, float(value))
+					st.magic_damage[key] = a
+				"modifier":
+					# AttributeValue::setModifier: modyfikator = wartość (część stałych efektów nadal liczona osobno)
+					var d: Dictionary = ch.derived(st)
+					if not st.get("mod_adjust") is Dictionary:
+						st["mod_adjust"] = {}
+					var adj: Array = st.mod_adjust.get(key, [])
+					while adj.size() < ids.size():
+						adj.append(0.0)
+					var cur_mod := float(d[key][i]) - float(st[key][i]) + _damage(st, key, i)
+					adj[i] = float(adj[i]) + float(value) - cur_mod
+					st.mod_adjust[key] = adj
+				"progress":
+					st.skill_progress[i] = float(value)
+		"ai":
+			if not st.get("ai_settings") is Dictionary:
+				st["ai_settings"] = {}
+			st.ai_settings[String(index) + ":" + prop] = int(value)
+		"reputation":
+			st["reputation"] = int(value)
+
+func _player_op(op: String, args: Array) -> Variant:
+	match op:
+		"player.isCharGenFinished":
+			# MWWorld::Globals::sCharGenState == -1
+			return main.scripts != null and int(main.scripts.get_global("chargenstate")) == -1
+		"player.crimeLevel":
+			return int(main.player_stats().get("bounty", 0))
+		"player.isTeleportingEnabled":
+			return bool(main.get("teleporting_enabled")) if main.get("teleporting_enabled") != null else true
+	return NOPE
+
+## Rekord NPC gracza (types/npc.cpp record() dla gracza – rekord dynamiczny z kreatora postaci).
+func player_record() -> Dictionary:
+	var st: Dictionary = main.player_stats()
+	return {"id": "player", "name": String(st.get("name", "")), "race": String(st.get("race", "")).to_lower(),
+		"class": String(st.get("class", "")).to_lower(), "hair": String(st.get("hair", "")).to_lower(),
+		"head": String(st.get("head", "")).to_lower(), "isMale": not bool(st.get("female", false)),
+		"baseDisposition": 0, "baseGold": 0, "isEssential": false, "isRespawning": false,
+		"primaryFaction": null, "primaryFactionRank": 0, "mwscript": null}
+
+## classbindings.cpp / racebindings.cpp
+func class_record(id: String):
+	var r = host._records()
+	if r == null:
+		return null
+	var rec: Dictionary = {}
+	for k in r._all("class"):
+		if String(k).to_lower() == id:
+			rec = r.record("class", k)
+			break
+	if rec.is_empty():
+		var cc: Dictionary = main.player_stats().get("custom_class", {})
+		if not cc.is_empty() and String(cc.get("id", "")).to_lower() == id:
+			rec = cc
+		else:
+			return null
+	var attrs := attribute_ids()
+	var skills := skill_ids()
+	var pick := func(a: Array, ids: Array) -> Array:
+		var o := []
+		for v in a:
+			if int(v) >= 0 and int(v) < ids.size():
+				o.append(ids[int(v)])
+		return o
+	return {"id": id, "name": String(rec.get("name", "")), "description": String(rec.get("description", "")),
+		"attributes": pick.call(rec.get("attributes", []), attrs),
+		"majorSkills": pick.call(rec.get("major_skills", []), skills),
+		"minorSkills": pick.call(rec.get("minor_skills", []), skills),
+		"specialization": SPECIALIZATIONS[clampi(int(rec.get("specialization", 0)), 0, 2)],
+		"isPlayable": bool(rec.get("playable", false))}
+
+func race_record(id: String):
+	var r = host._records()
+	if r == null:
+		return null
+	var rec: Dictionary = {}
+	for k in r._all("race"):
+		if String(k).to_lower() == id:
+			rec = r.record("race", k)
+			break
+	if rec.is_empty():
+		return null
+	var skills := {}
+	var sids := skill_ids()
+	for b in rec.get("skill_bonuses", []):
+		var i := int(b.get("skill", -1))
+		if i >= 0 and i < sids.size():
+			skills[sids[i]] = int(b.get("bonus", 0))
+	var attrs := {}
+	var aids := attribute_ids()
+	var am: Array = rec.get("attributes", {}).get("male", [])
+	var af: Array = rec.get("attributes", {}).get("female", [])
+	for i in aids.size():
+		attrs[aids[i]] = {"male": int(am[i]) if i < am.size() else 0, "female": int(af[i]) if i < af.size() else 0}
+	return {"id": id, "name": String(rec.get("name", "")), "description": String(rec.get("description", "")),
+		"spells": (rec.get("spells", []) as Array).map(func(s): return String(s).to_lower()), "skills": skills,
+		"isPlayable": bool(rec.get("playable", false)), "isBeast": bool(rec.get("beast", false)),
+		"height": rec.get("height", {"male": 1.0, "female": 1.0}),
+		"weight": rec.get("weight", {"male": 1.0, "female": 1.0}), "attributes": attrs}
+
+# =============================================================================================================
+# dźwięk (soundbindings.cpp)
+# =============================================================================================================
+
+func _owner_key(sid: String) -> String:
+	return "lua:" + sid if sid != "" else "lua:ambient"
+
+func _sound_op(op: String, args: Array) -> Variant:
+	var audio = main.audio
+	match op:
+		"sound.isEnabled":
+			return audio != null and audio.enabled
+		"music.stream":
+			if main.music != null:
+				main.music.stream_script(String(args[0]), float(args[1]))
+			return null
+		"music.isPlaying":
+			return main.music != null and main.music.is_playing()
+		"music.stop":
+			if main.music != null:
+				main.music.stop_music()
+			return null
+	if audio == null:
+		return null if not op.begins_with("sound.is") else false
+	var sid := String(args[0])
+	match op:
+		"sound.play":
+			var o: Dictionary = args[2]
+			var at = null
+			if sid != "":
+				var n = host._nodes.get(sid) if sid != "player" else main.player
+				at = (n as Node3D).global_position if n is Node3D else null
+			# MWSound::PlayMode: scale = false → bez skalowania czasem (dźwięk w pauzie gra dalej)
+			audio.play_on(_owner_key(sid), String(args[1]), at, float(o.get("volume", 1.0)), float(o.get("pitch", 1.0)),
+				bool(o.get("loop", false)))
+			return null
+		"sound.playFile":
+			var o: Dictionary = args[2]
+			var s: AudioStream = audio.file_stream(String(args[1]))
+			if s == null:
+				return null
+			var p := AudioStreamPlayer.new()
+			p.stream = s
+			p.volume_db = linear_to_db(maxf(float(o.get("volume", 1.0)) * float(audio.sfx_volume), 0.0001))
+			p.pitch_scale = maxf(float(o.get("pitch", 1.0)), 0.01)
+			p.process_mode = Node.PROCESS_MODE_ALWAYS
+			p.set_meta("lua_file", _owner_key(sid) + "|" + String(args[1]).to_lower())
+			audio.add_child(p)
+			if bool(o.get("loop", false)):
+				p.finished.connect(p.play)
+			else:
+				p.finished.connect(p.queue_free)
+			p.play(float(o.get("timeOffset", 0.0)))
+			return null
+		"sound.stop":
+			audio.stop_on(_owner_key(sid), String(args[1]))
+			return null
+		"sound.stopFile":
+			for c in audio.get_children():
+				if String(c.get_meta("lua_file", "")) == _owner_key(sid) + "|" + String(args[1]).to_lower():
+					c.queue_free()
+			return null
+		"sound.isPlaying":
+			return audio.is_playing_on(_owner_key(sid), String(args[1])) \
+				or (sid == "" and String(audio.last_played).to_lower() == String(args[1]) and _any_playing(audio, String(args[1])))
+		"sound.isFilePlaying":
+			for c in audio.get_children():
+				if String(c.get_meta("lua_file", "")) == _owner_key(sid) + "|" + String(args[1]).to_lower() \
+						and not c.is_queued_for_deletion():
+					return true
+			return false
+		"sound.say":
+			var n = host._nodes.get(sid) if sid != "" and sid != "player" else null
+			audio.say(_owner_key(sid), String(args[1]), n)
+			if args.size() > 2 and args[2] is String and bool(main.settings.get("subtitles", false)):
+				main._toast(String(args[2]))
+			return null
+		"sound.stopSay":
+			audio.stop_say(_owner_key(sid))
+			return null
+		"sound.isSayActive":
+			return audio.say_active(_owner_key(sid))
+	return NOPE
+
+func _any_playing(audio, sound_id: String) -> bool:
+	for c in audio.get_children():
+		if c is AudioStreamPlayer and (c as AudioStreamPlayer).playing and String(c.get_meta("sound_id", "")) == sound_id:
+			return true
+	return false
+
+# =============================================================================================================
+# wejście (inputbindings.cpp) – stan klawiatury, myszy i akcji gry portu
+# =============================================================================================================
+
+# MWInput::Actions → akcje InputMap portu
+const ACTION_NAMES := {0: "menu", 2: "screenshot", 3: "inventory", 4: "console", 5: "move_left", 6: "move_right",
+	7: "move_forward", 8: "move_back", 9: "activate", 10: "attack", 11: "jump", 12: "auto_move", 13: "rest",
+	14: "journal", 17: "run", 18: "cycle_spell_left", 19: "cycle_spell_right", 20: "cycle_weapon_left",
+	21: "cycle_weapon_right", 23: "always_run", 24: "sneak", 25: "quick_save", 26: "quick_load", 27: "quick_menu",
+	28: "ready_weapon", 29: "ready_magic", 30: "toggle_pov", 41: "quick_keys_menu", 42: "toggle_hud", 43: "toggle_debug",
+	48: "zoom_in", 49: "zoom_out"}
+
+func _input_op(op: String, args: Array) -> Variant:
+	match op:
+		"input.isIdle":
+			# InputManager::isIdle: brak wejścia od chwili (port: czas bezczynności z MWInput)
+			return Time.get_ticks_msec() - host.last_input_msec > 1000
+		"input.isActionPressed":
+			var a := int(args[0])
+			if a >= 31 and a <= 40:
+				return Input.is_key_pressed(KEY_1 + (a - 31)) if a < 40 else Input.is_key_pressed(KEY_0)
+			var name := String(ACTION_NAMES.get(a, ""))
+			return name != "" and InputMap.has_action(name) and Input.is_action_pressed(name)
+		"input.isKeyPressed":
+			var k := MWSdlKeys.godot_key_of_scancode(int(args[0]))
+			return k != KEY_NONE and Input.is_physical_key_pressed(k)
+		"input.modState":
+			return MWSdlKeys.mod_state()
+		"input.isControllerButtonPressed":
+			var b := MWSdlKeys.godot_joy_button(int(args[0]))
+			for dev in Input.get_connected_joypads():
+				if b >= 0 and Input.is_joy_button_pressed(dev, b):
+					return true
+			return false
+		"input.isMouseButtonPressed":
+			# SDL_BUTTON: 1 lewy, 2 środkowy, 3 prawy, 4/5 dodatkowe
+			var mb := {1: MOUSE_BUTTON_LEFT, 2: MOUSE_BUTTON_MIDDLE, 3: MOUSE_BUTTON_RIGHT, 4: MOUSE_BUTTON_XBUTTON1,
+				5: MOUSE_BUTTON_XBUTTON2}
+			return mb.has(int(args[0])) and Input.is_mouse_button_pressed(mb[int(args[0])])
+		"input.mouseMoveX": return mouse_move.x
+		"input.mouseMoveY": return mouse_move.y
+		"input.controllerAxis":
+			var ax := MWSdlKeys.godot_joy_axis(int(args[0]))
+			var pads := Input.get_connected_joypads()
+			return Input.get_joy_axis(pads[0], ax) if ax >= 0 and not pads.is_empty() else 0.0
+		"input.actionValue":
+			# ActionManager::getActionValue (osie analogowe akcji) – 0.5 = położenie spoczynkowe
+			var a := int(args[0])
+			match a:
+				46: return 0.5 + 0.5 * (Input.get_action_strength("move_back") - Input.get_action_strength("move_forward"))
+				47: return 0.5 + 0.5 * (Input.get_action_strength("move_right") - Input.get_action_strength("move_left"))
+			return 0.5
+		"input.getControlSwitch":
+			return main.control_allowed(_switch_name(String(args[0]))) if main.has_method("control_allowed") else true
+		"input.setControlSwitch":
+			if main.get("script_host") != null and main.script_host != null:
+				main.script_host.set_control(_switch_name(String(args[0])), bool(args[1]))
+			return null
+		"input.isGamepadCursorActive":
+			return main.get("controller_menus") != null and main.controller_menus != null and bool(main.controller_menus.get("cursor_active"))
+		"input.isControllerMenusEnabled":
+			return main.get("controller_menus") != null and main.controller_menus != null and main.controller_menus.enabled
+		"input.setGamepadCursorActive":
+			return null
+	return NOPE
+
+static func _switch_name(key: String) -> String:
+	var m := {"playercontrols": "controls", "playerfighting": "fighting", "playerjumping": "jumping",
+		"playerlooking": "looking", "playermagic": "magic", "playerviewswitch": "viewswitch", "vanitymode": "vanitymode"}
+	return String(m.get(key, key))
+
+# =============================================================================================================
+# openmw.ui (uibindings.cpp) i tryby GUI
+# =============================================================================================================
+
+func mode_stack() -> Array:
+	var out := []
+	if main.get("main_menu") != null and main.main_menu != null and main.main_menu.is_open():
+		out.append("MainMenu")
+	if main.get("gui") == null or main.gui == null:
+		return out
+	for m in main.gui.modes():
+		var n := String(PORT_TO_MODE.get(String(m), ""))
+		if n != "" and (out.is_empty() or out.back() != n):
+			out.append(n)
+	return out
+
+func is_window_disabled(window_id: String) -> bool:
+	return disabled_windows.has(window_id)
+
+func _ui_op(op: String, args: Array) -> Variant:
+	match op:
+		"ui.render":
+			if ui == null:
+				return "UI renderer unavailable"
+			return ui.render(int(args[0]), args[1], String(args[2]), bool(args[3]))
+		"ui.destroy":
+			if ui != null:
+				ui.destroy(int(args[0]))
+			return null
+		"ui.layers":
+			return ui.layer_list() if ui != null else []
+		"ui.insertLayer":
+			return ui.insert_layer(String(args[0]), String(args[1]), bool(args[2]), int(args[3])) if ui != null else "UI renderer unavailable"
+		"ui.screenSize":
+			var s: Vector2 = main.get_viewport().get_visible_rect().size if main.is_inside_tree() else Vector2(1920, 1080)
+			return [s.x, s.y]
+		"ui.setHudVisibility":
+			hud_visible = bool(args[0])
+			if main.get("mw_hud") != null and main.mw_hud != null:
+				main.mw_hud.set_hud_visible(hud_visible)
+			return null
+		"ui.isHudVisible":
+			if main.get("mw_hud") != null and main.mw_hud != null:
+				return bool(main.mw_hud.hud_visible)
+			return hud_visible
+		"ui.defaultFontSize":
+			return int(main.settings.get("font size", 16)) if main.get("settings") is Dictionary else 16
+		"ui.menuTransparency":
+			return float(main.settings.get("menu transparency", 0.84)) if main.get("settings") is Dictionary else 0.84
+		"ui.messageBox":
+			# MWGui::ShowInDialogueMode: only – tylko w oknie rozmowy, never – nigdy w nim, ifPossible – tam, gdy otwarte
+			var mode := String(args[1])
+			var dlg = main.get("dialogue_window")
+			var in_dialogue: bool = dlg != null and is_instance_valid(dlg) and dlg.visible
+			var text := _replace_gmst_tokens(String(args[0]))
+			if in_dialogue and mode != "never" and main.dialogue != null:
+				main.dialogue.message(text)                    # DialogueWindow::addMessageBox
+				if dlg.has_method("refresh"):
+					dlg.refresh()
+			elif mode != "only":
+				main._toast(text)
+			return null
+		"ui.interactiveMessage":
+			main.message_box(_replace_gmst_tokens(String(args[0])))
+			return null
+		"ui.printToConsole":
+			if main.console != null:
+				var c: Array = args[1]
+				main.console.print_line(String(args[0]).trim_suffix("\n"), Color(float(c[0]), float(c[1]), float(c[2])))
+			return null
+		"ui.setConsoleMode":
+			console_mode = String(args[0])
+			return null
+		"ui.getConsoleMode":
+			return console_mode
+		"ui.setConsoleSelectedObject":
+			return null
+		"ui.settingsPages":
+			settings_pages = args[0]
+			return null
+		"ui.modeStack":
+			return mode_stack()
+		"ui.setModeStack":
+			set_mode_stack(args[0] if args[0] is Array else [], args[1] if args.size() > 1 else null)
+			return null
+		"ui.windowIds":
+			return WINDOW_IDS
+		"ui.allowedWindows":
+			var m := String(args[0])
+			if m == "Interface" and main.has_method("menu_allowed"):
+				var out := []
+				for w in [["Map", "map"], ["Inventory", "inventory"], ["Magic", "magic"], ["Stats", "stats"]]:
+					if main.menu_allowed(w[1]):
+						out.append(w[0])
+				return out
+			return ALLOWED_WINDOWS.get(m, [])
+		"ui.setWindowDisabled":
+			if bool(args[1]):
+				disabled_windows[String(args[0])] = true
+			else:
+				disabled_windows.erase(String(args[0]))
+			_apply_window_disabled(String(args[0]))
+			return null
+		"ui.isWindowVisible":
+			var w := String(args[0])
+			if not w in WINDOW_IDS:
+				return null
+			if disabled_windows.has(w):
+				return false
+			var top: String = mode_stack().back() if not mode_stack().is_empty() else ""
+			return w in ALLOWED_WINDOWS.get(top, [])
+	return NOPE
+
+## „#{GMST}” w komunikatach (MyGUI::LanguageManager::replaceTags – np. #{sLevelUpMsg})
+func _replace_gmst_tokens(text: String) -> String:
+	var out := text
+	var re := RegEx.create_from_string("#\\{([^}:]+)\\}")
+	for m in re.search_all(text):
+		var v := _gmst_str(m.get_string(1))
+		out = out.replace(m.get_string(0), v)
+	return out
+
+## WindowManager::setDisabledByLua → updateVisible: okno trybu ukryte, gdy Lua je zastąpiła
+func _apply_window_disabled(window_id: String) -> void:
+	if window_id == "LevelUpDialog" and main.get("levelup_window") != null and main.levelup_window != null:
+		var lw = main.levelup_window
+		if disabled_windows.has(window_id) and lw.visible:
+			lw.visible = false
+			if lw.get("win") != null and is_instance_valid(lw.win):
+				lw.win.visible = false
+
+## ui._setUiModeStack („Set UI modes”): wspólny początek stosu zostaje, nadmiar zdjęty (popGuiMode), brakujące
+## tryby dołożone (pushGuiMode) – okna trybów, których port nie otwiera z Lua, tylko gdy wszystkie ich okna
+## zastąpiła Lua (wtedy tryb nie ma własnych okien silnika); inaczej błąd w dzienniku.
+func set_mode_stack(new_stack: Array, arg) -> void:
+	var cur := mode_stack()
+	if not cur.is_empty() and cur[0] == "MainMenu":
+		cur.remove_at(0)
+	var common := 0
+	while common < mini(cur.size(), new_stack.size()) and cur[common] == String(new_stack[common]):
+		common += 1
+	for i in range(cur.size() - common):
+		main.gui.pop()
+	for i in range(common, new_stack.size()):
+		_push_mode(String(new_stack[i]), arg)
+
+func _push_mode(mode: String, arg) -> void:
+	var port := String(MODE_TO_PORT.get(mode, ""))
+	var windows: Array = ALLOWED_WINDOWS.get(mode, [])
+	var all_disabled := not windows.is_empty()
+	for w in windows:
+		if not disabled_windows.has(w):
+			all_disabled = false
+	if port != "" and all_disabled:
+		main.gui.push(port, [], func(): main.gui.remove(port))
+		return
+	match mode:
+		"Interface":
+			if main.menu_mode != null and not main.menu_mode.visible:
+				main.menu_mode.open()
+				return
+		"LevelUp":
+			main.levelup_window.open()
+			return
+		"Rest":
+			if main.rest_window != null:
+				main.rest_window.open()
+				return
+		"Journal":
+			if main.journal_window != null and main.journal_window.has_method("open"):
+				main.journal_window.open()
+				return
+		"QuickKeysMenu":
+			if main.quick_keys != null and main.quick_keys.has_method("open"):
+				main.quick_keys.open()
+				return
+	host.log_lines.append("[E] UI mode %s cannot be opened by Lua in the port (no engine window opener)" % mode)
+
+# =============================================================================================================
+# openmw.menu (menuscripts.cpp)
+# =============================================================================================================
+
+func _menu_op(op: String, args: Array) -> Variant:
+	match op:
+		"menu.state":
+			# MWBase::StateManager::State: NoGame 0, Running 1, Ended 2
+			if main.player == null or state_nogame:
+				return 0
+			return 2 if String(main.get("game_state")) == "ended" else 1
+		"menu.newGame":
+			main.call_deferred("new_game")
+			return null
+		"menu.currentSaveDir":
+			if main.saves != null and main.saves.current != null:
+				return String(main.saves.current.dir)
+			return null
+		"menu.saves":
+			var c = _character_dir(String(args[0]))
+			return _saves_of(c) if c != null else null
+		"menu.allSaves":
+			var out := {}
+			if main.saves != null:
+				main.saves.refresh()
+				for c in main.saves.characters:
+					out[String(c.dir)] = _saves_of(c)
+			return out
+		"menu.loadGame":
+			var slot = _find_slot(String(args[0]), String(args[1]))
+			if slot == null:
+				return "Save game slot not found: %s/%s" % [args[0], args[1]]
+			main.call_deferred("load_game", String(slot.path))
+			return null
+		"menu.deleteGame":
+			var c = _character_dir(String(args[0]))
+			var slot = _find_slot(String(args[0]), String(args[1]))
+			if slot == null:
+				return "Save game slot not found: %s/%s" % [args[0], args[1]]
+			main.saves.delete_slot(c, slot)
+			return null
+		"menu.saveGame":
+			if main.has_method("quick_save"):
+				var err: String = main.save_game(main.saves.new_slot_path(main.saves.current, String(args[0])) \
+					if main.saves != null and main.saves.current != null else main.quicksave_path())
+				if err != "":
+					host.log_lines.append("[E] Saving failed: " + err)
+			return null
+	return NOPE
+
+func _character_dir(dir: String):
+	if main.saves == null:
+		return null
+	main.saves.refresh()
+	for c in main.saves.characters:
+		if String(c.dir) == dir:
+			return c
+	return null
+
+func _find_slot(dir: String, slot_name: String):
+	var c = _character_dir(dir)
+	if c == null:
+		return null
+	for s in c.slots:
+		if String(s.path).get_file() == slot_name:
+			return s
+	return null
+
+func _saves_of(c: Dictionary) -> Dictionary:
+	var out := {}
+	for s in c.slots:
+		var h: Dictionary = s.header
+		out[String(s.path).get_file()] = {"description": String(h.get("description", "")),
+			"playerName": String(h.get("player_name", "")), "playerLevel": int(h.get("player_level", 0)),
+			"timePlayed": float(h.get("time_played", 0.0)), "creationTime": float(h.get("created_unix", s.get("mtime", 0))),
+			"contentFiles": (h.get("content", []) as Array).map(func(x): return String(x.get("name", "")).to_lower())}
+	return out

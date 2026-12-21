@@ -35,3 +35,4 @@ gdextension_lua/third_party/
 godot/lua/
 gdextension_lua/**/*.os
 gdextension_lua/.sconsign.dblite
+gdextension_lua/gen/

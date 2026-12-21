@@ -240,6 +240,12 @@ func relayout() -> void:
 
 ## LevelupDialog::onOpen.
 func open() -> void:
+	# okno zastąpione przez Lua (I.UI.registerWindow('LevelUpDialog')): tryb GM_Levelup bez okna silnika –
+	# skrypt pokazuje swoje okno w _onUiModeChanged i zamyka tryb przez I.UI.removeMode
+	var lh = main.get("lua_host")
+	if lh != null and lh.ext != null and lh.ext.is_window_disabled("LevelUpDialog"):
+		main.gui.push("levelup", [], func(): pass)
+		return
 	_s = UI.ui_scale()
 	ui = CU.new(main, _s)
 	_build()

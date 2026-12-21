@@ -8,17 +8,26 @@ env = SConscript(os.path.join(godot_cpp, "SConstruct"))
 tp = "third_party"
 omw = os.path.join(tp, "openmw")
 env.Append(CPPPATH=["shim", "src", omw, os.path.join(tp, "osg", "include"), os.path.join(omw, "extern", "sol_config"),
-                    os.path.join(omw, "extern", "sol3"), os.path.join(tp, "luajit", "src")])
+                    os.path.join(omw, "extern", "sol3"), os.path.join(tp, "luajit", "src"),
+                    # etap 11B: l10n (ICU 70.1 jak wewnętrzne ICU OpenMW), YAML (yaml-cpp jak w OpenMW), stałe SDL2
+                    os.path.join(tp, "icu", "icu4c", "source", "common"), os.path.join(tp, "icu", "icu4c", "source", "i18n"),
+                    os.path.join(tp, "yaml-cpp", "include"), os.path.join(tp, "sdl2", "include"), "gen"])
+env.Append(CPPDEFINES=["U_STATIC_IMPLEMENTATION", "YAML_CPP_STATIC_DEFINE"])
 env.Append(CXXFLAGS=["-std=c++20", "-fexceptions", "-frtti"])
+env.Append(LINKFLAGS=["-Wl,--no-undefined"])  # brakujący symbol = błąd budowy, nie błąd ładowania w Godocie
 env["CXXFLAGS"] = [f for f in env["CXXFLAGS"] if f not in ("-fno-exceptions", "-fno-rtti", "-std=c++17")]
-env.Append(LIBS=[File(os.path.join(tp, "luajit", "src", "libluajit.a")), "dl", "pthread"])
+icu_lib = os.path.join(tp, "icu", "build", "lib")
+env.Append(LIBS=[File(os.path.join(tp, "luajit", "src", "libluajit.a"))]
+           + [File(os.path.join(icu_lib, "libicu" + n + ".a")) for n in ("i18n", "uc", "data")] + ["dl", "pthread"])
 omw_sources = [os.path.join(omw, "components", p + ".cpp") for p in (
     "lua/luastate", "lua/scriptscontainer", "lua/serialization", "lua/utilpackage", "lua/asyncpackage", "lua/storage",
     "lua/scripttracker", "lua/utf8", "lua/configuration", "lua/inputactions", "lua/shapes/box",
     "vfs/manager", "vfs/filesystemarchive", "files/conversion", "files/constrainedfilestreambuf", "platform/fileposix",
     "esm/luascripts", "esm/refid", "esm/stringrefid", "esm/formid", "esm/generatedrefid", "esm/indexrefid",
-    "esm/esm3exteriorcellrefid", "debug/debuglog")]
+    "esm/esm3exteriorcellrefid", "debug/debuglog",
+    "lua/l10n", "lua/yamlloader", "l10n/manager", "l10n/messagebundles", "misc/messageformatparser")]
+yaml_sources = Glob(os.path.join(tp, "yaml-cpp", "src", "*.cpp"))
 osg_sources = [os.path.join(tp, "osg", "src", "osg", n + ".cpp") for n in ("Matrixf", "Matrixd", "Quat", "MatrixDecomposition")]
-sources = Glob("src/*.cpp") + omw_sources + osg_sources + [os.path.join(tp, "patched", "color.cpp")]
+sources = Glob("src/*.cpp") + omw_sources + osg_sources + yaml_sources + [os.path.join(tp, "patched", n) for n in ("color.cpp", "vfsbindings.cpp")]
 lib = env.SharedLibrary("../godot/bin/libmw_lua{}{}".format(env["suffix"], env["SHLIBSUFFIX"]), source=sources)
 Default(lib)

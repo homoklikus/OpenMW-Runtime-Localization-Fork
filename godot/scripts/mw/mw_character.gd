@@ -383,10 +383,11 @@ func _derived_impl(st: Dictionary) -> Dictionary:
 	var mb: float = dyn_base_override(st, "magicka", [am[ATTR_INTELLIGENCE], factor], factor * float(am[ATTR_INTELLIGENCE]))
 	var fb: float = dyn_base_override(st, "fatigue", [am[ATTR_STRENGTH], am[ATTR_WILLPOWER], am[ATTR_AGILITY], am[ATTR_ENDURANCE]],
 		maxf(0.0, float(am[ATTR_STRENGTH]) + float(am[ATTR_WILLPOWER]) + float(am[ATTR_AGILITY]) + float(am[ATTR_ENDURANCE])))
+	var lmod: Dictionary = st.get("lua_dyn_mod", {})      # DynamicStat::setModifier z Lua (stats.cpp)
 	return {"attributes": am, "skills": sm,
-		"health": {"base": hb, "modified": hb + float(fx.get(str(FX_FORTIFY_HEALTH), 0.0)) - float(fx.get("_tmp80", 0.0))},
-		"magicka": {"base": mb, "modified": mb + float(fx.get(str(FX_FORTIFY_MAGICKA), 0.0)) - float(fx.get("_tmp81", 0.0))},
-		"fatigue": {"base": fb, "modified": fb + float(fx.get(str(FX_FORTIFY_FATIGUE), 0.0)) - float(fx.get("_tmp82", 0.0))},
+		"health": {"base": hb, "modified": hb + float(fx.get(str(FX_FORTIFY_HEALTH), 0.0)) - float(fx.get("_tmp80", 0.0)) + float(lmod.get("health", 0.0))},
+		"magicka": {"base": mb, "modified": mb + float(fx.get(str(FX_FORTIFY_MAGICKA), 0.0)) - float(fx.get("_tmp81", 0.0)) + float(lmod.get("magicka", 0.0))},
+		"fatigue": {"base": fb, "modified": fb + float(fx.get(str(FX_FORTIFY_FATIGUE), 0.0)) - float(fx.get("_tmp82", 0.0)) + float(lmod.get("fatigue", 0.0))},
 		"jump": float(fx.get(str(FX_JUMP), 0.0)),
 		"dyn_keys": {"magicka": [am[ATTR_INTELLIGENCE], factor],
 			"fatigue": [am[ATTR_STRENGTH], am[ATTR_WILLPOWER], am[ATTR_AGILITY], am[ATTR_ENDURANCE]]}}

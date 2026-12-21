@@ -40,6 +40,11 @@ var loose := {}                    # lua#N → {"base", "count", "deleted"}
 var pending_counts := {}           # sid → liczba ustawiona przez Lua przed opóźnioną akcją (CellRef::setCount)
 var log_lines: PackedStringArray = []
 var _player_set := false
+# etap 11B
+var ext = null                     # MWLuaHostExt – ui, input, ambient, stats, menu
+var ui_renderer = null             # MWLuaUI (CanvasLayer z widżetami openmw.ui)
+var builtin_scripts := {}          # włączone wbudowane skrypty OpenMW (godot/mwlua/builtin_scripts.json)
+var last_input_msec := 0
 
 func _init(game_main) -> void:
 	main = game_main
@@ -56,18 +61,122 @@ func setup(data_dirs: PackedStringArray, omwscripts: PackedStringArray, settings
 	var root := ProjectSettings.globalize_path("res://")
 	var dirs := PackedStringArray()
 	var texts := PackedStringArray()
+	# katalog „data” OpenMW (files/data + files/data-mw) zawsze najniżej w VFS – openmw_aux, l10n, tekstury;
+	# wbudowane skrypty – tylko te z działającymi zależnościami (builtin_scripts.json)
+	dirs.append(root.path_join("lua/omw"))
+	builtin_scripts = {}
 	if builtin:
-		dirs.append(root.path_join("lua/omw"))
-		texts.append(FileAccess.get_file_as_string(root.path_join("lua/omw/builtin.omwscripts")))
+		texts.append(filter_builtin(FileAccess.get_file_as_string(root.path_join("lua/omw/builtin.omwscripts"))))
 	dirs.append_array(data_dirs)
 	for p in omwscripts:
 		texts.append(FileAccess.get_file_as_string(p))
 	var st := {"instruction limit per call": 100000000, "memory limit": 2147483648, "small alloc max size": 1024,
-		"gc steps per frame": 100, "lua profiler": true}
+		"gc steps per frame": 100, "lua profiler": true,
+		# LuaManager::loadPermanentStorage(userConfigPath): global_storage.bin, player_storage.bin
+		"storage dir": main.saves_dir().get_base_dir() if main.has_method("saves_dir") else "",
+		"preferred locales": String(main.settings.get("preferred_locales", "en")) if main.get("settings") is Dictionary else "en"}
 	st.merge(settings, true)
+	ext = preload("res://scripts/mw/mw_lua_host_ext.gd").new(self)
+	ext.lua_ui_modes = builtin_scripts.has("scripts/omw/ui.lua")
+	ui_renderer = preload("res://scripts/mw/mw_lua_ui.gd").new()
+	ui_renderer.name = "LuaUI"
+	ui_renderer.host = self
+	ui_renderer.data_dirs = dirs
+	ext.ui = ui_renderer
+	if main is Node:
+		(main as Node).add_child(ui_renderer)
 	enabled = runtime.setup_game(root.path_join("lua/lua_libs"), root.path_join("mwlua"), dirs, texts, self, st)
 	_flush_log()
 	return enabled
+
+## builtin.omwscripts → tylko wiersze włączonych skryptów (godot/mwlua/builtin_scripts.json „enabled”).
+func filter_builtin(text: String) -> String:
+	var cfg = JSON.parse_string(FileAccess.get_file_as_string("res://mwlua/builtin_scripts.json"))
+	var allowed: Dictionary = cfg.get("enabled", {}) if cfg is Dictionary else {}
+	var out := PackedStringArray()
+	for line in text.split("\n"):
+		var l := line.strip_edges()
+		if l.is_empty() or l.begins_with("#") or not l.contains(":"):
+			continue
+		var path := l.substr(l.find(":") + 1).strip_edges()
+		if allowed.has(path):
+			out.append(l)
+			builtin_scripts[path] = true
+	return "\n".join(out) + "\n"
+
+func uses_lua_skills() -> bool:
+	return enabled and builtin_scripts.has("scripts/omw/skillhandlers.lua") \
+		and builtin_scripts.has("scripts/omw/playerskillhandlers.lua")
+
+func uses_lua_ui_modes() -> bool:
+	return enabled and ext != null and ext.lua_ui_modes
+
+# --- zdarzenia silnika etapu 11B (LuaManager) --------------------------------------------------------------
+
+## LuaManager::inputEvent: klawisze, przyciski myszy i kontrolera, kółko – do MENU zawsze, do gracza poza oknami
+## modalnymi i konsolą.
+func on_input(e: InputEvent) -> void:
+	if not enabled:
+		return
+	var to_player: bool = not (main.get("msgbox") != null and main.msgbox != null and is_instance_valid(main.msgbox) \
+		and main.msgbox.visible) and not (main.get("console") != null and main.console != null and main.console.is_open())
+	if e is InputEventKey:
+		var k := e as InputEventKey
+		if k.echo:
+			return
+		last_input_msec = Time.get_ticks_msec()
+		runtime.input_event(0 if k.pressed else 1, MWSdlKeys.key_event(k), to_player)
+	elif e is InputEventMouseButton:
+		var mb := e as InputEventMouseButton
+		last_input_msec = Time.get_ticks_msec()
+		if mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
+			if mb.pressed:
+				var w := {"x": 0, "y": 0}
+				match mb.button_index:
+					MOUSE_BUTTON_WHEEL_UP: w.y = 1
+					MOUSE_BUTTON_WHEEL_DOWN: w.y = -1
+					MOUSE_BUTTON_WHEEL_LEFT: w.x = -1
+					MOUSE_BUTTON_WHEEL_RIGHT: w.x = 1
+				runtime.input_event(10, w, to_player)
+			return
+		var b := MWSdlKeys.sdl_mouse_button(mb.button_index)
+		if b != 0:
+			runtime.input_event(8 if mb.pressed else 9, b, to_player)
+	elif e is InputEventJoypadButton:
+		var jb := e as InputEventJoypadButton
+		last_input_msec = Time.get_ticks_msec()
+		runtime.input_event(2 if jb.pressed else 3, int(jb.button_index), to_player)
+	elif e is InputEventMouseMotion:
+		ext.mouse_move += (e as InputEventMouseMotion).relative
+
+## MWGui → LuaManager::uiModeChanged (po każdej zmianie stosu trybów GUI)
+func on_ui_mode_changed(arg_sid := "") -> void:
+	if enabled:
+		runtime.set_main_menu(ext.mode_stack().has("MainMenu"))
+		runtime.ui_mode_changed(arg_sid)
+		_flush_log()
+
+## Class::skillUsageSucceeded → LuaManager::skillUse (I.SkillProgression.skillUsed w skrypcie gracza)
+func skill_used(actor: String, skill_id: String, use_type: int, scale: float) -> void:
+	runtime.skill_used(actor, skill_id, use_type, scale)
+
+## książka, trener, więzienie → LuaManager::skillLevelUp
+func skill_level_up(actor: String, skill_id: String, source: String) -> void:
+	runtime.skill_level_up(actor, skill_id, source)
+
+func jail_time_served(actor: String, days: int) -> void:
+	runtime.jail_time_served(actor, days)
+
+## LuaManager::actorDied: zdarzenie lokalne „Died”
+func actor_died(sid: String) -> void:
+	if enabled:
+		runtime.actor_died(sid)
+
+## LuaManager::savePermanentStorage (OMW::Engine przy wyjściu)
+func save_permanent_storage() -> void:
+	if enabled:
+		runtime.save_permanent_storage()
+		_flush_log()
 
 func _flush_log() -> void:
 	if runtime == null:
@@ -86,10 +195,20 @@ func take_log() -> PackedStringArray:
 func start_new_game() -> void:
 	if not enabled:
 		return
-	runtime.clear()
+	_cleanup()
 	_reset_world_tracking()
 	runtime.new_game()
 	_ensure_player()
+
+## StateManager::cleanup przed nową grą / wczytaniem: gra trwała → LuaManager::noGame (clear + onStateChanged
+## w MENU ze stanem NoGame – np. settings/menu.lua usuwa grupy ustawień gracza), inaczej samo clear.
+func _cleanup() -> void:
+	if _player_set and ext != null:
+		ext.state_nogame = true
+		runtime.no_game()
+		ext.state_nogame = false
+	else:
+		runtime.clear()
 
 func _reset_world_tracking() -> void:
 	# DateTimeManager::clear (nowa gra, wczytanie): bez znaczników pauzy, skala symulacji 1
@@ -159,6 +278,8 @@ func frame_begin() -> void:
 func frame_end(dt: float, paused: bool) -> void:
 	if not enabled:
 		return
+	if ext != null:
+		ext.mouse_move = Vector2.ZERO
 	sync_scene()
 	# dt z _process jest już przeskalowane przez Engine.time_scale (skala czasu symulacji)
 	if not paused:
@@ -185,13 +306,14 @@ func save_state() -> Dictionary:
 func load_state(d: Dictionary) -> void:
 	if not enabled:
 		return
-	runtime.clear()
+	_cleanup()
 	_reset_world_tracking()
 	sim_time = float(d.get("sim_time", 0.0))
 	loose = (d.get("loose", {}) as Dictionary).duplicate(true)
 	_next_lua = int(d.get("next_lua", 1))
-	_ensure_player()
+	# LuaManager::readRecord przed World::setupPlayer: kontener gracza z zapisu, potem setupPlayer (bez autostartu)
 	runtime.load(_b64_to_bytes(d.get("scripts", {})))
+	_ensure_player()
 	runtime.game_loaded()
 	_flush_log()
 
@@ -372,9 +494,27 @@ func lua_call(op: String, args: Array) -> Variant:
 			var fd := _fighter(String(args[0]))
 			return not fd.is_empty() and bool(main.combat.is_dead(fd))
 		"npc.factions": return _npc_factions(String(args[0]))
+		"npc.isWerewolf":
+			# NpcStats::isWerewolf
+			if String(args[0]) == "player":
+				return bool(main.player_stats().get("werewolf", false))
+			return bool(_owner_rec(String(args[0])).get("werewolf", false))
 		"npc.factionRank": return _npc_faction_rank(String(args[0]), String(args[1]))
-		"record.get": return _record_lua(String(args[0]), String(args[1]))
-		"record.ids": return _record_ids(String(args[0]))
+		"record.get":
+			match String(args[0]):
+				"Class": return ext.class_record(String(args[1]))
+				"Race": return ext.race_record(String(args[1]))
+				"NPC":
+					if String(args[1]) == "player":
+						return ext.player_record()
+			return _record_lua(String(args[0]), String(args[1]))
+		"record.ids":
+			match String(args[0]):
+				"Class", "Race":
+					var r = _records()
+					return (r._all("class" if String(args[0]) == "Class" else "race").keys() as Array).map(func(k): return String(k).to_lower()) \
+						if r != null else []
+			return _record_ids(String(args[0]))
 		"cell.info": return _cell_info(String(args[0]))
 		"cell.byName", "cell.byId":
 			var k := _cell_key(String(args[0]))
@@ -418,6 +558,10 @@ func lua_call(op: String, args: Array) -> Variant:
 			push_warning("Quit requested by a Lua script.")
 			main.get_tree().quit(0)
 			return null
+	if ext != null:
+		var r = ext.call_op(op, args)
+		if not (r is Dictionary and (r as Dictionary).has("__nope")):
+			return r
 	return _err("MWGodot: operation not implemented in the port: " + op)
 
 ## world.pause/unpause: DateTimeManager::updateIsPaused – świat stoi, gdy jest znacznik pauzy z Lua albo okno gry.
@@ -720,6 +864,8 @@ func _npc_faction_rank(sid: String, fac: String):
 	return int(rec.get("rank", 0))
 
 func _gmst(id: String):
+	if ext != null:
+		return ext.gmst_value(id)
 	var r := _record("gmst", id.to_lower())
 	if r.is_empty():
 		return null

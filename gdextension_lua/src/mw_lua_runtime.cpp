@@ -1,14 +1,20 @@
 #include "mw_lua_runtime.h"
 #include "mw_lua_objects.h"
+#include "port_input.h"
+#include "port_packages.h"
 
 #include <components/esm/defs.hpp>
 #include <components/esm/luascripts.hpp>
 #include <components/esm/refid.hpp>
 #include <components/lua/asyncpackage.hpp>
+#include <components/l10n/manager.hpp>
 #include <components/lua/configuration.hpp>
+#include <components/lua/inputactions.hpp>
+#include <components/lua/l10n.hpp>
 #include <components/lua/luastate.hpp>
 #include <components/lua/scriptscontainer.hpp>
 #include <components/lua/serialization.hpp>
+#include <components/lua/storage.hpp>
 #include <components/lua/utilpackage.hpp>
 #include <components/vfs/filesystemarchive.hpp>
 #include <components/vfs/manager.hpp>
@@ -19,6 +25,7 @@
 #include <godot_cpp/variant/utility_functions.hpp>
 
 #include <chrono>
+#include <filesystem>
 #include <iostream>
 #include <map>
 #include <set>
@@ -73,7 +80,44 @@ namespace mwlua
                 &mOnPlayAnimationHandlers, &mOnAnimationEndedHandlers, &mOnSkillUse, &mOnSkillLevelUp,
                 &mOnJailTimeServed });
             if (player)
+            {
+                // PlayerScripts: InputProcessor rejestruje handlery wejścia przed pozostałymi (jak w OpenMW)
+                mInput = std::make_unique<InputProcessor<LocalScripts>>(this);
                 registerEngineHandlers({ &mConsoleCommandHandlers, &mOnFrameHandlers, &mQuestUpdate, &mUiModeChanged });
+            }
+        }
+        void processInputEvent(const PortInputEvent& event)
+        {
+            if (mInput)
+                mInput->processInputEvent(event);
+        }
+        void onSkillUse(std::string_view skillId, int useType, float scale)
+        {
+            callEngineHandlers(mOnSkillUse, skillId, useType, scale);
+        }
+        void onSkillLevelUp(std::string_view skillId, std::string_view source)
+        {
+            callEngineHandlers(mOnSkillLevelUp, skillId, source);
+        }
+        void onJailTimeServed(int days) { callEngineHandlers(mOnJailTimeServed, days); }
+        // ScriptsContainer::callInterface (jak LocalScripts::callPlayerInterface w OpenMW) – dla fragmentów testowych
+        sol::object interfaceCall(std::string_view iface, std::string_view fn, sol::object a, sol::object b)
+        {
+            std::optional<sol::object> r = callInterface<sol::object>(iface, fn, a, b);
+            return r ? *r : sol::object(sol::lua_nil);
+        }
+        // PlayerScripts::uiModeChanged: arg – obiekt z pushGuiMode albo brak
+        void uiModeChanged(const std::string& arg, bool byLuaAction)
+        {
+            if (arg.empty())
+                callEngineHandlers(mUiModeChanged, byLuaAction);
+            else
+                callEngineHandlers(mUiModeChanged, byLuaAction, PortObj{ arg, ObjKind::Local });
+        }
+        bool consoleCommand(const std::string& mode, const std::string& command, const sol::object& selected)
+        {
+            callEngineHandlers(mConsoleCommandHandlers, mode, command, selected);
+            return !mConsoleCommandHandlers.mList.empty();
         }
         void setActive(bool active, bool callHandlers = true)
         {
@@ -97,6 +141,8 @@ namespace mwlua
         const bool mPlayer;
 
     private:
+        friend class InputProcessor<LocalScripts>;
+        std::unique_ptr<InputProcessor<LocalScripts>> mInput;
         bool mActive = false;
         EngineHandlerList mOnActiveHandlers{ "onActive" };
         EngineHandlerList mOnInactiveHandlers{ "onInactive" };
@@ -112,6 +158,40 @@ namespace mwlua
         EngineHandlerList mConsoleCommandHandlers{ "onConsoleCommand" };
         EngineHandlerList mOnFrameHandlers{ "onFrame" };
         EngineHandlerList mQuestUpdate{ "onQuestUpdate" };
+        EngineHandlerList mUiModeChanged{ "_onUiModeChanged" };
+    };
+
+    // apps/openmw/mwlua/menuscripts.hpp
+    class MenuScripts : public LuaUtil::ScriptsContainer
+    {
+    public:
+        MenuScripts(LuaUtil::LuaState* lua)
+            : LuaUtil::ScriptsContainer(lua, "Menu")
+            , mInputProcessor(this)
+        {
+            registerEngineHandlers({ &mOnFrameHandlers, &mStateChanged, &mConsoleCommandHandlers, &mUiModeChanged });
+        }
+
+        void processInputEvent(const PortInputEvent& event) { mInputProcessor.processInputEvent(event); }
+
+        void onFrame(float dt) { callEngineHandlers(mOnFrameHandlers, dt); }
+
+        void stateChanged() { callEngineHandlers(mStateChanged); }
+
+        bool consoleCommand(const std::string& consoleMode, const std::string& command)
+        {
+            callEngineHandlers(mConsoleCommandHandlers, consoleMode, command);
+            return !mConsoleCommandHandlers.mList.empty();
+        }
+
+        void uiModeChanged() { callEngineHandlers(mUiModeChanged); }
+
+    private:
+        friend class InputProcessor<MenuScripts>;
+        InputProcessor<MenuScripts> mInputProcessor;
+        EngineHandlerList mOnFrameHandlers{ "onFrame" };
+        EngineHandlerList mStateChanged{ "onStateChanged" };
+        EngineHandlerList mConsoleCommandHandlers{ "onConsoleCommand" };
         EngineHandlerList mUiModeChanged{ "_onUiModeChanged" };
     };
 
@@ -136,7 +216,23 @@ namespace mwlua
     {
         std::string actor, item;
     };
-    using EngineEvent = std::variant<EvActive, EvInactive, EvTeleported, EvActivate, EvConsume>;
+    struct EvSkillUse
+    {
+        std::string actor, skill;
+        int useType;
+        float scale;
+    };
+    struct EvSkillLevelUp
+    {
+        std::string actor, skill, source;
+    };
+    struct EvJailTimeServed
+    {
+        std::string actor;
+        int days;
+    };
+    using EngineEvent = std::variant<EvActive, EvInactive, EvTeleported, EvActivate, EvConsume, EvSkillUse,
+        EvSkillLevelUp, EvJailTimeServed>;
 
     struct ObjInfo
     {
@@ -190,6 +286,23 @@ namespace mwlua
         bool paused = false;
         int gcSteps = 0;
         std::vector<std::string> log;
+        // etap 11B: skrypty MENU, magazyn (openmw.storage), l10n, rejestry wejścia (LuaManager)
+        std::unique_ptr<MenuScripts> menu;
+        // magazyny trzymają wartości i callbacki Lua – niszczone przed LuaState (inaczej odwołania do zwolnionego stanu)
+        std::unique_ptr<LuaUtil::LuaStorage> globalStoragePtr, playerStoragePtr;
+        std::string storageDir; // katalog global_storage.bin / player_storage.bin (userConfigPath OpenMW)
+        std::unique_ptr<L10n::Manager> l10n;
+        std::map<std::string, std::string, std::less<>> gmstStrings; // GMST dla l10n (trwałe wskaźniki)
+        LuaUtil::InputAction::Registry inputActions;
+        LuaUtil::InputTrigger::Registry inputTriggers;
+        InputContext inputCtx;
+        std::vector<PortInputEvent> inputEvents, menuInputEvents;
+        std::vector<Event> menuEvents;
+        bool mainMenu = false;
+        bool runningSync = false; // LuaManager::mRunningSynchronizedUpdates // GM_MainMenu w stosie trybów GUI – zdarzenia wejścia tylko do MENU
+        std::optional<std::string> delayedUiModeArg;
+        std::vector<std::pair<std::string, std::string>> uiMessages;
+        std::vector<std::pair<std::string, Array>> consoleMessages;
 
         LocalScripts* local(const std::string& id)
         {
@@ -474,6 +587,11 @@ namespace mwlua
             mCore->listIndex = mCore->listPairs = sol::main_protected_function();
             mCore->locals.clear();
             mCore->globals.reset();
+            mCore->menu.reset();
+            mCore->inputActions.clear(true);
+            mCore->inputTriggers.clear(true);
+            mCore->globalStoragePtr.reset();
+            mCore->playerStoragePtr.reset();
             mCore->lua.reset();
         }
     }
@@ -510,6 +628,57 @@ namespace mwlua
             [cp](const PortList& l) { return std::make_tuple(sol::main_object(cp->listPairs), l, 0); },
             sol::meta_function::to_string, [](const PortList& l) {
                 return "{" + std::to_string(l.mIds->size()) + " objects}"; });
+        auto call = [](const sol::main_table& impl, const char* name, auto&&... args) -> sol::object {
+            sol::object f = impl[name];
+            if (f.get_type() != sol::type::function)
+                return sol::lua_nil;
+            sol::protected_function_result r = f.as<sol::protected_function>()(std::forward<decltype(args)>(args)...);
+            if (!r.valid())
+            {
+                sol::error err = r;
+                throw std::runtime_error(err.what());
+            }
+            return r.get<sol::object>();
+        };
+        s.new_usertype<PortProxy>("MWGodotProxy", sol::no_constructor, sol::meta_function::index,
+            [call](const PortProxy& p, sol::stack_object key) { return call(p.impl, "index", key); },
+            sol::meta_function::new_index,
+            [](const PortProxy& p, sol::stack_object key, sol::stack_object v) {
+                sol::object f = p.impl["newindex"];
+                if (f.get_type() != sol::type::function)
+                    throw std::runtime_error("Attempt to modify read-only table");
+                sol::protected_function_result r = f.as<sol::protected_function>()(key, v);
+                if (!r.valid())
+                {
+                    sol::error err = r;
+                    throw std::runtime_error(err.what());
+                }
+            },
+            sol::meta_function::length, [call](const PortProxy& p) { return call(p.impl, "len"); },
+            sol::meta_function::pairs,
+            [](const PortProxy& p, sol::this_state ts) {
+                sol::protected_function_result r = p.impl.get<sol::protected_function>("pairs")();
+                if (!r.valid())
+                {
+                    sol::error err = r;
+                    throw std::runtime_error(err.what());
+                }
+                return std::make_tuple(r.get<sol::object>(0), r.get<sol::object>(1), r.get<sol::object>(2));
+            },
+            sol::meta_function::ipairs,
+            [](const PortProxy& p, sol::this_state ts) {
+                sol::protected_function_result r = p.impl.get<sol::protected_function>("pairs")();
+                if (!r.valid())
+                {
+                    sol::error err = r;
+                    throw std::runtime_error(err.what());
+                }
+                return std::make_tuple(r.get<sol::object>(0), r.get<sol::object>(1), r.get<sol::object>(2));
+            },
+            sol::meta_function::to_string, [call](const PortProxy& p) {
+                sol::object r = call(p.impl, "tostring");
+                return r.is<std::string>() ? r.as<std::string>() : std::string("userdata");
+            });
     }
 
     static LocalScripts* createLocal(Core& c, const std::string& id, bool player);
@@ -567,6 +736,11 @@ namespace mwlua
         n["sendGlobalEvent"] = [cp](std::string name, const sol::object& data) {
             cp->newEvents.push_back({ "", std::move(name), LuaUtil::serialize(data, &cp->globalSerializer) });
         };
+        // Player.sendMenuEvent / core.sendGlobalEvent z MENU: LuaEvents::addMenuEvent (dostarczane w
+        // synchronized_update następnej klatki)
+        n["sendMenuEvent"] = [cp](std::string name, const sol::object& data) {
+            cp->menuEvents.push_back({ "menu", std::move(name), LuaUtil::serialize(data, &cp->globalSerializer) });
+        };
         n["sendLocalEvent"] = [cp](std::string dest, std::string name, const sol::object& data, bool fromLocal) {
             cp->newEvents.push_back({ std::move(dest), std::move(name),
                 LuaUtil::serialize(data, fromLocal ? &cp->localSerializer : &cp->globalSerializer) });
@@ -582,6 +756,7 @@ namespace mwlua
             return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
         };
         n["playerId"] = [cp] { return cp->player; };
+        n["isSynchronizedUpdateRunning"] = [cp] { return cp->runningSync; };
         n["isActive"] = [cp](const std::string& id) { return cp->active.count(id) > 0 || id == cp->player; };
         n["hasLocalScripts"] = [cp](const std::string& id) { return cp->locals.count(id) > 0; };
         n["util"] = c.util; // ten sam pakiet co openmw.util skryptów (jedna rejestracja typów wektorów)
@@ -608,6 +783,44 @@ namespace mwlua
             return r.get<sol::object>();
         };
         n["makeReadOnly"] = [](sol::table t) { return LuaUtil::makeReadOnly(t); };
+        // biblioteka wewnętrzna portu (godot/mwlua/mwport/*.lua) w środowisku bibliotek wewnętrznych
+        n["loadInternal"] = [cp](std::string_view name) {
+            sol::function f = cp->lua->loadInternalLib(name);
+            sol::set_environment(cp->lua->newInternalLibEnvironment(), f);
+            return f;
+        };
+        // LuaUi::isValidContent: tabela z ui.content (metatablica z __Content; content.lua ukrywa ją przez __metatable)
+        n["isUiContent"] = [](const sol::object& o) {
+            if (o.get_type() != sol::type::table)
+                return false;
+            sol::table t = o;
+            return t.traverse_get<sol::optional<bool>>(sol::metatable_key, "__Content").value_or(false);
+        };
+        n["callInterface"] = [cp](const std::string& id, std::string_view iface, std::string_view fn,
+                                  sol::object a, sol::object b) -> sol::object {
+            LocalScripts* ls = cp->local(id);
+            if (!ls)
+                return sol::lua_nil;
+            return ls->interfaceCall(iface, fn, a, b);
+        };
+        n["newProxy"] = [](sol::table impl) { return PortProxy{ sol::main_table(impl) }; };
+        n["isCallback"] = [](const sol::object& o) { return LuaUtil::Callback::isLuaCallback(o); };
+        // KeyEvent (SDL_Keysym) dla zdarzeń klawiatury widżetów UI
+        n["makeKeyEvent"] = [](int sym, int scancode, int mod) {
+            SDL_Keysym k{};
+            k.sym = SDL_Keycode(sym);
+            k.scancode = SDL_Scancode(scancode);
+            k.mod = uint16_t(mod);
+            return k;
+        };
+        // LuaManager::addUIMessage / addInGameConsoleMessage – wyświetlane w synchronized_update
+        n["addUIMessage"] = [cp](std::string msg, std::string mode) { cp->uiMessages.push_back({ std::move(msg), std::move(mode) }); };
+        n["addConsoleMessage"] = [cp](std::string msg, sol::table color) {
+            Array c;
+            for (int i = 1; i <= 3; ++i)
+                c.push_back(color.get_or(i, 1.0));
+            cp->consoleMessages.push_back({ std::move(msg), c });
+        };
         n["makeStrictReadOnly"] = [](sol::table t) { return LuaUtil::makeStrictReadOnly(t); };
         n["debugTraceback"] = [cp] { return cp->lua->debugTraceback(); };
         n["memoryUsage"] = [](sol::this_state ts) { return lua_gc(ts, LUA_GCCOUNT, 0) * 1024 + lua_gc(ts, LUA_GCCOUNTB, 0); };
@@ -679,7 +892,14 @@ namespace mwlua
         c.active.clear();
         c.objects.clear();
         c.globals.reset();
+        c.menu.reset();
+        c.inputActions.clear(true);
+        c.inputTriggers.clear(true);
+        c.globalStoragePtr.reset();
+        c.playerStoragePtr.reset();
         c.lua.reset();
+        c.globalStoragePtr = std::make_unique<LuaUtil::LuaStorage>();
+        c.playerStoragePtr = std::make_unique<LuaUtil::LuaStorage>();
         c.vfs = std::make_unique<VFS::Manager>();
         for (int i = 0; i < data_dirs.size(); ++i)
             c.vfs->addArchive(std::make_unique<VFS::FileSystemArchive>(std::filesystem::path(utf8(data_dirs[i]))));
@@ -705,12 +925,18 @@ namespace mwlua
             c.lua->addCommonPackage("openmw.async",
                 LuaUtil::getAsyncPackageInitializer(
                     s, [cp] { return cp->simTime; }, [cp] { return cp->gameTime; }));
+            // initCommonPackages: openmw.markup, openmw.vfs (oryginalne powiązania z jawnym VFS)
+            c.lua->addCommonPackage("openmw.markup", mwlua::initMarkupPackage(s, c.vfs.get()));
+            c.lua->addCommonPackage("openmw.vfs", MWLua::initVFSPackage(s, c.vfs.get()));
             registerObjectTypes(c, s);
         });
         c.globals = std::make_unique<GlobalScripts>(c.lua.get());
         c.globals->setSerializer(&c.globalSerializer);
         c.globals->setSavedDataDeserializer(&c.globalSerializer);
         c.globals->setAutoStartConf(c.conf.getGlobalConf());
+        c.menu = std::make_unique<MenuScripts>(c.lua.get());
+        c.menu->setSerializer(&c.globalSerializer);
+        c.menu->setAutoStartConf(c.conf.getMenuConf());
         return true;
     }
 
@@ -748,16 +974,84 @@ namespace mwlua
             c.gameMode = true;
             c.host = host;
             setupCommon(c, lua_libs, port_libs, data_dirs, omwscripts, st, bool(settings.get("lua profiler", true)));
-            c.lua->protectedCall([&](LuaUtil::LuaView&) {
+            // OMW::Engine::prepareEngine: L10n::Manager z [General] preferred locales, gmst overrides l10n;
+            // GMST (typ string) z rekordów gry przez gospodarza
+            c.l10n = std::make_unique<L10n::Manager>(c.vfs.get());
+            std::vector<std::string> locales;
+            {
+                PackedStringArray pl = String(settings.get("preferred locales", "en")).split(",", false);
+                for (int i = 0; i < pl.size(); ++i)
+                    locales.push_back(utf8(pl[i].strip_edges()));
+            }
+            c.l10n->setPreferredLocales(locales, bool(settings.get("gmst overrides l10n", true)));
+            Core* cp = &c;
+            c.l10n->setGmstLoader([cp](std::string_view name) -> const std::string* {
+                auto it = cp->gmstStrings.find(name);
+                if (it != cp->gmstStrings.end())
+                    return &it->second;
+                if (cp->host == nullptr)
+                    return nullptr;
+                Array args;
+                args.push_back(gstr(name));
+                Variant r = cp->host->call("lua_call", "core.gmstString", args);
+                if (r.get_type() != Variant::STRING)
+                {
+                    std::cout << "[E] GMST " << name << " not found\n";
+                    return nullptr;
+                }
+                return &cp->gmstStrings.emplace(std::string(name), utf8(String(r))).first->second;
+            });
+            c.storageDir = utf8(String(settings.get("storage dir", "")));
+            c.inputCtx.actions = &c.inputActions;
+            c.inputCtx.triggers = &c.inputTriggers;
+            c.inputCtx.host = [cp](const char* op, sol::object arg) -> sol::object {
+                Array args;
+                if (arg.valid() && arg != sol::lua_nil)
+                    args.push_back(fromLua(arg));
+                Variant r = cp->host->call("lua_call", String(op), args);
+                return toLua(cp->lua->unsafeState(), r);
+            };
+            c.lua->protectedCall([&](LuaUtil::LuaView& view) {
                 sol::state_view s = c.lua->unsafeState();
+                registerInputTypes(s);
+                LuaUtil::LuaStorage::initLuaBindings(view);
+                sol::table n = makeNative(c, s);
+                sol::table storage(s, sol::create);
+                storage["global"] = LuaUtil::LuaStorage::initGlobalPackage(view, c.globalStoragePtr.get());
+                storage["menu"] = LuaUtil::LuaStorage::initMenuPackage(view, c.globalStoragePtr.get(), c.playerStoragePtr.get());
+                storage["local"] = LuaUtil::LuaStorage::initLocalPackage(view, c.globalStoragePtr.get());
+                storage["player"] = LuaUtil::LuaStorage::initPlayerPackage(view, c.globalStoragePtr.get(), c.playerStoragePtr.get());
+                n["storage"] = storage;
+                n["l10n"] = LuaUtil::initL10nLoader(s, c.l10n.get());
+                sol::table input(s, sol::create);
+                input["player"] = initInputPackage(s, c.inputCtx, false);
+                input["menu"] = initInputPackage(s, c.inputCtx, true);
+                n["input"] = input;
+                n["scancodeName"] = [](int code) { return std::string(scancodeName(code)); };
                 sol::function loader = c.lua->loadInternalLib("mwport.api");
                 sol::environment env = c.lua->newInternalLibEnvironment();
                 sol::set_environment(env, loader);
-                sol::table api = LuaUtil::call(loader, makeNative(c, s)).get<sol::table>();
+                sol::table api = LuaUtil::call(loader, n).get<sol::table>();
                 c.api = sol::main_table(api);
                 sol::table pkgs = c.api["globalPackages"]();
                 for (auto& kv : pkgs)
                     c.globals->addPackage(kv.first.as<std::string>(), kv.second);
+                sol::table mpkgs = c.api["menuPackages"]();
+                for (auto& kv : mpkgs)
+                    c.menu->addPackage(kv.first.as<std::string>(), kv.second);
+                // LuaManager::initPostLoad / loadPermanentStorage
+                c.playerStoragePtr->setActive(true);
+                c.globalStoragePtr->setActive(true);
+                if (!c.storageDir.empty())
+                {
+                    std::filesystem::path dir(c.storageDir);
+                    if (std::filesystem::exists(dir / "global_storage.bin"))
+                        c.globalStoragePtr->load(view.sol(), dir / "global_storage.bin");
+                    if (std::filesystem::exists(dir / "player_storage.bin"))
+                        c.playerStoragePtr->load(view.sol(), dir / "player_storage.bin");
+                }
+                c.globalStoragePtr->setActive(false);
+                c.menu->addAutoStartedScripts();
             });
             return true;
         }
@@ -803,9 +1097,13 @@ namespace mwlua
         Capture cap(c);
         try
         {
+            // LuaManager::newGameStarted, potem StateManager::newGame → gameLoaded (onStateChanged w MENU)
+            c.globalStoragePtr->setActive(true);
+            c.inputEvents.clear();
             c.globals->addAutoStartedScripts();
             c.globalStarted = true;
             c.newGameStarted = true;
+            c.lua->protectedCall([&](LuaUtil::LuaView&) { c.menu->stateChanged(); });
         }
         catch (const std::exception& e)
         {
@@ -822,9 +1120,11 @@ namespace mwlua
         try
         {
             // LuaManager::gameLoaded: skrypty globalne bez zapisu (nowe mody) – onInit
+            c.globalStoragePtr->setActive(true);
             if (!c.globalStarted)
                 c.globals->addAutoStartedScripts();
             c.globalStarted = true;
+            c.lua->protectedCall([&](LuaUtil::LuaView&) { c.menu->stateChanged(); });
         }
         catch (const std::exception& e)
         {
@@ -1007,6 +1307,21 @@ namespace mwlua
                         if (LocalScripts* ls = c.local(e.actor))
                             ls->onConsume(PortObj{ e.item, ObjKind::Local });
                     }
+                    else if constexpr (std::is_same_v<T, EvSkillUse>)
+                    {
+                        if (LocalScripts* ls = c.local(e.actor))
+                            ls->onSkillUse(e.skill, e.useType, e.scale);
+                    }
+                    else if constexpr (std::is_same_v<T, EvSkillLevelUp>)
+                    {
+                        if (LocalScripts* ls = c.local(e.actor))
+                            ls->onSkillLevelUp(e.skill, e.source);
+                    }
+                    else if constexpr (std::is_same_v<T, EvJailTimeServed>)
+                    {
+                        if (LocalScripts* ls = c.local(e.actor))
+                            ls->onJailTimeServed(e.days);
+                    }
                 },
                 ev);
         }
@@ -1052,6 +1367,7 @@ namespace mwlua
             c.newEvents.clear();
             if (!paused)
             {
+                c.menu->processTimers(simulation_time, game_time);
                 c.globals->processTimers(simulation_time, game_time);
                 std::vector<std::string> act(c.active.begin(), c.active.end());
                 for (const std::string& id : act)
@@ -1103,8 +1419,60 @@ namespace mwlua
                     c.newGameStarted = false;
                     c.globals->newGameStarted();
                 }
-                if (LocalScripts* ls = c.local(c.player))
-                    ls->onFrame(c.paused ? 0.f : float(c.frameDuration));
+                struct SyncGuard
+                {
+                    bool& v;
+                    SyncGuard(bool& b)
+                        : v(b)
+                    {
+                        v = true;
+                    }
+                    ~SyncGuard() { v = false; }
+                } syncGuard(c.runningSync);
+                // Zdarzenia wejścia w synchronizedUpdate (mniejsze opóźnienie): MENU zawsze, gracz poza menu głównym
+                LocalScripts* player = c.local(c.player);
+                {
+                    std::vector<PortInputEvent> mev;
+                    mev.swap(c.menuInputEvents);
+                    for (const PortInputEvent& e : mev)
+                        c.menu->processInputEvent(e);
+                    std::vector<PortInputEvent> pev;
+                    pev.swap(c.inputEvents);
+                    if (player && !c.mainMenu)
+                        for (const PortInputEvent& e : pev)
+                            player->processInputEvent(e);
+                    // LuaEvents::callMenuEventHandlers
+                    std::vector<Event> mevs;
+                    mevs.swap(c.menuEvents);
+                    for (const Event& e : mevs)
+                        c.menu->receiveEvent(e.name, e.data);
+                    float frameDuration = c.paused ? 0.f : float(c.frameDuration);
+                    c.inputActions.update(frameDuration);
+                    c.menu->onFrame(frameDuration);
+                    if (player)
+                        player->onFrame(frameDuration);
+                }
+                if (c.host && (!c.uiMessages.empty() || !c.consoleMessages.empty()))
+                {
+                    auto msgs = std::move(c.uiMessages);
+                    c.uiMessages.clear();
+                    for (auto& [m, mode] : msgs)
+                    {
+                        Array a;
+                        a.push_back(gstr(m));
+                        a.push_back(gstr(mode));
+                        c.host->call("lua_call", "ui.messageBox", a);
+                    }
+                    auto cmsgs = std::move(c.consoleMessages);
+                    c.consoleMessages.clear();
+                    for (auto& [m, col] : cmsgs)
+                    {
+                        Array a;
+                        a.push_back(gstr(m));
+                        a.push_back(col);
+                        c.host->call("lua_call", "ui.printToConsole", a);
+                    }
+                }
                 // LuaManager::applyDelayedActions
                 c.applyingActions = true;
                 std::vector<DelayedAction> acts;
@@ -1121,6 +1489,12 @@ namespace mwlua
                 c.applyingActions = false;
                 if (c.gameMode)
                     c.api["invalidate"]();
+                if (c.delayedUiModeArg)
+                {
+                    if (LocalScripts* ls = c.local(c.player))
+                        ls->uiModeChanged(*c.delayedUiModeArg, true);
+                    c.delayedUiModeArg.reset();
+                }
             });
         }
         catch (const std::exception& e)
@@ -1243,10 +1617,12 @@ namespace mwlua
             {
                 std::string id = utf8(String(keys[i]));
                 LocalScripts* ls = c.local(id);
+                // LuaManager::readRecord: skrypty gracza wczytywane przed setupPlayer (gracz portu – sid „player”)
+                bool isPlayer = id == c.player || (c.player.empty() && id == "player");
                 if (!ls)
                 {
-                    ls = createLocal(c, id, id == c.player);
-                    if (id == c.player)
+                    ls = createLocal(c, id, isPlayer);
+                    if (isPlayer)
                         ls->setAutoStartConf(c.conf.getPlayerConf());
                     else if (types.has(keys[i]))
                     {
@@ -1295,6 +1671,14 @@ namespace mwlua
             c.globalStarted = false;
             c.newGameStarted = false;
             c.player.clear();
+            c.delayedUiModeArg.reset();
+            // LuaManager::clear: magazyn (sekcje tymczasowe, callbacki), rejestry wejścia
+            c.globalStoragePtr->setActive(true);
+            c.globalStoragePtr->clearTemporaryAndRemoveCallbacks();
+            c.globalStoragePtr->setActive(false);
+            c.playerStoragePtr->clearTemporaryAndRemoveCallbacks();
+            c.inputActions.clear();
+            c.inputTriggers.clear();
             if (c.gameMode)
                 c.api["clear"]();
         });
@@ -1409,8 +1793,219 @@ namespace mwlua
         return runSnippet(*mCore, utf8(code), utf8(sid));
     }
 
+    // --- etap 11B ---------------------------------------------------------------------------------------------
+
+    void MWLuaRuntime::input_event(int type, const Variant& value, bool to_player)
+    {
+        Core& c = *mCore;
+        if (!c.lua || type < 0 || type > PortInputEvent::MouseWheel)
+            return;
+        PortInputEvent e;
+        e.mType = decltype(e.mType)(type);
+        if (type == PortInputEvent::KeyPressed || type == PortInputEvent::KeyReleased)
+        {
+            Dictionary d = value;
+            SDL_Keysym k{};
+            k.sym = SDL_Keycode(int64_t(d.get("sym", 0)));
+            k.scancode = SDL_Scancode(int64_t(d.get("scancode", 0)));
+            k.mod = uint16_t(int64_t(d.get("mod", 0)));
+            e.mValue = k;
+        }
+        else if (type == PortInputEvent::MouseWheel)
+        {
+            Dictionary d = value;
+            e.mValue = PortInputEvent::WheelChange{ int(d.get("x", 0)), int(d.get("y", 0)) };
+        }
+        else
+            e.mValue = int(int64_t(value));
+        if (to_player)
+            c.inputEvents.push_back(e);
+        c.menuInputEvents.push_back(e);
+    }
+
+    void MWLuaRuntime::set_main_menu(bool main_menu)
+    {
+        mCore->mainMenu = main_menu;
+    }
+
+    void MWLuaRuntime::ui_mode_changed(const String& arg)
+    {
+        Core& c = *mCore;
+        if (c.player.empty())
+            return;
+        std::string a = utf8(arg);
+        if (c.applyingActions)
+        {
+            c.delayedUiModeArg = a;
+            return;
+        }
+        Capture cap(c);
+        if (LocalScripts* ls = c.local(c.player))
+            c.lua->protectedCall([&](LuaUtil::LuaView&) { ls->uiModeChanged(a, false); });
+    }
+
+    void MWLuaRuntime::skill_used(const String& actor, const String& skill, int use_type, double scale)
+    {
+        mCore->engineEvents.push_back(EvSkillUse{ utf8(actor), utf8(skill), use_type, float(scale) });
+    }
+
+    void MWLuaRuntime::skill_level_up(const String& actor, const String& skill, const String& source)
+    {
+        mCore->engineEvents.push_back(EvSkillLevelUp{ utf8(actor), utf8(skill), utf8(source) });
+    }
+
+    void MWLuaRuntime::jail_time_served(const String& actor, int days)
+    {
+        mCore->engineEvents.push_back(EvJailTimeServed{ utf8(actor), days });
+    }
+
+    void MWLuaRuntime::actor_died(const String& actor)
+    {
+        Core& c = *mCore;
+        if (!c.lua || actor.is_empty())
+            return;
+        c.newEvents.push_back({ utf8(actor), "Died", std::string() }); // LuaEvents::Local, dane puste
+    }
+
+    void MWLuaRuntime::game_ended()
+    {
+        Core& c = *mCore;
+        if (!c.menu)
+            return;
+        Capture cap(c);
+        c.lua->protectedCall([&](LuaUtil::LuaView&) { c.menu->stateChanged(); });
+    }
+
+    void MWLuaRuntime::no_game()
+    {
+        Core& c = *mCore;
+        if (!c.menu)
+            return;
+        clear();
+        Capture cap(c);
+        c.lua->protectedCall([&](LuaUtil::LuaView&) { c.menu->stateChanged(); });
+    }
+
+    bool MWLuaRuntime::console_command(const String& mode, const String& command, const String& selected)
+    {
+        // LuaManager::handleConsoleCommand: najpierw MENU, potem gracz (z zaznaczonym obiektem)
+        Core& c = *mCore;
+        if (!c.menu)
+            return false;
+        Capture cap(c);
+        bool processed = false;
+        c.lua->protectedCall([&](LuaUtil::LuaView& view) {
+            processed = c.menu->consoleCommand(utf8(mode), utf8(command));
+            if (LocalScripts* ls = c.local(c.player))
+            {
+                sol::object sel = selected.is_empty()
+                    ? sol::object(sol::lua_nil)
+                    : sol::make_object(view.sol(), PortObj{ utf8(selected), ObjKind::Local });
+                if (ls->consoleCommand(utf8(mode), utf8(command), sel))
+                    processed = true;
+            }
+        });
+        return processed;
+    }
+
+    bool MWLuaRuntime::ui_event(const String& node, const String& name, const Variant& arg)
+    {
+        Core& c = *mCore;
+        if (!c.gameMode)
+            return true;
+        Capture cap(c);
+        bool propagate = true;
+        try
+        {
+            c.lua->protectedCall([&](LuaUtil::LuaView& view) {
+                sol::object r = c.api["uiDispatch"](utf8(node), utf8(name), toLua(view.sol(), arg));
+                propagate = r.is<bool>() && r.as<bool>();
+            });
+        }
+        catch (const std::exception& e)
+        {
+            std::cout << "[W] " << utf8(name) << " event propagation has failed: " << e.what() << "\n";
+            propagate = false;
+        }
+        return propagate;
+    }
+
+    void MWLuaRuntime::send_menu_event(const String& name, const Variant& data)
+    {
+        Core& c = *mCore;
+        if (!c.lua)
+            return;
+        Capture cap(c);
+        c.lua->protectedCall([&](LuaUtil::LuaView&) {
+            c.menuEvents.push_back(
+                { "menu", utf8(name), LuaUtil::serialize(toLua(c.lua->unsafeState(), data)) });
+        });
+    }
+
+    void MWLuaRuntime::save_permanent_storage()
+    {
+        Core& c = *mCore;
+        if (!c.lua || c.storageDir.empty())
+            return;
+        Capture cap(c);
+        try
+        {
+            std::filesystem::path dir(c.storageDir);
+            std::filesystem::create_directories(dir);
+            c.lua->protectedCall([&](LuaUtil::LuaView& view) {
+                if (c.globalStarted)
+                    c.globalStoragePtr->save(view.sol(), dir / "global_storage.bin");
+                c.playerStoragePtr->save(view.sol(), dir / "player_storage.bin");
+            });
+        }
+        catch (const std::exception& e)
+        {
+            std::cout << "ERROR storage: " << e.what() << "\n";
+        }
+    }
+
+    Variant MWLuaRuntime::run_menu_snippet(const String& code)
+    {
+        return runSnippet(*mCore, utf8(code), "\x01menu");
+    }
+
+    Dictionary MWLuaRuntime::input_action_values()
+    {
+        Core& c = *mCore;
+        Dictionary d;
+        if (!c.lua)
+            return d;
+        c.lua->protectedCall([&](LuaUtil::LuaView&) {
+            for (std::optional<std::string> k = c.inputActions.firstKey(); k; k = c.inputActions.nextKey(*k))
+            {
+                auto info = c.inputActions[*k];
+                if (info)
+                    d[gstr(*k)] = fromLua(c.inputActions.valueOfType(*k, info->mType));
+            }
+        });
+        return d;
+    }
+
     void MWLuaRuntime::_bind_methods()
     {
+        ClassDB::bind_method(D_METHOD("input_event", "type", "value", "to_player"), &MWLuaRuntime::input_event);
+        ClassDB::bind_method(D_METHOD("set_main_menu", "main_menu"), &MWLuaRuntime::set_main_menu);
+        ClassDB::bind_method(D_METHOD("ui_mode_changed", "arg"), &MWLuaRuntime::ui_mode_changed);
+        ClassDB::bind_method(
+            D_METHOD("skill_used", "actor", "skill", "use_type", "scale"), &MWLuaRuntime::skill_used);
+        ClassDB::bind_method(
+            D_METHOD("skill_level_up", "actor", "skill", "source"), &MWLuaRuntime::skill_level_up);
+        ClassDB::bind_method(D_METHOD("jail_time_served", "actor", "days"), &MWLuaRuntime::jail_time_served);
+        ClassDB::bind_method(D_METHOD("actor_died", "actor"), &MWLuaRuntime::actor_died);
+        ClassDB::bind_method(D_METHOD("game_ended"), &MWLuaRuntime::game_ended);
+        ClassDB::bind_method(D_METHOD("no_game"), &MWLuaRuntime::no_game);
+        ClassDB::bind_method(
+            D_METHOD("console_command", "mode", "command", "selected"), &MWLuaRuntime::console_command);
+        ClassDB::bind_method(D_METHOD("send_menu_event", "name", "data"), &MWLuaRuntime::send_menu_event);
+        ClassDB::bind_method(D_METHOD("ui_event", "node", "name", "arg"), &MWLuaRuntime::ui_event);
+        ClassDB::bind_method(D_METHOD("save_permanent_storage"), &MWLuaRuntime::save_permanent_storage);
+        ClassDB::bind_method(D_METHOD("run_menu_snippet", "code"), &MWLuaRuntime::run_menu_snippet);
+        ClassDB::bind_method(D_METHOD("input_action_values"), &MWLuaRuntime::input_action_values);
         ClassDB::bind_method(D_METHOD("setup", "lua_libs", "data_dirs", "omwscripts"), &MWLuaRuntime::setup);
         ClassDB::bind_method(
             D_METHOD("setup_game", "lua_libs", "port_libs", "data_dirs", "omwscripts", "host", "settings"),
