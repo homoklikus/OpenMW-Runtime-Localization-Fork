@@ -352,6 +352,7 @@ func _ready() -> void:
 	sun.shadow_enabled = true
 	add_child(sun)
 	wm.load(data_root)
+	_apply_storm_gmst()
 	apply()
 
 ## Cienie słońca: kaskady PSSM (4 przy średniej i wysokiej), zasięg i rozdzielczość wg jakości, łagodne
@@ -377,9 +378,19 @@ func configure_shadows(q: String) -> void:
 	sun.shadow_blur = 1.0
 
 ## Ponowne wczytanie wartości pogody (po ustawieniu data_root).
+## GMST fStromWindSpeed (Weather::mIsStorm = Wind_Speed > próg, WeatherManager::addWeather) – z rekordów gry.
+func _apply_storm_gmst() -> void:
+	if main == null or main.get("builder") == null or main.builder == null or main.builder.get("actors") == null:
+		return
+	var g = main.builder.actors.record("gmst", "fstromwindspeed")
+	if g is Dictionary and not g.is_empty() and g.has("value"):
+		wm.storm_wind_speed = float(g.value)
+		wm.build_weathers()
+
 func load_weather(root: String) -> void:
 	data_root = root
 	wm.load(root)
+	_apply_storm_gmst()
 	_tex_cache.clear()
 	apply()
 
@@ -395,6 +406,7 @@ func _process(delta: float) -> void:
 func _process_perf_impl(delta: float) -> void:
 	if interior:
 		_update_water({}, Vector3.UP)
+		wm.reset_wind()                 # WeatherManager::update we wnętrzu: mWindSpeed = 0
 	if not interior:
 		wm.update_transition(delta)
 		flash = wm.thunder(delta, get_tree().paused)
@@ -458,7 +470,8 @@ func apply() -> void:
 	var want: int = wm.idx(weather)
 	if (wm.in_transition() and want != wm.next_w) or (not wm.in_transition() and want != wm.current):
 		wm.add_transition(want)
-	var r: Dictionary = wm.compute(game_hour).duplicate()
+	var r: Dictionary = wm.compute(game_hour, true).duplicate()
+	in_storm = bool(r.get("is_storm", false))    # WeatherManager::mIsStorm (tylko na zewnątrz – we wnętrzu bez zmian)
 	if flash > 0.0:
 		# błysk burzy (calculateWeatherResult): + flash do mgły, otoczenia i słońca
 		var fc := Color(flash, flash, flash, 0.0)
@@ -501,9 +514,7 @@ func apply() -> void:
 		setup_cloud_dome()
 	# Weather::mStormDirection: kopuła obracana z kierunku domyślnego (północ) w kierunek burzy (popiół, zaraza)
 	var sdir := Vector3(0, 1, 0)
-	if int(r.get("particle_effect", -1)) in [6, 7] and main != null and main.get("player") != null and main.player != null:
-		var pp := MWCoords.godot_to_mw(main.player.global_position)
-		sdir = Vector3(pp.x - 25000.0, pp.y - 70000.0, 0.0).normalized()
+	sdir = storm_direction(String(r.get("particle_effect_path", "")))
 	sky_mat.set_shader_parameter("cloud_yaw", cloud_yaw_for(sdir))
 	var st := _tex("tx_sun_05.dds")
 	sky_mat.set_shader_parameter("sun_tex", st)
@@ -693,6 +704,18 @@ func _apply_sunglare(to_sun: Vector3, glare_view: float) -> void:
 				"flash_scale": snappedf(sunglare.flash_scale, 0.001), "flash_opacity": snappedf(sunglare.flash_opacity, 0.001),
 				"angle": snappedf(ang, 0.1), "mask": sunglare.mask.size(), "sun_elev": snappedf(rad_to_deg(asin(to_sun.y)), 0.1)}))
 
+## calculateStormDirection: efekt [Models] weatherashcloud / weatherblightcloud – od Czerwonej Góry (25000, 70000)
+## do gracza, inaczej Weather::defaultDirection (0, 1, 0). Porównanie ścieżek dokładne (jak std::string w OpenMW).
+var storm_dir := Vector3(0, 1, 0)      # WeatherManager::mStormDirection (ostatnie obliczenie, MW)
+var in_storm := false                  # WeatherManager::isInStorm
+func storm_direction(effect_path: String) -> Vector3:
+	var sd := Vector3(0, 1, 0)
+	if effect_path in wm.ASH_EFFECTS and main != null and main.get("player") != null and main.player != null:
+		var pp := MWCoords.godot_to_mw(main.player.global_position)
+		sd = Vector3(pp.x - 25000.0, pp.y - 70000.0, 0.0).normalized()
+	storm_dir = sd
+	return sd
+
 ## Opady (SkyManager::setWeather): deszcz i efekty cząsteczkowe przy kamerze; kierunek burzy popiołu/zarazy od
 ## Czerwonej Góry (25000, 70000) do gracza (calculateStormDirection), inaczej (0, 1, 0).
 var precip = null
@@ -705,10 +728,7 @@ func _apply_precip(r: Dictionary) -> void:
 		add_child(precip)
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	precip.camera = cam
-	var sd := Vector3(0, 1, 0)
-	if int(r.get("particle_effect", -1)) in [6, 7] and main != null and main.get("player") != null and main.player != null:
-		var pp := MWCoords.godot_to_mw(main.player.global_position)
-		sd = Vector3(pp.x - 25000.0, pp.y - 70000.0, 0.0).normalized()
+	var sd := storm_direction(String(r.get("particle_effect_path", "")))
 	var rr := r.duplicate()
 	rr["storm_dir"] = sd
 	var light: Color = (r.ambient as Color) + (r.sun as Color) * 0.5
@@ -900,7 +920,7 @@ func set_interior(cell: Dictionary) -> void:
 	interior = not cell.is_empty() and cell.get("interior", false) and not cell.get("behave_like_exterior", false)
 	_interior_cell = cell
 	if interior and precip != null:
-		precip.set_weather({"rain": false, "particle_effect": -1}, Color.WHITE)      # wnętrze: bez opadów
+		precip.set_weather({"rain": false, "particle_effect_path": ""}, Color.WHITE)      # wnętrze: bez opadów
 	if interior and sunglare != null:
 		sunglare.update(null, Vector3.UP, 0.0, 0.0, false, 1.0)                  # wnętrze: bez słońca
 	if interior:

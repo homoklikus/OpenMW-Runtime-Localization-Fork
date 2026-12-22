@@ -1,0 +1,9 @@
+{
+  "name": "types_d",
+  "description": "Etap 11B, blok D: Door.destCell/destPosition/destRotation, Lockable klucz i pułapka, Container.getCapacity/getEncumbrance, Miscellaneous.getSoul/setSoul, Item.setEnchantmentCharge, Player.setCrimeLevel, teleportacja, znak urodzenia, addTopic – OpenMW 0.51 i port.",
+  "mods": [],
+  "probe": "types_d_global.lua",
+  "builtin": true,
+  "timeout": 60,
+  "log_absent": ["Can't start", "failed. Lua error"]
+}

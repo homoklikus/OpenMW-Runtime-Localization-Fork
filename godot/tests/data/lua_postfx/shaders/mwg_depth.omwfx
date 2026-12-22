@@ -1,0 +1,16 @@
+// Etap 11B blok D: głębia i położenie w świecie (omw_GetLinearDepth, omw_GetWorldPosFromUV), światła przebiegu
+fragment main {
+    omw_In vec2 omw_TexCoord;
+    void main() {
+        float lin = omw_GetLinearDepth(omw_TexCoord) / omw.far;
+        vec3 wp = omw_GetWorldPosFromUV(omw_TexCoord);
+        // r: odległość liniowa / far, g: (oko − z punktu) / 1000, b: liczba świateł / 40
+        omw_FragColor = vec4(lin, clamp((omw.eyePos.z - wp.z) / 1000.0, 0.0, 1.0), float(omw_GetPointLightCount()) / 40.0, 1.0);
+    }
+}
+
+technique {
+    description = "Depth test";
+    passes = main;
+    pass_lights = true;
+}

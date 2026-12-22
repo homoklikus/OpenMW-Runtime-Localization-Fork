@@ -190,8 +190,9 @@ static func stacks_of(e: Dictionary) -> Array:
 		out.append(c - sum)
 	return out
 
-## addInitialItem: listy z flagą „każdy” i liczbą > 1 losowane osobno dla każdej sztuki; zagnieżdżone listy
-## rozwiązywane do przedmiotu; liczby ujemne (uzupełnianie u kupców) – liczone jako wartość bezwzględna.
+## addInitialItem: listy z flagą „każdy” i liczbą > 1 losowane osobno dla każdej sztuki (znak liczby zostaje);
+## zagnieżdżone listy rozwiązywane do przedmiotu. Liczba ujemna – stos uzupełniany (restocking, CellRef::getCount(false)
+## < 0): wpis z „restock” (ContainerStore::addItems/subtractItems zachowują znak przy łączeniu stosów).
 func _add_initial(out: Array, id: String, count: int, rng: RandomNumberGenerator, top := true) -> void:
 	if count == 0:
 		return
@@ -201,7 +202,7 @@ func _add_initial(out: Array, id: String, count: int, rng: RandomNumberGenerator
 		stats.leveled += 1
 		if top and absi(count) > 1 and (int(lev.get("flags", 0)) & ITEM_EACH) != 0:
 			for i in absi(count):
-				_add_initial(out, k, 1, rng, true)
+				_add_initial(out, k, 1 if count > 0 else -1, rng, true)
 			return
 		var pick := leveled_item(lev, rng, player_level)
 		if not pick.is_empty():
@@ -211,6 +212,14 @@ func _add_initial(out: Array, id: String, count: int, rng: RandomNumberGenerator
 		stats.missing += 1
 		return
 	_put(out, k, absi(count))
+	if count < 0:
+		for e in out:
+			if e.id == k:
+				e["restock"] = true
+
+## Stos uzupełniany u kupca (Item.isRestocking: CellRef::getCount(false) < 0).
+static func is_restocking(e: Dictionary) -> bool:
+	return bool(e.get("restock", false))
 
 ## Zawartość z rekordu (bez zmian z gry) – deterministyczna dla danego sid i ziarna.
 func base_contents(rec: Dictionary, sid: String) -> Array:
@@ -238,7 +247,8 @@ func ordered(items: Array) -> Array:
 	return out
 
 ## Przenosi count sztuk id z jednego inwentarza do drugiego (oba trafiają do GameState). Zwraca przeniesioną liczbę.
-func transfer(from_sid: String, from_rec: Dictionary, to_sid: String, to_rec: Dictionary, id: String, count: int) -> int:
+## trading: handel (ContainerItemModel::removeItem z mTrading) – stos uzupełniany kupca nie ubywa.
+func transfer(from_sid: String, from_rec: Dictionary, to_sid: String, to_rec: Dictionary, id: String, count: int, trading := false) -> int:
 	var src := contents(from_sid, from_rec)
 	var dst := contents(to_sid, to_rec)
 	var k := id.to_lower()
@@ -246,7 +256,8 @@ func transfer(from_sid: String, from_rec: Dictionary, to_sid: String, to_rec: Di
 	for e in src:
 		if e.id == k:
 			moved = mini(count, int(e.count))
-			_take(e, moved)
+			if not (trading and is_restocking(e)):
+				_take(e, moved)
 			break
 	if moved <= 0:
 		return 0

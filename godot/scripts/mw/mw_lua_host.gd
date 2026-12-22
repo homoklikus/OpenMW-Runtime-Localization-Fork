@@ -57,10 +57,15 @@ static func available() -> bool:
 
 ## data_dirs: katalogi VFS w kolejności OpenMW (data=), omwscripts: ścieżki plików .omwscripts (content=).
 ## Wbudowane skrypty OpenMW (godot/lua/omw) dochodzą jako pierwszy katalog danych, gdy builtin = true.
+var reload_requested := false       # LuaManager::mReloadAllScriptsRequested (debug.reloadLua, konsola „reloadlua”)
+var _setup_args := []
+
 func setup(data_dirs: PackedStringArray, omwscripts: PackedStringArray, settings := {}, builtin := false) -> bool:
 	if not available():
 		return false
-	runtime = ClassDB.instantiate("MWLuaRuntime")
+	_setup_args = [data_dirs, omwscripts, settings, builtin]
+	if runtime == null:
+		runtime = ClassDB.instantiate("MWLuaRuntime")     # przeładowanie: ten sam obiekt, setup_game od nowa
 	var root := ProjectSettings.globalize_path("res://")
 	var dirs := PackedStringArray()
 	var texts := PackedStringArray()
@@ -81,18 +86,46 @@ func setup(data_dirs: PackedStringArray, omwscripts: PackedStringArray, settings
 		"storage dir": main.saves_dir().get_base_dir() if main.has_method("saves_dir") else "",
 		"preferred locales": String(main.settings.get("preferred_locales", "en")) if main.get("settings") is Dictionary else "en"}
 	st.merge(settings, true)
-	ext = preload("res://scripts/mw/mw_lua_host_ext.gd").new(self)
-	ext.lua_ui_modes = builtin_scripts.has("scripts/omw/ui.lua")
-	ui_renderer = preload("res://scripts/mw/mw_lua_ui.gd").new()
-	ui_renderer.name = "LuaUI"
-	ui_renderer.host = self
-	ui_renderer.data_dirs = dirs
-	ext.ui = ui_renderer
-	if main is Node:
-		(main as Node).add_child(ui_renderer)
+	if ext == null:
+		ext = preload("res://scripts/mw/mw_lua_host_ext.gd").new(self)
+		ext.lua_ui_modes = builtin_scripts.has("scripts/omw/ui.lua")
+		ui_renderer = preload("res://scripts/mw/mw_lua_ui.gd").new()
+		ui_renderer.name = "LuaUI"
+		ui_renderer.host = self
+		ui_renderer.data_dirs = dirs
+		ext.ui = ui_renderer
+		if main is Node:
+			(main as Node).add_child(ui_renderer)
 	enabled = runtime.setup_game(root.path_join("lua/lua_libs"), root.path_join("mwlua"), dirs, texts, self, st)
 	_flush_log()
 	return enabled
+
+## LuaManager::reloadAllScriptsImpl: dane skryptów (globalnych, lokalnych, gracza) zapisane, konfiguracja
+## (.omwscripts) i skrypty wczytane od nowa (nowe środowisko Lua – pamięć podręczna skryptów porzucona), interfejs
+## Lua i akcje wejścia wyczyszczone, dane wczytane z powrotem (onLoad). Pamięć trwała zapisana wcześniej na dysk.
+func reload_all_scripts() -> void:
+	if not enabled or _setup_args.is_empty():
+		return
+	reload_requested = false
+	log_lines.append("[I] Reload Lua")
+	var data = runtime.save() if _player_set else null
+	runtime.save_permanent_storage()
+	if ui_renderer != null and ui_renderer.has_method("clear_all"):
+		ui_renderer.clear_all()                       # LuaUi::clearGameInterface / clearMenuInterface / clearSettings
+	var had_player := _player_set
+	var rs: Dictionary = (_setup_args[2] as Dictionary).duplicate()
+	rs["reload"] = had_player
+	var keep := _setup_args.duplicate()
+	setup(_setup_args[0], _setup_args[1], rs, _setup_args[3])
+	_setup_args = keep
+	_active.clear()
+	_dirty = true
+	_player_set = false
+	if had_player and data != null:
+		runtime.load(data)
+		_ensure_player()
+		runtime.game_loaded()
+	_flush_log()
 
 ## GameObject.id w Lua (ESM::RefNum::toString) dla identyfikatora obiektu portu – jak api.luaObjectId.
 func lua_object_id(sid: String) -> String:
@@ -198,6 +231,40 @@ func on_input(e: InputEvent) -> void:
 		runtime.input_event(2 if jb.pressed else 3, int(jb.button_index), to_player)
 	elif e is InputEventMouseMotion:
 		ext.mouse_move += (e as InputEventMouseMotion).relative
+
+## SDL_CONTROLLERTOUCHPAD{DOWN,MOTION,UP} → LuaManager::inputEvent(TouchPressed/Moved/Released): Godot daje stan
+## palców touchpadów kontrolerów (Input.get_joy_touchpad_*) – zdarzenia z różnicy względem poprzedniej klatki.
+## TouchEvent jak SDLUtil::TouchEvent: device = indeks touchpada, finger, x/y (0–1), pressure.
+var _touch_prev := {}
+
+func _to_player() -> bool:
+	return not (main.get("msgbox") != null and main.msgbox != null and is_instance_valid(main.msgbox) \
+		and main.msgbox.visible) and not (main.get("console") != null and main.console != null and main.console.is_open())
+
+func poll_touchpads() -> void:
+	if not enabled:
+		return
+	var now := {}
+	for dev in Input.get_connected_joypads():
+		for tp in Input.get_joy_num_touchpads(dev):
+			for f in Input.get_joy_touchpad_fingers(dev, tp):
+				var pos := Input.get_joy_touchpad_finger_position(dev, f, tp)
+				now["%d|%d|%d" % [dev, tp, f]] = {"device": tp, "finger": f, "x": pos.x, "y": pos.y,
+					"pressure": Input.get_joy_touchpad_finger_pressure(dev, f, tp)}
+	if now.is_empty() and _touch_prev.is_empty():
+		return
+	var tpl := _to_player()
+	for k in now:
+		if not _touch_prev.has(k):
+			runtime.input_event(5, now[k], tpl)
+		elif now[k] != _touch_prev[k]:
+			runtime.input_event(7, now[k], tpl)
+	for k in _touch_prev:
+		if not now.has(k):
+			var up: Dictionary = (_touch_prev[k] as Dictionary).duplicate()
+			up["pressure"] = 0.0
+			runtime.input_event(6, up, tpl)
+	_touch_prev = now
 
 ## MWGui → LuaManager::uiModeChanged (po każdej zmianie stosu trybów GUI)
 func on_ui_mode_changed(arg_sid := "") -> void:
@@ -332,12 +399,15 @@ func frame_end(dt: float, paused: bool) -> void:
 		return
 	if ext != null:
 		ext.mouse_move = Vector2.ZERO
+	poll_touchpads()
 	sync_scene()
 	# dt z _process jest już przeskalowane przez Engine.time_scale (skala czasu symulacji)
 	if not paused:
 		sim_time += dt
 	runtime.update_frame(dt, paused, sim_time, game_time())
 	_flush_log()
+	if reload_requested:
+		reload_all_scripts()                          # po akcjach opóźnionych bieżącej klatki
 
 func game_time() -> float:
 	if main.scripts == null:
@@ -511,7 +581,19 @@ func _freeze_equipment(owner: String) -> void:
 
 # --- protokół z warstwą API (native.host) ----------------------------------------------------------------
 
+## Obiekt z world.createObject umieszczony w świecie (teleport → obiekt dynamiczny dyn#N) zachowuje tożsamość
+## (ObjectId w OpenMW): stary identyfikator lua#N wskazuje obiekt w świecie, a listy zwracają lua#N.
+var placed_alias := {}              # dyn#N → lua#N
+
+func _alias(sid: String) -> String:
+	return String(placed_alias.get(sid, sid))
+
 func lua_call(op: String, args: Array) -> Variant:
+	if not args.is_empty() and args[0] is String and String(args[0]).begins_with("lua#"):
+		var pl = loose.get(String(args[0]), {}).get("placed")
+		if pl != null:
+			args = args.duplicate()
+			args[0] = String(pl)
 	match op:
 		"obj.info": return _obj_info(String(args[0]))
 		"obj.exists": return not _obj_info(String(args[0])) == null
@@ -605,10 +687,58 @@ func lua_call(op: String, args: Array) -> Variant:
 			_rebuild_nodes()
 			var ln = _nodes.get(String(args[0]))
 			return ln != null and main.interaction.is_locked(ln)
+		"lockable.key", "lockable.trap":
+			_rebuild_nodes()
+			var kn = _nodes.get(String(args[0]))
+			if kn == null:
+				return ""
+			var ex: Dictionary = main.interaction.extra_of(kn)
+			if op == "lockable.trap":
+				return main.interaction.trap(kn).to_lower()
+			return main.state.key_of(String(args[0]), String(ex.get("key", ""))).to_lower()
+		"lockable.setKey":
+			main.state.set_key(String(args[0]), String(args[1]).to_lower())
+			return null
+		"lockable.setTrap":
+			main.state.set_trap(String(args[0]), String(args[1]).to_lower())
+			return null
+		"door.dest":
+			_rebuild_nodes()
+			var dd = _nodes.get(String(args[0]))
+			if dd == null:
+				return null
+			var dex: Dictionary = main.interaction.extra_of(dd)
+			var dst = dex.get("door_dest")
+			if not (dst is Dictionary):
+				return {"teleport": false, "pos": [0, 0, 0], "rot": [0, 0, 0]}
+			var dcell := String(dex.get("door_dest_cell", ""))
+			var dpos: Array = dst.get("pos", [0, 0, 0])
+			var cid := ""
+			if dcell != "":
+				cid = dcell.to_lower()
+			else:
+				cid = "Esm3ExteriorCell:%d:%d" % [int(floor(float(dpos[0]) / 8192.0)), int(floor(float(dpos[1]) / 8192.0))]
+			return {"teleport": true, "pos": dpos, "rot": dst.get("rot", [0, 0, 0]), "cell": cid}
+		"container.capacity":
+			var cr := _record("container", _base_of(String(args[0])))
+			return float(cr.get("capacity", 0.0))
+		"container.encumbrance":
+			var inv2 = _inv()
+			return float(inv2.total_weight(_inv_items(String(args[0])))) if inv2 != null else 0.0
 		"lockable.lockLevel":
 			_rebuild_nodes()
 			var ln2 = _nodes.get(String(args[0]))
 			return absi(main.interaction.lock_level(ln2)) if ln2 != null else 0   # std::abs(getLockLevel())
+		"item.isRestocking":
+			# CellRef::getCount(false) < 0 – stos uzupełniany w inwentarzu kupca (obiekty w świecie: liczba dodatnia)
+			var rsid := String(args[0])
+			if not rsid.begins_with("inv|"):
+				return false
+			var rid := rsid.get_slice("|", 2)
+			for e in _inv_items(rsid.get_slice("|", 1)):
+				if String(e.id) == rid:
+					return _inv().is_restocking(e)
+			return false
 		"item.isCarriable":
 			# Class::isItem: przedmioty; światło – tylko z flagą Carry
 			var t := _type_of(String(args[0]))
@@ -619,6 +749,10 @@ func lua_call(op: String, args: Array) -> Variant:
 			var ic: Dictionary = main.state.refs.get(String(args[0]), {})
 			var ch = ic.get("charge", null)
 			return float(ch) if ch != null and float(ch) >= 0.0 else null
+		"item.setEnchantmentCharge":
+			# CellRef::setEnchantmentCharge (nil → -1: brak wartości, getEnchantmentCharge zwraca nil)
+			main.state._entry(String(args[0]))["charge"] = float(args[1]) if args[1] != null else -1.0
+			return null
 		"obj.activateBy":
 			_activate_by(String(args[0]), String(args[1]))
 			return null
@@ -630,8 +764,19 @@ func lua_call(op: String, args: Array) -> Variant:
 		"inv.findAll":
 			var f = _inv_find(String(args[0]), String(args[1]))
 			return [f] if f != null else []
-		"inv.isResolved": return true
-		"inv.resolve": return null
+		"inv.isResolved":
+			# ContainerStore::isResolved: aktorzy – fill() przy tworzeniu (rozwiązane); pojemniki – fillNonRandom do
+			# pierwszego otwarcia/resolve (port: zawartość w stanie gry = rozwiązana)
+			var rs := String(args[0])
+			if rs == "player" or _type_of(rs) in ["NPC", "Creature"]:
+				return true
+			return main.state.has_inventory(rs)
+		"inv.resolve":
+			# ContainerStore::resolve: listy poziomowane rozwiązane, zawartość zapisana w stanie gry
+			var rv := String(args[0])
+			if rv != "player" and not main.state.has_inventory(rv) and _inv() != null:
+				main.state.set_inventory(rv, _inv().contents(rv, _owner_rec(rv)))
+			return null
 		"actor.equipment": return _equipment(String(args[0]))
 		"actor.hasEquipped": return String(args[1]) in (_equipment(String(args[0])) as Dictionary).values()
 		"actor.setEquipment":
@@ -656,6 +801,14 @@ func lua_call(op: String, args: Array) -> Variant:
 						return ext.player_record()
 				"LevelledCreature": return _levc_record(String(args[1]))
 			return _record_lua(String(args[0]), String(args[1]))
+		"actor.draft":
+			return _actor_draft(String(args[0]), args[1], args[2], args[3] if args[3] is Dictionary else {})
+		"actor.createRecord":
+			# World::createRecord (ESMStore::insert): rekord z identyfikatorem generowanym, zapisywany z grą
+			if ext.content == null:
+				ext.content = preload("res://scripts/mw/mw_lua_content.gd").new(self)
+			var araw: Dictionary = (args[1] as Dictionary).duplicate(true)
+			return ext.content.create(TYPE_RECORD_FILE[String(args[0])], araw)
 		"record.ids":
 			match String(args[0]):
 				"Class", "Race":
@@ -716,6 +869,8 @@ func lua_call(op: String, args: Array) -> Variant:
 			return null
 		"mwscript.hasGlobal": return main.scripts != null and (main.state.globals.has(String(args[0]).to_lower()) \
 				or not _record("global", String(args[0]).to_lower()).is_empty())
+		"refid.known": return known_ref_id(String(args[0]))
+		"res.correct": return correct_resource_path(args[0], String(args[1]))
 		"game.initialized": return _player_set      # StateManager::getState() != State_NoGame
 		"game.quit":
 			push_warning("Quit requested by a Lua script.")
@@ -791,6 +946,9 @@ func _obj_info(sid: String):
 	var n = _nodes.get(sid)
 	var base_count := 1
 	var r: Dictionary = main.base_ref(sid) if main.has_method("base_ref") else {}
+	var se: Dictionary = main.state.refs.get(sid, {})
+	if r.is_empty() and se.has("ref"):
+		r = se["ref"]                                  # przeniesiona referencja z niewczytanej komórki źródłowej
 	if r.has("extra"):
 		base_count = int(r.extra.get("count", 1))
 	elif main.state.dynamic.has(sid):
@@ -803,6 +961,16 @@ func _obj_info(sid: String):
 			i.rotation = mw.rot
 		i.scale = float(mw.get("scale", 1.0))
 		i["cell"] = _cell_id(String(_node_cell.get(sid, "")))
+	elif se.has("cell"):
+		# przeniesiona do niewczytanej komórki: położenie i komórka ze stanu (World::moveObject)
+		var mw2: Dictionary = se.get("mw", {})
+		if mw2.has("pos"):
+			i.position = mw2.pos
+			i.rotation = mw2.rot
+			i.scale = float(mw2.get("scale", 1.0))
+		i["cell"] = _cell_id(String(se.cell))
+	if se.has("from"):
+		i["startingCell"] = _cell_id(String(se.from))
 	if r.has("mw"):
 		i["startingPosition"] = r.mw.pos
 		i["startingRotation"] = r.mw.rot
@@ -916,16 +1084,23 @@ func _teleport(sid: String, cell_id: String, p: Array, rot, on_ground: bool) -> 
 		var dsid: String = main.state.add_dynamic(String(l.base), key2, pos, r3, int(l.get("count", 1)))
 		l["deleted"] = true
 		l["placed"] = dsid
+		placed_alias[dsid] = sid
 		_dirty = true
 		return null
 	_rebuild_nodes()
 	var cur := String(_node_cell.get(sid, ""))
-	if cur != "" and _cell_key(cell_id) != cur and not (cur.begins_with("ext:") and _cell_key(cell_id).begins_with("ext:")):
-		log_lines.append("[E] Teleporting objects between cells is not supported in the port: " + sid)
-		return null
 	var n = _nodes.get(sid)
 	var r0: Vector3 = Vector3(float(rot[0]), float(rot[1]), float(rot[2])) if rot is Array \
 		else main.script_host._mw_rot({"sid": sid, "node": n})
+	var dest := _cell_key(cell_id)
+	if dest.begins_with("ext:"):
+		dest = "ext:%d,%d" % [int(floor(pos.x / 8192.0)), int(floor(pos.y / 8192.0))]
+	if cur != "" and dest != cur:
+		# World::moveObject do innej komórki – ten sam obiekt (sid), węzeł w komórce docelowej (gdy wczytana)
+		main.move_ref_to_cell(sid, dest, pos, r0, main.script_host.ref_scale({"sid": sid, "node": n}))
+		_dirty = true
+		runtime.object_teleported(sid)
+		return null
 	main.state.set_ref_mw(sid, pos, r0, main.script_host.ref_scale({"sid": sid, "node": n}))
 	if n != null and is_instance_valid(n):
 		(n as Node3D).global_position = MWCoords.mw_to_godot(pos)
@@ -1107,7 +1282,16 @@ func _record_ids(tname: String) -> Array:
 	var r = _records()
 	if file == "" or r == null:
 		return []
-	return r._all(file).keys()
+	var ids: Array = r._all(file).keys()
+	# ESMStore: rekord gracza jest też w części dynamicznej magazynu NPC (World::setupPlayer → insert), więc
+	# Store<NPC> zwraca „player” dwa razy – raz z danych, raz kopię gracza
+	if tname == "NPC" and _player_set and ids.has("player"):
+		ids.append("player")
+	# rekordy utworzone w grze (część dynamiczna magazynu, po kopii gracza – kolejność wstawiania)
+	if (file == "npc" or file == "creature") and main.get("state") != null and main.state.created.get(file) is Dictionary:
+		for cid in main.state.created[file]:
+			ids.append(String(cid))
+	return ids
 
 func _levc_list(id: String) -> Dictionary:
 	if main.get("builder") == null or main.builder == null:
@@ -1172,6 +1356,18 @@ func _record_exists(id: String) -> bool:
 			return true
 	return false
 
+## RefId::deserializeText dla zwykłego tekstu: StringRefId::deserializeExisting – identyfikator znany silnikowi
+## (wczytany z danych), inaczej pusty. Przybliżenie zbioru identyfikatorów: rekordy i obiekty danych.
+func known_ref_id(id: String) -> bool:
+	var k := id.to_lower()
+	if k == "" or _record_exists(k):
+		return k != ""
+	for f in ["script", "spell", "enchantment", "sound", "class", "race", "faction", "birthsign", "region", "global",
+			"skill", "magiceffect", "bodypart", "leveleditem"]:
+		if not _record(f, k).is_empty():
+			return true
+	return main.get("dialogue") != null and main.dialogue != null and main.dialogue._load().has(k)
+
 ## Rekord w układzie pól OpenMW (types/<typ>.cpp – record()).
 func _record_lua(tname: String, id: String):
 	var file: String = TYPE_RECORD_FILE.get(tname, "")
@@ -1180,6 +1376,16 @@ func _record_lua(tname: String, id: String):
 	var r := _record(file, id)
 	if r.is_empty():
 		return null
+	return _record_lua_raw(tname, id, r)
+
+## ESM::NPC::Services (loadnpc.hpp) – kolejność MWLua::ServiceNames (servicesoffered.hpp)
+const SERVICE_NAMES := [[0x00800, "Spells"], [0x08000, "Spellmaking"], [0x10000, "Enchanting"], [0x04000, "Training"],
+	[0x20000, "Repair"], [0x027ff, "Barter"], [0x00001, "Weapon"], [0x00002, "Armor"], [0x00004, "Clothing"],
+	[0x00008, "Books"], [0x00010, "Ingredients"], [0x00020, "Picks"], [0x00040, "Probes"], [0x00080, "Lights"],
+	[0x00100, "Apparatus"], [0x00200, "RepairItem"], [0x00400, "Misc"], [0x02000, "Potions"], [0x01000, "MagicItems"]]
+
+## Rekord w układzie pól OpenMW z rekordu portu (także szkic createRecordDraft – id pusty albo szablonu).
+func _record_lua_raw(tname: String, id: String, r: Dictionary):
 	var o := {"id": id, "name": String(r.get("name", "")), "mwscript": String(r.get("script", "")).to_lower() \
 		if r.get("script", "") != "" else null}
 	if r.has("model"):
@@ -1205,6 +1411,7 @@ func _record_lua(tname: String, id: String):
 			o["type"] = int(r.get("weapon_type", r.get("type", 0)))
 			o["health"] = int(r.get("health", 0))
 		"NPC":
+			o["isAutocalc"] = bool(r.get("autocalc_flag", false))   # ESM::NPC::Autocalc (flaga, nie układ NPDT)
 			o["race"] = String(r.get("race", "")).to_lower()
 			o["class"] = String(r.get("class", "")).to_lower()
 			o["hair"] = String(r.get("hair", "")).to_lower()
@@ -1218,6 +1425,8 @@ func _record_lua(tname: String, id: String):
 			o["primaryFactionRank"] = int(r.get("rank", 0)) + 1 if r.get("faction", "") != "" else 0
 			o["bloodType"] = int(r.get("blood", 0))            # ESM::NPC::mBloodType
 		"Creature":
+			o["baseCreature"] = String(r.get("original", "")).to_lower()    # mOriginal.serializeText()
+			o["baseGold"] = int(r.get("gold", 0))
 			o["type"] = int(r.get("creature_type", 0))
 			o["soulValue"] = int(r.get("soul", 0))
 			o["isEssential"] = bool(r.get("essential", false))
@@ -1234,7 +1443,127 @@ func _record_lua(tname: String, id: String):
 			o["canSwim"] = bool(r.get("swims", false))
 			o["canWalk"] = bool(r.get("walks", false))
 			o["canUseWeapons"] = bool(r.get("weapon_and_shield", false))
+	if tname == "NPC" or tname == "Creature":
+		# Types::addActorServicesBindings: model (correctMeshPath – także pusty) i cele podróży (DODT/DNAM; Lua
+		# buduje travelDestinations z położenia i obrotu)
+		if not o.has("model"):
+			o["model"] = "meshes/"
+		var tr := []
+		for t in r.get("travel", []):
+			tr.append({"pos": t.get("pos", [0, 0, 0]), "rot": t.get("rot", [0, 0, 0]), "cell": String(t.get("cell", ""))})
+		o["_travel"] = tr
+		o["_shownId"] = String(r.get("id", id))       # tostring: RefId::toDebugString (pisownia z pliku)
+		# addActorServicesBindings: servicesOffered (NPC z flagą Autocalc – usługi klasy), Travel = cele podróży
+		var services := int((r.get("ai", {}) as Dictionary).get("services", 0)) if r.get("ai") is Dictionary else 0
+		if tname == "NPC" and bool(r.get("autocalc_flag", false)):
+			services = int(_record("class", String(r.get("class", "")).to_lower()).get("services", 0))
+		var so := {}
+		for sn in SERVICE_NAMES:
+			so[sn[1]] = (services & int(sn[0])) != 0
+		so["Travel"] = not (r.get("travel", []) as Array).is_empty()
+		o["servicesOffered"] = so
 	return o
+
+## types/npc.cpp tableToNPC / types/creature.cpp tableToCreature: rekord szkicu z szablonu (kopia rekordu) albo
+## pustego rekordu (NPC::blank / Creature::blank) i pól tabeli. → {raw, view} albo {error}.
+func _actor_draft(tname: String, tpl_id, tpl_raw, f: Dictionary) -> Dictionary:
+	var file: String = TYPE_RECORD_FILE[tname]
+	var r := {}
+	if tpl_raw is Dictionary:
+		r = (tpl_raw as Dictionary).duplicate(true)
+	elif tpl_id != null and String(tpl_id) != "":
+		r = _record(file, String(tpl_id).to_lower()).duplicate(true)
+		if r.is_empty() and tname == "NPC" and String(tpl_id) == "player":
+			r = _record(file, "player").duplicate(true)
+	if r.is_empty():
+		if tname == "NPC":
+			r = {"id": "", "name": "", "level": 0, "disposition": 0, "reputation": 0, "rank": 0, "gold": 0, "autocalc": false,
+				"flags": 0, "blood": 0, "female": false, "essential": false, "respawn": false, "autocalc_flag": false,
+				"ai": {"hello": 30, "fight": 30, "flee": 30, "alarm": 0, "services": 0}}
+		else:
+			r = {"id": "", "name": "", "creature_type": 0, "level": 0, "attributes": [0, 0, 0, 0, 0, 0, 0, 0], "health": 0,
+				"magicka": 0, "fatigue": 0, "soul": 0, "combat": 0, "magic": 0, "stealth": 0, "attack": [[0, 0], [0, 0], [0, 0]],
+				"gold": 0, "flags": 0, "blood": 0, "bipedal": false, "respawn": false, "weapon_and_shield": false,
+				"swims": false, "flies": false, "walks": false, "essential": false, "scale": 1.0,
+				"ai": {"hello": 0, "fight": 90, "flee": 20, "alarm": 0, "services": 0}}
+	r.erase("source")
+	r.erase("persistent")
+	if tname == "NPC":
+		r["id"] = ""                                       # npc.mId = {}
+	var refid := func(v) -> String:
+		# RefId::deserializeText: istniejący identyfikator albo pusty
+		var t := String(v)
+		return t if known_ref_id(t) else ""
+	if f.has("name"): r["name"] = String(f.name)
+	if f.has("model"): r["model"] = String(f.model)
+	if f.has("mwscript"):
+		var sc: String = refid.call(f.mwscript)
+		if sc == "": r.erase("script")
+		else: r["script"] = sc
+	if tname == "NPC":
+		for k in [["race", "race"], ["class", "class"], ["head", "head"], ["hair", "hair"]]:
+			if f.has(k[0]):
+				r[k[1]] = refid.call(f[k[0]])
+		if f.has("primaryFaction"):
+			var fid := String(f.primaryFaction)
+			if _record("faction", fid.to_lower()).is_empty():
+				return {"error": "Invalid faction '%s' in primaryFaction" % fid}
+			r["faction"] = String(_record("faction", fid.to_lower()).get("id", fid))
+		for b in [["isMale", "female", 0x01, true], ["isEssential", "essential", 0x02, false],
+				["isAutocalc", "autocalc_flag", 0x10, false], ["isRespawning", "respawn", 0x04, false]]:
+			if f.has(b[0]):
+				var on := bool(f[b[0]]) != bool(b[3])          # isMale: flaga Female odwrotnie
+				r[b[1]] = on
+				r["flags"] = (int(r.get("flags", 0)) | int(b[2])) if on else (int(r.get("flags", 0)) & ~int(b[2]))
+		if f.has("baseDisposition"): r["disposition"] = posmod(int(f.baseDisposition), 256)   # unsigned char
+		if f.has("baseGold"): r["gold"] = int(f.baseGold)
+		if f.has("bloodType"): r["blood"] = int(f.bloodType)
+		if f.has("primaryFactionRank") and String(r.get("faction", "")) != "":
+			var fac := _record("faction", String(r.faction).to_lower())
+			var rank := int(f.primaryFactionRank) - 1               # LuaUtil::fromLuaIndex
+			# getValidRanksCount: rangi z nazwą (do pierwszej pustej)
+			var valid := 0
+			for rn in fac.get("ranks", []):
+				var nm = rn.get("name", "") if rn is Dictionary else rn
+				if String(nm) == "":
+					break
+				valid += 1
+			if rank < 0 or rank >= valid:
+				return {"error": "primaryFactionRank: Requested rank %d is out of bounds for faction \"%s\"" % [rank, String(fac.get("id", r.faction))]}
+			r["rank"] = rank
+	else:
+		if f.has("baseCreature"): r["original"] = refid.call(f.baseCreature)
+		if f.has("soulValue"): r["soul"] = int(f.soulValue)
+		if f.has("type"): r["creature_type"] = int(f.type)
+		if f.has("baseGold"): r["gold"] = int(f.baseGold)
+		if f.has("combatSkill"): r["combat"] = int(f.combatSkill)
+		if f.has("magicSkill"): r["magic"] = int(f.magicSkill)
+		if f.has("stealthSkill"): r["stealth"] = int(f.stealthSkill)
+		if f.get("attack") is Array:
+			var atk: Array = (r.get("attack", [[0, 0], [0, 0], [0, 0]]) as Array).duplicate(true)
+			var av: Array = f.attack
+			for i in 6:
+				if i < av.size() and av[i] != null and typeof(av[i]) != TYPE_BOOL:   # false – pole pominięte w tabeli
+					atk[i / 2][i % 2] = int(av[i])
+			r["attack"] = atk
+		for b in [["canFly", "flies", 0x20], ["canSwim", "swims", 0x10], ["canUseWeapons", "weapon_and_shield", 0x04],
+				["canWalk", "walks", 0x40], ["isBiped", "bipedal", 0x01], ["isEssential", "essential", 0x80],
+				["isRespawning", "respawn", 0x02]]:
+			if f.has(b[0]):
+				var on2 := bool(f[b[0]])
+				r[b[1]] = on2
+				r["flags"] = (int(r.get("flags", 0)) | int(b[2])) if on2 else (int(r.get("flags", 0)) & ~int(b[2]))
+		if f.has("bloodType"): r["blood"] = int(f.bloodType)
+	if f.get("servicesOffered") is Dictionary:
+		var flags := 0
+		for sn in SERVICE_NAMES:
+			var v = f.servicesOffered.get(sn[1])
+			if v != null and bool(v):
+				flags |= int(sn[0])
+		var ai: Dictionary = (r.get("ai", {}) as Dictionary).duplicate()
+		ai["services"] = flags
+		r["ai"] = ai
+	return {"raw": r, "view": _record_lua_raw(tname, String(r.get("id", "")).to_lower(), r)}
 
 func _cell_info(id: String):
 	var key := _cell_key(id)
@@ -1243,8 +1572,10 @@ func _cell_info(id: String):
 		return null
 	var ext := key.begins_with("ext:")
 	var full: Dictionary = main.db.get_cell(key) if not c.is_empty() else {}
+	# ESM::Cell::QuasiEx („behave like exterior”) – niebo i pogoda jak na zewnątrz
+	var quasi := not ext and bool(full.get("behave_like_exterior", false))
 	var o := {"id": id if ext else id.to_lower(), "name": str(c.get("name", "")) if c.get("name") != null else "", "isExterior": ext,
-		"isQuasiExterior": false, "hasSky": ext, "hasWater": bool(full.get("has_water", ext)),
+		"isQuasiExterior": quasi, "hasSky": ext or quasi, "hasWater": bool(full.get("has_water", ext)),
 		"waterLevel": float(full.get("water_height_m", 0.0)) * MWCoords.UNITS_PER_METER if full.has("water_height_m") else 0.0,
 		"region": String(full.region).to_lower() if full.get("region") is String and full.region != "" else null,
 		"worldSpaceId": "sys::default" if ext else id.to_lower()}
@@ -1266,7 +1597,7 @@ func _cell_objects(id: String, tname) -> Array:
 			continue
 		if tname != null and _type_of(sid) != String(tname) and not (String(tname) == "NPC" and _type_of(sid) == "Player"):
 			continue
-		out.append(sid)
+		out.append(_alias(sid))
 	return out
 
 ## nearbybindings.cpp: listy aktywnych obiektów (ObjectLists – obiekty w aktywnych komórkach).
@@ -1281,17 +1612,98 @@ func _nearby(kind: String) -> Array:
 		match kind:
 			"actors":
 				if t in ["NPC", "Creature"]:
-					out.append(sid)
+					out.append(_alias(sid))
 			"items":
 				if KIND_TYPE.values().has(t):
-					out.append(sid)
+					out.append(_alias(sid))
 			"doors":
 				if t == "Door":
-					out.append(sid)
+					out.append(_alias(sid))
 			"containers":
 				if t == "Container":
-					out.append(sid)
+					out.append(_alias(sid))
 			"activators":
 				if t == "Activator":
-					out.append(sid)
+					out.append(_alias(sid))
 	return out
+
+
+# --- Misc::ResourceHelpers::correctResourcePath (correctTexturePath, correctIconPath, correctBookartPath) --------
+
+var _vfs_images = null                   # spis obrazów VFS z konwersji (world/vfs_images.json) – zbiór nazw
+
+func _image_index() -> Dictionary:
+	if _vfs_images == null:
+		_vfs_images = {}
+		var db = main.get("db") if main != null else null
+		var lst = MWWorldDB._read_json(db.wpath("vfs_images.json")) if db != null else null
+		if lst is Array:
+			for k in lst:
+				_vfs_images[String(k)] = true
+	return _vfs_images
+
+## VFS::Path::normalizeFilename: małe litery, „/”, bez powtórzonych i początkowych separatorów.
+static func normalize_vfs(p: String) -> String:
+	p = p.replace("\\", "/").to_lower()
+	while p.contains("//"):
+		p = p.replace("//", "/")
+	return p.lstrip("/")
+
+static func _find_directory(path: String, dir: String) -> int:
+	var offset := 0
+	while offset < path.length():
+		var pos := path.find(dir, offset)
+		if pos < 0 or pos + dir.length() >= path.length():
+			return -1
+		if (pos == 0 or path[pos - 1] == "/") and path[pos + dir.length()] == "/":
+			return pos
+		offset = pos + dir.length()
+	return -1
+
+static func _join(dir: String, p: String) -> String:
+	return dir + "/" + p
+
+static func _filename(p: String) -> String:
+	var i := p.rfind("/")
+	return p if i < 0 else p.substr(i + 1)
+
+## Normalized::changeExtension: rozszerzenie po ostatniej kropce w nazwie pliku (bez – brak zmiany).
+static func _change_ext(p: String, ext: String) -> String:
+	var i := p.rfind(".")
+	if i < 0 or p.rfind("/") > i:
+		return ""
+	return p.substr(0, i + 1) + ext
+
+## correctResourcePath(topLevelDirectories, resPath, vfs, "dds"): katalog najwyższego poziomu, .dds, gdy istnieje,
+## inaczej oryginalne rozszerzenie, plik w katalogu najwyższego poziomu; bez spisu obrazów (stara konwersja) –
+## ścieżka z .dds jak przy braku pliku.
+func correct_resource_path(dirs, res: String) -> String:
+	var tops: Array = dirs if dirs is Array else [String(dirs)]
+	var path := normalize_vfs(res)
+	var corrected := ""
+	var prefixed := true
+	for d in tops:
+		var pos := _find_directory(path, String(d))
+		if pos >= 0:
+			corrected = path.substr(pos)
+			prefixed = false
+			break
+	if prefixed:
+		corrected = _join(String(tops[0]), path)
+	var orig := corrected
+	var changed := _change_ext(corrected, "dds")
+	if changed != "":
+		corrected = changed
+	var idx := _image_index()
+	if idx.has(corrected):
+		return corrected
+	if changed != "" and idx.has(orig):
+		return orig
+	var fb := _join(String(tops[0]), _filename(corrected))
+	if idx.has(fb):
+		return fb
+	if changed != "":
+		var fb2 := _join(String(tops[0]), _filename(orig))
+		if idx.has(fb2):
+			return fb2
+	return corrected

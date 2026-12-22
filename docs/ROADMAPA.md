@@ -186,12 +186,31 @@ i zgłoszenie błędu dla Godota (`docs/GODOT-ZGLOSZENIE-WAYLAND-EXIT.md`); reje
 przestępstwa i konsola przez oryginalne skrypty Lua (19 wbudowanych włączonych); nawigacja `nearby`
 (częściowo); ~130 symboli `types`/`core` (brak 1312 → 1181); porównania activation i actortypes.
 
-Otwarte (kolejność): mechaniki „replace” z wyłączeniem kodu GDScript i porównaniem – kamera (`camera.lua`
-zamiast `mw_camera.gd`, tryb statyczny, macierz widoku, przesunięcie projekcji), `self.controls` i sterowanie
-(`playercontrols`, kontrolery mechaniki, kolejka animacji, VFX), walka (`combat/local.lua` zamiast trafienia
-w `mw_combat.gd`, I.Combat) → `castRenderingRay`, `openmw.content` i skrypty LOAD (`esmfallbacks`),
-`cellhandlers` → pozostałe pola rekordów `types`/`core` według użycia w modach → kolejne mody z GitHuba.
-Etap 11C – po domknięciu zgodności API.
+Zrobione (2026-12-21/22, § 19): bloki funkcjonalne – A: kamera z `camera/*.lua`, `self.controls`, sterowanie
+myszą/klawiaturą/padem z wbudowanych skryptów; B: kolejka animacji, VFX, I.Combat, actorcontroller/globalcontroller;
+C: `castRenderingRay`, nawigacja z rozmiarami aktorów i kosztami, `openmw.content` i LOAD (`esmfallbacks`),
+`cellhandlers`, identyfikatory obiektów w formacie RefNum; D: `openmw.postprocessing` (.omwfx na kompozytorze),
+`createRecord`, `core.dialogue`, wszystkie pola rekordów i rekordy core, zaklęcia i działające czary aktora,
+zadania i dziennik, MWScript z Lua, pozostałe funkcje `types`; 36 wbudowanych skryptów włączonych (żaden
+zablokowany); brak 844 → 118 symboli, porównania z OpenMW: controls, combat, world, constants, records, spells,
+journal, types_d – zgodne.
+
+Zrobione (2026-12-22, § 19.4 część 2, druga tura): `core.weather` (pogody jako stan gry portu, wiatr
+`calculateWindSpeed`, `idlestorm`, dźwięki pogody z Fallback), pełny blok `omw` postprocessingu i przeładowanie
+technik, szkice NPC/stworzeń z nowym aktorem w świecie, towary uzupełniane kupca, teleport obiektów między
+komórkami (Lua i PositionCell), `debug.reloadLua`, touchpad kontrolera, fastForwardAi i czas efektów przy
+odpoczynku, StartScript z celem; przegląd „częściowych” porównaniem
+`partials`. Brak 118 → 0, częściowe 207 → 123; porównania weather, drafts, partials – zgodne.
+
+Zrobione (2026-12-22, § 19.4 część 2, trzecia tura, i część 3): statystyki NPC/stworzeń z Lua w mechanice portu
+(porównanie `npcstats`), AI i reputacja domyślne jak OpenMW, `getCurrentSpeed`, ścieżki obrazów przez VFS
+(`correctResourcePath`), `activeSpells.add` z flagami i składnikami, czasy animacji w pliku KF, rodzaj kolizji
+kamery, `castNavigationRay` jak `dtNavMeshQuery::raycast` (porównany), tryby `debug.toggleRenderMode` NavMesh /
+ActorsPaths / RecastMesh. Częściowe 123 → 0 (zgodne 1447, zaimplementowane 575, oryginał 172 z 2194).
+
+Otwarte (kolejność): symbole „zaimplementowane” bez porównania z OpenMW → przypadki porównawcze według użycia
+w modach (UI, input, nawigacja – inny raster siatki), ograniczenia .omwfx (shadery wierzchołków, blend) →
+kolejne mody z GitHuba. Etap 11C – po domknięciu zgodności API.
 
 ## 5. Optymalizacja (na końcu – rozpoczęta)
 

@@ -71,13 +71,19 @@ return { engineHandlers = { onFrame = function()
     local d = self.position - pos0
     local fwd = util.vector2(math.sin(yaw0), math.cos(yaw0))
     local d2 = util.vector2(d.x, d.y)
-    out('p_ctl_move', { forward = d2:length() > 50 and d2:normalize():dot(fwd) > 0.95, readMove = self.controls.movement })
+    local T = require('openmw.types')
+    out('p_ctl_move', { forward = d2:length() > 50 and d2:normalize():dot(fwd) > 0.95, readMove = self.controls.movement,
+      curIsWalk = math.abs(T.Actor.getCurrentSpeed(self) - T.Actor.getWalkSpeed(self)) < 0.01 })
     self.controls.movement = 0
+    self.controls.sideMovement = 1
     yaw0 = self.rotation:getYaw()
     self.controls.yawChange = 0.5
   elseif stage == 2 and t > 6 then
     stage = 3
-    out('p_ctl_yaw', { delta = r2(util.normalizeAngle(self.rotation:getYaw() - yaw0)), yawChange = r2(self.controls.yawChange) })
+    local T = require('openmw.types')
+    out('p_ctl_yaw', { delta = r2(util.normalizeAngle(self.rotation:getYaw() - yaw0)), yawChange = r2(self.controls.yawChange),
+      strafeRatio = r2(T.Actor.getCurrentSpeed(self) / T.Actor.getWalkSpeed(self)) })
+    self.controls.sideMovement = 0
     I.Controls.overrideMovementControls(false)
     I.Camera.disableModeControl('rlf')
     camera.setMode(camera.MODE.Static)

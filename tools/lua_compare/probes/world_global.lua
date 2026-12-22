@@ -78,6 +78,27 @@ return {
             .. '|' .. tostring(l.isCarriable) .. '|' .. l.duration .. '|' .. string.format('%.2f,%.2f,%.2f', l.color.r, l.color.g, l.color.b) end)(),
           badPath = string.match(select(2, pcall(types.Miscellaneous.createRecordDraft, { model = 'm/x.nif' })) or '',
             "Path should start with '[^']*'"), badTpl = (pcall(types.Miscellaneous.createRecordDraft, { template = sr })) })
+        -- szkice broni, pancerza, ubrania i pojemnika (tableToWeapon/Armor/Clothing/Container)
+        local wr = world.createRecord(types.Weapon.createRecordDraft({ template = types.Weapon.record('synth_sword'),
+          name = 'Gen Blade', type = 2, chopMaxDamage = 33, isSilver = true, enchantCapacity = 2.5, mwscript = 'Abc' }))
+        local ar = world.createRecord(types.Armor.createRecordDraft({ name = 'Gen Helm', type = 0, baseArmor = 7,
+          health = 99, model = 'meshes/a/helm.nif', weight = 3 }))
+        local cr = world.createRecord(types.Clothing.createRecordDraft({ template = types.Clothing.record('synth_shirt_cheap'),
+          type = 8, value = 12 }))
+        local co = world.createRecord(types.Container.createRecordDraft({ name = 'Gen Box', weight = 55, isOrganic = true,
+          model = 'meshes/o/box.nif' }))
+        local wo = world.createObject(wr.id)
+        out('p_w_drafts', { w = wr.name .. '|' .. wr.type .. '|' .. wr.chopMaxDamage .. '|' .. wr.chopMinDamage .. '|' ..
+            tostring(wr.isSilver) .. '|' .. wr.enchantCapacity .. '|' .. tostring(wr.mwscript) .. '|' .. wr.model,
+          a = ar.name .. '|' .. ar.type .. '|' .. ar.baseArmor .. '|' .. ar.health .. '|' .. ar.model .. '|' .. ar.weight,
+          c = cr.name .. '|' .. cr.type .. '|' .. cr.value .. '|' .. tostring(cr),
+          o = co.name .. '|' .. co.weight .. '|' .. tostring(co.isOrganic) .. '|' .. tostring(co.isRespawning),
+          obj = wo.recordId == wr.id,
+          scrDraft = tostring(types.Activator.createRecordDraft({ mwscript = 'Abc' }).mwscript),
+          scrDraft2 = tostring(types.Activator.createRecordDraft({ mwscript = 'mwg_cmp_script' }).mwscript),
+          scrRec = tostring(world.createRecord(types.Activator.createRecordDraft({ mwscript = 'mwg_cmp_script' })).mwscript),
+          badW = string.match(select(2, pcall(types.Weapon.createRecordDraft, { type = 20 })) or '', 'Invalid Weapon Type provided: %d+'),
+          badA = string.match(select(2, pcall(types.Armor.createRecordDraft, { type = -1 })) or '', 'Invalid Armor Type provided: %-?%d+') })
         local floor
         for _, o in ipairs(player.cell:getAll(types.Static)) do
           if o.recordId == 'mwg_cmp_floor' then floor = o end

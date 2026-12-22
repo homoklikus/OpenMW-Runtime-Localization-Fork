@@ -222,6 +222,13 @@ function M.npcStats(actorStats)
 end
 
 -- --- core.stats (initCoreStatsBindings) --------------------------------------------------------------------
+local DISPLAY_IDS = {}
+for _, n in ipairs({ 'Block', 'Armorer', 'MediumArmor', 'HeavyArmor', 'BluntWeapon', 'LongBlade', 'Axe', 'Spear',
+    'Athletics', 'Enchant', 'Destruction', 'Alteration', 'Illusion', 'Conjuration', 'Mysticism', 'Restoration', 'Alchemy',
+    'Unarmored', 'Security', 'Sneak', 'Acrobatics', 'LightArmor', 'ShortBlade', 'Marksman', 'Mercantile', 'Speechcraft',
+    'HandToHand', 'Strength', 'Intelligence', 'Willpower', 'Agility', 'Speed', 'Endurance', 'Personality', 'Luck' }) do
+    DISPLAY_IDS[string.lower(n)] = n
+end
 local function recordTable(kind, idsFn)
     local cache = {}
     local function rec(id)
@@ -233,9 +240,11 @@ local function recordTable(kind, idsFn)
             if d == nil then return nil end
             if d.skillGain then d.skillGain = readOnly(d.skillGain) end
             if d.school then d.school = readOnly(d.school) end
-            r = readOnly(setmetatable(d, { __tostring = function()
-                return (kind == 'attribute' and 'ESM3_Attribute[' or 'ESM3_Skill[') .. id .. ']'
-            end }))
+            -- RefId::toDebugString: identyfikator w pisowni ESM::Skill/Attribute (np. "BluntWeapon")
+            local shown = (kind == 'attribute' and 'ESM3_Attribute["' or 'ESM3_Skill["') .. (DISPLAY_IDS[id] or id) .. '"]'
+            local ro = readOnly(d)
+            r = setmetatable({}, { __index = ro, __newindex = function() error('Record is read-only', 2) end,
+                __tostring = function() return shown end })
             cache[id] = r
         end
         return r

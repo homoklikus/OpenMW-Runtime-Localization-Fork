@@ -1069,7 +1069,7 @@ fokusu, gra na danych bazowych z MTA i PCP oraz bez modów) i lokalny commit. Pu
 - Porównania `combat` i `controls` – zgodne; RTX: headless 19/19, okno 2×20 bez błędów, gra z MTA+PCP i bez modów
   bez błędów skryptów.
 
-### 19.3 Blok C – świat i nawigacja
+### 19.3 Blok C – świat i nawigacja (commit d9513a7e4e, razem z częścią 1 bloku D)
 
 - `nearby.castRenderingRay` (tylko w trakcie obsługi zdarzeń wejścia, jak w OpenMW) i `asyncCastRenderingRay`
   na geometrii renderowanej (skinning CPU, maski wody, roślinności i VFX).
@@ -1089,32 +1089,180 @@ fokusu, gra na danych bazowych z MTA i PCP oraz bez modów) i lokalny commit. Pu
 
 ### 19.4 Blok D – pozostałe API
 
+Część 1 (commit d9513a7e4e, razem z blokiem C):
 - Post-processing Lua: pliki `.omwfx` z VFS (`shaders/`) tłumaczone na shadery obliczeniowe GLSL i wykonywane
   jako CompositorEffect (techniki, uniformy, cele renderowania, przebiegi ping-pong); `openmw.postprocessing`
   (`load`, `enable`, `disable`, `setUniform*` ze sprawdzaniem typu i rozmiaru); ustawienie `post_processing`
-  domyślnie wyłączone jak w OpenMW. Ograniczenia (wpisane w tabelę): bez shaderów wierzchołków i compute z .omwfx,
-  bez mieszania (`blend`), UI rysowane po efekcie. Test `test_lua_postfx` (piksele po odwróceniu kolorów i dwóch
-  przebiegach) w chmurze (lavapipe) i na RTX 5090.
-- `world.createRecord` i `createRecordDraft` (Activator, Book, Door, Light, Miscellaneous, Potion, Probe, Static,
-  core.magic.spells/enchantments): identyfikatory `Generated:0x…` (licznik wspólny z alchemią i zaklinaniem,
-  zapisywany z grą), tylko pola obsługiwane przez `tableToX` OpenMW (np. `isKey` szkicu przedmiotu jest pomijane
-  tak jak w OpenMW), błąd ścieżki modelu bez `meshes\`, szablon z identyfikatorem, `tostring` jak
-  `RefId::toDebugString` (`Empty{}`, `Generated:0x0`). Obiekty z nowych rekordów przez `world.createObject`.
-  Armor, Clothing, Container, Creature, NPC, Weapon – brak (szkice tych typów jeszcze nie przeniesione).
-- `core.dialogue`: magazyny DIAL wg typu (kolejność Store<Dialogue>), rekordy, odpowiedzi (pola filtrów, zadania,
-  dźwięk, skrypt wyniku) i warunki (`CONDITION_TYPE`, `CONDITION_OPERATOR`, `recordId`, `variableName`, `cellName`).
-- Tabele stałych porównane w całości (przypadek `constants`): brakowało `types.Apparatus.TYPE`,
-  `types.Creature.TYPE`, `types.Book.SKILL`, `debug.NAV_MESH_RENDER_MODE`, `core.dialogue` – dodane.
-  `debug.setNavMeshRenderMode` – wartość zapamiętywana, port nie rysuje trybu NavMesh (częściowe).
-- Wbudowane skrypty: 36 włączonych, lista zablokowanych pusta (`godot/mwlua/builtin_scripts.json`).
-- Tabela zgodności: generator rozpoznaje typy dostępne przez pole (`@field [parent=#X] #T nazwa`, np.
-  `types.EQUIPMENT_SLOT.Helmet` = `types.Actor.EQUIPMENT_SLOT.Helmet`) – część spadku liczby „brak” wynika z tego
-  powiązania, nie z nowego kodu. Stan: brak 844 → 432 z 2196 symboli (zgodne 741, zaimplementowane 626,
-  częściowe 233, oryginał 164).
+  domyślnie wyłączone jak w OpenMW. Ograniczenia (w tabeli): bez shaderów wierzchołków i compute z .omwfx, bez
+  mieszania (`blend`), UI rysowane po efekcie. Zasoby RenderingDevice zwalniane przy wyjściu (wcześniej
+  „RIDs … leaked” – błąd znaleziony na RTX 5090). `test_lua_postfx`: chmura (lavapipe) 3/3 i RTX 5090 23/23 –
+  na RTX przez XWayland: okno Wayland bez fokusu jest zawieszane przez kompozytor (`window_can_draw = false`,
+  test kończy się teraz wtedy błędem zamiast czekać do przekroczenia czasu).
+- `world.createRecord` / `createRecordDraft`: identyfikatory `Generated:0x…` (licznik wspólny z alchemią,
+  zaklinaniem i ActiveSpells, zapisywany z grą), tylko pola obsługiwane przez `tableToX` OpenMW, `tostring` jak
+  `RefId::toDebugString` (`Empty{}`, `Generated:0x0`), obiekty z nowych rekordów przez `world.createObject`.
+- `core.dialogue` (magazyny DIAL, odpowiedzi, warunki), brakujące tabele stałych (`types.Apparatus.TYPE`,
+  `types.Creature.TYPE`, `types.Book.SKILL`, `debug.NAV_MESH_RENDER_MODE`) – przypadek `constants`.
+- Pad w `test_lua_controls` (lewa gałka → oś MoveForwardBackward z `actionbindings.lua`, prawa – obrót).
+
+Część 2 (ten commit):
+- Rekordy: wszystkie pola `types.*Record` (Weapon, Armor, Clothing, Apparatus, Lockpick, Probe, Repair, Container,
+  Book, Potion, Ingredient, Light, Miscellaneous, Activator, Door, Static, Creature, NPC z `travelDestinations`,
+  `baseCreature`, `isAutocalc`), `types.Player.birthSigns`, `core.factions`, `core.regions` (wszystkie regiony),
+  `core.mwscripts` (tekst źródłowy skryptów), `core.sound.records`, `tostring` rekordów umiejętności/atrybutów –
+  przypadek `records` (79 → 124 rekordów porównanych, zgodne). Błędy znalezione porównaniem: pusta ścieżka modelu/ikony
+  (`meshes/`, `icons/`), pisownia identyfikatora w `tostring`, alfa koloru światła, podwójny rekord gracza w
+  magazynie NPC, `baseDisposition` gracza, nieznany identyfikator w polu rekordu (`RefId::deserializeText` daje pusty).
+- `types.Actor.spells` (add/remove/clear/canUsePower, błąd dla skryptu lokalnego innego aktora), `activeSpells`
+  (add z indeksami efektów źródła, pairs, pola ActiveSpellEffect z nazwą jak `getMagicEffectString`,
+  `activeSpellId`, isSpellActive, remove), zaznaczony czar i przedmiot – przypadek `spells`, `test_lua_spells`.
+- `types.Player.quests` (stage, started, finished, addJournalEntry) i `journal` (wpisy z datą, tematy) – przypadek
+  `journal`; `Journal::setJournalIndex` rozpoczyna zadanie także dla MWScript.
+- `Door.destCell/destPosition/destRotation`, `Lockable` klucz/pułapka (stan zapisu, klucz otwiera zamek),
+  `Container.getCapacity/getEncumbrance`, `Miscellaneous.getSoul/setSoul` (także obiektu w świecie – dusza
+  przechodzi do inwentarza przy podniesieniu), `Item.setEnchantmentCharge`, `Player.setCrimeLevel`,
+  `set/isTeleportingEnabled` (błąd: odczyt nie widział stanu MWScript), `get/setBirthSign`, `addTopic`,
+  `world.mwscript.getGlobalScript/getLocalScript` (zmienne lokalne), `world/nearby.getObjectByFormId`,
+  `world.advanceTime` – przypadek `types_d`, `test_lua_types_d`.
+- Szkice Weapon/Armor/Clothing/Container (zakres typu jak `tableToWeapon/Armor/Clothing`) – przypadek `world`.
+- Tabela zgodności: generator rozpoznaje typy dostępne przez pole (`types.EQUIPMENT_SLOT.Helmet` =
+  `types.Actor.EQUIPMENT_SLOT.Helmet`) i moduł opisany typem o tej samej nazwie (`debug.Debug.*` = `debug.*`) – część
+  spadku liczby „brak” wynika z tego powiązania, nie z nowego kodu; zaktualizowane nieaktualne wpisy bloku B.
+  Stan: brak 844 → 118 z 2194 symboli (zgodne 1156, zaimplementowane 549, częściowe 207, oryginał 164).
+
+Część 2, druga tura (ten sam commit):
+- `core.weather` (przypadek `weather`, `test_lua_weather`): pogody jako obiekty `MWWorld::Weather` portu
+  (`MWWeather.wx`, kopia wartości Fallback jak konstruktor `Weather`) – obliczenia pogody, opady, efekty
+  cząsteczkowe (ścieżka `[Models]`), pętle dźwięków (`Ambient/Rain_Loop_Sound_ID` z głośnością przejścia zamiast
+  stałej tabeli), grzmoty, wiatr i postprocessing czytają je w każdej klatce, więc zmiana z Lua działa od razu.
+  Magazyn (#, [i], [id], ipairs/pairs), interpolatory pory dnia, walidacja (`Value must be greater than 0`,
+  `Value must be a finite number`), `changeWeather`, funkcje stanu aktywnej komórki. Błędy znalezione przy okazji:
+  wiatr był surowym `Wind_Speed` zamiast `calculateWindSpeed` (8×, losowe wahania – GetWindSpeed, kąt deszczu),
+  brakujący klucz Fallback dawał wartości domyślne portu zamiast 0 / szarości 0,5 (`Fallback::Map`), animacja
+  `idlestorm` (zasłanianie się przed burzą, `updateIdleStormState`) w ogóle nie istniała, efekt burzy obracał się
+  także bez burzy, `isQuasiExterior`/`hasSky` komórek „behave like exterior” zawsze false.
+- Postprocessing: blok `omw` uzupełniony do układu `fx::StateUpdater` OpenMW 0.51 (`ambientColor`, `skyColor`,
+  `sunVec`, `isWaterEnabled`, `frameNumber` jako int) i wypełniany wartościami gry (`weatherID`, `nextWeatherID`,
+  `weatherTransition`, `windSpeed`, `sunVis` = Glare_View × glareFade, `sunPos` tarczy z odwróceniem w nocy,
+  `isInterior` dla komórek z niebem) – wcześniej część pól była zerami (shadery z `omw.skyColor` nie kompilowały
+  się). `debug.triggerShaderReload` / `setShaderHotReloadEnabled` – kompilacja zmienionych plików technik
+  (`PostProcessor::updateLiveReload`).
+- `types.NPC/Creature.createRecordDraft` (przypadek `drafts`, `test_lua_drafts`): szablon, pola jak `tableToNPC` /
+  `tableToCreature`, walidacja frakcji i rangi (`getValidRanksCount`), usługi; `world.createRecord` dopisuje rekord
+  do części dynamicznej magazynu (po kopii gracza), `world.createObject` tworzy aktora z wyglądem z rekordu.
+  Przy okazji: `servicesOffered` rekordów NPC/stworzeń (wcześniej brak pola), `tostring` tabel typów (`NPC`) i
+  `baseType` jako tabela tylko do odczytu, obiekt z `world.createObject` po teleporcie zachowuje tożsamość.
+- `types.Item.isRestocking` i mechanika towarów uzupełnianych kupca (NPCO z liczbą ujemną – handel nie zmniejsza
+  zapasu, `ContainerItemModel::removeItem`); wcześniej liczba ujemna była zamieniana na dodatnią.
+- `GameObject:teleport` obiektu świata do innej komórki i MWScript `PositionCell` / `Position` przez granicę
+  komórki (World::moveObject – ten sam obiekt, węzeł w komórce docelowej, stan w zapisie gry; `test_lua_teleport`);
+  wcześniej błąd „not supported” w dzienniku, a PositionCell NPC ignorował komórkę.
+- `debug.reloadLua` (`test_lua_reload`): przeładowanie po klatce, dane skryptów i pamięć zachowane, interfejs Lua
+  wyczyszczony, skrypty MENU startują w stanie gry (magazyn globalny aktywny – zmiana w GDExtension).
+- Touchpad kontrolera (`onTouchPress/Move/Release`, `TouchpadEvent`) – wcześniej obsługa zdarzeń była pusta
+  (atrapa); zdarzenia z `Input.get_joy_touchpad_*` Godota (`test_lua_touch`).
+- Przegląd symboli „częściowych” porównaniem z OpenMW (przypadek `partials`): naprawione `Cell.__tostring`
+  (`interior(…)` / `exterior(x, y, "sys::default")`), `waterLevel` (nil bez wody, −1 dla zewnętrznych),
+  `world.cells` jako magazyn, `Inventory.isResolved/resolve` pojemników (było zawsze true – atrapa),
+  `self == self.object` (false jak w OpenMW), drzwi bez modelu w danych porównawczych (OpenMW nie wstawia obiektu
+  bez modelu do sceny). Pozostałe z listy (czas, pola GameObject, objectIsInstance/baseType, Cell, nearby) zgodne.
+- Dane porównawcze: drzwi z teleportem prowadzą do osobnej pustej komórki „Lua Test Annex” (drzwi do tej samej
+  komórki stawały się dla OpenMW punktem powrotu i `Scene::playerMoved` przenosiło gracza – zmieniało wyniki innych
+  przypadków), `activateDoor` na drzwiach z teleportem – błąd jak `MWClass::Door::setDoorState`.
+- Upływ czasu (`world.advanceTime`, odpoczynek, czekanie, podróż, trening, więzienie): `Actors::fastForwardAi`
+  (wędrowiec do losowego dozwolonego punktu siatki ścieżek, podróżny do celu, liczniki czasu eskorty/podążania –
+  `test_fast_forward`) i `Actors::rest`: czas efektów i ładowania przedmiotów = godziny × 3600 / skala czasu
+  (wcześniej 3600 s na godzinę – przedmioty ładowały się 30× szybciej), kondycja NPC przy czekaniu, efekty magii
+  aktorów w zasięgu; podróż i trening wcześniej w ogóle nie odliczały efektów.
+- MWScript: `StartScript` z obiektem docelowym (jawne odwołanie albo obiekt skryptu lokalnego – ImplicitRef);
+  skrypt globalny działa z tym obiektem jako odwołaniem domyślnym, `MWScript.object` zwraca go (przypadek
+  `types_d`); wcześniej cel był pomijany.
+- Testy dopasowane do zachowania OpenMW potwierdzonego porównaniem: `self == obiekt z nearby` → false
+  (`test_lua_api`), obiekt z `createObject` po teleporcie zachowuje id (`test_lua_lifecycle`).
+- `test_lua_combat`: tolerancja ModifyStat uwzględnia odnawianie kondycji w czasie wolnych klatek (niestabilny test).
+- Tabela zgodności: brak 118 → 0; zgodne 1156 → 1343, zaimplementowane 556, częściowe 207 → 123, oryginał 172
+  (2194 symboli).
+
+Część 2, trzecia tura (ten sam commit):
+- Statystyki NPC i stworzeń z Lua działają w mechanice portu (przypadek `npcstats` – sonda CUSTOM dołączana do NPC
+  przez `addScript`, `test_lua_api`): `AttributeStat`/`SkillStat` base, modifier (ujemny staje się ubytkiem jak
+  `AttributeValue::setModifier`), damage, progress; `DynamicStat` base/modifier (maksimum zdrowia, magii i
+  kondycji NPC z modyfikatorem, bieżąca bez zmian) i current; `LevelStat` (poziom = GetLevel MWScript, postęp,
+  skillIncreases); `AIStat` (podstawa jak SetFight, modyfikator efektów) i `ReputationStat`. Wcześniej zapisy NPC
+  trafiały do osobnego słownika czytanego tylko przez Lua (mechanika ich nie widziała – atrapa). Kolejność
+  zastosowania zapisów jak `std::map<CachedStat>` OpenMW (setter, indeks, pole) – zmiana siły po zapisie podstawy
+  kondycji przelicza kondycję tak samo jak w OpenMW. Przy okazji: kondycja stworzenia ignorowała SetFatigue
+  (podstawa z MWScript), konwerter dawał aktorom bez AIDT AI 0 zamiast `NPC::blank`/`Creature::load`
+  (30/30/30, stworzenie walka 90, ucieczka 20), reputacja NPC we frakcji nie liczyła `iAutoRepFacMod/LevMod`.
+- `types.Actor.getCurrentSpeed`: `Actor::getCurrentSpeed` (getMaxSpeed × współczynnik ruchu, ×0,75 w bok, 0 przy
+  paraliżu/powaleniu) zamiast prędkości fizyki – przypadek `controls` (chód naprzód = getWalkSpeed, bok 0,75).
+- Ścieżki obrazów jak `Misc::ResourceHelpers::correctResourcePath` z VFS: konwerter zapisuje spis nazw obrazów
+  (`world/vfs_images.json`, bez treści), `BirthSignRecord.texture`, ikony przedmiotów/atrybutów/umiejętności
+  (`correctIconPath`) i tekstury pogody wybierają .dds, oryginalne rozszerzenie albo plik w katalogu głównym.
+  Wcześniej ikony zawsze z oryginalnym rozszerzeniem (w Morrowindzie `.tga` z rekordu zamiast `.dds` z BSA), a
+  tekstury zawsze `.dds`. Przypadek `records` z trzema nowymi ikonami (tylko .tga, .dds, brak) i obrazem znaku.
+- `ActorActiveSpells.add`: `ignoreSpellAbsorption` (flaga efektu w applyProtections), składnik –
+  `rollIngredientEffect` celu dla każdego indeksu (miejsce IRDT – konwerter zapisuje `slot` przy lukach),
+  `Index out of range`, `quiet` (komunikat sNotifyMessage50 tylko dla gracza) – `test_lua_spells`.
+- `animation.getTextKeyTime` / `getCurrentTime` w czasie pliku KF (początek wycinka klipu + czas stanu, klucze
+  grupy z czasami bezwzględnymi) – przypadek `combat` z grupą 2,5–3,5 s w danych porównawczych.
+- `camera.setCollisionType`: bity świata, drzwi, aktorów i terenu jako klasy ciał portu (jak `nearby.castRay`)
+  wykluczane z promienia i sfery kamery (`test_lua_controls`).
+- Narzędzie porównań: znacznik końca „RLF_LUA DONE” pasował do „RLF_LUA DONE_G” sondy globalnej, więc wyniki sondy
+  gracza mogły być ucięte przy obciążeniu (przypadek `constants` niezaliczony w regresji D9) – teraz całe słowo.
+- Tabela zgodności: częściowe 123 → 16 (zgodne 1433, zaimplementowane 573); w tym aktualizacja nieaktualnych opisów
+  nawigacji (granice agenta, koszty obszarów i flagi działały od bloku C – status „zaimplementowane”, porównanie
+  1:1 niemożliwe przy innym rastrze siatki).
+
+Część 3 (ten sam commit):
+- `nearby.castNavigationRay` jak `DetourNavigator::raycast`: wielokąt startowy w półwymiarach agenta, przejście
+  przez wielokąty siatki portu wzdłuż odcinka (najwyżej 16, `std::array<dtPolyRef, 16>`), wynik – najbliższy punkt
+  ostatniego wielokąta do końca odcinka; wcześniej przybliżenie krokami rzutu na siatkę. Przypadek `world`
+  (krótki i daleki promień, inne granice agenta) – zgodny z OpenMW.
+- `debug.toggleRenderMode` NavMesh (wielokąty siatki z kolorami `areaToCol` / `heatToColor` wg
+  `setNavMeshRenderMode`, brzegi, połączenia drzwi i siatki ścieżek), ActorsPaths (drogi AI i walce agenta jak
+  `createAgentPathGroup`), RecastMesh (geometria wejściowa wypieku, kolor wg nachylenia jak
+  `duDebugDrawTriMeshSlope`, bez tekstury kratki) – wcześniej tylko ostrzeżenie.
+- Statusy: `interfaces.*` (36 wbudowanych skryptów, żaden zablokowany) i `types.Player` – zgodne.
+- Dane testowe: stworzenie syntetyczne dostało jawne AIDT (bez niego OpenMW daje stworzeniu walkę 90 – po
+  poprawce konwertera wcześniejsze testy z tym stworzeniem kończyły się walką, `test_progress` czekał bez końca).
+- Testy niestabilne pod obciążeniem (regresja D11): `test_lua_combat` – tolerancja odnowy kondycji zależna od
+  czasu, `test_lua_weather` – `calculateWindSpeed` jest błądzeniem losowym (czekanie do wejścia w przedział
+  zamiast stałych 20 klatek), `test_lua_nav` – sztuczna droga AI przy wstrzymanym AI (wcześniej przesuwała aktora
+  pod promień).
+
+Część 4 – post-processing (ten sam commit):
+- `mw_postfx.gd` przepisany na potok rastrowy RenderingDevice zamiast shaderów obliczeniowych: shader
+  wierzchołków przebiegu (własny albo `s_DefaultVertex`) i fragmentów rysują trójkąt pełnoekranowy jak
+  PingPongCanvas, mieszanie `blend=(równanie, źródło, cel)`, prawdziwe pochodne (dFdx, mipmapy przy
+  `texture`). Nagłówek jak `Fx::Pass::getPassHeader`: OMW_API_VERSION 5, OMW_REVERSE_Z, OMW_HDR/NORMALS/
+  USE_BINDINGS, wszystkie `omw_Get*` (głębia, `omw_GetWorldPosFromUV` w jednostkach świata MW, normalne,
+  zniekształcenia, adaptacja oka), światła przebiegu (`pass_lights` – PPLightBuffer: 39 świateł, sortowanie,
+  odrzucenie poza bryłą widzenia), stałe dla uniformów statycznych i blok std140 dla pozostałych.
+- Bufory wymiany i `mResolve` jak `PingPongCanvas::drawImplementation` (3 bufory RGBA8 czyszczone na 0,5,
+  lastShader/lastPass), render targety z formatem (`internal_format`, GL_RGB z alfą 1), filtrami, zawijaniem,
+  mipmapami i `clear_color` (czyszczenie przy zmianie łańcucha i rozmiaru), `SizeProxy` (współczynnik przed
+  rozmiarem – wcześniej odwrotnie), samplery 1D/2D/3D z VFS (wolumeny DDS), `LuminanceCalculator` dla `hdr`.
+- Macierze: rzutowanie sceny Godota (odwrócone Z jak bufor głębi) z osią Y GL i widok w jednostkach MW –
+  wcześniej widok w metrach Godota przy pozycji oka w jednostkach MW, a głębia nie pasowała do macierzy.
+- Bloki compute odrzucane z komunikatem: OpenMW 0.51 je parsuje, ale PingPongCanvas rysuje je geometrią bez
+  `glDispatchCompute` (brak określonego wyniku do odtworzenia).
+- `test_lua_postfx` 27 → 35: własny shader wierzchołków z mieszaniem, sampler 1D i 3D, głębia liniowa
+  i położenie w świecie, światła przebiegu, `debug.omwfx` (normalne pass_normals), `bloomlinear` + `adjustments`.
+- Tabela zgodności: częściowe 16 → 0 (zgodne 1447, zaimplementowane 575, oryginał 172 z 2194).
+
+Weryfikacja części 2–4: regresja w chmurze D12 (Xvfb/lavapipe, OpenMW 0.51) – 193/193. RTX 5090 (zadanie
+blokD2, testy bez okna + 2 przebiegi z oknem, bez przejmowania wejścia): nowe testy post-processingu (shader
+wierzchołków, mieszanie, samplery 1D/3D, głębia, położenie w świecie, normalne, światła, bloomlinear) zaliczone
+na sprzęcie. Wykryte na szybkim sprzęcie zależności testów od liczby klatek zamiast czasu – poprawione:
+`test_lua_weather` (koniec idlestorm – czas animacji), `test_lua_combat` (krew przez zdarzenie lokalne →
+globalne), `test_lua_postfx` (zrzut po zmianie łańcucha; punkty z animowaną sceną wyłączone z porównania
+odwrócenia, wymagane ≥ 4 punkty stałe). Ponowne zadanie RTX (blokD2b): testy bez okna 31/31, przebiegi
+z oknem 2 × 23/23 (w tym `test_lua_postfx` 35/35, gra z modami i bez), bez wycieków i błędów skryptów.
 
 ### 19.5 Co zostaje w 11B
 
-432 symbole „brak”: pola rekordów Creature/Weapon/NPC/Armor/Clothing/Apparatus/Lockpick/Repair/Container
-(w dużej części dostępne w porcie, ale bez porównania – następny przypadek `records`), `core.weather`,
-`core.ActiveSpell*`, `debug.reloadLua`/`triggerShaderReload`, dziennik gracza (`types.Player.journal`),
-`world.mwscript`, `input` dotykowe, szkice pozostałych typów. 11C nie rozpoczęty.
+Symboli „brak” i „częściowe”: 0. „Zaimplementowane” (575) – działają i mają testy w Godocie, ale bez porównania
+z OpenMW (UI, input, nawigacja z innym rastrem siatki, post-processing – porównanie obrazu wymagałoby
+wspólnego renderera). Kolejny krok: przypadki porównawcze dla tych symboli według użycia w modach. 11C nie
+rozpoczęty.

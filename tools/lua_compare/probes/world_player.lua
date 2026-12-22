@@ -39,6 +39,12 @@ return {
           water = ray(util.vector3(3000, -3000, 500), util.vector3(3000, -3000, -1500)), inFrame = ok })
         out('p_w_bounds_int', bounds())
         out('p_w_path_int', { odd = (nearby.findPath(self.position, self.position + util.vector3(100, 0, 0), odd)) })
+        -- castNavigationRay (dtNavMeshQuery::raycast): krótki odcinek – koniec; daleki cel – brzeg siatki podłogi
+        local function r10(v) return v and (math.floor(v.x / 10 + 0.5) .. ',' .. math.floor(v.y / 10 + 0.5)) or 'nil' end
+        local p0 = self.position
+        out('p_w_navray', { short = r10(nearby.castNavigationRay(p0, p0 + util.vector3(50, 30, 0))),
+          far = r10(nearby.castNavigationRay(p0, p0 + util.vector3(100000, 0, 0))),
+          odd = tostring(nearby.castNavigationRay(p0, p0 + util.vector3(50, 0, 0), odd)), p0 = r10(p0) })
       elseif stage == 1 and t > 4.5 then
         stage = 2
         out('p_w_bounds_ext', bounds())

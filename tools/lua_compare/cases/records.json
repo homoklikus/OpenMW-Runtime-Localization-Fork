@@ -1,0 +1,9 @@
+{
+  "name": "records",
+  "description": "Etap 11B, blok D: wszystkie pola rekordów types.* (Weapon, Armor, Clothing, Apparatus, Lockpick, Probe, Repair, Container, Book, Potion, Ingredient, Light, Miscellaneous, Activator, Door, Static, Creature, NPC, BirthSign, Class, Race) i magazynów records – OpenMW 0.51 i port.",
+  "mods": [],
+  "probe": "records_global.lua",
+  "builtin": true,
+  "timeout": 60,
+  "log_absent": ["Can't start", "failed. Lua error"]
+}

@@ -1,0 +1,9 @@
+{
+  "name": "weather",
+  "description": "Etap 11B, blok D: core.weather – magazyn pogód (pola Weather, interpolatory pory dnia), zapis i walidacja pól, changeWeather, funkcje stanu w aktywnej komórce (wnętrze) – OpenMW 0.51 i port.",
+  "mods": [],
+  "probe": "weather_global.lua",
+  "builtin": true,
+  "timeout": 60,
+  "log_absent": ["Can't start", "failed. Lua error"]
+}

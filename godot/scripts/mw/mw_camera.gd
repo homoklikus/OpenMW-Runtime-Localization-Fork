@@ -695,6 +695,17 @@ func tracked_position() -> Vector3:
 		return eye.global_position
 	return actor.global_position + Vector3.UP * HEIGHT * _actor_scale() / UPM
 
+## camera.setCollisionType: bity MWPhysics::CollisionType (World 1, Door 2, Actor 4, HeightMap 8 …) i klasyfikator
+## ciała portu (Callable collider → bit klasy; ustawia most Lua). −1 – domyślnie (Default & ~Actor | CameraOnly).
+var collision_classes := -1
+var class_of: Callable
+
+func set_collision_classes(t: int, classifier: Callable) -> void:
+	collision_classes = t
+	class_of = classifier
+	_exclude_t = 0.0
+	_exclude.clear()
+
 func _refresh_exclude(space: PhysicsDirectSpaceState3D) -> void:
 	_exclude_t -= get_process_delta_time()
 	if _exclude_t > 0.0 and not _exclude.is_empty():
@@ -705,13 +716,26 @@ func _refresh_exclude(space: PhysicsDirectSpaceState3D) -> void:
 	var scene := actor.get_parent()
 	if scene == null:
 		return
-	# aktorzy z listy AI (bez przeglądu całej sceny – dziesiątki tysięcy węzłów co 0,5 s); bez AI – pełny przegląd
-	var ai = scene.get("ai")
-	var bodies: Array = ai.actor_bodies() if ai != null and ai.has_method("actor_bodies") \
-			else scene.find_children("*", "CharacterBody3D", true, false)
-	for n in bodies:
-		if is_instance_valid(n) and n != actor:
-			_exclude.append((n as CharacterBody3D).get_rid())
+	if collision_classes < 0 or (collision_classes & 4) == 0:
+		# aktorzy z listy AI (bez przeglądu całej sceny – dziesiątki tysięcy węzłów co 0,5 s); bez AI – pełny przegląd
+		var ai = scene.get("ai")
+		var bodies: Array = ai.actor_bodies() if ai != null and ai.has_method("actor_bodies") \
+				else scene.find_children("*", "CharacterBody3D", true, false)
+		for n in bodies:
+			if is_instance_valid(n) and n != actor:
+				_exclude.append((n as CharacterBody3D).get_rid())
+	if collision_classes >= 0 and (collision_classes & 11) != 11 and class_of.is_valid():
+		# świat/drzwi/teren poza rodzajem kolizji: ciała w zasięgu kamery tych klas wykluczone z zapytań
+		var q := PhysicsShapeQueryParameters3D.new()
+		var sph := SphereShape3D.new()
+		sph.radius = maxf(float(_tp("maxDistance")) if _tp("maxDistance") != null else 800.0, 400.0) / UPM + 2.0
+		q.shape = sph
+		q.transform = Transform3D(Basis(), actor.global_position)
+		q.collision_mask = MWCoords.MASK_WORLD
+		for r in space.intersect_shape(q, 256):
+			var co = r.get("collider")
+			if co is CollisionObject3D and co != actor and (int(class_of.call(co)) & collision_classes) == 0:
+				_exclude.append((co as CollisionObject3D).get_rid())
 
 ## Część drogi [0, 1] do pierwszej przeszkody sferą (btCollisionWorld::convexSweepTest), 1 – bez przeszkody.
 func _sweep(shape: SphereShape3D, from: Vector3, motion: Vector3) -> float:

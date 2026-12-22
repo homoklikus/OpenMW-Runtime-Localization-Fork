@@ -56,6 +56,7 @@ var ready_ok := {}            # klucz → true: region potwierdzony w mapie
 var probe_region := {}        # klucz → RID regionu punktu kontrolnego, gdy inny niż region podłoża (woda)
 var enabled := true
 var bakes := 0                # liczba ukończonych (testy, diagnostyka)
+var bake_count := {}          # klucz komórki → liczba wypieków (debug: NavMeshRenderMode UpdateFrequency)
 ## Wypieki w toku w puli wątków i kolejka czekających. Wypiek zajmuje wątek wysokiego priorytetu na cały czas
 ## (NavMeshGenerator3D); gdy zajęte były wszystkie, zadania Jolt (JoltJobSystem – ta sama pula) czekały, pula 2048
 ## zadań fizyki się wyczerpywała i krok fizyki stał do końca wypieków („Jolt Physics job system exceeded the maximum
@@ -462,6 +463,7 @@ func _baked(key: String, nm: NavigationMesh, swim_y := NAN, links := []) -> void
 	if not pending.has(key) or pending[key][0] != nm:
 		return                                   # komórka zwolniona albo wypiekana od nowa
 	pending.erase(key)
+	bake_count[key] = int(bake_count.get(key, 0)) + 1     # tryb NavMesh „UpdateFrequency” (sól kafla Detour)
 	var m := _map_for(key)
 	if regions.has(key):
 		_free_region(regions[key])
@@ -673,22 +675,23 @@ func query_map(cell_key: String, shape: int, half: Vector3, costs: Dictionary) -
 		if not has_cell(cell_key):
 			return {"state": "no_navmesh"} if not pending.has(cell_key) else {"state": "pending"}
 		base = _map_for(cell_key)
-		if _costs_default(costs):
-			return {"state": "ok", "map": base}
 		var ws := worldspace(cell_key)
 		for r in _region_info:
 			if worldspace(String(_region_info[r][3])) == ws:
 				src_regions.append(_region_info[r])
+		if _costs_default(costs):
+			return {"state": "ok", "map": base, "regions": src_regions}
 		for l in _link_info:
 			if worldspace(String(_link_info[l][4])) == ws:
 				src_links.append(_link_info[l])
-		return {"state": "ok", "map": _cost_map(ws, costs, src_regions, src_links, base)}
+		return {"state": "ok", "map": _cost_map(ws, costs, src_regions, src_links, base), "regions": src_regions}
 	var v := _variant(cell_key, shape, half)
 	if String(v.state) != "ok":
 		return {"state": String(v.state)}
 	if _costs_default(costs):
-		return {"state": "ok", "map": v.map}
-	return {"state": "ok", "map": _cost_map("var|" + cell_key + "|" + bounds_key(shape, half), costs, v.region_info, v.link_info, v.map)}
+		return {"state": "ok", "map": v.map, "regions": v.region_info}
+	return {"state": "ok", "map": _cost_map("var|" + cell_key + "|" + bounds_key(shape, half), costs, v.region_info, v.link_info, v.map),
+		"regions": v.region_info}
 
 static func _costs_default(costs: Dictionary) -> bool:
 	for k in DEFAULT_COSTS:
@@ -856,3 +859,219 @@ func find_path_on(m: RID, from_mw: Vector3, to_mw: Vector3, layers: int) -> Dict
 	var horiz := Vector2(last.x - to_mw.x, last.y - to_mw.y).length()
 	var partial := horiz > 32.0 or absf(last.z - to_mw.z) > AGENT_HEIGHT * UNITS
 	return {"status": "partial" if partial else "ok", "path": out}
+
+
+# --- DetourNavigator::raycast (dtNavMeshQuery::raycast po wielokątach siatki) ---------------------------------
+
+const RAY_MAX_PATH := 16                 # std::array<dtPolyRef, 16> path (raycast.cpp)
+const RAY_BUCKET := 4.0                  # m – kubełki indeksu wielokątów (płaszczyzna XZ)
+var _ray_index := {}                     # podpis zestawu regionów → indeks
+
+## Indeks wielokątów regionów (współrzędne Godota): [wierzchołki PackedVector3Array, warstwy regionu], kubełki XZ.
+func _ray_polys(regions: Array) -> Dictionary:
+	var sig := str(regions.size())
+	for ri in regions:
+		sig += ":" + str((ri[0] as Object).get_instance_id()) + "/" + str(int(ri[1]))
+	var idx = _ray_index.get(sig)
+	if idx is Dictionary:
+		return idx
+	if _ray_index.size() > 8:
+		_ray_index.clear()
+	var polys: Array = []
+	var buckets := {}
+	for ri in regions:
+		var nmesh: NavigationMesh = ri[0]
+		var verts := nmesh.get_vertices()
+		for pi in nmesh.get_polygon_count():
+			var ids := nmesh.get_polygon(pi)
+			if ids.size() < 3:
+				continue
+			var pv := PackedVector3Array()
+			var lo := Vector2(INF, INF)
+			var hi := Vector2(-INF, -INF)
+			for vi in ids:
+				var v: Vector3 = verts[vi]
+				pv.append(v)
+				lo = Vector2(minf(lo.x, v.x), minf(lo.y, v.z))
+				hi = Vector2(maxf(hi.x, v.x), maxf(hi.y, v.z))
+			var n := polys.size()
+			polys.append([pv, int(ri[1])])
+			for bx in range(int(floor(lo.x / RAY_BUCKET)), int(floor(hi.x / RAY_BUCKET)) + 1):
+				for bz in range(int(floor(lo.y / RAY_BUCKET)), int(floor(hi.y / RAY_BUCKET)) + 1):
+					var k := Vector2i(bx, bz)
+					if not buckets.has(k):
+						buckets[k] = []
+					buckets[k].append(n)
+	idx = {"polys": polys, "buckets": buckets}
+	_ray_index[sig] = idx
+	return idx
+
+static func _inside2d(pv: PackedVector3Array, x: float, z: float) -> bool:
+	var inside := false
+	var j := pv.size() - 1
+	for i in pv.size():
+		var a := pv[i]
+		var b := pv[j]
+		if ((a.z > z) != (b.z > z)) and x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x:
+			inside = not inside
+		j = i
+	return inside
+
+## Wysokość wielokąta w punkcie (x, z): trójkąty wachlarza z pierwszego wierzchołka (siatka szczegółów Detour –
+## tu płaszczyzna trójkąta zawierającego punkt).
+static func _poly_height(pv: PackedVector3Array, x: float, z: float) -> float:
+	var p := Vector2(x, z)
+	for i in range(1, pv.size() - 1):
+		var a := pv[0]
+		var b := pv[i]
+		var c := pv[i + 1]
+		var v0 := Vector2(c.x - a.x, c.z - a.z)
+		var v1 := Vector2(b.x - a.x, b.z - a.z)
+		var v2 := p - Vector2(a.x, a.z)
+		var d := v0.x * v1.y - v1.x * v0.y
+		if absf(d) < 1e-9:
+			continue
+		var u := (v2.x * v1.y - v1.x * v2.y) / d
+		var w := (v0.x * v2.y - v2.x * v0.y) / d
+		if u >= -1e-4 and w >= -1e-4 and u + w <= 1.0001:
+			return a.y + u * (c.y - a.y) + w * (b.y - a.y)
+	var s := 0.0
+	for v in pv:
+		s += v.y
+	return s / pv.size()
+
+## Wielokąt (indeks) zawierający punkt w rzucie XZ, o wysokości najbliższej y (w granicach tol), albo −1.
+func _poly_at(idx: Dictionary, p: Vector3, layers: int, tol: float, exclude := -1) -> int:
+	var cand = idx.buckets.get(Vector2i(int(floor(p.x / RAY_BUCKET)), int(floor(p.z / RAY_BUCKET))))
+	if cand == null:
+		return -1
+	var best := -1
+	var best_d := tol
+	for n in cand:
+		if n == exclude or (int(idx.polys[n][1]) & layers) == 0:
+			continue
+		var pv: PackedVector3Array = idx.polys[n][0]
+		if not _inside2d(pv, p.x, p.z):
+			continue
+		var d := absf(_poly_height(pv, p.x, p.z) - p.y)
+		if d <= best_d:
+			best_d = d
+			best = n
+	return best
+
+## dtFindNearestPoly: wielokąt w prostopadłościanie półwymiarów wokół punktu – najbliższy punkt wielokąta.
+func _nearest_poly(idx: Dictionary, p: Vector3, layers: int, half: Vector3) -> int:
+	var inside := _poly_at(idx, p, layers, half.y)
+	if inside >= 0:
+		return inside
+	var best := -1
+	var best_d := INF
+	for bx in range(int(floor((p.x - half.x) / RAY_BUCKET)), int(floor((p.x + half.x) / RAY_BUCKET)) + 1):
+		for bz in range(int(floor((p.z - half.z) / RAY_BUCKET)), int(floor((p.z + half.z) / RAY_BUCKET)) + 1):
+			for n in idx.buckets.get(Vector2i(bx, bz), []):
+				if (int(idx.polys[n][1]) & layers) == 0:
+					continue
+				var c := _closest_on_poly(idx.polys[n][0], p)
+				if absf(c.x - p.x) > half.x or absf(c.y - p.y) > half.y or absf(c.z - p.z) > half.z:
+					continue
+				var d := c.distance_squared_to(p)
+				if d < best_d:
+					best_d = d
+					best = n
+	return best
+
+## dtNavMeshQuery::closestPointOnPoly: punkt nad/pod wielokątem (wysokość wielokąta) albo najbliższy punkt brzegu.
+static func _closest_on_poly(pv: PackedVector3Array, p: Vector3) -> Vector3:
+	if _inside2d(pv, p.x, p.z):
+		return Vector3(p.x, _poly_height(pv, p.x, p.z), p.z)
+	var best := pv[0]
+	var best_d := INF
+	var q := Vector2(p.x, p.z)
+	for i in pv.size():
+		var a := pv[i]
+		var b := pv[(i + 1) % pv.size()]
+		var ab := Vector2(b.x - a.x, b.z - a.z)
+		var t := 0.0
+		if ab.length_squared() > 1e-12:
+			t = clampf((q - Vector2(a.x, a.z)).dot(ab) / ab.length_squared(), 0.0, 1.0)
+		var c := a.lerp(b, t)
+		var d := Vector2(c.x, c.z).distance_squared_to(q)
+		if d < best_d:
+			best_d = d
+			best = c
+	return best
+
+## Parametr wyjścia odcinka a→b z wielokąta wypukłego w rzucie XZ (dtIntersectSegmentPoly2D: tmax) albo −1,
+## gdy b leży w wielokącie.
+static func _exit_t(pv: PackedVector3Array, a: Vector3, b: Vector3) -> float:
+	var n := pv.size()
+	var area := 0.0
+	for i in n:
+		var p := pv[i]
+		var q := pv[(i + 1) % n]
+		area += p.x * q.z - q.x * p.z
+	var sgn := 1.0 if area > 0.0 else -1.0
+	var d := Vector2(b.x - a.x, b.z - a.z)
+	var tmax := 1.0
+	for i in n:
+		var vi := pv[i]
+		var vj := pv[(i + 1) % n]
+		var e := Vector2(vj.x - vi.x, vj.z - vi.z)
+		var nrm := Vector2(e.y, -e.x) * sgn          # normalna zewnętrzna
+		var nd := nrm.dot(d)
+		if nd <= 1e-12:
+			continue
+		var t := -nrm.dot(Vector2(a.x - vi.x, a.z - vi.z)) / nd
+		tmax = minf(tmax, maxf(t, 0.0))
+	return tmax if tmax < 1.0 - 1e-6 else -1.0
+
+## DetourNavigator::raycast: wielokąt startowy (findNearestPoly w półwymiarach), przejście wzdłuż odcinka przez
+## sąsiednie wielokąty do ściany, końca albo 16 wielokątów; wynik – najbliższy punkt ostatniego wielokąta do
+## końca odcinka. Współrzędne Godota; null – brak wielokąta startowego.
+func raycast(regions: Array, from: Vector3, to: Vector3, layers: int, half: Vector3) -> Variant:
+	var idx := _ray_polys(regions)
+	var cur := _nearest_poly(idx, from, layers, half)
+	if cur < 0:
+		return null
+	var count := 1
+	var a := from
+	var h := _poly_height(idx.polys[cur][0], from.x, from.z)
+	a.y = h
+	var climb := STEP_UP / UNITS
+	while count < RAY_MAX_PATH:
+		var pv: PackedVector3Array = idx.polys[cur][0]
+		var t := _exit_t(pv, a, to)
+		if t < 0.0:
+			break                                        # koniec odcinka w wielokącie
+		var x := a.lerp(to, t)
+		var dir := Vector2(to.x - a.x, to.z - a.z).normalized()
+		var probe := Vector3(x.x + dir.x * 0.01, _poly_height(pv, x.x, x.z), x.z + dir.y * 0.01)
+		var nxt := _poly_at(idx, probe, layers, climb, cur)
+		if nxt < 0:
+			break                                        # ściana – brak sąsiada za krawędzią
+		cur = nxt
+		count += 1
+		a = Vector3(x.x, _poly_height(idx.polys[cur][0], probe.x, probe.z), x.z)
+	return _closest_on_poly(idx.polys[cur][0], to)
+
+
+## Geometria wejściowa siatki komórki (RecastMesh – debug.toggleRenderMode RecastMesh): trójkąty źródła wypieku
+## w osiach Godota albo pusta tablica.
+func source_triangles(key: String) -> PackedVector3Array:
+	var root: Node = main.loaded.get(key) if main != null else null
+	if root == null:
+		return PackedVector3Array()
+	var nm := _navmesh()
+	nm.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_GROUPS_EXPLICIT
+	nm.geometry_source_group_name = _group(key)
+	if _tag(key, [root]) == 0:
+		return PackedVector3Array()
+	var src := NavigationMeshSourceGeometryData3D.new()
+	NavigationServer3D.parse_source_geometry_data(nm, src, root)
+	var v := src.get_vertices()
+	var out := PackedVector3Array()
+	var ind := src.get_indices()
+	for i in ind.size():
+		var k := ind[i] * 3
+		out.append(Vector3(v[k], v[k + 1], v[k + 2]))
+	return out

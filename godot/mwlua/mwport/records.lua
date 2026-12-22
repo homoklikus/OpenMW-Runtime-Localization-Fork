@@ -37,7 +37,7 @@ end
 
 -- ścieżki VFS jak Types::addModelProperty / addIconProperty (Misc::ResourceHelpers::correctMeshPath/IconPath)
 local function vfsPath(prefix, v)
-    if v == nil or v == '' then return '' end
+    if v == nil or v == '' then return prefix .. '/' end      -- correctMeshPath(""): „meshes/”
     v = string.lower(string.gsub(v, '\\', '/'))
     if string.sub(v, 1, #prefix + 1) == prefix .. '/' then return v end
     return prefix .. '/' .. v
@@ -61,6 +61,8 @@ local function strictPath(prefix, v)
     end
     return (string.gsub(string.sub(v, #prefix + 2), '/', '\\'))
 end
+
+M.strictPath = function(prefix, v) return strictPath(prefix, v) end
 
 local function skillId(i)
     if i == nil or i < 0 then return nil end
@@ -119,26 +121,34 @@ end
 -- rodzaje pól: {pole Lua, klucz portu, rodzaj, dodatkowy parametr}
 local K = {
     str = { get = function(v) return v or '' end, set = function(v) return v == nil and '' or tostring(v) end },
-    ref = { get = lowerOrNil, set = function(v) return v == nil and '' or string.lower(tostring(v)) end },
+    -- RefId::deserializeText: nieznany identyfikator (StringRefId::deserializeExisting) → pusty
+    ref = { get = lowerOrNil, set = function(v)
+        if v == nil then return '' end
+        local id = string.lower(tostring(v))
+        if host('refid.known', id) ~= true then return '' end
+        return id
+    end },
     num = { get = function(v) return tonumber(v) or 0 end, set = function(v) return tonumber(v) or 0 end },
     int = { get = function(v) return math.floor(tonumber(v) or 0) end, set = function(v) return math.floor(tonumber(v) or 0) end },
     bool = { get = function(v) return v == true end, set = function(v) return v == true end },
     model = { get = function(v) return vfsPath('meshes', v) end, set = function(v) return strictPath('meshes', v) end },
-    icon = { get = function(v) return vfsPath('icons', v) end, set = function(v) return rawPath('icons', v) end },
+    -- Misc::ResourceHelpers::correctIconPath (VFS: .dds, oryginalne rozszerzenie, plik w icons/)
+    icon = { get = function(v) return host('res.correct', { 'icons' }, v or '') end, set = function(v) return rawPath('icons', v) end },
     skill = { get = function(v) return skillId(tonumber(v)) end,
         set = function(v) return v == nil and -1 or indexOf(ids('skill'), v) end },
     sound = { get = function(v) return vfsPath('sound', v) end, set = function(v) return strictPath('sound', v) end },
 }
 
+-- Color::fromRGB (światło) i kolor efektu magicznego: alfa zawsze 1
 local function colorGet(c)
-    if type(c) ~= 'table' then return util.color.rgb(0, 0, 0) end
-    return util.color.rgba((c[1] or 0) / 255, (c[2] or 0) / 255, (c[3] or 0) / 255, ((c[4] or 255)) / 255)
+    if type(c) ~= 'table' then return util.color.rgba(0, 0, 0, 1) end
+    return util.color.rgba((c[1] or 0) / 255, (c[2] or 0) / 255, (c[3] or 0) / 255, 1)
 end
+-- Color::toRGBA: składowe z koloru (z alfą)
 local function colorSet(c, old)
     if c == nil then return old end
-    local a = (old and old[4]) or 0
-    return { math.max(0, math.min(255, math.floor(c.r * 255))), math.max(0, math.min(255, math.floor(c.g * 255))),
-        math.max(0, math.min(255, math.floor(c.b * 255))), a }
+    local function b(x) return math.max(0, math.min(255, math.floor((tonumber(x) or 0) * 255))) end
+    return { b(c.r), b(c.g), b(c.b), b(c.a) }
 end
 
 local COMMON = { { 'name', 'name', 'str' }, { 'model', 'model', 'model' }, { 'mwscript', 'script', 'ref' } }
@@ -173,6 +183,30 @@ M.TYPES = {
     Probe = { file = 'probe', object = 'PROB', tostr = 'ESM3_Probe', fields = concat(COMMON, ITEM, {
         { 'maxCondition', 'uses', 'int' }, { 'quality', 'quality', 'num' } }) },
     Static = { file = 'static', object = 'STAT', tostr = 'ESM3_Static', fields = { { 'model', 'model', 'model' } } },
+    Weapon = { file = 'weapon', object = 'WEAP', tostr = 'ESM3_Weapon', fields = concat(COMMON, ITEM, {
+        { 'enchant', 'enchant', 'ref' }, { 'isMagical', 'magical', 'bool' }, { 'isSilver', 'silver', 'bool' },
+        { 'type', 'weapon_type', 'int' }, { 'health', 'health', 'int' }, { 'speed', 'speed', 'num' },
+        { 'reach', 'reach', 'num' }, { 'enchantCapacity', 'enchant_capacity', 'ench' },
+        { 'chopMinDamage', 'chop', 'idx', 1 }, { 'chopMaxDamage', 'chop', 'idx', 2 },
+        { 'slashMinDamage', 'slash', 'idx', 1 }, { 'slashMaxDamage', 'slash', 'idx', 2 },
+        { 'thrustMinDamage', 'thrust', 'idx', 1 }, { 'thrustMaxDamage', 'thrust', 'idx', 2 } }) },
+    Armor = { file = 'armor', object = 'ARMO', tostr = 'ESM3_Armor', fields = concat(COMMON, ITEM, {
+        { 'enchant', 'enchant', 'ref' }, { 'type', 'armor_type', 'int' }, { 'health', 'health', 'int' },
+        { 'baseArmor', 'armor', 'int' }, { 'enchantCapacity', 'enchant_capacity', 'ench' } }) },
+    Clothing = { file = 'clothing', object = 'CLOT', tostr = 'ESM3_Clothing', fields = concat(COMMON, ITEM, {
+        { 'enchant', 'enchant', 'ref' }, { 'type', 'clothing_type', 'int' },
+        { 'enchantCapacity', 'enchant_capacity', 'ench' } }) },
+    Apparatus = { file = 'apparatus', object = 'APPA', tostr = 'ESM3_Apparatus', fields = concat(COMMON, ITEM, {
+        { 'type', 'apparatus_type', 'int' }, { 'quality', 'quality', 'num' } }) },
+    Lockpick = { file = 'lockpick', object = 'LOCK', tostr = 'ESM3_Lockpick', fields = concat(COMMON, ITEM, {
+        { 'maxCondition', 'uses', 'int' }, { 'quality', 'quality', 'num' } }) },
+    Repair = { file = 'repair', object = 'REPA', tostr = 'ESM3_Repair', fields = concat(COMMON, ITEM, {
+        { 'maxCondition', 'uses', 'int' }, { 'quality', 'quality', 'num' } }) },
+    Container = { file = 'container', object = 'CONT', tostr = 'ESM3_Container', fields = concat(COMMON, {
+        { 'weight', 'capacity', 'num' }, { 'isOrganic', 'organic', 'bool' }, { 'isRespawning', 'respawn', 'bool' } }) },
+    BirthSign = { file = 'birthsign', tostr = 'ESM3_BirthSign', fields = {
+        { 'name', 'name', 'str' }, { 'description', 'description', 'str' }, { 'texture', 'texture', 'texture' },
+        { 'spells', 'spells', 'reflist' } } },
     Spell = { file = 'spell', tostr = 'ESM3_Spell', fields = {
         { 'name', 'name', 'str' }, { 'type', 'spell_type', 'int' }, { 'cost', 'cost', 'int' },
         { 'alwaysSucceedFlag', 'always_succeeds', 'bool' }, { 'starterSpellFlag', 'pc_start', 'bool' },
@@ -214,6 +248,17 @@ local function fieldGet(desc, raw, recType)
         return v ~= true
     elseif kind == 'ench' then
         return (tonumber(v) or 0) * 0.1
+    elseif kind == 'idx' then
+        return math.floor(tonumber(type(v) == 'table' and v[desc[4]] or 0) or 0)
+    elseif kind == 'reflist' then
+        -- createReadOnlyRefIdTable: identyfikatory (serializeText – małe litery)
+        local out = {}
+        for i, x in ipairs(type(v) == 'table' and v or {}) do out[i] = string.lower(x) end
+        return readOnly(out)
+    elseif kind == 'texture' then
+        -- Misc::ResourceHelpers::correctTexturePath: katalog textures/ (albo bookart/ w ścieżce), .dds, gdy istnieje
+        -- w VFS, inaczej oryginalne rozszerzenie
+        return host('res.correct', { 'textures', 'bookart' }, v or '')
     end
     return K[kind].get(v)
 end
@@ -238,6 +283,11 @@ local function fieldSet(desc, raw, value)
         raw[key] = value ~= true
     elseif kind == 'ench' then
         raw[key] = math.floor((tonumber(value) or 0) * 10 + 0.5)
+    elseif kind == 'idx' then
+        local t = {}
+        for i, x in ipairs(type(raw[key]) == 'table' and raw[key] or { 0, 0 }) do t[i] = x end
+        t[desc[4]] = math.max(0, math.min(255, math.floor(tonumber(value) or 0)))
+        raw[key] = t
     else
         raw[key] = K[kind].set(value)
     end
@@ -315,6 +365,13 @@ local DRAFT_FIELDS = {
     Potion = set('name', 'model', 'icon', 'mwscript', 'weight', 'value', 'isAutocalc', 'effects'),
     Probe = set('name', 'model', 'icon', 'mwscript', 'weight', 'value', 'maxCondition', 'quality'),
     Static = set('model'),
+    Weapon = set('name', 'model', 'icon', 'mwscript', 'weight', 'value', 'enchant', 'enchantCapacity', 'isMagical',
+        'isSilver', 'type', 'health', 'speed', 'reach', 'chopMinDamage', 'chopMaxDamage', 'slashMinDamage',
+        'slashMaxDamage', 'thrustMinDamage', 'thrustMaxDamage'),
+    Armor = set('name', 'model', 'icon', 'mwscript', 'weight', 'value', 'enchant', 'enchantCapacity', 'type', 'health',
+        'baseArmor'),
+    Clothing = set('name', 'model', 'icon', 'mwscript', 'weight', 'value', 'enchant', 'enchantCapacity', 'type'),
+    Container = set('name', 'model', 'mwscript', 'weight', 'isOrganic', 'isRespawning'),
     Spell = set('name', 'type', 'cost', 'alwaysSucceedFlag', 'starterSpellFlag', 'isAutocalc', 'effects'),
     Enchantment = set('type', 'cost', 'charge', 'isAutocalc', 'effects'),
 }
@@ -334,7 +391,7 @@ ROMT.__index = function(r, k) return rawget(r, '_f')[k] end
 ROMT.__newindex = function() error('Record is read-only', 2) end
 -- RefId::toDebugString: pusty – Empty{}, generowany – Generated:0x…, tekstowy – w cudzysłowie
 ROMT.__tostring = function(r)
-    local id = rawget(r, '_f').id
+    local id = rawget(r, '_s') or rawget(r, '_f').id
     local s
     if id == '' or id == nil then s = 'Empty{}'
     elseif string.sub(id, 1, 10) == 'Generated:' then s = id
@@ -343,7 +400,11 @@ ROMT.__tostring = function(r)
 end
 function M.readOnlyRecord(tname, id, raw)
     id = M.displayId(id)
-    return setmetatable({ _f = M.toLua(tname, id, raw), _t = M.TYPES[tname].tostr, _n = tname, _raw = raw }, ROMT)
+    -- RefId::toDebugString – pisownia identyfikatora z pliku treści (rekord portu: pole id)
+    local shown = id
+    if type(raw.id) == 'string' and string.lower(raw.id) == string.lower(id or '') then shown = M.displayId(raw.id) end
+    return setmetatable({ _f = M.toLua(tname, id, raw), _t = M.TYPES[tname].tostr, _n = tname, _raw = raw, _s = shown },
+        ROMT)
 end
 
 -- rekord portu z rekordu Lua tego typu (rekord tylko do odczytu albo szkic); nil – inny typ/obiekt
@@ -363,12 +424,20 @@ function M.draft(tname, t, mutableRaw)
         if tpl == nil and mutableRaw ~= nil then tpl = mutableRaw(tname, t.template) end
         if tpl == nil then error('template must be a record of type ' .. tname, 3) end
     end
+    -- tableToWeapon/Armor/Clothing: zakres typu podanego w tabeli
+    local TYPE_MAX = { Weapon = 13, Armor = 10, Clothing = 9 }
+    if TYPE_MAX[tname] ~= nil and t.type ~= nil then
+        local ty = math.floor(tonumber(t.type) or -1)
+        if ty < 0 or ty > TYPE_MAX[tname] then
+            error('Invalid ' .. tname .. ' Type provided: ' .. ty, 0)
+        end
+    end
     local raw = M.fromTable(tname, t, tpl, DRAFT_FIELDS[tname])
     if M.TYPES[tname].object == nil and raw.effects == nil then raw.effects = {} end
     local rng = DRAFT_TYPE_RANGE[tname]
     if rng ~= nil then
         local v = tonumber(raw[rng[1]]) or 0
-        if v < 0 or v > rng[2] then error(rng[3], 3) end
+        if v < 0 or v > rng[2] then error(rng[3], 0) end
     end
     -- initFromTemplate kopiuje cały rekord szablonu (z identyfikatorem); bez szablonu – blank(), identyfikator pusty
     return M.readOnlyRecord(tname, tpl ~= nil and tpl.id or '', raw)

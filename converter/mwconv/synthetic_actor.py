@@ -95,14 +95,17 @@ def make_skeleton(female: bool = False) -> bytes:
     return nb.to_bytes()
 
 
-def make_kf(female: bool = False, amp: int | None = None) -> bytes:
-    """Idle 0–2 s: kręgosłup kołysze się (±8°), ramiona opuszczają się z pozy T (−70° wokół Y)."""
+def make_kf(female: bool = False, amp: int | None = None, extra_group: bool = False) -> bytes:
+    """Idle 0–2 s: kręgosłup kołysze się (±8°), ramiona opuszczają się z pozy T (−70° wokół Y).
+    extra_group – grupa „MWGTest” 2,5–3,5 s (porównanie Lua: czasy w pliku KF – getTextKeyTime/getCurrentTime)."""
     nb = NifBuilder()
     root = nb.add("NiSequenceStreamHelper", name="")
     # etap 10: klucze dźwięku w grupie (kroki NPC wg butów, dźwięk nazwany)
-    tk = nb.add("NiTextKeyExtraData", keys=[(0.0, "Idle: Start"), (0.5, "SoundGen: Left"),
-                                           (1.0, "Sound: Item Misc Up"), (1.5, "SoundGen: Right 0.5 1.2"),
-                                           (2.0, "Idle: Stop")])
+    tkeys = [(0.0, "Idle: Start"), (0.5, "SoundGen: Left"), (1.0, "Sound: Item Misc Up"),
+             (1.5, "SoundGen: Right 0.5 1.2"), (2.0, "Idle: Stop")]
+    if extra_group:
+        tkeys += [(2.5, "MWGTest: Start"), (3.0, "MWGTest: Hit"), (3.5, "MWGTest: Stop")]
+    tk = nb.add("NiTextKeyExtraData", keys=tkeys)
     names = ["Bip01 Spine", "Bip01 L UpperArm", "Bip01 R UpperArm"]
     strs = [nb.add("NiStringExtraData", string=n) for n in names]
     nb.set(tk, next=strs[0])
@@ -583,7 +586,8 @@ GMST_TRADE = {"fDispositionMod": 1.0, "fBargainOfferBase": 50.0, "fBargainOfferM
               "fCombatKODamageMult": 1.5, "fKnockDownMult": 0.5, "iKnockDownOddsMult": 50, "iKnockDownOddsBase": 50,
               "fProjectileMinSpeed": 400.0, "fProjectileMaxSpeed": 3000.0, "fCombatAngleXY": 60.0,
               "fCombatAngleZ": 60.0, "fLightMaxMod": 0.6, "fMedMaxMod": 0.9, "iCuirassWeight": 30}
-TRADER_INVENTORY = [(5, "misc_synth_spoon"), (1, "synth_sword"), (50, "gold_001")]
+# liczba ujemna – towar uzupełniany (restocking): przy handlu nie ubywa u kupca (Item.isRestocking)
+TRADER_INVENTORY = [(5, "misc_synth_spoon"), (1, "synth_sword"), (50, "gold_001"), (-3, "synth_potion")]
 TRADER_SPELLS = ["synth_bolt", "synth_ability"]
 
 
@@ -891,7 +895,9 @@ def _creature() -> bytes:
     v = [0, 1] + [30] * 8 + [10, 0, 10, 5, 10, 0, 10, 1, 2, 1, 2, 1, 2, 0]
     return W.record("CREA", [W.sub("NAME", W.zs("synth_creature")), W.sub("FNAM", W.zs("Stworzenie testowe")),
                              W.sub("MODL", W.zs("synth\\test_skinned.nif")), W.sub("NPDT", struct.pack("<24i", *v)),
-                             W.sub("FLAG", struct.pack("<i", 0x40 | 0x08))])
+                             W.sub("FLAG", struct.pack("<i", 0x40 | 0x08)),
+                             # stworzenie spokojne (bez AIDT OpenMW daje stworzeniu Fight 90 – Creature::load)
+                             _aidt(hello=0, fight=0, flee=0)])
 
 
 ACTOR_REFS = {  # refnum: (rekord, x, y, obrót z w stopniach)

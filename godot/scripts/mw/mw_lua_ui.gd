@@ -457,6 +457,14 @@ func _set_interactive(e: Ext, on: bool) -> void:
 	for c in e.children + e.template_children:
 		_set_interactive(c, on)
 
+## LuaUi::clearGameInterface / clearMenuInterface / clearSettings (przeładowanie skryptów Lua): wszystkie elementy
+## usunięte, strony ustawień odłączone. Element ids w nowym środowisku Lua zaczynają się od nowa.
+func clear_all() -> void:
+	detach_all()
+	for id in elements.keys():
+		destroy(int(id))
+	_pending_roots.clear()
+
 func destroy(element_id: int) -> void:
 	var e: Ext = elements.get(element_id)
 	if e == null:

@@ -171,7 +171,7 @@ func dyn_modified(f: Dictionary, k: int) -> float:
 ## Wzmocnienie stałe maksimum (Fortify Health/Magicka/Fatigue z efektów stałych) – modyfikator DynamicStat.
 func _dyn_modifier(f: Dictionary, k: int) -> float:
 	if f.kind != "player":
-		return 0.0
+		return _combat().lua_dyn_mod(holder(f), DYNAMICS[k])
 	var d: Dictionary = main.character.derived(main.player_stats())
 	var key: String = DYNAMICS[k]
 	return float(d[key].modified) - float(d[key].base)

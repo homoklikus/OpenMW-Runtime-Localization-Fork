@@ -52,6 +52,7 @@ var lua := {}                     # etap 11B: stan skryptów Lua (mw_lua_host.gd
 
 signal inventory_changed(sid: String)
 signal dynamic_changed(sid: String)
+signal ref_moved(sid: String)
 
 # --- referencje -------------------------------------------------------------------------------------
 
@@ -87,6 +88,39 @@ func ref_count_of(sid: String, base_count: int) -> int:
 func set_ref_mw(sid: String, pos: Vector3, rot: Vector3, scale := 1.0) -> void:
 	_entry(sid)["mw"] = {"pos": [pos.x, pos.y, pos.z], "rot": [rot.x, rot.y, rot.z], "scale": scale}
 	ref_changed.emit(sid)
+
+## World::moveObject do innej komórki (teleport z Lua, PositionCell): referencja z danych (ten sam sid) należy odtąd
+## do komórki cell_key; „ref” – kopia referencji z danych (baza, extra) do zbudowania w komórce docelowej.
+func move_ref(sid: String, cell_key: String, base_ref: Dictionary, pos: Vector3, rot: Vector3, scale := 1.0, from_key := "") -> void:
+	var e := _entry(sid)
+	if not e.has("from") and from_key != "":
+		e["from"] = from_key                           # komórka z danych (startingCell)
+	if not e.has("ref") and not base_ref.is_empty():
+		var r := base_ref.duplicate(true)
+		r.erase("godot")
+		e["ref"] = r
+	e["cell"] = cell_key
+	e["mw"] = {"pos": [pos.x, pos.y, pos.z], "rot": [rot.x, rot.y, rot.z], "scale": scale}
+	ref_moved.emit(sid)
+	ref_changed.emit(sid)
+
+## Komórka, do której przeniesiono referencję („” – bez przeniesienia).
+func moved_cell(sid: String) -> String:
+	return String(refs.get(sid, {}).get("cell", ""))
+
+## Referencje przeniesione do komórki (ze stanem gry – położenie, liczba, wyłączenie).
+func moved_refs(cell_key: String) -> Array:
+	var out := []
+	for sid in refs:
+		var e: Dictionary = refs[sid]
+		if String(e.get("cell", "")) != cell_key or not e.has("ref"):
+			continue
+		var r: Dictionary = (e["ref"] as Dictionary).duplicate(true)
+		r["sid"] = sid
+		if not r.has("mw"):
+			r["mw"] = e["mw"]
+		out.append(apply_to_ref(r))
+	return out
 
 ## Pozycja aktora przesuniętego przez AI (etap 8) – bez sygnału (węzeł już stoi w tym miejscu).
 func store_ref_mw(sid: String, pos: Vector3, rot: Vector3) -> void:
@@ -139,6 +173,14 @@ func set_trap(sid: String, trap: String) -> void:
 	_entry(sid)["trap"] = trap
 	ref_changed.emit(sid)
 
+## Klucz zamka (CellRef::getKey / setKey – openmw.types Lockable.setKeyRecord): nadpisanie albo klucz z danych.
+func key_of(sid: String, base_key: String) -> String:
+	return String(refs.get(sid, {}).get("key", base_key))
+
+func set_key(sid: String, key: String) -> void:
+	_entry(sid)["key"] = key
+	ref_changed.emit(sid)
+
 func has_override(sid: String) -> bool:
 	return refs.has(sid)
 
@@ -187,11 +229,14 @@ func set_inventory(sid: String, items: Array) -> void:
 	inventories[sid] = clean
 	inventory_changed.emit(sid)
 
-## Wpis inwentarza: {"id", "count"} oraz – dla przedmiotów ze skryptem (osobne stosy) – „parts”: liczby sztuk stosów.
+## Wpis inwentarza: {"id", "count"} oraz – dla przedmiotów ze skryptem (osobne stosy) – „parts”: liczby sztuk stosów;
+## „restock” – stos uzupełniany kupca (CellRef::getCount(false) < 0, zapisywany w stanie jak liczba ujemna w OpenMW).
 static func _inv_entry(it: Dictionary) -> Dictionary:
 	var e := {"id": String(it["id"]).to_lower(), "count": int(it["count"])}
 	if it.get("parts") is Array and (it.parts as Array).size() > 1:
 		e["parts"] = (it.parts as Array).map(func(p): return int(p))
+	if bool(it.get("restock", false)):
+		e["restock"] = true
 	return e
 
 ## Przedmiot położony w świecie (gracz wyrzucił/odłożył): nowy sid dyn#N.
@@ -227,7 +272,8 @@ func dynamic_refs(cell_key: String) -> Array:
 func _compact(sid: String) -> void:
 	var e: Dictionary = refs.get(sid, {})
 	if bool(e.get("enabled", true)) and not e.has("mw") and not bool(e.get("deleted", false)) \
-			and not e.has("lock") and not e.has("locked") and not e.has("trap") and not e.has("count"):
+			and not e.has("lock") and not e.has("locked") and not e.has("trap") and not e.has("key") and not e.has("count") \
+			and not e.has("cell") and not e.has("from"):
 		refs.erase(sid)
 
 # --- zapis/odczyt -----------------------------------------------------------------------------------

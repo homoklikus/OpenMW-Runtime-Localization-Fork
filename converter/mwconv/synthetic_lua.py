@@ -112,6 +112,7 @@ def write_lua_test(data_dir: Path) -> Path:
 # poprawny, więc porównanie używa osobnego, minimalnego pliku głównego: rasa, klasa, gracz, frakcja, przedmioty
 # moda, NPC i jedno wnętrze. Modele nie istnieją (OpenMW i port tylko zgłaszają brak).
 LUACMP_CELL = "Lua Test Hall"
+LUACMP_ANNEX = "Lua Test Annex"   # pusta komórka – cel drzwi z teleportem (przypadek types_d)
 
 
 def _default_gmsts(path: Path) -> list:
@@ -159,6 +160,9 @@ def write_luacmp(data_dir: Path, default_gmsts: Path) -> Path:
         p = data_dir / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(fn())
+    # porównanie Lua: grupa „MWGTest” poza początkiem pliku KF (czasy bezwzględne animacji)
+    from .synthetic_actor import make_kf
+    (data_dir / "meshes" / "xbase_anim.kf").write_bytes(make_kf(False, extra_group=True))
     # OpenMW ładuje też xbase_anim.nif (szkielet z kluczami tekstowymi) i szkielet 1. osoby – kopie szkieletu
     for src, dst in (("base_anim.nif", "xbase_anim.nif"), ("base_anim_female.nif", "xbase_anim_female.nif"),
                      ("base_anim.nif", "xbase_anim.1st.nif"), ("base_anim.nif", "base_anim.1st.nif")):
@@ -199,7 +203,11 @@ def write_luacmp(data_dir: Path, default_gmsts: Path) -> Path:
         recs.append(_npc(nid, False, START_INVENTORY, faction="Morag Tong" if rank >= 0 else "", rank=max(rank, 0)))
     refs = [W.ref_subs(rn, nid, (x - 2350.0, y - 2550.0 + 300.0, 0.0), (0, 0, math.radians(rz)))
             for rn, (nid, _rank, x, y, rz) in LUA_REFS.items()]
-    # drzwi bez teleportu, zamka i dźwięku – przypadek porównania activation (I.Activation, types.Door)
+    # drzwi bez teleportu, zamka i dźwięku – przypadek porównania activation (I.Activation, types.Door); model
+    # musi istnieć – bez niego OpenMW nie wstawia obiektu do sceny („failed to render”, brak w nearby.doors)
+    from .synthetic_actor import make_rigid as _mk_door
+    (data_dir / "meshes" / "mwg").mkdir(parents=True, exist_ok=True)
+    (data_dir / "meshes" / "mwg" / "cmp_door.nif").write_bytes(_mk_door("cmp_door", (60, 8, 120), (30, 0, 60)))
     recs.append(W.record("DOOR", [W.sub("NAME", W.zs("mwg_cmp_door")), W.sub("MODL", W.zs("mwg\\cmp_door.nif")),
                                   W.sub("FNAM", W.zs("Test Door"))]))
     refs.append(W.ref_subs(len(LUA_REFS) + 1, "mwg_cmp_door", (0.0, -500.0, 0.0), (0, 0, 0)))   # za graczem – poza zrzutami okien
@@ -209,6 +217,18 @@ def write_luacmp(data_dir: Path, default_gmsts: Path) -> Path:
     (data_dir / "meshes" / "mwg" / "cmp_floor.nif").write_bytes(make_rigid("cmp_floor", (200, 200, 20), (0, 0, 10)))
     recs.append(W.record("STAT", [W.sub("NAME", W.zs("mwg_cmp_floor")), W.sub("MODL", W.zs("mwg\\cmp_floor.nif"))]))
     refs.append(W.ref_subs(len(LUA_REFS) + 2, "mwg_cmp_floor", (3000.0, 3000.0, 0.0), (0, 0, 0)))
+    # blok D (przypadek types_d): drzwi z teleportem, kluczem i pułapką oraz skrzynia z zamkiem – daleko od gracza
+    # osobny rekord drzwi (przypadek activation szuka „mwg_cmp_door”). Cel: osobna pusta komórka – drzwi prowadzące do
+    # tej samej komórki stają się dla OpenMW punktem powrotu (World::findInteriorPosition) i Scene::playerMoved
+    # przenosiło tam gracza („falling into the void”), co zmieniało wyniki innych przypadków
+    recs.append(W.record("DOOR", [W.sub("NAME", W.zs("mwg_cmp_tdoor")), W.sub("MODL", W.zs("mwg\\cmp_door.nif")),
+                                  W.sub("FNAM", W.zs("Teleport Door"))]))
+    refs.append(W.ref_subs(len(LUA_REFS) + 3, "mwg_cmp_tdoor", (300.0, -800.0, 0.0), (0, 0, 0),
+                           extra={"door_dest": {"pos": [100.0, 200.0, 300.0], "rot": [0.0, 0.0, 1.5]},
+                                  "door_dest_cell": LUACMP_ANNEX, "lock_level": 20, "key": "misc_synth_spoon",
+                                  "trap": "synth_spark"}))
+    refs.append(W.ref_subs(len(LUA_REFS) + 4, "synth_chest", (-300.0, -800.0, 0.0), (0, 0, 0),
+                           extra={"lock_level": 10, "key": "misc_soulgem_synth"}))
     # listy LEVC do porównania types.LevelledCreature (stworzenie: synth_creature – rekord poniżej)
     recs += [_levc("mwg_cmp_lev", [("mwg_cmp_crea", 1), ("mwg_cmp_crea", 4)]),
              _levc("mwg_cmp_lev_all", [("mwg_cmp_lev", 1), ("mwg_cmp_crea", 6)], flags=1, chance_none=0),
@@ -218,6 +238,28 @@ def write_luacmp(data_dir: Path, default_gmsts: Path) -> Path:
     recs.append(W.record("CREA", [W.sub("NAME", W.zs("mwg_cmp_crea")), W.sub("FNAM", W.zs("Test Creature")),
                                   W.sub("MODL", W.zs("mwg\\cmp_floor.nif")), W.sub("NPDT", struct.pack("<24i", *v)),
                                   W.sub("FLAG", struct.pack("<i", 0x40 | 0x08))]))
+    # rekordy przedmiotów, pojemników, znaków urodzenia i stworzeń z danych syntetycznych aktorów (porównanie pól
+    # rekordów types.* – przypadek records): bez typów już obecnych w tym pliku (ARMO, CLOT, NPC_, CREA, DOOR, STAT)
+    recs += _luacmp_extra_records(recs)
+    # region i skrypt MWScript (core.regions, core.mwscripts – przypadek records)
+    recs.append(W.record("REGN", [W.sub("NAME", W.zs("MWG Cmp Region")), W.sub("FNAM", W.zs("Comparison Region")),
+                                  W.sub("WEAT", bytes([30, 20, 10, 10, 10, 5, 5, 5, 3, 2])),
+                                  W.sub("BNAM", W.zs("mwg_cmp_lev")), W.sub("CNAM", bytes([12, 34, 56, 0])),
+                                  W.sub("SNAM", W.zs("MWG Tone").ljust(32, b"\0")[:32] + bytes([40])),
+                                  W.sub("SNAM", W.zs("Menu Click").ljust(32, b"\0")[:32] + bytes([7]))]))
+    src = "Begin mwg_cmp_script\r\nshort x\r\nset x to 1\r\nEnd mwg_cmp_script\r\n"
+    recs.append(W.record("SCPT", [W.sub("SCHD", W.zs("mwg_cmp_script").ljust(32, b"\0")[:32] + struct.pack("<5i", 1, 0, 0, 0, 2)),
+                                  W.sub("SCVR", b"x\0"), W.sub("SCTX", src.encode("cp1252"))]))
+    recs.append(W.record("SSCR", [W.sub("DATA", b"987654"), W.sub("NAME", W.zs("mwg_cmp_script"))]))
+    # skrypt globalny z obiektem docelowym (StartScript z jawnym odwołaniem – MWScript.object, przypadek types_d)
+    def _scpt(name: str, var: str, body: str):
+        txt = "Begin %s\r\nshort %s\r\n%sEnd %s\r\n" % (name, var, body, name)
+        return W.record("SCPT", [W.sub("SCHD", W.zs(name).ljust(32, b"\0")[:32] + struct.pack("<5i", 1, 0, 0, 0, len(var) + 1)),
+                                 W.sub("SCVR", var.encode() + b"\0"), W.sub("SCTX", txt.encode("cp1252"))])
+    recs.append(_scpt("mwg_cmp_starter", "done",
+                      "if ( done == 0 )\r\nset done to 1\r\n\"mwg_cmp_door\"->StartScript mwg_cmp_target\r\nendif\r\n"))
+    recs.append(_scpt("mwg_cmp_target", "y", "set y to 2\r\n"))
+    recs.append(W.record("SSCR", [W.sub("DATA", b"987655"), W.sub("NAME", W.zs("mwg_cmp_starter"))]))
     # core.dialogue (blok D): wszystkie typy DIAL, pola filtrów INFO, warunki (funkcje, zmienne, FLTV), zadania
     recs += [
         W.dial("Zeta Topic", 0),
@@ -244,6 +286,7 @@ def write_luacmp(data_dir: Path, default_gmsts: Path) -> Path:
         W.info("q3", "q2", "", "Restarted.", typ=4, disposition=5, quest="restart", result="journal x 1"),
     ]
     recs.append(W.cell(LUACMP_CELL, (0, 0), True, refs, water=-1000.0, ambient=(0x404040, 0x808080, 0x202020, 0.5)))
+    recs.append(W.cell(LUACMP_ANNEX, (0, 0), True, [], water=-1000.0, ambient=(0x404040, 0x808080, 0x202020, 0.5)))
     recs += _luacmp_assets(data_dir)
     esm = data_dir / "mwg_luacmp.esm"
     esm.write_bytes(W.header([], len(recs), desc="synthetic Lua comparison", is_master=True) + b"".join(recs))
@@ -297,7 +340,17 @@ def _luacmp_assets(data_dir: Path) -> list:
         _dds(icons / rel, (32, 32), col(rel), (20, 20, 20, 255))
     for a in LUACMP_ATTRS:
         _dds(icons / "k" / f"attribute_{a}.dds", (32, 32), col(a), (250, 250, 250, 255))
-    recs = []
+    # correctIconPath/correctTexturePath: ikona tylko jako .tga, ikona jako .dds (rekord: .tga), obraz znaku urodzenia
+    from PIL import Image
+    (icons / "m").mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (32, 32), (90, 30, 30)).save(icons / "m" / "mwg_cmp_tga.tga")
+    _dds(icons / "m" / "mwg_cmp_dds.dds", (32, 32), col("mwg_cmp_dds"))
+    (tex / "birthsigns").mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (64, 32), (20, 20, 80)).save(tex / "birthsigns" / "synth_star.tga")
+    recs = [W.record("MISC", [W.sub("NAME", W.zs(rid)), W.sub("MODL", W.zs("mwg\\cmp_door.nif")), W.sub("FNAM", W.zs(rid)),
+                              W.sub("MCDT", struct.pack("<fii", 1.0, 1, 0)), W.sub("ITEX", W.zs(icon))])
+            for rid, icon in (("mwg_cmp_icon_tga", "m\\mwg_cmp_tga.tga"), ("mwg_cmp_icon_dds", "m\\mwg_cmp_dds.tga"),
+                              ("mwg_cmp_icon_none", "m\\mwg_cmp_none.tga"))]
     for sid, (rel, freq, secs) in LUACMP_SOUNDS.items():
         _wav(data_dir / "Sound" / rel.replace("\\", "/"), freq, secs)
         recs.append(W.record("SOUN", [W.sub("NAME", W.zs(sid)), W.sub("FNAM", W.zs(rel)), W.sub("DATA", bytes([255, 0, 255]))]))
@@ -343,6 +396,40 @@ def write_plugin_gmsts(src: Path, out: Path, master: str = "mwg_synthtown.esm", 
 
 
 # --- etap 11B blok C: komórki zewnętrzne spoza danych (onNewExterior, cellhandlers.lua) -----------------------
+EXTRA_RECORD_TYPES = {b"WEAP", b"APPA", b"LOCK", b"REPA", b"PROB", b"CONT", b"BOOK", b"ALCH", b"INGR", b"LIGH",
+                      b"MISC", b"ACTI", b"BSGN", b"ENCH", b"SPEL", b"CREA"}
+
+
+def _record_id(rec: bytes) -> bytes:
+    """Pierwszy podrekord NAME rekordu ESM3 (identyfikator)."""
+    p = 16
+    while p + 8 <= len(rec):
+        tag, size = rec[p:p + 4], struct.unpack_from("<I", rec, p + 4)[0]
+        if tag == b"NAME":
+            return rec[p + 8:p + 8 + size].split(b"\0", 1)[0].lower()
+        p += 8 + size
+    return b""
+
+
+def _luacmp_extra_records(existing: list) -> list:
+    from . import synthetic_actor as SA
+    have = {(r[:4], _record_id(r)) for r in existing}
+    out = []
+    for fn in (SA._stage3_records, SA._stage4_records, SA._stage5_records, SA._stage7_records, SA._stage7d_records, SA._stage8_records, SA._stage9_records, SA._stage10_records,
+               SA._stage11_records):
+        for r in fn():
+            key = (r[:4], _record_id(r))
+            if r[:4] in EXTRA_RECORD_TYPES and key not in have:
+                have.add(key)
+                out.append(r)
+    for r in (SA._weapon(), SA._creature(), SA._trader()):
+        key = (r[:4], _record_id(r))
+        if key not in have:
+            have.add(key)
+            out.append(r)
+    return out
+
+
 def _levc(name: str, items: list, flags: int = 0, chance_none: int = 0) -> bytes:
     subs = [W.sub("NAME", W.zs(name)), W.sub("DATA", struct.pack("<i", flags)), W.sub("NNAM", bytes([chance_none])),
             W.sub("INDX", struct.pack("<i", len(items)))]

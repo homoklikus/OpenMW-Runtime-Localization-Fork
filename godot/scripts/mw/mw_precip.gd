@@ -8,7 +8,14 @@ extends Node3D
 ## blizzard – modele NIF z cząsteczkami) przy kamerze, obrócone w kierunku burzy (Weather::defaultDirection → kierunek).
 
 const UNITS := MWCoords.UNITS_PER_METER
-const EFFECTS := {6: "meshes/ashcloud.glb", 7: "meshes/blightcloud.glb", 8: "meshes/snow.glb", 9: "meshes/blizzard.glb"}
+## Model efektu cząsteczkowego pogody (Weather::mParticleEffect, ścieżka VFS NIF) → przekonwertowany GLB.
+static func effect_glb(path: String) -> String:
+	var p := path.to_lower().replace("\\", "/")
+	if p.is_empty():
+		return ""
+	if not p.begins_with("meshes/"):
+		p = "meshes/" + p
+	return p.get_basename() + ".glb"
 
 var models = null                 # MWModelCache (efekty pogody)
 var data_root := ""
@@ -31,7 +38,8 @@ var _mm: MultiMeshInstance3D = null
 var _mat: StandardMaterial3D = null
 
 # efekt cząsteczkowy
-var effect_index := -1
+var effect_path := ""                 # SkyManager::mCurrentParticleEffect
+var is_storm := false                 # SkyManager::mIsStorm – obrót efektu w kierunek burzy tylko w czasie burzy
 var effect_node: Node3D = null
 var storm_dir := Vector3(0, 1, 0)   # MW
 const PREPROCESS_FPS := 4
@@ -86,7 +94,8 @@ func set_weather(r: Dictionary, light: Color) -> void:
 	if _mat != null and _mm != null:
 		preload("res://scripts/mw/mw_lit.gd").set_color((_mm.multimesh.mesh as PrimitiveMesh).material,
 			Color(light.r, light.g, light.b, alpha * 0.6))
-	_set_effect(int(r.get("particle_effect", -1)))
+	_set_effect(String(r.get("particle_effect_path", "")))
+	is_storm = bool(r.get("is_storm", false))
 	_light_effect(light, alpha)
 	storm_dir = r.get("storm_dir", Vector3(0, 1, 0))
 	if not rain:
@@ -94,10 +103,10 @@ func set_weather(r: Dictionary, light: Color) -> void:
 		age.clear()
 		size.clear()
 
-func _set_effect(idx: int) -> void:
-	if idx == effect_index:
+func _set_effect(path: String) -> void:
+	if path == effect_path:
 		return
-	effect_index = idx
+	effect_path = path
 	if effect_node != null:
 		effect_node.queue_free()
 		effect_node = null
@@ -105,8 +114,8 @@ func _set_effect(idx: int) -> void:
 		if is_instance_valid(w):
 			w.queue_free()
 	_wraps.clear()
-	if EFFECTS.has(idx) and models != null:
-		var inst: Node3D = models.instantiate(EFFECTS[idx])
+	if not path.is_empty() and models != null:
+		var inst: Node3D = models.instantiate(effect_glb(path))
 		if inst != null:
 			effect_node = Node3D.new()
 			effect_node.name = "WeatherEffect"
@@ -127,11 +136,11 @@ func _set_effect(idx: int) -> void:
 					(cp as CPUParticles3D).mesh = q
 			_restore_fps = 2
 			# SkyManager: efekt pod CameraRelativeTransform – cząsteczki w układzie kamery (przesuwają się z nią);
-			# śnieg dodatkowo WrapAroundOperator (ruch kamery odejmowany, zawijanie wokół kamery)
+			# śnieg (i efekt przy deszczu) dodatkowo WrapAroundOperator (ruch kamery odejmowany, zawijanie wokół kamery)
 			_wraps.clear()
 			for cp in inst.find_children("*", "CPUParticles3D", true, false):
 				var c := cp as CPUParticles3D
-				if idx == 8:
+				if rain or path == "meshes/snow.nif":      # occlusionEnabledForEffect: mRainEffect albo weathersnow
 					var rel := global_transform.affine_inverse() * c.global_transform
 					var w := WrapParticles.new()
 					w.name = "Wrap_" + c.name
@@ -187,8 +196,10 @@ func _process(dt: float) -> void:
 			w.step(dt, cdelta)
 	if effect_node != null:
 		effect_node.visible = not frozen
-		# SkyManager::update: obrót efektu z kierunku domyślnego (0, 1, 0) w kierunek burzy (blizzard: z (−1, 0, 0))
-		var from := Vector3(-1, 0, 0) if effect_index == 9 else Vector3(0, 1, 0)
+	if effect_node != null and is_storm:
+		# SkyManager::update (mIsStorm): obrót efektu z kierunku domyślnego (0, 1, 0) w kierunek burzy
+		# (blizzard z [Models] weatherblizzard: z (−1, 0, 0))
+		var from := Vector3(-1, 0, 0) if effect_path == "meshes/blizzard.nif" else Vector3(0, 1, 0)
 		var a := atan2(from.x, from.y) - atan2(storm_dir.x, storm_dir.y)
 		effect_node.basis = Basis(Vector3.UP, a)
 	if not rain:

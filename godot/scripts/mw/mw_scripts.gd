@@ -98,7 +98,9 @@ func start_new_game() -> void:
 	for id in ids:
 		start(id)
 
-func start(id: String) -> void:
+## GlobalScripts::addScript(name, target): skrypt globalny z obiektem docelowym (jawne odwołanie albo obiekt
+## skryptu lokalnego – ImplicitRef), ustawianym przy dodaniu i przy ponownym uruchomieniu zatrzymanego skryptu.
+func start(id: String, target := "") -> void:
 	var k := id.to_lower()
 	var sc := _sc()
 	if script_rec(k).is_empty():
@@ -106,6 +108,32 @@ func start(id: String) -> void:
 		return
 	if not k in sc.running:
 		sc.running.append(k)
+		if not sc.get("targets") is Dictionary:
+			sc["targets"] = {}
+		if target.is_empty():
+			sc.targets.erase(k)
+		else:
+			sc.targets[k] = target
+
+## Obiekt docelowy skryptu globalnego (GlobalScriptDesc::mTarget; „” – brak).
+func global_target(id: String) -> String:
+	var t = _sc().get("targets")
+	return String((t as Dictionary).get(id.to_lower(), "")) if t is Dictionary else ""
+
+func _node_by_sid(sid: String) -> Node:
+	if sid == "player":
+		return game.player
+	var m = game.main if game != null and game.get("main") != null else game
+	if m == null or m.get("loaded") == null:
+		return null
+	for key in m.loaded:
+		var refs: Node = m.loaded[key].get_node_or_null("Refs")
+		if refs == null:
+			continue
+		for n in refs.get_children():
+			if String(n.get_meta("mw_sid", "")) == sid:
+				return n
+	return null
 
 func stop(id: String) -> void:
 	_sc().running.erase(id.to_lower())
@@ -196,6 +224,12 @@ func tick(dt: float, local_refs: Array) -> void:
 		var c := Ctx.new()
 		c.scr = id
 		c.key = "global:" + id
+		var tg := global_target(id)
+		if tg != "":
+			# GlobalScriptDesc::mTarget: odwołanie domyślne skryptu (GlobalScriptContext::getReference)
+			c.sid = tg
+			c.node = _node_by_sid(tg)
+			c.base = String(c.node.get_meta("mw_base", "")).to_lower() if c.node != null and c.node.has_meta("mw_base") else ""
 		_run_timed(c)
 		if c.failed:
 			stop(id)                        # GlobalScripts::run: błąd → mRunning = false
@@ -858,7 +892,9 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 			var b := button_pressed
 			button_pressed = -1
 			return float(b)
-		"startscript": start(_str(args, 0)); return null
+		"startscript":
+			start(_str(args, 0), String(_target(ref, c).get("sid", "")))
+			return null
 		"stopscript": stop(_str(args, 0) if args.size() > 0 else c.scr); return null
 		"scriptrunning": return 1.0 if running(_str(args, 0)) else 0.0
 		"messagebox":

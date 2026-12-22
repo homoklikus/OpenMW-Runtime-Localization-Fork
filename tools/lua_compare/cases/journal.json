@@ -1,0 +1,9 @@
+{
+  "name": "journal",
+  "description": "Etap 11B, blok D: types.Player.quests (stage, started, finished, addJournalEntry, pairs) i types.Player.journal (journalTextEntries, topics) – OpenMW 0.51 i port.",
+  "mods": [],
+  "probe": "journal_global.lua",
+  "builtin": true,
+  "timeout": 60,
+  "log_absent": ["Can't start", "failed. Lua error"]
+}

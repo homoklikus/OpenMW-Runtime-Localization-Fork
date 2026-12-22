@@ -77,7 +77,8 @@ def parse(path: Path) -> tuple[str, str, list[dict]]:
 def full_name(module: str, e: dict) -> str:
     if e["kind"] == "typ":
         return f"{module}.{e['name']}"
-    if e["owner"] in (None, module):
+    # moduł opisany typem o tej samej nazwie (debug.lua: „@module Debug”, pola [parent=#Debug]) – to te same symbole
+    if e["owner"] is None or e["owner"].lower() == module.lower():
         return f"{module}.{e['name']}"
     return f"{module}.{e['owner']}.{e['name']}"
 

@@ -32,7 +32,7 @@ func _run() -> void:
 	w.force(0)
 	check(not bool(w.compute(12.0).rain), "Clear: bez deszczu")
 	w.force(6)
-	check(int(w.compute(12.0).particle_effect) == 6, "Ashstorm: efekt cząsteczkowy")
+	check(String(w.compute(12.0).particle_effect_path) == "meshes/ashcloud.nif", "Ashstorm: efekt cząsteczkowy")
 	# przejście Clear → Rain: do progu 0,6 brak deszczu (obecna), potem deszcz z narastającą alfą
 	w.force(0)
 	w.add_transition(4)
@@ -79,10 +79,10 @@ func _run() -> void:
 	env.wm.force(6)
 	env.apply()
 	await _frames(2)
-	check(not pr.rain and pr.effect_index == 6, "burza popiołu: bez deszczu, efekt ashcloud")
+	check(not pr.rain and pr.effect_path == "meshes/ashcloud.nif", "burza popiołu: bez deszczu, efekt ashcloud")
 	env.set_interior({"interior": true, "ambient": {}})
 	await _frames(2)
-	check(not pr.rain and pr.effect_index == -1, "wnętrze: bez opadów")
+	check(not pr.rain and pr.effect_path == "", "wnętrze: bez opadów")
 	# cząsteczki pogody: światło sceny (jak deszcz) + emissive materiału NIF, alfa opadów
 	var fx := Node3D.new()
 	var cp := CPUParticles3D.new()

@@ -410,10 +410,14 @@ func anim_library(key: String, docs: Array, sk: Skeleton3D, prefix := "Skeleton"
 					intro = MWControllers.slice(full, ts, t0)
 					intro.set_meta("mw_keys", MWControllers.sound_keys(doc, ts, t0))
 					intro.set_meta("mw_text_keys", MWControllers.group_text_keys(doc, nm, ts, t0))
+					intro.set_meta("mw_clip_start", ts)
 					intro.loop_mode = Animation.LOOP_NONE
 			var a := MWControllers.slice(full, t0, t1)
 			a.set_meta("mw_keys", MWControllers.sound_keys(doc, t0, t1))
 			a.set_meta("mw_text_keys", MWControllers.group_text_keys(doc, nm, t0, t1))   # warstwy (MWAnimLayers)
+			# czas w pliku KF (Lua getCurrentTime/getTextKeyTime): początek wycinka i klucze całej grupy
+			a.set_meta("mw_clip_start", t0)
+			a.set_meta("mw_text_keys_abs", MWControllers.group_text_keys(doc, nm, float(c["start"]), float(c["stop"]), true))
 			if c.get("loop_start") != null or nm.begins_with("idle"):
 				a.loop_mode = Animation.LOOP_LINEAR
 			if nm.begins_with("walk") or nm.begins_with("run") or nm.begins_with("swim") or nm.begins_with("sneak"):
@@ -1244,7 +1248,7 @@ func _ensure_text_keys(ap: AnimationPlayer, anim_json: String) -> void:
 	_keys_done[anim_json] = true
 	var missing := false
 	for nm in ap.get_animation_list():
-		if not ap.get_animation(nm).has_meta("mw_text_keys"):
+		if not ap.get_animation(nm).has_meta("mw_text_keys_abs"):
 			missing = true
 			break
 	if not missing:
@@ -1254,10 +1258,14 @@ func _ensure_text_keys(ap: AnimationPlayer, anim_json: String) -> void:
 	var clips: Dictionary = doc.get("clips", {})
 	for nm in ap.get_animation_list():
 		var a := ap.get_animation(nm)
-		if a.has_meta("mw_text_keys") or not clips.has(String(nm)):
+		if a.has_meta("mw_text_keys_abs") or not clips.has(String(nm)):
 			continue
 		var c: Dictionary = clips[String(nm)]
-		a.set_meta("mw_text_keys", MWControllers.group_text_keys(doc, String(nm), float(c["start"]), float(c["stop"])))
+		if not a.has_meta("mw_text_keys"):
+			a.set_meta("mw_text_keys", MWControllers.group_text_keys(doc, String(nm), float(c["start"]), float(c["stop"])))
+		a.set_meta("mw_text_keys_abs", MWControllers.group_text_keys(doc, String(nm), float(c["start"]), float(c["stop"]), true))
+		if not a.has_meta("mw_clip_start"):
+			a.set_meta("mw_clip_start", float(c["start"]))
 
 ## Stworzenie bez flagi Bipedal z dodatkowymi źródłami animacji: biblioteka z własnego .kf + animations/<kf>/
 ## (zamiast wypieczonej w modelu – ta zawiera tylko własny .kf).

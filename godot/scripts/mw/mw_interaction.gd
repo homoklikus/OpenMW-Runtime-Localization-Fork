@@ -165,7 +165,7 @@ func snapshot(node: Node) -> Dictionary:
 func try_unlock(c: Dictionary) -> Dictionary:
 	if not bool(c.locked):
 		return {"ok": true, "message": ""}
-	var key := String(c.extra.get("key", "")).to_lower()
+	var key: String = state.key_of(String(c.sid), String(c.extra.get("key", ""))).to_lower()
 	if not key.is_empty() and inventory.count_of(PLAYER, {}, key) > 0:
 		unlock_sid(String(c.sid), c.extra)
 		var kr: Dictionary = inventory.item(key).get("rec", {})
@@ -223,7 +223,15 @@ func take_ref(c: Dictionary) -> Dictionary:
 	var n := int(c.count)
 	var g := normalize_gold(String(c.base), n)
 	if String(g[0]) == String(c.base).to_lower():
-		g[0] = inventory.ref_stack_id(g[0], c.extra)          # dusza (XSOL, „id@stworzenie”) i stan (INTV, „id#c:N”)
+		# dusza (XSOL, „id@stworzenie”) i stan (INTV, „id#c:N”) – z danych albo zmienione w grze (Lua: setSoul,
+		# itemData.condition – nadpisania referencji w GameState)
+		var ex: Dictionary = (c.extra as Dictionary).duplicate()
+		var ov: Dictionary = state.refs.get(String(c.sid), {})
+		if ov.has("soul"):
+			ex["soul"] = ov.soul
+		if ov.has("health"):
+			ex["health"] = ov.health
+		g[0] = inventory.ref_stack_id(g[0], ex)
 	inventory.add(PLAYER, {}, g[0], g[1])
 	if main_scripts != null:
 		main_scripts.item_to_player(String(c.sid), g[0])     # zmienne skryptu przedmiotu idą z nim

@@ -38,7 +38,7 @@ return {
       if stage == 0 and t > 2 then
         stage = 1
         player = world.players[1]
-        for _, o in ipairs(player.cell:getAll(types.Door)) do door = o end
+        for _, o in ipairs(player.cell:getAll(types.Door)) do if o.recordId == 'mwg_cmp_door' then door = o end end
         I.Activation.addHandlerForObject(door, function(obj)
           ev[#ev + 1] = 'object:' .. tostring(block)
           if block then return false end

@@ -31,6 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 HERE = ROOT / "tools" / "lua_compare"
 CELL = "Lua Test Hall"
+ANNEX = "Lua Test Annex"     # pusta komórka – cel drzwi z teleportem (types.Door.destCell)
 CONTENT = "mwg_luacmp.esm"
 
 
@@ -59,7 +60,7 @@ def prepare_case(work: Path, case: dict, openmw_src: Path) -> Path:
                        default_gmsts=openmw_src / "apps/opencs/model/world/defaultgmsts.cpp")
     out = work / f"port_{case['name']}"
     r = subprocess.run([sys.executable, "-m", "mwconv", "convert", "--data", str(work / "data"), "--content", CONTENT,
-                        "--content", g["name"], "--cell", CELL, "--out", str(out)], cwd=ROOT / "converter",
+                        "--content", g["name"], "--cell", CELL, "--cell", ANNEX, "--out", str(out)], cwd=ROOT / "converter",
                        capture_output=True, text=True)
     if r.returncode != 0:
         raise SystemExit("konwersja: " + r.stderr[-2000:])
@@ -74,6 +75,9 @@ def _probe_dir(work: Path, case: dict) -> Path:
     if case.get("probe_player"):           # sonda gracza (statystyki self, input, ui …)
         shutil.copy2(HERE / "probes" / case["probe_player"], d / "scripts" / "rlfprobe" / "player.lua")
         lines += "PLAYER: scripts/rlfprobe/player.lua\n"
+    if case.get("probe_custom"):           # sonda lokalna dołączana przez sondę globalną (obj:addScript)
+        shutil.copy2(HERE / "probes" / case["probe_custom"], d / "scripts" / "rlfprobe" / "custom.lua")
+        lines += "CUSTOM: scripts/rlfprobe/custom.lua\n"
     (d / "rlfprobe.omwscripts").write_text(lines, encoding="utf-8")
     return d
 
@@ -86,7 +90,7 @@ def prepare(work: Path, openmw_src: Path) -> None:
     write_luacmp(data, openmw_src / "apps/opencs/model/world/defaultgmsts.cpp")
     out = work / "port"
     r = subprocess.run([sys.executable, "-m", "mwconv", "convert", "--data", str(data), "--content", CONTENT,
-                        "--cell", CELL, "--out", str(out)], cwd=ROOT / "converter", capture_output=True, text=True)
+                        "--cell", CELL, "--cell", ANNEX, "--out", str(out)], cwd=ROOT / "converter", capture_output=True, text=True)
     if r.returncode != 0:
         raise SystemExit("konwersja: " + r.stderr[-2000:])
     print("prepare: gotowe", data, out)
@@ -115,6 +119,12 @@ def _shots(log: Path, display: int, prefix: Path, taken: set) -> None:
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, check=False)
 
 
+def _has_marker(log: Path, marker: str) -> bool:
+    """Znacznik końca jako całe słowo: „RLF_LUA DONE” nie może pasować do „RLF_LUA DONE_G” sondy globalnej
+    (wcześniej koniec był ogłaszany przed wypisaniem wyników sondy gracza – wyniki niepełne przy obciążeniu)."""
+    return log.is_file() and re.search(re.escape(marker) + r"(?![\w])", log.read_text(errors="replace")) is not None
+
+
 def _wait(proc, log: Path, timeout: float, done_marker: str, display: int = 0, shot_prefix: Path | None = None) -> str:
     end = time.time() + timeout
     taken: set = set()
@@ -122,10 +132,10 @@ def _wait(proc, log: Path, timeout: float, done_marker: str, display: int = 0, s
         if shot_prefix is not None:
             _shots(log, display, shot_prefix, taken)
         if proc.poll() is not None:
-            if log.is_file() and done_marker in log.read_text(errors="replace"):
+            if _has_marker(log, done_marker):
                 return "done"            # core.quit() po wierszu DONE
             return f"exited ({proc.returncode})"
-        if log.is_file() and done_marker in log.read_text(errors="replace"):
+        if _has_marker(log, done_marker):
             time.sleep(1.0)
             return "done"
         time.sleep(0.5)

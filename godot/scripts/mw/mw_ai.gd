@@ -13,6 +13,7 @@ extends RefCounted
 
 const MWActorVisual := preload("res://scripts/mw/mw_actor_visual.gd")
 const WeaponAnim := preload("res://scripts/mw/mw_weapon_anim.gd")
+const AnimLayers := preload("res://scripts/mw/mw_anim_layers.gd")
 const PathgridScript := preload("res://scripts/mw/mw_pathgrid.gd")
 const NavmeshScript := preload("res://scripts/mw/mw_navmesh.gd")
 const TYPE_ID := {"wander": 0, "travel": 1, "escort": 2, "follow": 3, "activate": 4, "combat": 5, "pursue": 6,
@@ -449,6 +450,7 @@ func build_path_for(r: Dictionary, here: Vector3, dest: Vector3, key: String, n:
 		np.append(dest)
 	r.path = np
 	r.dest = dest
+	r.path_start = here                        # ActorsPaths::update (debug: początek drogi)
 	r.path_cell = key
 	r.path_built = not np.is_empty()
 
@@ -1649,12 +1651,118 @@ func _animate_impl(n: CharacterBody3D, r: Dictionary) -> void:
 	MWActorVisual.play_movement(ap, want, 0.2)
 	ap.speed_scale = speed
 	r.anim = want
+	_idle_storm(n, ap, swim)
 	if n.get("anim_move_factor") != null:                # ruch z animacji (movementFromAnimation)
 		var playing := String(ap.current_animation)
 		n.anim_move_factor = MWActorVisual.root_motion_factor(ap.get_animation(playing), ap.current_animation_position) \
 				if moving and ap.has_animation(playing) else 1.0
 
+## updateIdleStormState dla NPC/stworzenia (po refreshCurrentAnims).
+func _idle_storm(n: CharacterBody3D, ap: AnimationPlayer, inwater: bool) -> void:
+	var envr = main.get("envr")
+	if envr == null or not ap.has_animation("idlestorm"):
+		return
+	var g := -n.global_basis.z                               # +Y MW węzła = −Z Godota
+	var wa = n.get_meta("mw_weapon_anim") if n.has_meta("mw_weapon_anim") else null
+	var busy: bool = wa != null and int(wa.state) != 0
+	AnimLayers.update_idle_storm(AnimLayers.of(ap), ap, Vector3(g.x, -g.z, g.y), inwater, busy, bool(envr.in_storm), envr.storm_dir)
+
 # --- zapis -------------------------------------------------------------------------------------------------
+
+## Actors::fastForwardAi (odpoczynek, czekanie, world.advanceTime): aktorzy przytomni i niesparaliżowani (bez gracza)
+## – AiSequence::fastForward pierwszego pakietu: wędrówka do losowego dozwolonego punktu (wolne miejsce w promieniu
+## 60, inaczej przesunięcie 5–15% w stronę sąsiedniego węzła), podróż od razu do celu (w zasięgu 7168),
+## eskorta/podążanie – licznik czasu trwania. Upływ czasu odlicza wędrówce godzinę (mRemainingDuration--).
+func fast_forward_ai() -> void:
+	if not enabled or main.combat == null:
+		return
+	for n in actor_nodes():
+		if n == main.player or not is_instance_valid(n):
+			continue
+		var f: Dictionary = main.combat.fighter_of(n)
+		if f.is_empty() or main.combat.is_dead(f) or float(main.combat.fatigue(f)) < 0.0:
+			continue                                   # isConscious
+		if main.magic != null and main.magic.magnitude_of(f, main.magic.FX_PARALYZE) > 0.0:
+			continue
+		var st := ai_state(n)
+		var pk: Array = st.packages
+		if pk.is_empty():
+			continue
+		var p: Dictionary = pk[0]
+		match String(p.get("type", "")):
+			"wander": _fast_forward_wander(n, st, p)
+			"travel":
+				var dest := _vec(p.get("pos"))
+				if mw_pos(n).distance_squared_to(dest) <= MAX_TRAVEL * MAX_TRAVEL:
+					_ff_move(n, dest)
+					_rt(n).travel_t = TRAVEL_FINISH
+			"escort", "follow":
+				if float(p.get("duration", 0)) > 0.0:
+					p.remaining = float(p.get("remaining", p.duration)) - 1.0
+
+func _fast_forward_wander(n: CharacterBody3D, st: Dictionary, p: Dictionary) -> void:
+	p.remaining = float(p.get("remaining", float(p.get("duration", 0)))) - 1.0
+	var dist := float(p.get("distance", 0))
+	if dist <= 0.0:
+		return
+	var r := _rt(n)
+	var start := _vec(st.start) if st.has("start") else mw_pos(n)
+	if r.allowed == null:
+		r.allowed = _allowed_positions(n, start, dist)
+	var allowed: Array = r.allowed
+	if allowed.is_empty():
+		return
+	var dest: Vector3 = allowed[rng.randi() % allowed.size()]
+	if _any_actor_in_range(dest, 60.0, n):
+		var g = graph(cell_key_at(dest))
+		if g == null or g.size() < 1:
+			return
+		var c: int = g.closest(dest)
+		var nbrs: Array = (g.edges[c] as Array).map(func(e): return int(e[0])) if c >= 0 else []
+		var occupied := true
+		while not nbrs.is_empty():
+			var ri := rng.randi() % nbrs.size()
+			var conn: Vector3 = g.points[int(nbrs[ri])]
+			var dir := conn - dest
+			var length := dir.length()
+			dir = dir.normalized()
+			var base := dest
+			for j in range(1, 4):
+				base = base + dir * (j * 5.0 * length / 100.0)    # 5–15% w stronę sąsiedniego węzła
+				occupied = _any_actor_in_range(base, 60.0, n)
+				if not occupied:
+					break
+			if not occupied:
+				dest = base
+				break
+			nbrs.remove_at(ri)
+		if occupied:
+			return
+	dest.z += 60.0                                       # nad punktem siatki (schody) – adjustPosition stawia na podłożu
+	r.allowed = null                                     # state.reset(): AiWanderStorage od nowa
+	r.wstate = "choose"
+	_ff_move(n, dest)
+
+## World::moveObject + adjustPosition: węzeł w nowym miejscu, położenie w stanie gry, postawienie na podłożu.
+func _ff_move(n: CharacterBody3D, dest: Vector3) -> void:
+	_stop(n)
+	n.global_position = MWCoords.mw_to_godot(dest)
+	n.velocity = Vector3.ZERO
+	if "position_adjusted" in n:
+		n.position_adjusted = false
+	var sid := String(n.get_meta("mw_sid", ""))
+	if sid != "":
+		var rot: Vector3 = Vector3(0, 0, -n.rotation.y)
+		main.state.store_ref_mw(sid, dest, rot)
+
+## MechanicsManager::isAnyActorInRange (bez danego aktora).
+func _any_actor_in_range(pos: Vector3, radius: float, except: Node) -> bool:
+	for a in actor_nodes():
+		if a != except and is_instance_valid(a) and mw_pos(a).distance_to(pos) <= radius:
+			return true
+	if main.player != null and mw_pos(main.player).distance_to(pos) <= radius:
+		return true
+	return false
 
 ## Pozycje aktorów przesuniętych przez AI do GameState (bez przebudowy węzłów) – przed zapisem i wyładowaniem.
 func store_positions(only_key := "") -> void:

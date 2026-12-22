@@ -131,6 +131,14 @@ func _run() -> void:
 	main.dialogue.set_base_disposition(a, 0)
 	check(not tw.open("barter") and String(main.dialogue.history[-1].text).begins_with("Nie handluje"), "Service Refusal przy niskiej postawie")
 	main.dialogue.set_base_disposition(a, 50)
+	# towar uzupełniany (NPCO z liczbą ujemną, CellRef::getCount(false) < 0): kupno nie zmniejsza zapasu kupca
+	# (ContainerItemModel::removeItem z mTrading), gracz dostaje sztuki
+	var pot0: int = inv.count_of(a.sid, a.rec, "synth_potion")
+	var ppot0: int = inv.count_of("player", {}, "synth_potion")
+	check(pot0 == 3, "towar uzupełniany kupca: 3 mikstury (%d)" % pot0)
+	var rp: Dictionary = tr.offer(a, {"synth_potion": 2}, {}, tr.merchant_offer(a, {"synth_potion": 2}, {}), 1)
+	check(bool(rp.ok) and inv.count_of("player", {}, "synth_potion") == ppot0 + 2 and inv.count_of(a.sid, a.rec, "synth_potion") == 3,
+		"kupno towaru uzupełnianego: gracz +2, kupiec bez zmian (%s, %d)" % [rp, inv.count_of(a.sid, a.rec, "synth_potion")])
 	main.dialogue_window.close(true)
 	print("RESULT ", JSON.stringify({"checks": checks, "failures": failures}))
 	quit(1 if failures.size() > 0 else 0)

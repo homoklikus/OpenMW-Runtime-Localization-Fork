@@ -596,6 +596,7 @@ static func attach_anim_library(root: Node, doc: Dictionary) -> AnimationPlayer:
 			a.set_meta("mw_clip_start", float(c["start"]))     # WeaponAnimationTime (czas bezwzględny broni białej)
 			# klucze grupy (start, hit, stop…) – MWAnimLayers (ataki stworzeń: klucz „hit”)
 			a.set_meta("mw_text_keys", group_text_keys(doc, String(name), float(c["start"]), float(c["stop"])))
+			a.set_meta("mw_text_keys_abs", group_text_keys(doc, String(name), float(c["start"]), float(c["stop"]), true))
 			lib.add_animation(String(name), a)
 	var ap := AnimationPlayer.new()
 	ap.name = "MWAnimations"
@@ -672,7 +673,8 @@ static func sound_keys(doc: Dictionary, t0: float, t1: float) -> Array:
 
 ## Klucze tekstowe grupy („grupa: klucz”) w odcinku [t0, t1] jako [[czas względny, klucz], …] rosnąco
 ## (TextKeyMap: „start”, „loop start”, „chop min attack”, „hit”…) – do Animation::play/runAnimation w MWAnimLayers.
-static func group_text_keys(doc: Dictionary, group: String, t0: float, t1: float) -> Array:
+## absolute – czasy w pliku KF (Animation::getTextKeyTime), inaczej względem początku klipu.
+static func group_text_keys(doc: Dictionary, group: String, t0: float, t1: float, absolute := false) -> Array:
 	var out := []
 	var pre := group.to_lower() + ": "
 	for k in doc.get("text_keys", []):
@@ -682,7 +684,7 @@ static func group_text_keys(doc: Dictionary, group: String, t0: float, t1: float
 		for line in String(k[1]).to_lower().split("\n"):
 			line = line.strip_edges()
 			if line.begins_with(pre):
-				out.append([maxf(t - t0, 0.0), line.substr(pre.length()).strip_edges()])
+				out.append([t if absolute else maxf(t - t0, 0.0), line.substr(pre.length()).strip_edges()])
 	out.sort_custom(func(x, y): return x[0] < y[0])
 	return out
 

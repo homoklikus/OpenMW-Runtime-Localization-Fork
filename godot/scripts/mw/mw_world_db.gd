@@ -103,7 +103,7 @@ var created: Dictionary = {}   # etap 7d: GameState.created – obiekty utworzon
 var _potion_models := {}
 const CREATED_TYPES := {"potion": "ALCH", "weapon": "WEAP", "armor": "ARMO", "clothing": "CLOT", "book": "BOOK",
 	"activator": "ACTI", "door": "DOOR", "light": "LIGH", "misc": "MISC", "probe": "PROB", "static": "STAT",
-	"ingredient": "INGR"}
+	"ingredient": "INGR", "container": "CONT", "npc": "NPC_", "creature": "CREA"}
 
 ## Obiekt rekordu utworzonego w grze: przedmiot zaklęty – obiekt przedmiotu źródłowego, mikstura – obiekt
 ## z tym samym modelem; kamień dusz z duszą („id@stworzenie”) – obiekt kamienia.
@@ -128,9 +128,26 @@ func _created_object(id: String) -> Dictionary:
 		if o.is_empty():
 			o = {"model": rec.get("model", "")}
 			if String(rec.get("model", "")) != "":     # world.createRecord: model z rekordu (GLB konwersji, jeśli jest)
-				var glb := preload("res://scripts/mw/mw_lua_host_ext.gd").model_glb(String(rec.model))
+				# ścieżka GLB konwersji (jak MWLuaHostExt.model_glb): meshes/…/x.glb małymi literami
+				var glb := String(rec.model).replace("\\", "/").to_lower().strip_edges()
+				if not glb.begins_with("meshes/"):
+					glb = "meshes/" + glb
+				if glb.ends_with(".nif"):
+					glb = glb.substr(0, glb.length() - 4) + ".glb"
 				o["glb"] = glb
 				o["glb_ok"] = FileAccess.file_exists(data_root.path_join(glb))
+		if file == "npc":
+			# obiekt NPC – wygląd z rekordu (rasa, głowa, włosy; części ciała buduje MWActorVisual)
+			o.erase("glb")
+			o.erase("glb_ok")
+			for k in ["race", "head", "hair"]:
+				if String(rec.get(k, "")) != "":
+					o[k] = rec[k]
+		elif file == "creature" and o.has("glb"):
+			# animacje stworzenia: x<model>.anim.json obok modelu (jak eksport obiektów konwertera)
+			var an := String(o.glb).get_base_dir().path_join("x" + String(o.glb).get_file().get_basename() + ".anim.json")
+			if FileAccess.file_exists(data_root.path_join(an)):
+				o["anim"] = an
 		o["type"] = CREATED_TYPES.get(file, String(o.get("type", "MISC")))
 		o["id"] = id
 		o["name"] = rec.get("name", id)

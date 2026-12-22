@@ -74,6 +74,10 @@ func build_cell(key: String) -> Node3D:
 	refs_node.name = "Refs"
 	root.add_child(refs_node)
 	for r in c.get("refs", []):
+		if state != null:
+			var mc: String = state.moved_cell(String(r.get("sid", "")))
+			if mc != "" and mc != key:
+				continue                                   # przeniesiona do innej komórki (World::moveObject)
 		var n := build_ref(state.apply_to_ref(r) if state != null else r)
 		if n:
 			refs_node.add_child(n)
@@ -82,6 +86,10 @@ func build_cell(key: String) -> Node3D:
 			var dn := build_ref(r)
 			if dn:
 				refs_node.add_child(dn)
+		for r in state.moved_refs(key):                    # referencje przeniesione z innych komórek
+			var mn := build_ref(r)
+			if mn:
+				refs_node.add_child(mn)
 	Prof.add("cell.refs", Time.get_ticks_usec() - tp)
 	tp = Time.get_ticks_usec()
 	# poziom wody komórki dla aktorów (pływanie NPC i stworzeń jak gracza; bez tego toną i chodzą po dnie)

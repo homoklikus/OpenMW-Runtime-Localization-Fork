@@ -89,6 +89,68 @@ func _run() -> void:
 		"findRandomPointAroundCircle: inne granice – nil")
 	check(LS(NAV + "return n.castNavigationRay(s.position, %s, {agentBounds={shapeType=0, halfExtents=u.vector3(100,100,100)}}) == nil" % dst) == true,
 		"castNavigationRay: inne granice – nil")
+	# castNavigationRay (dtNavMeshQuery::raycast): krótki odcinek po siatce – koniec odcinka; daleki cel poza
+	# siatką – punkt na siatce przed jej brzegiem (najwyżej 16 wielokątów), na prostej start→cel
+	var nr1 := String(LS(NAV + "local e = u.vector3(s.position.x + 60, s.position.y + 40, s.position.z); local r = n.castNavigationRay(s.position, e); if not r then return 'nil' end; return string.format('%.1f', (u.vector2(r.x, r.y) - u.vector2(e.x, e.y)):length())"))
+	check(nr1 != "nil" and float(nr1) < 3.0, "castNavigationRay: koniec odcinka na siatce (odległość %s)" % nr1)
+	var nr2 := String(LS(NAV + "local e = u.vector3(s.position.x + 200000, s.position.y, s.position.z); local r = n.castNavigationRay(s.position, e); if not r then return 'nil' end; local q = n.findNearestNavMeshPosition(r); return string.format('%.1f %.1f %.1f', r.x - s.position.x, math.abs(r.y - s.position.y), q and (q - r):length() or -1)"))
+	var r2p := nr2.split(" ")
+	check(r2p.size() == 3 and float(r2p[0]) > 10.0 and float(r2p[0]) < 199000.0 and float(r2p[1]) < 400.0 and float(r2p[2]) >= 0.0 and float(r2p[2]) < 40.0,
+		"castNavigationRay: daleki cel – punkt na siatce wzdłuż promienia (%s)" % nr2)
+	# debug.toggleRenderMode: NavMesh (kolor obszaru / ciepło aktualizacji), RecastMesh, ActorsPaths
+	var dr = main.debug_render
+	var DBG := "local d=require('openmw.debug'); "
+	LS(DBG + "d.toggleRenderMode(d.RENDER_MODE.NavMesh)")
+	await _frames(2)
+	var nmi = dr.get_node_or_null("NavMesh")
+	var nv_tris: int = (nmi.mesh as ArrayMesh).surface_get_array_len(0) if nmi != null and nmi.mesh != null and nmi.mesh.get_surface_count() > 0 else 0
+	check(dr.navmesh and nv_tris > 0, "toggleRenderMode(NavMesh): wielokąty siatki narysowane (%d wierzchołków)" % nv_tris)
+	var c_area: Color = (nmi.mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_COLOR][0] if nv_tris > 0 else Color()
+	check(c_area.is_equal_approx(Color8(252, 252, 252, 128)) or c_area.is_equal_approx(Color8(63, 63, 126, 128)), "AreaType: kolor obszaru Recast (%s)" % c_area)
+	LS(DBG + "d.setNavMeshRenderMode(d.NAV_MESH_RENDER_MODE.UpdateFrequency)")
+	await _frames(2)
+	nmi = dr.get_node_or_null("NavMesh")
+	var c_heat: Color = (nmi.mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_COLOR][0] if nmi != null else Color()
+	check(dr.nav_mode == 1 and not c_heat.is_equal_approx(c_area), "setNavMeshRenderMode(UpdateFrequency): kolor ciepła (%s)" % c_heat)
+	LS(DBG + "d.setNavMeshRenderMode(d.NAV_MESH_RENDER_MODE.AreaType); d.toggleRenderMode(d.RENDER_MODE.NavMesh); d.toggleRenderMode(d.RENDER_MODE.RecastMesh)")
+	await _frames(2)
+	var rmi = dr.get_node_or_null("RecastMesh")
+	check(not dr.navmesh and dr.get_node_or_null("NavMesh") == null and rmi != null and rmi.mesh.get_surface_count() > 0,
+		"toggleRenderMode(RecastMesh): geometria wejściowa siatki, NavMesh wyłączony")
+	LS(DBG + "d.toggleRenderMode(d.RENDER_MODE.RecastMesh); d.toggleRenderMode(d.RENDER_MODE.ActorsPaths)")
+	await _frames(2)
+	check(dr.actors_paths and not dr.recast and dr.get_node_or_null("RecastMesh") == null, "toggleRenderMode(ActorsPaths) włączony, RecastMesh wyłączony")
+	# droga AI: sztuczna droga aktora w stanie AI – linia i walce agenta w następnym odświeżeniu (0,25 s)
+	var asid = null
+	for k in main.ai.rt:
+		if String(k) != "player":
+			asid = k
+			break
+	if asid != null:
+		# AI wstrzymane na czas sprawdzenia – sztuczna droga nie może przesunąć aktora (wpływ na dalsze promienie)
+		var ai_was: bool = main.ai.enabled
+		main.ai.enabled = false
+		var rr: Dictionary = main.ai.rt[asid]
+		var saved_rr := rr.duplicate()
+		var p0 := MWCoords.godot_to_mw(main.player.global_position)
+		rr["path"] = [p0 + Vector3(100, 0, 0), p0 + Vector3(200, 50, 0)]
+		rr["path_built"] = true
+		rr["path_start"] = p0
+		rr["dest"] = p0 + Vector3(200, 50, 0)
+		await _frames(20)
+		var api = dr.get_node_or_null("ActorsPaths")
+		check(api != null and api.mesh.get_surface_count() > 0 and (api.mesh as ArrayMesh).surface_get_array_len(0) >= 6,
+			"ActorsPaths: droga i walce agenta narysowane")
+		for k in saved_rr:
+			rr[k] = saved_rr[k]
+		for k in ["path_start"]:
+			if not saved_rr.has(k):
+				rr.erase(k)
+		main.ai.enabled = ai_was
+	else:
+		check(false, "aktor z AI w pobliżu")
+	LS(DBG + "d.toggleRenderMode(d.RENDER_MODE.ActorsPaths)")
+	await _frames(1)
 	# --- castRenderingRay (tylko podczas przetwarzania wejścia: onFrame gracza) i asyncCastRenderingRay
 	var rerr = LS(NAV + "return n.castRenderingRay(s.position, s.position + u.vector3(0, 0, -500))")
 	check(rerr is Dictionary and String(rerr.get("__error", "")).contains("castRenderingRay can be used only in player scripts during processing of input events"),

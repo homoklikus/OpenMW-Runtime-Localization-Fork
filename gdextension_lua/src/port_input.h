@@ -4,6 +4,7 @@
 #include <components/lua/inputactions.hpp>
 
 #include <sol/sol.hpp>
+#include <osg/Vec2f>
 
 #include <functional>
 
@@ -36,6 +37,15 @@ namespace mwlua
             int x;
             int y;
         };
+        // SDLUtil::TouchEvent (components/sdlutil/events.hpp) – touchpad kontrolera
+        struct TouchEvent
+        {
+            int mDevice;
+            int mFinger;
+            float mX;
+            float mY;
+            float mPressure;
+        };
         enum
         {
             KeyPressed,
@@ -50,7 +60,7 @@ namespace mwlua
             MouseButtonReleased,
             MouseWheel,
         } mType;
-        std::variant<SDL_Keysym, int, WheelChange> mValue;
+        std::variant<SDL_Keysym, int, WheelChange, TouchEvent> mValue;
     };
 
     // apps/openmw/mwlua/inputprocessor.hpp – ta sama kolejność rejestracji i wywołań handlerów
@@ -87,8 +97,15 @@ namespace mwlua
                     mScriptsContainer->callEngineHandlers(mActionHandlers, std::get<int>(event.mValue));
                     break;
                 case PortInputEvent::TouchPressed:
+                    mScriptsContainer->callEngineHandlers(
+                        mTouchpadPressed, std::get<PortInputEvent::TouchEvent>(event.mValue));
+                    break;
                 case PortInputEvent::TouchReleased:
+                    mScriptsContainer->callEngineHandlers(
+                        mTouchpadReleased, std::get<PortInputEvent::TouchEvent>(event.mValue));
+                    break;
                 case PortInputEvent::TouchMoved:
+                    mScriptsContainer->callEngineHandlers(mTouchpadMoved, std::get<PortInputEvent::TouchEvent>(event.mValue));
                     break;
                 case PortInputEvent::MouseButtonPressed:
                     mScriptsContainer->callEngineHandlers(mMouseButtonPress, std::get<int>(event.mValue));

@@ -85,9 +85,43 @@ func call_op(op: String, args: Array) -> Variant:
 		"cell.pathgrid": return _cell_pathgrid(String(args[0]))
 		"land.heightAt": return _land_height(float(args[0]), float(args[1]))
 		"land.textureAt": return _land_texture(float(args[0]), float(args[1]))
+		"regions.ids":
+			var rg = main.envr.get("regions") if main.get("envr") != null and main.envr != null else null
+			var out := []
+			if rg is Dictionary:
+				for k in rg:
+					out.append(String(k).to_lower())
+			out.sort()
+			return out
+		"regions.raw":
+			var rg2 = main.envr.get("regions") if main.get("envr") != null and main.envr != null else null
+			if not (rg2 is Dictionary):
+				return null
+			for k in rg2:
+				if String(k).to_lower() == String(args[0]).to_lower():
+					return rg2[k]
+			return null
+		"spells.list", "spells.add", "spells.remove", "spells.clear", "spells.canUsePower", "spells.selected", "spells.select", "spells.selectedItem", "spells.selectItem", "active.list", "active.isActive", "active.remove", "active.add":
+			return _spells_op(op, args)
+		"mws.global", "mws.local", "mws.vars", "mws.get", "mws.set", "mws.running", "mws.object", "mws.target":
+			return _mws_op(op, args)
+		"quests.list", "quests.get", "quests.setStage", "quests.setFinished", "quests.addEntry", "journal.entries", "journal.topics":
+			return _journal_op(op, args)
+		"world.advanceTime":
+			# World::advanceTime: ładowanie przedmiotów (czas / skala czasu gry), kalendarz i pogoda; potem fastForwardAi
+			if main.envr != null:
+				var hrs := float(args[0])
+				var tsc: float = main.game_time_scale()
+				if main.magic != null and main.has_method("player_stats"):
+					main.magic.recharge(main.player_stats(), hrs * 3600.0 / (tsc if tsc != 0.0 else 1.0))
+				main.envr.advance(hrs)
+				if main.get("ai") != null and main.ai != null:
+					main.ai.fast_forward_ai()
+			return null
 		"dialogue.ids": return _dialogue_ids(String(args[0]))
 		"dialogue.get": return _dialogue_get(String(args[0]))
 	match ns:
+		"weather": return _weather_op(op, args)
 		"pp":
 			if postprocessing == null:
 				postprocessing = preload("res://scripts/mw/mw_postprocessing.gd").new(host)
@@ -273,8 +307,7 @@ func _actorx_op(op: String, args: Array) -> Variant:
 				"walk": return sp.x
 				"run": return sp.y
 				_:
-					var v: Vector3 = (n as CharacterBody3D).velocity if n is CharacterBody3D else Vector3.ZERO
-					return Vector2(v.x, v.z).length() * MWCoords.UNITS_PER_METER
+					return _current_speed(n)
 		"actorx.onGround":
 			return n is CharacterBody3D and (n as CharacterBody3D).is_on_floor()
 		"actorx.swimming":
@@ -521,25 +554,20 @@ func _nav_op(op: String, args: Array) -> Variant:
 					return [qp.x, qp.y, qp.z]
 			return null
 		"nearby.navRay":
+			# DetourNavigator::raycast: wielokąt startowy w półwymiarach agenta (findNearestPoly), przejście przez
+			# wielokąty wzdłuż odcinka (najwyżej 16), wynik – najbliższy punkt ostatniego wielokąta do końca odcinka
 			if not ready:
 				return null
-			var m: RID = qmap
-			var a := _v(args[0])
-			var b := _v(args[1])
-			var start := MWCoords.godot_to_mw(NavigationServer3D.map_get_closest_point(m, MWCoords.mw_to_godot(a)))
-			if Vector2(start.x - a.x, start.y - a.y).length() > MWNavmesh.PATHFIND_HALF.x * 2.0:
-				return null                                     # punkt startowy poza siatką
-			# ruch po powierzchni siatki wzdłuż odcinka (krok ½ komórki rastra): koniec przy pierwszym odchyleniu rzutu
-			var steps := maxi(1, int(Vector2(b.x - a.x, b.y - a.y).length() / (MWNavmesh.CELL_SIZE * 0.5)))
-			var last := start
-			for i in range(1, steps + 1):
-				var t := float(i) / steps
-				var want := a.lerp(b, t)
-				var qp := MWCoords.godot_to_mw(NavigationServer3D.map_get_closest_point(m, MWCoords.mw_to_godot(want)))
-				if Vector2(qp.x - want.x, qp.y - want.y).length() > MWNavmesh.CELL_SIZE:
-					return [last.x, last.y, last.z]
-				last = qp
-			return [last.x, last.y, last.z]
+			var half_mw: Vector3 = MWNavmesh.PATHFIND_HALF
+			if args.size() > 5 and args[5] is Array and (args[5] as Array).size() > 1 and args[5][1] is Array:
+				half_mw = _v(args[5][1])
+			var half_g := Vector3(half_mw.x, half_mw.z, half_mw.y) / MWCoords.UNITS_PER_METER
+			var hit = nm.raycast(nq.get("regions", []), MWCoords.mw_to_godot(_v(args[0])), MWCoords.mw_to_godot(_v(args[1])),
+				layers, half_g)
+			if hit == null:
+				return null
+			var hm := MWCoords.godot_to_mw(hit)
+			return [hm.x, hm.y, hm.z]
 	return NOPE
 
 # =============================================================================================================
@@ -938,8 +966,8 @@ func _debug_op(op: String, args: Array) -> Variant:
 			var i := int(args[0])
 			if i < 0 or i >= RENDER_MODES.size():
 				return host._err("invalid render mode")
-			if main.console == null or main.console.toggle_render_mode(RENDER_MODES[i]) == null:
-				push_warning("openmw.debug.toggleRenderMode: %s – tryb nie jest rysowany w OpenMWGodot" % RENDER_MODES[i])
+			if main.console != null:
+				main.console.toggle_render_mode(RENDER_MODES[i])          # RenderingManager::toggleRenderMode
 			return null
 		"debug.toggle":
 			match String(args[0]):
@@ -948,10 +976,22 @@ func _debug_op(op: String, args: Array) -> Variant:
 				"collision": main.toggle_collision()
 				"mwscript": main.scripts_enabled = not main.scripts_enabled
 			return null
+		"debug.reloadLua":
+			host.reload_requested = true
+			return null
+		"debug.shaderReload", "debug.shaderHotReload":
+			if postprocessing == null:
+				postprocessing = preload("res://scripts/mw/mw_postprocessing.gd").new(host)
+			if op == "debug.shaderReload":
+				postprocessing.trigger_reload = true
+			else:
+				postprocessing.live_reload = bool(args[0])
+			return null
 		"debug.navMeshMode":
-			# Settings::NavMeshRenderMode: port nie rysuje trybu NavMesh (toggleRenderMode zgłasza ostrzeżenie),
-			# wartość jest tylko zapamiętywana
+			# RenderingManager::setNavMeshMode: kolor wielokątów trybu NavMesh (AreaType / UpdateFrequency)
 			nav_mesh_render_mode = int(args[0])
+			if main.get("debug_render") != null:
+				main.debug_render.set_nav_mode(nav_mesh_render_mode)
 			return null
 		"debug.state":
 			match String(args[0]):
@@ -1042,8 +1082,9 @@ func _gmst_str(id: String) -> String:
 	var g: Dictionary = host._record("gmst", id.to_lower())
 	return String(g.get("value", "")) if not g.is_empty() else ""
 
-static func _icon(p: String) -> String:
-	return p.replace("\\", "/").to_lower()
+## correctIconPath (VFS).
+func _icon(p: String) -> String:
+	return host.correct_resource_path(["icons"], p)
 
 func _stats_op(op: String, args: Array) -> Variant:
 	match op:
@@ -1081,16 +1122,6 @@ func _stats_op(op: String, args: Array) -> Variant:
 
 func _character():
 	return main.character
-
-## Stan statystyk aktora: gracz – GameState.player.character, NPC/stworzenie – rekord + stan walki (combat).
-func _npc_lua_stats(sid: String) -> Dictionary:
-	var f: Dictionary = host._fighter(sid)
-	if f.is_empty():
-		return {}
-	var st: Dictionary = main.combat._actor_state(f)
-	if not st.get("lua_stats") is Dictionary:
-		st["lua_stats"] = {}
-	return st.lua_stats
 
 func _actor_stat(sid: String, kind: String, index, prop: String) -> Variant:
 	if sid == "player":
@@ -1156,62 +1187,128 @@ func _npc_stat(sid: String, kind: String, index, prop: String) -> Variant:
 	var rec: Dictionary = host._owner_rec(sid)
 	if rec.is_empty():
 		return null
-	var ls := _npc_lua_stats(sid)
-	var key := "%s:%s:%s" % [kind, str(index), prop]
-	if ls.has(key):
-		return ls[key]
 	var f: Dictionary = host._fighter(sid)
+	var stx = _stats_layer()
 	match kind:
 		"level":
-			return int(rec.get("level", 1)) if prop == "current" else 0
+			# CreatureStats::getLevel (SetLevel, Lua), NpcStats::getLevelProgress
+			if f.is_empty():
+				return int(rec.get("level", 1)) if prop == "current" else 0
+			if prop == "current":
+				return stx.get_level(f)
+			return int(stx.holder(f).get("level_progress", 0))
 		"skillIncreasesForAttribute", "skillIncreasesForSpecialization":
-			return 0
+			if f.is_empty():
+				return 0
+			var arr = stx.holder(f).get("skill_increases" if kind == "skillIncreasesForAttribute" else "spec_increases")
+			var ii: int = attribute_ids().find(String(index)) if kind == "skillIncreasesForAttribute" else SPECIALIZATIONS.find(String(index))
+			if ii < 0:
+				return null
+			return int(arr[ii]) if arr is Array and ii < (arr as Array).size() else 0
 		"dynamic":
-			# CreatureStats: bieżące zdrowie/kondycja/magia ze stanu walki i magii aktora, podstawa – wartości
-			# pochodne (MWCombat.max_health/max_fatigue, MWMagic.max_magicka)
-			var k: String = DYN[int(index)]
-			var base := float(rec.get(k, 0))
-			if not f.is_empty():
-				match k:
-					"health": base = float(main.combat.max_health(f))
-					"fatigue": base = float(main.combat.max_fatigue(f))
-					"magicka": base = float(main.magic.max_magicka(f)) if main.magic != null else base
+			# CreatureStats::getDynamic: bieżąca ze stanu walki/magii, zmodyfikowana – maksimum portu
+			# (MWCombat.max_health/max_fatigue, MWMagic.max_magicka), modyfikator – DynamicStat::setModifier z Lua
+			var k := int(index)
+			if f.is_empty():
+				return float(rec.get(DYN[k], 0)) if prop != "modifier" else 0.0
 			match prop:
-				"base": return base
-				"current":
-					if not f.is_empty():
-						match k:
-							"health": return float(main.combat.health(f))
-							"fatigue": return float(main.combat.fatigue(f))
-							"magicka": return float(main.magic.magicka(f)) if main.magic != null else base
-					return base
-				"modifier": return 0.0
+				"base": return float(stx.dyn_base(f, k))
+				"current": return float(stx.dyn_current(f, k))
+				"modifier": return float(stx._dyn_modifier(f, k))
+			return null
 		"attribute", "skill":
-			# NPC: podstawa autoobliczona/z rekordu/ze skryptu (MWCombat._npc_stats), modyfikator – efekty magii
+			# AttributeValue/SkillValue: podstawa (rekord/autoobliczenie/zapis), modyfikator – efekty wzmocnienia
+			# i korekta skryptów (mod_adjust), ubytek – magic_damage; zmodyfikowana = max(0, baza − ubytek + mod.)
 			var ids := attribute_ids() if kind == "attribute" else skill_ids()
 			var i := ids.find(String(index))
 			if i < 0 or f.is_empty() or (kind == "skill" and String(f.get("kind", "")) != "npc"):
 				return null
 			var key2 := "attributes" if kind == "attribute" else "skills"
-			var basev: Array = main.combat._npc_stats(f).get(key2, [])
-			if i >= basev.size():
-				return null
-			var modv: Array = main.combat.attributes(f) if kind == "attribute" else main.combat._npc_skills(f)
+			var h: Dictionary = stx.holder(f)
 			match prop:
-				"base": return float(basev[i])
-				"damage": return 0.0
-				"modifier": return (float(modv[i]) if i < modv.size() else float(basev[i])) - float(basev[i])
-				"progress": return 0.0
+				"base": return float(stx.base_value(f, key2, i))
+				"damage":
+					var dm: Array = (h.get("magic_damage", {}) as Dictionary).get(key2, []) if h.get("magic_damage") is Dictionary else []
+					return float(dm[i]) if i < dm.size() else 0.0
+				"modifier":
+					var ad: Array = (h.get("mod_adjust", {}) as Dictionary).get(key2, []) if h.get("mod_adjust") is Dictionary else []
+					return stx._effect_mod(f, key2, i) + (float(ad[i]) if i < ad.size() else 0.0)
+				"progress":
+					var pr = h.get("skill_progress")
+					return float(pr[i]) if pr is Array and i < (pr as Array).size() else 0.0
 			return null
 		"ai":
-			var ai: Dictionary = rec.get("ai", {})
-			return int(ai.get(String(index), 0)) if prop == "base" else 0
+			# AiSetting (CreatureStats::getAiSetting): podstawa – stan rozmów/MWScript (SetFight…) albo rekord,
+			# modyfikator – efekty magii (ai_mod), wartość – suma ograniczona od dołu do 0
+			var a := _dlg_actor(sid)
+			if a.is_empty() or main.get("dialogue") == null or main.dialogue == null:
+				var ai: Dictionary = rec.get("ai", {})
+				return int(ai.get(String(index), 0)) if prop == "base" else 0
+			match prop:
+				"base": return main.dialogue.ai_setting(a, String(index), false)
+				"modifier":
+					var stm = main.state.actors.get(sid, {})
+					return int((stm.get("ai_mod", {}) as Dictionary).get(String(index), 0)) if stm is Dictionary else 0
+				"modified": return main.dialogue.ai_setting(a, String(index), true, true)
+			return 0
 		"reputation":
+			# NpcStats::getReputation – stan rozmów (MWScript SetReputation) albo rekord
+			var ar := _dlg_actor(sid)
+			if not ar.is_empty() and main.get("dialogue") != null and main.dialogue != null:
+				return int(main.dialogue.reputation_of(ar))
 			return int(rec.get("reputation", 0))
 	return null
 
-## LocalScripts::applyStatsCache – zapisy w kolejności ich dokonania (StatUpdateAction).
+## Actor::getCurrentSpeed: getMaxSpeed × Movement::mSpeedFactor (min(|ruch|, 1)), × 0,75 w ruchu w bok
+## (mIsStrafing). getMaxSpeed: 0 dla sparaliżowanego/powalonego/martwego i przeciążonego, lewitacja, pływanie,
+## bieg (bez skradania), chód – prędkości aktora portu (MWAI.speeds, swim_speed, levitate_speed).
+func _current_speed(n: Node) -> float:
+	if n == null or not "move_input" in n:
+		return 0.0
+	var f: Dictionary = main.combat.fighter_of(n)
+	if f.is_empty() or main.combat.is_dead(f) or main.combat.knocked_down(f):
+		return 0.0
+	if main.magic != null and main.magic.magnitude_of(f, main.magic.FX_PARALYZE) > 0.0:
+		return 0.0
+	var mi: Vector2 = n.move_input
+	var factor := minf(mi.length(), 1.0)
+	if factor <= 0.0:
+		return 0.0
+	var mx: float
+	if bool(n.get("levitate")):
+		mx = float(n.levitate_speed)
+	elif bool(n.get("swimming")):
+		mx = float(n.swim_speed)
+	elif bool(n.get("want_run")) and not bool(n.get("want_sneak")):
+		mx = float(n.run_speed)
+	else:
+		mx = float(n.walk_speed)
+	var v := mx * factor
+	if absf(mi.x) > absf(mi.y) * 2.0:
+		v *= 0.75
+	return v * MWCoords.UNITS_PER_METER
+
+## Opis aktora dla MWDialogue (sid, base, rekord) – węzeł w świecie.
+func _dlg_actor(sid: String) -> Dictionary:
+	var n = host._nodes.get(sid)
+	if n == null or not is_instance_valid(n) or main.get("dialogue") == null or main.dialogue == null:
+		return {}
+	return main.dialogue.make_actor(n)
+
+## Kolejność setterów w apps/openmw/mwlua/stats.cpp (SelfObject::mStatsCache to std::map<CachedStat> porządkowana
+## wskaźnikiem settera – w praktyce kolejnością definicji funkcji – potem indeksem i nazwą pola).
+const STAT_SETTER_ORDER := {"level:current": 0, "level:progress": 1, "skillIncreasesForAttribute": 1,
+	"skillIncreasesForSpecialization": 1, "dynamic": 2, "attribute": 3, "skill": 4, "ai": 5, "reputation": 6}
+
+static func _stat_order(e: Dictionary) -> Array:
+	var kind := String(e.get("kind", ""))
+	var k := kind + ":" + String(e.get("prop", "")) if kind == "level" else kind
+	return [int(STAT_SETTER_ORDER.get(k, 9)), str(e.get("index")), String(e.get("prop", ""))]
+
+## LocalScripts::applyStatsCache – zapisy w kolejności klucza pamięci podręcznej (StatUpdateAction).
 func _actor_set_stats(sid: String, entries: Array) -> void:
+	entries = entries.duplicate()
+	entries.sort_custom(func(a, b): return _stat_order(a) < _stat_order(b))
 	if sid == "player":
 		var st: Dictionary = main.player_stats()
 		_character()._ensure_progress(st)
@@ -1220,30 +1317,113 @@ func _actor_set_stats(sid: String, entries: Array) -> void:
 		if main.has_method("player_stats_changed"):
 			main.player_stats_changed()
 		return
-	var ls := _npc_lua_stats(sid)
 	var f: Dictionary = host._fighter(sid)
+	if f.is_empty():
+		return
+	var stx = _stats_layer()
 	for e in entries:
-		var kind := String(e.kind)
-		var prop := String(e.prop)
-		if kind == "dynamic" and prop == "current" and not f.is_empty():
-			match int(e.index):                                # DynamicStat::setCurrent(v, true, true)
-				0: main.combat.set_health(f, float(e.value))
-				1:
-					if main.magic != null:
-						main.magic.set_magicka(f, float(e.value))
-				2: main.combat.set_fatigue(f, float(e.value))
-			continue
-		if kind in ["attribute", "skill"] and prop == "base" and not f.is_empty() and String(f.get("kind", "")) == "npc":
-			var ids2 := attribute_ids() if kind == "attribute" else skill_ids()
-			var i2 := ids2.find(String(e.index))
-			if i2 >= 0:
-				var key3 := "attributes" if kind == "attribute" else "skills"
-				var cur: Array = (main.combat._npc_stats(f).get(key3, []) as Array).duplicate()
-				if i2 < cur.size():
-					cur[i2] = float(e.value)
-					main.combat._actor_state(f)[key3] = cur    # stan aktora – czytany przez walkę i AI
-			continue
-		ls["%s:%s:%s" % [kind, str(e.get("index")), prop]] = e.value
+		_set_npc_stat(f, stx, sid, String(e.kind), e.get("index"), String(e.prop), e.value)
+
+## Warstwa statystyk aktorów (MWScript) – ta sama, z której korzystają Set*/Mod*.
+func _stats_layer():
+	if _stats_obj == null:
+		_stats_obj = preload("res://scripts/mw/mw_actor_stats.gd").new(main)
+	return _stats_obj
+
+var _stats_obj = null
+
+## stats.cpp setValue dla NPC/stworzenia (LocalScripts::applyStatsCache).
+func _set_npc_stat(f: Dictionary, stx, sid: String, kind: String, index, prop: String, value) -> void:
+	var h: Dictionary = stx.holder(f)
+	match kind:
+		"level":
+			if prop == "current":
+				stx.set_level(f, int(value))                       # CreatureStats::setLevel
+			elif String(f.kind) == "npc":
+				h["level_progress"] = int(value)                   # NpcStats::setLevelProgress
+		"skillIncreasesForAttribute", "skillIncreasesForSpecialization":
+			if String(f.kind) != "npc":
+				return
+			var attr: bool = kind == "skillIncreasesForAttribute"
+			var ii: int = attribute_ids().find(String(index)) if attr else SPECIALIZATIONS.find(String(index))
+			if ii < 0:
+				return
+			var key := "skill_increases" if attr else "spec_increases"
+			var n := 8 if attr else 3
+			if not h.get(key) is Array or (h[key] as Array).size() != n:
+				var z := []
+				z.resize(n)
+				z.fill(0)
+				h[key] = z
+			h[key][ii] = int(value)
+		"dynamic":
+			var k := int(index)
+			var v := float(value)
+			if prop != "current":
+				# bieżąca zapamiętana przed zmianą maksimum (DynamicStat::setBase/setModifier jej nie ruszają)
+				var cur0: float = stx.dyn_current(f, k)
+				if not h.has(DYN[k]):
+					h[DYN[k]] = cur0
+			match prop:
+				"base":
+					stx._set_dyn_base(f, k, v)                     # DynamicStat::setBase – bieżąca bez zmian
+				"current":
+					match k:                                       # DynamicStat::setCurrent(v, true, true)
+						0: main.combat.set_health(f, v)
+						1:
+							if main.magic != null:
+								main.magic.set_magicka(f, v)
+						2: main.combat.set_fatigue(f, v)
+				"modifier":
+					if not h.get("lua_dyn_mod") is Dictionary:
+						h["lua_dyn_mod"] = {}
+					h.lua_dyn_mod[DYN[k]] = v                       # Stat::setModifier – bieżąca bez zmian
+					if k > 0:
+						h["_max_" + DYN[k]] = stx.dyn_modified(f, k)
+		"attribute", "skill":
+			var ids := attribute_ids() if kind == "attribute" else skill_ids()
+			var i := ids.find(String(index))
+			if i < 0 or (kind == "skill" and String(f.kind) != "npc"):
+				return
+			var key2 := "attributes" if kind == "attribute" else "skills"
+			var n2 := 8 if kind == "attribute" else 27
+			var v2 := float(value)
+			match prop:
+				"base":
+					stx._base_array(f, key2)[i] = v2               # AttributeValue::setBase(v) – modyfikator zostaje
+				"modifier":
+					# AttributeValue::setModifier: ujemny modyfikator staje się ubytkiem
+					var adj: Array = stx._arr(h, ["mod_adjust", key2], n2)
+					var fxm: float = stx._effect_mod(f, key2, i)
+					if v2 < 0.0:
+						adj[i] = -fxm
+						var dm: Array = stx._arr(h, ["magic_damage", key2], n2)
+						dm[i] = float(dm[i]) - v2
+					else:
+						adj[i] = v2 - fxm
+				"damage":
+					stx._arr(h, ["magic_damage", key2], n2)[i] = v2   # restore(getDamage()); damage(v)
+				"progress":
+					var pr: Array = stx._arr(h, ["skill_progress"], 27)
+					pr[i] = v2
+			stx._after_attribute_change(f, key2, i)
+		"ai":
+			# AIStat: base – setAiSetting (jak SetFight), modifier – modyfikator (efekty)
+			var aa := _dlg_actor(sid)
+			if aa.is_empty():
+				return
+			if prop == "base":
+				main.dialogue.set_ai_setting(aa, String(index), int(value))
+			elif prop == "modifier":
+				if not main.state.actors.get(sid) is Dictionary:
+					main.state.actors[sid] = {}
+				var mods: Dictionary = main.state.actors[sid].get("ai_mod", {})
+				mods[String(index)] = int(value)
+				main.state.actors[sid]["ai_mod"] = mods
+		"reputation":
+			var ar2 := _dlg_actor(sid)
+			if not ar2.is_empty():
+				main.dialogue._npc_state(ar2)["reputation"] = int(value)     # NpcStats::setReputation
 
 func _set_player_stat(st: Dictionary, kind: String, index, prop: String, value) -> void:
 	var ch = _character()
@@ -1337,11 +1517,38 @@ func _player_op(op: String, args: Array) -> Variant:
 				victim = _actor_node(String(args[0]))
 			return main.crime.commit(victim, types[int(args[1])], fac, int(args[3]), bool(args[4]))
 		"player.isTeleportingEnabled":
-			return bool(main.get("teleporting_enabled")) if main.get("teleporting_enabled") != null else true
+			# World::isTeleportingEnabled – ten sam stan co MWScript EnableTeleporting/DisableTeleporting
+			return bool(main.state.player.get("teleport_enabled", true))
+		"player.setTeleportingEnabled":
+			main.state.player["teleport_enabled"] = bool(args[0])
+			return null
+		"player.setCrimeLevel":
+			# NpcStats::setBounty (bez obcinania), przy 0 – Player::recordCrimeId
+			main.player_stats()["bounty"] = int(args[0])
+			if int(args[0]) == 0 and main.get("crime") != null and main.crime != null:
+				main.crime.record_crime_id()
+			return null
+		"player.birthSign":
+			return String(main.player_stats().get("birthsign", "")).to_lower()
+		"player.setBirthSign":
+			main.player_stats()["birthsign"] = String(args[0]).to_lower()
+			return null
+		"player.addTopic":
+			var tid := String(args[0]).to_lower()
+			var dlg = _dialogue_get(tid)
+			if dlg == null:
+				return host._err("Failed to add topic \"%s\": topic record not found" % String(args[0]))
+			if String(dlg.type) != "topic":
+				return host._err("Failed to add topic \"%s\": record is not a topic" % String(args[0]))
+			if main.dialogue != null:
+				main.dialogue.add_topic(tid)
+			return null
 	return NOPE
 
 ## Rekord NPC gracza (types/npc.cpp record() dla gracza – rekord dynamiczny z kreatora postaci).
 func player_record() -> Dictionary:
+	# rekord NPC „player” z danych (ESMStore: dynamiczna kopia rekordu gracza) z polami z kreatora postaci
+	var base = host._record_lua("NPC", "player")
 	var st: Dictionary = main.player_stats()
 	# nazwa: z kreatora (World::getPlayer… setName), a bez niej – z rekordu NPC „player” danych (jak OpenMW)
 	var nm := String(st.get("name", ""))
@@ -1349,11 +1556,17 @@ func player_record() -> Dictionary:
 		var r = host._records()
 		if r != null:
 			nm = String((r.record("npc", "player") as Dictionary).get("name", ""))
-	return {"id": "player", "name": nm, "race": String(st.get("race", "")).to_lower(),
-		"class": String(st.get("class", "")).to_lower(), "hair": String(st.get("hair", "")).to_lower(),
-		"head": String(st.get("head", "")).to_lower(), "isMale": not bool(st.get("female", false)),
-		"baseDisposition": 0, "baseGold": 0, "isEssential": false, "isRespawning": false,
-		"primaryFaction": null, "primaryFactionRank": 0, "mwscript": null}
+	var o: Dictionary = base if base is Dictionary else {"baseDisposition": 0, "baseGold": 0, "isEssential": false,
+		"isRespawning": false, "primaryFaction": null, "primaryFactionRank": 0, "mwscript": null, "model": "meshes/",
+		"_travel": []}
+	o["id"] = "player"
+	o["name"] = nm
+	for k in ["race", "class", "hair", "head"]:
+		if String(st.get(k, "")) != "":
+			o[k] = String(st.get(k, "")).to_lower()
+	if st.has("female"):
+		o["isMale"] = not bool(st.female)
+	return o
 
 ## classbindings.cpp / racebindings.cpp
 func class_record(id: String):
@@ -1988,9 +2201,10 @@ func _camera_op(op: String, args: Array) -> Variant:
 				"focalTransitionSpeed": cam.focal_speed_coef = float(v)
 				"instantTransition": cam.instant_transition()
 				"collisionType":
-					# bity nearby.COLLISION_TYPE: Camera (64) i VisualOnly (128) – warstwy kamery portu; bity fizyczne
-					# (świat, drzwi, aktorzy, teren) – kamera portu zderza się z nimi zawsze
+					# bity nearby.COLLISION_TYPE: Camera (64) i VisualOnly (128) – warstwy kamery portu; świat, drzwi,
+					# aktorzy i teren – klasy ciał portu (_ray_class) wykluczane z zapytań kamery
 					camera_collision_type = int(v)
+					cam.set_collision_classes(camera_collision_type, func(co): return int(_ray_class(co)[0]))
 					var mask := 0xFFFFFFFF
 					if (camera_collision_type & 128) == 0:
 						mask &= ~MWCoords.LAYER_VISUAL_ONLY
@@ -2177,6 +2391,22 @@ func _item_data_op(op: String, args: Array) -> Variant:
 			return null
 		"soul":
 			var base := id.get_slice("#", 0)
+			if pr.has("ref"):
+				# CellRef::getSoul/setSoul referencji w świecie: nadpisanie w GameState albo XSOL z danych
+				var ov: Dictionary = main.state.refs.get(sid, {})
+				if op == "item.data":
+					if ov.has("soul"):
+						return ov.soul if String(ov.soul) != "" else null
+					var xs := ""
+					host._rebuild_nodes()
+					var nd = host._nodes.get(sid)
+					if nd != null:
+						xs = String(main.interaction.extra_of(nd).get("soul", ""))
+					return xs.to_lower() if xs != "" else null
+				if args[2] != null and main.builder.actors.record("creature", String(args[2]).to_lower()).is_empty():
+					return _ext_err("Cannot use non-existent creature as a soul: " + String(args[2]))
+				main.state._entry(sid)["soul"] = String(args[2]).to_lower() if args[2] != null else ""
+				return null
 			if op == "item.data":
 				return base.get_slice("@", 1) if base.contains("@") else null
 			var b0 := base.get_slice("@", 0)
@@ -2265,16 +2495,16 @@ func _anim_op(op: String, args: Array) -> Variant:
 					var sk: Skeleton3D = la.skeleton
 					return sk != null and sk.find_bone(String(args[2])) >= 0
 				"textKeyTime":
-					# „grupa: klucz” – czas względem klipu grupy (port: klip na grupę, OpenMW: czas w pliku KF)
+					# „grupa: klucz” – czas w pliku KF (Animation::getTextKeyTime)
 					var full := String(args[2]).to_lower()
 					var c := full.find(": ")
 					if c < 0:
 						return null
-					var t: float = la.key_time(full.substr(0, c), full.substr(c + 2))
+					var t: float = la.key_time_abs(full.substr(0, c), full.substr(c + 2))
 					return t if t >= 0.0 else null
 				"isPlaying": return la.is_playing(g)
 				"currentTime":
-					var ct: float = la.current_time(g)
+					var ct: float = la.current_time_abs(g)
 					return ct if ct >= 0.0 else null
 				"isLooping":
 					if la.key_time(g, "loop start") >= 0.0:
@@ -2486,3 +2716,458 @@ func _dialogue_get(key: String) -> Variant:
 		return null
 	return {"key": key.to_lower(), "name": String(r.get("id", key)), "type": String(r.get("type", "")),
 		"infos": r.get("infos", [])}
+
+
+# --- types.Actor.spells / activeSpells / zaznaczona magia (magicbindings.cpp) -------------------------------------
+
+func _spell_list(f: Dictionary) -> Array:
+	if f.kind == "player":
+		var sp = main.player_stats().get("spells", [])
+		return (sp as Array).map(func(x): return String(x).to_lower()) if sp is Array else []
+	return main.magic.actor_spells(f).map(func(x): return String(x).to_lower()) if main.magic != null else []
+
+## Spells::remove / RemoveSpell (jak MWScript removespell)
+func _spell_remove(f: Dictionary, spid: String) -> void:
+	if f.kind == "player":
+		var sp: Array = main.player_stats().get("spells", [])
+		sp.erase(spid)
+		main.player_stats()["spells"] = sp
+	else:
+		var ast: Dictionary = main.combat._actor_state(f)
+		if not ast.get("spells") is Array:
+			ast["spells"] = (f.rec.get("spells", []) as Array).map(func(x): return String(x).to_lower())
+		ast.spells.erase(spid)
+	if main.magic != null:
+		main.magic.invalidate_effects()
+		main.magic.sync_dynamic(f)
+
+## ActiveSpellParams → słownik dla Lua (tylko efekty z Flag_Applied – ActiveSpell.effects)
+func _active_entry(e: Dictionary) -> Dictionary:
+	var fx := []
+	for x in e.get("effects", []):
+		if not bool(x.get("applied", false)):
+			continue
+		fx.append({"effect": int(x.get("effect", -1)), "index": int(x.get("index", 0)), "skill": int(x.get("skill", -1)),
+			"attribute": int(x.get("attribute", -1)), "magnitude": float(x.get("magnitude", 0.0)),
+			"min": float(x.get("min", 0.0)), "max": float(x.get("max", 0.0)), "duration": float(x.get("duration", 0.0)),
+			"time_left": float(x.get("time_left", 0.0))})
+	var kind := String(e.get("kind", "spell"))
+	return {"id": String(e.get("id", "")).to_lower(), "name": String(e.get("name", "")), "kind": kind,
+		"caster": String(e.get("caster", "")), "item": String(e.get("item_sid", "")),
+		"aid": String(e.get("aid", "")), "temporary": bool(e.get("temporary", true)),
+		"stackable": bool(e.get("stackable", kind in ["potion", "ingredient"])), "effects": fx}
+
+## Identyfikator ActiveSpellParams (ESMStore::generateId – licznik wspólny z createRecord)
+func _ensure_aid(e: Dictionary) -> String:
+	if String(e.get("aid", "")) == "":
+		e["aid"] = "Generated:0x%x" % (int(main.state.created_next) - 1)
+		main.state.created_next = int(main.state.created_next) + 1
+	return String(e.aid)
+
+func _spells_op(op: String, args: Array) -> Variant:
+	var f: Dictionary = host._fighter(String(args[0]))
+	if f.is_empty():
+		return host._err("Actor expected")
+	match op:
+		"spells.list": return _spell_list(f)
+		"spells.add":
+			if main.magic != null:
+				main.magic.add_spell(f, String(args[1]).to_lower())
+			return null
+		"spells.remove":
+			_spell_remove(f, String(args[1]).to_lower())
+			return null
+		"spells.clear":
+			for spid in _spell_list(f):
+				_spell_remove(f, spid)
+			return null
+		"spells.canUsePower":
+			return main.magic != null and main.magic.can_use_power(f, String(args[1]).to_lower())
+		"spells.selected":
+			if f.kind == "player":
+				var sel: Dictionary = main.selected_magic()
+				return String(sel.id) if String(sel.get("kind", "")) == "spell" else null
+			var ast0: Dictionary = main.combat._actor_state(f)
+			return ast0.get("selected_spell")
+		"spells.select":
+			var spid2 = args[1]
+			if spid2 != null and not String(spid2).to_lower() in _spell_list(f):
+				return host._err("Actor doesn't know spell \"%s\"" % String(spid2))
+			if f.kind == "player":
+				if spid2 == null:
+					main.player_stats().erase("selected_magic")
+				else:
+					main.select_magic("spell", String(spid2))
+			else:
+				var ast1: Dictionary = main.combat._actor_state(f)
+				ast1.erase("selected_item")
+				if spid2 == null:
+					ast1.erase("selected_spell")
+				else:
+					ast1["selected_spell"] = String(spid2).to_lower()
+			return null
+		"spells.selectedItem":
+			var rid := ""
+			if f.kind == "player":
+				var sel2: Dictionary = main.selected_magic()
+				rid = String(sel2.id) if String(sel2.get("kind", "")) == "item" else ""
+			else:
+				rid = String(main.combat._actor_state(f).get("selected_item", ""))
+			return host._inv_find(String(args[0]), rid) if rid != "" else null
+		"spells.selectItem":
+			var rid2 := String(args[1]).to_lower()
+			if f.kind == "player":
+				if rid2 == "":
+					main.player_stats().erase("selected_magic")
+				else:
+					main.select_magic("item", rid2)
+			else:
+				var ast2: Dictionary = main.combat._actor_state(f)
+				if rid2 == "":
+					ast2.erase("selected_item")
+				else:
+					ast2["selected_item"] = rid2
+			return null
+		"active.list":
+			var out := []
+			if main.magic != null:
+				for e in main.magic.active(f):
+					_ensure_aid(e)
+					out.append(_active_entry(e))
+			return out
+		"active.isActive":
+			var key := String(args[1]).to_lower()
+			if main.magic != null:
+				for e in main.magic.active(f):
+					if String(e.get("id", "")).to_lower() == key:
+						return true
+			return false
+		"active.remove":
+			if main.magic == null:
+				return null
+			for e in main.magic.active(f):
+				if _ensure_aid(e) == String(args[1]):
+					if not bool(e.get("temporary", true)):
+						return host._err("Can only remove temporary effects.")
+					for x in e.get("effects", []):
+						x["time_left"] = 0.0
+					main.magic.invalidate_effects(String(f.get("sid", "")))
+			return null
+		"active.add":
+			# ActorActiveSpells.add: efekty z indeksami źródła (getNameAndMagicEffects), Flag_Lua | Flag_Temporary
+			if main.magic == null:
+				return null
+			var o: Dictionary = args[1]
+			var caster: Dictionary = host._fighter(String(o.get("caster", ""))) if String(o.get("caster", "")) != "" else {}
+			var rid := String(o.get("id", "")).to_lower()
+			# getNameAndMagicEffects: źródło wg typu rekordu (mikstura, składnik, przedmiot z zaklęciem, czar)
+			var kind := "spell"
+			var name := ""
+			var srcfx := []
+			for pair in [["potion", "potion"], ["ingredient", "ingredient"], ["armor", "enchantment"], ["book", "enchantment"],
+					["clothing", "enchantment"], ["weapon", "enchantment"]]:
+				var rec: Dictionary = host._record(pair[0], rid)
+				if rec.is_empty():
+					continue
+				kind = pair[1]
+				name = String(rec.get("name", ""))
+				if kind == "enchantment":
+					srcfx = host._record("enchantment", String(rec.get("enchant", "")).to_lower()).get("effects", [])
+				else:
+					srcfx = rec.get("effects", [])
+				break
+			if kind == "spell":
+				var sp: Dictionary = host._record("spell", rid)
+				if sp.is_empty():
+					return host._err("Spell '\"%s\"' not found" % rid)
+				name = String(sp.get("name", ""))
+				srcfx = sp.get("effects", [])
+			if o.has("name") and o.name != null:
+				name = String(o.name)
+			var src := {"id": rid, "name": name, "kind": kind, "stackable": bool(o.get("stackable", false))}
+			var list := []
+			var ev = o.get("effects", [])
+			var idxs: Array = ev if ev is Array else ((ev as Dictionary).values() if ev is Dictionary else [])   # pusta tabela Lua → {}
+			if idxs.is_empty():
+				return host._err("Error:  Parameter 'effects': cannot be an empty list/table")
+			if kind == "ingredient":
+				# rollIngredientEffect(aktor, składnik, indeks) dla każdego indeksu – rzut alchemii celu; bez efektu:
+				# „sNotifyMessage50” (quiet albo cel inny niż gracz – bez komunikatu)
+				var irec: Dictionary = host._record("ingredient", rid)
+				for i in idxs:
+					var ix := int(i)
+					if ix < 0 or ix >= 4:
+						return host._err("Index out of range")
+					var ie: Dictionary = main.magic.ingredient_effect(f, irec, -1, ix)
+					if not ie.is_empty():
+						ie["source_index"] = ix
+						list.append(ie)
+				if list.is_empty():
+					if not bool(o.get("quiet", false)) and String(f.get("kind", "")) == "player":
+						main._toast(main.magic._text("sNotifyMessage50", "%s has no effect on you.").replace("%s", name), 2.0)
+					return null
+			else:
+				for i in idxs:
+					var ix := int(i)
+					if ix < 0 or ix >= srcfx.size():
+						return host._err("invalid effect index %d" % ix)
+					var d: Dictionary = (srcfx[ix] as Dictionary).duplicate()
+					d["source_index"] = ix
+					list.append(d)
+			for d in list:
+				# ActiveEffect::mFlags: Flag_Ignore_Resistances, Flag_Ignore_SpellAbsorption (odbicie – ignore_reflect)
+				d["ignore_resist"] = bool(o.get("ignoreResistances", false))
+				d["ignore_absorb"] = bool(o.get("ignoreSpellAbsorption", false))
+			var before: int = main.magic.active(f).size()
+			main.magic.inflict(f, caster, src, list, {}, true, bool(o.get("ignoreReflect", false)))
+			var act: Array = main.magic.active(f)
+			for i in range(before, act.size()):
+				act[i]["lua"] = true
+				act[i]["temporary"] = true
+				if String(o.get("item", "")) != "":
+					act[i]["item_sid"] = String(o.item)
+				_ensure_aid(act[i])
+			return null
+	return NOPE
+
+
+# --- world.mwscript (mwscriptbindings.cpp): skrypty MWScript globalne i lokalne, zmienne lokalne -----------------
+
+## Zmienne skryptu w kolejności Locals: short, long, float (kolejność deklaracji w każdej grupie)
+func _mws_var_names(script_id: String) -> Array:
+	var loc: Dictionary = main.scripts.script_rec(script_id).get("locals", {})
+	var out := []
+	for t in ["short", "long", "float"]:
+		for n in loc:
+			if String(loc[n]) == t:
+				out.append(String(n))
+	return out
+
+func _mws_key(a: Array) -> String:
+	# [scriptId, sid|null]: zmienne skryptu globalnego – „global:<id>”, lokalnego – sid obiektu
+	return String(a[1]) if a.size() > 1 and a[1] != null and String(a[1]) != "" else "global:" + String(a[0]).to_lower()
+
+func _mws_op(op: String, args: Array) -> Variant:
+	if main.scripts == null:
+		return null
+	var sc = main.scripts
+	match op:
+		"mws.target":
+			var tg: String = sc.global_target(String(args[0]))
+			return tg if tg != "" else null
+		"mws.global":
+			# GlobalScripts::getScriptIfPresent: skrypt dodany (uruchomiony lub zatrzymany z zachowanymi zmiennymi)
+			var gid := String(args[0]).to_lower()
+			if sc.running(gid) or (sc._sc().locals as Dictionary).has("global:" + gid):
+				return gid
+			return null
+		"mws.local":
+			var sid := String(args[0])
+			var base: String = host._base_of(sid)
+			var scr := String(main.db.get_object(base).get("script", "")).to_lower()
+			return scr if scr != "" else null
+		"mws.running":
+			if args.size() > 1 and args[1] != null:
+				# LocalScripts::isRunning: obiekt w aktywnej komórce i skrypt nie wyłączony (inactive)
+				return host._nodes.has(String(args[1])) and not sc.inactive.has(String(args[0]).to_lower() + "|" + String(args[1]))
+			return sc.running(String(args[0]))
+		"mws.vars":
+			return _mws_var_names(String(args[0]))
+		"mws.get":
+			var names := _mws_var_names(String(args[0]))
+			var name = args[2]
+			if name is float or name is int:
+				var i := int(name)
+				if i < 1 or i > names.size():
+					return null
+				name = names[i - 1]
+			name = String(name).to_lower()
+			if not name in names:
+				return null
+			return float((sc._sc().locals.get(_mws_key(args), {}) as Dictionary).get(name, 0.0))
+		"mws.set":
+			var names2 := _mws_var_names(String(args[0]))
+			var name2 = args[2]
+			if name2 is float or name2 is int:
+				var i2 := int(name2)
+				if i2 < 1 or i2 > names2.size():
+					return host._err("Index out of range in mwscript \"%s\"" % String(args[0]))
+				name2 = names2[i2 - 1]
+			name2 = String(name2).to_lower()
+			if not name2 in names2:
+				return host._err("No variable \"%s\" in mwscript \"%s\"" % [String(args[2]), String(args[0])])
+			var loc: Dictionary = main.scripts.script_rec(String(args[0])).get("locals", {})
+			var v := float(args[3])
+			if String(loc.get(name2, "float")) != "float":
+				v = float(int(v))
+			sc._locals(_mws_key(args))[name2] = v
+			return null
+	return NOPE
+
+
+# --- types.Player.quests / journal (player.cpp): stan dziennika MWDialogue portu ----------------------------------
+
+func _journal_op(op: String, args: Array) -> Variant:
+	var dlg = main.dialogue
+	if dlg == null:
+		return null
+	var ds: Dictionary = dlg._ds()
+	match op:
+		"quests.list":
+			# Journal::getQuests – zadania rozpoczęte (kolejność mapy: identyfikatory)
+			var ids := []
+			for k in ds.quests:
+				ids.append(String(k).to_lower())
+			ids.sort()
+			return ids
+		"quests.get":
+			var q := String(args[0]).to_lower()
+			var d = _dialogue_get(q)
+			if d == null or String(d.type) != "journal":
+				return null
+			var started: bool = ds.quests.has(q)
+			return {"id": q, "started": started, "stage": int(main.state.journal.get(q, 0)) if started else 0,
+				"finished": bool(ds.quests.get(q, {}).get("finished", false)) if started else false}
+		"quests.setStage":
+			dlg.set_journal_index(String(args[0]), int(args[1]))
+			return null
+		"quests.setFinished":
+			dlg._quest(String(args[0]).to_lower())["finished"] = bool(args[1])
+			return null
+		"quests.addEntry":
+			var q2 := String(args[0]).to_lower()
+			if dlg._journal_info(q2, int(args[1])).is_empty():
+				return host._err("unknown journal index for topic \"%s\"" % String(args[0]))
+			var who: Dictionary = host._fighter(String(args[2])) if args.size() > 2 and args[2] != null else {}
+			dlg.add_entry(q2, int(args[1]), who)
+			return null
+		"journal.entries":
+			var out := []
+			for e in ds.get("entries", []):
+				var qd = _dialogue_get(String(e.get("quest", "")))
+				out.append({"id": String(e.get("info", "")).to_lower(), "text": String(e.get("text", "")),
+					"questName": String(qd.name) if qd != null else String(e.get("quest", "")),
+					"questId": String(e.get("quest", "")).to_lower(), "day": int(e.get("day", 0)),
+					"month": int(e.get("month", 0)) + 1, "dayOfMonth": int(e.get("day_of_month", 0))})
+			return out
+		"journal.topics":
+			var tout := []
+			var keys: Array = ds.topics.keys()
+			keys.sort()
+			for t in keys:
+				var dd = _dialogue_get(String(t))
+				var ents := []
+				for e in ds.topics[t]:
+					ents.append({"id": String(e.get("info", "")).to_lower(), "text": String(e.get("text", "")),
+						"actor": String(e.get("actor", ""))})
+				tout.append({"id": String(t).to_lower(), "name": String(dd.name) if dd != null else String(t), "entries": ents})
+			return tout
+	return NOPE
+
+
+# --- core.weather (weatherbindings.cpp) ------------------------------------------------------------------------
+## Ustawienia pogód (MWWorld::Weather) żyją w MWWeather.wx – obliczenia pogody, dźwięki, opady i wiatr czytają je
+## w każdej klatce, więc zmiana z Lua działa od razu (jak w OpenMW – bez zapisu w save).
+const _WEATHER_COLOR_FIELDS := {"skyColor": "sky", "fogColor": "fog", "ambientColor": "ambient", "sunColor": "sun"}
+const _TOD := ["sunrise", "day", "sunset", "night"]
+
+static func _col4(c: Color) -> Array:
+	return [c.r, c.g, c.b, c.a]
+
+func _weather_wm():
+	return main.envr.wm if main.get("envr") != null and main.envr != null else null
+
+func _weather_dict(wm, i: int) -> Dictionary:
+	var d: Dictionary = wm.wset(i)
+	var out := {"name": String(d.name), "scriptId": int(d.script_id), "recordId": String(d.name).to_lower(),
+		"thunderSoundID": (d.thunder_sounds as Array).map(func(x): return String(x).to_lower()),
+		"windSpeed": float(d.wind_speed), "cloudSpeed": float(d.cloud_speed), "cloudTexture": String(d.cloud_texture),
+		"cloudsMaximumPercent": float(d.clouds_max), "isStorm": bool(d.is_storm),
+		"stormDirection": [d.storm_direction.x, d.storm_direction.y, d.storm_direction.z], "glareView": float(d.glare_view),
+		"rainSpeed": float(d.rain_speed), "rainEntranceSpeed": float(d.rain_entrance_speed), "rainEffect": String(d.rain_effect),
+		"rainMaxRaindrops": int(d.rain_max_raindrops), "rainDiameter": float(d.rain_diameter),
+		"rainThreshold": float(d.rain_threshold), "rainMaxHeight": float(d.rain_max_height),
+		"rainMinHeight": float(d.rain_min_height), "rainLoopSoundID": String(d.rain_loop).to_lower(),
+		"sunDiscSunsetColor": _col4(d.sun_disc_sunset), "ambientLoopSoundID": String(d.ambient_loop).to_lower(),
+		"particleEffect": String(d.particle_effect), "distantLandFogFactor": float(d.dl_factor),
+		"distantLandFogOffset": float(d.dl_offset), "landFogDepth": (d.fog_depth as Array).duplicate()}
+	for f in _WEATHER_COLOR_FIELDS:
+		out[f] = (d[_WEATHER_COLOR_FIELDS[f]] as Array).map(func(c): return _col4(c))
+	return out
+
+func _weather_op(op: String, args: Array) -> Variant:
+	var wm = _weather_wm()
+	if wm == null:
+		return null
+	match op:
+		"weather.count": return wm.NAMES.size()
+		"weather.index":
+			# WeatherManager::getWeather(RefId): mId == id (StringRefId nazwy, bez rozróżniania wielkości liter)
+			var i: int = wm.index_of_record(String(args[0]))
+			return i if i >= 0 else null
+		"weather.get": return _weather_dict(wm, int(args[0]))
+		"weather.set":
+			var d: Dictionary = wm.wset(int(args[0]))
+			var v = args[2]
+			match String(args[1]):
+				"windSpeed": d.wind_speed = float(v)
+				"cloudSpeed": d.cloud_speed = float(v)
+				"cloudTexture": d.cloud_texture = String(v)
+				"cloudsMaximumPercent": d.clouds_max = float(v)
+				"isStorm": d.is_storm = bool(v)
+				"stormDirection": d.storm_direction = Vector3(float(v[0]), float(v[1]), float(v[2]))
+				"glareView": d.glare_view = float(v)
+				"rainSpeed": d.rain_speed = float(v)
+				"rainEntranceSpeed": d.rain_entrance_speed = float(v)
+				"rainEffect": d.rain_effect = String(v)
+				"rainMaxRaindrops": d.rain_max_raindrops = int(v)
+				"rainDiameter": d.rain_diameter = float(v)
+				"rainThreshold": d.rain_threshold = float(v)
+				"rainMaxHeight": d.rain_max_height = float(v)
+				"rainMinHeight": d.rain_min_height = float(v)
+				"rainLoopSoundID": d.rain_loop = String(v)
+				"ambientLoopSoundID": d.ambient_loop = String(v)
+				"sunDiscSunsetColor": d.sun_disc_sunset = Color(float(v[0]), float(v[1]), float(v[2]), float(v[3]))
+				"particleEffect": d.particle_effect = String(v)
+				"distantLandFogFactor": d.dl_factor = float(v)
+				"distantLandFogOffset": d.dl_offset = float(v)
+			return null
+		"weather.setTod":
+			# TimeOfDayInterpolator<float|Vec4f>::set{Sunrise,Day,Sunset,Night}Value
+			var d2: Dictionary = wm.wset(int(args[0]))
+			var field := String(args[1])
+			var k := _TOD.find(String(args[2]))
+			if field == "landFogDepth":
+				d2.fog_depth[k] = float(args[3])
+			else:
+				var c: Array = args[3]
+				d2[_WEATHER_COLOR_FIELDS[field]][k] = Color(float(c[0]), float(c[1]), float(c[2]), float(c[3]))
+			return null
+		"weather.cellActive":
+			# Scene::isCellActive (+ requireExterior: isExterior / isQuasiExterior)
+			var key: String = host._cell_key(String(args[0]))
+			if not main.loaded.has(key):
+				return {"active": false}
+			var ext := key.begins_with("ext:")
+			var quasi := false
+			if not ext:
+				quasi = bool(main.db.get_cell(key).get("behave_like_exterior", false))
+			return {"active": true, "exterior": ext or quasi}
+		"weather.state":
+			return {"current": int(wm.current), "next": int(wm.next_w), "transition": float(wm.transition),
+				"wind": float(wm.wind_speed), "storm": [main.envr.storm_dir.x, main.envr.storm_dir.y, main.envr.storm_dir.z]}
+		"weather.sunLight":
+			# World::getSunLightPosition: położenie światła słońca (MW); wnętrze – (−1, 45°, 45°, 0)
+			var hour := float(main.envr.game_hour)
+			if bool(main.envr.interior):
+				return [-1.0, deg_to_rad(45.0), deg_to_rad(45.0), 0.0]
+			var sp: Vector3 = wm.sun_disc_direction_mw(hour) if bool(main.envr.match_sunlight_to_sun) else wm.sun_direction_mw(hour)
+			return [sp.x, sp.y, sp.z, 0.0]
+		"weather.sunVisibility": return wm.glare_view()
+		"weather.sunPercentage": return wm.sun_percentage(float(main.envr.game_hour))
+		"weather.change":
+			# WeatherManager::changeWeather(region, id) – jak ChangeWeather (MWScript)
+			if main.get("scripts") != null and main.scripts != null and main.scripts.get("game") != null:
+				main.scripts.game.change_weather(String(args[0]), int(args[1]))
+			return null
+	return null

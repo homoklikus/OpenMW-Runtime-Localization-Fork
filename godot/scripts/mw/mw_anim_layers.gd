@@ -140,6 +140,29 @@ static func priority_all(p: int) -> Array:
 	return [p, p, p, p]
 
 ## Animation::play. priority: int (wszystkie grupy) albo tablica 4 wartości; blend_mask – bity grup kości.
+## CharacterController::updateIdleStormState: przy burzy (WeatherManager::isInStorm) aktor zwrócony twarzą do wiatru
+## (kierunek burzy · kierunek postaci < −0,5) zasłania się – „idlestorm” na tułowiu i prawej ręce (Priority_Storm,
+## pętla bez końca); poza tym pętla wyłączona (animacja kończy się sama). Zajęta górna część ciała albo woda – stop.
+## forward_mw – kierunek postaci (+Y węzła) w układzie MW.
+static func update_idle_storm(layers, ap: AnimationPlayer, forward_mw: Vector3, inwater: bool, upper_busy: bool,
+		in_storm: bool, storm_dir_mw: Vector3) -> void:
+	if layers == null or ap == null or not ap.has_animation("idlestorm"):
+		return
+	var playing: bool = layers.is_playing("idlestorm")
+	if upper_busy or inwater:
+		if playing:
+			layers.disable("idlestorm")
+		return
+	if in_storm and storm_dir_mw.normalized().dot(forward_mw.normalized()) < -0.5:
+		if not playing:
+			layers.play("idlestorm", PRIORITY_STORM, (1 << TORSO) | (1 << RIGHT_ARM), true, 1.0, "start", "stop", 0.0,
+				0x7fffffff, true)
+		else:
+			layers.set_looping_enabled("idlestorm", true)
+		return
+	if playing:
+		layers.set_looping_enabled("idlestorm", false)
+
 func play(group: String, priority, blend_mask := MASK_ALL, autodisable := true, speed := 1.0,
 		start_key := "start", stop_key := "stop", start_point := 0.0, loops := 0, loop_fallback := false) -> bool:
 	group = group.to_lower()
@@ -275,6 +298,29 @@ func key_time(group: String, key: String) -> float:
 		if String(k[1]) == key:
 			return float(k[0])
 	return -1.0
+
+## Animation::getTextKeyTime: czas klucza „grupa: klucz” w pliku KF (klipy bez metadanych – względem klipu).
+func key_time_abs(group: String, key: String) -> float:
+	group = group.to_lower()
+	if ap == null or not ap.has_animation(group):
+		return -1.0
+	var a := ap.get_animation(group)
+	if a.has_meta("mw_text_keys_abs"):
+		for k in a.get_meta("mw_text_keys_abs"):
+			if String(k[1]) == key:
+				return float(k[0])
+		return -1.0
+	return key_time(group, key)
+
+## Animation::getCurrentTime: czas stanu grupy w pliku KF (początek wycinka + czas w klipie).
+func current_time_abs(group: String) -> float:
+	var st = states.get(group.to_lower())
+	if st == null:
+		return -1.0
+	var off := 0.0
+	if ap != null and ap.has_animation(group.to_lower()):
+		off = float(ap.get_animation(group.to_lower()).get_meta("mw_clip_start", 0.0))
+	return off + float(st.time)
 
 func current_time(group: String) -> float:
 	var st = states.get(group.to_lower())

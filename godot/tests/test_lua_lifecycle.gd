@@ -72,17 +72,20 @@ func _run() -> void:
 	check(_logged("teleported").has(main.lua_host.lua_object_id(npc)), "onTeleported NPC (%s)" % [_logged("teleported")])
 
 	# --- createObject → teleport do świata, remove ---
-	var made = G("local w=require('openmw.world'); local util=require('openmw.util'); local o=w.createObject('synth_helm', 2); local p=w.players[1]; o:teleport(p.cell, p.position + util.vector3(60, 0, 0)); return o.recordId")
+	var made = G("local w=require('openmw.world'); local util=require('openmw.util'); local o=w.createObject('synth_helm', 2); local p=w.players[1]; o:teleport(p.cell, p.position + util.vector3(60, 0, 0)); return o.recordId .. '|' .. o.id")
 	await _frames(4)
 	var dyn := ""
 	for k in main.state.dynamic:
 		if String(main.state.dynamic[k].get("base", "")) == "synth_helm":
 			dyn = String(k)
+	# obiekt po teleporcie zachowuje identyfikator (ObjectId) – szukany po id zwróconym przy utworzeniu
+	var made_id := str(made).get_slice("|", 1)
+	made = str(made).get_slice("|", 0)
 	check(made == "synth_helm" and dyn != "", "createObject + teleport → obiekt w świecie (%s, %s)" % [made, dyn])
-	check(dyn == "" or G("local w=require('openmw.world'); for _, o in ipairs(w.players[1].cell:getAll()) do if o.id == '%s' then return o.count end end" % main.lua_host.lua_object_id(dyn)) == 2,
-		"liczba sztuk obiektu w świecie")
+	check(dyn == "" or G("local w=require('openmw.world'); for _, o in ipairs(w.players[1].cell:getAll()) do if o.id == '%s' then return o.count end end" % made_id) == 2,
+		"liczba sztuk obiektu w świecie (to samo id po teleporcie)")
 	if dyn != "":
-		G("local w=require('openmw.world'); for _, o in ipairs(w.players[1].cell:getAll()) do if o.id == '%s' then o:remove() end end" % dyn)
+		G("local w=require('openmw.world'); for _, o in ipairs(w.players[1].cell:getAll()) do if o.id == '%s' then o:remove() end end" % made_id)
 		await _frames(4)
 		check(bool(main.state.refs.get(dyn, {}).get("deleted", false)), "remove obiektu utworzonego przez Lua (cały stos 2 szt.)")
 

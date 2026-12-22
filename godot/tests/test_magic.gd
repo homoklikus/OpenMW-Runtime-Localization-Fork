@@ -155,6 +155,9 @@ func _run() -> void:
 	check(float(st.skill_progress[9]) > 0.0, "postęp zaklinania za użycie")
 	mg.recharge(st, 20.0)
 	check(near(mg.item_charge(me, "synth_ring", ring_en), 48.0), "ładowanie 20 s × 0,05")
+	# Actors::rest / World::advanceTime: 0,1 h gry = 360 s / skala czasu 30 = 12 s → +0,6 (nie 360 s × 0,05)
+	main.rest_actors(0.1, false)
+	check(near(mg.item_charge(me, "synth_ring", ring_en), 48.6), "odpoczynek: ładowanie w czasie rzeczywistym (godziny × 3600 / skala czasu) (%s)" % mg.item_charge(me, "synth_ring", ring_en))
 	inv.add("player", {}, "synth_scroll", 1)
 	st.health = 10.0
 	r = mg.use_item(me, "synth_scroll")

@@ -384,6 +384,38 @@ func _run() -> void:
 	check(PS("return require('openmw.interfaces').Camera.isHeadBobbingEnabled()") == true, "ustawienie z magazynu Lua działa w camera.lua (head bobbing)")
 	PS("require('openmw.storage').playerSection('SettingsOMWCameraHeadBobbing'):set('enabled', false)")
 
+	# camera.setCollisionType: klasy ciał (świat/drzwi/aktorzy/teren) w zapytaniach kamery
+	var camc = main.player_camera()
+	var space: PhysicsDirectSpaceState3D = main.player.get_world_3d().direct_space_state
+	PS("local c=require('openmw.camera'); local n=require('openmw.nearby'); c.setCollisionType(n.COLLISION_TYPE.HeightMap + n.COLLISION_TYPE.Actor)")
+	await _frames(2)
+	camc._exclude_t = 0.0
+	camc._refresh_exclude(space)
+	var ext = main.lua_host.ext
+	var n_world := 0
+	var n_actor := 0
+	for rid in camc._exclude:
+		var o = instance_from_id(PhysicsServer3D.body_get_object_instance_id(rid))
+		if o == null or o == main.player:
+			continue
+		var cls := int(ext._ray_class(o)[0])
+		if cls == 1 or cls == 2:
+			n_world += 1
+		elif cls == 4:
+			n_actor += 1
+	check(n_world > 0 and n_actor == 0, "setCollisionType(HeightMap|Actor): świat/drzwi wykluczone (%d), aktorzy nie (%d)" % [n_world, n_actor])
+	check(PS("return require('openmw.camera').getCollisionType()") == 12, "getCollisionType po zmianie")
+	PS("local c=require('openmw.camera'); local n=require('openmw.nearby'); c.setCollisionType(n.COLLISION_TYPE.World + n.COLLISION_TYPE.Door + n.COLLISION_TYPE.HeightMap + n.COLLISION_TYPE.Camera)")
+	await _frames(2)
+	camc._exclude_t = 0.0
+	camc._refresh_exclude(space)
+	var w2 := 0
+	for rid in camc._exclude:
+		var o2 = instance_from_id(PhysicsServer3D.body_get_object_instance_id(rid))
+		if o2 != null and o2 != main.player and int(ext._ray_class(o2)[0]) in [1, 2, 8]:
+			w2 += 1
+	check(w2 == 0, "domyślny rodzaj kolizji kamery: bez wykluczeń świata (%d)" % w2)
+
 	await _frames(5)
 	check(_lua_errors().is_empty(), "bez błędów Lua: %s" % [_lua_errors().slice(0, 4)])
 	_finish()

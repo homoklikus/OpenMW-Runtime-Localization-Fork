@@ -1,0 +1,9 @@
+{
+ "name": "npcstats",
+ "description": "Etap 11B, blok D: zapis statystyk NPC z własnego skryptu lokalnego (stats.cpp: AttributeStat/SkillStat base, modifier, damage, progress; DynamicStat base/modifier/current; LevelStat; AIStat; ReputationStat) i ich wpływ na odczyt z innego kontekstu – OpenMW 0.51 i port.",
+ "probe": "npcstats_global.lua",
+ "probe_custom": "npcstats_custom.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+}

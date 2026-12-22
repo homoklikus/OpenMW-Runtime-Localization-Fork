@@ -11,6 +11,22 @@ const NAMES := ["clear", "cloudy", "foggy", "overcast", "rain", "thunder", "ash"
 const INI := ["Clear", "Cloudy", "Foggy", "Overcast", "Rain", "Thunderstorm", "Ashstorm", "Blight", "Snow", "Blizzard"]
 
 var fb := {}                             # klucz fallback → tekst
+## MWWorld::Weather – ustawienia każdej pogody skopiowane z Fallback jak konstruktor Weather (WeatherManager::addWeather);
+## od tej chwili źródło prawdy dla obliczeń pogody – core.weather (Lua) zmienia je w trakcie gry (bez zapisu w save).
+var wx: Array = []
+var storm_wind_speed := 0.7               # GMST fStromWindSpeed (isStorm = Wind_Speed > próg) – ustawia środowisko
+## [Models] weatherashcloud / weatherblightcloud / weathersnow / weatherblizzard (settings-default.cfg)
+const PARTICLE_EFFECTS := {6: "meshes/ashcloud.nif", 7: "meshes/blightcloud.nif", 8: "meshes/snow.nif", 9: "meshes/blizzard.nif"}
+const ASH_EFFECTS := ["meshes/ashcloud.nif", "meshes/blightcloud.nif"]
+const BLIZZARD_EFFECT := "meshes/blizzard.nif"
+## WeatherManager::WeatherManager: addWeather(nazwa, dlFactor, dlOffset)
+const DL_FOG := [[1.0, 0.0], [0.9, 0.0], [0.2, 30.0], [0.7, 0.0], [0.5, 10.0], [0.5, 20.0], [0.2, 50.0], [0.2, 60.0],
+	[0.5, 40.0], [0.16, 70.0]]
+## Wiatr (WeatherManager::mWindSpeed / mCurrentWindSpeed / mNextWindSpeed) – calculateWindSpeed co klatkę
+var wind_speed := 0.0
+var cur_wind_speed := 0.0
+var next_wind_speed := 0.0
+var wind_rng := RandomNumberGenerator.new()
 var current := 0                         # indeks w NAMES
 var next_w := -1
 var queued := -1
@@ -33,16 +49,102 @@ func load(data_root: String) -> void:
 			for k in j["values"]:
 				fb[String(k)] = String(j["values"][k])
 	update_time = num("Weather_Hours_Between_Weather_Changes", 20.0)
+	build_weathers()
+
+## Weather::Weather dla każdej z 10 pogód (wartości Fallback w chwili wczytania).
+func build_weathers() -> void:
+	wx.clear()
+	for i in NAMES.size():
+		var n: String = INI[i]
+		var p := "Weather_%s_" % n
+		var d := {"name": n, "script_id": i}
+		d.cloud_texture = text(p + "Cloud_Texture")
+		d.sky = _four(i, "Sky")
+		d.fog = _four(i, "Fog")
+		d.ambient = _four(i, "Ambient")
+		d.sun = _four(i, "Sun")
+		# Fallback::Map::getFloat/getInt: brak klucza → 0 (jak OpenMW; Morrowind.ini ma wszystkie klucze)
+		var dd := num(p + "Land_Fog_Day_Depth", 0.0)
+		d.fog_depth = [dd, dd, dd, num(p + "Land_Fog_Night_Depth", 0.0)]
+		d.sun_disc_sunset = colour(p + "Sun_Disc_Sunset_Color")
+		d.wind_speed = num(p + "Wind_Speed", 0.0)
+		d.cloud_speed = num(p + "Cloud_Speed", 0.0)
+		d.glare_view = num(p + "Glare_View", 0.0)
+		d.is_storm = float(d.wind_speed) > storm_wind_speed
+		d.rain_speed = num("Weather_Precip_Gravity", 0.0)
+		d.rain_entrance_speed = num(p + "Rain_Entrance_Speed", 0.0)
+		d.rain_max_raindrops = int(num(p + "Max_Raindrops", 0.0))
+		d.rain_diameter = num(p + "Rain_Diameter", 0.0)
+		d.rain_threshold = num(p + "Rain_Threshold", 0.0)
+		d.rain_min_height = num(p + "Rain_Height_Min", 0.0)
+		d.rain_max_height = num(p + "Rain_Height_Max", 0.0)
+		d.particle_effect = String(PARTICLE_EFFECTS.get(i, ""))
+		d.rain_effect = "meshes\\raindrop.nif" if text(p + "Using_Precip") == "1" else ""
+		d.storm_direction = Vector3(0, 1, 0)
+		d.clouds_max = num(p + "Clouds_Maximum_Percent", 0.0)
+		d.transition_delta = num(p + "Transition_Delta", 0.0)
+		d.thunder_frequency = num(p + "Thunder_Frequency", 0.0)
+		d.thunder_threshold = num(p + "Thunder_Threshold", 0.0)
+		d.flash_decrement = num(p + "Flash_Decrement", 0.0)
+		d.dl_factor = float(DL_FOG[i][0])
+		d.dl_offset = float(DL_FOG[i][1])
+		d.thunder_sounds = [text(p + "Thunder_Sound_ID_0"), text(p + "Thunder_Sound_ID_1"), text(p + "Thunder_Sound_ID_2"),
+			text(p + "Thunder_Sound_ID_3")]
+		# Weather::Weather: pętla deszczu tylko przy Using_Precip (pusta → „rain”, „None” → brak); pętla otoczenia
+		var rl := ""
+		if not String(d.rain_effect).is_empty():
+			rl = text(p + "Rain_Loop_Sound_ID")
+			if rl.is_empty():
+				rl = "rain"
+			elif rl == "None":
+				rl = ""
+		d.rain_loop = rl
+		var al := text(p + "Ambient_Loop_Sound_ID")
+		d.ambient_loop = "" if al == "None" else al
+		wx.append(d)
+
+## Ustawienie pogody w (indeks 0..9) – wx[w] (zbudowane przy pierwszym użyciu, gdy load() nie było wołane).
+func wset(w: int) -> Dictionary:
+	if wx.size() != NAMES.size():
+		build_weathers()
+	return wx[clampi(w, 0, wx.size() - 1)]
+
+## Indeks pogody po identyfikatorze rekordu (StringRefId nazwy z Morrowind.ini – bez rozróżniania wielkości liter).
+func index_of_record(id: String) -> int:
+	for i in INI.size():
+		if String(INI[i]).to_lower() == id.to_lower():
+			return i
+	return -1
+
+## WeatherManager::calculateWindSpeed: cel min(8 × Wind_Speed, 70); losowa zmiana ±½ celu (½ przy deszczu),
+## przyjęta tylko w przedziale (½ celu, 2 × celu).
+func calculate_wind(w: int, current_speed: float) -> float:
+	var d := wset(w)
+	var target := minf(8.0 * float(d.wind_speed), 70.0)
+	if current_speed == 0.0:
+		current_speed = target
+	var mult := 1.0 if String(d.rain_effect).is_empty() else 0.5
+	var upd := (wind_rng.randf() - 0.5) * mult * target + current_speed
+	if upd > 0.5 * target and upd < 2.0 * target:
+		current_speed = upd
+	return current_speed
+
+## WeatherManager::update we wnętrzu: wiatr wyzerowany.
+func reset_wind() -> void:
+	wind_speed = 0.0
+	cur_wind_speed = 0.0
+	next_wind_speed = 0.0
 
 func num(k: String, def := 0.0) -> float:
 	var v := String(fb.get(k, ""))
 	return float(v) if v.is_valid_float() else def
 
+## Fallback::Map::getColour: „r,g,b” (0–255) → kolor; brak klucza albo zły zapis – szarość 0,5 (middle gray).
 func colour(k: String) -> Color:
 	var p := String(fb.get(k, "")).split(",")
-	if p.size() < 3:
-		return Color.BLACK
-	return Color8(int(p[0]), int(p[1]), int(p[2]))
+	if p.size() != 3 or not (p[0].strip_edges().is_valid_float() and p[1].strip_edges().is_valid_float() and p[2].strip_edges().is_valid_float()):
+		return Color(0.5, 0.5, 0.5, 1.0)
+	return Color(float(p[0]) / 255.0, float(p[1]) / 255.0, float(p[2]) / 255.0, 1.0)
 
 func text(k: String) -> String:
 	return String(fb.get(k, ""))
@@ -103,21 +205,22 @@ func _four(w: int, what: String) -> Array:
 	return [colour("Weather_%s_%s_Sunrise_Color" % [n, what]), colour("Weather_%s_%s_Day_Color" % [n, what]),
 		colour("Weather_%s_%s_Sunset_Color" % [n, what]), colour("Weather_%s_%s_Night_Color" % [n, what])]
 
-## calculateResult dla jednej pogody.
+## calculateResult dla jednej pogody (wartości z wx – MWWorld::Weather).
 func calc(w: int, hour: float) -> Dictionary:
-	var n: String = INI[w]
+	var d := wset(w)
 	var t := times()
 	var r := {}
-	r.sky = tod(_four(w, "Sky"), hour, "Sky")
-	r.fog = tod(_four(w, "Fog"), hour, "Fog")
-	r.ambient = tod(_four(w, "Ambient"), hour, "Ambient")
-	r.sun = tod(_four(w, "Sun"), hour, "Sun")
-	var dd := num("Weather_%s_Land_Fog_Day_Depth" % n, 0.5)
-	r.fog_depth = tod([dd, dd, dd, num("Weather_%s_Land_Fog_Night_Depth" % n, dd)], hour, "Fog")
-	r.cloud_texture = text("Weather_%s_Cloud_Texture" % n)
-	r.cloud_speed = num("Weather_%s_Cloud_Speed" % n, 1.0)
-	r.wind_speed = num("Weather_%s_Wind_Speed" % n, 0.1)
-	r.glare = num("Weather_%s_Glare_View" % n, 0.0)
+	r.sky = tod(d.sky, hour, "Sky")
+	r.fog = tod(d.fog, hour, "Fog")
+	r.ambient = tod(d.ambient, hour, "Ambient")
+	r.sun = tod(d.sun, hour, "Sun")
+	r.fog_depth = tod(d.fog_depth, hour, "Fog")
+	r.cloud_texture = String(d.cloud_texture)
+	r.cloud_speed = float(d.cloud_speed)
+	r.base_wind_speed = float(d.wind_speed)
+	r.glare = float(d.glare_view)
+	r.dl_fog_factor = float(d.dl_factor)
+	r.dl_fog_offset = float(d.dl_offset)
 	# gwiazdy (mNightFade): ustawienia „Stars”
 	var sp := num("Weather_Stars_Post-Sunset_Start", 1.0)
 	var spr := num("Weather_Stars_Pre-Sunrise_Finish", 2.0)
@@ -128,7 +231,7 @@ func calc(w: int, hour: float) -> Dictionary:
 	var disc := Color.WHITE
 	if hour >= t.day_end - pre:
 		var f := minf(1.0, (hour - (t.day_end - pre)) / pre) if pre > 0 else 1.0
-		disc = Color.WHITE.lerp(colour("Weather_%s_Sun_Disc_Sunset_Color" % n), f)
+		disc = Color.WHITE.lerp(d.sun_disc_sunset, f)
 		var amb: Color = r.ambient
 		disc = Color(minf(1.0, disc.r + disc.r * amb.r), minf(1.0, disc.g + disc.g * amb.g), minf(1.0, disc.b + disc.b * amb.b))
 	var a := 1.0
@@ -159,16 +262,19 @@ func _stars(hour: float, t: Dictionary, s: Array) -> float:
 	var mid2: float = t.day_end - pre_set + d2 / 2.0
 	return 0.0 if hour <= mid2 or d2 <= 0 else lerpf(0.0, 1.0, (hour - mid2) / d2 * 2.0)
 
-## Opady pogody (Weather: Using_Precip → deszcz, efekt cząsteczkowy 6–9, parametry deszczu z Fallback).
+## Opady i dźwięki pogody (calculateResult: mRainEffect, mParticleEffect, parametry deszczu, burza, pętle dźwięków).
 func _precip(w: int) -> Dictionary:
+	var d := wset(w)
 	var n: String = INI[w]
-	var precip := text("Weather_%s_Using_Precip" % n) == "1"
+	var precip := not String(d.rain_effect).is_empty()
 	# esmfallbacks.lua: hasRipples = Weather_Rain_Ripples przy opadach, Weather_Snow_Ripples dla „Snow”
 	var ripples := num("Weather_Rain_Ripples", 1.0) > 0.5 if precip else (num("Weather_Snow_Ripples", 0.0) > 0.5 if n == "Snow" else false)
-	return {"rain": precip, "ripples": ripples, "particle_effect": w if w >= 6 else -1,
-		"rain_max_raindrops": int(num("Weather_%s_Max_Raindrops" % n, 0)), "rain_diameter": num("Weather_%s_Rain_Diameter" % n, 600.0),
-		"rain_height_min": num("Weather_%s_Rain_Height_Min" % n, 200.0), "rain_height_max": num("Weather_%s_Rain_Height_Max" % n, 700.0),
-		"rain_entrance_speed": num("Weather_%s_Rain_Entrance_Speed" % n, 7.0), "rain_speed": num("Weather_Precip_Gravity", 575.0)}
+	return {"rain": precip, "rain_effect": String(d.rain_effect), "ripples": ripples,
+		"particle_effect_path": String(d.particle_effect), "is_storm": bool(d.is_storm),
+		"rain_max_raindrops": int(d.rain_max_raindrops), "rain_diameter": float(d.rain_diameter),
+		"rain_height_min": float(d.rain_min_height), "rain_height_max": float(d.rain_max_height),
+		"rain_entrance_speed": float(d.rain_entrance_speed), "rain_speed": float(d.rain_speed),
+		"ambient_loop": String(d.ambient_loop), "rain_loop": String(d.rain_loop)}
 
 # --- burza: błyskawice i grzmoty (Weather::calculateThunder) ---------------------------------------------
 var flash := PackedFloat32Array()        # mFlashBrightness każdej pogody
@@ -182,11 +288,11 @@ func calculate_thunder(w: int, ratio: float, dt: float, paused: bool) -> float:
 	if flash.size() != NAMES.size():
 		flash.resize(NAMES.size())
 	if not paused:
-		var n: String = INI[w]
-		var freq := num("Weather_%s_Thunder_Frequency" % n, 0.0)
-		var th := num("Weather_%s_Thunder_Threshold" % n, 0.0)
+		var d := wset(w)
+		var freq := float(d.thunder_frequency)
+		var th := float(d.thunder_threshold)
 		if ratio >= th and freq > 0.0:
-			var dec := num("Weather_%s_Flash_Decrement" % n, 0.0) * dt
+			var dec := float(d.flash_decrement) * dt
 			flash[w] = 0.0 if dec > flash[w] else flash[w] - dec
 			var chance := (freq * 10.0 / 60.0) * dt * (ratio - th) / (1.0 - th)
 			if rng.randf() <= chance:
@@ -200,7 +306,7 @@ func calculate_thunder(w: int, ratio: float, dt: float, paused: bool) -> float:
 func _lightning(w: int) -> void:
 	var dist := rng.randi_range(0, 3)
 	flash[w] += 1.0 - dist * 0.25
-	var snd := text("Weather_%s_Thunder_Sound_ID_%d" % [INI[w], dist])
+	var snd := String(wset(w).thunder_sounds[dist])
 	if not snd.is_empty():
 		thunder_sounds.append(snd)
 
@@ -211,35 +317,51 @@ func thunder(dt: float, paused := false) -> float:
 		return calculate_thunder(current, transition, dt, paused) + calculate_thunder(next_w, 1.0 - transition, dt, paused)
 	return calculate_thunder(current, 1.0, dt, paused)
 
-## Wynik z uwzględnieniem przejścia (calculateTransitionResult).
-func compute(hour: float) -> Dictionary:
+## Wynik z uwzględnieniem przejścia (calculateTransitionResult). wind=true: krok calculateWindSpeed (raz na klatkę
+## niezatrzymanej gry – WeatherManager::update zapamiętuje wynik w mWindSpeed / mCurrentWindSpeed / mNextWindSpeed).
+func compute(hour: float, wind := false) -> Dictionary:
 	if next_w < 0:
 		result = calc(current, hour)
 		result.next_cloud_texture = ""
 		result.cloud_blend = 0.0
 		result.merge(_precip(current), true)
 		result.precip_alpha = 1.0
-		return result
-	var f := 1.0 - transition
-	var a := calc(current, hour)
-	var b := calc(next_w, hour)
-	result = a.duplicate()
-	for k in ["sky", "fog", "ambient", "sun", "sun_disc"]:
-		result[k] = (a[k] as Color).lerp(b[k], f)
-	for k in ["fog_depth", "cloud_speed", "wind_speed", "glare", "night_fade"]:
-		result[k] = lerpf(a[k], b[k], f)
-	result.next_cloud_texture = b.cloud_texture
-	result.cloud_blend = clampf(f / maxf(num("Weather_%s_Clouds_Maximum_Percent" % INI[next_w], 1.0), 0.001), 0.0, 1.0)
-	# opady: do progu Rain_Threshold pogody docelowej – obecnej (gaśnie), potem docelowej (narasta)
-	var th := num("Weather_%s_Rain_Threshold" % INI[next_w], 0.5)
-	if th <= 0.0:
-		th = 0.5
-	if f < th:
-		result.merge(_precip(current), true)
-		result.precip_alpha = 1.0 - f / th
+		result.ambient_volume = 1.0
+		var ws := calculate_wind(current, wind_speed)
+		result.wind_speed = ws
+		result.current_wind_speed = ws
+		result.next_wind_speed = 0.0
 	else:
-		result.merge(_precip(next_w), true)
-		result.precip_alpha = (f - th) / (1.0 - th)
+		var f := 1.0 - transition
+		var a := calc(current, hour)
+		var b := calc(next_w, hour)
+		result = a.duplicate()
+		for k in ["sky", "fog", "ambient", "sun", "sun_disc"]:
+			result[k] = (a[k] as Color).lerp(b[k], f)
+		for k in ["fog_depth", "dl_fog_factor", "dl_fog_offset", "base_wind_speed", "cloud_speed", "glare", "night_fade"]:
+			result[k] = lerpf(a[k], b[k], f)
+		var cw := calculate_wind(current, cur_wind_speed)
+		var nw := calculate_wind(next_w, next_wind_speed)
+		result.current_wind_speed = cw
+		result.next_wind_speed = nw
+		result.wind_speed = lerpf(cw, nw, f)
+		result.next_cloud_texture = b.cloud_texture
+		result.cloud_blend = clampf(f / maxf(float(wset(next_w).clouds_max), 0.001), 0.0, 1.0)
+		# opady: do progu Rain_Threshold pogody docelowej – obecnej (gaśnie), potem docelowej (narasta)
+		var th := float(wset(next_w).rain_threshold)
+		if th <= 0.0:
+			th = 0.5
+		if f < th:
+			result.merge(_precip(current), true)
+			result.precip_alpha = 1.0 - f / th
+		else:
+			result.merge(_precip(next_w), true)
+			result.precip_alpha = (f - th) / (1.0 - th)
+		result.ambient_volume = result.precip_alpha
+	if wind:
+		wind_speed = float(result.wind_speed)
+		cur_wind_speed = float(result.current_wind_speed)
+		next_wind_speed = float(result.next_wind_speed)
 	return result
 
 ## Orbita słońca (WeatherManager::update): 1 → −1 od wschodu do zmierzchu (mNightStart), −1 → 1 nocą.
@@ -284,12 +406,12 @@ func sun_percentage(hour: float) -> float:
 
 ## WeatherManager::getSunVisibility: Glare_View pogody (w przejściu do pogody z mniejszym zachmurzeniem – mieszane).
 func glare_view() -> float:
-	var g := num("Weather_%s_Glare_View" % INI[current], 0.0)
+	var g := float(wset(current).glare_view)
 	if next_w >= 0:
-		var cmax := num("Weather_%s_Clouds_Maximum_Percent" % INI[next_w], 1.0)
+		var cmax := float(wset(next_w).clouds_max)
 		if transition < cmax and cmax > 0.0:
 			var t2 := transition / cmax
-			return (1.0 - t2) * g + t2 * num("Weather_%s_Glare_View" % INI[next_w], 0.0)
+			return (1.0 - t2) * g + t2 * float(wset(next_w).glare_view)
 	return g
 
 ## Widoczność słońca dla odblasków (setSunColour: Glare_View × glareFade – szczyt w połowie dnia, 0 nocą).
@@ -336,7 +458,7 @@ func update_transition(real_seconds: float) -> void:
 			add_transition(queued)
 			queued = -1
 		return
-	var delta := num("Weather_%s_Transition_Delta" % INI[next_w], 0.015)
+	var delta := float(wset(next_w).transition_delta)
 	transition -= real_seconds * delta
 	if transition <= 0.0:
 		current = next_w

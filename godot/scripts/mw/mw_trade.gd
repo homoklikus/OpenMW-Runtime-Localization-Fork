@@ -440,7 +440,7 @@ func offer(a: Dictionary, buy: Dictionary, sell: Dictionary, balance: int, roll 
 		for src in sources(a):
 			if left <= 0:
 				break
-			left -= int(inv.transfer(String(src.sid), src.rec, "player", {}, id, left))
+			left -= int(inv.transfer(String(src.sid), src.rec, "player", {}, id, left, true))
 		if left > 0:
 			left -= take_world_items(a, id, left)
 	for id in sell:
@@ -527,7 +527,9 @@ func train(a: Dictionary, skill: int) -> Dictionary:
 		set_merchant_gold(a, merchant_gold(a) + int(o.price))
 		for h in 2:
 			main.character.rest_hour(st, false)
-			main.envr.advance(1.0)
+		if main.has_method("rest_actors"):
+			main.rest_actors(2.0, false)         # TrainingWindow: rest(2, false), advanceTime(2)
+		main.envr.advance(2.0)
 		return {"ok": true, "message": ""}
 	return {"ok": false, "message": ""}
 
@@ -568,7 +570,10 @@ func travel(a: Dictionary, index: int) -> bool:
 		var st: Dictionary = main.player_stats()
 		for h in int(o.hours):
 			main.character.rest_hour(st, true)
-			main.envr.advance(1.0)
+		if int(o.hours) > 0:
+			if main.has_method("rest_actors"):
+				main.rest_actors(float(o.hours), true)   # TravelWindow: rest(hours, true), advanceTime(hours)
+			main.envr.advance(float(o.hours))
 		if not main.interior.is_empty() and main.audio != null:
 			main.audio.play("mysticism cast")
 		var rot: Array = o.rot

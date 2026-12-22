@@ -305,31 +305,35 @@ func region_tick(delta: float, region: Dictionary, exterior: bool, rng: RandomNu
 				region_played += 1
 			return
 
-## Pętle pogody jak domyślne Weather_*_Ambient_Loop_Sound_ID (Morrowind.ini) i dźwięk pod wodą („Underwater”).
-const WEATHER_LOOPS := {"rain": "Rain", "thunder": "rain heavy", "ash": "ashstorm", "blight": "Blight",
-	"blizzard": "BM Blizzard"}
+## Pętle pogody (WeatherManager::update „Play sounds”): mAmbientLoopSoundID i mRainLoopSoundID z wyniku pogody
+## (Weather_*_Ambient_Loop_Sound_ID / Rain_Loop_Sound_ID, zmieniane z core.weather) z głośnością
+## mAmbientSoundVolume (przejście); dźwięk pod wodą („Underwater”). We wnętrzu – stopSounds.
 var _loops := {}               # nazwa → odtwarzacz
 
-func _loop(name: String, sound_id: String, on: bool) -> void:
+func _loop(name: String, sound_id: String, on: bool, volume := 1.0) -> void:
 	var p = _loops.get(name)
 	var cur := String(p.get_meta("mw_id", "")) if p != null and is_instance_valid(p) else ""
-	if on and cur == sound_id:
+	if on and cur == sound_id and not cur.is_empty():
+		var base := float(p.get_meta("mw_base_volume", 1.0))
+		p.volume_db = linear_to_db(maxf(base * volume, 0.0001))         # Sound::setVolume
 		return
 	if p != null and is_instance_valid(p):
 		p.queue_free()
 	_loops.erase(name)
 	if not on or sound_id.is_empty():
 		return
-	var np := play(sound_id)
+	var np := play(sound_id, null, volume)
 	if np != null:
 		np.set_meta("mw_id", sound_id)
+		np.set_meta("mw_base_volume", record_volume(records.record("sound", sound_id.to_lower())) * sfx_volume)
 		np.finished.disconnect(np.queue_free)
 		np.finished.connect(np.play)
 		_loops[name] = np
 
-func ambient_tick(weather: String, exterior: bool, underwater: bool) -> void:
-	var w := weather.to_lower()
-	_loop("weather", String(WEATHER_LOOPS.get(w, "")), exterior and WEATHER_LOOPS.has(w))
+func ambient_tick(weather_result: Dictionary, exterior: bool, underwater: bool) -> void:
+	var vol := float(weather_result.get("ambient_volume", 1.0))
+	_loop("weather", String(weather_result.get("ambient_loop", "")), exterior, vol)
+	_loop("rain", String(weather_result.get("rain_loop", "")), exterior, vol)
 	_loop("underwater", "Underwater", underwater)
 
 func loop_playing(name: String) -> String:

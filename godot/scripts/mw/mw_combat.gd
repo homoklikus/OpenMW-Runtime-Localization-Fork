@@ -187,11 +187,20 @@ func max_health(f: Dictionary) -> float:
 	if f.kind == "player":
 		return float(main.character.derived(main.player_stats()).health.modified)
 	var st: Dictionary = _actor_state(f)
+	return _npc_health_base(f, st) + lua_dyn_mod(st, "health")
+
+## Podstawa zdrowia NPC/stworzenia (bez modyfikatora DynamicStat z Lua).
+func _npc_health_base(f: Dictionary, st: Dictionary) -> float:
 	if st.has("health_base"):
 		return float(st.health_base)
 	if f.kind == "creature":
 		return float(f.rec.get("health", 1))
 	return float(main.script_host.npc_health(f.rec))
+
+## DynamicStat::setModifier z Lua (stats.cpp) – modyfikator maksimum NPC/stworzenia, bez zmiany bieżącej.
+static func lua_dyn_mod(st: Dictionary, kind: String) -> float:
+	var m = st.get("lua_dyn_mod")
+	return float((m as Dictionary).get(kind, 0.0)) if m is Dictionary else 0.0
 
 func max_fatigue(f: Dictionary, attrs: Array = []) -> float:
 	if f.kind == "player":
@@ -205,10 +214,10 @@ func max_fatigue(f: Dictionary, attrs: Array = []) -> float:
 	var changed: bool = ra.size() >= 6 and (float(ra[0]) != float(at[0]) or float(ra[2]) != float(at[2])
 		or float(ra[3]) != float(at[3]) or float(ra[5]) != float(at[5]))
 	if f.kind == "creature":
-		return maxf(0.0, formula) if changed else float(f.rec.get("fatigue", 1))
-	if not bool(f.rec.get("autocalc", false)) and f.rec.has("fatigue") and not changed:
+		formula = maxf(0.0, formula) if changed else float(f.rec.get("fatigue", 1))
+	elif not bool(f.rec.get("autocalc", false)) and f.rec.has("fatigue") and not changed:
 		formula = float(f.rec.fatigue)
-	return main.character.dyn_base_override(_actor_state(f), "fatigue", key, formula)
+	return main.character.dyn_base_override(_actor_state(f), "fatigue", key, formula) + lua_dyn_mod(_actor_state(f), "fatigue")
 
 func health(f: Dictionary) -> float:
 	if f.kind == "player":

@@ -782,7 +782,8 @@ func max_magicka(f: Dictionary, attrs: Array = []) -> float:
 		formula = float(f.rec.get("magicka", 0))
 	elif f.kind != "creature" and not bool(f.rec.get("autocalc", false)) and f.rec.has("magicka") and not recalc:
 		formula = float(f.rec.magicka)
-	return main.character.dyn_base_override(_combat()._actor_state(f), "magicka", [at[A_INTELLIGENCE], factor], formula)
+	var st: Dictionary = _combat()._actor_state(f)
+	return main.character.dyn_base_override(st, "magicka", [at[A_INTELLIGENCE], factor], formula) + _combat().lua_dyn_mod(st, "magicka")
 
 func magicka(f: Dictionary) -> float:
 	if f.kind == "player":
@@ -864,7 +865,7 @@ func inflict(target: Dictionary, caster: Dictionary, source: Dictionary, list: A
 			if int(x[0]) == FX_REFLECT and can_reflect and roll100() < float(x[1]):
 				stop = "reflect"
 				break
-			if int(x[0]) == FX_SPELL_ABSORPTION and roll100() < float(x[1]):
+			if int(x[0]) == FX_SPELL_ABSORPTION and not bool(e.get("ignore_absorb", false)) and roll100() < float(x[1]):
 				stop = "absorb"
 				break
 		if stop == "reflect":
@@ -885,7 +886,8 @@ func inflict(target: Dictionary, caster: Dictionary, source: Dictionary, list: A
 		var src_list: Array = spell.get("effects", list) if not spell.is_empty() else list
 		var ae := {"effect": id, "skill": int(e.get("skill", -1)), "attribute": int(e.get("attribute", -1)),
 			"min": float(e.get("min", 0)), "max": float(e.get("max", 0)), "duration": float(e.get("duration", 0)),
-			"time_left": float(e.get("duration", 0)), "magnitude": 0.0, "applied": false, "index": src_list.find(e)}
+			"time_left": float(e.get("duration", 0)), "magnitude": 0.0, "applied": false,
+			"index": int(e.get("source_index", src_list.find(e)))}
 		if _flag(mg, "no_magnitude"):
 			ae.min = 1.0
 			ae.max = 1.0
@@ -1975,11 +1977,12 @@ func drink(f: Dictionary, id: String) -> Dictionary:
 
 ## rollIngredientEffect: pierwszy efekt składnika; x = (alchemia + 0,2 int + 0,1 szczęście) × zmęczenie;
 ## rzut > x – brak efektu; czas = rzut/min(x,100) × 0,25x, wielkość z kosztu bazowego.
-func ingredient_effect(f: Dictionary, rec: Dictionary, roll := -1) -> Dictionary:
-	var list: Array = rec.get("effects", [])
-	if list.is_empty():
+func ingredient_effect(f: Dictionary, rec: Dictionary, roll := -1, index := 0) -> Dictionary:
+	var src := ingredient_slot(rec, index)
+	if src.is_empty():
 		return {}
-	var e: Dictionary = (list[0] as Dictionary).duplicate()
+	var e: Dictionary = src.duplicate()
+	e.erase("slot")
 	var mg := effect(int(e.get("effect", -1)))
 	if mg.is_empty():
 		return {}
@@ -2003,6 +2006,16 @@ func ingredient_effect(f: Dictionary, rec: Dictionary, roll := -1) -> Dictionary
 	e["range"] = RT_SELF
 	e["area"] = 0
 	return e
+
+## Efekt składnika w miejscu IRDT 0–3 (konwerter pomija puste miejsca – „slot”, gdy indeks się różni) albo {}.
+static func ingredient_slot(rec: Dictionary, index: int) -> Dictionary:
+	var pos := 0
+	for e in rec.get("effects", []):
+		var slot := int(e.get("slot", pos))
+		if slot == index:
+			return e
+		pos += 1
+	return {}
 
 ## Zjedzenie składnika (ActionEat): umiejętność alchemii (użycie), efekt wg rollIngredientEffect.
 func eat(f: Dictionary, id: String, roll := -1) -> Dictionary:

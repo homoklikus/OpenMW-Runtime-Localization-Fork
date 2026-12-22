@@ -181,6 +181,7 @@ func _ready() -> void:
 	tree_exiting.connect(native_mods.free_cache)
 	state.ref_changed.connect(_on_ref_changed)
 	state.dynamic_changed.connect(_on_dynamic_changed)
+	state.ref_moved.connect(_on_ref_moved)
 	state.inventory_changed.connect(_on_inventory_changed)
 	# etap 3: ziarno list poziomowanych tej rozgrywki (tryb zrzutu/testów: stałe), inwentarze, interakcje
 	state.seed = int(arg("seed", "0" if not arg("screenshot").is_empty() else str(randi())))
@@ -2084,6 +2085,46 @@ func _restore_actor_fatigue(f: Dictionary, a: Dictionary, dt: float) -> void:
 	var en: float = float(combat.attributes(f)[5])
 	var x: float = float(character._gmst("ffatiguereturnbase", 2.5)) + float(character._gmst("ffatiguereturnmult", 0.02)) * en
 	a["fatigue"] = minf(cur + dt * x, base)
+
+## Actors::rest(hours, sleep) + World::advanceTime (odpoczynek, czekanie, podróż, trening, więzienie):
+## czas efektów = godziny × 3600 / skala czasu gry (sekundy rzeczywiste, nie godziny gry); NPC i stworzenia –
+## kondycja przy czekaniu (restoreDynamicStats bez snu: 3600 × x × godziny), efekty magii aktorów w zasięgu
+## przetwarzania (adjustMagicEffects), martwi – tylko efekty; gracz – czary i ładowanie przedmiotów
+## (rechargeItems); na końcu fastForwardAi. Odnowa zdrowia/magii gracza – MWCharacter.rest_hour (wołający).
+## DateTimeManager::getGameTimeScale: zmienna globalna „timescale” (Morrowind.esm: 30); dane bez tej zmiennej –
+## skala zegara portu (MWEnvironment.TIMESCALE).
+func game_time_scale() -> float:
+	if scripts != null and (state.globals.has("timescale") or not scripts._global_rec("timescale").is_empty()):
+		return float(scripts.get_global("timescale"))
+	return MWEnvironment.TIMESCALE
+const ACTORS_PROCESSING_RANGE := 7168.0     # [Game] actors processing range (domyślnie)
+func rest_actors(hours: float, sleep: bool) -> void:
+	var ts := game_time_scale()
+	var duration := hours * 3600.0 / ts if ts != 0.0 else hours * 3600.0
+	pass_magic_time(duration)
+	if combat != null and ai != null:
+		var ppos := MWCoords.godot_to_mw(player.global_position) if player != null else Vector3.ZERO
+		for n in ai.actor_refs():
+			var fa: Dictionary = combat.fighter_of(n)
+			if fa.is_empty():
+				continue
+			var a = state.actors.get(String(n.get_meta("mw_sid", "")))
+			if combat.is_dead(fa):
+				magic.tick(fa, duration)
+				continue
+			if not sleep and a is Dictionary and a.has("fatigue"):
+				var base: float = combat.max_fatigue(fa)
+				var cur := float(a.fatigue)
+				if cur < base:
+					var en: float = float(combat.attributes(fa)[5])
+					var x: float = (float(character._gmst("ffatiguereturnbase", 2.5)) + float(character._gmst("ffatiguereturnmult", 0.02))) \
+						* (float(character._gmst("fendfatiguemult", 0.04)) * en)
+					a["fatigue"] = cur + 3600.0 * x * hours
+			if MWCoords.godot_to_mw((n as Node3D).global_position).distance_to(ppos) > ACTORS_PROCESSING_RANGE:
+				continue
+			magic.tick(fa, duration)
+	if ai != null:
+		ai.fast_forward_ai()
 
 ## Upływ czasu (odpoczynek, podróż): czary i ładowanie przedmiotów gracza (Actors::rest, rechargeItems).
 func pass_magic_time(seconds: float) -> void:
@@ -4733,7 +4774,7 @@ func _update_sound_world(delta: float) -> void:
 	_perf_mark("sound.region")
 	var cam := view_camera() as Node3D             # RenderingManager: pod wodą wg pozycji kamery
 	var head_y: float = cam.global_position.y if cam != null else player.global_position.y + 1.6
-	audio.ambient_tick(envr.weather if envr != null else "", exterior, head_y < float(player.water_level))
+	audio.ambient_tick(envr.wm.result if envr != null and not envr.interior else {}, exterior, head_y < float(player.water_level))
 	if envr != null:
 		envr.set_underwater(head_y < float(player.water_level))
 
@@ -5127,6 +5168,43 @@ func _on_dynamic_changed(sid: String) -> void:
 				var nn := builder.build_ref(r)
 				if nn:
 					refs_node.add_child(nn)
+
+## Referencja przeniesiona do innej komórki: węzeł usunięty z komórki źródłowej, zbudowany w docelowej (jeśli wczytana).
+func _on_ref_moved(sid: String) -> void:
+	if script_host != null:
+		script_host.dirty = true
+	for key in loaded:
+		var refs_node: Node = loaded[key].get_node_or_null("Refs")
+		if refs_node == null:
+			continue
+		for n in refs_node.get_children():
+			if String(n.get_meta("mw_sid", "")) == sid:
+				n.free()
+		for r in state.moved_refs(key):
+			if String(r["sid"]) == sid:
+				var nn := builder.build_ref(r)
+				if nn:
+					refs_node.add_child(nn)
+
+## Przeniesienie referencji świata (nie gracza) do komórki cell_key (MWScript PositionCell, teleport z Lua):
+## World::moveObject – ten sam obiekt w nowej komórce. Komórka zewnętrzna wg położenia (8192 jednostek).
+func move_ref_to_cell(sid: String, cell_key: String, pos: Vector3, rot: Vector3, scale := 1.0) -> void:
+	var key := cell_key
+	if key.is_empty() or key.begins_with("ext:"):
+		key = "ext:%d,%d" % [int(floor(pos.x / 8192.0)), int(floor(pos.y / 8192.0))]
+	var base := base_ref(sid)
+	if base.is_empty() and not state.refs.get(sid, {}).has("ref"):
+		push_warning("move_ref_to_cell: brak referencji %s" % sid)
+		return
+	var from := ""
+	for k in loaded:                                   # komórka z danych, w której stoi referencja
+		for r in db.get_cell(k).get("refs", []):
+			if String(r.get("sid", "")) == sid:
+				from = String(k)
+				break
+		if from != "":
+			break
+	state.move_ref(sid, key, base, pos, rot, scale, from)
 
 ## Menu pauzy (Esc): wróć, szybki zapis/odczyt, wyjście. Szkielet UI etapu 0.
 var settings_window = null

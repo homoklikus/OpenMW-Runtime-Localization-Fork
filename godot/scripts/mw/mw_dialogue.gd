@@ -196,8 +196,21 @@ func set_base_disposition(a: Dictionary, v: int) -> void:
 	if a.npc:
 		_npc_state(a)["disposition"] = v
 
+## NpcStats::getReputation: stan (SetReputation) albo wartość początkowa – NPC frakcji: iAutoRepFacMod × (ranga + 1)
+## + iAutoRepLevMod × (poziom − 1) (Npc::ensureCustomData), inni – NPDT.
 func reputation_of(a: Dictionary) -> int:
-	return int(_ds().npcs.get(a.sid, {}).get("reputation", a.rec.get("reputation", 0)))
+	var st: Dictionary = _ds().npcs.get(a.sid, {})
+	if st.has("reputation"):
+		return int(st.reputation)
+	if bool(a.get("npc", false)) and String(a.rec.get("faction", "")) != "":
+		var fm := int(_gmst_num("iAutoRepFacMod", 0))
+		var lm := int(_gmst_num("iAutoRepLevMod", 0))
+		return fm * (int(a.rec.get("rank", 0)) + 1) + lm * (int(a.rec.get("level", 1)) - 1)
+	return int(a.rec.get("reputation", 0))
+
+func _gmst_num(id: String, def: float) -> float:
+	var r: Dictionary = main.builder.actors.record("gmst", id.to_lower()) if main.get("builder") != null and main.builder != null else {}
+	return float(r.get("value", def)) if not r.is_empty() else def
 
 ## Ustawienie AI: podstawa (rekord / Set*/Mod* ze skryptów) + modyfikator efektów magii (Uspokojenie, Szał,
 ## Demoralizacja, Otucha, Odpędzenie nieumarłych – modifyAiSetting). capped: jak Stat::getModified() (≥ 0);
@@ -1276,7 +1289,9 @@ func add_entry(quest: String, index: int, who := {}) -> void:
 		_ds().entries.append(e2)
 		_notify_journal()
 
+## Journal::setJournalIndex: zadanie rozpoczęte (getOrStartQuest) z indeksem
 func set_journal_index(quest: String, index: int) -> void:
+	_quest(quest.to_lower())
 	state.journal[quest.to_lower()] = index
 
 func _notify_journal() -> void:

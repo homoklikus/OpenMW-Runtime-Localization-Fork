@@ -691,7 +691,12 @@ namespace mwlua
             return r.get<sol::object>();
         };
         s.new_usertype<PortObj>("MWGodotObject", sol::no_constructor, sol::meta_function::equal_to,
-            [](const PortObj& a, const PortObj& b) { return a.mId == b.mId; }, sol::meta_function::index,
+            // MWLua::Object (RefNum); SelfObject ma osobny usertype (__eq Lua 5.1 – różne metametody → false):
+            // self == self.object daje false, jak w OpenMW
+            [](const PortObj& a, const PortObj& b) {
+                return a.mId == b.mId && ((a.mKind == ObjKind::Self) == (b.mKind == ObjKind::Self));
+            },
+            sol::meta_function::index,
             [cp, fwd](const PortObj& o, sol::stack_object key) { return fwd(cp->objIndex, o, key); },
             sol::meta_function::new_index,
             [cp, fwd](const PortObj& o, sol::stack_object key, sol::stack_object v) { fwd(cp->objNewIndex, o, key, v); },
@@ -1185,6 +1190,10 @@ namespace mwlua
                     c.gmstStrings.clear();
                     c.api["contentLoaded"]();
                 }
+                // LuaManager::reloadAllScriptsImpl („reload” – debug.reloadLua w trakcie gry): magazyn globalny gry
+                // pozostaje aktywny, skrypty MENU startują w stanie gry
+                if (bool(settings.get("reload", false)))
+                    c.globalStoragePtr->setActive(true);
                 c.menu->addAutoStartedScripts();
             });
             return true;
@@ -2080,6 +2089,13 @@ namespace mwlua
         {
             Dictionary d = value;
             e.mValue = PortInputEvent::WheelChange{ int(d.get("x", 0)), int(d.get("y", 0)) };
+        }
+        else if (type == PortInputEvent::TouchPressed || type == PortInputEvent::TouchReleased
+            || type == PortInputEvent::TouchMoved)
+        {
+            Dictionary d = value;
+            e.mValue = PortInputEvent::TouchEvent{ int(d.get("device", 0)), int(d.get("finger", 0)),
+                float(double(d.get("x", 0.0))), float(double(d.get("y", 0.0))), float(double(d.get("pressure", 0.0))) };
         }
         else
             e.mValue = int(int64_t(value));

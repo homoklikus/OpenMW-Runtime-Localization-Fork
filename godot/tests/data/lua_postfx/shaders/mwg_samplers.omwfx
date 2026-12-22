@@ -1,0 +1,27 @@
+// Etap 11B blok D: sampler_1d (rampa 4 × 1) i sampler_3d (wolumen DDS 2 × 2 × 2) z VFS
+sampler_1d uRamp {
+    source = "textures/mwg_ramp.tga";
+    wrap_s = clamp_to_edge;
+}
+
+sampler_3d uLut {
+    source = "textures/mwg_lut.dds";
+    min_filter = nearest;
+    mag_filter = nearest;
+}
+
+fragment main {
+    omw_In vec2 omw_TexCoord;
+    void main() {
+        // lewa połowa: rampa wg x (4 pasy), prawa: wolumen – wokselem (1, 1, 1) w dolnej połowie, (1, 0, 0) w górnej
+        if (omw_TexCoord.x < 0.5)
+            omw_FragColor = omw_Texture1D(uRamp, (floor(omw_TexCoord.x * 8.0) + 0.5) / 4.0);
+        else
+            omw_FragColor = omw_Texture3D(uLut, omw_TexCoord.y < 0.5 ? vec3(0.75, 0.75, 0.75) : vec3(0.75, 0.25, 0.25));
+    }
+}
+
+technique {
+    description = "Sampler 1D/3D test";
+    passes = main;
+}

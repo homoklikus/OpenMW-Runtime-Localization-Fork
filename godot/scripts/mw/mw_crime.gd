@@ -599,9 +599,9 @@ func serve_jail_time(days: int) -> Dictionary:
 	var ch = main.character
 	for h in days * 24:
 		ch.rest_hour(st(), true, 0.0)
+	if main.has_method("rest_actors"):
+		main.rest_actors(days * 24.0, true)   # JailScreen: rest(mDays × 24, true), potem advanceTime
 	main.envr.advance(days * 24.0)
-	if main.has_method("pass_magic_time"):
-		main.pass_magic_time(days * 24.0 * 3600.0)
 	if _main_lua_owns("skill_progression"):
 		# LuaManager::jailTimeServed → playerskillhandlers.lua (losowanie umiejętności, I.UI.showInteractiveMessage)
 		_main_ran("skill_progression", "lua")

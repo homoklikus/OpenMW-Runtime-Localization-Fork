@@ -103,6 +103,7 @@ func _run() -> void:
 
 	# --- trafienie wręcz gracza (rzut 0 – trafienie; ręce – kondycja, bez pancerza), Class::onHit raz
 	var fa0: float = cb.fatigue(nf)
+	var t_hit := Time.get_ticks_msec()
 	var hits0: int = cb.lua_hits
 	var app0: int = cb.lua_hit_applied
 	main.mechanic_runs.clear()
@@ -114,7 +115,9 @@ func _run() -> void:
 	if bool(res.get("health", true)):
 		check(cb.health(nf) < 1000.0, "obrażenia zdrowia gracza przez Lua")
 	else:
-		check(absf((fa0 - cb.fatigue(nf)) - float(res.get("damage", 0.0))) < 0.4, "ręce: kondycja −%.3f bez pancerza (%.3f)" % [float(res.get("damage", 0.0)), fa0 - cb.fatigue(nf)])
+		# kondycja odnawia się w czasie klatek oczekiwania (do ~12/s) – tolerancja rośnie z czasem, który upłynął
+		var regen_tol := 0.4 + 12.0 * (Time.get_ticks_msec() - t_hit) / 1000.0
+		check(absf((fa0 - cb.fatigue(nf)) - float(res.get("damage", 0.0))) < regen_tol, "ręce: kondycja −%.3f bez pancerza (%.3f, tolerancja %.2f)" % [float(res.get("damage", 0.0)), fa0 - cb.fatigue(nf), regen_tol])
 	check(int(main.mechanic_runs.get("combat_hit:gdscript", 0)) == 0, "pancerz GDScript nie działa obok Lua (%s)" % [main.mechanic_runs])
 	var hl := _logged("MWGHIT")
 	check(not hl.is_empty() and String(hl.back()).begins_with("true melee player %s nil 1.00 0" % str(pw).to_lower()), "I.Combat.addOnHitHandler: dane trafienia (%s)" % [hl])
@@ -168,14 +171,24 @@ func _run() -> void:
 		var nraw := float(r3.get("damage", 0.0))
 		var nexp := maxf(nraw * maxf(nraw / (nraw + ar_gd), 0.25), 1.0) if nraw > 0.0 else 0.0
 		check(bool(r3.get("success", false)) and absf((nh0 - cb.health(nf)) - nexp) < 0.01, "NPC → NPC: %.3f (oczekiwane %.3f z %.3f)" % [nh0 - cb.health(nf), nexp, nraw])
+		# zdarzenie lokalne → globalne SpawnVfx: kilka klatek; na szybkim sprzęcie – czekanie do 2 s
 		var vl: Array = lh.ext.vfx_log.filter(func(e): return e[0] == "spawn")
+		var t_vfx := Time.get_ticks_msec() + 2000
+		while vl.is_empty() and Time.get_ticks_msec() < t_vfx:
+			await _frames(1)
+			vl = lh.ext.vfx_log.filter(func(e): return e[0] == "spawn")
 		check(not vl.is_empty() and String(vl.back()[1]).ends_with("hard_particles.glb") and bool(vl.back()[3]), "krew trafienia: world.vfx.spawn (%s)" % [vl.back() if not vl.is_empty() else null])
 
 	# --- actorcontroller: ModifyStat, globalcontroller: ModifyItemCondition, Lock/Unlock
 	var fh: float = cb.fatigue(nf)
+	var ft0 := Time.get_ticks_usec()
 	lh.runtime.send_local_event(nsid, "ModifyStat", {"stat": "fatigue", "amount": -5.0})
 	await _frames(3)
-	check(absf(cb.fatigue(nf) - (fh - 5.0)) < 0.2, "ModifyStat (actorcontroller.lua): %.3f → %.3f" % [fh, cb.fatigue(nf)])
+	# w tych klatkach zmęczenie się odnawia ((fFatigueReturnBase + fFatigueReturnMult) × fEndFatigueMult × wytrzymałość, < 12/s) – przy
+	# wolnych klatkach (obciążony komputer) więcej niż stała tolerancja; spadek = 5 − odnowa
+	var fdrop: float = fh - cb.fatigue(nf)
+	var fregen := (Time.get_ticks_usec() - ft0) / 1e6 * 12.0
+	check(fdrop <= 5.05 and fdrop >= 5.0 - fregen - 0.2, "ModifyStat (actorcontroller.lua): %.3f → %.3f (odnowa ≤ %.3f)" % [fh, cb.fatigue(nf), fregen])
 	var eq: Dictionary = cb.equipment(nf)
 	var slot := -1
 	for s in eq:

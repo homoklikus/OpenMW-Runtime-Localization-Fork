@@ -75,9 +75,9 @@ local function anyObj(o)
 end
 
 local coreSound = nil
-function M.coreSound()
+function M.coreSound(records, record)
     if coreSound then return coreSound end
-    local api = {}
+    local api = { records = records, record = record }
     api.isEnabled = function() return host('sound.isEnabled') end
     api.playSound3d = function(soundId, object, options)
         host('sound.play', mutableObj(object), string.lower(str(soundId, 'playSound3d', 1)), playArgs(options))

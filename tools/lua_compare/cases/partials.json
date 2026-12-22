@@ -1,0 +1,9 @@
+{
+ "name": "partials",
+ "description": "Etap 11B, blok D: przegląd symboli „częściowych” – czas i skale, pola GameObject (scale, rotation, starting*, owner, globalVariable, count), objectIsInstance i baseType wszystkich typów, pola Cell, world.cells/getCellById, Inventory (resolve, isResolved, findAll), Actor.isDead/STANCE, nearby.items/doors/containers/activators – OpenMW 0.51 i port.",
+ "probe": "partials_global.lua",
+ "probe_player": "partials_player.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+}

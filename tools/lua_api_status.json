@@ -244,20 +244,22 @@
   "test": "godot/tests/test_lua_api.gd"
  },
  "types.Actor.objectIsInstance": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_api.gd"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Actor.hasEquipped": {
   "status": "zaimplementowane",
   "test": "godot/tests/test_lua_api.gd"
  },
  "types.Creature.objectIsInstance": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_api.gd"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Armor.record": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_api.gd"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "nearby.actors": {
   "status": "zaimplementowane",
@@ -267,69 +269,69 @@
   "status": "zaimplementowane",
   "test": "godot/tests/test_lua_api.gd"
  },
- "self.Self.isActive": {
+ "self.isActive": {
   "status": "zaimplementowane",
   "test": "godot/tests/test_lua_api.gd"
  },
  "core.getRealTime": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "core.getSimulationTimeScale": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "core.getGameTimeScale": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "core.getGameDifficulty": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "core.GameObject.scale": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "core.GameObject.rotation": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "core.GameObject.startingPosition": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "core.GameObject.startingRotation": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "core.GameObject.startingCell": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "core.GameObject.owner": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "core.GameObject.globalVariable": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "core.GameObject.activateBy": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/activation.json, tools/lua_compare/cases/partials.json",
+  "note": "I.Activation, Door::activate"
  },
  "core.GameObject.setScale": {
   "status": "zaimplementowane",
@@ -340,84 +342,84 @@
   "test": "godot/tests/test_lua_api.gd"
  },
  "core.GameObject.teleport": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_lifecycle.gd",
-  "note": "w komórce i gracza między komórkami; obiekt świata do innej komórki – błąd w dzienniku"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_lifecycle.gd, godot/tests/test_lua_teleport.gd, tools/lua_compare/cases/partials.json",
+  "note": "w komórce, gracz między komórkami, obiekt świata do innej komórki (World::moveObject – ten sam obiekt, stan w zapisie)"
  },
  "core.Inventory.findAll": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "core.Inventory.isResolved": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "core.Inventory.resolve": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "core.Cell.name": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "core.Cell.region": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "core.Cell.isQuasiExterior": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "core.Cell.hasWater": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "core.Cell.waterLevel": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "core.Cell.hasSky": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "core.Cell.hasTag": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "core.Cell.isInSameSpace": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "world.getCellById": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "world.cells": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "world.getSimulationTime": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "world.getSimulationTimeScale": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "world.setSimulationTimeScale": {
   "status": "zaimplementowane",
@@ -425,29 +427,29 @@
   "note": "Engine.time_scale"
  },
  "world.getGameTime": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "world.getGameTimeScale": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "world.setGameTimeScale": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "world.isWorldPaused": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Actor.isDead": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Actor.isDeathFinished": {
   "status": "zaimplementowane",
@@ -464,54 +466,54 @@
   "test": "godot/tests/test_lua_api.gd"
  },
  "types.Actor.STANCE": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.NPC.record": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json, tools/lua_compare/cases/drafts.json",
+  "note": "wszystkie pola rekordu (w tym servicesOffered, travelDestinations, attack)"
  },
  "types.NPC.records": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json, tools/lua_compare/cases/drafts.json",
+  "note": "wszystkie pola rekordu (w tym servicesOffered, travelDestinations, attack)"
  },
  "types.NPC.isWerewolf": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "nearby.items": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "nearby.doors": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "nearby.containers": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "nearby.activators": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Container.inventory": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Container.content": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Door.isTeleport": {
   "status": "zaimplementowane",
@@ -526,9 +528,9 @@
   "test": "godot/tests/test_lua_api.gd"
  },
  "types.Item.objectIsInstance": {
-  "status": "częściowe",
-  "test": "",
-  "note": "zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "world.pause": {
   "status": "zaimplementowane",
@@ -544,268 +546,303 @@
   "test": "godot/tests/test_lua_pause.gd"
  },
  "types.Armor.objectIsInstance": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Armor.baseType": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Armor.records": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Book.objectIsInstance": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Book.baseType": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Book.record": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Book.records": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Clothing.objectIsInstance": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Clothing.baseType": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Clothing.record": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Clothing.records": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Ingredient.objectIsInstance": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Ingredient.baseType": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Ingredient.record": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Ingredient.records": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Light.objectIsInstance": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Light.baseType": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Light.record": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Light.records": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Miscellaneous.objectIsInstance": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Miscellaneous.baseType": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Miscellaneous.record": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Miscellaneous.records": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Potion.objectIsInstance": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Potion.baseType": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Potion.record": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Potion.records": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Weapon.objectIsInstance": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Weapon.baseType": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Weapon.record": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Weapon.records": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Apparatus.objectIsInstance": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Apparatus.baseType": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Apparatus.record": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Apparatus.records": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Lockpick.objectIsInstance": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Lockpick.baseType": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Lockpick.record": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Lockpick.records": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Probe.objectIsInstance": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Probe.baseType": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Probe.record": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Probe.records": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Repair.objectIsInstance": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Repair.baseType": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Repair.record": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Repair.records": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Container.objectIsInstance": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Container.baseType": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Container.record": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Container.records": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Door.objectIsInstance": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Door.baseType": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Door.record": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Door.records": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Activator.objectIsInstance": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Activator.baseType": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Activator.record": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Activator.records": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Static.objectIsInstance": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Static.baseType": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Static.record": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Static.records": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "types.Creature.baseType": {
-  "status": "częściowe",
-  "note": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.Creature.record": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json, tools/lua_compare/cases/drafts.json",
+  "note": "wszystkie pola rekordu (w tym servicesOffered, travelDestinations, attack)"
  },
  "types.Creature.records": {
-  "status": "częściowe",
-  "note": "rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json, tools/lua_compare/cases/drafts.json",
+  "note": "wszystkie pola rekordu (w tym servicesOffered, travelDestinations, attack)"
  },
  "_opis": "Stan zgodności API Lua OpenMW 0.51 (tools/lua_api_table.py). Wzorzec: pełna nazwa symbolu albo prefiks z *.",
  "storage.*": {
@@ -1019,79 +1056,79 @@
   "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json"
  },
  "types.LevelStat*": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
-  "note": "gracz – zgodne (pamięć podręczna self, StatUpdateAction, porównanie api11b); NPC – odczyt z rekordu, zapis nie zmienia mechaniki portu"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/npcstats.json, tools/lua_compare/cases/api11b.json, godot/tests/test_lua_api.gd",
+  "note": "gracz i NPC/stworzenie: base/modifier/damage/progress/current zapisywane w mechanice portu (warstwa MWScript: walka, magia, AI); kolejność zapisów StatUpdateAction jak std::map<CachedStat>; porównania api11b i npcstats"
  },
  "types.AttributeStat*": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
-  "note": "gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/npcstats.json, tools/lua_compare/cases/api11b.json, godot/tests/test_lua_api.gd",
+  "note": "gracz i NPC/stworzenie: base/modifier/damage/progress/current zapisywane w mechanice portu (warstwa MWScript: walka, magia, AI); kolejność zapisów StatUpdateAction jak std::map<CachedStat>; porównania api11b i npcstats"
  },
  "types.SkillStat*": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
-  "note": "gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/npcstats.json, tools/lua_compare/cases/api11b.json, godot/tests/test_lua_api.gd",
+  "note": "gracz i NPC/stworzenie: base/modifier/damage/progress/current zapisywane w mechanice portu (warstwa MWScript: walka, magia, AI); kolejność zapisów StatUpdateAction jak std::map<CachedStat>; porównania api11b i npcstats"
  },
  "types.AttributeStats*": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
-  "note": "gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/npcstats.json, tools/lua_compare/cases/api11b.json, godot/tests/test_lua_api.gd",
+  "note": "gracz i NPC/stworzenie: base/modifier/damage/progress/current zapisywane w mechanice portu (warstwa MWScript: walka, magia, AI); kolejność zapisów StatUpdateAction jak std::map<CachedStat>; porównania api11b i npcstats"
  },
  "types.SkillStats*": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
-  "note": "gracz – zgodne (base/progress/modifier/damage, porównanie api11b); NPC – odczyt z rekordu, zapis poza bieżącym zdrowiem nie zmienia mechaniki portu"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/npcstats.json, tools/lua_compare/cases/api11b.json, godot/tests/test_lua_api.gd",
+  "note": "gracz i NPC/stworzenie: base/modifier/damage/progress/current zapisywane w mechanice portu (warstwa MWScript: walka, magia, AI); kolejność zapisów StatUpdateAction jak std::map<CachedStat>; porównania api11b i npcstats"
  },
  "types.DynamicStat*": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
-  "note": "gracz – base/current/modifier; NPC – bieżące zdrowie z walki portu, reszta z rekordu"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/npcstats.json, tools/lua_compare/cases/api11b.json, godot/tests/test_lua_api.gd",
+  "note": "gracz i NPC/stworzenie: base/modifier/damage/progress/current zapisywane w mechanice portu (warstwa MWScript: walka, magia, AI); kolejność zapisów StatUpdateAction jak std::map<CachedStat>; porównania api11b i npcstats"
  },
  "types.DynamicStats*": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd",
-  "note": "gracz – base/current/modifier; NPC – bieżące zdrowie z walki portu, reszta z rekordu"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/npcstats.json, tools/lua_compare/cases/api11b.json, godot/tests/test_lua_api.gd",
+  "note": "gracz i NPC/stworzenie: base/modifier/damage/progress/current zapisywane w mechanice portu (warstwa MWScript: walka, magia, AI); kolejność zapisów StatUpdateAction jak std::map<CachedStat>; porównania api11b i npcstats"
  },
  "types.AIStat*": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_builtin.gd",
-  "note": "wartości z rekordu; zapis nie wpływa na AI portu"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/partials.json",
+  "note": "NPC: podstawa jak SetFight/ModFight (stan rozmów), modyfikator efektów, reputacja z iAutoRepFacMod/iAutoRepLevMod; zapis tylko z własnego skryptu lokalnego (jak OpenMW)"
  },
  "types.AIStats*": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_builtin.gd",
-  "note": "wartości z rekordu; zapis nie wpływa na AI portu"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/partials.json",
+  "note": "NPC: podstawa jak SetFight/ModFight (stan rozmów), modyfikator efektów, reputacja z iAutoRepFacMod/iAutoRepLevMod; zapis tylko z własnego skryptu lokalnego (jak OpenMW)"
  },
  "types.ReputationStat*": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_builtin.gd",
-  "note": "wartości z rekordu; zapis nie wpływa na AI portu"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/partials.json",
+  "note": "NPC: podstawa jak SetFight/ModFight (stan rozmów), modyfikator efektów, reputacja z iAutoRepFacMod/iAutoRepLevMod; zapis tylko z własnego skryptu lokalnego (jak OpenMW)"
  },
  "types.Actor.stats": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
-  "note": "jak typy statystyk"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/npcstats.json, tools/lua_compare/cases/api11b.json, godot/tests/test_lua_api.gd",
+  "note": "gracz i NPC/stworzenie: base/modifier/damage/progress/current zapisywane w mechanice portu (warstwa MWScript: walka, magia, AI); kolejność zapisów StatUpdateAction jak std::map<CachedStat>; porównania api11b i npcstats"
  },
  "types.NPC.stats": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
-  "note": "jak typy statystyk"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/npcstats.json, tools/lua_compare/cases/api11b.json, godot/tests/test_lua_api.gd",
+  "note": "gracz i NPC/stworzenie: base/modifier/damage/progress/current zapisywane w mechanice portu (warstwa MWScript: walka, magia, AI); kolejność zapisów StatUpdateAction jak std::map<CachedStat>; porównania api11b i npcstats"
  },
  "types.Creature.stats": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
-  "note": "jak typy statystyk"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/npcstats.json, tools/lua_compare/cases/api11b.json, godot/tests/test_lua_api.gd",
+  "note": "gracz i NPC/stworzenie: base/modifier/damage/progress/current zapisywane w mechanice portu (warstwa MWScript: walka, magia, AI); kolejność zapisów StatUpdateAction jak std::map<CachedStat>; porównania api11b i npcstats"
  },
  "types.ActorStats*": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
-  "note": "jak typy statystyk"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/npcstats.json, tools/lua_compare/cases/api11b.json, godot/tests/test_lua_api.gd",
+  "note": "gracz i NPC/stworzenie: base/modifier/damage/progress/current zapisywane w mechanice portu (warstwa MWScript: walka, magia, AI); kolejność zapisów StatUpdateAction jak std::map<CachedStat>; porównania api11b i npcstats"
  },
  "types.NpcStats*": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
-  "note": "jak typy statystyk"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/npcstats.json, tools/lua_compare/cases/api11b.json, godot/tests/test_lua_api.gd",
+  "note": "gracz i NPC/stworzenie: base/modifier/damage/progress/current zapisywane w mechanice portu (warstwa MWScript: walka, magia, AI); kolejność zapisów StatUpdateAction jak std::map<CachedStat>; porównania api11b i npcstats"
  },
  "types.NPC.classes": {
   "status": "zgodne",
@@ -1255,8 +1292,8 @@
   "note": "dźwięki 3D na obiektach (MWAudio.play_on); bez core.sound.records"
  },
  "core.sound.records": {
-  "status": "brak",
-  "test": ""
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
  },
  "camera.MODE*": {
   "status": "zgodne",
@@ -1447,14 +1484,14 @@
   "note": "kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera)"
  },
  "camera.getCollisionType": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_builtin.gd",
-  "note": "bity Camera/VisualOnly – warstwy kamery portu; bity fizyczne bez wpływu"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_controls.gd, tools/lua_compare/cases/controls.json",
+  "note": "bity Camera/VisualOnly – warstwy kamery; World/Door/Actor/HeightMap – klasy ciał portu (jak nearby.castRay) wykluczane z promienia i przesunięcia sfery kamery"
  },
  "camera.setCollisionType": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_builtin.gd",
-  "note": "jak getCollisionType"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_controls.gd, tools/lua_compare/cases/controls.json",
+  "note": "bity Camera/VisualOnly – warstwy kamery; World/Door/Actor/HeightMap – klasy ciał portu (jak nearby.castRay) wykluczane z promienia i przesunięcia sfery kamery"
  },
  "camera.MODE.Static": {
   "status": "zaimplementowane",
@@ -1566,58 +1603,58 @@
   "note": "warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation)"
  },
  "animation.getTextKeyTime": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_builtin.gd",
-  "note": "czas względem klipu grupy (port), w OpenMW względem pliku KF"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/combat.json",
+  "note": "czas w pliku KF: początek wycinka klipu (mw_clip_start) + czas stanu, klucze grupy z czasami bezwzględnymi (mw_text_keys_abs); porównanie grupy 2,5–3,5 s"
  },
  "animation.getCurrentTime": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_builtin.gd",
-  "note": "czas względem klipu grupy (port), w OpenMW względem pliku KF"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/combat.json",
+  "note": "czas w pliku KF: początek wycinka klipu (mw_clip_start) + czas stanu, klucze grupy z czasami bezwzględnymi (mw_text_keys_abs); porównanie grupy 2,5–3,5 s"
  },
  "animation.skipAnimationThisFrame": {
-  "status": "brak",
-  "test": "",
-  "note": "kolejka CharacterController, SkipAnim i efekty VFX nie są przeniesione (błąd z komunikatem)"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json",
+  "note": "blok B: kolejka CharacterController i VFX aktora"
  },
  "animation.clearAnimationQueue": {
-  "status": "brak",
-  "test": "",
-  "note": "kolejka CharacterController, SkipAnim i efekty VFX nie są przeniesione (błąd z komunikatem)"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json",
+  "note": "blok B: kolejka CharacterController i VFX aktora"
  },
  "animation.playQueued": {
-  "status": "brak",
-  "test": "",
-  "note": "kolejka CharacterController, SkipAnim i efekty VFX nie są przeniesione (błąd z komunikatem)"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json",
+  "note": "blok B: kolejka CharacterController i VFX aktora"
  },
  "animation.addVfx": {
-  "status": "brak",
-  "test": "",
-  "note": "kolejka CharacterController, SkipAnim i efekty VFX nie są przeniesione (błąd z komunikatem)"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json",
+  "note": "blok B: kolejka CharacterController i VFX aktora"
  },
  "animation.removeVfx": {
-  "status": "brak",
-  "test": "",
-  "note": "kolejka CharacterController, SkipAnim i efekty VFX nie są przeniesione (błąd z komunikatem)"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json",
+  "note": "blok B: kolejka CharacterController i VFX aktora"
  },
  "animation.removeAllVfx": {
-  "status": "brak",
-  "test": "",
-  "note": "kolejka CharacterController, SkipAnim i efekty VFX nie są przeniesione (błąd z komunikatem)"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json",
+  "note": "blok B: kolejka CharacterController i VFX aktora"
  },
  "interfaces.*": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/pcp.json",
-  "note": "I.Settings, I.MWUI, I.UI, I.SkillProgression – oryginalne skrypty OpenMW (godot/mwlua/builtin_scripts.json); pozostałe interfejsy – skrypty zablokowane"
+  "status": "zgodne",
+  "test": "godot/mwlua/builtin_scripts.json, tools/lua_compare/cases/controls.json, tools/lua_compare/cases/combat.json, tools/lua_compare/cases/api11b.json",
+  "note": "wszystkie 36 wbudowanych skryptów OpenMW 0.51 (files/data, files/data-mw) włączone – interfejsy z oryginalnych skryptów (I.Settings, I.MWUI, I.UI, I.SkillProgression, I.AI, I.Camera, I.Controls, I.GamepadControls, I.Combat, I.Activation, I.ItemUsage, I.Crimes, I.AnimationController, I.Music …); lista zablokowanych pusta"
  },
  "core.stats": {
   "status": "zgodne",
   "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json"
  },
  "types.Player": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_pcp.gd",
-  "note": "tabela typu; funkcje – osobne wiersze"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/types_d.json",
+  "note": "tabela typu (tostring, baseType, objectIsInstance) jak OpenMW; funkcje – osobne wiersze"
  },
  "ambient.playSound": {
   "status": "zgodne",
@@ -1699,9 +1736,9 @@
   "test": "tools/lua_compare/cases/constants.json"
  },
  "debug.toggleRenderMode": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_ai.gd",
-  "note": "CollisionDebug, Wireframe, Pathgrid, Water, Scene – jak konsola portu; NavMesh, ActorsPaths, RecastMesh – port ich nie rysuje (ostrzeżenie)"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_nav.gd, godot/tests/test_lua_ai.gd",
+  "note": "wszystkie tryby RenderingManager::toggleRenderMode: CollisionDebug, Wireframe, Pathgrid, Water, Scene jak konsola; NavMesh (wielokąty siatki portu, kolory areaToCol/heatToColor, brzegi, połączenia drzwi i ścieżek), ActorsPaths (drogi AI i walce agenta), RecastMesh (geometria wejściowa wypieku, kolor wg nachylenia – bez tekstury kratki)"
  },
  "debug.toggleGodMode": {
   "status": "zaimplementowane",
@@ -1736,28 +1773,28 @@
   "test": "godot/tests/test_lua_ai.gd"
  },
  "debug.reloadLua": {
-  "status": "brak",
-  "test": "",
-  "note": "przeładowanie skryptów, siatka nawigacji i przeładowanie shaderów nie są przeniesione"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_reload.gd",
+  "note": "LuaManager::reloadAllScripts po klatce: dane skryptów i pamięć zachowane, interfejs Lua wyczyszczony"
  },
  "debug.NAV_MESH_RENDER_MODE*": {
   "status": "zgodne",
   "test": "tools/lua_compare/cases/constants.json"
  },
  "debug.setNavMeshRenderMode": {
-  "status": "częściowe",
-  "test": "tools/lua_compare/cases/constants.json",
-  "note": "wartość zapamiętywana; port nie rysuje trybu NavMesh"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_nav.gd",
+  "note": "AreaType – kolor obszaru Recast; UpdateFrequency – ciepło wg liczby wypieków komórki (sól kafla Detour)"
  },
  "debug.triggerShaderReload": {
-  "status": "brak",
-  "test": "",
-  "note": "przeładowanie skryptów, siatka nawigacji i przeładowanie shaderów nie są przeniesione"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_postfx.gd",
+  "note": "PostProcessor::triggerShaderReload – techniki .omwfx (shadery sceny portu są wbudowane w Godota)"
  },
  "debug.setShaderHotReloadEnabled": {
-  "status": "brak",
-  "test": "",
-  "note": "przeładowanie skryptów, siatka nawigacji i przeładowanie shaderów nie są przeniesione"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_postfx.gd",
+  "note": "PostProcessor::mEnableLiveReload – techniki .omwfx"
  },
  "nearby.COLLISION_TYPE": {
   "status": "zgodne",
@@ -1995,29 +2032,29 @@
   "note": "wartości DetourNavigator"
  },
  "nearby.AgentBounds": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_ai.gd",
-  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_nav.gd",
+  "note": "MWNavmesh: siatka dla granic agenta (warianty komórki – wnętrza: granice aktorów sceny, świat: domyślne, inne → NavMeshNotFound/StartPolygonNotFound w budowie), koszty obszarów (mapy zapytań z kosztami regionów i połączeń: podłoże/woda/drzwi/siatka ścieżek), flagi Walk/Swim/OpenDoor/UsePathgrid jako warstwy nawigacji; test test_lua_nav (porównanie z OpenMW niemożliwe 1:1 – inna implementacja rastra siatki)"
  },
  "nearby.AgentBounds.shapeType.": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_ai.gd",
-  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_nav.gd",
+  "note": "MWNavmesh: siatka dla granic agenta (warianty komórki – wnętrza: granice aktorów sceny, świat: domyślne, inne → NavMeshNotFound/StartPolygonNotFound w budowie), koszty obszarów (mapy zapytań z kosztami regionów i połączeń: podłoże/woda/drzwi/siatka ścieżek), flagi Walk/Swim/OpenDoor/UsePathgrid jako warstwy nawigacji; test test_lua_nav (porównanie z OpenMW niemożliwe 1:1 – inna implementacja rastra siatki)"
  },
  "nearby.AgentBounds.halfExtents.": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_ai.gd",
-  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_nav.gd",
+  "note": "MWNavmesh: siatka dla granic agenta (warianty komórki – wnętrza: granice aktorów sceny, świat: domyślne, inne → NavMeshNotFound/StartPolygonNotFound w budowie), koszty obszarów (mapy zapytań z kosztami regionów i połączeń: podłoże/woda/drzwi/siatka ścieżek), flagi Walk/Swim/OpenDoor/UsePathgrid jako warstwy nawigacji; test test_lua_nav (porównanie z OpenMW niemożliwe 1:1 – inna implementacja rastra siatki)"
  },
  "nearby.AreaCosts": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_ai.gd",
-  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_nav.gd",
+  "note": "MWNavmesh: siatka dla granic agenta (warianty komórki – wnętrza: granice aktorów sceny, świat: domyślne, inne → NavMeshNotFound/StartPolygonNotFound w budowie), koszty obszarów (mapy zapytań z kosztami regionów i połączeń: podłoże/woda/drzwi/siatka ścieżek), flagi Walk/Swim/OpenDoor/UsePathgrid jako warstwy nawigacji; test test_lua_nav (porównanie z OpenMW niemożliwe 1:1 – inna implementacja rastra siatki)"
  },
  "nearby.AreaCosts.1).": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_ai.gd",
-  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_nav.gd",
+  "note": "MWNavmesh: siatka dla granic agenta (warianty komórki – wnętrza: granice aktorów sceny, świat: domyślne, inne → NavMeshNotFound/StartPolygonNotFound w budowie), koszty obszarów (mapy zapytań z kosztami regionów i połączeń: podłoże/woda/drzwi/siatka ścieżek), flagi Walk/Swim/OpenDoor/UsePathgrid jako warstwy nawigacji; test test_lua_nav (porównanie z OpenMW niemożliwe 1:1 – inna implementacja rastra siatki)"
  },
  "nearby.AreaCosts.@{#NAVIGATOR_FLAGS.OpenDoor}": {
   "status": "zaimplementowane",
@@ -2030,14 +2067,14 @@
   "note": "wartości DetourNavigator"
  },
  "nearby.FindPathOptions": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_ai.gd",
-  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_nav.gd",
+  "note": "MWNavmesh: siatka dla granic agenta (warianty komórki – wnętrza: granice aktorów sceny, świat: domyślne, inne → NavMeshNotFound/StartPolygonNotFound w budowie), koszty obszarów (mapy zapytań z kosztami regionów i połączeń: podłoże/woda/drzwi/siatka ścieżek), flagi Walk/Swim/OpenDoor/UsePathgrid jako warstwy nawigacji; test test_lua_nav (porównanie z OpenMW niemożliwe 1:1 – inna implementacja rastra siatki)"
  },
  "nearby.FindPathOptions.use.": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_ai.gd",
-  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_nav.gd",
+  "note": "MWNavmesh: siatka dla granic agenta (warianty komórki – wnętrza: granice aktorów sceny, świat: domyślne, inne → NavMeshNotFound/StartPolygonNotFound w budowie), koszty obszarów (mapy zapytań z kosztami regionów i połączeń: podłoże/woda/drzwi/siatka ścieżek), flagi Walk/Swim/OpenDoor/UsePathgrid jako warstwy nawigacji; test test_lua_nav (porównanie z OpenMW niemożliwe 1:1 – inna implementacja rastra siatki)"
  },
  "nearby.FindPathOptions.@{#NAVIGATOR_FLAGS}": {
   "status": "zaimplementowane",
@@ -2045,29 +2082,29 @@
   "note": "wartości DetourNavigator"
  },
  "nearby.FindPathOptions.area.": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_ai.gd",
-  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_nav.gd",
+  "note": "MWNavmesh: siatka dla granic agenta (warianty komórki – wnętrza: granice aktorów sceny, świat: domyślne, inne → NavMeshNotFound/StartPolygonNotFound w budowie), koszty obszarów (mapy zapytań z kosztami regionów i połączeń: podłoże/woda/drzwi/siatka ścieżek), flagi Walk/Swim/OpenDoor/UsePathgrid jako warstwy nawigacji; test test_lua_nav (porównanie z OpenMW niemożliwe 1:1 – inna implementacja rastra siatki)"
  },
  "nearby.FindPathOptions.allowed": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_ai.gd",
-  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_nav.gd",
+  "note": "MWNavmesh: siatka dla granic agenta (warianty komórki – wnętrza: granice aktorów sceny, świat: domyślne, inne → NavMeshNotFound/StartPolygonNotFound w budowie), koszty obszarów (mapy zapytań z kosztami regionów i połączeń: podłoże/woda/drzwi/siatka ścieżek), flagi Walk/Swim/OpenDoor/UsePathgrid jako warstwy nawigacji; test test_lua_nav (porównanie z OpenMW niemożliwe 1:1 – inna implementacja rastra siatki)"
  },
  "nearby.FindPathOptions.possible.": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_ai.gd",
-  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_nav.gd",
+  "note": "MWNavmesh: siatka dla granic agenta (warianty komórki – wnętrza: granice aktorów sceny, świat: domyślne, inne → NavMeshNotFound/StartPolygonNotFound w budowie), koszty obszarów (mapy zapytań z kosztami regionów i połączeń: podłoże/woda/drzwi/siatka ścieżek), flagi Walk/Swim/OpenDoor/UsePathgrid jako warstwy nawigacji; test test_lua_nav (porównanie z OpenMW niemożliwe 1:1 – inna implementacja rastra siatki)"
  },
  "nearby.NavMeshOptions": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_ai.gd",
-  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_nav.gd",
+  "note": "MWNavmesh: siatka dla granic agenta (warianty komórki – wnętrza: granice aktorów sceny, świat: domyślne, inne → NavMeshNotFound/StartPolygonNotFound w budowie), koszty obszarów (mapy zapytań z kosztami regionów i połączeń: podłoże/woda/drzwi/siatka ścieżek), flagi Walk/Swim/OpenDoor/UsePathgrid jako warstwy nawigacji; test test_lua_nav (porównanie z OpenMW niemożliwe 1:1 – inna implementacja rastra siatki)"
  },
  "nearby.NavMeshOptions.use.": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_ai.gd",
-  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_nav.gd",
+  "note": "MWNavmesh: siatka dla granic agenta (warianty komórki – wnętrza: granice aktorów sceny, świat: domyślne, inne → NavMeshNotFound/StartPolygonNotFound w budowie), koszty obszarów (mapy zapytań z kosztami regionów i połączeń: podłoże/woda/drzwi/siatka ścieżek), flagi Walk/Swim/OpenDoor/UsePathgrid jako warstwy nawigacji; test test_lua_nav (porównanie z OpenMW niemożliwe 1:1 – inna implementacja rastra siatki)"
  },
  "nearby.NavMeshOptions.@{#NAVIGATOR_FLAGS}": {
   "status": "zaimplementowane",
@@ -2075,44 +2112,44 @@
   "note": "wartości DetourNavigator"
  },
  "nearby.FindNearestNavMeshPositionOptions": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_ai.gd",
-  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_nav.gd",
+  "note": "MWNavmesh: siatka dla granic agenta (warianty komórki – wnętrza: granice aktorów sceny, świat: domyślne, inne → NavMeshNotFound/StartPolygonNotFound w budowie), koszty obszarów (mapy zapytań z kosztami regionów i połączeń: podłoże/woda/drzwi/siatka ścieżek), flagi Walk/Swim/OpenDoor/UsePathgrid jako warstwy nawigacji; test test_lua_nav (porównanie z OpenMW niemożliwe 1:1 – inna implementacja rastra siatki)"
  },
  "nearby.NavMeshOptions.around": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_ai.gd",
-  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_nav.gd",
+  "note": "MWNavmesh: siatka dla granic agenta (warianty komórki – wnętrza: granice aktorów sceny, świat: domyślne, inne → NavMeshNotFound/StartPolygonNotFound w budowie), koszty obszarów (mapy zapytań z kosztami regionów i połączeń: podłoże/woda/drzwi/siatka ścieżek), flagi Walk/Swim/OpenDoor/UsePathgrid jako warstwy nawigacji; test test_lua_nav (porównanie z OpenMW niemożliwe 1:1 – inna implementacja rastra siatki)"
  },
  "nearby.findPath": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_ai.gd",
-  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_nav.gd",
+  "note": "MWNavmesh: siatka dla granic agenta (warianty komórki – wnętrza: granice aktorów sceny, świat: domyślne, inne → NavMeshNotFound/StartPolygonNotFound w budowie), koszty obszarów (mapy zapytań z kosztami regionów i połączeń: podłoże/woda/drzwi/siatka ścieżek), flagi Walk/Swim/OpenDoor/UsePathgrid jako warstwy nawigacji; test test_lua_nav (porównanie z OpenMW niemożliwe 1:1 – inna implementacja rastra siatki)"
  },
  "nearby.findRandomPointAroundCircle": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_ai.gd",
-  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_nav.gd",
+  "note": "MWNavmesh: siatka dla granic agenta (warianty komórki – wnętrza: granice aktorów sceny, świat: domyślne, inne → NavMeshNotFound/StartPolygonNotFound w budowie), koszty obszarów (mapy zapytań z kosztami regionów i połączeń: podłoże/woda/drzwi/siatka ścieżek), flagi Walk/Swim/OpenDoor/UsePathgrid jako warstwy nawigacji; test test_lua_nav (porównanie z OpenMW niemożliwe 1:1 – inna implementacja rastra siatki)"
  },
  "nearby.castNavigationRay": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_ai.gd",
-  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/world.json, godot/tests/test_lua_nav.gd",
+  "note": "DetourNavigator::raycast: wielokąt startowy w półwymiarach agenta, przejście przez wielokąty siatki portu wzdłuż odcinka (najwyżej 16), wynik – najbliższy punkt ostatniego wielokąta do końca odcinka; flagi i granice agenta jak findPath"
  },
  "nearby.findNearestNavMeshPosition": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_ai.gd",
-  "note": "siatka portu (NavigationServer3D, jeden rozmiar agenta); agentBounds, areaCosts i UsePathgrid pomijane; castNavigationRay – ruch po powierzchni krokami siatki"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_nav.gd",
+  "note": "MWNavmesh: siatka dla granic agenta (warianty komórki – wnętrza: granice aktorów sceny, świat: domyślne, inne → NavMeshNotFound/StartPolygonNotFound w budowie), koszty obszarów (mapy zapytań z kosztami regionów i połączeń: podłoże/woda/drzwi/siatka ścieżek), flagi Walk/Swim/OpenDoor/UsePathgrid jako warstwy nawigacji; test test_lua_nav (porównanie z OpenMW niemożliwe 1:1 – inna implementacja rastra siatki)"
  },
  "postprocessing.load": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_console.gd",
-  "note": "port nie ma potoku post-processingu OpenMW: łańcuch pusty, load – błąd jak dla nieznalezionego shadera"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_postfx.gd",
+  "note": "techniki .omwfx na kompozytorze: przebiegi rastrowe (shader wierzchołków własny albo domyślny, fragmenty, mieszanie blend), nagłówek Fx::Pass (OMW_*, omw_Get*: głębia, położenie w świecie MW, normalne pass_normals, zniekształcenia, adaptacja oka HDR – LuminanceCalculator, światła pass_lights), bufory wymiany i mResolve jak PingPongCanvas, render targety (format, filtry, zawijanie, mipmapy, clear_color), samplery 1D/2D/3D z VFS; bloki compute odrzucane (OpenMW 0.51 ich nie wykonuje); test_lua_postfx (35)"
  },
  "postprocessing.getChain": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_console.gd",
-  "note": "port nie ma potoku post-processingu OpenMW: łańcuch pusty, load – błąd jak dla nieznalezionego shadera"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_postfx.gd",
+  "note": "techniki .omwfx na kompozytorze: przebiegi rastrowe (shader wierzchołków własny albo domyślny, fragmenty, mieszanie blend), nagłówek Fx::Pass (OMW_*, omw_Get*: głębia, położenie w świecie MW, normalne pass_normals, zniekształcenia, adaptacja oka HDR – LuminanceCalculator, światła pass_lights), bufory wymiany i mResolve jak PingPongCanvas, render targety (format, filtry, zawijanie, mipmapy, clear_color), samplery 1D/2D/3D z VFS; bloki compute odrzucane (OpenMW 0.51 ich nie wykonuje); test_lua_postfx (35)"
  },
  "types.Actor.getEncumbrance": {
   "status": "zgodne",
@@ -2139,9 +2176,9 @@
   "test": "tools/lua_compare/cases/actortypes.json"
  },
  "types.Actor.getCurrentSpeed": {
-  "status": "częściowe",
-  "test": "tools/lua_compare/cases/actortypes.json",
-  "note": "prędkość pozioma z fizyki portu (OpenMW: ustawienie ruchu); w porównaniu tylko 0 dla stojącego gracza"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/controls.json",
+  "note": "Actor::getCurrentSpeed: getMaxSpeed (chód/bieg bez skradania/pływanie/lewitacja; 0 – paraliż, powalenie, śmierć) × min(|ruch|, 1), × 0,75 w bok; porównanie: chód naprzód = getWalkSpeed, ruch w bok 0,75"
  },
  "types.Actor.isOnGround": {
   "status": "zgodne",
@@ -2383,9 +2420,9 @@
   "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
  },
  "types.ESM4Terminal.objectIsInstance": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
-  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json, tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.ESM4Terminal.record": {
   "status": "zaimplementowane",
@@ -2428,14 +2465,14 @@
   "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
  },
  "types.ESM4Door.baseType": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
-  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json, tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.ESM4Door.objectIsInstance": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json",
-  "note": "port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4)"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json, tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "types.ESM4Door.isTeleport": {
   "status": "zaimplementowane",
@@ -2527,7 +2564,7 @@
   "test": "godot/tests/test_lua_controls.gd",
   "note": "MWRender::Camera portu + scripts/omw/camera (blok A)"
  },
- "self.Self.controls": {
+ "self.controls": {
   "status": "zgodne",
   "test": "godot/tests/test_lua_controls.gd, tools/lua_compare/cases/controls.json",
   "note": "Actors::updateLuaControls (blok A)"
@@ -2541,7 +2578,7 @@
   "status": "zgodne",
   "test": "tools/lua_compare/cases/constants.json"
  },
- "self.Self.enableAI": {
+ "self.enableAI": {
   "status": "zgodne",
   "test": "godot/tests/test_lua_controls.gd, tools/lua_compare/cases/controls.json",
   "note": "Actors::updateLuaControls (blok A)"
@@ -2651,9 +2688,9 @@
   "test": "godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json"
  },
  "core.Cell.displayName": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_cells.gd",
-  "note": "bez plików .cel (lokalizacje nazw komórek) – nazwa z rekordu"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_cells.gd, tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  },
  "nearby.castRenderingRay": {
   "status": "zgodne",
@@ -2721,52 +2758,43 @@
  "postprocessing.*": {
   "status": "zaimplementowane",
   "test": "godot/tests/test_lua_postfx.gd",
-  "note": "techniki .omwfx na kompozytorze (shadery obliczeniowe); bez bloków vertex/compute i blend"
+  "note": "techniki .omwfx na kompozytorze: przebiegi rastrowe (shader wierzchołków własny albo domyślny, fragmenty, mieszanie blend), nagłówek Fx::Pass (OMW_*, omw_Get*: głębia, położenie w świecie MW, normalne pass_normals, zniekształcenia, adaptacja oka HDR – LuminanceCalculator, światła pass_lights), bufory wymiany i mResolve jak PingPongCanvas, render targety (format, filtry, zawijanie, mipmapy, clear_color), samplery 1D/2D/3D z VFS; bloki compute odrzucane (OpenMW 0.51 ich nie wykonuje); test_lua_postfx (35)"
  },
  "types.ActivatorRecord*": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_content.gd",
-  "note": "records.lua – pola jak types/*.cpp OpenMW 0.51"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json, godot/tests/test_lua_content.gd"
  },
  "types.BookRecord*": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_content.gd",
-  "note": "records.lua – pola jak types/*.cpp OpenMW 0.51"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json, godot/tests/test_lua_content.gd"
  },
  "types.DoorRecord*": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_content.gd",
-  "note": "records.lua – pola jak types/*.cpp OpenMW 0.51"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json, godot/tests/test_lua_content.gd"
  },
  "types.IngredientRecord*": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_content.gd",
-  "note": "records.lua – pola jak types/*.cpp OpenMW 0.51"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json, godot/tests/test_lua_content.gd"
  },
  "types.LightRecord*": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_content.gd",
-  "note": "records.lua – pola jak types/*.cpp OpenMW 0.51"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json, godot/tests/test_lua_content.gd"
  },
  "types.MiscellaneousRecord*": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_content.gd",
-  "note": "records.lua – pola jak types/*.cpp OpenMW 0.51"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json, godot/tests/test_lua_content.gd"
  },
  "types.PotionRecord*": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_content.gd",
-  "note": "records.lua – pola jak types/*.cpp OpenMW 0.51"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json, godot/tests/test_lua_content.gd"
  },
  "types.ProbeRecord*": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_content.gd",
-  "note": "records.lua – pola jak types/*.cpp OpenMW 0.51"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json, godot/tests/test_lua_content.gd"
  },
  "types.StaticRecord*": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_content.gd",
-  "note": "records.lua – pola jak types/*.cpp OpenMW 0.51"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json, godot/tests/test_lua_content.gd"
  },
  "types.ItemData*": {
   "status": "zgodne",
@@ -2913,23 +2941,10 @@
   "status": "zgodne",
   "test": "tools/lua_compare/cases/constants.json"
  },
- "debug.Debug.RENDER_MODE*": {
-  "status": "zgodne",
-  "test": "tools/lua_compare/cases/constants.json"
- },
- "debug.Debug.NAV_MESH_RENDER_MODE*": {
-  "status": "zgodne",
-  "test": "tools/lua_compare/cases/constants.json"
- },
- "debug.Debug.setNavMeshRenderMode": {
-  "status": "częściowe",
-  "test": "tools/lua_compare/cases/constants.json",
-  "note": "wartość zapamiętywana; port nie rysuje trybu NavMesh"
- },
  "world.createRecord": {
-  "status": "częściowe",
-  "test": "godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json",
-  "note": "zgodne dla Activator, Book, Door, Light, Miscellaneous, Potion, Probe, Static, Spell, Enchantment; brak Armor, Clothing, Container, Creature, NPC, Weapon (brak szkiców tych typów)"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/world.json, tools/lua_compare/cases/records.json, tools/lua_compare/cases/drafts.json",
+  "note": "wszystkie typy z createRecordDraft (także Spell, Enchantment, NPC, Creature)"
  },
  "types.Activator.createRecordDraft": {
   "status": "zgodne",
@@ -2980,5 +2995,639 @@
   "status": "zgodne",
   "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json",
   "note": "stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names"
+ },
+ "types.WeaponRecord*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json, godot/tests/test_lua_content.gd"
+ },
+ "types.ArmorRecord*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json, godot/tests/test_lua_content.gd"
+ },
+ "types.ClothingRecord*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json, godot/tests/test_lua_content.gd"
+ },
+ "types.ApparatusRecord*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json, godot/tests/test_lua_content.gd"
+ },
+ "types.LockpickRecord*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json, godot/tests/test_lua_content.gd"
+ },
+ "types.RepairRecord*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json, godot/tests/test_lua_content.gd"
+ },
+ "types.ContainerRecord*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json, godot/tests/test_lua_content.gd"
+ },
+ "types.CreatureRecord*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
+ },
+ "types.NpcRecord*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
+ },
+ "types.TravelDestination*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
+ },
+ "types.BirthSignRecord*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json",
+  "note": "texture: katalog textures/ i .dds bez sprawdzania VFS (OpenMW wraca do .tga, gdy jest tylko .tga)"
+ },
+ "types.BirthSignRecord.texture": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json, godot/tests/test_lua_types_d.gd",
+  "note": "Misc::ResourceHelpers::correctTexturePath ze spisem obrazów VFS z konwersji (world/vfs_images.json): .dds, oryginalne rozszerzenie, plik w textures/; ikony (correctIconPath) i tekstury pogody tak samo"
+ },
+ "types.BirthSigns*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
+ },
+ "types.Player.birthSigns": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
+ },
+ "core.factions*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
+ },
+ "core.FactionRecord*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
+ },
+ "core.FactionRank*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
+ },
+ "core.Factions*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
+ },
+ "core.regions*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
+ },
+ "core.RegionRecord*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
+ },
+ "core.RegionSoundRef*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
+ },
+ "core.Regions*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
+ },
+ "core.mwscripts*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
+ },
+ "core.MWScriptRecord*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
+ },
+ "core.MWScripts*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
+ },
+ "core.sound.record": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
+ },
+ "core.Sound.records": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
+ },
+ "core.Sound.record": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
+ },
+ "core.SoundRecord*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
+ },
+ "core.SkillRecord*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
+ },
+ "core.AttributeRecord*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
+ },
+ "core.MagicSchoolData*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json"
+ },
+ "types.Actor.spells": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_spells.gd, tools/lua_compare/cases/spells.json"
+ },
+ "types.ActorSpells*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_spells.gd, tools/lua_compare/cases/spells.json"
+ },
+ "types.Actor.activeSpells": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_spells.gd, tools/lua_compare/cases/spells.json"
+ },
+ "types.ActorActiveSpells*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_spells.gd, tools/lua_compare/cases/spells.json"
+ },
+ "core.ActiveSpell*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_spells.gd, tools/lua_compare/cases/spells.json"
+ },
+ "core.ActiveSpellEffect*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_spells.gd, tools/lua_compare/cases/spells.json"
+ },
+ "types.Actor.getSelectedSpell": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_spells.gd, tools/lua_compare/cases/spells.json"
+ },
+ "types.Actor.setSelectedSpell": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_spells.gd, tools/lua_compare/cases/spells.json"
+ },
+ "types.Actor.clearSelectedCastable": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_spells.gd, tools/lua_compare/cases/spells.json"
+ },
+ "types.Actor.getSelectedEnchantedItem": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_spells.gd",
+  "note": "gracz: wybór przedmiotu w oknie magii; bez porównania z OpenMW"
+ },
+ "types.Actor.setSelectedEnchantedItem": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_spells.gd",
+  "note": "gracz: wybór przedmiotu w oknie magii; bez porównania z OpenMW"
+ },
+ "types.ActorActiveSpells.add": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_spells.gd, tools/lua_compare/cases/spells.json",
+  "note": "Flag_Lua|Flag_Temporary, stackable; ignoreReflect/ignoreSpellAbsorption/ignoreResistances jako flagi efektu w applyProtections i odpornościach; składnik – rollIngredientEffect celu dla każdego indeksu (miejsce IRDT), błąd „Index out of range”, quiet – bez komunikatu sNotifyMessage50"
+ },
+ "types.Door.destCell": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "types.Door.destPosition": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "types.Door.destRotation": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "types.Lockable.getKeyRecord": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "types.Lockable.setKeyRecord": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "types.Lockable.getTrapSpell": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "types.Lockable.setTrapSpell": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "types.Container.getCapacity": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "types.Container.getEncumbrance": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "types.Miscellaneous.getSoul": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "types.Miscellaneous.setSoul": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "types.Player.setCrimeLevel": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "types.Player.setTeleportingEnabled": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "types.Player.isTeleportingEnabled": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "types.Player.getBirthSign": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "types.Player.setBirthSign": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "types.Player.addTopic": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "types.Item.setEnchantmentCharge": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "types.Item.getEnchantmentCharge": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "world.mwscript.getGlobalScript": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "world.mwscript.getLocalScript": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "world.MWScriptFunctions.getGlobalScript": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "world.MWScriptFunctions.getLocalScript": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "world.MWScript*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json"
+ },
+ "world.MWScript.object": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/types_d.json",
+  "note": "lokalny – obiekt skryptu; globalny – cel StartScript (GlobalScriptDesc::mTarget, także ImplicitRef skryptu lokalnego)"
+ },
+ "types.Player.quests": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/journal.json"
+ },
+ "types.Player.journal": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/journal.json"
+ },
+ "types.PlayerQuest*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/journal.json"
+ },
+ "types.PLAYERQuest*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/journal.json"
+ },
+ "types.PlayerJournal*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/journal.json"
+ },
+ "types.PlayerJournalTopic*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/journal.json"
+ },
+ "types.PlayerJournalTopicEntry*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/journal.json"
+ },
+ "types.PlayerJournalTextEntry*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/journal.json"
+ },
+ "world.getObjectByFormId": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/types_d.json"
+ },
+ "nearby.getObjectByFormId": {
+  "status": "zaimplementowane",
+  "test": "tools/lua_compare/cases/types_d.json",
+  "note": "ta sama funkcja co world.getObjectByFormId (obiekt lokalny); porównanie w kontekście globalnym"
+ },
+ "world.advanceTime": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_types_d.gd, godot/tests/test_fast_forward.gd, tools/lua_compare/cases/types_d.json",
+  "note": "kalendarz, pora dnia, pogoda, ładowanie przedmiotów (czas / skala czasu), fastForwardAi"
+ },
+ "types.Weapon.createRecordDraft": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/world.json"
+ },
+ "types.Armor.createRecordDraft": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/world.json"
+ },
+ "types.Clothing.createRecordDraft": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/world.json"
+ },
+ "types.Container.createRecordDraft": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/world.json"
+ },
+ "core.weather": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json",
+  "note": "MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu)"
+ },
+ "core.Weather.*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json",
+  "note": "MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu)"
+ },
+ "core.WeatherRecord": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json",
+  "note": "MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu)"
+ },
+ "core.WeatherRecord.*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json",
+  "note": "MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu)"
+ },
+ "core.TimeOfDayInterpolatorFloat": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json",
+  "note": "MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu)"
+ },
+ "core.TimeOfDayInterpolatorFloat.*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json",
+  "note": "MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu)"
+ },
+ "core.TimeOfDayInterpolatorColor": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json",
+  "note": "MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu)"
+ },
+ "core.TimeOfDayInterpolatorColor.*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json",
+  "note": "MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu)"
+ },
+ "types.NPC.createRecordDraft": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_drafts.gd, tools/lua_compare/cases/drafts.json",
+  "note": "szablon, pola, walidacja frakcji i rangi, usługi; world.createRecord i createObject nowego aktora"
+ },
+ "types.Creature.createRecordDraft": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_drafts.gd, tools/lua_compare/cases/drafts.json",
+  "note": "szablon, pola, walidacja frakcji i rangi, usługi; world.createRecord i createObject nowego aktora"
+ },
+ "types.Item.isRestocking": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_types_d.gd, godot/tests/test_trade.gd",
+  "note": "NPCO z liczbą ujemną – stos uzupełniany kupca (handel nie zmniejsza zapasu)"
+ },
+ "input.TouchEvent": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_touch.gd",
+  "note": "TouchpadEvent; zdarzenia z touchpadów kontrolerów (Input.get_joy_touchpad_* Godota, różnice klatek)"
+ },
+ "input.TouchEvent.*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_touch.gd",
+  "note": "device, finger, position, pressure"
+ },
+ "input.ActionType": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "input.ACTION_TYPE (components/lua/inputactions)"
+ },
+ "input.Actioninfo.*": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "LuaUtil::InputAction::Info (components/lua/inputactions)"
+ },
+ "ambient.Sound.isSayActive": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/ambient.json",
+  "note": "ambient.isSayActive"
+ },
+ "ui.Content": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "components/lua_ui/content.lua"
+ },
+ "core.ObjectOwner": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
+ },
+ "core.ObjectOwner.*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
+ },
+ "core.TeleportOptions": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_lifecycle.gd, godot/tests/test_lua_teleport.gd, tools/lua_compare/cases/partials.json",
+  "note": "w komórce, gracz między komórkami, obiekt świata do innej komórki (World::moveObject – ten sam obiekt, stan w zapisie)"
+ },
+ "core.TeleportOptions.*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_lifecycle.gd, godot/tests/test_lua_teleport.gd, tools/lua_compare/cases/partials.json",
+  "note": "w komórce, gracz między komórkami, obiekt świata do innej komórki (World::moveObject – ten sam obiekt, stan w zapisie)"
+ },
+ "types.Classes.*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
+  "note": "typ/pole pomocnicze dokumentacji – types.NPC.classes"
+ },
+ "types.Races.*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
+  "note": "typ/pole pomocnicze dokumentacji – types.NPC.races"
+ },
+ "types.GenderedNumber": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
+  "note": "typ/pole pomocnicze dokumentacji – types.NPC.races"
+ },
+ "types.GenderedNumber.*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json",
+  "note": "typ/pole pomocnicze dokumentacji – types.NPC.races"
+ },
+ "types.CreatureAttack": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json, tools/lua_compare/cases/drafts.json",
+  "note": "wszystkie pola rekordu (w tym servicesOffered, travelDestinations, attack)"
+ },
+ "types.CreatureAttack.*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/records.json, tools/lua_compare/cases/drafts.json",
+  "note": "wszystkie pola rekordu (w tym servicesOffered, travelDestinations, attack)"
+ },
+ "types.NPC.baseType": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json",
+  "note": "typ/pole pomocnicze dokumentacji – types.NPC.objectIsInstance"
+ },
+ "types.PLAYER.baseType": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json",
+  "note": "typ/pole pomocnicze dokumentacji – types.NPC.objectIsInstance"
+ },
+ "types.PLAYER.objectIsInstance": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json",
+  "note": "typ/pole pomocnicze dokumentacji – types.NPC.objectIsInstance"
+ },
+ "types.LOCKABLE.objectIsInstance": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json",
+  "note": "typ/pole pomocnicze dokumentacji – types.NPC.objectIsInstance"
+ },
+ "types.Item.isCarriable": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json",
+  "note": "typ/pole pomocnicze dokumentacji – types.NPC.objectIsInstance"
+ },
+ "types.EquipmentTable": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json",
+  "note": "typ/pole pomocnicze dokumentacji – types.Actor.getEquipment"
+ },
+ "core.sound": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_builtin.gd",
+  "note": "typ/pole pomocnicze dokumentacji – core.sound.*"
+ },
+ "types.Actor": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json",
+  "note": "tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType)"
+ },
+ "types.Item": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json",
+  "note": "tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType)"
+ },
+ "types.Creature": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json",
+  "note": "tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType)"
+ },
+ "types.NPC": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json",
+  "note": "tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType)"
+ },
+ "types.Armor": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json",
+  "note": "tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType)"
+ },
+ "types.Book": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json",
+  "note": "tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType)"
+ },
+ "types.Clothing": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json",
+  "note": "tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType)"
+ },
+ "types.Ingredient": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json",
+  "note": "tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType)"
+ },
+ "types.Lockable": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json",
+  "note": "tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType)"
+ },
+ "types.Light": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json",
+  "note": "tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType)"
+ },
+ "types.Miscellaneous": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json",
+  "note": "tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType)"
+ },
+ "types.Potion": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json",
+  "note": "tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType)"
+ },
+ "types.Weapon": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json",
+  "note": "tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType)"
+ },
+ "types.Apparatus": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json",
+  "note": "tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType)"
+ },
+ "types.Lockpick": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json",
+  "note": "tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType)"
+ },
+ "types.Probe": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json",
+  "note": "tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType)"
+ },
+ "types.Repair": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json",
+  "note": "tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType)"
+ },
+ "types.Activator": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json",
+  "note": "tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType)"
+ },
+ "types.Container": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json",
+  "note": "tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType)"
+ },
+ "types.Door": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json",
+  "note": "tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType)"
+ },
+ "types.Static": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json",
+  "note": "tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType)"
+ },
+ "core.magic": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json",
+  "note": "pakiet core.magic"
+ },
+ "self.object": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
+ },
+ "types.STANCE": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/partials.json",
+  "note": "porównanie z OpenMW (przypadek partials)"
  }
 }

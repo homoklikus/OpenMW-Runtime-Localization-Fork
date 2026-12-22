@@ -1,0 +1,39 @@
+// Etap 11B blok D: własny shader wierzchołków (ćwiartka ekranu) i mieszanie przebiegu (add, one, one)
+render_target RT_Copy {
+    internal_format = rgba;
+}
+
+fragment copy(target=RT_Copy) {
+    omw_In vec2 omw_TexCoord;
+    void main() { omw_FragColor = omw_GetLastShader(omw_TexCoord); }
+}
+
+vertex quarter {
+#if OMW_USE_BINDINGS
+    omw_In vec2 omw_Vertex;
+#endif
+    omw_Out vec2 omw_TexCoord;
+    omw_Out vec4 vTint;
+    void main() {
+        // lewa dolna ćwiartka (układ GL)
+        omw_Position = vec4(omw_Vertex.xy * 0.5 - 0.5, 0.0, 1.0);
+        omw_TexCoord = omw_Position.xy * 0.5 + 0.5;
+        vTint = vec4(1.0, 0.0, 0.0, 0.0);
+    }
+}
+
+fragment quarter(target=RT_Copy, blend=(add, one, one)) {
+    omw_In vec2 omw_TexCoord;
+    omw_In vec4 vTint;
+    void main() { omw_FragColor = vTint; }
+}
+
+fragment show(rt1=RT_Copy) {
+    omw_In vec2 omw_TexCoord;
+    void main() { omw_FragColor = omw_Texture2D(RT_Copy, omw_TexCoord); }
+}
+
+technique {
+    description = "Vertex shader and blending test";
+    passes = copy, quarter, show;
+}

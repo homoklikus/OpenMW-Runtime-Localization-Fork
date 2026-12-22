@@ -70,6 +70,15 @@ namespace mwlua
         keyEvent["withAlt"] = sol::readonly_property([](const SDL_Keysym& e) -> bool { return e.mod & KMOD_ALT; });
         keyEvent["withSuper"] = sol::readonly_property([](const SDL_Keysym& e) -> bool { return e.mod & KMOD_GUI; });
 
+        // inputbindings.cpp: TouchpadEvent (device, finger, position, pressure)
+        using TE = mwlua::PortInputEvent::TouchEvent;
+        auto touchpadEvent = lua.new_usertype<TE>("TouchpadEvent");
+        touchpadEvent["device"] = sol::readonly_property([](const TE& e) -> int { return e.mDevice; });
+        touchpadEvent["finger"] = sol::readonly_property([](const TE& e) -> int { return e.mFinger; });
+        touchpadEvent["position"]
+            = sol::readonly_property([](const TE& e) -> osg::Vec2f { return { e.mX, e.mY }; });
+        touchpadEvent["pressure"] = sol::readonly_property([](const TE& e) -> float { return e.mPressure; });
+
         auto inputActions = lua.new_usertype<LuaUtil::InputAction::Registry>("InputActions");
         inputActions[sol::meta_function::index]
             = [](LuaUtil::InputAction::Registry& registry, std::string_view key) { return registry[key]; };

@@ -40,6 +40,12 @@ return { engineHandlers = { onFrame = function()
     reg0 = nil
     out('p_cb_anim2', { playing = anim.isPlaying(self, 'idle') })
     anim.clearAnimationQueue(self, true)
+    -- czasy w pliku KF: grupa MWGTest 2,5–3,5 s (Animation::getTextKeyTime, getCurrentTime)
+    anim.playBlended(self, 'mwgtest', { priority = anim.PRIORITY.Scripted })
+    out('p_cb_anim_time', { has = anim.hasGroup(self, 'mwgtest'), tkStart = r2(anim.getTextKeyTime(self, 'mwgtest: start')),
+      tkHit = r2(anim.getTextKeyTime(self, 'mwgtest: hit')), tkStop = r2(anim.getTextKeyTime(self, 'mwgtest: stop')),
+      tkIdle = r2(anim.getTextKeyTime(self, 'idle: stop')), tkNone = tostring(anim.getTextKeyTime(self, 'mwgtest: nope')),
+      cur = r2(anim.getCurrentTime(self, 'mwgtest')), curIdle = tostring(anim.getCurrentTime(self, 'nogroup')) })
   elseif stage == 2 and not reg0 and t > 7 then
     stage = 3
     core.sendGlobalEvent('rlf_player_done', {})

@@ -354,9 +354,9 @@ func _process(dt: float) -> void:
 func _rest_hour() -> void:
 	var st: Dictionary = main.player_stats()
 	character.rest_hour(st, sleeping, character.normalized_encumbrance(st, main.player_weight()))
+	if main.has_method("rest_actors"):
+		main.rest_actors(1.0, sleeping)       # WaitDialog: MechanicsManager::rest(1, mSleeping) – przed advanceTime
 	main.envr.advance(1.0)
-	if main.has_method("pass_magic_time"):
-		main.pass_magic_time(3600.0)          # czary wygasają, przedmioty się ładują (Actors::rest)
 	_rest.cur = int(_rest.cur) + 1
 	_set_progress(int(_rest.cur), int(_rest.hours))
 	if main.combat != null and main.combat.is_dead(main.combat.player_fighter()):

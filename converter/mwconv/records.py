@@ -52,8 +52,13 @@ def _subs(rec, name: str) -> list:
     return [s.data for s in rec.subs if s.name == name]
 
 
+# ESM::NPC::blank / ESM::Creature::blank (wywoływane przed wczytaniem rekordu): ustawienia AI bez podrekordu AIDT
+AI_DEFAULTS = {"NPC_": {"hello": 30, "fight": 30, "flee": 30, "alarm": 0, "services": 0},
+               "CREA": {"hello": 0, "fight": 90, "flee": 20, "alarm": 0, "services": 0}}
+
+
 def _ai(rec) -> dict:
-    out: dict = {}
+    out: dict = dict(AI_DEFAULTS.get(getattr(rec, "type", ""), {}))
     d = rec.get("AIDT")
     if d and len(d) >= 12:
         hello, fight, flee, alarm = struct.unpack_from("<HBBB", d, 0)
@@ -429,8 +434,14 @@ def decode_ingredient(rec, rid: str) -> dict:
         eff = struct.unpack_from("<4i", d, 8)
         sk = struct.unpack_from("<4i", d, 24)
         at = struct.unpack_from("<4i", d, 40)
-        o.update(weight=w, value=val, effects=[{"effect": eff[i], "skill": sk[i], "attribute": at[i]}
-                                                for i in range(4) if eff[i] >= 0])
+        fx = []
+        for i in range(4):
+            if eff[i] >= 0:
+                e = {"effect": eff[i], "skill": sk[i], "attribute": at[i]}
+                if i != len(fx):
+                    e["slot"] = i                    # miejsce w IRDT (indeks efektu w Lua/rollIngredientEffect)
+                fx.append(e)
+        o.update(weight=w, value=val, effects=fx)
     return o
 
 
@@ -479,7 +490,7 @@ def decode_script(rec, rid: str) -> dict:
     from .mwscript import compile_script
     src = (rec.get("SCTX") or b"").decode("cp1252", "replace")
     c = compile_script(src, rid)
-    o = {"id": rid, "locals": c["locals"], "body": c["body"], "functions": c["functions"]}
+    o = {"id": rid, "locals": c["locals"], "body": c["body"], "functions": c["functions"], "text": src}
     if c["errors"]:
         o["errors"] = c["errors"]
     if c["warnings"]:

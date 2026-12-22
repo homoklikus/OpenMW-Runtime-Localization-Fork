@@ -256,6 +256,7 @@ run_gd test_cursor_drop.gd --data="$WORK/actors_out" --project="$WORK/project_cu
 run_gd test_pickpocket.gd --data="$WORK/actors_out" --project="$WORK/project_pickpocket" --pos=2300,2400,900 --scripts=0
 run_gd test_audio_ranges.gd --data="$WORK/actors_out" --project="$WORK/project_audio_ranges" --pos=2300,2400,900 --scripts=0
 run_gd test_magic.gd --data="$WORK/actors_out" --project="$WORK/project_magic" --pos=2300,2400,900 --scripts=0
+run_gd test_fast_forward.gd --data="$WORK/actors_out" --project="$WORK/project_fast_forward" --pos=2300,2400,900 --scripts=0
 run_gd test_spell_vfx.gd --data="$WORK/actors_out" --project="$WORK/project_spell_vfx" --pos=2300,2400,900 --scripts=0
 run_gd test_glow.gd --data="$WORK/actors_out" --project="$WORK/project_glow" --pos=2300,2400,900 --scripts=0
 run_gd test_block.gd --data="$WORK/actors_out" --project="$WORK/project_block" --pos=2300,2400,900 --scripts=0
@@ -379,6 +380,22 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
       grep -E "^RESULT" "$log"; echo -e "\033[32m✔ test_lua_postfx.gd\033[0m"
     fi
   fi
+  # blok D: types.Actor.spells / activeSpells / zaznaczona magia
+  run_gd test_lua_spells.gd --data="$WORK/lua_out" --project="$WORK/project_lua_spells" --saves="$WORK/lua_spells_saves" \
+    --pos=2300,2400,900 --lua-data="$ROOT/godot/tests/data/lua" --lua-scripts="$ROOT/godot/tests/data/lua/mwgtest.omwscripts"
+  run_gd test_lua_types_d.gd --data="$WORK/lua_out" --project="$WORK/project_lua_types_d" --saves="$WORK/lua_types_d_saves" \
+    --pos=2300,2400,900 --lua-data="$ROOT/godot/tests/data/lua" --lua-scripts="$ROOT/godot/tests/data/lua/mwgtest.omwscripts"
+  run_gd test_lua_weather.gd --data="$WORK/lua_out" --project="$WORK/project_lua_weather" --saves="$WORK/lua_weather_saves" \
+    --pos=2300,2400,900 --lua-data="$ROOT/godot/tests/data/lua" --lua-scripts="$ROOT/godot/tests/data/lua/mwgtest.omwscripts"
+  run_gd test_lua_drafts.gd --data="$WORK/lua_out" --project="$WORK/project_lua_drafts" --saves="$WORK/lua_drafts_saves" \
+    --pos=2300,2400,900 --lua-data="$ROOT/godot/tests/data/lua" --lua-scripts="$ROOT/godot/tests/data/lua/mwgtest.omwscripts"
+  run_gd test_lua_reload.gd --data="$WORK/lua_out" --project="$WORK/project_lua_reload" --saves="$WORK/lua_reload_saves" \
+    --pos=2300,2400,900 --lua-data="$ROOT/godot/tests/data/lua" --lua-scripts="$ROOT/godot/tests/data/lua/mwgtest.omwscripts"
+  run_gd test_lua_teleport.gd --data="$WORK/lua_out" --project="$WORK/project_lua_teleport" --saves="$WORK/lua_teleport_saves" \
+    --pos=2300,2400,900 --lua-data="$ROOT/godot/tests/data/lua" --lua-scripts="$ROOT/godot/tests/data/lua/mwgtest.omwscripts"
+  LTC="$ROOT/godot/tests/data/lua_touch"
+  run_gd test_lua_touch.gd --data="$WORK/lua_out" --project="$WORK/project_lua_touch" --saves="$WORK/lua_touch_saves" \
+    --pos=2300,2400,900 --lua-data="$LTC" --lua-scripts="$LTC/mwgtouch.omwscripts"
   LN="$ROOT/godot/tests/data/lua_nav"
   run_gd test_lua_nav.gd --data="$WORK/lua_out" --project="$WORK/project_lua_nav" --saves="$WORK/lua_nav_saves" \
     --pos=2300,2400,900 --lua-data="$LN" --lua-scripts="$LN/mwgnav.omwscripts"
@@ -404,6 +421,14 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
     lua_cmp combat 96 "I.Combat, actorcontroller/globalcontroller, kolejka animacji (blok B)"
     lua_cmp world 97 "LevelledCreature, onNewExterior, castRenderingRay, granice agenta (blok C), createRecord (blok D)"
     lua_cmp constants 98 "tabele stałych API i core.dialogue (blok D)"
+    lua_cmp records 99 "pola rekordów types.* i core (umiejętności, frakcje, regiony, dźwięki, skrypty) (blok D)"
+    lua_cmp spells 100 "types.Actor.spells, activeSpells, zaznaczony czar (blok D)"
+    lua_cmp journal 102 "types.Player.quests i journal (blok D)"
+    lua_cmp drafts 104 "types.NPC/Creature.createRecordDraft, world.createRecord, nowy aktor w świecie, servicesOffered (blok D)"
+    lua_cmp partials 105 "przegląd symboli częściowych: czas, GameObject, typy, Cell, world.cells, Inventory, nearby, teleport do innej komórki (blok D)"
+    lua_cmp npcstats 106 "zapis statystyk NPC z jego skryptu lokalnego: atrybuty, umiejętności, dynamiczne, poziom, AI, reputacja (blok D)"
+    lua_cmp weather 103 "core.weather: magazyn pogód, pola i interpolatory, walidacja, changeWeather, stan komórki (blok D)"
+    lua_cmp types_d 101 "Door.dest*, Lockable klucz/pułapka, Container, dusza, gracz: przestępstwa, teleportacja, znak, tematy (blok D)"
     # openmw.ambient z nagraniem dźwięku obu silników (OpenAL „wave” / AudioEffectRecord) i music.lua
     if GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_amb" --case ambient --omw "$OMW" --display 89 \
          --openmw-src "$ROOT/gdextension_lua/third_party/openmw" > "$WORK/lua_compare_amb.log" 2>&1; then

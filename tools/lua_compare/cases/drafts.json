@@ -1,0 +1,9 @@
+{
+  "name": "drafts",
+  "description": "Etap 11B, blok D: types.NPC.createRecordDraft i types.Creature.createRecordDraft (szablon, pola, walidacja frakcji i rangi, usługi), world.createRecord i createObject nowego aktora, servicesOffered – OpenMW 0.51 i port.",
+  "mods": [],
+  "probe": "drafts_global.lua",
+  "builtin": true,
+  "timeout": 60,
+  "log_absent": ["Can't start", "failed. Lua error"]
+}

@@ -124,7 +124,29 @@ func _move(t: Dictionary, pos: Vector3, rot_z_deg: float, cell := "") -> void:
 	var rot := _mw_rot(t)
 	if not is_nan(rot_z_deg):
 		rot.z = deg_to_rad(rot_z_deg)
+	# PositionCell / Position: obiekt w innej komórce (albo innej komórce zewnętrznej) – World::moveObject
+	var dest := ""
+	if not cell.is_empty():
+		var c: Dictionary = main.db.find_cell("int:" + cell.to_lower())
+		dest = "int:" + cell.to_lower() if not c.is_empty() else ""
+	var n2 := _node(t)
+	var cur := _cell_key_of(n2)
+	if dest == "" and cur.begins_with("ext:"):
+		dest = "ext:%d,%d" % [int(floor(pos.x / 8192.0)), int(floor(pos.y / 8192.0))]
+	if dest != "" and cur != "" and dest != cur:
+		main.move_ref_to_cell(sid, dest, pos, rot, ref_scale(t))
+		return
 	main.state.set_ref_mw(sid, pos, rot, ref_scale(t))
+
+## Klucz komórki, w której stoi węzeł referencji („” – brak węzła).
+func _cell_key_of(n: Node) -> String:
+	if n == null or main.get("loaded") == null:
+		return ""
+	for key in main.loaded:
+		var refs: Node = main.loaded[key].get_node_or_null("Refs")
+		if refs != null and n.get_parent() == refs:
+			return String(key)
+	return ""
 
 func script_set_transform(t: Dictionary, fname: String, args: Array, c, vm) -> void:
 	if t.is_empty():

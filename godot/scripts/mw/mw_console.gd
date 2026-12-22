@@ -687,7 +687,7 @@ func _append_history_file(cm: String) -> void:
 
 
 ## RenderingManager::toggleRenderMode (konsola: twf, tw, tpg, tcb, twa; openmw.debug.toggleRenderMode). Zwraca
-## nowy stan; tryb, którego port nie rysuje (NavMesh, ActorsPaths, RecastMesh) – null.
+## nowy stan; nieznany tryb – null.
 func toggle_render_mode(mode: String) -> Variant:
 	match mode:
 		"Wireframe":
@@ -712,4 +712,10 @@ func toggle_render_mode(mode: String) -> Variant:
 			return main.debug_render.toggle("collision")
 		"Water":
 			return main.envr.toggle_water()
+		"NavMesh":
+			return main.debug_render.toggle("navmesh")
+		"ActorsPaths":
+			return main.debug_render.toggle("actors_paths")
+		"RecastMesh":
+			return main.debug_render.toggle("recast")
 	return null

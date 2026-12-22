@@ -371,6 +371,13 @@ func _animate() -> void:
 			last_changes.pop_front()
 	ap.speed_scale = speed
 	current = want
+	# CharacterController::updateIdleStormState (po refreshCurrentAnims)
+	var envr = main.get("envr") if main != null else null
+	if envr != null:
+		var g := -actor.global_basis.z
+		var busy: bool = wa != null and int(wa.state) != 0
+		preload("res://scripts/mw/mw_anim_layers.gd").update_idle_storm(preload("res://scripts/mw/mw_anim_layers.gd").of(ap), ap,
+			Vector3(g.x, -g.z, g.y), swim, busy, bool(envr.in_storm), envr.storm_dir)
 	# ruch z animacji (movementFromAnimation): w pierwszej osobie grupy bez ruchu korzenia – stała prędkość
 	var playing := String(ap.current_animation)
 	var cur := ap.get_animation(playing) if ap.has_animation(playing) else null

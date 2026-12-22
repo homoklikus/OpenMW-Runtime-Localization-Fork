@@ -96,8 +96,10 @@ func _run() -> void:
 			"szanse dźwięków regionu z danych (REGN SNAM)")
 
 	# --- pętla pogody (bez pliku – tylko stan) i pod wodą
-	au.ambient_tick("clear", true, false)
-	check(au.loop_playing("weather") == "", "bezchmurnie – bez pętli pogody")
+	au.ambient_tick(main.envr.wm.compute(12.0), true, false)
+	check(main.envr.wm.current != 0 or (au.loop_playing("weather") == "" and au.loop_playing("rain") == ""), "bezchmurnie – bez pętli pogody")
+	var wrain: Dictionary = main.envr.wm.wset(4)
+	check(String(wrain.rain_loop) == "Rain" and String(wrain.ambient_loop) == "", "Rain: pętla deszczu „Rain”, bez pętli otoczenia (Fallback)")
 
 	# --- muzyka
 	var explore := await _until(func(): return mu.current == "explore" and mu.is_playing(), 120)
