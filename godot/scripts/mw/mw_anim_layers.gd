@@ -322,6 +322,10 @@ func current_time_abs(group: String) -> float:
 		off = float(ap.get_animation(group.to_lower()).get_meta("mw_clip_start", 0.0))
 	return off + float(st.time)
 
+## Czas klipu grupy przeliczony na czas w pliku KF (podstawa grana przez AnimationPlayer).
+func clip_time_abs(group: String, t: float) -> float:
+	return t + (float(ap.get_animation(group).get_meta("mw_clip_start", 0.0)) if ap != null and ap.has_animation(group) else 0.0)
+
 func current_time(group: String) -> float:
 	var st = states.get(group.to_lower())
 	return float(st.time) if st != null else -1.0

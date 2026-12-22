@@ -164,19 +164,32 @@ func _run() -> void:
 		check(bool(r2.get("success", false)) and absf((ph0 - cb.health(pf)) - pexp) < 0.01, "NPC → gracz: %.3f (oczekiwane %.3f z %.3f)" % [ph0 - cb.health(pf), pexp, praw])
 		var ar_p := num(LS("player", "return require('openmw.interfaces').Combat.getArmorRating()"))
 		check(absf(ar_p - par) < 0.01, "pancerz gracza: Lua %.3f = GDScript %.3f" % [ar_p, par])
-		# NPC z bronią trafia NPC: zdrowie po pancerzu, krew (SpawnVfx → world.vfx.spawn)
-		var nh0: float = cb.health(nf)
-		var r3: Dictionary = cb.melee(af, nf, 1, 1.0, 0)
-		await _frames(5)
-		var nraw := float(r3.get("damage", 0.0))
-		var nexp := maxf(nraw * maxf(nraw / (nraw + ar_gd), 0.25), 1.0) if nraw > 0.0 else 0.0
-		check(bool(r3.get("success", false)) and absf((nh0 - cb.health(nf)) - nexp) < 0.01, "NPC → NPC: %.3f (oczekiwane %.3f z %.3f)" % [nh0 - cb.health(nf), nexp, nraw])
+		# NPC z bronią trafia NPC: zdrowie po pancerzu, krew (SpawnVfx → world.vfx.spawn). Ofiara z tarczą może losowo
+		# zablokować cios (blockMeleeAttack: obrażenia 0, bez krwi) – ciosy do pierwszego niezablokowanego
+		var r3 := {}
+		var spawned := func(): return lh.ext.vfx_log.filter(func(e): return e[0] == "spawn")
+		for k in 60:
+			cb.set_health(nf, 1000.0)
+			var sp0: int = spawned.call().size()
+			var nh0: float = cb.health(nf)
+			r3 = cb.melee(af, nf, 1, 1.0, 0)
+			await _frames(5)
+			var nraw := float(r3.get("damage", 0.0))
+			var ar_now: float = cb.armor_rating(nf)          # zużycie pancerza i tarczy zmienia ocenę
+			if bool(r3.get("blocked", false)):
+				await _frames(20)
+				check(nraw == 0.0 and is_equal_approx(cb.health(nf), nh0) and spawned.call().size() == sp0, "cios zablokowany tarczą: bez obrażeń i krwi (%s)" % [r3])
+				continue
+			var nexp := maxf(nraw * maxf(nraw / (nraw + ar_now), 0.25), 1.0)
+			check(bool(r3.get("success", false)) and nraw > 0.0 and absf((nh0 - cb.health(nf)) - nexp) < 0.01, "NPC → NPC: %.3f (oczekiwane %.3f z %.3f)" % [nh0 - cb.health(nf), nexp, nraw])
+			break
+		check(not r3.is_empty() and not bool(r3.get("blocked", false)), "NPC → NPC: cios niezablokowany w 60 próbach")
 		# zdarzenie lokalne → globalne SpawnVfx: kilka klatek; na szybkim sprzęcie – czekanie do 2 s
-		var vl: Array = lh.ext.vfx_log.filter(func(e): return e[0] == "spawn")
+		var vl: Array = spawned.call()
 		var t_vfx := Time.get_ticks_msec() + 2000
 		while vl.is_empty() and Time.get_ticks_msec() < t_vfx:
 			await _frames(1)
-			vl = lh.ext.vfx_log.filter(func(e): return e[0] == "spawn")
+			vl = spawned.call()
 		check(not vl.is_empty() and String(vl.back()[1]).ends_with("hard_particles.glb") and bool(vl.back()[3]), "krew trafienia: world.vfx.spawn (%s)" % [vl.back() if not vl.is_empty() else null])
 
 	# --- actorcontroller: ModifyStat, globalcontroller: ModifyItemCondition, Lock/Unlock
@@ -309,4 +322,8 @@ func inv_has_health(e: Dictionary) -> bool:
 
 func _finish() -> void:
 	print("RESULT ", JSON.stringify({"test": "lua_combat", "checks": checks, "failures": failures}))
+	# wyjście jak main.request_quit: dźwięki zatrzymane i zwolnione przed końcem (inaczej losowy wyciek AudioStreamPlayback)
+	if main != null and main._stop_all_audio():
+		await create_timer(0.1, true, false, true).timeout
+		await process_frame
 	quit(1 if failures.size() > 0 else 0)

@@ -1,0 +1,9 @@
+{
+ "name": "content",
+ "description": "Etap 11B: openmw.content (skrypty LOAD) – wszystkie magazyny rekordów, GMST, zmienne globalne, fallbacki: odczyt, tworzenie z tabeli i szablonu, kopie, zmiany pól, usuwanie, komunikaty błędów i skutki w grze – OpenMW 0.51 i port.",
+ "probe": "content_global.lua",
+ "probe_load": "content_load.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": ["SCRIPT ERROR"]
+}

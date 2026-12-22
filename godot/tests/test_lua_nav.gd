@@ -159,6 +159,10 @@ func _run() -> void:
 	var top := Vector3(pp.x, pp.y, pp.z + 600.0)
 	var low := Vector3(pp.x, pp.y, pp.z - 600.0)
 	await _ray("down_ignore", top, low, true)
+	for _w in 300:                                      # widok 1. osoby gotowy (pod obciążeniem później niż po 30 klatkach)
+		if String(main.player_camera().mode) == "first" and main.player_body != null:
+			break
+		await _frames(1)
 	await _ray("fp_self", top, low, false)              # pierwsza osoba: model 3. osoby nie jest rysowany
 	LS("local c=require('openmw.camera'); c.setMode(c.MODE.ThirdPerson, true)")
 	await _frames(20)
@@ -270,7 +274,8 @@ func _run() -> void:
 	var first = LS(NAV + "return (n.findPath(s.position, %s, %s))" % [idst, own])
 	var isdef: bool = nm.is_default_bounds(int(pb.shape), pb.half)
 	if not isdef:
-		check(first == 3, "wnętrze: siatka granic gracza w budowie – StartPolygonNotFound (%s)" % [first])
+		# siatki granic aktorów budowane po siatce komórki (_prebake_variants): w budowie albo gotowa
+		check(first == 3 or first == 0 or first == 1, "wnętrze: siatka granic gracza w budowie albo gotowa (%s)" % [first])
 		var t0 := Time.get_ticks_msec()
 		var vk: String = lh._player_cell_key() + "|" + nm.bounds_key(int(pb.shape), pb.half)
 		while Time.get_ticks_msec() - t0 < 30000 and not (nm._variants.has(vk) and String(nm._variants[vk].state) == "ok"):
@@ -278,7 +283,9 @@ func _run() -> void:
 		check(nm._variants.has(vk) and String(nm._variants[vk].state) == "ok", "siatka dla granic gracza wypieczona")
 		check(is_equal_approx(nm._variants[vk].nm.agent_radius, nm.agent_radius(int(pb.shape), pb.half) / MWCoords.UNITS_PER_METER),
 			"promień agenta siatki = getAgentRadius(granice)")
-	var after = LS(NAV + "return (n.findPath(s.position, %s, %s))" % [idst, own])
+	# start z najbliższego punktu siatki: we wnętrzu bez podłogi siatka jest na wodzie, dalej niż 4 × półwymiary agenta
+	# (findSmoothPath: poza tym zasięgiem – StartPolygonNotFound, jak w OpenMW)
+	var after = LS(NAV + "local b=%s; b.searchAreaHalfExtents=u.vector3(3000, 3000, 3000); local a = n.findNearestNavMeshPosition(s.position, b); if a == nil then return 'nonav' end; return (n.findPath(a, a + u.vector3(20, 10, 0), %s))" % [own, own])
 	check(after == 0 or after == 1, "wnętrze: findPath z granicami gracza (%s)" % [after])
 	var dflt = LS(NAV + "local a = n.findNearestNavMeshPosition(s.position, {searchAreaHalfExtents=u.vector3(3000, 3000, 3000)}); if a == nil then return 'nonav' end; local p2 = n.findRandomPointAroundCircle(a, 150); if p2 == nil then return 'nornd' end; return (n.findPath(a, p2))")
 	check(str(dflt) == "0" or str(dflt) == "1", "wnętrze (dane syntetyczne bez podłogi – siatka na wodzie): findPath domyślny między punktami siatki (%s)" % [dflt])
@@ -318,4 +325,8 @@ func _mesh(rects: Array, o: Vector3) -> NavigationMesh:
 
 func _finish() -> void:
 	print("RESULT ", JSON.stringify({"test": "lua_nav", "checks": checks, "failures": failures}))
+	# wyjście jak main.request_quit: dźwięki zatrzymane i zwolnione przed końcem (inaczej losowy wyciek AudioStreamPlayback)
+	if main != null and main._stop_all_audio():
+		await create_timer(0.1, true, false, true).timeout
+		await process_frame
 	quit(1 if failures.size() > 0 else 0)

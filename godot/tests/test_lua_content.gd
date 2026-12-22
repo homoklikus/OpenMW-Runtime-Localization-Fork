@@ -60,7 +60,7 @@ func _run() -> void:
 	var l0: String = ld[0] if ld.size() > 0 else ""
 	print("LOADOUT ", l0)
 	check(l0.contains("empty=") and l0.contains("ID cannot be empty"), "pusty identyfikator – błąd")
-	check(l0.contains("badfield=") and l0.contains("Can't set property 'notAField'"), "nieznane pole – błąd")
+	check(l0.contains("badfield=") and l0.contains("no defined new_index operation on usertype"), "nieznane pole – błąd")
 	check(l0.contains("EffectParams require a valid magic effect id"), "nieznany efekt – błąd")
 	check(l0.contains("invalid range type"), "zły zasięg efektu – błąd")
 	check(l0.contains("gmst=2.5,3,hello"), "GMST: float, int, tekst")
@@ -118,4 +118,8 @@ func _run() -> void:
 
 func _finish() -> void:
 	print("RESULT ", JSON.stringify({"test": "lua_content", "checks": checks, "failures": failures}))
+	# wyjście jak main.request_quit: dźwięki zatrzymane i zwolnione przed końcem (inaczej losowy wyciek AudioStreamPlayback)
+	if main != null and main._stop_all_audio():
+		await create_timer(0.1, true, false, true).timeout
+		await process_frame
 	quit(1 if failures.size() > 0 else 0)

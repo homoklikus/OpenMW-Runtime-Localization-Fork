@@ -212,7 +212,7 @@ func build_record(choice: Dictionary) -> Dictionary:
 		var pid := String(p).to_lower()
 		if not records.record("spell", pid).is_empty() and not pid in spells:
 			spells.append(pid)
-	var st := {"name": String(choice.get("name", "")), "race": String(choice.get("race", "")).to_lower(),
+	var st := {"name": String(choice.get("name", "")) if String(choice.get("name", "")) != "" else String(player_rec.get("name", "")), "race": String(choice.get("race", "")).to_lower(),
 		"female": bool(choice.get("female", false)), "class": String(choice.get("class", "")).to_lower(),
 		"birthsign": "", "head": String(choice.get("head", "")).to_lower(), "hair": String(choice.get("hair", "")).to_lower(),
 		"level": maxi(1, int(player_rec.get("level", 1))), "attributes": attrs, "skills": skills, "spells": spells,
@@ -284,7 +284,7 @@ func build(choice: Dictionary, flags := {"race": true, "class": true}) -> Dictio
 	for sid in auto_player_spells(attrs, skills, race):
 		if not sid in spells:
 			spells.append(sid)
-	var st := {"name": String(choice.get("name", "")), "race": String(choice.get("race", "")).to_lower(),
+	var st := {"name": String(choice.get("name", "")) if String(choice.get("name", "")) != "" else String(player_rec.get("name", "")), "race": String(choice.get("race", "")).to_lower(),
 		"female": female, "class": String(choice.get("class", "")).to_lower(),
 		"birthsign": String(choice.get("birthsign", "")).to_lower(),
 		"head": String(choice.get("head", "")).to_lower(), "hair": String(choice.get("hair", "")).to_lower(),

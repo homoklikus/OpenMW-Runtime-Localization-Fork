@@ -65,6 +65,12 @@ static func mod_of(e: InputEventWithModifiers) -> int:
 		m |= KMOD_LALT
 	if e.meta_pressed:
 		m |= KMOD_LGUI
+	# SDL_SendKeyboardKey: stan modyfikatorów zmieniony, zanim powstanie zdarzenie – wciśnięty Shift ma już KMOD_SHIFT,
+	# puszczony już go nie ma (w Godocie flaga własnego klawisza jest odwrotna)
+	if e is InputEventKey:
+		var own: int = {KEY_SHIFT: KMOD_LSHIFT, KEY_CTRL: KMOD_LCTRL, KEY_ALT: KMOD_LALT, KEY_META: KMOD_LGUI}.get(e.physical_keycode, 0)
+		if own != 0:
+			m = (m | own) if e.pressed else (m & ~own)
 	return m
 
 ## SDL_GetModState z bieżącego stanu klawiatury.

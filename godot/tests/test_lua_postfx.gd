@@ -2,7 +2,7 @@ extends SceneTree
 ## Etap 11B, blok D: openmw.postprocessing i techniki .omwfx (MWPostprocessing + MWPostFX na kompozytorze).
 ##  * load: technika z VFS (shaders/<nazwa>.omwfx), pola name/description/author/version, błąd wczytania
 ##    (brak pliku, błąd GLSL), wbudowane techniki OpenMW (adjustments, bloomlinear);
-##  * [Post Processing] enabled = false (domyślnie, jak OpenMW): enable → błąd akcji, łańcuch pusty;
+##  * [Post Processing] enabled = false (domyślnie, jak OpenMW): technika w łańcuchu, ale nie wykonywana;
 ##  * włączona: odwrócenie kolorów na obrazie (piksele ≈ 1 − przed), uniform niestatyczny (setFloat, setVector3,
 ##    setFloatArray z kontrolą rozmiaru), uniform statyczny bez zmian, disable, kolejność łańcucha (enable(pos)),
 ##    isEnabled z akcją w kolejce, dwa przebiegi z render targetem, flagi (disable_interiors).
@@ -85,8 +85,12 @@ func _run() -> void:
 	main.settings["post_processing"] = false
 	L("pp.load('mwg_invert'):enable()")
 	await _frames(3)
-	check(Array(logbuf).any(func(l): return String(l).contains("Failed enabling shader 'mwg_invert'")), "post-processing wyłączony: enable – błąd")
-	check(L("return #pp.getChain()") == 0, "łańcuch pusty")
+	# enableTechnique nie sprawdza ustawienia (porównanie tools/lua_compare localapi) – łańcuch jest, obraz bez zmian
+	check(L("return #pp.getChain()") == 1 and str(L("return tostring(pp.load('mwg_invert'):isEnabled())")) == "true", "post-processing wyłączony: technika w łańcuchu")
+	check(main.lua_host.ext.postprocessing.fx == null or main.lua_host.ext.postprocessing.fx.chain.is_empty(), "wyłączony: łańcuch nie jest wykonywany")
+	L("pp.load('mwg_invert'):disable()")
+	await _frames(3)
+	check(L("return #pp.getChain()") == 0, "łańcuch pusty po disable")
 	# --- włączony
 	main.settings["post_processing"] = true
 	await _frames(5)
@@ -251,4 +255,8 @@ func _run() -> void:
 
 func _finish() -> void:
 	print("RESULT ", JSON.stringify({"test": "lua_postfx", "checks": checks, "failures": failures}))
+	# wyjście jak main.request_quit: dźwięki zatrzymane i zwolnione przed końcem (inaczej losowy wyciek AudioStreamPlayback)
+	if main != null and main._stop_all_audio():
+		await create_timer(0.1, true, false, true).timeout
+		await process_frame
 	quit(1 if failures.size() > 0 else 0)

@@ -1,0 +1,9 @@
+{
+ "name": "inputev",
+ "description": "Etap 11B: zdarzenia wejścia (xdotool, ekran Xvfb): ui.MouseEvent, onKeyPress/onKeyRelease, onMouseButtonPress/Release, onMouseWheel, openmw.input – OpenMW 0.51 i port.",
+ "probe": "controls_global.lua",
+ "probe_player": "inputev_player.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": ["Can't start", "SCRIPT ERROR"]
+}

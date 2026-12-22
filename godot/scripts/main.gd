@@ -3331,7 +3331,7 @@ func _process(_d: float) -> void:
 	if interior.is_empty():
 		var g := MWCoords.cell_of(player.global_position)
 		var c := db.get_cell(db.exterior_key(g))
-		var reg := String(c.get("region", ""))
+		var reg := _str_or(c.get("region"))
 		if reg != current_region:
 			current_region = reg
 			envr.set_region(reg)
@@ -4912,7 +4912,11 @@ func save_header() -> Dictionary:
 	if man is Dictionary:
 		for c in man.get("content", []):
 			content.append({"name": c.get("name", ""), "sha256": c.get("sha256", "")})
-	return {"profile": arg("profile", "default"), "character": "", "content": content,
+	# SavedGame::mContentFiles: wszystkie wpisy content= (także .omwscripts i builtin.omwscripts)
+	var files: Array = content.map(func(c): return String(c.name))
+	if lua_host != null and lua_host.enabled:
+		files = lua_host.lua_call("content.list", [])
+	return {"profile": arg("profile", "default"), "character": "", "content": content, "content_files": files,
 		"base_fingerprint": JSON.stringify(content).sha256_text(), "world_format": 1,
 		"created": Time.get_datetime_string_from_system(), "created_unix": Time.get_unix_time_from_system(), "game": "OpenMWGodot"}
 
@@ -5037,7 +5041,7 @@ func _apply_state() -> void:
 	var lx: Array = pl.get("last_exterior", [])
 	if not inter.is_empty() and lx.size() == 3:
 		reg_at = MWCoords.mw_to_godot(Vector3(lx[0], lx[1], lx[2]))
-	var reg_id := String(db.get_cell(db.exterior_key(MWCoords.cell_of(reg_at))).get("region", "")) \
+	var reg_id := _str_or(db.get_cell(db.exterior_key(MWCoords.cell_of(reg_at))).get("region")) \
 		if inter.is_empty() or lx.size() == 3 else current_region
 	var wst = state.time.get("weather", {})
 	envr.restore_weather(wst if wst is Dictionary else {}, reg_id)
@@ -5085,8 +5089,21 @@ func write_scripts_report() -> void:
 		DirAccess.rename_absolute(path + ".tmp", path)
 
 ## Referencja z danych bazowych (wczytane komórki) – pozycja startowa dla skryptów.
+## Pole tekstowe rekordu; null (np. komórka zewnętrzna bez regionu) → „”.
+static func _str_or(v) -> String:
+	return v if v is String else ""
+
 func base_ref(sid: String) -> Dictionary:
-	for key in loaded:
+	return _base_ref_hit(sid)[0]
+
+## Klucz komórki z danych, w której jest referencja („” – brak we wczytanych i odwiedzonych przez Lua).
+func base_ref_cell(sid: String) -> String:
+	return _base_ref_hit(sid)[1]
+
+var far_cells := {}            # komórki spoza sceny, których obiekty czytał Lua (GCell:getAll – CellStore::load)
+
+func _base_ref_hit(sid: String) -> Array:
+	for key in (loaded if far_cells.is_empty() else loaded.keys() + far_cells.keys()):
 		var refs: Array = db.get_cell(key).get("refs", [])
 		# indeks sid → pierwsza referencja komórki (lista refs komórki nie zmienia się po zbudowaniu w MWWorldDB)
 		var e = _base_ref_index.get(key)
@@ -5100,8 +5117,8 @@ func base_ref(sid: String) -> Dictionary:
 			_base_ref_index[key] = e
 		var hit = (e[2] as Dictionary).get(sid)
 		if hit != null:
-			return hit
-	return {}
+			return [hit, String(key)]
+	return [{}, ""]
 
 var _base_ref_index := {}
 
@@ -5196,14 +5213,7 @@ func move_ref_to_cell(sid: String, cell_key: String, pos: Vector3, rot: Vector3,
 	if base.is_empty() and not state.refs.get(sid, {}).has("ref"):
 		push_warning("move_ref_to_cell: brak referencji %s" % sid)
 		return
-	var from := ""
-	for k in loaded:                                   # komórka z danych, w której stoi referencja
-		for r in db.get_cell(k).get("refs", []):
-			if String(r.get("sid", "")) == sid:
-				from = String(k)
-				break
-		if from != "":
-			break
+	var from := base_ref_cell(sid)                     # komórka z danych, w której stoi referencja
 	state.move_ref(sid, key, base, pos, rot, scale, from)
 
 ## Menu pauzy (Esc): wróć, szybki zapis/odczyt, wyjście. Szkielet UI etapu 0.
@@ -5830,7 +5840,7 @@ func cell_name_for_save() -> String:
 	var n := String(c.get("name", ""))
 	if not n.is_empty():
 		return n
-	var reg := String(c.get("region", current_region)).to_lower()
+	var reg := _str_or(c.get("region", current_region)).to_lower()
 	return String(envr.regions.get(reg, {}).get("name", reg))
 
 ## Zrzut do zapisu jak StateManager::writeScreenshot (518×266, JPEG): sama scena, bez interfejsu.
@@ -5929,11 +5939,22 @@ func missing_content_files(path: String) -> Array:
 	if raw.has("error"):
 		return []
 	var cur := {}
-	for c in save_header().get("content", []):
+	var hd := save_header()
+	for c in hd.get("content", []):
 		cur[String(c.get("name", "")).to_lower()] = true
+	for n in hd.content_files:
+		cur[String(n).to_lower()] = true
+	var lua_on: bool = lua_host != null and lua_host.enabled
 	var out := []
-	for c in ((raw.get("header", {}) as Dictionary).get("content", []) as Array):
-		var n := String(c.get("name", ""))
+	var h: Dictionary = raw.get("header", {})
+	# pliki konwersji (content – z odciskami) i pełna lista SavedGame::mContentFiles (content_files)
+	var names: Array = (h.get("content", []) as Array).map(func(c): return String(c.get("name", "")))
+	for x in h.get("content_files", []):
+		if not names.has(String(x)):
+			names.append(String(x))
+	for n: String in names:
+		if n.to_lower() == "builtin.omwscripts" or (n.to_lower().ends_with(".omwscripts") and not lua_on):
+			continue                               # wbudowane skrypty i skrypty przy wyłączonym Lua – nie są brakiem moda
 		if not n.is_empty() and not cur.has(n.to_lower()):
 			out.append(n)
 	return out

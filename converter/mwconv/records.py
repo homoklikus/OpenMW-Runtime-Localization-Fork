@@ -668,9 +668,11 @@ def export(store: dict, wdir, write_json, extra_index: Optional[dict] = None) ->
     counts = {}
     types = {}
     bad: list = []
+    # kolejność rekordów = kolejność wczytania (MWWorld::TypedDynamicStore::mShared) – widoczna w Lua (records[i])
+    # i w przeglądach magazynu (części ciała, czary startowe, skrypty startowe)
     for typ, fname in FILES.items():
         bucket = store.get(typ, {})
-        write_json(wdir / "records" / f"{fname}.json", _finite({k: bucket[k] for k in sorted(bucket)}, bad))
+        write_json(wdir / "records" / f"{fname}.json", _finite(bucket, bad))
         counts[typ] = len(bucket)
         types[typ] = {"file": f"{fname}.json", "count": len(bucket), "schema": SCHEMA_VERSION}
     write_json(wdir / "records" / "index.json", {

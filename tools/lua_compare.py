@@ -31,7 +31,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 HERE = ROOT / "tools" / "lua_compare"
 CELL = "Lua Test Hall"
-ANNEX = "Lua Test Annex"     # pusta komórka – cel drzwi z teleportem (types.Door.destCell)
+ANNEX = "Lua Test Annex"     # niewczytana komórka – cel drzwi z teleportem (types.Door.destCell)
+FIELD_GRID = "5,6"           # nazwana komórka zewnętrzna „Lua Test Field”
 CONTENT = "mwg_luacmp.esm"
 
 
@@ -60,7 +61,7 @@ def prepare_case(work: Path, case: dict, openmw_src: Path) -> Path:
                        default_gmsts=openmw_src / "apps/opencs/model/world/defaultgmsts.cpp")
     out = work / f"port_{case['name']}"
     r = subprocess.run([sys.executable, "-m", "mwconv", "convert", "--data", str(work / "data"), "--content", CONTENT,
-                        "--content", g["name"], "--cell", CELL, "--cell", ANNEX, "--out", str(out)], cwd=ROOT / "converter",
+                        "--content", g["name"], "--cell", CELL, "--cell", ANNEX, "--grid", FIELD_GRID, "--out", str(out)], cwd=ROOT / "converter",
                        capture_output=True, text=True)
     if r.returncode != 0:
         raise SystemExit("konwersja: " + r.stderr[-2000:])
@@ -78,6 +79,12 @@ def _probe_dir(work: Path, case: dict) -> Path:
     if case.get("probe_custom"):           # sonda lokalna dołączana przez sondę globalną (obj:addScript)
         shutil.copy2(HERE / "probes" / case["probe_custom"], d / "scripts" / "rlfprobe" / "custom.lua")
         lines += "CUSTOM: scripts/rlfprobe/custom.lua\n"
+    if case.get("probe_menu"):             # sonda MENU (openmw.menu)
+        shutil.copy2(HERE / "probes" / case["probe_menu"], d / "scripts" / "rlfprobe" / "menu.lua")
+        lines += "MENU: scripts/rlfprobe/menu.lua\n"
+    if case.get("probe_load"):             # sonda LOAD (openmw.content)
+        shutil.copy2(HERE / "probes" / case["probe_load"], d / "scripts" / "rlfprobe" / "load.lua")
+        lines += "LOAD: scripts/rlfprobe/load.lua\n"
     (d / "rlfprobe.omwscripts").write_text(lines, encoding="utf-8")
     return d
 
@@ -90,7 +97,7 @@ def prepare(work: Path, openmw_src: Path) -> None:
     write_luacmp(data, openmw_src / "apps/opencs/model/world/defaultgmsts.cpp")
     out = work / "port"
     r = subprocess.run([sys.executable, "-m", "mwconv", "convert", "--data", str(data), "--content", CONTENT,
-                        "--cell", CELL, "--cell", ANNEX, "--out", str(out)], cwd=ROOT / "converter", capture_output=True, text=True)
+                        "--cell", CELL, "--cell", ANNEX, "--grid", FIELD_GRID, "--out", str(out)], cwd=ROOT / "converter", capture_output=True, text=True)
     if r.returncode != 0:
         raise SystemExit("konwersja: " + r.stderr[-2000:])
     print("prepare: gotowe", data, out)
@@ -119,6 +126,33 @@ def _shots(log: Path, display: int, prefix: Path, taken: set) -> None:
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, check=False)
 
 
+def _input(log: Path, display: int, state: dict) -> None:
+    """Wiersze sondy „RLF_INPUT <polecenie xdotool>” → zdarzenia XTEST na ekranie Xvfb porównania (nigdy na ekranie
+    użytkownika). „@x,y” w poleceniu mousemove – położenie względem okna silnika."""
+    if not log.is_file():
+        return
+    env = dict(os.environ, DISPLAY=f":{display}")
+    lines = re.findall(r"RLF_INPUT ([^\r\n]+)", log.read_text(errors="replace"))
+    for cmd in lines[state.get("n", 0):]:
+        state["n"] = state.get("n", 0) + 1
+        if "win" not in state:
+            ids = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", ".+"], env=env, capture_output=True,
+                                 text=True, timeout=20).stdout.split()
+            best = (0, None, 0, 0)
+            for w in ids:
+                g = subprocess.run(["xdotool", "getwindowgeometry", "--shell", w], env=env, capture_output=True, text=True).stdout
+                v = dict(x.split("=", 1) for x in g.split() if "=" in x)
+                area = int(v.get("WIDTH", 0)) * int(v.get("HEIGHT", 0))
+                if area > best[0]:
+                    best = (area, w, int(v["X"]), int(v["Y"]))
+            state["win"] = best
+            if best[1]:
+                subprocess.run(["xdotool", "windowfocus", best[1]], env=env, capture_output=True)
+                time.sleep(0.3)
+        cmd = re.sub(r"@(\d+),(\d+)", lambda m: f"{int(m[1]) + state['win'][2]} {int(m[2]) + state['win'][3]}", cmd)
+        subprocess.run(["xdotool", *cmd.split()], env=env, capture_output=True, timeout=20, check=False)
+
+
 def _has_marker(log: Path, marker: str) -> bool:
     """Znacznik końca jako całe słowo: „RLF_LUA DONE” nie może pasować do „RLF_LUA DONE_G” sondy globalnej
     (wcześniej koniec był ogłaszany przed wypisaniem wyników sondy gracza – wyniki niepełne przy obciążeniu)."""
@@ -128,7 +162,10 @@ def _has_marker(log: Path, marker: str) -> bool:
 def _wait(proc, log: Path, timeout: float, done_marker: str, display: int = 0, shot_prefix: Path | None = None) -> str:
     end = time.time() + timeout
     taken: set = set()
+    keys: dict = {}
     while time.time() < end:
+        if display:
+            _input(log, display, keys)
         if shot_prefix is not None:
             _shots(log, display, shot_prefix, taken)
         if proc.poll() is not None:
@@ -138,7 +175,7 @@ def _wait(proc, log: Path, timeout: float, done_marker: str, display: int = 0, s
         if _has_marker(log, done_marker):
             time.sleep(1.0)
             return "done"
-        time.sleep(0.5)
+        time.sleep(0.1 if keys else 0.5)
     return "timeout"
 
 
@@ -231,14 +268,22 @@ def audio_segments(path: Path) -> list:
     return out
 
 
-def audio_filter_latency(segs: list, windows: list) -> tuple:
+def stream_frame_time(log: Path) -> float:
+    """Czas klatki, w której grała muzyka (wiersz RLF_STREAM_FRAME sondy); bez pomiaru 0."""
+    m = re.findall(r"RLF_STREAM_FRAME ([0-9.]+)", log.read_text(errors="replace")) if log.is_file() else []
+    return float(m[-1]) if m else 0.0
+
+
+def audio_filter_latency(segs: list, windows: list, frame: float = 0.0) -> tuple:
     """Usuwa krótkie segmenty dźwięku, którego zatrzymanie następuje w następnej klatce po starcie (np. streamMusic
     zatrzymane przez music.lua): czy cokolwiek zabrzmi, zależy wyłącznie od opóźnienia wyjścia dźwięku silnika
     (OpenAL Soft buforuje strumień, Godot miesza od razu), a nie od semantyki API. Okno: częstotliwość (±4 %)
-    i maksymalna długość – dłuższy segment tej częstotliwości nadal jest porównywany."""
+    i maksymalna długość (max_dur albo max_dur_frame – zapas ponad zmierzony czas klatki) – dłuższy segment tej
+    częstotliwości nadal jest porównywany."""
     kept, dropped = [], []
     for x in segs:
-        if any(abs(x["freq"] - w["freq"]) <= 0.04 * w["freq"] and x["dur"] <= w["max_dur"] for w in windows):
+        if any(abs(x["freq"] - w["freq"]) <= 0.04 * w["freq"] and x["dur"] <= (w["max_dur_frame"] + frame if "max_dur_frame" in w else w["max_dur"])
+               for w in windows):
             dropped.append(x)
         else:
             kept.append(x)
@@ -310,6 +355,10 @@ def run_omw(work: Path, case: dict, omw: Path, display: int, timeout: float) -> 
         env["ALSOFT_DRIVERS"] = "wave"
     else:
         cmd.append("--no-sound")
+        if case.get("sound"):
+            # dźwięk włączony bez nagrania (OpenAL „null”) – isSoundPlaying itd. bez urządzenia
+            cmd.remove("--no-sound")
+            env["ALSOFT_DRIVERS"] = "null"
     log = work / f"{case['name']}.omw.log"
     x = _xvfb(display)
     try:
@@ -410,8 +459,8 @@ def diff(work: Path, case: dict) -> dict:
             audio = {"openmw": audio_segments(wa), "openmwgodot": audio_segments(wb)}
             win = case.get("audio_latency_windows") or []
             if win:
-                sa, da = audio_filter_latency(audio["openmw"], win)
-                sb, db = audio_filter_latency(audio["openmwgodot"], win)
+                sa, da = audio_filter_latency(audio["openmw"], win, stream_frame_time(work / f"{case['name']}.omw.log"))
+                sb, db = audio_filter_latency(audio["openmwgodot"], win, stream_frame_time(work / f"{case['name']}.godot.log"))
                 audio["latency_ignored"] = {"openmw": da, "openmwgodot": db}
             else:
                 sa, sb = audio["openmw"], audio["openmwgodot"]

@@ -185,9 +185,18 @@ func look(yaw: float, pitch: float) -> void:
 	actor.rotate_y(-yaw)
 	cam.rotation.x = clampf(cam.rotation.x - pitch, -1.5, 1.5)
 
+static func _bound(e: InputEvent) -> bool:
+	for a in InputMap.get_actions():
+		if not String(a).begins_with("ui_") and e.is_action(a):
+			return true
+	return false
+
 func _input(e: InputEvent) -> void:
-	# MouseManager::mouseMoved, BindingsManager::actionValueChanged: każde wejście zeruje czas bezczynności
-	if camera != null and (e is InputEventMouseMotion or e is InputEventKey or e is InputEventMouseButton \
+	# MouseManager::mouseMoved zeruje czas bezczynności; klawisze i przyciski myszy – tylko przypisane do akcji
+	# (BindingsManager::actionValueChanged – zmiana wartości kanału)
+	if (e is InputEventKey or e is InputEventMouseButton) and (e.is_echo() or not _bound(e)):
+		pass
+	elif camera != null and (e is InputEventMouseMotion or e is InputEventKey or e is InputEventMouseButton \
 			or e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf((e as InputEventJoypadMotion).axis_value) > 0.2)):
 		camera.note_input()
 

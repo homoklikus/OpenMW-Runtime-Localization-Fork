@@ -977,6 +977,10 @@ namespace mwlua
             LocalScripts* ls = cp->local(id);
             return ls != nullptr && ls->hasScript(scriptId);
         };
+        n["isAutoStartedScript"] = [cp](const std::string& id, int scriptId) {
+            LocalScripts* ls = cp->local(id);
+            return ls != nullptr && ls->getAutoStartConf().count(scriptId) > 0;
+        };
         n["removeScript"] = [cp](const std::string& id, int scriptId) {
             if (LocalScripts* ls = cp->local(id))
                 ls->removeScript(scriptId);

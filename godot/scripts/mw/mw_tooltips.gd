@@ -890,7 +890,7 @@ func birthsign_tip(sign: Dictionary) -> Dictionary:
 func magic_effect_tip(id: int) -> Dictionary:
 	var mg: Dictionary = main.magic.effect(id)
 	var icon := String(mg.get("icon", ""))
-	return {"type": "layout", "layout": "magic_effect", "name": _t("sEffect" + String(mg.get("name", "")).replace(" ", ""), String(mg.get("name", ""))),
+	return {"type": "layout", "layout": "magic_effect", "name": main.magic.effect_label(main.magic.records, mg, _t),
 		"school": "%s: %s" % [_t("sSchool", "School"), _skill_name(int(mg.get("school_skill", 11)))],
 		"description": _desc("MGEF", str(id), String(mg.get("description", ""))),
 		"image": preload("res://scripts/mw/mw_hud.gd").big_icon(icon) if not icon.is_empty() else ""}
@@ -922,7 +922,7 @@ func effect_icon_info(id: int) -> Dictionary:
 		for x in src.effects:
 			if int(x.get("effect", -1)) == id:
 				lines.append(String(src.name) + _arg_name(mg, x) + _magnitude_text(mg, float(x.get("min", 0)), id))
-	return {"caption": _t("sEffect" + String(mg.get("name", "")).replace(" ", ""), String(mg.get("name", ""))),
+	return {"caption": main.magic.effect_label(main.magic.records, mg, _t),
 		"icon": String(mg.get("icon", "")), "image_size": 16, "text": "\n".join(lines), "word_wrap": false}
 
 func _constant_sources(me: Dictionary) -> Array:

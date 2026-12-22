@@ -1,0 +1,9 @@
+{
+ "name": "menu",
+ "description": "Etap 11B: openmw.menu (skrypty MENU) – stan gry, zapis z obsługi zdarzenia, lista i opis zapisów, wczytanie, usunięcie, komunikaty błędów, onStateChanged – OpenMW 0.51 i port.",
+ "probe": "menu_global.lua",
+ "probe_menu": "menu_menu.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": ["Can't start", "SCRIPT ERROR"]
+}

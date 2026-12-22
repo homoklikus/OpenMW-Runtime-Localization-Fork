@@ -30,6 +30,9 @@ local function str(v, fn, n)
     return v
 end
 
+-- VFS::Path::Normalized
+local function file(v, fn) return (string.gsub(string.lower(str(v, fn, 1)), '\\', '/')) end
+
 local ambient = nil
 function M.ambient()
     if ambient then return ambient end
@@ -38,23 +41,23 @@ function M.ambient()
         host('sound.play', '', string.lower(str(soundId, 'playSound', 1)), playArgs(options))
     end
     api.playSoundFile = function(fileName, options)
-        host('sound.playFile', '', str(fileName, 'playSoundFile', 1), playArgs(options))
+        host('sound.playFile', '', file(fileName, 'playSoundFile'), playArgs(options))
     end
     api.stopSound = function(soundId) host('sound.stop', '', string.lower(str(soundId, 'stopSound', 1))) end
-    api.stopSoundFile = function(fileName) host('sound.stopFile', '', str(fileName, 'stopSoundFile', 1)) end
+    api.stopSoundFile = function(fileName) host('sound.stopFile', '', file(fileName, 'stopSoundFile')) end
     api.isSoundPlaying = function(soundId)
         return host('sound.isPlaying', '', string.lower(str(soundId, 'isSoundPlaying', 1)))
     end
     api.isSoundFilePlaying = function(fileName)
-        return host('sound.isFilePlaying', '', str(fileName, 'isSoundFilePlaying', 1))
+        return host('sound.isFilePlaying', '', file(fileName, 'isSoundFilePlaying'))
     end
     api.streamMusic = function(fileName, options)
         local fade = 1
         if options ~= nil and options.fadeOut ~= nil then fade = tonumber(options.fadeOut) or 1 end
-        host('music.stream', str(fileName, 'streamMusic', 1), fade)
+        host('music.stream', file(fileName, 'streamMusic'), fade)
     end
     api.say = function(fileName, text)
-        host('sound.say', '', str(fileName, 'say', 1), text)
+        host('sound.say', '', file(fileName, 'say'), text)
     end
     api.stopSay = function() host('sound.stopSay', '') end
     api.isSayActive = function() return host('sound.isSayActive', '') end
@@ -64,13 +67,17 @@ function M.ambient()
     return ambient
 end
 
+-- objectvariant.cpp: ObjectVariant(sol::object)
+local function checkObj(o)
+    if not isObject(o) then error('Expected game object, got: ' .. tostring(o), 0) end
+end
 local function mutableObj(o)
-    if not isObject(o) then error('Invalid object', 3) end
-    if objectKind(o) == K_LOCAL then error('Local scripts can only modify object they are attached to.', 3) end
+    checkObj(o)
+    if objectKind(o) == K_LOCAL then error('Local scripts can only modify object they are attached to.', 0) end
     return objectId(o)
 end
 local function anyObj(o)
-    if not isObject(o) then error('Invalid object', 3) end
+    checkObj(o)
     return objectId(o)
 end
 
@@ -83,22 +90,22 @@ function M.coreSound(records, record)
         host('sound.play', mutableObj(object), string.lower(str(soundId, 'playSound3d', 1)), playArgs(options))
     end
     api.playSoundFile3d = function(fileName, object, options)
-        host('sound.playFile', mutableObj(object), str(fileName, 'playSoundFile3d', 1), playArgs(options))
+        host('sound.playFile', mutableObj(object), file(fileName, 'playSoundFile3d'), playArgs(options))
     end
     api.stopSound3d = function(soundId, object)
         host('sound.stop', mutableObj(object), string.lower(str(soundId, 'stopSound3d', 1)))
     end
     api.stopSoundFile3d = function(fileName, object)
-        host('sound.stopFile', mutableObj(object), str(fileName, 'stopSoundFile3d', 1))
+        host('sound.stopFile', mutableObj(object), file(fileName, 'stopSoundFile3d'))
     end
     api.isSoundPlaying = function(soundId, object)
         return host('sound.isPlaying', anyObj(object), string.lower(str(soundId, 'isSoundPlaying', 1)))
     end
     api.isSoundFilePlaying = function(fileName, object)
-        return host('sound.isFilePlaying', anyObj(object), str(fileName, 'isSoundFilePlaying', 1))
+        return host('sound.isFilePlaying', anyObj(object), file(fileName, 'isSoundFilePlaying'))
     end
     api.say = function(fileName, object, text)
-        host('sound.say', mutableObj(object), str(fileName, 'say', 1), text)
+        host('sound.say', mutableObj(object), file(fileName, 'say'), text)
     end
     api.stopSay = function(object) host('sound.stopSay', mutableObj(object)) end
     api.isSayActive = function(object) return host('sound.isSayActive', anyObj(object)) end

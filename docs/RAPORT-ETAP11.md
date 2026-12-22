@@ -1260,9 +1260,84 @@ globalne), `test_lua_postfx` (zrzut po zmianie łańcucha; punkty z animowaną s
 odwrócenia, wymagane ≥ 4 punkty stałe). Ponowne zadanie RTX (blokD2b): testy bez okna 31/31, przebiegi
 z oknem 2 × 23/23 (w tym `test_lua_postfx` 35/35, gra z modami i bez), bez wycieków i błędów skryptów.
 
-### 19.5 Co zostaje w 11B
+### 19.5 Porównania symboli „zaimplementowane” z OpenMW 0.51 (2026-12-22)
 
-Symboli „brak” i „częściowe”: 0. „Zaimplementowane” (575) – działają i mają testy w Godocie, ale bez porównania
-z OpenMW (UI, input, nawigacja z innym rastrem siatki, post-processing – porównanie obrazu wymagałoby
-wspólnego renderera). Kolejny krok: przypadki porównawcze dla tych symboli według użycia w modach. 11C nie
-rozpoczęty.
+575 symboli miało dotąd tylko testy w Godocie. Siedem nowych przypadków `tools/lua_compare` uruchamia te same
+sondy w OpenMW 0.51 i w porcie; porównywane są wartości, kolejkowanie zmian i treść komunikatów błędów.
+
+| Przypadek | Zakres |
+|---|---|
+| `camera` | wszystkie funkcje `openmw.camera`, tryby, granice kątów |
+| `coreapi` | `core.magic`, `contentFiles`, `GameObject`, `Cell`, `Inventory`, `world`, `types` |
+| `localapi` | `ambient`, `core.sound`, `animation`, `debug`, `input`, `nearby`, `postprocessing`, `self`, `ui` |
+| `content` | skrypty LOAD: 13 magazynów rekordów, GMST, zmienne globalne, fallbacki i skutki w grze |
+| `menu` | skrypty MENU: zapis, lista, wczytanie, usunięcie, przejścia stanu |
+| `reload` | `debug.reloadLua`: onSave/onLoad, magazyn, timery |
+| `inputev` | klawiatura i mysz przez xdotool na ekranie Xvfb, `ui.MouseEvent` |
+
+`lua_compare.py` ma teraz sondy MENU i LOAD, dźwięk bez nagrania (`sound`) i wiersze `RLF_INPUT` (xdotool,
+wyłącznie na ekranie Xvfb porównania).
+
+Błędy portu znalezione tymi porównaniami i poprawione:
+
+- **Kolejność rekordów.** Konwerter zapisywał rekordy alfabetycznie, a ESMStore trzyma je w kolejności wczytania.
+  Zmieniało to `records[i]` w Lua oraz przeglądy magazynu w grze: części ciała, czary startowe, skrypty startowe.
+  `WORLD_EXPORT_VERSION` 31 – istniejące dane wymagają ponownego eksportu świata.
+- **`input.setControlSwitch` nie działało wcale** (błędny układ argumentów gospodarza).
+- **Animacje NPC były niewidoczne dla `openmw.animation`** („Object has no animation”), a bezczynność i ruch nie
+  były zgłaszane jako grane grupy. `hasAnimation` działa też dla obiektów bez kontrolerów.
+- **`menu.saveGame`** zapisywało poza katalogiem postaci i pomijało nazwę slotu, `menu.STATE` miało zamienione
+  Running i Ended. Nagłówek zapisu zawiera teraz pełną listę plików zawartości, także `.omwscripts`; brak takiego
+  pliku przy wczytaniu jest zgłaszany jak w OpenMW.
+- **Własne efekty magiczne** (`content.magicEffects.records.MojEfekt`) były odrzucane. Dostają stały numer
+  wyznaczony z identyfikatora, więc zapisy pozostają zgodne.
+- **`world.setSimulationTimeScale(NaN)`** psuło czas gry; brakowało sprawdzania liczb skończonych, a zmiana nie była
+  odkładana do końca aktualizacji.
+- **`Cell:getAll` dla komórek poza sceną** zwracało pustą listę. Działa odczyt, `teleport`, `split`, `moveInto`,
+  zamki i pułapki takich obiektów. `world.getCellByName` znajduje też nazwane komórki zewnętrzne.
+- **Stan przedmiotu** (zużycie, dusza) ginął przy `split`, `moveInto` i `teleport` z ekwipunku.
+- **`nearby.findPath` i pokrewne**: statusy, wybór wielokąta, punkty pośrednie i losowanie jak w Detour; droga
+  zawiera przecięcia krawędzi wielokątów.
+- **Post-processing**: łańcuch działa także przy wyłączonym renderowaniu, opisy shaderów są tłumaczone.
+- **Kamera**: brak ograniczenia pochylenia, brak zawijania obrotu, złe pole widzenia i zasięg podstawowy.
+- **Wejście**: `isIdle` reagowało na nieprzypisane klawisze, `getAxisValue` na klawisze ruchu, a zdarzenie klawisza
+  Shift, Ctrl i Alt miało odwrócony własny modyfikator.
+- Identyfikatory obiektów utworzonych w grze (`@0x…`), zaokrąglanie argumentów całkowitych i kilkadziesiąt
+  komunikatów błędów.
+
+Świadoma różnica: wysokość punktów siatki nawigacji różni się w obrębie jednego woksela recast (6,8 j.), bo port
+wypieka siatkę przez Godota. Sonda sprawdza ją z tą tolerancją.
+
+Weryfikacja: regresja w chmurze E2 (Xvfb/lavapipe, OpenMW 0.51) – 200/200. Oczekiwania ośmiu starszych testów
+zmieniono tam, gdzie porównanie z OpenMW wykazało inne zachowanie oryginału (`getPausedTags`, wartości
+`menu.STATE`, odłożona skala czasu, łańcuch post-processingu, losowy punkt siatki, treść błędu nieznanego pola).
+
+RTX 5090 (testy bez okna + przebiegi z oknem, bez przejmowania wejścia): pierwsze zadania wykazały trzy sporadyczne
+błędy. Każdy miał przyczynę w teście, nie w porcie; wymagania zostały zachowane albo zaostrzone:
+
+- `test_lua_cells` – ryby poza zasięgiem przetwarzania aktorów nie mają aktywnej fizyki
+  (`Actors::update` → `setActorActive(false)`, `PhysicsSystem` pomija takich aktorów), więc ławica rozstawiona nad
+  wodą tam zostaje. Test wymusza ławicę przy powierzchni i sprawdza oba przypadki: w zasięgu opada pod wodę, poza
+  zasięgiem stoi w miejscu rozstawienia.
+- `test_lua_combat` – NPC z tarczą losowo blokuje cios (`blockMeleeAttack`: obrażenia 0, bez krwi). Test sprawdza
+  teraz osobno cios zablokowany i niezablokowany.
+- `test_lua_pause` – wyciek 4 obiektów przy wyjściu: dźwięk grający w chwili gołego `quit()` w teście. Minimalny
+  projekt: 37/150 przebiegów z wyciekiem `AudioStreamPlaybackWAV`/`AudioStreamWAV`, z wyjściem jak
+  `main.request_quit` 0/150. Gra kończyła się poprawnie; 21 testów Lua wychodzi teraz tak samo jak gra.
+- `lua_compare ambient` (chmura) – muzyka zatrzymywana przez `music.lua` gra w porcie dokładnie jedną klatkę, jak
+  nakazuje skrypt; przy renderowaniu programowym klatka trwa ok. 0,15 s, czasem dłużej, i przekraczała sztywny próg
+  0,25 s. Sonda porównuje teraz stan muzyki już w pierwszej klatce, a dopuszczalna długość wynika ze zmierzonego
+  czasu tej klatki. Pod obciążeniem ten sam krótki dźwięk słychać też w OpenMW.
+
+Regresja w chmurze E3 po tych zmianach: 199/200; jedyny niezaliczony, `lua_compare ambient`, po poprawce 4/4 (w tym
+2 pod obciążeniem). Całej regresji po tej ostatniej poprawce nie powtarzano – zmienia ona tylko sondę i narzędzie
+porównania tego przypadku.
+
+RTX 5090 (Godot 4.8-stable, Vulkan Forward+), zadanie blokE4 z poprawionymi testami: bez okna 29/29, z oknem
+3 × 23/23; 0 błędów skryptów i Lua, 0 wycieków, 0 przerwań przez limit czasu.
+
+### 19.6 Co zostaje w 11B
+
+Symboli „brak” i „częściowe”: 0. „Zaimplementowane”: 18, których nie da się porównać w tym środowisku –
+`input.TouchEvent` (wymaga fizycznego touchpada kontrolera) i pola rekordów ESM4 (port i OpenMW bez plików ESM4
+nie mają takich rekordów). 11C nie rozpoczęty.

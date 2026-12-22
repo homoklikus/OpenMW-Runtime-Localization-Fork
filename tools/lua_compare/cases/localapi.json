@@ -1,0 +1,10 @@
+{
+ "name": "localapi",
+ "description": "Etap 11B: API lokalne i gracza – ambient, animation, debug, input, nearby, postprocessing, self, ui (warstwy, konsola, strony ustawień): wartości, kolejkowanie i komunikaty błędów – OpenMW 0.51 i port.",
+ "probe": "controls_global.lua",
+ "probe_player": "localapi_player.lua",
+ "builtin": true,
+ "sound": true,
+ "timeout": 90,
+ "log_absent": ["Can't start", "SCRIPT ERROR"]
+}

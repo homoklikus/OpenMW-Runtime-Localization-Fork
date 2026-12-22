@@ -43,9 +43,9 @@ local function priorityArg(options)
         local res = { 0, 0, 0, 0 }
         for g, v in pairs(p) do
             if type(g) ~= 'number' or type(v) ~= 'number' then
-                error('Priority table must consist of BoneGroup-Priority pairs only', 3)
+                error('Priority table must consist of BoneGroup-Priority pairs only', 0)
             end
-            if g < 0 or g >= 4 then error('Invalid bonegroup: ' .. tostring(g), 3) end
+            if g < 0 or g >= 4 then error('Invalid bonegroup: ' .. string.format('%d', g), 0) end
             res[g + 1] = v
         end
         return res
@@ -71,15 +71,15 @@ function M.package()
     api.getLoopCount = function(o, group) return call('anim.query', anyObj(o, 'getLoopCount'), 'loopCount', group) end
     api.getSpeed = function(o, group) return call('anim.query', anyObj(o, 'getSpeed'), 'speed', group) end
     api.getActiveGroup = function(o, boneGroup)
-        if type(boneGroup) ~= 'number' or boneGroup < 0 or boneGroup >= 4 then
-            error('Invalid bonegroup: ' .. tostring(boneGroup), 2)
-        end
+        if type(boneGroup) ~= 'number' then error('bad argument #2 to getActiveGroup: number expected', 2) end
+        if boneGroup < 0 or boneGroup >= 4 then error('Invalid bonegroup: ' .. string.format('%d', boneGroup), 0) end
         return call('anim.query', anyObj(o, 'getActiveGroup'), 'activeGroup', boneGroup)
     end
     api.cancel = function(o, group) call('anim.cancel', selfObj(o, 'cancel'), group) end
     api.setLoopingEnabled = function(o, group, enabled) call('anim.setLooping', selfObj(o, 'setLoopingEnabled'), group, enabled == true) end
     api.setSpeed = function(o, group, speed)
-        if type(speed) ~= 'number' or speed ~= speed then error('bad argument #3 to setSpeed: finite number expected', 2) end
+        if type(speed) ~= 'number' then error('bad argument #3 to setSpeed: number expected', 2) end
+        if speed ~= speed or speed == math.huge or speed == -math.huge then error('Value must be a finite number', 0) end
         call('anim.setSpeed', selfObj(o, 'setSpeed'), group, speed)
     end
     api.playBlended = function(o, group, options)

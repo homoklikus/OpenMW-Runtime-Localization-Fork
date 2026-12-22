@@ -12,13 +12,19 @@ local names = ctx.names
 local readOnly, strictReadOnly = ctx.readOnly, ctx.strictReadOnly
 
 local M = {}
+local READONLY = 'sol: cannot write to a readonly property'
+local UNKNOWN = 'sol: cannot set (new_index) into this object: no defined new_index operation on usertype'
 
 -- validateId (contentbindings.cpp): niepusty identyfikator tekstowy (ESM::StringRefId)
 local function validateId(id)
-    if type(id) ~= 'string' then error('ID must be a string', 3) end
-    if id == '' then error('ID cannot be empty', 3) end
-    local c = string.sub(id, 1, 1)
-    if c == '#' or c == '@' then error('Non-string ID not allowed', 3) end
+    if type(id) ~= 'string' then error('bad argument: string expected, got ' .. type(id), 3) end
+    if id == '' then error('ID cannot be empty', 0) end
+    -- RefId::deserializeText: przedrostki identyfikatorów innych niż tekstowe (o ile tekst nie jest już w użyciu)
+    for _, p in ipairs({ 'FormId:', 'Generated:', 'Index:', 'Esm3ExteriorCell:' }) do
+        if string.sub(id, 1, #p) == p and host('refid.known', string.lower(id)) ~= true then
+            error('Non-string ID not allowed', 0)
+        end
+    end
     return id
 end
 
@@ -50,6 +56,7 @@ local function putRaw(tname, key, raw)
 end
 
 -- ESM3_MutableEffectsList / ESM3_MutableEffectParams (magictypebindings.cpp)
+local ingredientEffects
 local MutableParamsMT = {}
 local function listRaw(l)
     local raw = getRaw(rawget(l, '_t'), rawget(l, '_k'))
@@ -76,7 +83,7 @@ MutableParamsMT.__newindex = function(p, k, v)
         range = cur.range, area = cur.area, magnitudeMin = cur.magnitudeMin, magnitudeMax = cur.magnitudeMax,
         duration = cur.duration }
     if t[k] == nil and k ~= 'affectedSkill' and k ~= 'affectedAttribute' then
-        error("Unknown EffectParams property '" .. tostring(k) .. "'", 2)
+        error(k == 'index' and READONLY or UNKNOWN, 0)
     end
     t[k] = v
     local tmp = {}
@@ -95,7 +102,7 @@ local function listNewIndex(l, i, v)
     local tname, key = rawget(l, '_t'), rawget(l, '_k')
     local raw = listRaw(l)
     local list = raw.effects or {}
-    if type(i) ~= 'number' or i < 1 or i > #list + 1 then error('index out of range', 3) end
+    if type(i) ~= 'number' or i < 1 or i > #list + 1 then error('index out of range', 0) end
     if v == nil then
         if i <= #list then table.remove(list, i) end
     else
@@ -130,6 +137,74 @@ local function mutableList(tname, key)
     return proxy
 end
 
+-- ESM3_MutableIngredientEffectsList (types/ingredient.cpp): zawsze 4 pozycje z id, affectedAttribute, affectedSkill
+local ING_KEYS = { id = true, affectedAttribute = true, affectedSkill = true }
+local ING_BLANK = { effect = -1, skill = -1, attribute = -1 }
+local function ingRaw(key)
+    local raw = getRaw('Ingredient', key)
+    if raw == nil then error('Record no longer exists', 0) end
+    local list = {}
+    for i = 1, 4 do list[i] = (raw.effects or {})[i] or ING_BLANK end
+    return raw, list
+end
+local function ingPut(key, raw, list)
+    -- port trzyma listę bez pustych pozycji na końcu
+    while #list > 0 and (tonumber(list[#list].effect) or -1) < 0 do list[#list] = nil end
+    raw.effects = list
+    putRaw('Ingredient', key, raw)
+end
+-- setFromTable: tylko podane pola; nieznany efekt/atrybut/umiejętność – puste
+local function ingFromTable(old, t)
+    if type(t) ~= 'table' and type(t) ~= 'userdata' then error('bad argument: table expected, got ' .. type(t), 0) end
+    local e = { effect = old.effect, skill = old.skill, attribute = old.attribute }
+    if t.id ~= nil then e.effect = names.MAGIC_EFFECT_INDEX[string.lower(t.id)] or -1 end
+    if t.affectedSkill ~= nil then e.skill = R.indexOfId('skill', t.affectedSkill) end
+    if t.affectedAttribute ~= nil then e.attribute = R.indexOfId('attribute', t.affectedAttribute) end
+    return e
+end
+local function ingredientItem(key, i)
+    local function field(k)
+        local _, list = ingRaw(key)
+        if not ING_KEYS[k] or (tonumber(list[i].effect) or -1) < 0 and k == 'id' then return nil end
+        return R.toLua('Potion', '', { effects = { list[i] } }).effects[1][k]
+    end
+    return native.newProxy({
+        index = field,
+        newindex = function(k, v)
+            if not ING_KEYS[k] then error(UNKNOWN, 0) end
+            local raw, list = ingRaw(key)
+            local e = { effect = list[i].effect, skill = list[i].skill, attribute = list[i].attribute }
+            if v == nil then
+                if k == 'id' then e.effect = -1 elseif k == 'affectedSkill' then e.skill = -1 else e.attribute = -1 end
+            else e = ingFromTable(e, { [k] = v }) end
+            list[i] = e
+            ingPut(key, raw, list)
+        end,
+    })
+end
+ingredientEffects = function(key)
+    local proxy
+    local function item(i) return i >= 1 and i <= 4 and ingredientItem(key, i) or nil end
+    proxy = native.newProxy({
+        len = function() return 4 end,
+        index = function(i) ingRaw(key); return type(i) == 'number' and item(i) or nil end,
+        newindex = function(i, v)
+            local raw, list = ingRaw(key)
+            if type(i) ~= 'number' or i < 1 or i > 4 then error('index out of range', 0) end
+            list[i] = v == nil and ING_BLANK or ingFromTable(list[i], v)
+            ingPut(key, raw, list)
+        end,
+        pairs = function()
+            return function(_, i)
+                i = i + 1
+                local p = item(i)
+                if p ~= nil then return i, p end
+            end, proxy, 0
+        end,
+    })
+    return proxy
+end
+
 -- MutableRecord<T>: odczyt i przypisanie pól bieżącego rekordu magazynu
 local MutableMT = {}
 MutableMT.__index = function(r, k)
@@ -141,6 +216,9 @@ MutableMT.__index = function(r, k)
     for _, d in ipairs(R.TYPES[tname].fields) do
         if d[1] == k then spec = d end
     end
+    if tname == 'Ingredient' and k == 'effects' then return ingredientEffects(key) end
+    -- Miscellaneous::Key z referencji (ESMStore::validate) – ustawiany dopiero po skryptach LOAD
+    if k == 'isKey' and raw.key_ref then return false end
     if spec ~= nil and spec[3] == 'effects' and not spec.readonlyOnly then
         return mutableList(tname, key)
     end
@@ -151,12 +229,21 @@ MutableMT.__newindex = function(r, k, v)
     local tname, key = rawget(r, '_t'), rawget(r, '_k')
     local raw = getRaw(tname, key)
     if raw == nil then error('Record no longer exists', 2) end
-    if k == 'id' or not R.setField(tname, raw, k, v) then
-        error("Can't set property '" .. tostring(k) .. "' of " .. R.TYPES[tname].tostr, 2)
-    end
+    if k == 'id' then error(READONLY, 0) end
+    R.checkFieldValue(tname, k, v)
+    if not R.setField(tname, raw, k, v) then error(UNKNOWN, 0) end
+    if k == 'isKey' then raw.key_ref = nil end
+    if k == 'name' and tname == 'MagicEffect' and tonumber(key) >= 100000 then raw.name = v end
     putRaw(tname, key, raw)
 end
-MutableMT.__tostring = function(r) return R.TYPES[rawget(r, '_t')].tostr .. '["' .. rawget(r, '_id') .. '"]' end
+MutableMT.__tostring = function(r)
+    -- RefId::toDebugString: pisownia z rekordu; efekty magiczne – nazwa indeksu
+    local tname, key = rawget(r, '_t'), rawget(r, '_k')
+    local raw = getRaw(tname, key)
+    local id = raw and raw.id or rawget(r, '_id')
+    if tname == 'MagicEffect' then id = names.MAGIC_EFFECT_NAMES[(tonumber(key) or -2) + 1] or id end
+    return R.TYPES[tname].tostr .. '["' .. id .. '"]'
+end
 local function mutable(tname, key)
     return setmetatable({ _t = tname, _k = key, _id = luaIdOf(tname, key) }, MutableMT)
 end
@@ -202,7 +289,7 @@ local function recordStore(tname)
         newindex = function(k, v)
             local id = validateId(k)
             local key = keyOf(tname, id)
-            if key == nil then error('Unknown magic effect id: ' .. id, 3) end
+            if key == nil then key = tostring(names.customEffectIndex(string.lower(id))) end   -- nowy efekt magiczny
             if v == nil then
                 host('content.erase', R.TYPES[tname].file, key, R.TYPES[tname].object)
                 return
@@ -213,11 +300,21 @@ local function recordStore(tname)
                 raw = {}
                 for kk, vv in pairs(src or {}) do raw[kk] = vv end
             elseif type(v) == 'table' then
-                raw = R.fromTable(tname, v, templateRaw(tname, v.template))
+                -- tableToX: tylko pola obsługiwane przez OpenMW (np. bez isKey)
+                raw = R.fromTable(tname, v, templateRaw(tname, v.template), tname == 'Miscellaneous' and R.DRAFT_FIELDS[tname] or nil)
+                local rng = R.DRAFT_TYPE_RANGE[tname]
+                if rng ~= nil then
+                    local ty = tonumber(raw[rng[1]]) or 0
+                    if ty < 0 or ty > rng[2] then error(rng[3], 0) end
+                end
             else
                 error('bad argument: record table expected', 3)
             end
             raw.id = id
+            if tname == 'MagicEffect' and tonumber(key) >= 100000 then
+                raw.index = tonumber(key)
+                raw.name = raw.lua_name or id
+            end
             putRaw(tname, key, raw)
         end,
         pairs = function()
@@ -227,10 +324,13 @@ local function recordStore(tname)
                 if ids[i] ~= nil then return i, mutable(tname, ids[i]) end
             end, proxy, 0
         end,
-        tostring = function() return tname .. 'sContentStore' end,
+        tostring = function() return 'userdata: ' .. (tostring({}):match('0x%x+') or '0x0') end,
     })
     return proxy
 end
+
+-- LuaUtil::cast / toString: tekst w cudzysłowie, reszta jak tostring
+local function castText(v) return type(v) == 'string' and '"' .. v .. '"' or tostring(v) end
 
 -- GameSettingsContentStore: wartości GMST (tekst, liczba całkowita, zmiennoprzecinkowa); zapis wg typu
 local function gmstStore()
@@ -247,17 +347,18 @@ local function gmstStore()
         newindex = function(k, v)
             local id = validateId(k)
             if v ~= nil and type(v) ~= 'string' and type(v) ~= 'number' then
-                error('bad argument: number or string expected', 3)
+                error('Value "' .. castText(v) .. '" can not be casted to double', 0)
             end
             host('content.setGmst', id, v)
         end,
         pairs = function()
             local ids = host('records.ids', 'gmst') or {}
-            return function(_, i)
+            local i = 0                                     -- klucz iteracji to identyfikator (as_function ze stanem)
+            return function()
                 i = i + 1
                 local key = ids[i]
                 if key ~= nil then return host('content.gmstId', key), host('content.gmst', key) end
-            end, proxy, 0
+            end, proxy, nil
         end,
         tostring = function() return 'GameSettingsContentStore' end,
     })
@@ -277,15 +378,16 @@ local function globalsStore()
         end,
         newindex = function(k, v)
             local id = validateId(k)
-            if v ~= nil and type(v) ~= 'number' then error('bad argument: number expected', 3) end
+            if v ~= nil and type(v) ~= 'number' then error('Value "' .. castText(v) .. '" can not be casted to float', 0) end
             host('content.setGlobal', id, v)
         end,
         pairs = function()
             local ids = host('records.ids', 'global') or {}
-            return function(_, i)
+            local i = 0
+            return function()
                 i = i + 1
                 if ids[i] ~= nil then return ids[i], host('content.global', ids[i]) end
-            end, proxy, 0
+            end, proxy, nil
         end,
         tostring = function() return 'GlobalsContentStore' end,
     })

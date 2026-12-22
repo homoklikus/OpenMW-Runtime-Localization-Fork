@@ -519,7 +519,7 @@ func _dest_name(d: Dictionary) -> String:
 	var c: Dictionary = main.db.get_cell(main.db.exterior_key(MWCoords.cell_of(t.origin)))
 	var nm := String(c.get("name", ""))
 	if nm.is_empty():
-		var reg := String(c.get("region", "")).to_lower()
+		var reg := (String(c.region) if c.get("region") is String else "").to_lower()
 		return String(main.envr.regions.get(reg, {}).get("name", reg)) if main.envr != null else reg
 	return main.loc.plain(MWLocalization.key("CELL", nm, "NAME"), nm) if main.loc != null else nm
 

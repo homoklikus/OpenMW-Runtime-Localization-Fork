@@ -65,7 +65,7 @@ func _run() -> void:
 	G("require('openmw.core').sendGlobalEvent('mwgtest_dtlog', true)")
 	await _frames(3)
 	check(paused, "world.pause → pauza świata")
-	check(G("return require('openmw.world').getPausedTags()[1]") == "test", "getPausedTags")
+	check(G("return require('openmw.world').getPausedTags()['test']") == "test", "getPausedTags")
 	check(G("return require('openmw.core').isWorldPaused()") == true, "core.isWorldPaused (%s, stats %s)" % [G("return require('openmw.core').isWorldPaused()"), main.lua_host.runtime.stats()])
 	var hour0: float = main.scripts.get_global("gamehour")
 	var sim0 = G("return require('openmw.core').getSimulationTime()")
@@ -105,6 +105,7 @@ func _run() -> void:
 	var s1 = G("return require('openmw.core').getSimulationTime()")
 	var t1 := Time.get_ticks_msec()
 	G("require('openmw.world').setSimulationTimeScale(2)")
+	await _frames(2)                              # LuaManager::addAction – po aktualizacji Lua
 	check(is_equal_approx(Engine.time_scale, 2.0) and G("return require('openmw.world').getSimulationTimeScale()") == 2, "setSimulationTimeScale → Engine.time_scale")
 
 	await _seconds(1.0)
@@ -113,4 +114,8 @@ func _run() -> void:
 	check(ds > dr * 1.5, "czas symulacji płynie ~2× szybciej (%.2f s / %.2f s)" % [ds, dr])
 	G("require('openmw.world').setSimulationTimeScale(1)")
 	print("RESULT ", JSON.stringify({"test": "lua_pause", "checks": checks, "failures": failures}))
+	# wyjście jak main.request_quit: dźwięki zatrzymane i zwolnione przed końcem (inaczej losowy wyciek AudioStreamPlayback)
+	if main != null and main._stop_all_audio():
+		await create_timer(0.1, true, false, true).timeout
+		await process_frame
 	quit(1 if failures.size() > 0 else 0)

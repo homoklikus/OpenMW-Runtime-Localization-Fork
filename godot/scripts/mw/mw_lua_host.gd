@@ -23,6 +23,7 @@ const TYPE_RECORD_FILE := {"NPC": "npc", "Creature": "creature", "Armor": "armor
 	"Clothing": "clothing", "Ingredient": "ingredient", "Light": "light", "Miscellaneous": "misc", "Potion": "potion",
 	"Weapon": "weapon", "Apparatus": "apparatus", "Lockpick": "lockpick", "Probe": "probe", "Repair": "repair",
 	"Container": "container", "Door": "door", "Activator": "activator", "Static": "static"}
+const MWInventory := preload("res://scripts/mw/mw_inventory.gd")
 const SLOTS := 19                  # MWWorld::InventoryStore::Slots
 
 var main
@@ -401,6 +402,8 @@ func frame_end(dt: float, paused: bool) -> void:
 		ext.mouse_move = Vector2.ZERO
 	poll_touchpads()
 	sync_scene()
+	if main.get("navmesh") != null and main.navmesh != null and main.interior != "":
+		main.navmesh.agents_tick(_player_cell_key())
 	# dt z _process jest już przeskalowane przez Engine.time_scale (skala czasu symulacji)
 	if not paused:
 		sim_time += dt
@@ -493,9 +496,15 @@ func _base_of(sid: String) -> String:
 	if sid == "player":
 		return "player"
 	if sid.begins_with("lua#"):
-		return String(loose.get(sid, {}).get("base", ""))
+		return MWInventory.base_id(String(loose.get(sid, {}).get("base", "")))
 	if sid.begins_with("inv|"):
 		return main.interaction.inventory.base_id(sid.get_slice("|", 2))
+	if sid.begins_with("dyn#"):
+		return MWInventory.base_id(_stack_base(sid))     # bez stanu egzemplarza („id#c:N”, „id@dusza”)
+	return _stack_base(sid)
+
+## Rekord referencji w świecie razem ze stanem egzemplarza zapisanym w stosie, z którego powstała (dyn#N).
+func _stack_base(sid: String) -> String:
 	_rebuild_nodes()
 	var n = _nodes.get(sid)
 	if n != null and is_instance_valid(n):
@@ -505,6 +514,33 @@ func _base_of(sid: String) -> String:
 		return String(r.get("base", "")).to_lower()
 	var dy: Dictionary = main.state.dynamic.get(sid, {})
 	return String(dy.get("base", "")).to_lower()
+
+## Identyfikator stosu przedmiotu (rekord + stan i dusza – CellRef::charge/soul) niezależnie od miejsca obiektu:
+## ekwipunek, obiekt utworzony przez Lua, referencja w świecie (z nadpisaniami GameState).
+func _stack_id(sid: String) -> String:
+	if sid.begins_with("inv|"):
+		return sid.get_slice("|", 2)
+	var id := String(loose.get(sid, {}).get("base", "")).to_lower() if sid.begins_with("lua#") else _stack_base(sid)
+	var ex: Dictionary = {} if sid.begins_with("lua#") else _ref_extra(sid).duplicate()
+	var ov: Dictionary = main.state.refs.get(sid, {})
+	if ov.has("soul"):
+		ex["soul"] = ov.soul
+		id = id.get_slice("#", 0).get_slice("@", 0)
+	if ov.has("health"):
+		ex["health"] = ov.health
+	return _inv().ref_stack_id(id, ex) if ex.has("soul") or ex.has("health") else id
+
+## Pola dodatkowe referencji (zamek, pułapka, klucz, liczba, cel drzwi) – z węzła albo z danych komórki, której port
+## nie ma we wczytanych (world.getCellByName(...):getAll – CellStore wczytany bez sceny).
+func _ref_extra(sid: String) -> Dictionary:
+	_rebuild_nodes()
+	var n = _nodes.get(sid)
+	if n != null and is_instance_valid(n):
+		return main.interaction.extra_of(n)
+	var r: Dictionary = main.base_ref(sid) if main.has_method("base_ref") else {}
+	if r.is_empty():
+		r = main.state.refs.get(sid, {}).get("ref", {})
+	return r.get("extra", {})
 
 func _type_of(sid: String) -> String:
 	if sid == "player":
@@ -628,8 +664,7 @@ func lua_call(op: String, args: Array) -> Variant:
 			if nm == "" and args.size() > 1 and args[1] is Array:
 				var pp: Array = args[1]
 				return "Esm3ExteriorCell:%d:%d" % [int(floor(float(pp[0]) / 8192.0)), int(floor(float(pp[1]) / 8192.0))]
-			var k := "int:" + nm.to_lower()
-			return nm.to_lower() if not main.db.find_cell(k).is_empty() else null
+			return _cell_by_name(nm)
 		"cell.all":
 			return main.db.cell_index().map(func(c): return _cell_id(String(c["key"])))
 		"actor.stance":
@@ -684,17 +719,11 @@ func lua_call(op: String, args: Array) -> Variant:
 			var dn = _nodes.get(String(args[0]))
 			return dn != null and not (MWTravel.door_destination(dn) as Dictionary).is_empty()
 		"lockable.isLocked":
-			_rebuild_nodes()
-			var ln = _nodes.get(String(args[0]))
-			return ln != null and main.interaction.is_locked(ln)
+			return main.state.is_locked(String(args[0]), int(_ref_extra(String(args[0])).get("lock_level", 0)))
 		"lockable.key", "lockable.trap":
-			_rebuild_nodes()
-			var kn = _nodes.get(String(args[0]))
-			if kn == null:
-				return ""
-			var ex: Dictionary = main.interaction.extra_of(kn)
+			var ex := _ref_extra(String(args[0]))
 			if op == "lockable.trap":
-				return main.interaction.trap(kn).to_lower()
+				return main.state.trap_of(String(args[0]), String(ex.get("trap", ""))).to_lower()
 			return main.state.key_of(String(args[0]), String(ex.get("key", ""))).to_lower()
 		"lockable.setKey":
 			main.state.set_key(String(args[0]), String(args[1]).to_lower())
@@ -703,11 +732,7 @@ func lua_call(op: String, args: Array) -> Variant:
 			main.state.set_trap(String(args[0]), String(args[1]).to_lower())
 			return null
 		"door.dest":
-			_rebuild_nodes()
-			var dd = _nodes.get(String(args[0]))
-			if dd == null:
-				return null
-			var dex: Dictionary = main.interaction.extra_of(dd)
+			var dex := _ref_extra(String(args[0]))
 			var dst = dex.get("door_dest")
 			if not (dst is Dictionary):
 				return {"teleport": false, "pos": [0, 0, 0], "rot": [0, 0, 0]}
@@ -726,9 +751,8 @@ func lua_call(op: String, args: Array) -> Variant:
 			var inv2 = _inv()
 			return float(inv2.total_weight(_inv_items(String(args[0])))) if inv2 != null else 0.0
 		"lockable.lockLevel":
-			_rebuild_nodes()
-			var ln2 = _nodes.get(String(args[0]))
-			return absi(main.interaction.lock_level(ln2)) if ln2 != null else 0   # std::abs(getLockLevel())
+			# std::abs(getLockLevel())
+			return absi(main.state.lock_of(String(args[0]), int(_ref_extra(String(args[0])).get("lock_level", 0))))
 		"item.isRestocking":
 			# CellRef::getCount(false) < 0 – stos uzupełniany w inwentarzu kupca (obiekty w świecie: liczba dodatnia)
 			var rsid := String(args[0])
@@ -790,7 +814,8 @@ func lua_call(op: String, args: Array) -> Variant:
 			# NpcStats::isWerewolf
 			if String(args[0]) == "player":
 				return bool(main.player_stats().get("werewolf", false))
-			return bool(_owner_rec(String(args[0])).get("werewolf", false))
+			var wf := _fighter(String(args[0]))
+			return not wf.is_empty() and bool(main.combat._actor_state(wf).get("werewolf", false))
 		"npc.factionRank": return _npc_faction_rank(String(args[0]), String(args[1]))
 		"record.get":
 			match String(args[0]):
@@ -823,11 +848,18 @@ func lua_call(op: String, args: Array) -> Variant:
 			var lst := _levc_list(String(args[0]))
 			return levelled_item(lst, true, int(args[1])) if not lst.is_empty() else ""
 		"cell.info": return _cell_info(String(args[0]))
-		"cell.byName", "cell.byId":
+		"cell.byName": return _cell_by_name(String(args[0]))
+		"cell.byId":
 			var k := _cell_key(String(args[0]))
 			return String(args[0]).to_lower() if not main.db.find_cell(k).is_empty() and not k.begins_with("ext:") \
 				else (String(args[0]) if not main.db.find_cell(k).is_empty() else null)
-		"cell.exterior": return "Esm3ExteriorCell:%d:%d" % [int(args[0]), int(args[1])]
+		"cell.exterior":
+			# createExteriorCell: brakująca komórka zewnętrzna powstaje w magazynie (bez nazwy – findCell po
+			# sDefaultCellname)
+			var xk := "ext:%d,%d" % [int(args[0]), int(args[1])]
+			if main.db.find_cell(xk).is_empty():
+				created_ext[xk] = true
+			return "Esm3ExteriorCell:%d:%d" % [int(args[0]), int(args[1])]
 		"cell.objects": return _cell_objects(String(args[0]), args[1] if args.size() > 1 else null)
 		"nearby.list": return _nearby(String(args[0]))
 		"content.list":
@@ -867,6 +899,10 @@ func lua_call(op: String, args: Array) -> Variant:
 			if main.scripts != null:
 				main.scripts.set_global(String(args[0]), float(args[1]))
 			return null
+		"mwscript.globals":
+			# Store<ESM::Global>: identyfikatory w kolejności wczytania
+			var gr = _records()
+			return (gr._all("global").keys() as Array).map(func(k): return String(k).to_lower()) if gr != null else []
 		"mwscript.hasGlobal": return main.scripts != null and (main.state.globals.has(String(args[0]).to_lower()) \
 				or not _record("global", String(args[0]).to_lower()).is_empty())
 		"refid.known": return known_ref_id(String(args[0]))
@@ -933,6 +969,8 @@ func _obj_info(sid: String):
 		i.count = int(pending_counts.get(sid, l.get("count", 1)))
 		i.enabled = false
 		i["deleted"] = bool(l.get("deleted", false))
+		if l.has("cell"):                                 # split: kopia w bieżącej komórce (wyłączona)
+			i["cell"] = l.cell
 		return i
 	if sid.begins_with("inv|"):
 		var owner := sid.get_slice("|", 1)
@@ -969,6 +1007,15 @@ func _obj_info(sid: String):
 			i.rotation = mw2.rot
 			i.scale = float(mw2.get("scale", 1.0))
 		i["cell"] = _cell_id(String(se.cell))
+	else:
+		# obiekt komórki spoza sceny (wczytany CellStore)
+		var fm: Dictionary = se.get("mw", r.get("mw", main.state.dynamic.get(sid, {}).get("mw", {})))
+		var fc: String = main.base_ref_cell(sid) if not r.is_empty() else String(main.state.dynamic.get(sid, {}).get("cell", ""))
+		if fm.has("pos") and fc != "":
+			i.position = fm.pos
+			i.rotation = fm.rot
+			i.scale = float(fm.get("scale", 1.0))
+			i["cell"] = _cell_id(fc)
 	if se.has("from"):
 		i["startingCell"] = _cell_id(String(se.from))
 	if r.has("mw"):
@@ -977,6 +1024,8 @@ func _obj_info(sid: String):
 	i.enabled = main.state.is_enabled(sid)
 	i.count = int(pending_counts.get(sid, main.state.ref_count_of(sid, base_count)))
 	i["deleted"] = bool(main.state.refs.get(sid, {}).get("deleted", false))
+	if i.deleted:
+		i.count = 0                                      # World::deleteObject: CellRef::setCount(0)
 	return i
 
 func _set_count(sid: String, count: int) -> void:
@@ -1022,7 +1071,7 @@ func _set_enabled(sid: String, on: bool) -> void:
 
 func _move_into(sid: String, dest: String, count: int) -> void:
 	pending_counts.erase(sid)
-	var id := _base_of(sid) if not sid.begins_with("inv|") else sid.get_slice("|", 2)
+	var id := _stack_id(sid)                             # ContainerStore::add(ptr) – z CellRef (stan, dusza)
 	_freeze_equipment(dest)
 	if dest == "player":
 		main.interaction.inventory.add("player", {}, id, count, false)
@@ -1050,10 +1099,13 @@ func _activate_by(sid: String, actor: String) -> void:
 
 ## GameObject:split – nowy obiekt (poza komórkami, jak „draft cell”) z liczbą count tego samego rekordu.
 func _split(sid: String, count: int) -> Variant:
-	var base: String = _base_of(sid) if not sid.begins_with("inv|") else _inv().base_id(sid.get_slice("|", 2))
-	if base == "":
+	if _base_of(sid) == "":
 		return _err("Invalid object")
-	return _create_object(base, count)
+	# Class::copyToCell(ptr, bieżąca komórka, count): kopia CellRef (stan i dusza) w bieżącej komórce, wyłączona
+	var nid = _create_object(_stack_id(sid), count)
+	if nid is String:
+		loose[nid]["cell"] = _cell_id(_player_cell_key())
+	return nid
 
 ## GameObject:teleport (TeleportAction): gracz – World::changeToCell/moveObject; inny obiekt – nowa pozycja i obrót
 ## w tej samej komórce (CellRef), zdarzenie onTeleported. Przeniesienie obiektu świata do innej komórki – port nie
@@ -1090,6 +1142,11 @@ func _teleport(sid: String, cell_id: String, p: Array, rot, on_ground: bool) -> 
 	_rebuild_nodes()
 	var cur := String(_node_cell.get(sid, ""))
 	var n = _nodes.get(sid)
+	if cur == "":                                        # obiekt komórki spoza sceny
+		var fi: Dictionary = _obj_info(sid)
+		cur = _cell_key(String(fi.cell)) if fi.get("cell") is String else ""
+		if not rot is Array:
+			rot = fi.rotation
 	var r0: Vector3 = Vector3(float(rot[0]), float(rot[1]), float(rot[2])) if rot is Array \
 		else main.script_host._mw_rot({"sid": sid, "node": n})
 	var dest := _cell_key(cell_id)
@@ -1110,7 +1167,7 @@ func _teleport(sid: String, cell_id: String, p: Array, rot, on_ground: bool) -> 
 ## teleport przedmiotu z inwentarza: nowy obiekt w komórce (World::placeObject), stos w kontenerze zmniejszony
 ## opóźnioną częścią removeFn
 func _teleport_from_container(sid: String, cell_id: String, p: Array, rot, count: int) -> Variant:
-	var base: String = _inv().base_id(sid.get_slice("|", 2)) if sid.begins_with("inv|") else _base_of(sid)
+	var base := _stack_id(sid)
 	var r3: Vector3 = Vector3(float(rot[0]), float(rot[1]), float(rot[2])) if rot is Array else Vector3.ZERO
 	main.state.add_dynamic(base, _cell_key(cell_id), Vector3(float(p[0]), float(p[1]), float(p[2])), r3, count)
 	_dirty = true
@@ -1118,7 +1175,7 @@ func _teleport_from_container(sid: String, cell_id: String, p: Array, rot, count
 
 func _create_object(rec_id: String, count: int) -> Variant:
 	var t := _type_of_base(rec_id)
-	if t == "" and _inv().item(rec_id).is_empty():
+	if t == "" and _inv().item(rec_id).is_empty() and _inv().item(MWInventory.base_id(rec_id)).is_empty():
 		return _err("Record not found: " + rec_id)
 	var sid := "lua#%d" % _next_lua
 	_next_lua += 1
@@ -1593,12 +1650,66 @@ func _cell_objects(id: String, tname) -> Array:
 	var key := _cell_key(id)
 	var out := []
 	for sid in _node_cell:
-		if _node_cell[sid] != key:
+		if _node_cell[sid] != key or int(pending_counts.get(sid, 1)) == 0:   # LiveCellRef::isDeleted – liczba 0
 			continue
 		if tname != null and _type_of(sid) != String(tname) and not (String(tname) == "NPC" and _type_of(sid) == "Player"):
 			continue
 		out.append(_alias(sid))
+	if not main.loaded.has(key):
+		for sid in _far_objects(key):
+			if tname == null or _type_of(sid) == String(tname):
+				out.append(_alias(sid))
 	return out
+
+## Obiekty komórki spoza sceny (CellStore::load + forEach): referencje z danych bez usuniętych i przeniesionych gdzie
+## indziej, przeniesione do tej komórki i dynamiczne.
+func _far_objects(key: String) -> Array:
+	var out := []
+	if main.db.find_cell(key).is_empty() and not key.begins_with("ext:"):
+		return out
+	main.far_cells[key] = true
+	var refs: Dictionary = main.state.refs
+	if not main.db.find_cell(key).is_empty():
+		for r in main.db.get_cell(key).get("refs", []):
+			var sid := String(r.get("sid", ""))
+			var e: Dictionary = refs.get(sid, {})
+			if sid != "" and not bool(e.get("deleted", false)) and (not e.has("cell") or String(e.cell) == key):
+				out.append(sid)
+	for sid in refs:
+		var e: Dictionary = refs[sid]
+		if String(e.get("cell", "")) == key and not bool(e.get("deleted", false)) and not sid in out:
+			out.append(sid)
+	for sid in main.state.dynamic:
+		if String(main.state.dynamic[sid].get("cell", "")) == key and not bool(refs.get(sid, {}).get("deleted", false)):
+			out.append(sid)
+	return out.filter(func(x): return int(pending_counts.get(x, 1)) != 0)
+
+## WorldModel::findCell(nazwa): wnętrze, potem pierwsza komórka zewnętrzna o tej nazwie – własnej, regionu albo
+## sDefaultCellname; null – brak.
+func _cell_by_name(nm: String) -> Variant:
+	if not main.db.find_cell("int:" + nm.to_lower()).is_empty():
+		return nm.to_lower()
+	var want := nm.to_lower()
+	var def := String(_record("gmst", "sdefaultcellname").get("value", "Wilderness"))
+	for c in main.db.cell_index():
+		if bool(c.get("interior", false)):
+			continue
+		var name := String(c.name) if c.get("name") != null else ""
+		if name == "":
+			var reg = c.get("region") if c.has("region") else main.db.get_cell(String(c.key)).get("region")
+			if reg is String and reg != "":
+				var regs: Dictionary = main.envr.regions if main.get("envr") != null and main.envr != null else {}
+				var rr: Dictionary = regs.get(reg, regs.get(String(reg).to_lower(), {}))
+				name = String(rr.get("name", "")) if String(rr.get("name", "")) != "" else reg
+		if name == "":
+			name = def
+		if name.to_lower() == want:
+			return _cell_id(String(c.key))
+	if want == def.to_lower() and not created_ext.is_empty():
+		return _cell_id(String(created_ext.keys()[0]))
+	return null
+
+var created_ext := {}              # klucze komórek zewnętrznych utworzonych przez world.getExteriorCell
 
 ## nearbybindings.cpp: listy aktywnych obiektów (ObjectLists – obiekty w aktywnych komórkach).
 func _nearby(kind: String) -> Array:

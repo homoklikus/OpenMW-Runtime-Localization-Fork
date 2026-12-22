@@ -1,0 +1,9 @@
+{
+ "name": "camera",
+ "description": "Etap 11B: całe openmw.camera – tryby i kolejka, kąty (zakres, zawijanie, dodatkowe), przesunięcie 1. osoby i ogniska, odległość 3. osoby, pole i zasięg widzenia, przesunięcie projekcji, getViewTransform, viewportToWorldVector, worldToViewportVector, błędy – OpenMW 0.51 i port.",
+ "probe": "controls_global.lua",
+ "probe_player": "camera_player.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+}

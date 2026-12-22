@@ -440,7 +440,7 @@ func effect_text(e: Dictionary, constant: bool) -> String:
 	var id := int(e.get("effect", -1))
 	var mg: Dictionary = main.character.records.record("magiceffect", str(id)) if main != null else {}
 	var name := String(mg.get("name", str(id)))
-	var line := t("sEffect" + name.replace(" ", ""), name)
+	var line: String = preload("res://scripts/mw/mw_magic.gd").effect_label(main.character.records if main != null else null, mg, t, name)
 	var ta := bool(mg.get("target_attribute", false)) and int(e.get("attribute", -1)) >= 0
 	var tsk := bool(mg.get("target_skill", false)) and int(e.get("skill", -1)) >= 0
 	if ta or tsk:

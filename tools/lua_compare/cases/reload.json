@@ -1,0 +1,9 @@
+{
+ "name": "reload",
+ "description": "Etap 11B: debug.reloadLua – zapis i odtworzenie stanu skryptów (onSave, onLoad), magazyn, timery zapisywalne – OpenMW 0.51 i port.",
+ "probe": "controls_global.lua",
+ "probe_player": "reload_player.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": ["Can't start", "SCRIPT ERROR"]
+}

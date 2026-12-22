@@ -42,6 +42,16 @@ func _gmst(id: String, def: float) -> float:
 	var g: Dictionary = records.record("gmst", id.to_lower())
 	return float(g.get("value", def)) if not g.is_empty() else def
 
+## Nazwa efektu (MagicEffect::mName): zmieniona albo nadana przez skrypt LOAD (openmw.content), inaczej GMST
+## sEffect… (z tłumaczeniem portu – t: funkcja (klucz, domyślny) → tekst).
+static func effect_label(records, mg: Dictionary, t: Callable, def := "") -> String:
+	var n := String(mg.get("name", def))
+	var key := "sEffect" + n.replace(" ", "")
+	var ln := String(mg.get("lua_name", ""))
+	if ln != "" and (records == null or ln != String(records.record("gmst", key.to_lower()).get("value", ""))):
+		return ln
+	return String(t.call(key, n))
+
 func effect(index: int) -> Dictionary:
 	return records.record("magiceffect", str(index))
 

@@ -161,7 +161,8 @@ func _run() -> void:
 		check(nv[0] in ["0", "1"] and int(nv[1]) >= 2, "findPath: Success/PartialPath i droga ≥ 2 punkty (%s, %s)" % [nv[0], nv[1]])
 		check(nv[0] != "0" or float(nv[2]) <= 32.0, "findPath Success kończy się przy celu (odległość pozioma %s)" % nv[2])
 		check(float(nv[3]) >= 0.0 and float(nv[3]) <= 80.0, "findNearestNavMeshPosition przy graczu (%s)" % nv[3])
-		check(float(nv[4]) >= 0.0 and float(nv[4]) <= 200.0, "findRandomPointAroundCircle w promieniu 200 (%s)" % nv[4])
+		# Detour losuje w całych wielokątach dotykających okręgu – punkt może wypaść poza promieniem, ale leży na siatce
+		check(float(nv[4]) >= 0.0 and float(nv[4]) <= 1.0, "findRandomPointAroundCircle: punkt na siatce (%s)" % nv[4])
 		check(nv[5] == "v", "castNavigationRay zwraca punkt")
 		check(nv[6] != "0", "findPath tylko po wodzie (Swim) na lądzie – bez drogi (%s)" % nv[6])
 		check(nv[7] == "2" and nv[8] == "8", "FIND_PATH_STATUS / NAVIGATOR_FLAGS")
@@ -173,4 +174,8 @@ func _run() -> void:
 
 func _finish() -> void:
 	print("RESULT ", JSON.stringify({"test": "lua_ai", "checks": checks, "failures": failures}))
+	# wyjście jak main.request_quit: dźwięki zatrzymane i zwolnione przed końcem (inaczej losowy wyciek AudioStreamPlayback)
+	if main != null and main._stop_all_audio():
+		await create_timer(0.1, true, false, true).timeout
+		await process_frame
 	quit(1 if failures.size() > 0 else 0)

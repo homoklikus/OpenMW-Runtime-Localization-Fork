@@ -14,8 +14,8 @@
  "audio_latency_windows": [
   {
    "freq": 330,
-   "max_dur": 0.25,
-   "reason": "krok 7: streamMusic(mwg_theme 330 Hz), music.lua zatrzymuje muzykę w następnej klatce (brak utworów eksploracji) – słyszalny początek zależy tylko od opóźnienia wyjścia dźwięku silnika; stan isMusicPlaying porównywany w p_amb_8/9, dłuższy segment 330 Hz nadal jest błędem"
+   "max_dur_frame": 0.1,
+   "reason": "krok 7: streamMusic(mwg_theme 330 Hz), music.lua zatrzymuje muzykę w następnej klatce (brak utworów eksploracji) – słyszalny początek zależy tylko od opóźnienia wyjścia dźwięku silnika; stan isMusicPlaying porównywany w p_amb_8/9, muzyka gra dokładnie jedną klatkę (p_amb_7b), więc segment może trwać najwyżej tyle, co ta klatka (RLF_STREAM_FRAME z logu silnika) + 0,1 s na miksowanie i okno analizy; dłuższy segment 330 Hz nadal jest błędem"
   }
  ]
 }

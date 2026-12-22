@@ -59,8 +59,7 @@ func _msg(text: String) -> void:
 
 func effect_name(index: int) -> String:
 	var mg: Dictionary = _magic().effect(index)
-	var n := String(mg.get("name", str(index)))
-	return _t("sEffect" + n, n)
+	return _magic().effect_label(_magic().records, mg, _t, str(index))
 
 func effect_tooltip(index: int) -> String:
 	var mg: Dictionary = _magic().effect(index)

@@ -12,10 +12,19 @@ local readOnly, strictReadOnly = ctx.readOnly, ctx.strictReadOnly
 local M = {}
 local MODE = { Static = 0, FirstPerson = 1, ThirdPerson = 2, Vanity = 3, Preview = 4 }
 
+-- Misc::FiniteValue (finitevalues.hpp): zły typ – błąd argumentu, NaN/nieskończoność – „Value must be a finite number”
 local function finite(v, fn)
-    if type(v) ~= 'number' or v ~= v or v == math.huge or v == -math.huge then
-        error('bad argument #1 to ' .. fn .. ': finite number expected', 3)
-    end
+    if type(v) ~= 'number' then error('bad argument #1 to ' .. fn .. ': number expected, got ' .. type(v), 3) end
+    if v ~= v or v == math.huge or v == -math.huge then error('Value must be a finite number', 0) end
+    return v
+end
+local function bool(v, fn)
+    if type(v) ~= 'boolean' then error('bad argument #1 to ' .. fn .. ': boolean expected, got ' .. type(v), 3) end
+    return v
+end
+local function vec(v, fn, n)
+    local ok = type(v) == 'userdata' and pcall(function() return v.x + v.y + (n == 3 and v.z or 0) end)
+    if not ok then error('bad argument #1 to ' .. fn .. ': vector' .. n .. ' expected, got ' .. type(v), 3) end
     return v
 end
 local function v3(a) return util.vector3(a[1], a[2], a[3]) end
@@ -32,11 +41,11 @@ function M.package()
         if type(mode) ~= 'number' then error('bad argument #1 to setMode: number expected', 2) end
         host('camera.set', 'mode', mode, force == true)
     end
-    api.allowCharacterDeferredRotation = function(v) host('camera.set', 'deferredRotation', v == true) end
-    api.showCrosshair = function(v) host('camera.set', 'crosshair', v == true) end
+    api.allowCharacterDeferredRotation = function(v) host('camera.set', 'deferredRotation', bool(v, 'allowCharacterDeferredRotation')) end
+    api.showCrosshair = function(v) host('camera.set', 'crosshair', bool(v, 'showCrosshair')) end
     api.getTrackedPosition = function() return v3(host('camera.get', 'trackedPosition')) end
     api.getPosition = function() return v3(host('camera.get', 'position')) end
-    api.setStaticPosition = function(pos) host('camera.set', 'staticPosition', { pos.x, pos.y, pos.z }) end
+    api.setStaticPosition = function(pos) vec(pos, 'setStaticPosition', 3); host('camera.set', 'staticPosition', { pos.x, pos.y, pos.z }) end
     for _, k in ipairs({ 'Pitch', 'Yaw', 'Roll', 'ExtraPitch', 'ExtraYaw', 'ExtraRoll' }) do
         local key = string.lower(k:sub(1, 1)) .. k:sub(2)
         api['get' .. k] = function() return host('camera.get', key) end
@@ -47,24 +56,24 @@ function M.package()
         host('camera.set', 'preferredThirdPersonDistance', finite(v, 'setPreferredThirdPersonDistance'))
     end
     api.getFirstPersonOffset = function() return v3(host('camera.get', 'firstPersonOffset')) end
-    api.setFirstPersonOffset = function(v) host('camera.set', 'firstPersonOffset', { v.x, v.y, v.z }) end
+    api.setFirstPersonOffset = function(v) vec(v, 'setFirstPersonOffset', 3); host('camera.set', 'firstPersonOffset', { v.x, v.y, v.z }) end
     api.getFocalPreferredOffset = function() return v2(host('camera.get', 'focalPreferredOffset')) end
-    api.setFocalPreferredOffset = function(v) host('camera.set', 'focalPreferredOffset', { v.x, v.y }) end
+    api.setFocalPreferredOffset = function(v) vec(v, 'setFocalPreferredOffset', 2); host('camera.set', 'focalPreferredOffset', { v.x, v.y }) end
     api.getFocalTransitionSpeed = function() return host('camera.get', 'focalTransitionSpeed') end
     api.setFocalTransitionSpeed = function(v)
         host('camera.set', 'focalTransitionSpeed', finite(v, 'setFocalTransitionSpeed'))
     end
     api.instantTransition = function() host('camera.set', 'instantTransition', true) end
     api.getCollisionType = function() return host('camera.get', 'collisionType') end
-    api.setCollisionType = function(v) host('camera.set', 'collisionType', v) end
+    api.setCollisionType = function(v) host('camera.set', 'collisionType', finite(v, 'setCollisionType')) end
     api.getBaseFieldOfView = function() return host('camera.get', 'baseFieldOfView') end
     api.getFieldOfView = function() return host('camera.get', 'fieldOfView') end
     api.setFieldOfView = function(v) host('camera.set', 'fieldOfView', finite(v, 'setFieldOfView')) end
     api.getBaseViewDistance = function() return host('camera.get', 'baseViewDistance') end
     api.getViewDistance = function() return host('camera.get', 'viewDistance') end
     api.setViewDistance = function(v) host('camera.set', 'viewDistance', finite(v, 'setViewDistance')) end
-    api.viewportToWorldVector = function(pos) return v3(host('camera.viewportToWorld', pos.x, pos.y)) end
-    api.worldToViewportVector = function(pos) return v3(host('camera.worldToViewport', pos.x, pos.y, pos.z)) end
+    api.viewportToWorldVector = function(pos) vec(pos, 'viewportToWorldVector', 2); return v3(host('camera.viewportToWorld', pos.x, pos.y)) end
+    api.worldToViewportVector = function(pos) vec(pos, 'worldToViewportVector', 3); return v3(host('camera.worldToViewport', pos.x, pos.y, pos.z)) end
     -- Camera::getViewMatrix (TransformM): z obrotu i przesunięcia kamery renderującej portu
     api.getViewTransform = function()
         local v = host('camera.get', 'viewTransform')
@@ -73,7 +82,7 @@ function M.package()
     end
     -- RenderingManager::get/setProjectionOffset (piksele, przesunięcie macierzy projekcji)
     api.getProjectionOffset = function() return v2(host('camera.get', 'projectionOffset')) end
-    api.setProjectionOffset = function(v) host('camera.set', 'projectionOffset', { v.x, v.y }) end
+    api.setProjectionOffset = function(v) vec(v, 'setProjectionOffset', 2); host('camera.set', 'projectionOffset', { v.x, v.y }) end
     pkg = readOnly(api)
     return pkg
 end

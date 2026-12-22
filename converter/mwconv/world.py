@@ -300,6 +300,7 @@ def validate(world: World) -> None:
         it = r.get("MISC", {}).get(kk)
         if it is not None and not it.get("key"):
             it["key"] = True
+            it["key_ref"] = True                         # znacznik z referencji – skrypty LOAD widzą flagę z pliku
             log.append({"record": "MISC", "id": it["id"], "fix": "key"})
 
 

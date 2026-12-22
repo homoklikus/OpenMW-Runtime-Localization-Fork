@@ -104,4 +104,8 @@ func _run() -> void:
 
 func _finish() -> void:
 	print("RESULT ", JSON.stringify({"test": "lua_multi", "checks": checks, "failures": failures}))
+	# wyjście jak main.request_quit: dźwięki zatrzymane i zwolnione przed końcem (inaczej losowy wyciek AudioStreamPlayback)
+	if main != null and main._stop_all_audio():
+		await create_timer(0.1, true, false, true).timeout
+		await process_frame
 	quit(1 if failures.size() > 0 else 0)

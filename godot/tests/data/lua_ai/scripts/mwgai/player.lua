@@ -50,7 +50,7 @@ return {
       local st2 = nearby.findPath(p, dst, { includeFlags = nearby.NAVIGATOR_FLAGS.Swim })
       log('nav', st, #path, last and string.format('%.0f', util.vector2(last.x - dst.x, last.y - dst.y):length()) or -1,
         near and string.format('%.0f', (near - p):length()) or -1,
-        rnd and string.format('%.0f', util.vector2(rnd.x - p.x, rnd.y - p.y):length()) or -1,
+        rnd and string.format('%.0f', (rnd - nearby.findNearestNavMeshPosition(rnd)):length()) or -1,
         ray and 'v' or 'nil', st2, nearby.FIND_PATH_STATUS.NavMeshNotFound, nearby.NAVIGATOR_FLAGS.UsePathgrid)
     end,
     mwgai_range = function()

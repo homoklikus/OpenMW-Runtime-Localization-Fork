@@ -478,7 +478,7 @@ func _nav_query(nm, key: String, args: Array) -> Dictionary:
 	var half: Vector3 = MWNavmesh.PATHFIND_HALF
 	if args.size() > 5 and args[5] is Array:
 		var b: Array = args[5]
-		if b.size() > 0 and b[0] != null:
+		if b.size() > 0 and b[0] != null and int(b[0]) >= 0:
 			shape = int(b[0])
 		if b.size() > 1 and b[1] is Array:
 			half = _v(b[1])
@@ -491,6 +491,27 @@ func _nav_query(nm, key: String, args: Array) -> Dictionary:
 
 func _v(a: Array) -> Vector3:
 	return Vector3(float(a[0]), float(a[1]), float(a[2]))
+
+## Półwymiary agenta zapytania (agentBounds.halfExtents albo domyślne) w osiach i metrach Godota.
+func _nav_half(args: Array) -> Vector3:
+	var h: Vector3 = MWNavmesh.PATHFIND_HALF
+	if args.size() > 5 and args[5] is Array and (args[5] as Array).size() > 1 and args[5][1] is Array:
+		h = _v(args[5][1])
+	return Vector3(h.x, h.z, h.y) / MWCoords.UNITS_PER_METER
+
+## Odcinek drogi między punktami siatki: [osiągnięto cel, punkty Godota] – droga z przecięciami krawędzi wielokątów.
+func _nav_segment(nm, m: RID, regions: Array, a: Vector3, b: Vector3, layers: int) -> Array:
+	var pts := NavigationServer3D.map_get_path(m, a, b, true, layers)
+	if pts.is_empty():
+		return [false, []]
+	var out: Array = [pts[0]]
+	for i in range(1, pts.size()):
+		out.append_array(nm.crossings(regions, pts[i - 1], pts[i], layers))
+		out.append(pts[i])
+	if out.size() == 1:
+		out.append(pts[0])
+	var e: Vector3 = pts[pts.size() - 1]
+	return [Vector2(e.x - b.x, e.z - b.z).length() < 0.1 and absf(e.y - b.y) < 1.0, out]
 
 func _nav_op(op: String, args: Array) -> Variant:
 	var nm = main.get("navmesh")
@@ -505,63 +526,60 @@ func _nav_op(op: String, args: Array) -> Variant:
 				return [3, []]                                  # siatka granic agenta w budowie – StartPolygonNotFound
 			if not ready:
 				return [2, []]                                  # NavMeshNotFound
-			var pts := [_v(args[0])]
-			for c in args[4]:
-				pts.append(_v(c))
-			pts.append(_v(args[1]))
+			# findSmoothPath (findsmoothpath.hpp): wielokąty początku, celu i punktów pośrednich w 4 × półwymiarach
+			# agenta (cel dodatkowo + tolerancja w jednostkach recast), punkt pośredni nieosiągalny – pomijany,
+			# Success – droga kończy się w wielokącie celu, PartialPath – najbliżej, jak się da
+			var regions: Array = nq.get("regions", [])
+			var poly_half := _nav_half(args) * 4.0
+			var tol := float(args[3]) / MWNavmesh.RECAST_SCALE / MWCoords.UNITS_PER_METER
+			var sp: Array = nm.nearest_pos(regions, MWCoords.mw_to_godot(_v(args[0])), layers, poly_half)
+			if sp.is_empty():
+				return [3, []]                                  # StartPolygonNotFound
+			var ep: Array = nm.nearest_pos(regions, MWCoords.mw_to_godot(_v(args[1])), layers, poly_half + Vector3.ONE * tol)
+			if ep.is_empty():
+				return [4, []]                                  # EndPolygonNotFound
 			var path: Array = []
-			var status := 0
-			for i in pts.size() - 1:
-				var r: Dictionary = nm.find_path_on(qmap, pts[i], pts[i + 1], layers)
-				var seg: Array = r.path
-				if seg.is_empty():
-					return [3, []]                              # StartPolygonNotFound
-				if not path.is_empty():
-					seg = seg.slice(1)
-				path.append_array(seg)
-				if String(r.status) == "partial":
-					var last: Vector3 = path.back()
-					var tol := float(args[3])
-					if last.distance_to(pts[i + 1]) > tol:
-						status = 1                              # PartialPath
-			return [status, path.map(func(p): return [p.x, p.y, p.z])]
+			var cur: Vector3 = sp[1]
+			for c in args[4]:
+				var cp: Array = nm.nearest_pos(regions, MWCoords.mw_to_godot(_v(c)), layers, poly_half)
+				if cp.is_empty():
+					continue
+				var seg := _nav_segment(nm, qmap, regions, cur, cp[1], layers)
+				if not bool(seg[0]):
+					continue
+				path.append_array(seg[1] if path.is_empty() else (seg[1] as Array).slice(1))
+				cur = cp[1]
+			var last := _nav_segment(nm, qmap, regions, cur, ep[1], layers)
+			path.append_array(last[1] if path.is_empty() else (last[1] as Array).slice(1))
+			return [0 if bool(last[0]) else 1, path.map(func(p):
+				var q := MWCoords.godot_to_mw(p)
+				return [q.x, q.y, q.z])]
 		"nearby.nearestNav":
 			if not ready:
 				return null
-			var m: RID = qmap
-			var p := _v(args[0])
-			var q := NavigationServer3D.map_get_closest_point(m, MWCoords.mw_to_godot(p))
-			var qm := MWCoords.godot_to_mw(q)
-			var he: Vector3 = _v(args[1]) if args[1] != null else Vector3(MWNavmesh.PATHFIND_HALF.x, MWNavmesh.PATHFIND_HALF.y, MWNavmesh.PATHFIND_HALF.z) * 2.0
-			if absf(qm.x - p.x) > he.x or absf(qm.y - p.y) > he.y or absf(qm.z - p.z) > he.z:
+			# domyślny obszar: (1 + 2 · CellGridRadius) · rozmiar komórki w każdej osi
+			var he: Vector3 = _v(args[1]) if args[1] != null else Vector3.ONE * 24576.0
+			var np: Array = nm.nearest_pos(nq.get("regions", []), MWCoords.mw_to_godot(_v(args[0])), layers,
+				Vector3(he.x, he.z, he.y) / MWCoords.UNITS_PER_METER)
+			if np.is_empty():
 				return null
+			var qm := MWCoords.godot_to_mw(np[1])
 			return [qm.x, qm.y, qm.z]
 		"nearby.randomPoint":
 			if not ready:
 				return null
-			var m: RID = qmap
-			var c := _v(args[0])
-			var rad := float(args[1])
-			for _i in 24:
-				var a := randf() * TAU
-				var d := sqrt(randf()) * rad
-				var cand := c + Vector3(cos(a) * d, sin(a) * d, 0.0)
-				var qp := MWCoords.godot_to_mw(NavigationServer3D.map_get_closest_point(m, MWCoords.mw_to_godot(cand)))
-				if Vector2(qp.x - c.x, qp.y - c.y).length() > rad:
-					continue
-				var r: Dictionary = nm.find_path_on(m, c, qp, layers)
-				if String(r.status) == "ok":
-					return [qp.x, qp.y, qp.z]
-			return null
+			var rp = nm.random_point_around(nq.get("regions", []), MWCoords.mw_to_godot(_v(args[0])),
+				float(args[1]) / MWCoords.UNITS_PER_METER, layers, _nav_half(args))
+			if rp == null:
+				return null
+			var rq := MWCoords.godot_to_mw(rp)
+			return [rq.x, rq.y, rq.z]
 		"nearby.navRay":
 			# DetourNavigator::raycast: wielokąt startowy w półwymiarach agenta (findNearestPoly), przejście przez
 			# wielokąty wzdłuż odcinka (najwyżej 16), wynik – najbliższy punkt ostatniego wielokąta do końca odcinka
 			if not ready:
 				return null
-			var half_mw: Vector3 = MWNavmesh.PATHFIND_HALF
-			if args.size() > 5 and args[5] is Array and (args[5] as Array).size() > 1 and args[5][1] is Array:
-				half_mw = _v(args[5][1])
-			var half_g := Vector3(half_mw.x, half_mw.z, half_mw.y) / MWCoords.UNITS_PER_METER
+			var half_g := _nav_half(args)
 			var hit = nm.raycast(nq.get("regions", []), MWCoords.mw_to_godot(_v(args[0])), MWCoords.mw_to_godot(_v(args[1])),
 				layers, half_g)
 			if hit == null:
@@ -865,7 +883,11 @@ func _actor_node(id: String):
 		return main.player
 	host._rebuild_nodes()
 	var n = host._nodes.get(id)
-	return n if n is CharacterBody3D else null
+	if n != null and not is_instance_valid(n):           # węzeł przebudowany (skala, wygląd) po ostatnim spisie
+		host._dirty = true
+		host._rebuild_nodes()
+		n = host._nodes.get(id)
+	return n if is_instance_valid(n) and n is CharacterBody3D else null
 
 ## Cel pakietu jako obiekt Lua: walka/pościg – sid albo „player”; follow/escort/activate – id rekordu (AI_F/AI_E/
 ## AI_A) → pierwszy aktor z tym rekordem w zasięgu skryptów.
@@ -1808,16 +1830,26 @@ func _input_op(op: String, args: Array) -> Variant:
 			return Input.get_joy_axis(pads[0], ax) if ax >= 0 and not pads.is_empty() else 0.0
 		"input.actionValue":
 			# ActionManager::getActionValue (osie analogowe akcji) – 0.5 = położenie spoczynkowe
+			# Kanały analogowe mają tylko osie pada (BindingsManager::loadControllerDefaults) i – dla rozglądania –
+			# klawisze numeryczne; klawisze ruchu to osobne kanały (A_MoveForward …) i osi nie zmieniają
 			var a := int(args[0])
-			match a:
-				46: return 0.5 + 0.5 * (Input.get_action_strength("move_back") - Input.get_action_strength("move_forward"))
-				47: return 0.5 + 0.5 * (Input.get_action_strength("move_right") - Input.get_action_strength("move_left"))
-			return 0.5
+			var jax: int = {44: JOY_AXIS_RIGHT_Y, 45: JOY_AXIS_RIGHT_X, 46: JOY_AXIS_LEFT_Y, 47: JOY_AXIS_LEFT_X}.get(a, -1)
+			if jax < 0:
+				return 0.5
+			var jp := Input.get_connected_joypads()
+			var av := Input.get_joy_axis(jp[0] if not jp.is_empty() else 0, jax)
+			if a == 44:
+				av += float(Input.is_physical_key_pressed(KEY_KP_2)) - float(Input.is_physical_key_pressed(KEY_KP_8))
+			elif a == 45:
+				av += float(Input.is_physical_key_pressed(KEY_KP_6)) - float(Input.is_physical_key_pressed(KEY_KP_4))
+			return 0.5 + 0.5 * clampf(av, -1.0, 1.0)
 		"input.getControlSwitch":
 			return main.control_allowed(_switch_name(String(args[0]))) if main.has_method("control_allowed") else true
 		"input.setControlSwitch":
+			# types.Player.setControlSwitch: (klucz, wartość); input.setControlSwitch (port_input.cpp): jedna tablica
+			var sa: Array = args[0] if args[0] is Array else args
 			if main.get("script_host") != null and main.script_host != null:
-				main.script_host.set_control(_switch_name(String(args[0])), bool(args[1]))
+				main.script_host.set_control(_switch_name(String(sa[0])), bool(sa[1]))
 			return null
 		"input.isGamepadCursorActive":
 			# InputManager::isGamepadGuiCursorEnabled – ControllerManager::mGamepadGuiCursorEnabled (mw_gamepad.gd)
@@ -2043,10 +2075,10 @@ func _push_mode(mode: String, arg) -> void:
 func _menu_op(op: String, args: Array) -> Variant:
 	match op:
 		"menu.state":
-			# MWBase::StateManager::State: NoGame 0, Running 1, Ended 2
+			# MWBase::StateManager::State: NoGame 0, Ended 1, Running 2
 			if main.player == null or state_nogame:
 				return 0
-			return 2 if String(main.get("game_state")) == "ended" else 1
+			return 1 if String(main.get("game_state")) == "ended" else 2
 		"menu.newGame":
 			main.call_deferred("new_game")
 			return null
@@ -2068,7 +2100,7 @@ func _menu_op(op: String, args: Array) -> Variant:
 			var slot = _find_slot(String(args[0]), String(args[1]))
 			if slot == null:
 				return "Save game slot not found: %s/%s" % [args[0], args[1]]
-			main.call_deferred("load_game", String(slot.path))
+			main.call_deferred("load_slot_confirmed", _character_dir(String(args[0])), String(slot.path))   # requestLoad
 			return null
 		"menu.deleteGame":
 			var c = _character_dir(String(args[0]))
@@ -2078,11 +2110,19 @@ func _menu_op(op: String, args: Array) -> Variant:
 			main.saves.delete_slot(c, slot)
 			return null
 		"menu.saveGame":
-			if main.has_method("quick_save"):
-				var err: String = main.save_game(main.saves.new_slot_path(main.saves.current, String(args[0])) \
-					if main.saves != null and main.saves.current != null else main.quicksave_path())
-				if err != "":
-					host.log_lines.append("[E] Saving failed: " + err)
+			# StateManager::saveGame(opis, slot): istniejący slot bieżącej postaci o tej nazwie pliku – nadpisany,
+			# inaczej nowy slot (postać tworzona przy pierwszym zapisie)
+			if main.saves == null:
+				host.log_lines.append("[E] Saving failed: no save manager")
+				return null
+			var sslot = null
+			if args.size() > 1 and args[1] is String and main.saves.current != null:
+				for sl in main.saves.current.slots:
+					if String(sl.path).get_file() == String(args[1]):
+						sslot = sl
+			var err: String = main.save_to_slot(String(args[0]), sslot)
+			if err != "":
+				host.log_lines.append("[E] Saving failed: " + err)
 			return null
 	return NOPE
 
@@ -2111,7 +2151,8 @@ func _saves_of(c: Dictionary) -> Dictionary:
 		out[String(s.path).get_file()] = {"description": String(h.get("description", "")),
 			"playerName": String(h.get("player_name", "")), "playerLevel": int(h.get("player_level", 0)),
 			"timePlayed": float(h.get("time_played", 0.0)), "creationTime": float(h.get("created_unix", s.get("mtime", 0))),
-			"contentFiles": (h.get("content", []) as Array).map(func(x): return String(x.get("name", "")).to_lower())}
+			"contentFiles": (h.get("content_files", (h.get("content", []) as Array).map(func(x): return x.get("name", ""))) as Array)
+				.map(func(x): return String(x).to_lower())}
 	return out
 
 # =============================================================================================================
@@ -2151,9 +2192,9 @@ func _camera_op(op: String, args: Array) -> Variant:
 				"focalPreferredOffset": return [cam.focal_target.x, cam.focal_target.y]
 				"focalTransitionSpeed": return float(cam.focal_speed_coef)
 				"collisionType": return camera_collision_type
-				"baseFieldOfView": return deg_to_rad(float(main.settings.get("field_of_view", 60.0)))
+				"baseFieldOfView": return deg_to_rad(float(main.settings.get("fov", 60.0)))      # ustawienie portu (okno opcji)
 				"fieldOfView": return deg_to_rad(cam.render_camera().fov)
-				"baseViewDistance": return float(main.settings.get("viewing_distance", 7168.0))
+				"baseViewDistance": return float(main.settings.get("view_distance", 1500)) * MWCoords.UNITS_PER_METER
 				"viewDistance": return cam.render_camera().far * MWCoords.UNITS_PER_METER
 				"projectionOffset": return [cam.projection_offset.x, cam.projection_offset.y]
 				"viewTransform":
@@ -2183,11 +2224,11 @@ func _camera_op(op: String, args: Array) -> Variant:
 						return _ext_err("setStaticPosition can be used only if camera is in Static mode")
 				# Camera::setPitch(-v, true) / setYaw(-v, true); w trzeciej osobie calculateDeferredRotation
 				"pitch":
-					cam.pitch = -float(v)
+					cam.pitch = clampf(-float(v), -cam.PITCH_LIMIT, cam.PITCH_LIMIT)
 					if cam.mode == "third":
 						cam._calculate_deferred_rotation()
 				"yaw":
-					cam.yaw = -float(v)
+					cam.yaw = wrapf(-float(v), -PI, PI)            # Misc::normalizeAngle
 					if cam.mode == "third":
 						cam._calculate_deferred_rotation()
 				"roll": cam.roll = -float(v)
@@ -2286,7 +2327,17 @@ func _anim_player(sid: String) -> AnimationPlayer:
 		n = host._nodes.get(sid)
 	if n == null or not is_instance_valid(n):
 		return null
-	return n.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	# aktorzy złożeni przez MWActorBuilder: „MWAnimations”; modele GLB z własną animacją: „AnimationPlayer”
+	var nap := n.find_child("MWAnimations", true, false) as AnimationPlayer
+	return nap if nap != null else n.find_child("AnimationPlayer", true, false) as AnimationPlayer
+
+## MWRender::Objects::getAnimation: ObjectAnimation ma każdy obiekt z modelem w scenie (także bez kontrolerów).
+func _anim_model(sid: String) -> Node:
+	host._rebuild_nodes()
+	var n = host._nodes.get(sid)
+	if n == null or not is_instance_valid(n):
+		return null
+	return (n as Node).get_node_or_null("Model")
 
 ## Ścieżka modelu z Lua („meshes/e/x.nif”, „e\\x.nif”) → GLB konwersji (meshes/…/x.glb, małe litery).
 static func model_glb(path: String) -> String:
@@ -2332,7 +2383,8 @@ func _vfx_op(op: String, args: Array) -> Variant:
 func _item_parts(sid: String) -> Dictionary:
 	if sid.begins_with("inv|"):
 		return {"owner": sid.get_slice("|", 1), "id": sid.get_slice("|", 2)}
-	return {"owner": "", "id": host._base_of(sid), "ref": sid}
+	var id: String = String(host.loose.get(sid, {}).get("base", "")) if sid.begins_with("lua#") else host._stack_base(sid)
+	return {"owner": "", "id": id, "ref": sid}
 
 func _item_data_op(op: String, args: Array) -> Variant:
 	var sid := String(args[0])
@@ -2359,6 +2411,8 @@ func _item_data_op(op: String, args: Array) -> Variant:
 					return float(main.combat.item_health(main.combat.equipment(host._fighter(owner)).get(slot, {})))
 				if pr.has("ref"):
 					var rc = main.state.refs.get(sid, {}).get("health")
+					if rc == null and not sid.begins_with("lua#"):
+						rc = host._ref_extra(sid).get("health")
 					return float(rc) if rc != null else inv.item_charge(id)
 				return inv.item_charge(id)
 			var v := maxf(0.0, float(args[2]))
@@ -2397,11 +2451,9 @@ func _item_data_op(op: String, args: Array) -> Variant:
 				if op == "item.data":
 					if ov.has("soul"):
 						return ov.soul if String(ov.soul) != "" else null
-					var xs := ""
-					host._rebuild_nodes()
-					var nd = host._nodes.get(sid)
-					if nd != null:
-						xs = String(main.interaction.extra_of(nd).get("soul", ""))
+					var xs := String(host._ref_extra(sid).get("soul", ""))
+					if xs == "" and base.contains("@"):
+						xs = base.get_slice("@", 1)
 					return xs.to_lower() if xs != "" else null
 				if args[2] != null and main.builder.actors.record("creature", String(args[2]).to_lower()).is_empty():
 					return _ext_err("Cannot use non-existent creature as a soul: " + String(args[2]))
@@ -2436,9 +2488,7 @@ func _equipped_slot(owner: String, id: String) -> int:
 ## types/lockable.cpp lock/unlock (CellRef::setLocked, setLockLevel).
 func _lock_op(op: String, args: Array) -> Variant:
 	var sid := String(args[0])
-	host._rebuild_nodes()
-	var n = host._nodes.get(sid)
-	var base := int(main.interaction.extra_of(n).get("lock_level", 0)) if n != null else 0
+	var base := int(host._ref_extra(sid).get("lock_level", 0))
 	var cur: int = main.state.lock_of(sid, base)
 	if op == "lockable.lock":
 		var level := 1
@@ -2470,6 +2520,18 @@ static func has_group_start(ap: AnimationPlayer, g: String) -> bool:
 			return true
 	return false
 
+## Animation::isLoopingAnimation bez kluczy „loop start”: grupa bazowa (bez skrótu broni) na liście pętli.
+func _group_loops(g: String) -> bool:
+	var suffix := 0
+	for sfx in WEAPON_SHORT_GROUPS:
+		if sfx.length() > suffix and g.ends_with(sfx):
+			suffix = sfx.length()
+	return g.substr(0, g.length() - suffix) in LOOPING_GROUPS
+
+## Grupa grana jako podstawa (AnimationPlayer – bezczynność, ruch, skok), czyli stan kontrolera postaci OpenMW.
+static func _base_anim(ap: AnimationPlayer, g: String) -> bool:
+	return g != "" and String(ap.current_animation).to_lower() == g
+
 func _anim_op(op: String, args: Array) -> Variant:
 	var sid := String(args[0])
 	if not main.state.is_enabled(sid) and sid != "player" and not sid.begins_with("lua#") and not sid.begins_with("inv|"):
@@ -2481,19 +2543,38 @@ func _anim_op(op: String, args: Array) -> Variant:
 		return null
 	var ap := _anim_player(sid)
 	if op == "anim.has":
-		return ap != null
+		return ap != null or _anim_model(sid) != null
 	if ap == null:
-		return _ext_err("Object has no animation")
+		var mdl := _anim_model(sid)
+		if mdl == null:
+			return _ext_err("Object has no animation")
+		if op != "anim.query":
+			return null                                  # brak grup – disable, adjustSpeedMult, play bez skutku
+		match String(args[1]):
+			"hasGroup", "isPlaying": return false
+			"hasBone":
+				var bn := String(args[2]).to_lower()
+				return mdl.find_children("*", "Node3D", true, false).any(func(x): return String(x.name).to_lower() == bn)
+			"isLooping": return _group_loops(String(args[2]))
+			"activeGroup": return ""
+		return null
 	var la = AnimLayersScript.of(ap)
 	match op:
 		"anim.query":
 			var what := String(args[1])
-			var g := String(args[2]).to_lower() if args[2] is String else ""
+			# mStates/TextKeyMap: wyszukiwanie po dokładnej nazwie (klucze zapisane małymi literami)
+			var g := String(args[2]) if args[2] is String else ""
 			match what:
 				"hasGroup": return has_group_start(ap, g)
 				"hasBone":
 					var sk: Skeleton3D = la.skeleton
-					return sk != null and sk.find_bone(String(args[2])) >= 0
+					if sk == null:
+						return false
+					var want := String(args[2]).to_lower()       # NodeMap – bez rozróżniania wielkości liter
+					for bi in sk.get_bone_count():
+						if sk.get_bone_name(bi).to_lower() == want:
+							return true
+					return false
 				"textKeyTime":
 					# „grupa: klucz” – czas w pliku KF (Animation::getTextKeyTime)
 					var full := String(args[2]).to_lower()
@@ -2502,41 +2583,56 @@ func _anim_op(op: String, args: Array) -> Variant:
 						return null
 					var t: float = la.key_time_abs(full.substr(0, c), full.substr(c + 2))
 					return t if t >= 0.0 else null
-				"isPlaying": return la.is_playing(g)
+				"isPlaying":
+					return la.is_playing(g) if la.states.has(g) else (_base_anim(ap, g) and ap.is_playing())
 				"currentTime":
-					var ct: float = la.current_time_abs(g)
+					if not la.states.has(g) and _base_anim(ap, g):
+						return la.clip_time_abs(g, ap.current_animation_position)
+					var ct: float = la.current_time_abs(g) if la.states.has(g) else -1.0
 					return ct if ct >= 0.0 else null
 				"isLooping":
 					if la.key_time(g, "loop start") >= 0.0:
 						return true
-					var base := g
-					var suffix := 0
-					for sfx in WEAPON_SHORT_GROUPS:
-						if sfx.length() > suffix and g.ends_with(sfx):
-							suffix = sfx.length()
-					base = g.substr(0, g.length() - suffix)
-					return base in LOOPING_GROUPS
+					return _group_loops(g)
 				"completion":
+					if not la.states.has(g):
+						if not _base_anim(ap, g):
+							return null
+						var bs: Dictionary = la._reset_state(g, ap.get_animation(g).get_meta("mw_text_keys", []), "start", "stop", 0.0, true)
+						var b0 := float(bs.get("start", 0.0))
+						var b1 := float(bs.get("stop", ap.current_animation_length))
+						return clampf((ap.current_animation_position - b0) / (b1 - b0), 0.0, 1.0) if b1 > b0 else 1.0
 					var info: Dictionary = la.get_info(g)
 					return float(info.complete) if not info.is_empty() else null
 				"loopCount":
+					if not la.states.has(g):
+						# CharacterController: bezczynność i ruch z numeric_limits<uint32_t>::max() powtórzeń
+						return 4294967295 if _base_anim(ap, g) else null
 					var info2: Dictionary = la.get_info(g)
 					return int(info2.loops) if not info2.is_empty() else null
 				"speed":
 					var st = la.states.get(g)
+					if st == null and _base_anim(ap, g):
+						return ap.speed_scale
 					return float(st.speed) if st != null else null
 				"activeGroup":
-					return la.get_active_group(int(args[2]))
+					var ag: String = la.get_active_group(int(args[2]))
+					return ag if ag != "" else String(ap.current_animation).to_lower()   # podstawa: bezczynność, ruch
 		"anim.cancel":
-			la.disable(String(args[1]))
+			if la.states.has(String(args[1])):
+				la.disable(String(args[1]))
+			elif _base_anim(ap, String(args[1])):
+				ap.seek(0.0)                             # kontroler wznawia bezczynność/ruch od początku
 			return null
 		"anim.setLooping":
 			la.set_looping_enabled(String(args[1]), bool(args[2]))
 			return null
 		"anim.setSpeed":
-			var st = la.states.get(String(args[1]).to_lower())
+			var st = la.states.get(String(args[1]))
 			if st != null:
 				st.speed = float(args[2])                        # Animation::adjustSpeedMult
+			elif _base_anim(ap, String(args[1])):
+				ap.speed_scale = float(args[2])
 			return null
 		"anim.playQueued":
 			if not has_group_start(ap, String(args[1]).to_lower()):

@@ -5,6 +5,7 @@
 // a nie z SDL i MWBase::InputManager; nazwy klawiszy – tablica SDL_scancode_names (SDL_keyboard.c, zlib).
 #include "port_input.h"
 
+#include <set>
 #include <SDL_gamecontroller.h>
 #include <SDL_keyboard.h>
 #include <SDL_keycode.h>
@@ -233,10 +234,19 @@ namespace mwlua
         };
 
         // input.CONTROL_SWITCH is deprecated, remove after releasing 0.49
-        api["getControlSwitch"] = [hostBool, lua](std::string_view key) mutable {
+        // ControlSwitch::get/set: nieznany klucz – wyjątek
+        auto checkSwitch = [](std::string_view key) {
+            static const std::set<std::string_view> keys = { "playercontrols", "playerfighting", "playerjumping",
+                "playerlooking", "playermagic", "playerviewswitch", "vanitymode" };
+            if (!keys.count(key))
+                throw std::runtime_error("Incorrect ControlSwitch: " + std::string(key));
+        };
+        api["getControlSwitch"] = [hostBool, lua, checkSwitch](std::string_view key) mutable {
+            checkSwitch(key);
             return hostBool("input.getControlSwitch", sol::make_object(lua, key));
         };
-        api["setControlSwitch"] = [c, lua](std::string_view key, bool v) mutable {
+        api["setControlSwitch"] = [c, lua, checkSwitch](std::string_view key, bool v) mutable {
+            checkSwitch(key);
             sol::table t(lua, sol::create);
             t[1] = key;
             t[2] = v;

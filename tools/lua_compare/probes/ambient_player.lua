@@ -19,6 +19,7 @@ local function js(x)
 end
 local function out(kind, v) print('RLF_LUA ' .. kind .. ' ' .. js(v)) end
 local TONE = 'Sound/Fx/mwg_tone.wav'
+local tStream = 0
 local steps = {
   { 3.0, function()                                   -- ton 440 Hz 1 s
       ambient.playSound('MWG Tone')
@@ -46,7 +47,12 @@ local steps = {
   { 1.0, function()
       out('p_amb_7', { looping = ambient.isSoundPlaying('MWG Tone') })
       ambient.streamMusic('Music/mwg/mwg_theme.mp3')
+      tStream = core.getRealTime()
     end },
+  { 0, function()                                     -- pierwsza klatka po streamMusic: music.lua już ją zatrzymał
+      out('p_amb_7b', { music = ambient.isMusicPlaying() })
+      print(string.format('RLF_STREAM_FRAME %.4f', core.getRealTime() - tStream))
+    end, 1 },
   { 1.5, function()                                   -- bez utworów eksploracji music.lua zatrzymuje muzykę
       out('p_amb_8', { music = ambient.isMusicPlaying() })
       ambient.stopMusic()

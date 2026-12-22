@@ -44,7 +44,10 @@ func ids(file: String) -> Array:
 		if not d.has(k):
 			out.append(String(k))
 	if file == "magiceffect":
-		out.sort_custom(func(a, b): return int(a) < int(b))
+		# efekty z plików wg numeru, potem dodane przez skrypty LOAD w kolejności dodania
+		var base := out.filter(func(k): return int(k) < 100000)
+		base.sort_custom(func(a, b): return int(a) < int(b))
+		out = base + out.filter(func(k): return int(k) >= 100000)
 	return out
 
 func raw(file: String, key: String) -> Variant:

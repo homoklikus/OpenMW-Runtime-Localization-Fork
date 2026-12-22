@@ -112,7 +112,9 @@ def write_lua_test(data_dir: Path) -> Path:
 # poprawny, więc porównanie używa osobnego, minimalnego pliku głównego: rasa, klasa, gracz, frakcja, przedmioty
 # moda, NPC i jedno wnętrze. Modele nie istnieją (OpenMW i port tylko zgłaszają brak).
 LUACMP_CELL = "Lua Test Hall"
-LUACMP_ANNEX = "Lua Test Annex"   # pusta komórka – cel drzwi z teleportem (przypadek types_d)
+LUACMP_ANNEX = "Lua Test Annex"   # niewczytana komórka – cel drzwi z teleportem (types_d), obiekty spoza sceny (coreapi)
+LUACMP_FIELD = "Lua Test Field"   # nazwana komórka zewnętrzna (world.getCellByName – WorldModel::findCell)
+LUACMP_FIELD_GRID = (5, 6)
 
 
 def _default_gmsts(path: Path) -> list:
@@ -286,7 +288,14 @@ def write_luacmp(data_dir: Path, default_gmsts: Path) -> Path:
         W.info("q3", "q2", "", "Restarted.", typ=4, disposition=5, quest="restart", result="journal x 1"),
     ]
     recs.append(W.cell(LUACMP_CELL, (0, 0), True, refs, water=-1000.0, ambient=(0x404040, 0x808080, 0x202020, 0.5)))
-    recs.append(W.cell(LUACMP_ANNEX, (0, 0), True, [], water=-1000.0, ambient=(0x404040, 0x808080, 0x202020, 0.5)))
+    # przypadek coreapi: obiekty w komórkach, których gra nie wczytała (GCell:getAll – CellStore::load)
+    far = [W.ref_subs(len(LUA_REFS) + 5, "synth_chest", (10.0, 20.0, 30.0), (0, 0, 0.5), extra={"lock_level": 33}),
+           W.ref_subs(len(LUA_REFS) + 6, "synth_sword", (40.0, 50.0, 60.0), (0, 0, 0), extra={"health": 7}),
+           W.ref_subs(len(LUA_REFS) + 7, "misc_synth_spoon", (70.0, 80.0, 90.0), (0, 0, 0))]
+    recs.append(W.cell(LUACMP_FIELD, LUACMP_FIELD_GRID, False,
+                       [W.ref_subs(len(LUA_REFS) + 8, "misc_synth_spoon",
+                                   (LUACMP_FIELD_GRID[0] * 8192.0 + 100.0, LUACMP_FIELD_GRID[1] * 8192.0 + 200.0, 5.0), (0, 0, 0))]))
+    recs.append(W.cell(LUACMP_ANNEX, (0, 0), True, far, water=-1000.0, ambient=(0x404040, 0x808080, 0x202020, 0.5)))
     recs += _luacmp_assets(data_dir)
     esm = data_dir / "mwg_luacmp.esm"
     esm.write_bytes(W.header([], len(recs), desc="synthetic Lua comparison", is_master=True) + b"".join(recs))

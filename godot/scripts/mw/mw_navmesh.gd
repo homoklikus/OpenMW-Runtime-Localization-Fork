@@ -464,6 +464,7 @@ func _baked(key: String, nm: NavigationMesh, swim_y := NAN, links := []) -> void
 		return                                   # komórka zwolniona albo wypiekana od nowa
 	pending.erase(key)
 	bake_count[key] = int(bake_count.get(key, 0)) + 1     # tryb NavMesh „UpdateFrequency” (sól kafla Detour)
+	_prebaked.erase(key)                                  # siatki granic aktorów od nowa (agents_tick)
 	var m := _map_for(key)
 	if regions.has(key):
 		_free_region(regions[key])
@@ -761,6 +762,25 @@ func _drop_cost_maps() -> void:
 
 ## Siatka komórki wnętrza dla innych granic agenta (RecastSettings z getAgentRadius/getAgentHeight): wypiek
 ## w tle z tego samego źródła geometrii co siatka domyślna; do końca wypieku zapytania – StartPolygonNotFound.
+## Navigator::addAgent przy dodawaniu aktorów do sceny: we wnętrzu siatki granic wszystkich obecnych aktorów są budowane
+## od razu (zapytania Lua z agentBounds nie czekają na pierwszy wypiek). Wywoływane co klatkę przez gospodarza Lua –
+## praca tylko przy nowej siatce komórki albo innej liczbie aktorów.
+var _prebaked := {}                    # komórka → liczba aktorów, dla których zlecono siatki
+
+func agents_tick(cell_key: String) -> void:
+	if not enabled or not cell_key.begins_with("int:") or not has_cell(cell_key) or main.get("player") == null or main.player == null:
+		return
+	var actors: Array = [main.player]
+	if main.get("ai") != null and main.ai != null:
+		actors.append_array(main.ai.actor_nodes())
+	if int(_prebaked.get(cell_key, -1)) == actors.size():
+		return
+	_prebaked[cell_key] = actors.size()
+	for n in actors:
+		var b := agent_bounds_of(n)
+		if not is_default_bounds(int(b.shape), b.half):
+			_variant(cell_key, int(b.shape), b.half)
+
 func _variant(cell_key: String, shape: int, half: Vector3) -> Dictionary:
 	if not cell_key.begins_with("int:"):
 		return {"state": "no_navmesh"}                   # w świecie zewnętrznym tylko domyślne granice
@@ -895,7 +915,10 @@ func _ray_polys(regions: Array) -> Dictionary:
 				lo = Vector2(minf(lo.x, v.x), minf(lo.y, v.z))
 				hi = Vector2(maxf(hi.x, v.x), maxf(hi.y, v.z))
 			var n := polys.size()
-			polys.append([pv, int(ri[1])])
+			var bb := AABB(pv[0], Vector3.ZERO)
+			for v in pv:
+				bb = bb.expand(v)
+			polys.append([pv, int(ri[1]), bb])
 			for bx in range(int(floor(lo.x / RAY_BUCKET)), int(floor(hi.x / RAY_BUCKET)) + 1):
 				for bz in range(int(floor(lo.y / RAY_BUCKET)), int(floor(hi.y / RAY_BUCKET)) + 1):
 					var k := Vector2i(bx, bz)
@@ -959,26 +982,160 @@ func _poly_at(idx: Dictionary, p: Vector3, layers: int, tol: float, exclude := -
 			best = n
 	return best
 
-## dtFindNearestPoly: wielokąt w prostopadłościanie półwymiarów wokół punktu – najbliższy punkt wielokąta.
+## dtNavMeshQuery::findNearestPoly: wielokąty, których prostopadłościan przecina obszar p ± half; odległość – pod/nad
+## wielokątem różnica wysokości pomniejszona o wspinanie (walkableClimb), obok – kwadrat odległości 3D.
 func _nearest_poly(idx: Dictionary, p: Vector3, layers: int, half: Vector3) -> int:
-	var inside := _poly_at(idx, p, layers, half.y)
-	if inside >= 0:
-		return inside
+	var cand := {}
+	var x0 := int(floor((p.x - half.x) / RAY_BUCKET))
+	var x1 := int(floor((p.x + half.x) / RAY_BUCKET))
+	var z0 := int(floor((p.z - half.z) / RAY_BUCKET))
+	var z1 := int(floor((p.z + half.z) / RAY_BUCKET))
+	if (x1 - x0 + 1) * (z1 - z0 + 1) > (idx.buckets as Dictionary).size():
+		for n in (idx.polys as Array).size():
+			cand[n] = true
+	else:
+		for bx in range(x0, x1 + 1):
+			for bz in range(z0, z1 + 1):
+				for n in idx.buckets.get(Vector2i(bx, bz), []):
+					cand[n] = true
+	var climb := STEP_UP / UNITS
 	var best := -1
 	var best_d := INF
-	for bx in range(int(floor((p.x - half.x) / RAY_BUCKET)), int(floor((p.x + half.x) / RAY_BUCKET)) + 1):
-		for bz in range(int(floor((p.z - half.z) / RAY_BUCKET)), int(floor((p.z + half.z) / RAY_BUCKET)) + 1):
-			for n in idx.buckets.get(Vector2i(bx, bz), []):
-				if (int(idx.polys[n][1]) & layers) == 0:
-					continue
-				var c := _closest_on_poly(idx.polys[n][0], p)
-				if absf(c.x - p.x) > half.x or absf(c.y - p.y) > half.y or absf(c.z - p.z) > half.z:
-					continue
-				var d := c.distance_squared_to(p)
-				if d < best_d:
-					best_d = d
-					best = n
+	for n in cand:
+		var pd: Array = idx.polys[n]
+		if (int(pd[1]) & layers) == 0:
+			continue
+		var bb: AABB = pd[2]
+		var e := bb.end
+		if bb.position.x > p.x + half.x or e.x < p.x - half.x or bb.position.y > p.y + half.y or e.y < p.y - half.y \
+				or bb.position.z > p.z + half.z or e.z < p.z - half.z:
+			continue
+		var c := _closest_on_poly(pd[0], p)
+		var d := c.distance_squared_to(p)
+		if _inside2d(pd[0], p.x, p.z):
+			var dy := absf(c.y - p.y) - climb
+			d = dy * dy if dy > 0.0 else 0.0
+		if d < best_d:
+			best_d = d
+			best = n
 	return best
+
+## Wielokąt i najbliższy punkt siatki: [indeks, Vector3] albo [] (findNearestPoly + closestPointOnPoly).
+func nearest_pos(regions: Array, p: Vector3, layers: int, half: Vector3) -> Array:
+	var idx := _ray_polys(regions)
+	var n := _nearest_poly(idx, p, layers, half)
+	return [n, _closest_on_poly(idx.polys[n][0], p)] if n >= 0 else []
+
+## Przecięcia odcinka drogi a→b (po siatce) z krawędziami wielokątów – findStraightPath z DT_STRAIGHTPATH_AREA_CROSSINGS |
+## DT_STRAIGHTPATH_ALL_CROSSINGS (findsmoothpath.hpp): punkt na każdej przekraczanej krawędzi.
+func crossings(regions: Array, a: Vector3, b: Vector3, layers: int) -> Array:
+	var idx := _ray_polys(regions)
+	var out: Array = []
+	var climb := STEP_UP / UNITS
+	var dir := Vector2(b.x - a.x, b.z - a.z)
+	var length := dir.length()
+	if length < 0.02:
+		return out
+	dir /= length
+	var probe := Vector3(a.x + dir.x * 0.01, a.y, a.z + dir.y * 0.01)
+	var cur := _poly_at(idx, probe, layers, climb)
+	if cur < 0:
+		return out
+	var at := a
+	for _i in 256:
+		var pv: PackedVector3Array = idx.polys[cur][0]
+		var t := _exit_t(pv, at, b)
+		if t < 0.0:
+			break
+		var x := at.lerp(b, t)
+		x.y = _poly_height(pv, x.x, x.z)
+		if Vector2(b.x - x.x, b.z - x.z).length() < 0.02:
+			break
+		probe = Vector3(x.x + dir.x * 0.01, x.y, x.z + dir.y * 0.01)
+		var nxt := _poly_at(idx, probe, layers, climb, cur)
+		if nxt < 0:
+			break
+		if Vector2(x.x - a.x, x.z - a.z).length() > 0.02:
+			out.append(x)
+		cur = nxt
+		at = Vector3(x.x, _poly_height(idx.polys[cur][0], probe.x, probe.z), x.z)
+	return out
+
+## Sąsiedzi wielokąta przez krawędzie: [[indeks, a, b], …] (dtLink – także przez granicę kafla/komórki).
+func _poly_links(idx: Dictionary, n: int, layers: int) -> Array:
+	var pv: PackedVector3Array = idx.polys[n][0]
+	var cen := Vector3.ZERO
+	for v in pv:
+		cen += v
+	cen /= pv.size()
+	var climb := STEP_UP / UNITS
+	var out: Array = []
+	for i in pv.size():
+		var a := pv[i]
+		var b := pv[(i + 1) % pv.size()]
+		var e := Vector2(b.x - a.x, b.z - a.z)
+		if e.length() < 1e-4:
+			continue
+		var nrm := Vector2(e.y, -e.x).normalized()
+		if nrm.dot(Vector2(cen.x - a.x, cen.z - a.z)) > 0.0:
+			nrm = -nrm
+		var seen := {}
+		for t in [0.25, 0.5, 0.75]:
+			var q := a.lerp(b, t)
+			var m := _poly_at(idx, Vector3(q.x + nrm.x * 0.01, q.y, q.z + nrm.y * 0.01), layers, climb, n)
+			if m >= 0 and not seen.has(m):
+				seen[m] = true
+				out.append([m, a, b])
+	return out
+
+## dtNavMeshQuery::findRandomPointAroundCircle: wielokąty osiągalne z początkowego przez krawędzie bliższe niż promień,
+## wybór z wagą pola powierzchni, punkt jednostajny w wielokącie (jak w Detour – może wypaść poza okręgiem).
+func random_point_around(regions: Array, p: Vector3, radius: float, layers: int, half: Vector3) -> Variant:
+	var idx := _ray_polys(regions)
+	var start := _nearest_poly(idx, p, layers, half)
+	if start < 0:
+		return null
+	var queue: Array = [start]
+	var seen := {start: true}
+	var area_sum := 0.0
+	var pick := start
+	while not queue.is_empty():
+		var n: int = queue.pop_front()
+		var area := _poly_area(idx.polys[n][0])
+		area_sum += area
+		if randf() * area_sum <= area:
+			pick = n
+		for l in _poly_links(idx, n, layers):
+			if seen.has(l[0]):
+				continue
+			var c := Geometry2D.get_closest_point_to_segment(Vector2(p.x, p.z), Vector2(l[1].x, l[1].z), Vector2(l[2].x, l[2].z))
+			if c.distance_to(Vector2(p.x, p.z)) > radius:
+				continue
+			seen[l[0]] = true
+			queue.append(l[0])
+	# dtRandomPointInConvexPoly: trójkąt wachlarza z wagą pola, punkt jednostajny w trójkącie
+	var pv: PackedVector3Array = idx.polys[pick][0]
+	var thr := randf() * _poly_area(pv)
+	var acc := 0.0
+	var tri := pv.size() - 2
+	for i in range(1, pv.size() - 1):
+		acc += _tri_area(pv[0], pv[i], pv[i + 1])
+		if thr <= acc:
+			tri = i
+			break
+	var u := sqrt(randf())
+	var w := randf()
+	var q := pv[0] * (1.0 - u) + pv[tri] * (u * (1.0 - w)) + pv[tri + 1] * (u * w)
+	return _closest_on_poly(pv, q)
+
+static func _tri_area(a: Vector3, b: Vector3, c: Vector3) -> float:
+	return absf((b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z)) * 0.5
+
+static func _poly_area(pv: PackedVector3Array) -> float:
+	var s := 0.0
+	for i in range(1, pv.size() - 1):
+		s += _tri_area(pv[0], pv[i], pv[i + 1])
+	return s
 
 ## dtNavMeshQuery::closestPointOnPoly: punkt nad/pod wielokątem (wysokość wielokąta) albo najbliższy punkt brzegu.
 static func _closest_on_poly(pv: PackedVector3Array, p: Vector3) -> Vector3:

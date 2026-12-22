@@ -3,8 +3,9 @@ extends RefCounted
 ## technik i parametry klatki dla openmw.postprocessing (postprocessingbindings.cpp). Renderowanie –
 ## MWPostFX (CompositorEffect na kompozytorze środowiska, po obiektach przezroczystych i odblasku słońca).
 ##
-## [Post Processing] enabled (ustawienie „post_processing”, domyślnie wyłączone jak w OpenMW): bez niego
-## enableTechnique zwraca błąd (Lua: „Failed enabling shader”), techniki można jednak wczytać.
+## [Post Processing] enabled (ustawienie „post_processing”, domyślnie wyłączone jak w OpenMW): bez niego łańcuch
+## działa (enable, isEnabled, getChain, uniformy), ale techniki nie są wykonywane – jak PostProcessor::enableTechnique,
+## które ustawienia nie sprawdza.
 
 const PostFX := preload("res://scripts/mw/mw_postfx.gd")
 
@@ -13,6 +14,7 @@ var host
 var fx = null                   # MWPostFX (null – brak RenderingDevice, np. tryb bez okna)
 var techniques := {}            # id → Technique (wczytane – Fx::Technique współdzielone przez nazwę)
 var by_name := {}               # nazwa małymi literami → id
+var chain: Array = []           # PostProcessor::mTechniques (bez wewnętrznych) – niezależnie od renderera
 var _next := 1
 var _prev_view := []
 var paths := {}                 # id → plik techniki (Fx::Technique::getFileName w VFS)
@@ -29,6 +31,7 @@ func enabled() -> bool:
 
 ## Zwolnienie zasobów RenderingDevice (techniki i efekt kompozytora) przed zamknięciem serwerów renderowania.
 func shutdown() -> void:
+	chain = []
 	if fx == null:
 		return
 	fx.chain = []
@@ -153,8 +156,9 @@ func update_live_reload() -> void:
 		print("Reloaded technique : ", old.file)
 		techniques[id] = t
 		if fx != null:
-			fx.chain = fx.chain.map(func(x): return t if x == old else x)
 			fx.free_technique(old)
+		chain = chain.map(func(x): return t if x == old else x)
+		_sync_chain()
 
 ## Plik w VFS Lua (katalogi danych – późniejszy zasłania wcześniejszy, bez rozróżniania wielkości liter).
 func _vfs_path(src: String) -> String:
@@ -241,36 +245,45 @@ func info(id: int) -> Dictionary:
 		return {}
 	return {"name": t.name, "description": t.description, "author": t.author, "version": t.version, "file": t.file}
 
-## PostProcessor::enableTechnique: post-processing wyłączony, technika niepoprawna albo ujemna pozycja → błąd.
-func enable(id: int, pos) -> bool:
-	var t = techniques.get(id)
-	if t == null or not t.valid or not enabled() or (pos != null and int(pos) < 0):
-		return false
-	if not _ensure_fx():
-		return false
-	fx.chain.erase(t)
-	var p: int = fx.chain.size() if pos == null else mini(int(pos), fx.chain.size())
-	fx.chain.insert(p, t)
+## Łańcuch renderera: tylko poprawne techniki i tylko przy włączonym post-processingu.
+func _sync_chain() -> void:
+	var act: Array = chain.filter(func(t): return t.valid) if enabled() else []
+	if act.is_empty() and fx == null:
+		return
+	if fx == null and not _ensure_fx():
+		return
+	if fx.chain == act:
+		return
+	fx.chain = act
 	for x in fx.chain:
 		x.targets_dirty = true                         # reloadTechniques → setDirtyAttachments
+
+## PostProcessor::enableTechnique: ujemna pozycja → Status_Error.
+func enable(id: int, pos) -> bool:
+	var t = techniques.get(id)
+	if t == null or (pos != null and int(pos) < 0):
+		return false
+	chain.erase(t)
+	var p: int = chain.size() if pos == null else mini(int(pos), chain.size())
+	chain.insert(p, t)
+	_sync_chain()
 	return true
 
 func disable(id: int) -> bool:
 	var t = techniques.get(id)
-	if t == null or fx == null:
+	if t == null:
 		return false
-	fx.chain.erase(t)
+	chain.erase(t)
+	_sync_chain()
 	return true
 
 func is_enabled(id: int) -> bool:
 	var t = techniques.get(id)
-	return t != null and fx != null and fx.chain.has(t) and t.valid
+	return t != null and chain.has(t) and t.valid
 
 func chain_ids() -> Array:
 	var out := []
-	if fx == null:
-		return out
-	for t in fx.chain:
+	for t in chain:
 		if t.hidden:
 			continue
 		for id in techniques:
@@ -304,6 +317,8 @@ func uniform_size(id: int, name: String) -> Variant:
 ## Parametry klatki (blok `omw`): kamera, mgła, słońce, woda, czas, pogoda.
 func update_frame(dt: float) -> void:
 	update_live_reload()
+	if not chain.is_empty() or fx != null:
+		_sync_chain()                                  # ustawienie „enabled” zmienione w grze
 	if fx == null or fx.chain.is_empty():
 		return
 	fx.frame.merge(frame_values(dt), true)

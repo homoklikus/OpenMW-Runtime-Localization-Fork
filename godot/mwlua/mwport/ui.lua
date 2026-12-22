@@ -28,8 +28,14 @@ local LAYOUT_KEYS = { type = true, name = true, layer = true, template = true, p
     content = true, external = true, userData = true }
 
 -- --- tekstury (UiResourceManager::registerTexture) ----------------------------------------------------------
-local TextureMeta = { __tostring = function(t) return 'TextureResource' end }
-local function isTexture(v) return type(v) == 'table' and getmetatable(v) == TextureMeta end
+-- LuaUi::TextureResource – userdata bez pól; dane trzymane po stronie portu
+local textures = setmetatable({}, { __mode = 'k' })
+local function newTexture(t)
+    local p = native.newProxy({ index = function() return nil end })
+    textures[p] = t
+    return p
+end
+local function isTexture(v) return type(v) == 'userdata' and textures[v] ~= nil end
 
 -- --- elementy ----------------------------------------------------------------------------------------------
 local ElementMeta = {}
@@ -57,7 +63,7 @@ end
 local function plain(v, depth)
     local tv = type(v)
     if tv == 'number' or tv == 'string' or tv == 'boolean' then return v end
-    if isTexture(v) then return { __texture = true, path = v.path, offset = v.offset, size = v.size } end
+    if isTexture(v) then local t = textures[v]; return { __texture = true, path = t.path, offset = t.offset, size = t.size } end
     if tv == 'userdata' then
         local ok, r = pcall(function() return v.r end)
         if ok and r ~= nil then return { __color = { v.r, v.g, v.b, v.a } } end
@@ -250,16 +256,15 @@ local CONSOLE_COLOR = nil
 -- --- strony ustawień (LuaUi::registerSettingsPage) ---------------------------------------------------------
 local settingsPages = {}
 local function registerSettingsPage(options)
+    -- scriptsettings.cpp: strona to tabela opcji; pola czytane dopiero przy wyświetlaniu (LuaUi::parse)
     if type(options) ~= 'table' then error('bad argument #1 to registerSettingsPage: table expected', 2) end
-    local page = { name = options.name, searchHints = options.searchHints or '', element = options.element }
-    if type(page.name) ~= 'string' then error('Settings page name must be a string', 2) end
-    if not isElement(page.element) then error('Settings page element must be an UiElement', 2) end
-    settingsPages[#settingsPages + 1] = page
+    settingsPages[#settingsPages + 1] = options
     host('ui.settingsPages', M.settingsPagesInfo())
 end
 local function removeSettingsPage(options)
+    if type(options) ~= 'table' then error('bad argument #1 to removeSettingsPage: table expected', 2) end
     for i = #settingsPages, 1, -1 do
-        if settingsPages[i].element == options.element or settingsPages[i] == options then
+        if settingsPages[i] == options then
             table.remove(settingsPages, i)
         end
     end
@@ -268,7 +273,9 @@ end
 function M.settingsPagesInfo()
     local out = {}
     for i, p in ipairs(settingsPages) do
-        out[i] = { name = p.name, searchHints = p.searchHints, element = p.element.__id }
+        -- LuaUi::parse: brak nazwy albo elementu – strona pozostaje (z ostrzeżeniem w dzienniku)
+        out[i] = { name = type(p.name) == 'string' and p.name or '', searchHints = type(p.searchHints) == 'string' and p.searchHints or '',
+            element = isElement(p.element) and p.element.__id or nil }
     end
     return out
 end
@@ -307,7 +314,10 @@ function M.package(menu)
     api.CONSOLE_COLOR = CONSOLE_COLOR
     api.printToConsole = function(message, color)
         if type(message) ~= 'string' then error('bad argument #1 to printToConsole: string expected', 2) end
-        local c = color and { color.r, color.g, color.b } or { 1, 1, 1 }
+        local ok, c = pcall(function() return { color.r + 0, color.g + 0, color.b + 0 } end)
+        if type(color) ~= 'userdata' or not ok then
+            error('bad argument #2 to printToConsole: Color expected, got ' .. type(color), 2)
+        end
         native.addConsoleMessage(message .. '\n', c)
     end
     api.setConsoleMode = function(mode)
@@ -318,7 +328,7 @@ function M.package(menu)
         if obj == nil then
             native.addAction(function() host('ui.setConsoleSelectedObject', nil) end)
         else
-            if not isObject(obj) then error('Game object expected', 2) end
+            if not isObject(obj) then error('Game object expected', 0) end
             local id = objectId(obj)
             native.addAction(function() host('ui.setConsoleSelectedObject', id) end)
         end
@@ -341,6 +351,7 @@ function M.package(menu)
     -- warstwy (LuaUi::Layer)
     local layersTable = {
         indexOf = function(name)
+            if type(name) ~= 'string' then error('bad argument #1 to indexOf: string expected, got ' .. type(name), 2) end
             local l = host('ui.layers')
             for i, n in ipairs(l) do if n.name == name then return i end end
             return nil
@@ -363,15 +374,19 @@ function M.package(menu)
         end,
     }
     local function layerObj(i, l)
-        return readOnly(setmetatable({ name = l.name, size = util.vector2(l.size[1], l.size[2]) },
-            { __tostring = function() return 'UiLayer(' .. l.name .. ')' end }))
+        local size = util.vector2(l.size[1], l.size[2])
+        return native.newProxy({
+            index = function(k) return k == 'name' and l.name or k == 'size' and size or nil end,
+            tostring = function() return 'UiLayer(' .. l.name .. ')' end,
+        })
     end
     local layersProxy
     layersProxy = native.newProxy({
         index = function(k)
             if type(k) == 'number' then
                 local l = host('ui.layers')[k]
-                return l and layerObj(k, l) or nil
+                if l == nil then error('Invalid layer index', 0) end           -- layers.hpp Layer::at
+                return layerObj(k, l)
             end
             return layersTable[k]
         end,
@@ -392,13 +407,13 @@ function M.package(menu)
     api.removeSettingsPage = removeSettingsPage
     api.texture = function(options)
         local path = options and options.path
-        if type(path) ~= 'string' or path == '' then error('Invalid texture path', 2) end
+        if type(path) ~= 'string' or path == '' then error('Invalid texture path', 0) end
         local t = { path = string.lower(string.gsub(path, '\\', '/')) }
         local okO, off = pcall(function() return options.offset and { options.offset.x, options.offset.y } end)
         local okS, size = pcall(function() return options.size and { options.size.x, options.size.y } end)
         if okO then t.offset = off end
         if okS then t.size = size end
-        return setmetatable(t, TextureMeta)
+        return newTexture(t)
     end
     api.screenSize = function()
         local s = host('ui.screenSize')

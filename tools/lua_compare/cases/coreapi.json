@@ -1,0 +1,9 @@
+{
+ "name": "coreapi",
+ "description": "Etap 11B: core.magic (wszystkie pola efektów, czarów, zaklęć), contentFiles, metody GameObject (skrypty, skala, split, remove, moveInto), Cell, Inventory, world (pauza, skala czasu, komórki, zmienne globalne, vfx), types (zamki, dyspozycja, przestępstwa, przełączniki, wilkołak, ESM4*) i komunikaty błędów – OpenMW 0.51 i port.",
+ "probe": "coreapi_global.lua",
+ "probe_custom": "coreapi_custom.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": ["Can't start", "SCRIPT ERROR"]
+}

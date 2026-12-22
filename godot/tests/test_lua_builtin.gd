@@ -77,7 +77,7 @@ func _run() -> void:
 
 	# --- MENU: onStateChanged (newGame → gameLoaded), openmw.menu, markup, vfs, storage, I.Settings ---
 	check(not _logged("menustate").is_empty(), "MENU onStateChanged (%s)" % [_logged("menustate")])
-	check(lh.runtime.run_menu_snippet("return require('openmw.menu').getState()") == 1, "menu.getState() = Running")
+	check(lh.runtime.run_menu_snippet("return require('openmw.menu').getState()") == 2, "menu.getState() = Running (StateManager::State_Running = 2)")
 	lh.runtime.send_menu_event("mwgb_menu", {"x": 5})
 	await _frames(3)
 	check(_last("menu") == "5 1 y true true true", "zdarzenie menu, markup, vfs, storage gracza, I.Settings (%s)" % _last("menu"))
@@ -210,7 +210,7 @@ func _run() -> void:
 	await _frames(5)
 	check(main.gui.get_mode() == "inventory", "I.UI.addMode('Interface') → tryb menu portu (%s)" % main.gui.get_mode())
 	check(paused, "ui.lua: tryb GUI → Pause('ui') → world.pause")
-	check(G("return require('openmw.world').getPausedTags()[1]") == "ui", "znacznik pauzy 'ui'")
+	check(G("return require('openmw.world').getPausedTags()['ui']") == "ui", "znacznik pauzy 'ui'")
 	_ev("mwgb_modes", {"remove": "Interface"})
 	await _frames(5)
 	check(main.gui.get_mode() == "", "I.UI.removeMode (%s)" % main.gui.get_mode())
@@ -238,4 +238,8 @@ func G(code: String) -> Variant:
 
 func _finish() -> void:
 	print("RESULT ", JSON.stringify({"test": "lua_builtin", "checks": checks, "failures": failures}))
+	# wyjście jak main.request_quit: dźwięki zatrzymane i zwolnione przed końcem (inaczej losowy wyciek AudioStreamPlayback)
+	if main != null and main._stop_all_audio():
+		await create_timer(0.1, true, false, true).timeout
+		await process_frame
 	quit(0 if failures.is_empty() else 1)

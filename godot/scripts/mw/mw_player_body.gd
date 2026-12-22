@@ -241,9 +241,11 @@ func _place_first_person() -> void:
 		var aiming: bool = wa != null and int(wa.state) > wa.EQUIPPED and int(wa.state) != wa.UNEQUIPPING
 		_aim = 1.0 if aiming else maxf(0.0, _aim - get_process_delta_time() * 0.5)
 		_neck.pitch = cam.rotation.x * (0.75 + 0.25 * _aim)
-	var cb := sk.find_bone("Camera")
+	# Camera::processViewChange: węzeł „Camera”, a bez niego „Head”
+	var cbn := "Camera" if sk.find_bone("Camera") >= 0 else "Head"
+	var cb := sk.find_bone(cbn)
 	if cb >= 0:
-		var local: Vector3 = _neck.tracked.get("Camera", sk.get_bone_global_pose(cb).origin) if _neck != null else sk.get_bone_global_pose(cb).origin
+		var local: Vector3 = _neck.tracked.get(cbn, sk.get_bone_global_pose(cb).origin) if _neck != null else sk.get_bone_global_pose(cb).origin
 		# Camera::processViewChange: w pierwszej osobie kamera śledzi węzeł „Camera” szkieletu 1st (ze skalą
 		# rasy i obrotem szyi) – wysokość oka z tego węzła, nie stała (OpenMW: 124,7 j. nad stopami Dunmera)
 		var in_model: Vector3 = fp_model.transform.basis * (sk.transform * local)
@@ -284,7 +286,7 @@ class NeckRotate extends SkeletonModifier3D:
 		var r := Quaternion(Vector3.RIGHT, pitch)
 		var q: Quaternion = pw.inverse() * r * pw * sk.get_bone_pose_rotation(bone)
 		sk.set_bone_pose_rotation(bone, q)
-		for bn in ["Camera", "Bip01 R Hand", "Bip01 L Hand"]:
+		for bn in ["Camera", "Head", "Bip01 R Hand", "Bip01 L Hand"]:
 			var bi := sk.find_bone(bn)
 			if bi >= 0:
 				tracked[bn] = sk.get_bone_global_pose(bi).origin

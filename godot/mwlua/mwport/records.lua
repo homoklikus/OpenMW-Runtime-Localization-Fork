@@ -64,6 +64,12 @@ end
 
 M.strictPath = function(prefix, v) return strictPath(prefix, v) end
 
+-- liczba całkowita z argumentu Lua: sol2 (Lua 5.1) – llround(lua_tonumber): połówki od zera
+local function toInt(v)
+    v = tonumber(v) or 0
+    return v >= 0 and math.floor(v + 0.5) or -math.floor(-v + 0.5)
+end
+M.toInt = toInt
 local function skillId(i)
     if i == nil or i < 0 then return nil end
     return ids('skill')[i + 1]
@@ -78,10 +84,21 @@ local function indexOf(list, id)
     for i, v in ipairs(list) do
         if v == id then return i - 1 end
     end
-    error('Unknown id: ' .. tostring(id), 3)
+    return -1                                        -- RefId::deserializeText nieznanego tekstu – pusty
+end
+
+-- indeks atrybutu/umiejętności; nieznany identyfikator – pusty RefId (−1)
+function M.indexOfId(kind, id)
+    for i, v in ipairs(ids(kind)) do if v == string.lower(id) then return i - 1 end end
+    return -1
 end
 
 -- ESM::IndexedENAMstruct ↔ {effect, skill, attribute, range, area, duration, min, max}
+-- RefId efektu z pisownią indeksu (MagicEffect::indexToRefId, toDebugString)
+local function effectShown(id)
+    local idx = names.MAGIC_EFFECT_INDEX[string.lower(id)]
+    return idx and names.MAGIC_EFFECT_NAMES[idx + 1] or id
+end
 local EffectParamsMT = {}
 EffectParamsMT.__index = function(p, k)
     local f = rawget(p, '_f')
@@ -89,7 +106,7 @@ EffectParamsMT.__index = function(p, k)
     return f[k]
 end
 EffectParamsMT.__newindex = function() error('EffectParams is read-only', 2) end
-EffectParamsMT.__tostring = function(p) return 'ESM3_EffectParams["' .. rawget(p, '_f').id .. '"]' end
+EffectParamsMT.__tostring = function(p) return 'ESM3_EffectParams["' .. effectShown(rawget(p, '_f').id) .. '"]' end
 
 local function effectToLua(e, i)
     local idx = tonumber(e.effect) or -1
@@ -108,14 +125,14 @@ local function effectFromLua(t)
     local f = rawget(t, '_f')
     if f ~= nil then t = f end
     local idx = t.id ~= nil and names.MAGIC_EFFECT_INDEX[string.lower(t.id)] or nil
-    if idx == nil then error('EffectParams require a valid magic effect id', 3) end
+    if idx == nil then error('EffectParams require a valid magic effect id', 0) end
     local range = t.range or 0
-    if range ~= 0 and range ~= 1 and range ~= 2 then error('invalid range type', 3) end
-    local mn = math.floor(t.magnitudeMin or 0)
+    if range ~= 0 and range ~= 1 and range ~= 2 then error('invalid range type', 0) end
+    local mn = toInt(t.magnitudeMin)
     return { effect = idx, skill = t.affectedSkill ~= nil and indexOf(ids('skill'), t.affectedSkill) or -1,
         attribute = t.affectedAttribute ~= nil and indexOf(ids('attribute'), t.affectedAttribute) or -1,
-        range = range, area = math.max(math.floor(t.area or 0), 0), min = mn,
-        max = math.max(math.floor(t.magnitudeMax or 0), mn), duration = math.max(math.floor(t.duration or 0), 0) }
+        range = range, area = math.max(toInt(t.area), 0), min = mn,
+        max = math.max(toInt(t.magnitudeMax), mn), duration = math.max(toInt(t.duration), 0) }
 end
 
 -- rodzaje pól: {pole Lua, klucz portu, rodzaj, dodatkowy parametr}
@@ -129,7 +146,7 @@ local K = {
         return id
     end },
     num = { get = function(v) return tonumber(v) or 0 end, set = function(v) return tonumber(v) or 0 end },
-    int = { get = function(v) return math.floor(tonumber(v) or 0) end, set = function(v) return math.floor(tonumber(v) or 0) end },
+    int = { get = function(v) return math.floor(tonumber(v) or 0) end, set = function(v) return toInt(v) end },
     bool = { get = function(v) return v == true end, set = function(v) return v == true end },
     model = { get = function(v) return vfsPath('meshes', v) end, set = function(v) return strictPath('meshes', v) end },
     -- Misc::ResourceHelpers::correctIconPath (VFS: .dds, oryginalne rozszerzenie, plik w icons/)
@@ -240,7 +257,12 @@ local function fieldGet(desc, raw, recType)
     local v = raw[key]
     if kind == 'effects' then
         local out = {}
-        for i, e in ipairs(v or {}) do out[i] = setmetatable({ _f = effectToLua(e, i) }, EffectParamsMT) end
+        for i, e in ipairs(v or {}) do
+            -- składnik: puste pozycje (z openmw.content) są pomijane – luka w tabeli
+            if recType ~= 'Ingredient' or (tonumber(e.effect) or -1) >= 0 then
+                out[i] = setmetatable({ _f = effectToLua(e, i) }, EffectParamsMT)
+            end
+        end
         return out
     elseif kind == 'color' then
         return colorGet(v)
@@ -286,7 +308,7 @@ local function fieldSet(desc, raw, value)
     elseif kind == 'idx' then
         local t = {}
         for i, x in ipairs(type(raw[key]) == 'table' and raw[key] or { 0, 0 }) do t[i] = x end
-        t[desc[4]] = math.max(0, math.min(255, math.floor(tonumber(value) or 0)))
+        t[desc[4]] = math.max(0, math.min(255, toInt(value)))
         raw[key] = t
     else
         raw[key] = K[kind].set(value)
@@ -308,6 +330,22 @@ function M.toLua(tname, id, raw)
         for k, b in pairs(T.flags) do out[k] = band(fl, b) ~= 0 end
     end
     return out
+end
+
+-- typ wartości przypisywanej polu rekordu modyfikowalnego (setter usertype: niezgodny typ – wyjątek sol)
+local KIND_TYPE = { str = 'string', ref = 'string', num = 'number', int = 'number', bool = 'boolean', model = 'string',
+    icon = 'string', skill = 'string', sound = 'string', color = 'userdata', notbool = 'boolean', ench = 'number', idx = 'number' }
+function M.checkFieldValue(tname, field, value)
+    local T = M.TYPES[tname]
+    local want
+    if T.flags and T.flags[field] then want = 'boolean' end
+    for _, d in ipairs(T.fields) do if d[1] == field then want = want or KIND_TYPE[d[3]]; if value == nil and (d[3] == 'ref' or d[3] == 'skill') then return end end end
+    if want ~= nil and type(value) ~= want then
+        error("bad argument #2: " .. want .. ' expected, got ' .. type(value), 0)
+    end
+    if want == 'number' and (value ~= value or value == math.huge or value == -math.huge) then
+        error('Value must be a finite number', 0)
+    end
 end
 
 -- pole Lua → rekord portu (zmiana w miejscu); false – nieznane pole
@@ -354,7 +392,7 @@ local function set(...)
     for _, k in ipairs({ ... }) do o[k] = true end
     return o
 end
-local DRAFT_FIELDS = {
+M.DRAFT_FIELDS = {
     Activator = set('name', 'model', 'mwscript'),
     Book = set('name', 'model', 'icon', 'mwscript', 'weight', 'value', 'enchant', 'enchantCapacity', 'isScroll', 'skill',
         'text'),
@@ -376,7 +414,7 @@ local DRAFT_FIELDS = {
     Enchantment = set('type', 'cost', 'charge', 'isAutocalc', 'effects'),
 }
 -- zakres typu (tableToSpell: ST_Spell..ST_Power, tableToEnchantment: CastOnce..ConstantEffect)
-local DRAFT_TYPE_RANGE = { Spell = { 'spell_type', 5, 'Invalid spell type' },
+M.DRAFT_TYPE_RANGE = { Spell = { 'spell_type', 5, 'Invalid spell type' },
     Enchantment = { 'type', 3, 'Invalid enchantment type' } }
 
 -- identyfikator Lua rekordu: GeneratedRefId::toDebugString ("Generated:0x…"), pozostałe bez zmian
@@ -432,9 +470,9 @@ function M.draft(tname, t, mutableRaw)
             error('Invalid ' .. tname .. ' Type provided: ' .. ty, 0)
         end
     end
-    local raw = M.fromTable(tname, t, tpl, DRAFT_FIELDS[tname])
+    local raw = M.fromTable(tname, t, tpl, M.DRAFT_FIELDS[tname])
     if M.TYPES[tname].object == nil and raw.effects == nil then raw.effects = {} end
-    local rng = DRAFT_TYPE_RANGE[tname]
+    local rng = M.DRAFT_TYPE_RANGE[tname]
     if rng ~= nil then
         local v = tonumber(raw[rng[1]]) or 0
         if v < 0 or v > rng[2] then error(rng[3], 0) end
@@ -449,7 +487,9 @@ function M.magicEffect(id)
     if idx == nil then return nil end
     local raw = host('records.raw', 'magiceffect', tostring(idx))
     if raw == nil then return nil end
-    return M.readOnlyRecord('MagicEffect', string.lower(names.MAGIC_EFFECT_NAMES[idx + 1]), raw)
+    local rec = M.readOnlyRecord('MagicEffect', string.lower(names.MAGIC_EFFECT_NAMES[idx + 1]), raw)
+    rawset(rec, '_s', names.MAGIC_EFFECT_NAMES[idx + 1])
+    return rec
 end
 
 return M

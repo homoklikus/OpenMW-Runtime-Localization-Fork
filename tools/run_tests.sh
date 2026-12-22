@@ -428,6 +428,13 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
     lua_cmp partials 105 "przegląd symboli częściowych: czas, GameObject, typy, Cell, world.cells, Inventory, nearby, teleport do innej komórki (blok D)"
     lua_cmp npcstats 106 "zapis statystyk NPC z jego skryptu lokalnego: atrybuty, umiejętności, dynamiczne, poziom, AI, reputacja (blok D)"
     lua_cmp weather 103 "core.weather: magazyn pogód, pola i interpolatory, walidacja, changeWeather, stan komórki (blok D)"
+    lua_cmp camera 107 "openmw.camera: wszystkie funkcje, tryby, granice i komunikaty błędów"
+    lua_cmp coreapi 108 "core.magic, contentFiles, GameObject, Cell, Inventory, world, types: funkcje i komunikaty błędów"
+    lua_cmp localapi 109 "ambient, animation, debug, input, nearby, postprocessing, self, ui"
+    lua_cmp content 110 "openmw.content (LOAD): magazyny rekordów, GMST, zmienne globalne, własne efekty magiczne"
+    lua_cmp menu 111 "openmw.menu: zapisy, stany gry, zdarzenia"
+    lua_cmp reload 112 "debug.reloadLua: onSave/onLoad, magazyn, timery"
+    command -v xdotool >/dev/null && lua_cmp inputev 113 "zdarzenia klawiatury i myszy, ui.MouseEvent (xdotool na ekranie Xvfb)"
     lua_cmp types_d 101 "Door.dest*, Lockable klucz/pułapka, Container, dusza, gracz: przestępstwa, teleportacja, znak, tematy (blok D)"
     # openmw.ambient z nagraniem dźwięku obu silników (OpenAL „wave” / AudioEffectRecord) i music.lua
     if GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_amb" --case ambient --omw "$OMW" --display 89 \

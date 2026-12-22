@@ -208,9 +208,13 @@ Zrobione (2026-12-22, § 19.4 część 2, trzecia tura, i część 3): statystyk
 kamery, `castNavigationRay` jak `dtNavMeshQuery::raycast` (porównany), tryby `debug.toggleRenderMode` NavMesh /
 ActorsPaths / RecastMesh. Częściowe 123 → 0 (zgodne 1447, zaimplementowane 575, oryginał 172 z 2194).
 
-Otwarte (kolejność): symbole „zaimplementowane” bez porównania z OpenMW → przypadki porównawcze według użycia
-w modach (UI, input, nawigacja – inny raster siatki), ograniczenia .omwfx (shadery wierzchołków, blend) →
-kolejne mody z GitHuba. Etap 11C – po domknięciu zgodności API.
+Zrobione (2026-12-22, § 19.5): porównania z OpenMW 0.51 dla symboli dotąd tylko „zaimplementowanych” – camera,
+coreapi, localapi, content (LOAD), menu (MENU), reload, inputev (xdotool) – i poprawki wykrytych błędów: kolejność
+rekordów jak w ESMStore (eksport świata 31), `input.setControlSwitch`, animacje NPC w `openmw.animation`, zapis
+z `openmw.menu`, własne efekty magiczne z `openmw.content`, komórki poza sceną, stan przedmiotów przy przenoszeniu,
+`nearby.findPath` jak Detour. Zaimplementowane bez porównania 575 → 18 (touchpad kontrolera, rekordy ESM4).
+
+Otwarte (kolejność): kolejne mody z GitHuba na rzeczywistych danych. Etap 11C – po domknięciu 11B przez użytkownika.
 
 ## 5. Optymalizacja (na końcu – rozpoczęta)
 

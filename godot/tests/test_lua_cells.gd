@@ -117,9 +117,14 @@ func _run() -> void:
 	check(String(G("return require('openmw.core').getFormId('mwg_actors.esp', 16)")).begins_with("FormId:0x"), "core.getFormId")
 	check(G("return require('openmw.world').getExteriorCell(0, 0).displayName") == String(G("return require('openmw.world').getExteriorCell(0, 0).name")), "Cell.displayName")
 	# --- cellhandlers.lua: ryby w utworzonych komórkach. Ławica jest rozstawiana do 100 j. wokół punktu pod wodą,
-	# więc część ryb może startować nad wodą i opada (grawitacja) – stan po 1,5 s czasu symulacji, niezależnie od FPS
-	for i in 90:
+	# więc część ryb może startować nad wodą i opada (grawitacja) – stan po 3 s czasu symulacji, niezależnie od FPS
+	# Ławica tuż pod powierzchnią (wymuszona, bo losowanie trafia w nią rzadko): w zasięgu przetwarzania aktorów opada
+	# pod wodę, poza nim stoi tam, gdzie ją rozstawiono (Actors::update – setActorActive(false), bez fizyki)
+	for c in [["-1, 0", "-2500, 2400"], ["1, -1", "12192, -4192"]]:
+		GS("local w=require('openmw.world'); local u=require('openmw.util'); for i=1,6 do local v=u.vector3(i*150, 0, 60); w.createObject('synth_creature'):teleport(w.getExteriorCell(%s), u.vector3(%s, 0)+v) end" % c)
+	for i in 180:
 		await physics_frame
+	var prange: float = main.ai.processing_range()
 	var fish := []
 	var bad := []
 	for sid in lh.loose.keys():
@@ -132,7 +137,17 @@ func _run() -> void:
 	print("FISH ", fish.size(), " ", placed)
 	check(fish.size() > 0, "cellhandlers: ryby utworzone (world.createObject) – %d" % fish.size())
 	check(fish_created.size() == fish.size(), "ryby tylko w komórkach utworzonych w grze (%d/%d)" % [fish_created.size(), fish.size()])
-	check(fish_created.all(func(s): return float(String(s).split(",")[2]) <= 0.0), "ryby pod poziomem wody (z ≤ 0)")
+	var ppos := MWCoords.godot_to_mw(main.player.global_position)
+	var z_in := []
+	var z_out := []
+	lh._rebuild_nodes()
+	for sid in lh._nodes:
+		var fn = lh._nodes[sid]
+		if is_instance_valid(fn) and fn is CharacterBody3D and String(sid).begins_with("dyn#") and lh._base_of(sid) == "synth_creature":
+			var fp := MWCoords.godot_to_mw(fn.global_position)
+			(z_in if fp.distance_to(ppos) <= prange else z_out).append(snappedf(fp.z, 1.0))
+	check(z_in.size() >= 6 and z_in.all(func(z): return z <= 0.0), "ryby w zasięgu przetwarzania pod poziomem wody (z ≤ 0): %s" % [z_in])
+	check(z_out.count(60.0) >= 6 and z_out.all(func(z): return z <= 100.0), "ryby poza zasięgiem bez fizyki, w miejscu rozstawienia: %s" % [z_out])
 	# dno komórki bez LAND: płaski teren ESM::Land::DEFAULT_HEIGHT (−2048) z kolizją – nic nie spada w nieskończoność
 	check(fish_created.all(func(s): return float(String(s).split(",")[2]) >= -2048.0 - 60.0), "ryby nad dnem −2048 (teren domyślny)")
 	var cn: Node = main.loaded.get("ext:-1,0")
@@ -141,7 +156,9 @@ func _run() -> void:
 	for s in fish_created:
 		var p: PackedStringArray = String(s).split(",")
 		per_cell[p[0] + "," + p[1]] = int(per_cell.get(p[0] + "," + p[1], 0)) + 1
-	check(per_cell.values().all(func(v): return v >= 1 and v <= 10), "1–10 ryb na komórkę (%s)" % [per_cell])
+	for k in ["-1,0", "1,-1"]:
+		per_cell[k] = int(per_cell.get(k, 0)) - 6             # wymuszona ławica
+	check(per_cell.values().all(func(v): return v >= 0 and v <= 10), "do 10 ryb na komórkę (%s)" % [per_cell])
 	# --- ponowne wejście w siatkę w tej sesji: bez ponownego onNewExterior
 	var before := _logged("MWGNEWEXT").size()
 	GS("local w=require('openmw.world'); local u=require('openmw.util'); w.players[1]:teleport(w.getExteriorCell(1, 1), u.vector3(2300 + 8192, 2400 + 8192, 900))")
@@ -173,4 +190,8 @@ func _run() -> void:
 
 func _finish() -> void:
 	print("RESULT ", JSON.stringify({"test": "lua_cells", "checks": checks, "failures": failures}))
+	# wyjście jak main.request_quit: dźwięki zatrzymane i zwolnione przed końcem (inaczej losowy wyciek AudioStreamPlayback)
+	if main != null and main._stop_all_audio():
+		await create_timer(0.1, true, false, true).timeout
+		await process_frame
 	quit(1 if failures.size() > 0 else 0)
