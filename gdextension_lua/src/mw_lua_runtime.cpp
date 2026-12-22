@@ -56,6 +56,7 @@ namespace mwlua
         void itemActive(const PortObj& o) { callEngineHandlers(mItemActiveHandlers, o); }
         void playerAdded(const PortObj& o) { callEngineHandlers(mPlayerAddedHandlers, o); }
         void onActivate(const PortObj& o, const PortObj& actor) { callEngineHandlers(mOnActivateHandlers, o, actor); }
+        void onNewExterior(const sol::object& cell) { callEngineHandlers(mOnNewExteriorHandlers, cell); }
         void onUseItem(const PortObj& o, const PortObj& actor, bool force)
         {
             callEngineHandlers(mOnUseItemHandlers, o, actor, force);
@@ -235,6 +236,22 @@ namespace mwlua
         EngineHandlerList mUiModeChanged{ "_onUiModeChanged" };
     };
 
+    // apps/openmw/mwlua/loadscripts.hpp: skrypty LOAD (onContentFilesLoaded) – openmw.content przy starcie
+    class LoadScripts : public LuaUtil::ScriptsContainer
+    {
+    public:
+        LoadScripts(LuaUtil::LuaState* lua)
+            : LuaUtil::ScriptsContainer(lua, "Load")
+        {
+            registerEngineHandlers({ &mContentFilesLoadedHandlers });
+        }
+
+        void contentFilesLoaded() { callEngineHandlers(mContentFilesLoadedHandlers); }
+
+    private:
+        EngineHandlerList mContentFilesLoadedHandlers{ "onContentFilesLoaded" };
+    };
+
     // --- zdarzenia silnika (apps/openmw/mwlua/engineevents.hpp) ------------------------------------------------
     struct EvActive
     {
@@ -285,8 +302,12 @@ namespace mwlua
         std::string actor, group, startKey, stopKey;
         float time, completion;
     };
+    struct EvNewExterior // EngineEvents::OnNewExterior (WorldModel: komórka zewnętrzna spoza danych)
+    {
+        std::string cell;
+    };
     using EngineEvent = std::variant<EvActive, EvInactive, EvTeleported, EvActivate, EvConsume, EvSkillUse,
-        EvSkillLevelUp, EvJailTimeServed, EvUseItem, EvAnimTextKey, EvAnimEnded>;
+        EvSkillLevelUp, EvJailTimeServed, EvUseItem, EvAnimTextKey, EvAnimEnded, EvNewExterior>;
 
     struct ObjInfo
     {
@@ -353,6 +374,9 @@ namespace mwlua
         std::vector<PortInputEvent> inputEvents, menuInputEvents;
         std::vector<Event> menuEvents;
         bool mainMenu = false;
+        bool processingInput = false; // LuaManager::mProcessingInputEvents (castRenderingRay)
+        // LuaManager::mQueuedCallbacks (queueCallback: wynik asyncCastRenderingRay) – wywoływane na początku update
+        std::vector<std::pair<LuaUtil::Callback, sol::main_object>> queuedCallbacks;
         bool runningSync = false; // LuaManager::mRunningSynchronizedUpdates // GM_MainMenu w stosie trybów GUI – zdarzenia wejścia tylko do MENU
         std::optional<std::string> delayedUiModeArg;
         std::vector<std::pair<std::string, std::string>> uiMessages;
@@ -832,6 +856,13 @@ namespace mwlua
         };
         n["playerId"] = [cp] { return cp->player; };
         n["isSynchronizedUpdateRunning"] = [cp] { return cp->runningSync; };
+        n["isProcessingInputEvents"] = [cp] { return cp->processingInput; };
+        n["formIdText"] = [](unsigned int index, int contentFile) {
+            return ESM::RefId(ESM::FormId{ index, contentFile }).serializeText();
+        };
+        n["queueCallback"] = [cp](const sol::table& callback, const sol::object& arg) {
+            cp->queuedCallbacks.emplace_back(LuaUtil::Callback::fromLua(callback), sol::main_object(arg));
+        };
         n["isActive"] = [cp](const std::string& id) { return cp->active.count(id) > 0 || id == cp->player; };
         n["hasLocalScripts"] = [cp](const std::string& id) { return cp->locals.count(id) > 0; };
         // SelfObject: controls (readonly_property → &mControls), enableAI (mControls.mDisableAI = !v)
@@ -1139,6 +1170,21 @@ namespace mwlua
                         c.playerStoragePtr->load(view.sol(), dir / "player_storage.bin");
                 }
                 c.globalStoragePtr->setActive(false);
+                // LuaManager::initPreLoad + contentFilesLoaded (Engine::prepareEngine – przed skryptami MENU):
+                // skrypty LOAD z pakietami openmw.core, openmw.content i openmw.storage (initLoadPackage), potem usunięte
+                {
+                    LoadScripts load(c.lua.get());
+                    sol::table lpkgs = c.api["loadPackages"]();
+                    for (auto& kv : lpkgs)
+                        load.addPackage(kv.first.as<std::string>(), kv.second);
+                    load.addPackage("openmw.storage", LuaUtil::LuaStorage::initLoadPackage(view, c.playerStoragePtr.get()));
+                    load.setAutoStartConf(c.conf.getLoadConf());
+                    load.addAutoStartedScripts();
+                    load.contentFilesLoaded();
+                    load.removeAllScripts();
+                    c.gmstStrings.clear();
+                    c.api["contentLoaded"]();
+                }
                 c.menu->addAutoStartedScripts();
             });
             return true;
@@ -1518,6 +1564,11 @@ namespace mwlua
                         if (LocalScripts* ls = c.local(e.actor))
                             ls->onJailTimeServed(e.days);
                     }
+                    else if constexpr (std::is_same_v<T, EvNewExterior>)
+                    {
+                        sol::object cell = c.api["cellObject"](e.cell);
+                        c.globals->onNewExterior(cell);
+                    }
                     else if constexpr (std::is_same_v<T, EvAnimTextKey>)
                     {
                         if (LocalScripts* ls = c.local(e.actor))
@@ -1594,6 +1645,12 @@ namespace mwlua
                               << ". Object not found or has no attached scripts\n";
             }
             c.lua->protectedCall([&](LuaUtil::LuaView& view) {
+                {
+                    auto cbs = std::move(c.queuedCallbacks);
+                    c.queuedCallbacks.clear();
+                    for (auto& [cb, arg] : cbs)
+                        cb.tryCall(arg);
+                }
                 callEngineEvents(c, view);
                 float frame = paused ? 0.f : float(dt);
                 std::vector<std::string> act(c.active.begin(), c.active.end());
@@ -1638,6 +1695,7 @@ namespace mwlua
                 // Zdarzenia wejścia w synchronizedUpdate (mniejsze opóźnienie): MENU zawsze, gracz poza menu głównym
                 LocalScripts* player = c.local(c.player);
                 {
+                    SyncGuard inputGuard(c.processingInput); // BoolScopeGuard processingGuard(mProcessingInputEvents)
                     std::vector<PortInputEvent> mev;
                     mev.swap(c.menuInputEvents);
                     for (const PortInputEvent& e : mev)
@@ -2109,6 +2167,11 @@ namespace mwlua
         }
     }
 
+    void MWLuaRuntime::new_exterior(const String& cell_id)
+    {
+        mCore->engineEvents.push_back(EvNewExterior{ utf8(cell_id) });
+    }
+
     // LuaManager::animationTextKey: „grupa: klucz” → zdarzenie silnika (tylko z dwukropkiem)
     void MWLuaRuntime::animation_text_key(const String& actor, const String& text_key)
     {
@@ -2345,6 +2408,7 @@ namespace mwlua
             &MWLuaRuntime::animation_ended);
         ClassDB::bind_method(D_METHOD("play_animation", "actor", "group", "options"), &MWLuaRuntime::play_animation);
         ClassDB::bind_method(D_METHOD("actor_hit", "victim", "data"), &MWLuaRuntime::actor_hit);
+        ClassDB::bind_method(D_METHOD("new_exterior", "cell_id"), &MWLuaRuntime::new_exterior);
         ClassDB::bind_method(D_METHOD("actor_ai_disabled", "sid"), &MWLuaRuntime::actor_ai_disabled);
         ClassDB::bind_method(D_METHOD("has_local_scripts", "sid"), &MWLuaRuntime::has_local_scripts);
         ClassDB::bind_method(D_METHOD("quest_updated", "quest", "stage"), &MWLuaRuntime::quest_updated);

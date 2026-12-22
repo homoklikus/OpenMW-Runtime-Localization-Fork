@@ -18,6 +18,14 @@ var _cells: Dictionary = {}       # key → Dictionary (po nałożeniu nadpisań
 var _raw_cells: Dictionary = {}   # key → Dictionary (sam import)
 var _terrain: Dictionary = {}
 var load_errors: Array[String] = []
+## Siatka wszystkich komórek zewnętrznych danych (index.json „exteriors”); null – konwersja sprzed eksportu 28.
+var esm_exteriors = null
+
+## WorldModel::getOrCreateExterior: komórka zewnętrzna spoza danych (tworzona w grze – onNewExterior).
+func exterior_in_data(g: Vector2i) -> bool:
+	if esm_exteriors == null:
+		return true      # konwersja sprzed wersji 28 (brak listy „exteriors”): nie wiadomo, które komórki są w ESM
+	return (esm_exteriors as Dictionary).has(g)
 
 func _init(data: String, project := "") -> void:
 	data_root = data
@@ -25,6 +33,10 @@ func _init(data: String, project := "") -> void:
 	var idx = _read_json(world_path(data_root, "index.json"))
 	if idx is Dictionary:
 		_index = idx.get("cells", [])
+		if idx.has("exteriors"):
+			esm_exteriors = {}
+			for g in idx.exteriors:
+				esm_exteriors[Vector2i(int(g[0]), int(g[1]))] = true
 	var objs = _read_json(world_path(data_root, "objects.json"))
 	if objs is Dictionary:
 		_objects = objs
@@ -89,7 +101,9 @@ var _object_overrides = null
 ## Rekord bazowy z nałożonymi zmianami projektu (overrides/objects.json: id → pola).
 var created: Dictionary = {}   # etap 7d: GameState.created – obiekty utworzone w grze (mikstury, przedmioty zaklęte)
 var _potion_models := {}
-const CREATED_TYPES := {"potion": "ALCH", "weapon": "WEAP", "armor": "ARMO", "clothing": "CLOT", "book": "BOOK"}
+const CREATED_TYPES := {"potion": "ALCH", "weapon": "WEAP", "armor": "ARMO", "clothing": "CLOT", "book": "BOOK",
+	"activator": "ACTI", "door": "DOOR", "light": "LIGH", "misc": "MISC", "probe": "PROB", "static": "STAT",
+	"ingredient": "INGR"}
 
 ## Obiekt rekordu utworzonego w grze: przedmiot zaklęty – obiekt przedmiotu źródłowego, mikstura – obiekt
 ## z tym samym modelem; kamień dusz z duszą („id@stworzenie”) – obiekt kamienia.
@@ -113,10 +127,16 @@ func _created_object(id: String) -> Dictionary:
 				o = (_objects[src] as Dictionary).duplicate(true)
 		if o.is_empty():
 			o = {"model": rec.get("model", "")}
+			if String(rec.get("model", "")) != "":     # world.createRecord: model z rekordu (GLB konwersji, jeśli jest)
+				var glb := preload("res://scripts/mw/mw_lua_host_ext.gd").model_glb(String(rec.model))
+				o["glb"] = glb
+				o["glb_ok"] = FileAccess.file_exists(data_root.path_join(glb))
 		o["type"] = CREATED_TYPES.get(file, String(o.get("type", "MISC")))
 		o["id"] = id
 		o["name"] = rec.get("name", id)
 		o.erase("script")
+		if String(rec.get("script", "")) != "" and rec.has("lua_created"):
+			o["script"] = rec.script
 		return o
 	return {}
 
@@ -174,9 +194,22 @@ func cell_conflicts(key: String) -> Array:
 func objects() -> Dictionary:
 	return _objects
 
+## Komórki zewnętrzne utworzone w grze (WorldModel::createExteriorCell – poza danymi): pusta komórka z wodą
+## na poziomie morza, bez terenu; obiekty trafiają do niej ze stanu gry (np. ryby z cellhandlers.lua).
+var created_exteriors := {}
+
+func create_exterior(g: Vector2i) -> void:
+	created_exteriors[exterior_key(g)] = g
+
 func raw_cell(key: String) -> Dictionary:
 	if not _raw_cells.has(key):
 		var info := find_cell(key)
+		if info.is_empty() and created_exteriors.has(key):
+			var g: Vector2i = created_exteriors[key]
+			var o := MWCoords.mw_to_godot(Vector3(g.x * MWCoords.CELL_SIZE, g.y * MWCoords.CELL_SIZE, 0.0))
+			_raw_cells[key] = {"key": key, "name": "", "interior": false, "grid": [g.x, g.y], "refs": [], "flags": 0,
+				"has_water": true, "water_height_m": 0.0, "origin_godot": [o.x, 0.0, o.z], "created": true}
+			return _raw_cells[key]
 		if info.is_empty():
 			return {}
 		var c = _read_json(world_path(data_root, String(info["file"])))
@@ -277,6 +310,26 @@ func get_terrain(rel: String) -> Dictionary:
 							td[k] = ov[k]
 					td["project_modified"] = true
 		_terrain[rel] = td
+	return _terrain[rel]
+
+## Komórka zewnętrzna bez rekordu LAND (także utworzona w grze): OpenMW buduje płaski teren na wysokości
+## ESM::Land::DEFAULT_HEIGHT (−2048 j.) z teksturą _land_default (Scene::loadCell → addHeightField z domyślnymi
+## wysokościami, Terrain::Storage dla braku danych) – dno pod wodą, na którym stoją aktorzy.
+const LAND_DEFAULT_HEIGHT := -2048.0
+
+func default_terrain(g: Vector2i) -> Dictionary:
+	var rel := "default:%d_%d" % [g.x, g.y]
+	if not _terrain.has(rel):
+		var n := 9
+		var h := PackedFloat32Array()
+		h.resize(n * n)
+		h.fill(LAND_DEFAULT_HEIGHT / MWCoords.UNITS_PER_METER)
+		var size_m := MWCoords.CELL_SIZE / MWCoords.UNITS_PER_METER
+		var o := MWCoords.mw_to_godot(Vector3(g.x * MWCoords.CELL_SIZE, g.y * MWCoords.CELL_SIZE, 0.0))
+		var tex := "textures/_land_default.png"
+		_terrain[rel] = {"grid": [g.x, g.y], "size": n, "spacing_m": size_m / (n - 1), "cell_size_m": size_m,
+			"origin_godot": [o.x, 0.0, o.z], "heights_f32_b64": Marshalls.raw_to_base64(h.to_byte_array()),
+			"height_min_m": h[0], "height_max_m": h[0], "texture_palette": [tex], "default_land": true}
 	return _terrain[rel]
 
 func save_terrain_override(g: Vector2i, ov: Dictionary) -> Error:

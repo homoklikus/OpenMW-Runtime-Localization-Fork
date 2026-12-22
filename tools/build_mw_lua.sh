@@ -209,7 +209,7 @@ cp "$TP/openmw/components/lua_ui/content.lua" "$ROOT/godot/lua/lua_libs/content.
 # katalog danych „data” OpenMW: files/data i nakładka gry files/data-mw (jak instalacja OpenMW – builtin.omwscripts
 # z files/data + skrypty specyficzne dla Morrowinda z builtin.omwscripts.in)
 rm -rf "$ROOT/godot/lua/omw" && mkdir -p "$ROOT/godot/lua/omw"
-for d in animations fonts l10n openmw_aux scripts textures; do
+for d in animations fonts l10n openmw_aux scripts shaders textures; do   # shaders: techniki .omwfx (post-processing, blok D)
   [[ -d "$TP/openmw/files/data/$d" ]] && cp -r "$TP/openmw/files/data/$d" "$ROOT/godot/lua/omw/$d"
 done
 cp -r "$TP/openmw/files/data-mw/." "$ROOT/godot/lua/omw/"

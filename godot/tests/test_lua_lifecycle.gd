@@ -65,11 +65,11 @@ func _run() -> void:
 
 	# --- teleport NPC w komórce (TeleportAction, onTeleported) ---
 	logbuf.clear()
-	var r = G("local w=require('openmw.world'); local util=require('openmw.util'); for _, a in ipairs(w.activeActors) do if a.id == '%s' then a:teleport(a.cell, a.position + util.vector3(0, -150, 0)); return a.position.y end end" % npc)
+	var r = G("local w=require('openmw.world'); local util=require('openmw.util'); for _, a in ipairs(w.activeActors) do if a.id == '%s' then a:teleport(a.cell, a.position + util.vector3(0, -150, 0)); return a.position.y end end" % main.lua_host.lua_object_id(npc))
 	await _frames(4)
-	var nx = G("local w=require('openmw.world'); for _, a in ipairs(w.activeActors) do if a.id == '%s' then return a.position.y end end" % npc)
+	var nx = G("local w=require('openmw.world'); for _, a in ipairs(w.activeActors) do if a.id == '%s' then return a.position.y end end" % main.lua_host.lua_object_id(npc))
 	check(r is float and nx is float and absf(float(nx) - float(r) + 150.0) < 1.0, "teleport NPC (%s → %s)" % [r, nx])
-	check(_logged("teleported").has(npc), "onTeleported NPC (%s)" % [_logged("teleported")])
+	check(_logged("teleported").has(main.lua_host.lua_object_id(npc)), "onTeleported NPC (%s)" % [_logged("teleported")])
 
 	# --- createObject → teleport do świata, remove ---
 	var made = G("local w=require('openmw.world'); local util=require('openmw.util'); local o=w.createObject('synth_helm', 2); local p=w.players[1]; o:teleport(p.cell, p.position + util.vector3(60, 0, 0)); return o.recordId")
@@ -79,7 +79,7 @@ func _run() -> void:
 		if String(main.state.dynamic[k].get("base", "")) == "synth_helm":
 			dyn = String(k)
 	check(made == "synth_helm" and dyn != "", "createObject + teleport → obiekt w świecie (%s, %s)" % [made, dyn])
-	check(dyn == "" or G("local w=require('openmw.world'); for _, o in ipairs(w.players[1].cell:getAll()) do if o.id == '%s' then return o.count end end" % dyn) == 2,
+	check(dyn == "" or G("local w=require('openmw.world'); for _, o in ipairs(w.players[1].cell:getAll()) do if o.id == '%s' then return o.count end end" % main.lua_host.lua_object_id(dyn)) == 2,
 		"liczba sztuk obiektu w świecie")
 	if dyn != "":
 		G("local w=require('openmw.world'); for _, o in ipairs(w.players[1].cell:getAll()) do if o.id == '%s' then o:remove() end end" % dyn)
@@ -94,8 +94,8 @@ func _run() -> void:
 		main.combat.set_health(f, 0.0)
 		main.on_actor_died(f, {})
 		await _seconds(6.0)
-	check(_logged("died").has(npc), "LuaManager::actorDied → zdarzenie Died (%s)" % [_logged("died")])
-	check(G("local w=require('openmw.world'); local T=require('openmw.types'); for _, a in ipairs(w.activeActors) do if a.id == '%s' then return T.Actor.isDead(a) end end" % npc) == true,
+	check(_logged("died").has(main.lua_host.lua_object_id(npc)), "LuaManager::actorDied → zdarzenie Died (%s)" % [_logged("died")])
+	check(G("local w=require('openmw.world'); local T=require('openmw.types'); for _, a in ipairs(w.activeActors) do if a.id == '%s' then return T.Actor.isDead(a) end end" % main.lua_host.lua_object_id(npc)) == true,
 		"types.Actor.isDead po śmierci")
 
 	# --- limit instrukcji: poprawne kosztowne skrypty bez przerwania ---

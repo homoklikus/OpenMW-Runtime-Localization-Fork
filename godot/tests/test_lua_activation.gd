@@ -89,7 +89,7 @@ func _run() -> void:
 	while main.doors.state_of(sid) != main.doors.IDLE and Time.get_ticks_msec() - tw < 10000:
 		await _frames(1)
 	check(main.doors.state_of(sid) == main.doors.IDLE, "drzwi dojechały (Idle) przed kolejną aktywacją")
-	lh.runtime.send_global_event("mwgact_block", {"id": sid, "on": true})
+	lh.runtime.send_global_event("mwgact_block", {"id": lh.lua_object_id(sid), "on": true})
 	await _frames(3)
 	check(_logged("block").back() == "true\ttrue" if not _logged("block").is_empty() else false, "handler obiektu zarejestrowany (%s)" % [_logged("block")])
 	main.mechanic_runs.clear()
@@ -100,7 +100,7 @@ func _run() -> void:
 	check(int(main.mechanic_runs.get("activation:default", 0)) == 0, "handler zwracający false blokuje domyślną akcję (%s)" % [main.mechanic_runs])
 	check(main.doors.state_of(sid) == st1, "drzwi stoją przy zablokowanej aktywacji")
 	# --- MWScript Activate: bez Lua
-	lh.runtime.send_global_event("mwgact_block", {"id": sid, "on": false})
+	lh.runtime.send_global_event("mwgact_block", {"id": lh.lua_object_id(sid), "on": false})
 	await _frames(3)
 	main.mechanic_runs.clear()
 	var n_on := _logged("onActivate").size()

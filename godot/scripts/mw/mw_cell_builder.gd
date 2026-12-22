@@ -51,8 +51,9 @@ func build_cell(key: String) -> Node3D:
 	root.set_meta("mw_cell_key", key)
 	root.set_meta("mw_cell_name", c.get("name", ""))
 	var tp := Time.get_ticks_usec()
-	if not c.get("interior", false) and c.get("terrain") != null:
-		var t := db.get_terrain(c["terrain"])
+	if not c.get("interior", false) and (c.get("terrain") != null or c.get("grid") is Array):
+		var t := db.get_terrain(c["terrain"]) if c.get("terrain") != null \
+			else db.default_terrain(Vector2i(int(c.grid[0]), int(c.grid[1])))
 		var tn := MWTerrain.build(t, db.data_root, not editor_mode)
 		if tn:
 			preload("res://scripts/mw/mw_water_reflection.gd").set_layers(tn, 1 << 13)     # Mask_Terrain
@@ -88,7 +89,10 @@ func build_cell(key: String) -> Node3D:
 	if wov != null and c.get("has_water", false):
 		wl = float(wov) / MWCoords.UNITS_PER_METER
 	# World::getTerrainHeightAt pod każdym aktorem (adjustPosition przy pierwszej aktualizacji aktora)
-	var tdat: Dictionary = db.get_terrain(c["terrain"]) if not c.get("interior", false) and c.get("terrain") != null else {}
+	var tdat: Dictionary = {}
+	if not c.get("interior", false):
+		tdat = db.get_terrain(c["terrain"]) if c.get("terrain") != null \
+			else (db.default_terrain(Vector2i(int(c.grid[0]), int(c.grid[1]))) if c.get("grid") is Array else {})
 	for n in refs_node.get_children():
 		if n.has_meta("mw_actor") and "water_level" in n:
 			n.water_level = wl

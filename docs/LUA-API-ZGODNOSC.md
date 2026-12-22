@@ -11,24 +11,24 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `openmw.ambient` | menu, player | 0 | 8 | 3 | 0 | 1 | 0 | 12 |
 | `openmw.animation` | local | 0 | 30 | 13 | 2 | 6 | 0 | 51 |
 | `openmw.async` | global, menu, local, player, load | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
-| `openmw.camera` | player | 0 | 6 | 36 | 2 | 5 | 0 | 49 |
-| `openmw.content` | load | 0 | 0 | 0 | 0 | 34 | 0 | 34 |
-| `openmw.core` | global, menu, local, player, load | 1 | 23 | 30 | 24 | 544 | 0 | 622 |
-| `openmw.debug` | player | 0 | 0 | 9 | 0 | 18 | 0 | 27 |
-| `openmw.input` | menu, player | 21 | 176 | 14 | 0 | 22 | 0 | 233 |
+| `openmw.camera` | player | 0 | 6 | 41 | 2 | 0 | 0 | 49 |
+| `openmw.content` | load | 0 | 0 | 34 | 0 | 0 | 0 | 34 |
+| `openmw.core` | global, menu, local, player, load | 1 | 185 | 268 | 25 | 143 | 0 | 622 |
+| `openmw.debug` | player | 0 | 14 | 0 | 1 | 12 | 0 | 27 |
+| `openmw.input` | menu, player | 21 | 186 | 14 | 0 | 12 | 0 | 233 |
 | `openmw.interfaces` | global, menu, local, player | 0 | 0 | 0 | 12 | 0 | 0 | 12 |
 | `openmw.markup` | global, menu, local, player, load | 2 | 0 | 0 | 0 | 0 | 0 | 2 |
 | `openmw.menu` | menu | 0 | 0 | 20 | 0 | 0 | 0 | 20 |
-| `openmw.nearby` | local | 0 | 20 | 25 | 22 | 5 | 0 | 72 |
-| `openmw.postprocessing` | player | 0 | 0 | 0 | 2 | 19 | 0 | 21 |
-| `openmw.self` | local | 0 | 0 | 1 | 0 | 17 | 0 | 18 |
+| `openmw.nearby` | local | 0 | 24 | 25 | 22 | 1 | 0 | 72 |
+| `openmw.postprocessing` | player | 0 | 0 | 19 | 2 | 0 | 0 | 21 |
+| `openmw.self` | local | 0 | 16 | 1 | 0 | 1 | 0 | 18 |
 | `openmw.storage` | global, menu, local, player, load | 18 | 0 | 0 | 0 | 0 | 0 | 18 |
-| `openmw.types` | global, local, player | 0 | 78 | 52 | 156 | 495 | 0 | 781 |
+| `openmw.types` | global, local, player | 0 | 230 | 148 | 158 | 245 | 0 | 781 |
 | `openmw.ui` | menu, player | 5 | 40 | 26 | 0 | 1 | 0 | 72 |
 | `openmw.util` | global, menu, local, player, load | 100 | 0 | 0 | 0 | 0 | 0 | 100 |
 | `openmw.vfs` | global, menu, local, player, load | 11 | 0 | 0 | 0 | 0 | 0 | 11 |
-| `openmw.world` | global | 0 | 2 | 11 | 8 | 14 | 0 | 35 |
-| **razem** | | **164** | **383** | **240** | **228** | **1181** | **0** | **2196** |
+| `openmw.world` | global | 0 | 2 | 14 | 9 | 10 | 0 | 35 |
+| **razem** | | **164** | **741** | **626** | **233** | **432** | **0** | **2196** |
 
 ## `openmw.ambient`
 
@@ -51,7 +51,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 
 | Symbol | Rodzaj | Status | Test | Uwagi |
 |---|---|---|---|---|
-| `animation.PRIORITY` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.PRIORITY` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
 | `animation.Priority` | typ | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
 | `animation.Priority.Default` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
 | `animation.Priority.WeaponLowerBody` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
@@ -67,7 +67,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `animation.Priority.Storm` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
 | `animation.Priority.Death` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
 | `animation.Priority.Scripted` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
-| `animation.BLEND_MASK` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.BLEND_MASK` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
 | `animation.BlendMask` | typ | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
 | `animation.BlendMask.LowerBody` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
 | `animation.BlendMask.Torso` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
@@ -75,7 +75,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `animation.BlendMask.RightArm` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
 | `animation.BlendMask.UpperBody` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
 | `animation.BlendMask.All` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
-| `animation.BONE_GROUP` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `animation.BONE_GROUP` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
 | `animation.BoneGroup` | typ | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
 | `animation.BoneGroup.LowerBody` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
 | `animation.BoneGroup.Torso` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
@@ -119,12 +119,12 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | Symbol | Rodzaj | Status | Test | Uwagi |
 |---|---|---|---|---|
 | `camera.Mode` | typ | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
-| `camera.MODE` | typ | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
-| `camera.MODE.Static` | pole | brak |  | tryb statyczny, macierz widoku i przesunięcie rzutowania nie są przeniesione (błąd z komunikatem) |
-| `camera.MODE.FirstPerson` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
-| `camera.MODE.ThirdPerson` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
-| `camera.MODE.Vanity` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
-| `camera.MODE.Preview` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
+| `camera.MODE` | typ | zgodne | tools/lua_compare/cases/constants.json |  |
+| `camera.MODE.Static` | pole | zaimplementowane | godot/tests/test_lua_controls.gd |  |
+| `camera.MODE.FirstPerson` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `camera.MODE.ThirdPerson` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `camera.MODE.Vanity` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `camera.MODE.Preview` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
 | `camera.getMode` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
 | `camera.getQueuedMode` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
 | `camera.setMode` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
@@ -144,9 +144,9 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `camera.setExtraYaw` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
 | `camera.getExtraRoll` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
 | `camera.setExtraRoll` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
-| `camera.setProjectionOffset` | funkcja | brak |  | tryb statyczny, macierz widoku i przesunięcie rzutowania nie są przeniesione (błąd z komunikatem) |
-| `camera.getProjectionOffset` | funkcja | brak |  | tryb statyczny, macierz widoku i przesunięcie rzutowania nie są przeniesione (błąd z komunikatem) |
-| `camera.setStaticPosition` | funkcja | brak |  | tryb statyczny, macierz widoku i przesunięcie rzutowania nie są przeniesione (błąd z komunikatem) |
+| `camera.setProjectionOffset` | funkcja | zaimplementowane | godot/tests/test_lua_controls.gd |  |
+| `camera.getProjectionOffset` | funkcja | zaimplementowane | godot/tests/test_lua_controls.gd |  |
+| `camera.setStaticPosition` | funkcja | zaimplementowane | godot/tests/test_lua_controls.gd |  |
 | `camera.getFirstPersonOffset` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
 | `camera.setFirstPersonOffset` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
 | `camera.getFocalPreferredOffset` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
@@ -164,7 +164,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `camera.getBaseViewDistance` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
 | `camera.getViewDistance` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
 | `camera.setViewDistance` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
-| `camera.getViewTransform` | funkcja | brak |  | tryb statyczny, macierz widoku i przesunięcie rzutowania nie są przeniesione (błąd z komunikatem) |
+| `camera.getViewTransform` | funkcja | zaimplementowane | godot/tests/test_lua_controls.gd |  |
 | `camera.viewportToWorldVector` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
 | `camera.worldToViewportVector` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
 
@@ -172,40 +172,40 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 
 | Symbol | Rodzaj | Status | Test | Uwagi |
 |---|---|---|---|---|
-| `content.RANGE` | pole | brak |  |  |
-| `content.activators` | pole | brak |  |  |
-| `content.ActivatorContent.records` | pole | brak |  |  |
-| `content.books` | pole | brak |  |  |
-| `content.BookContent.records` | pole | brak |  |  |
-| `content.doors` | pole | brak |  |  |
-| `content.DoorContent.records` | pole | brak |  |  |
-| `content.enchantments` | pole | brak |  |  |
-| `content.EnchantmentContent.TYPE` | pole | brak |  |  |
-| `content.EnchantmentContent.records` | pole | brak |  |  |
-| `content.gameSettings` | pole | brak |  |  |
-| `content.GMSTContent.getFallbacks` | funkcja | brak |  |  |
-| `content.GMSTContent.records` | pole | brak |  |  |
-| `content.globals` | pole | brak |  |  |
-| `content.GlobalContent.records` | pole | brak |  |  |
-| `content.ingredients` | pole | brak |  |  |
-| `content.IngredientContent.records` | pole | brak |  |  |
-| `content.lights` | pole | brak |  |  |
-| `content.LightContent.records` | pole | brak |  |  |
-| `content.magicEffects` | pole | brak |  |  |
-| `content.MagicEffectContent.records` | pole | brak |  |  |
-| `content.miscs` | pole | brak |  |  |
-| `content.MiscContent.records` | pole | brak |  |  |
-| `content.potions` | pole | brak |  |  |
-| `content.PotionContent.records` | pole | brak |  |  |
-| `content.probes` | pole | brak |  |  |
-| `content.ProbeContent.records` | pole | brak |  |  |
-| `content.spells` | pole | brak |  |  |
-| `content.SpellContent.TYPE` | pole | brak |  |  |
-| `content.SpellContent.records` | pole | brak |  |  |
-| `content.statics` | pole | brak |  |  |
-| `content.StaticContent.records` | pole | brak |  |  |
-| `content.sounds` | pole | brak |  |  |
-| `content.SoundContent.records` | pole | brak |  |  |
+| `content.RANGE` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.activators` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.ActivatorContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.books` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.BookContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.doors` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.DoorContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.enchantments` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.EnchantmentContent.TYPE` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.EnchantmentContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.gameSettings` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.GMSTContent.getFallbacks` | funkcja | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.GMSTContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.globals` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.GlobalContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.ingredients` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.IngredientContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.lights` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.LightContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.magicEffects` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.MagicEffectContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.miscs` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.MiscContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.potions` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.PotionContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.probes` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.ProbeContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.spells` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.SpellContent.TYPE` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.SpellContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.statics` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.StaticContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.sounds` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.SoundContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 
 ## `openmw.core`
 
@@ -229,7 +229,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `core.ContentFiles.list` | pole | zaimplementowane | godot/tests/test_lua_api.gd |  |
 | `core.ContentFiles.indexOf` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
 | `core.ContentFiles.has` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
-| `core.getFormId` | funkcja | brak |  |  |
+| `core.getFormId` | funkcja | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
 | `core.GameObject` | typ | zaimplementowane | godot/tests/test_lua_api.gd |  |
 | `core.GameObject.id` | pole | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
 | `core.GameObject.contentFile` | pole | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
@@ -265,11 +265,11 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `core.GameObject.moveInto` | funkcja | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
 | `core.GameObject.remove` | funkcja | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
 | `core.GameObject.split` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
-| `core.GameObject.getBoundingBox` | funkcja | brak |  |  |
+| `core.GameObject.getBoundingBox` | funkcja | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
 | `core.ObjectList` | typ | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
 | `core.Cell` | typ | zaimplementowane | godot/tests/test_lua_api.gd |  |
 | `core.Cell.name` | pole | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
-| `core.Cell.displayName` | pole | brak |  |  |
+| `core.Cell.displayName` | pole | częściowe | godot/tests/test_lua_cells.gd | bez plików .cel (lokalizacje nazw komórek) – nazwa z rekordu |
 | `core.Cell.id` | pole | zaimplementowane | godot/tests/test_lua_api.gd |  |
 | `core.Cell.region` | pole | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
 | `core.Cell.isExterior` | pole | zaimplementowane | godot/tests/test_lua_api.gd |  |
@@ -280,16 +280,16 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `core.Cell.hasWater` | pole | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
 | `core.Cell.waterLevel` | pole | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
 | `core.Cell.hasSky` | pole | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
-| `core.Cell.pathGrid` | pole | brak |  |  |
+| `core.Cell.pathGrid` | pole | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
 | `core.Cell.hasTag` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
 | `core.Cell.isInSameSpace` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
 | `core.Cell.getAll` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
-| `core.PathGrid` | typ | brak |  |  |
-| `core.PathGrid.getPoints` | funkcja | brak |  |  |
-| `core.PathGridPoint` | typ | brak |  |  |
-| `core.PathGridPoint.autoGenerated` | pole | brak |  |  |
-| `core.PathGridPoint.relativePosition` | pole | brak |  |  |
-| `core.PathGridPoint.connections` | pole | brak |  |  |
+| `core.PathGrid` | typ | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
+| `core.PathGrid.getPoints` | funkcja | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
+| `core.PathGridPoint` | typ | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
+| `core.PathGridPoint.autoGenerated` | pole | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
+| `core.PathGridPoint.relativePosition` | pole | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
+| `core.PathGridPoint.connections` | pole | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
 | `core.ActiveSpell` | typ | brak |  |  |
 | `core.ActiveSpell.name` | pole | brak |  |  |
 | `core.ActiveSpell.id` | pole | brak |  |  |
@@ -312,20 +312,20 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `core.ActiveSpellEffect.maxMagnitude` | pole | brak |  |  |
 | `core.ActiveSpellEffect.duration` | pole | brak |  |  |
 | `core.ActiveSpellEffect.durationLeft` | pole | brak |  |  |
-| `core.Magic.ENCHANTMENT_TYPE` | pole | brak |  |  |
-| `core.EnchantmentType` | typ | brak |  |  |
-| `core.EnchantmentType.CastOnce` | pole | brak |  |  |
-| `core.EnchantmentType.CastOnStrike` | pole | brak |  |  |
-| `core.EnchantmentType.CastOnUse` | pole | brak |  |  |
-| `core.EnchantmentType.ConstantEffect` | pole | brak |  |  |
-| `core.Enchantment` | typ | brak |  |  |
-| `core.Enchantment.id` | pole | brak |  |  |
-| `core.Enchantment.type` | pole | brak |  |  |
-| `core.Enchantment.autocalcFlag` | pole | brak |  |  |
-| `core.Enchantment.isAutocalc` | pole | brak |  |  |
-| `core.Enchantment.cost` | pole | brak |  |  |
-| `core.Enchantment.charge` | pole | brak |  |  |
-| `core.Enchantment.effects` | pole | brak |  |  |
+| `core.Magic.ENCHANTMENT_TYPE` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.EnchantmentType` | typ | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.EnchantmentType.CastOnce` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.EnchantmentType.CastOnStrike` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.EnchantmentType.CastOnUse` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.EnchantmentType.ConstantEffect` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.Enchantment` | typ | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.Enchantment.id` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.Enchantment.type` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.Enchantment.autocalcFlag` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.Enchantment.isAutocalc` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.Enchantment.cost` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.Enchantment.charge` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.Enchantment.effects` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
 | `core.Inventory` | typ | zaimplementowane | godot/tests/test_lua_api.gd |  |
 | `core.Inventory.countOf` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
 | `core.Inventory.getAll` | funkcja | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
@@ -333,231 +333,231 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `core.Inventory.resolve` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
 | `core.Inventory.isResolved` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
 | `core.Inventory.findAll` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
-| `core.land` | pole | brak |  |  |
-| `core.Land.getHeightAt` | funkcja | brak |  |  |
-| `core.Land.getTextureAt` | funkcja | brak |  |  |
+| `core.land` | pole | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
+| `core.Land.getHeightAt` | funkcja | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
+| `core.Land.getTextureAt` | funkcja | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
 | `core.magic` | pole | brak |  |  |
-| `core.Magic.RANGE` | pole | brak |  |  |
-| `core.SpellRange` | typ | brak |  |  |
-| `core.SpellRange.Self` | pole | brak |  |  |
-| `core.SpellRange.Touch` | pole | brak |  |  |
-| `core.SpellRange.Target` | pole | brak |  |  |
-| `core.Magic.EFFECT_TYPE` | pole | brak |  |  |
-| `core.MagicEffectId` | typ | brak |  |  |
-| `core.MagicEffectId.WaterBreathing` | pole | brak |  |  |
-| `core.MagicEffectId.SwiftSwim` | pole | brak |  |  |
-| `core.MagicEffectId.WaterWalking` | pole | brak |  |  |
-| `core.MagicEffectId.Shield` | pole | brak |  |  |
-| `core.MagicEffectId.FireShield` | pole | brak |  |  |
-| `core.MagicEffectId.LightningShield` | pole | brak |  |  |
-| `core.MagicEffectId.FrostShield` | pole | brak |  |  |
-| `core.MagicEffectId.Burden` | pole | brak |  |  |
-| `core.MagicEffectId.Feather` | pole | brak |  |  |
-| `core.MagicEffectId.Jump` | pole | brak |  |  |
-| `core.MagicEffectId.Levitate` | pole | brak |  |  |
-| `core.MagicEffectId.SlowFall` | pole | brak |  |  |
-| `core.MagicEffectId.Lock` | pole | brak |  |  |
-| `core.MagicEffectId.Open` | pole | brak |  |  |
-| `core.MagicEffectId.FireDamage` | pole | brak |  |  |
-| `core.MagicEffectId.ShockDamage` | pole | brak |  |  |
-| `core.MagicEffectId.FrostDamage` | pole | brak |  |  |
-| `core.MagicEffectId.DrainAttribute` | pole | brak |  |  |
-| `core.MagicEffectId.DrainHealth` | pole | brak |  |  |
-| `core.MagicEffectId.DrainMagicka` | pole | brak |  |  |
-| `core.MagicEffectId.DrainFatigue` | pole | brak |  |  |
-| `core.MagicEffectId.DrainSkill` | pole | brak |  |  |
-| `core.MagicEffectId.DamageAttribute` | pole | brak |  |  |
-| `core.MagicEffectId.DamageHealth` | pole | brak |  |  |
-| `core.MagicEffectId.DamageMagicka` | pole | brak |  |  |
-| `core.MagicEffectId.DamageFatigue` | pole | brak |  |  |
-| `core.MagicEffectId.DamageSkill` | pole | brak |  |  |
-| `core.MagicEffectId.Poison` | pole | brak |  |  |
-| `core.MagicEffectId.WeaknessToFire` | pole | brak |  |  |
-| `core.MagicEffectId.WeaknessToFrost` | pole | brak |  |  |
-| `core.MagicEffectId.WeaknessToShock` | pole | brak |  |  |
-| `core.MagicEffectId.WeaknessToMagicka` | pole | brak |  |  |
-| `core.MagicEffectId.WeaknessToCommonDisease` | pole | brak |  |  |
-| `core.MagicEffectId.WeaknessToBlightDisease` | pole | brak |  |  |
-| `core.MagicEffectId.WeaknessToCorprusDisease` | pole | brak |  |  |
-| `core.MagicEffectId.WeaknessToPoison` | pole | brak |  |  |
-| `core.MagicEffectId.WeaknessToNormalWeapons` | pole | brak |  |  |
-| `core.MagicEffectId.DisintegrateWeapon` | pole | brak |  |  |
-| `core.MagicEffectId.DisintegrateArmor` | pole | brak |  |  |
-| `core.MagicEffectId.Invisibility` | pole | brak |  |  |
-| `core.MagicEffectId.Chameleon` | pole | brak |  |  |
-| `core.MagicEffectId.Light` | pole | brak |  |  |
-| `core.MagicEffectId.Sanctuary` | pole | brak |  |  |
-| `core.MagicEffectId.NightEye` | pole | brak |  |  |
-| `core.MagicEffectId.Charm` | pole | brak |  |  |
-| `core.MagicEffectId.Paralyze` | pole | brak |  |  |
-| `core.MagicEffectId.Silence` | pole | brak |  |  |
-| `core.MagicEffectId.Blind` | pole | brak |  |  |
-| `core.MagicEffectId.Sound` | pole | brak |  |  |
-| `core.MagicEffectId.CalmHumanoid` | pole | brak |  |  |
-| `core.MagicEffectId.CalmCreature` | pole | brak |  |  |
-| `core.MagicEffectId.FrenzyHumanoid` | pole | brak |  |  |
-| `core.MagicEffectId.FrenzyCreature` | pole | brak |  |  |
-| `core.MagicEffectId.DemoralizeHumanoid` | pole | brak |  |  |
-| `core.MagicEffectId.DemoralizeCreature` | pole | brak |  |  |
-| `core.MagicEffectId.RallyHumanoid` | pole | brak |  |  |
-| `core.MagicEffectId.RallyCreature` | pole | brak |  |  |
-| `core.MagicEffectId.Dispel` | pole | brak |  |  |
-| `core.MagicEffectId.Soultrap` | pole | brak |  |  |
-| `core.MagicEffectId.Telekinesis` | pole | brak |  |  |
-| `core.MagicEffectId.Mark` | pole | brak |  |  |
-| `core.MagicEffectId.Recall` | pole | brak |  |  |
-| `core.MagicEffectId.DivineIntervention` | pole | brak |  |  |
-| `core.MagicEffectId.AlmsiviIntervention` | pole | brak |  |  |
-| `core.MagicEffectId.DetectAnimal` | pole | brak |  |  |
-| `core.MagicEffectId.DetectEnchantment` | pole | brak |  |  |
-| `core.MagicEffectId.DetectKey` | pole | brak |  |  |
-| `core.MagicEffectId.SpellAbsorption` | pole | brak |  |  |
-| `core.MagicEffectId.Reflect` | pole | brak |  |  |
-| `core.MagicEffectId.CureCommonDisease` | pole | brak |  |  |
-| `core.MagicEffectId.CureBlightDisease` | pole | brak |  |  |
-| `core.MagicEffectId.CureCorprusDisease` | pole | brak |  |  |
-| `core.MagicEffectId.CurePoison` | pole | brak |  |  |
-| `core.MagicEffectId.CureParalyzation` | pole | brak |  |  |
-| `core.MagicEffectId.RestoreAttribute` | pole | brak |  |  |
-| `core.MagicEffectId.RestoreHealth` | pole | brak |  |  |
-| `core.MagicEffectId.RestoreMagicka` | pole | brak |  |  |
-| `core.MagicEffectId.RestoreFatigue` | pole | brak |  |  |
-| `core.MagicEffectId.RestoreSkill` | pole | brak |  |  |
-| `core.MagicEffectId.FortifyAttribute` | pole | brak |  |  |
-| `core.MagicEffectId.FortifyHealth` | pole | brak |  |  |
-| `core.MagicEffectId.FortifyMagicka` | pole | brak |  |  |
-| `core.MagicEffectId.FortifyFatigue` | pole | brak |  |  |
-| `core.MagicEffectId.FortifySkill` | pole | brak |  |  |
-| `core.MagicEffectId.FortifyMaximumMagicka` | pole | brak |  |  |
-| `core.MagicEffectId.AbsorbAttribute` | pole | brak |  |  |
-| `core.MagicEffectId.AbsorbHealth` | pole | brak |  |  |
-| `core.MagicEffectId.AbsorbMagicka` | pole | brak |  |  |
-| `core.MagicEffectId.AbsorbFatigue` | pole | brak |  |  |
-| `core.MagicEffectId.AbsorbSkill` | pole | brak |  |  |
-| `core.MagicEffectId.ResistFire` | pole | brak |  |  |
-| `core.MagicEffectId.ResistFrost` | pole | brak |  |  |
-| `core.MagicEffectId.ResistShock` | pole | brak |  |  |
-| `core.MagicEffectId.ResistMagicka` | pole | brak |  |  |
-| `core.MagicEffectId.ResistCommonDisease` | pole | brak |  |  |
-| `core.MagicEffectId.ResistBlightDisease` | pole | brak |  |  |
-| `core.MagicEffectId.ResistCorprusDisease` | pole | brak |  |  |
-| `core.MagicEffectId.ResistPoison` | pole | brak |  |  |
-| `core.MagicEffectId.ResistNormalWeapons` | pole | brak |  |  |
-| `core.MagicEffectId.ResistParalysis` | pole | brak |  |  |
-| `core.MagicEffectId.RemoveCurse` | pole | brak |  |  |
-| `core.MagicEffectId.TurnUndead` | pole | brak |  |  |
-| `core.MagicEffectId.SummonScamp` | pole | brak |  |  |
-| `core.MagicEffectId.SummonClannfear` | pole | brak |  |  |
-| `core.MagicEffectId.SummonDaedroth` | pole | brak |  |  |
-| `core.MagicEffectId.SummonDremora` | pole | brak |  |  |
-| `core.MagicEffectId.SummonAncestralGhost` | pole | brak |  |  |
-| `core.MagicEffectId.SummonSkeletalMinion` | pole | brak |  |  |
-| `core.MagicEffectId.SummonBonewalker` | pole | brak |  |  |
-| `core.MagicEffectId.SummonGreaterBonewalker` | pole | brak |  |  |
-| `core.MagicEffectId.SummonBonelord` | pole | brak |  |  |
-| `core.MagicEffectId.SummonWingedTwilight` | pole | brak |  |  |
-| `core.MagicEffectId.SummonHunger` | pole | brak |  |  |
-| `core.MagicEffectId.SummonGoldenSaint` | pole | brak |  |  |
-| `core.MagicEffectId.SummonFlameAtronach` | pole | brak |  |  |
-| `core.MagicEffectId.SummonFrostAtronach` | pole | brak |  |  |
-| `core.MagicEffectId.SummonStormAtronach` | pole | brak |  |  |
-| `core.MagicEffectId.FortifyAttack` | pole | brak |  |  |
-| `core.MagicEffectId.CommandCreature` | pole | brak |  |  |
-| `core.MagicEffectId.CommandHumanoid` | pole | brak |  |  |
-| `core.MagicEffectId.BoundDagger` | pole | brak |  |  |
-| `core.MagicEffectId.BoundLongsword` | pole | brak |  |  |
-| `core.MagicEffectId.BoundMace` | pole | brak |  |  |
-| `core.MagicEffectId.BoundBattleAxe` | pole | brak |  |  |
-| `core.MagicEffectId.BoundSpear` | pole | brak |  |  |
-| `core.MagicEffectId.BoundLongbow` | pole | brak |  |  |
-| `core.MagicEffectId.ExtraSpell` | pole | brak |  |  |
-| `core.MagicEffectId.BoundCuirass` | pole | brak |  |  |
-| `core.MagicEffectId.BoundHelm` | pole | brak |  |  |
-| `core.MagicEffectId.BoundBoots` | pole | brak |  |  |
-| `core.MagicEffectId.BoundShield` | pole | brak |  |  |
-| `core.MagicEffectId.BoundGloves` | pole | brak |  |  |
-| `core.MagicEffectId.Corprus` | pole | brak |  |  |
-| `core.MagicEffectId.Vampirism` | pole | brak |  |  |
-| `core.MagicEffectId.SummonCenturionSphere` | pole | brak |  |  |
-| `core.MagicEffectId.SunDamage` | pole | brak |  |  |
-| `core.MagicEffectId.StuntedMagicka` | pole | brak |  |  |
-| `core.MagicEffectId.SummonFabricant` | pole | brak |  |  |
-| `core.MagicEffectId.SummonWolf` | pole | brak |  |  |
-| `core.MagicEffectId.SummonBear` | pole | brak |  |  |
-| `core.MagicEffectId.SummonBonewolf` | pole | brak |  |  |
-| `core.MagicEffectId.SummonCreature04` | pole | brak |  |  |
-| `core.MagicEffectId.SummonCreature05` | pole | brak |  |  |
-| `core.Magic.SPELL_TYPE` | pole | brak |  |  |
-| `core.SpellType` | typ | brak |  |  |
-| `core.SpellType.Spell` | pole | brak |  |  |
-| `core.SpellType.Ability` | pole | brak |  |  |
-| `core.SpellType.Blight` | pole | brak |  |  |
-| `core.SpellType.Disease` | pole | brak |  |  |
-| `core.SpellType.Curse` | pole | brak |  |  |
-| `core.SpellType.Power` | pole | brak |  |  |
-| `core.Magic.spells` | pole | brak |  |  |
-| `core.Spells.createRecordDraft` | funkcja | brak |  |  |
-| `core.Spells.recordId.` | pole | brak |  |  |
-| `core.Magic.effects` | pole | brak |  |  |
-| `core.Effects.records` | pole | brak |  |  |
-| `core.Magic.enchantments` | pole | brak |  |  |
-| `core.Enchantments.createRecordDraft` | funkcja | brak |  |  |
-| `core.Enchantments.records` | pole | brak |  |  |
-| `core.Spell` | typ | brak |  |  |
-| `core.Spell.id` | pole | brak |  |  |
-| `core.Spell.name` | pole | brak |  |  |
-| `core.Spell.type` | pole | brak |  |  |
-| `core.Spell.cost` | pole | brak |  |  |
-| `core.Spell.effects` | pole | brak |  |  |
-| `core.Spell.alwaysSucceedFlag` | pole | brak |  |  |
-| `core.Spell.starterSpellFlag` | pole | brak |  |  |
-| `core.Spell.autocalcFlag` | pole | brak |  |  |
-| `core.Spell.isAutocalc` | pole | brak |  |  |
-| `core.MagicEffect` | typ | brak |  |  |
-| `core.MagicEffect.id` | pole | brak |  |  |
-| `core.MagicEffect.icon` | pole | brak |  |  |
-| `core.MagicEffect.name` | pole | brak |  |  |
-| `core.MagicEffect.description` | pole | brak |  |  |
-| `core.MagicEffect.school` | pole | brak |  |  |
-| `core.MagicEffect.baseCost` | pole | brak |  |  |
-| `core.MagicEffect.color` | pole | brak |  |  |
-| `core.MagicEffect.harmful` | pole | brak |  |  |
-| `core.MagicEffect.continuousVfx` | pole | brak |  |  |
-| `core.MagicEffect.hasDuration` | pole | brak |  |  |
-| `core.MagicEffect.hasMagnitude` | pole | brak |  |  |
-| `core.MagicEffect.isAppliedOnce` | pole | brak |  |  |
-| `core.MagicEffect.casterLinked` | pole | brak |  |  |
-| `core.MagicEffect.nonRecastable` | pole | brak |  |  |
-| `core.MagicEffect.particle` | pole | brak |  |  |
-| `core.MagicEffect.castStatic` | pole | brak |  |  |
-| `core.MagicEffect.hitStatic` | pole | brak |  |  |
-| `core.MagicEffect.areaStatic` | pole | brak |  |  |
-| `core.MagicEffect.bolt` | pole | brak |  |  |
-| `core.MagicEffect.castSound` | pole | brak |  |  |
-| `core.MagicEffect.hitSound` | pole | brak |  |  |
-| `core.MagicEffect.areaSound` | pole | brak |  |  |
-| `core.MagicEffect.boltSound` | pole | brak |  |  |
-| `core.MagicEffect.hasAttribute` | pole | brak |  |  |
-| `core.MagicEffect.hasSkill` | pole | brak |  |  |
-| `core.MagicEffect.onSelf` | pole | brak |  |  |
-| `core.MagicEffect.onTouch` | pole | brak |  |  |
-| `core.MagicEffect.onTarget` | pole | brak |  |  |
-| `core.MagicEffect.unreflectable` | pole | brak |  |  |
-| `core.MagicEffect.allowsSpellmaking` | pole | brak |  |  |
-| `core.MagicEffect.allowsEnchanting` | pole | brak |  |  |
-| `core.MagicEffect.negativeLight` | pole | brak |  |  |
-| `core.MagicEffect.speed` | pole | brak |  |  |
-| `core.MagicEffectWithParams` | typ | brak |  |  |
-| `core.MagicEffectWithParams.effect` | pole | brak |  |  |
-| `core.MagicEffectWithParams.id` | pole | brak |  |  |
-| `core.MagicEffectWithParams.affectedSkill` | pole | brak |  |  |
-| `core.MagicEffectWithParams.affectedAttribute` | pole | brak |  |  |
-| `core.MagicEffectWithParams.range` | pole | brak |  |  |
-| `core.MagicEffectWithParams.area` | pole | brak |  |  |
-| `core.MagicEffectWithParams.magnitudeMin` | pole | brak |  |  |
-| `core.MagicEffectWithParams.magnitudeMax` | pole | brak |  |  |
-| `core.MagicEffectWithParams.duration` | pole | brak |  |  |
-| `core.MagicEffectWithParams.index` | pole | brak |  |  |
+| `core.Magic.RANGE` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.SpellRange` | typ | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.SpellRange.Self` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.SpellRange.Touch` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.SpellRange.Target` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.Magic.EFFECT_TYPE` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.MagicEffectId` | typ | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.WaterBreathing` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SwiftSwim` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.WaterWalking` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Shield` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.FireShield` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.LightningShield` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.FrostShield` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Burden` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Feather` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Jump` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Levitate` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SlowFall` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Lock` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Open` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.FireDamage` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.ShockDamage` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.FrostDamage` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.DrainAttribute` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.DrainHealth` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.DrainMagicka` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.DrainFatigue` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.DrainSkill` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.DamageAttribute` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.DamageHealth` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.DamageMagicka` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.DamageFatigue` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.DamageSkill` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Poison` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.WeaknessToFire` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.WeaknessToFrost` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.WeaknessToShock` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.WeaknessToMagicka` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.WeaknessToCommonDisease` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.WeaknessToBlightDisease` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.WeaknessToCorprusDisease` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.WeaknessToPoison` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.WeaknessToNormalWeapons` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.DisintegrateWeapon` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.DisintegrateArmor` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Invisibility` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Chameleon` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Light` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Sanctuary` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.NightEye` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Charm` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Paralyze` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Silence` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Blind` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Sound` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.CalmHumanoid` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.CalmCreature` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.FrenzyHumanoid` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.FrenzyCreature` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.DemoralizeHumanoid` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.DemoralizeCreature` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.RallyHumanoid` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.RallyCreature` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Dispel` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Soultrap` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Telekinesis` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Mark` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Recall` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.DivineIntervention` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.AlmsiviIntervention` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.DetectAnimal` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.DetectEnchantment` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.DetectKey` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SpellAbsorption` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Reflect` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.CureCommonDisease` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.CureBlightDisease` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.CureCorprusDisease` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.CurePoison` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.CureParalyzation` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.RestoreAttribute` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.RestoreHealth` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.RestoreMagicka` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.RestoreFatigue` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.RestoreSkill` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.FortifyAttribute` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.FortifyHealth` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.FortifyMagicka` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.FortifyFatigue` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.FortifySkill` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.FortifyMaximumMagicka` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.AbsorbAttribute` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.AbsorbHealth` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.AbsorbMagicka` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.AbsorbFatigue` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.AbsorbSkill` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.ResistFire` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.ResistFrost` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.ResistShock` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.ResistMagicka` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.ResistCommonDisease` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.ResistBlightDisease` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.ResistCorprusDisease` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.ResistPoison` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.ResistNormalWeapons` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.ResistParalysis` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.RemoveCurse` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.TurnUndead` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SummonScamp` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SummonClannfear` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SummonDaedroth` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SummonDremora` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SummonAncestralGhost` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SummonSkeletalMinion` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SummonBonewalker` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SummonGreaterBonewalker` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SummonBonelord` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SummonWingedTwilight` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SummonHunger` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SummonGoldenSaint` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SummonFlameAtronach` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SummonFrostAtronach` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SummonStormAtronach` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.FortifyAttack` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.CommandCreature` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.CommandHumanoid` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.BoundDagger` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.BoundLongsword` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.BoundMace` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.BoundBattleAxe` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.BoundSpear` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.BoundLongbow` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.ExtraSpell` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.BoundCuirass` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.BoundHelm` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.BoundBoots` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.BoundShield` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.BoundGloves` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Corprus` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.Vampirism` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SummonCenturionSphere` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SunDamage` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.StuntedMagicka` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SummonFabricant` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SummonWolf` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SummonBear` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SummonBonewolf` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SummonCreature04` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectId.SummonCreature05` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.Magic.SPELL_TYPE` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.SpellType` | typ | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.SpellType.Spell` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.SpellType.Ability` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.SpellType.Blight` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.SpellType.Disease` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.SpellType.Curse` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.SpellType.Power` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.Magic.spells` | pole | zgodne | godot/tests/test_lua_content.gd |  |
+| `core.Spells.createRecordDraft` | funkcja | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json |  |
+| `core.Spells.recordId.` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.Magic.effects` | pole | zgodne | godot/tests/test_lua_content.gd |  |
+| `core.Effects.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.Magic.enchantments` | pole | zgodne | godot/tests/test_lua_content.gd |  |
+| `core.Enchantments.createRecordDraft` | funkcja | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json |  |
+| `core.Enchantments.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.Spell` | typ | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.Spell.id` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.Spell.name` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.Spell.type` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.Spell.cost` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.Spell.effects` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.Spell.alwaysSucceedFlag` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.Spell.starterSpellFlag` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.Spell.autocalcFlag` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.Spell.isAutocalc` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect` | typ | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.id` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.icon` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.name` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.description` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.school` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.baseCost` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.color` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.harmful` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.continuousVfx` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.hasDuration` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.hasMagnitude` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.isAppliedOnce` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.casterLinked` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.nonRecastable` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.particle` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.castStatic` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.hitStatic` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.areaStatic` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.bolt` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.castSound` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.hitSound` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.areaSound` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.boltSound` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.hasAttribute` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.hasSkill` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.onSelf` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.onTouch` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.onTarget` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.unreflectable` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.allowsSpellmaking` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.allowsEnchanting` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.negativeLight` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffect.speed` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectWithParams` | typ | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectWithParams.effect` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectWithParams.id` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectWithParams.affectedSkill` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectWithParams.affectedAttribute` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectWithParams.range` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectWithParams.area` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectWithParams.magnitudeMin` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectWithParams.magnitudeMax` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectWithParams.duration` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
+| `core.MagicEffectWithParams.index` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua (magictypebindings.cpp) |
 | `core.ActiveEffect` | typ | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty) |
 | `core.ActiveEffect.affectedSkill` | pole | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty) |
 | `core.ActiveEffect.affectedAttribute` | pole | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty) |
@@ -567,32 +567,32 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `core.ActiveEffect.magnitudeBase` | pole | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty) |
 | `core.ActiveEffect.magnitudeModifier` | pole | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | MagicEffects aktora portu (czary, ekwipunek, modifyBase); nazwa i klucz pairs jak EffectKey::toString (GMST); remove – ActiveSpells::purgeEffect portu (wszystkie argumenty) |
 | `core.sound` | pole | brak |  |  |
-| `core.Sound.isEnabled` | funkcja | brak |  |  |
-| `core.Sound.playSound3d` | funkcja | brak |  |  |
-| `core.Sound.playSoundFile3d` | funkcja | brak |  |  |
-| `core.Sound.stopSound3d` | funkcja | brak |  |  |
-| `core.Sound.stopSoundFile3d` | funkcja | brak |  |  |
-| `core.Sound.isSoundPlaying` | funkcja | brak |  |  |
-| `core.Sound.isSoundFilePlaying` | funkcja | brak |  |  |
-| `core.Sound.say` | funkcja | brak |  |  |
-| `core.Sound.stopSay` | funkcja | brak |  |  |
-| `core.Sound.isSayActive` | funkcja | brak |  |  |
+| `core.Sound.isEnabled` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | = `core.sound.isEnabled`; dźwięki 3D na obiektach (MWAudio.play_on); bez core.sound.records |
+| `core.Sound.playSound3d` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | = `core.sound.playSound3d`; dźwięki 3D na obiektach (MWAudio.play_on); bez core.sound.records |
+| `core.Sound.playSoundFile3d` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | = `core.sound.playSoundFile3d`; dźwięki 3D na obiektach (MWAudio.play_on); bez core.sound.records |
+| `core.Sound.stopSound3d` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | = `core.sound.stopSound3d`; dźwięki 3D na obiektach (MWAudio.play_on); bez core.sound.records |
+| `core.Sound.stopSoundFile3d` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | = `core.sound.stopSoundFile3d`; dźwięki 3D na obiektach (MWAudio.play_on); bez core.sound.records |
+| `core.Sound.isSoundPlaying` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | = `core.sound.isSoundPlaying`; dźwięki 3D na obiektach (MWAudio.play_on); bez core.sound.records |
+| `core.Sound.isSoundFilePlaying` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | = `core.sound.isSoundFilePlaying`; dźwięki 3D na obiektach (MWAudio.play_on); bez core.sound.records |
+| `core.Sound.say` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | = `core.sound.say`; dźwięki 3D na obiektach (MWAudio.play_on); bez core.sound.records |
+| `core.Sound.stopSay` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | = `core.sound.stopSay`; dźwięki 3D na obiektach (MWAudio.play_on); bez core.sound.records |
+| `core.Sound.isSayActive` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | = `core.sound.isSayActive`; dźwięki 3D na obiektach (MWAudio.play_on); bez core.sound.records |
 | `core.SoundRecord` | typ | brak |  |  |
 | `core.SoundRecord.id` | pole | brak |  |  |
 | `core.SoundRecord.fileName` | pole | brak |  |  |
 | `core.SoundRecord.volume` | pole | brak |  |  |
 | `core.SoundRecord.minRange` | pole | brak |  |  |
 | `core.SoundRecord.maxRange` | pole | brak |  |  |
-| `core.Sound.recordId.` | pole | brak |  |  |
+| `core.Sound.recordId.` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd | = `core.sound.recordId.`; dźwięki 3D na obiektach (MWAudio.play_on); bez core.sound.records |
 | `core.stats` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
-| `core.Stats.Attribute` | pole | brak |  |  |
-| `core.Attribute` | typ | brak |  |  |
-| `core.Attribute.records` | pole | brak |  |  |
-| `core.Attribute.record` | funkcja | brak |  |  |
-| `core.Stats.Skill` | pole | brak |  |  |
-| `core.Skill` | typ | brak |  |  |
-| `core.Skill.records` | pole | brak |  |  |
-| `core.Skill.record` | funkcja | brak |  |  |
+| `core.Stats.Attribute` | pole | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | = `core.stats.Attribute`; Attribute/Skill: id, name (GMST), description, icon, attribute, specialization, skillGain, school |
+| `core.Attribute` | typ | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | = `core.stats.Attribute`; Attribute/Skill: id, name (GMST), description, icon, attribute, specialization, skillGain, school |
+| `core.Attribute.records` | pole | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | = `core.stats.Attribute.records`; Attribute/Skill: id, name (GMST), description, icon, attribute, specialization, skillGain, school |
+| `core.Attribute.record` | funkcja | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | = `core.stats.Attribute.record`; Attribute/Skill: id, name (GMST), description, icon, attribute, specialization, skillGain, school |
+| `core.Stats.Skill` | pole | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | = `core.stats.Skill`; Attribute/Skill: id, name (GMST), description, icon, attribute, specialization, skillGain, school |
+| `core.Skill` | typ | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | = `core.stats.Skill`; Attribute/Skill: id, name (GMST), description, icon, attribute, specialization, skillGain, school |
+| `core.Skill.records` | pole | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | = `core.stats.Skill.records`; Attribute/Skill: id, name (GMST), description, icon, attribute, specialization, skillGain, school |
+| `core.Skill.record` | funkcja | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | = `core.stats.Skill.record`; Attribute/Skill: id, name (GMST), description, icon, attribute, specialization, skillGain, school |
 | `core.AttributeRecord` | typ | brak |  |  |
 | `core.AttributeRecord.id` | pole | brak |  |  |
 | `core.AttributeRecord.name` | pole | brak |  |  |
@@ -614,140 +614,140 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `core.MagicSchoolData.castSound` | pole | brak |  |  |
 | `core.MagicSchoolData.failureSound` | pole | brak |  |  |
 | `core.MagicSchoolData.hitSound` | pole | brak |  |  |
-| `core.dialogue` | pole | brak |  |  |
-| `core.Dialogue.journal` | pole | brak |  |  |
-| `core.Dialogue.topic` | pole | brak |  |  |
-| `core.Dialogue.voice` | pole | brak |  |  |
-| `core.Dialogue.greeting` | pole | brak |  |  |
-| `core.Dialogue.persuasion` | pole | brak |  |  |
-| `core.DialogueRecords.records` | pole | brak |  |  |
-| `core.DialogueRecord` | typ | brak |  |  |
-| `core.DialogueRecord.id` | pole | brak |  |  |
-| `core.DialogueRecord.name` | pole | brak |  |  |
-| `core.DialogueRecord.questName` | pole | brak |  |  |
-| `core.DialogueRecord.infos` | pole | brak |  |  |
-| `core.DialogueRecordInfo` | typ | brak |  |  |
-| `core.DialogueRecordInfo.id` | pole | brak |  |  |
-| `core.DialogueRecordInfo.text` | pole | brak |  |  |
-| `core.DialogueRecordInfo.questStage` | pole | brak |  |  |
-| `core.DialogueRecordInfo.isQuestFinished` | pole | brak |  |  |
-| `core.DialogueRecordInfo.isQuestRestart` | pole | brak |  |  |
-| `core.DialogueRecordInfo.isQuestName` | pole | brak |  |  |
-| `core.DialogueRecordInfo.filterActorFaction` | pole | brak |  |  |
-| `core.DialogueRecordInfo.filterActorId` | pole | brak |  |  |
-| `core.DialogueRecordInfo.filterActorRace` | pole | brak |  |  |
-| `core.DialogueRecordInfo.filterActorClass` | pole | brak |  |  |
-| `core.DialogueRecordInfo.filterActorFactionRank` | pole | brak |  |  |
-| `core.DialogueRecordInfo.filterPlayerCell` | pole | brak |  |  |
-| `core.DialogueRecordInfo.filterActorDisposition` | pole | brak |  |  |
-| `core.DialogueRecordInfo.filterActorGender` | pole | brak |  |  |
-| `core.DialogueRecordInfo.filterPlayerFaction` | pole | brak |  |  |
-| `core.DialogueRecordInfo.filterPlayerFactionRank` | pole | brak |  |  |
-| `core.DialogueRecordInfo.sound` | pole | brak |  |  |
-| `core.DialogueRecordInfo.resultScript` | pole | brak |  |  |
-| `core.DialogueRecordInfo.conditions` | pole | brak |  |  |
-| `core.DialogueInfoCondition` | typ | brak |  |  |
-| `core.DialogueInfoCondition.operator` | pole | brak |  |  |
-| `core.DialogueInfoCondition.type` | pole | brak |  |  |
-| `core.DialogueInfoCondition.value` | pole | brak |  |  |
-| `core.DialogueInfoCondition.recordId` | pole | brak |  |  |
-| `core.DialogueInfoCondition.variableName` | pole | brak |  |  |
-| `core.DialogueInfoCondition.cellName` | pole | brak |  |  |
-| `core.Dialogue.CONDITION_OPERATOR` | pole | brak |  |  |
-| `core.DialogueConditionOperator` | typ | brak |  |  |
-| `core.DialogueConditionOperator.Equal` | pole | brak |  |  |
-| `core.DialogueConditionOperator.NotEqual` | pole | brak |  |  |
-| `core.DialogueConditionOperator.Greater` | pole | brak |  |  |
-| `core.DialogueConditionOperator.GreaterEqual` | pole | brak |  |  |
-| `core.DialogueConditionOperator.Less` | pole | brak |  |  |
-| `core.DialogueConditionOperator.LessEqual` | pole | brak |  |  |
-| `core.Dialogue.CONDITION_TYPE` | pole | brak |  |  |
-| `core.DialogueConditionType` | typ | brak |  |  |
-| `core.DialogueConditionType.FacReactionLowest` | pole | brak |  |  |
-| `core.DialogueConditionType.FacReactionHighest` | pole | brak |  |  |
-| `core.DialogueConditionType.RankRequirement` | pole | brak |  |  |
-| `core.DialogueConditionType.Reputation` | pole | brak |  |  |
-| `core.DialogueConditionType.HealthPercent` | pole | brak |  |  |
-| `core.DialogueConditionType.PcReputation` | pole | brak |  |  |
-| `core.DialogueConditionType.PcLevel` | pole | brak |  |  |
-| `core.DialogueConditionType.PcHealthPercent` | pole | brak |  |  |
-| `core.DialogueConditionType.PcMagicka` | pole | brak |  |  |
-| `core.DialogueConditionType.PcFatigue` | pole | brak |  |  |
-| `core.DialogueConditionType.PcStrength` | pole | brak |  |  |
-| `core.DialogueConditionType.PcBlock` | pole | brak |  |  |
-| `core.DialogueConditionType.PcArmorer` | pole | brak |  |  |
-| `core.DialogueConditionType.PcMediumArmor` | pole | brak |  |  |
-| `core.DialogueConditionType.PcHeavyArmor` | pole | brak |  |  |
-| `core.DialogueConditionType.PcBluntWeapon` | pole | brak |  |  |
-| `core.DialogueConditionType.PcLongBlade` | pole | brak |  |  |
-| `core.DialogueConditionType.PcAxe` | pole | brak |  |  |
-| `core.DialogueConditionType.PcSpear` | pole | brak |  |  |
-| `core.DialogueConditionType.PcAthletics` | pole | brak |  |  |
-| `core.DialogueConditionType.PcEnchant` | pole | brak |  |  |
-| `core.DialogueConditionType.PcDestruction` | pole | brak |  |  |
-| `core.DialogueConditionType.PcAlteration` | pole | brak |  |  |
-| `core.DialogueConditionType.PcIllusion` | pole | brak |  |  |
-| `core.DialogueConditionType.PcConjuration` | pole | brak |  |  |
-| `core.DialogueConditionType.PcMysticism` | pole | brak |  |  |
-| `core.DialogueConditionType.PcRestoration` | pole | brak |  |  |
-| `core.DialogueConditionType.PcAlchemy` | pole | brak |  |  |
-| `core.DialogueConditionType.PcUnarmored` | pole | brak |  |  |
-| `core.DialogueConditionType.PcSecurity` | pole | brak |  |  |
-| `core.DialogueConditionType.PcSneak` | pole | brak |  |  |
-| `core.DialogueConditionType.PcAcrobatics` | pole | brak |  |  |
-| `core.DialogueConditionType.PcLightArmor` | pole | brak |  |  |
-| `core.DialogueConditionType.PcShortBlade` | pole | brak |  |  |
-| `core.DialogueConditionType.PcMarksman` | pole | brak |  |  |
-| `core.DialogueConditionType.PcMercantile` | pole | brak |  |  |
-| `core.DialogueConditionType.PcSpeechcraft` | pole | brak |  |  |
-| `core.DialogueConditionType.PcHandToHand` | pole | brak |  |  |
-| `core.DialogueConditionType.PcGender` | pole | brak |  |  |
-| `core.DialogueConditionType.PcExpelled` | pole | brak |  |  |
-| `core.DialogueConditionType.PcCommonDisease` | pole | brak |  |  |
-| `core.DialogueConditionType.PcBlightDisease` | pole | brak |  |  |
-| `core.DialogueConditionType.PcClothingModifier` | pole | brak |  |  |
-| `core.DialogueConditionType.PcCrimeLevel` | pole | brak |  |  |
-| `core.DialogueConditionType.SameGender` | pole | brak |  |  |
-| `core.DialogueConditionType.SameRace` | pole | brak |  |  |
-| `core.DialogueConditionType.SameFaction` | pole | brak |  |  |
-| `core.DialogueConditionType.FactionRankDifference` | pole | brak |  |  |
-| `core.DialogueConditionType.Detected` | pole | brak |  |  |
-| `core.DialogueConditionType.Alarmed` | pole | brak |  |  |
-| `core.DialogueConditionType.Choice` | pole | brak |  |  |
-| `core.DialogueConditionType.PcIntelligence` | pole | brak |  |  |
-| `core.DialogueConditionType.PcWillpower` | pole | brak |  |  |
-| `core.DialogueConditionType.PcAgility` | pole | brak |  |  |
-| `core.DialogueConditionType.PcSpeed` | pole | brak |  |  |
-| `core.DialogueConditionType.PcEndurance` | pole | brak |  |  |
-| `core.DialogueConditionType.PcPersonality` | pole | brak |  |  |
-| `core.DialogueConditionType.PcLuck` | pole | brak |  |  |
-| `core.DialogueConditionType.PcCorprus` | pole | brak |  |  |
-| `core.DialogueConditionType.Weather` | pole | brak |  |  |
-| `core.DialogueConditionType.PcVampire` | pole | brak |  |  |
-| `core.DialogueConditionType.Level` | pole | brak |  |  |
-| `core.DialogueConditionType.Attacked` | pole | brak |  |  |
-| `core.DialogueConditionType.TalkedToPc` | pole | brak |  |  |
-| `core.DialogueConditionType.PcHealth` | pole | brak |  |  |
-| `core.DialogueConditionType.CreatureTarget` | pole | brak |  |  |
-| `core.DialogueConditionType.FriendHit` | pole | brak |  |  |
-| `core.DialogueConditionType.Fight` | pole | brak |  |  |
-| `core.DialogueConditionType.Hello` | pole | brak |  |  |
-| `core.DialogueConditionType.Alarm` | pole | brak |  |  |
-| `core.DialogueConditionType.Flee` | pole | brak |  |  |
-| `core.DialogueConditionType.ShouldAttack` | pole | brak |  |  |
-| `core.DialogueConditionType.Werewolf` | pole | brak |  |  |
-| `core.DialogueConditionType.PcWerewolfKills` | pole | brak |  |  |
-| `core.DialogueConditionType.Global` | pole | brak |  |  |
-| `core.DialogueConditionType.Local` | pole | brak |  |  |
-| `core.DialogueConditionType.Journal` | pole | brak |  |  |
-| `core.DialogueConditionType.Item` | pole | brak |  |  |
-| `core.DialogueConditionType.Dead` | pole | brak |  |  |
-| `core.DialogueConditionType.NotId` | pole | brak |  |  |
-| `core.DialogueConditionType.NotFaction` | pole | brak |  |  |
-| `core.DialogueConditionType.NotClass` | pole | brak |  |  |
-| `core.DialogueConditionType.NotRace` | pole | brak |  |  |
-| `core.DialogueConditionType.NotCell` | pole | brak |  |  |
-| `core.DialogueConditionType.NotLocal` | pole | brak |  |  |
+| `core.dialogue` | pole | zgodne | tools/lua_compare/cases/constants.json | core.dialogue: magazyny DIAL wg typu, rekordy, INFO i warunki (dane z dialogue.json konwertera) |
+| `core.Dialogue.journal` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.Dialogue.topic` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.Dialogue.voice` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.Dialogue.greeting` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.Dialogue.persuasion` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecords.records` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecord` | typ | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecord.id` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecord.name` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecord.questName` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecord.infos` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecordInfo` | typ | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecordInfo.id` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecordInfo.text` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecordInfo.questStage` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecordInfo.isQuestFinished` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecordInfo.isQuestRestart` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecordInfo.isQuestName` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecordInfo.filterActorFaction` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecordInfo.filterActorId` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecordInfo.filterActorRace` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecordInfo.filterActorClass` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecordInfo.filterActorFactionRank` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecordInfo.filterPlayerCell` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecordInfo.filterActorDisposition` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecordInfo.filterActorGender` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecordInfo.filterPlayerFaction` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecordInfo.filterPlayerFactionRank` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecordInfo.sound` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecordInfo.resultScript` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueRecordInfo.conditions` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueInfoCondition` | typ | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueInfoCondition.operator` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueInfoCondition.type` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueInfoCondition.value` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueInfoCondition.recordId` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueInfoCondition.variableName` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueInfoCondition.cellName` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.Dialogue.CONDITION_OPERATOR` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionOperator` | typ | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionOperator.Equal` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionOperator.NotEqual` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionOperator.Greater` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionOperator.GreaterEqual` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionOperator.Less` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionOperator.LessEqual` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.Dialogue.CONDITION_TYPE` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType` | typ | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.FacReactionLowest` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.FacReactionHighest` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.RankRequirement` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.Reputation` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.HealthPercent` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcReputation` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcLevel` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcHealthPercent` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcMagicka` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcFatigue` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcStrength` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcBlock` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcArmorer` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcMediumArmor` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcHeavyArmor` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcBluntWeapon` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcLongBlade` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcAxe` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcSpear` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcAthletics` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcEnchant` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcDestruction` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcAlteration` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcIllusion` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcConjuration` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcMysticism` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcRestoration` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcAlchemy` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcUnarmored` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcSecurity` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcSneak` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcAcrobatics` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcLightArmor` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcShortBlade` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcMarksman` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcMercantile` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcSpeechcraft` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcHandToHand` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcGender` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcExpelled` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcCommonDisease` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcBlightDisease` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcClothingModifier` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcCrimeLevel` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.SameGender` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.SameRace` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.SameFaction` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.FactionRankDifference` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.Detected` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.Alarmed` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.Choice` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcIntelligence` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcWillpower` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcAgility` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcSpeed` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcEndurance` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcPersonality` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcLuck` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcCorprus` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.Weather` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcVampire` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.Level` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.Attacked` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.TalkedToPc` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcHealth` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.CreatureTarget` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.FriendHit` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.Fight` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.Hello` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.Alarm` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.Flee` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.ShouldAttack` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.Werewolf` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.PcWerewolfKills` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.Global` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.Local` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.Journal` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.Item` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.Dead` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.NotId` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.NotFaction` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.NotClass` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.NotRace` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.NotCell` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `core.DialogueConditionType.NotLocal` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
 | `core.regions` | pole | brak |  |  |
 | `core.Regions.records` | pole | brak |  |  |
 | `core.RegionRecord` | typ | brak |  |  |
@@ -838,16 +838,16 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 
 | Symbol | Rodzaj | Status | Test | Uwagi |
 |---|---|---|---|---|
-| `debug.RENDER_MODE` | typ | zaimplementowane | godot/tests/test_lua_ai.gd | MWRender::RenderMode 0..7 |
-| `debug.RENDER_MODE.CollisionDebug` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | MWRender::RenderMode 0..7 |
-| `debug.RENDER_MODE.Wireframe` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | MWRender::RenderMode 0..7 |
-| `debug.RENDER_MODE.Pathgrid` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | MWRender::RenderMode 0..7 |
-| `debug.RENDER_MODE.Water` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | MWRender::RenderMode 0..7 |
-| `debug.RENDER_MODE.Scene` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | MWRender::RenderMode 0..7 |
-| `debug.RENDER_MODE.NavMesh` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | MWRender::RenderMode 0..7 |
-| `debug.RENDER_MODE.ActorsPaths` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | MWRender::RenderMode 0..7 |
-| `debug.RENDER_MODE.RecastMesh` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | MWRender::RenderMode 0..7 |
-| `debug.Debug.RENDER_MODE` | pole | brak |  |  |
+| `debug.RENDER_MODE` | typ | zgodne | tools/lua_compare/cases/constants.json |  |
+| `debug.RENDER_MODE.CollisionDebug` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `debug.RENDER_MODE.Wireframe` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `debug.RENDER_MODE.Pathgrid` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `debug.RENDER_MODE.Water` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `debug.RENDER_MODE.Scene` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `debug.RENDER_MODE.NavMesh` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `debug.RENDER_MODE.ActorsPaths` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `debug.RENDER_MODE.RecastMesh` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `debug.Debug.RENDER_MODE` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
 | `debug.Debug.toggleRenderMode` | funkcja | brak |  |  |
 | `debug.Debug.toggleGodMode` | funkcja | brak |  |  |
 | `debug.Debug.isGodMode` | funkcja | brak |  |  |
@@ -858,11 +858,11 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `debug.Debug.toggleMWScript` | funkcja | brak |  |  |
 | `debug.Debug.isMWScriptEnabled` | funkcja | brak |  |  |
 | `debug.Debug.reloadLua` | funkcja | brak |  |  |
-| `debug.NAV_MESH_RENDER_MODE` | typ | brak |  | przeładowanie skryptów, siatka nawigacji i przeładowanie shaderów nie są przeniesione |
-| `debug.NAV_MESH_RENDER_MODE.AreaType` | pole | brak |  | przeładowanie skryptów, siatka nawigacji i przeładowanie shaderów nie są przeniesione |
-| `debug.NAV_MESH_RENDER_MODE.UpdateFrequency` | pole | brak |  | przeładowanie skryptów, siatka nawigacji i przeładowanie shaderów nie są przeniesione |
-| `debug.Debug.NAV_MESH_RENDER_MODE` | pole | brak |  |  |
-| `debug.Debug.setNavMeshRenderMode` | funkcja | brak |  |  |
+| `debug.NAV_MESH_RENDER_MODE` | typ | zgodne | tools/lua_compare/cases/constants.json |  |
+| `debug.NAV_MESH_RENDER_MODE.AreaType` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `debug.NAV_MESH_RENDER_MODE.UpdateFrequency` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `debug.Debug.NAV_MESH_RENDER_MODE` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `debug.Debug.setNavMeshRenderMode` | funkcja | częściowe | tools/lua_compare/cases/constants.json | wartość zapamiętywana; port nie rysuje trybu NavMesh |
 | `debug.Debug.setShaderHotReloadEnabled` | funkcja | brak |  |  |
 | `debug.Debug.triggerShaderReload` | funkcja | brak |  |  |
 
@@ -885,187 +885,187 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `input.getKeyName` | funkcja | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
 | `input.getControlSwitch` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap) |
 | `input.setControlSwitch` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | stan klawiatury/myszy/kontrolera i akcji gry portu (InputMap) |
-| `input.ControlSwitch` | typ | brak |  |  |
-| `input.CONTROL_SWITCH` | typ | brak |  |  |
-| `input.CONTROL_SWITCH.move` | pole | brak |  |  |
-| `input.CONTROL_SWITCH.attack` | pole | brak |  |  |
-| `input.CONTROL_SWITCH.jump` | pole | brak |  |  |
-| `input.CONTROL_SWITCH.direction` | pole | brak |  |  |
-| `input.CONTROL_SWITCH.magic` | pole | brak |  |  |
-| `input.CONTROL_SWITCH.view` | pole | brak |  |  |
-| `input.CONTROL_SWITCH.time` | pole | brak |  |  |
-| `input.ACTION` | typ | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.GameMenu` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.Screenshot` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.Inventory` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.Console` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.MoveLeft` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.MoveRight` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.MoveForward` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.MoveBackward` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.Activate` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.Use` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.Jump` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.AutoMove` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.Journal` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.Run` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.CycleSpellLeft` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.CycleSpellRight` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.CycleWeaponLeft` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.CycleWeaponRight` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.AlwaysRun` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.Sneak` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.QuickSave` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.QuickLoad` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.QuickMenu` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.ToggleWeapon` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.ToggleSpell` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.TogglePOV` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.QuickKey1` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.QuickKey2` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.QuickKey3` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.QuickKey4` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.QuickKey5` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.QuickKey6` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.QuickKey7` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.QuickKey8` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.QuickKey9` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.QuickKey10` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.QuickKeysMenu` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.ToggleHUD` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.ToggleDebug` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.ZoomIn` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.ZoomOut` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.ACTION.TogglePostProcessorHUD` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_BUTTON` | typ | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_BUTTON.A` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_BUTTON.B` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_BUTTON.X` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_BUTTON.Y` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_BUTTON.Back` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_BUTTON.Guide` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_BUTTON.Start` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_BUTTON.LeftStick` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_BUTTON.RightStick` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_BUTTON.LeftShoulder` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_BUTTON.RightShoulder` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_BUTTON.DPadUp` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_BUTTON.DPadDown` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_BUTTON.DPadLeft` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_BUTTON.DPadRight` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_BUTTON.Misc1` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_BUTTON.Paddle1` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_BUTTON.Paddle2` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_BUTTON.Paddle3` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_BUTTON.Paddle4` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_BUTTON.Touchpad` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_AXIS` | typ | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_AXIS.1)` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.CONTROLLER_AXIS.menu)` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KeyCode` | typ | brak |  |  |
-| `input.KEY` | typ | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY._0` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY._1` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY._2` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY._3` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY._4` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY._5` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY._6` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY._7` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY._8` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY._9` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.NP_0` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.NP_1` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.NP_2` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.NP_3` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.NP_4` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.NP_5` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.NP_6` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.NP_7` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.NP_8` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.NP_9` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.NP_Divide` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.NP_Enter` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.NP_Minus` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.NP_Multiply` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.NP_Delete` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.NP_Plus` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.F1` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.F2` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.F3` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.F4` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.F5` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.F6` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.F7` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.F8` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.F9` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.F10` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.F11` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.F12` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.A` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.B` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.C` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.D` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.E` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.F` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.G` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.H` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.I` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.J` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.K` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.L` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.M` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.N` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.O` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.P` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.Q` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.R` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.S` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.T` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.U` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.V` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.W` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.X` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.Y` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.Z` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.LeftArrow` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.RightArrow` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.UpArrow` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.DownArrow` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.LeftAlt` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.LeftCtrl` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.LeftBracket` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.LeftSuper` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.LeftShift` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.RightAlt` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.RightCtrl` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.RightBracket` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.RightSuper` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.RightShift` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.Apostrophe` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.BackSlash` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.Backspace` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.CapsLock` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.Comma` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.Delete` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.End` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.Enter` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.Equals` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.Escape` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.Home` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.Insert` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.Minus` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.NumLock` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.PageDown` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.PageUp` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.Pause` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.Period` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.PrintScreen` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.ScrollLock` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.Semicolon` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.Slash` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.Space` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
-| `input.KEY.Tab` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ControlSwitch` | typ | zgodne | tools/lua_compare/cases/constants.json | = `input.CONTROL_SWITCH.move` |
+| `input.CONTROL_SWITCH` | typ | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROL_SWITCH.move` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROL_SWITCH.attack` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROL_SWITCH.jump` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROL_SWITCH.direction` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROL_SWITCH.magic` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROL_SWITCH.view` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROL_SWITCH.time` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.ACTION` | typ | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.GameMenu` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.Screenshot` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.Inventory` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.Console` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.MoveLeft` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.MoveRight` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.MoveForward` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.MoveBackward` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.Activate` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.Use` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.Jump` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.AutoMove` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.Journal` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.Run` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.CycleSpellLeft` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.CycleSpellRight` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.CycleWeaponLeft` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.CycleWeaponRight` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.AlwaysRun` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.Sneak` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickSave` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickLoad` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickMenu` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.ToggleWeapon` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.ToggleSpell` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.TogglePOV` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickKey1` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickKey2` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickKey3` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickKey4` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickKey5` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickKey6` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickKey7` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickKey8` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickKey9` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickKey10` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.QuickKeysMenu` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.ToggleHUD` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.ToggleDebug` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.ZoomIn` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.ZoomOut` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.ACTION.TogglePostProcessorHUD` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names |
+| `input.CONTROLLER_BUTTON` | typ | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_BUTTON.A` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_BUTTON.B` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_BUTTON.X` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_BUTTON.Y` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_BUTTON.Back` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_BUTTON.Guide` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_BUTTON.Start` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_BUTTON.LeftStick` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_BUTTON.RightStick` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_BUTTON.LeftShoulder` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_BUTTON.RightShoulder` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_BUTTON.DPadUp` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_BUTTON.DPadDown` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_BUTTON.DPadLeft` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_BUTTON.DPadRight` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_BUTTON.Misc1` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_BUTTON.Paddle1` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_BUTTON.Paddle2` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_BUTTON.Paddle3` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_BUTTON.Paddle4` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_BUTTON.Touchpad` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_AXIS` | typ | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_AXIS.1)` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.CONTROLLER_AXIS.menu)` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KeyCode` | typ | zgodne | godot/tests/test_lua_builtin.gd | = `input.KeyboardEvent.code.`; KeyEvent (SDL_Keysym): code/symbol/withShift… z klawiszy Godota (MWSdlKeys) |
+| `input.KEY` | typ | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY._0` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY._1` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY._2` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY._3` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY._4` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY._5` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY._6` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY._7` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY._8` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY._9` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.NP_0` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.NP_1` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.NP_2` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.NP_3` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.NP_4` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.NP_5` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.NP_6` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.NP_7` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.NP_8` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.NP_9` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.NP_Divide` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.NP_Enter` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.NP_Minus` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.NP_Multiply` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.NP_Delete` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.NP_Plus` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.F1` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.F2` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.F3` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.F4` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.F5` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.F6` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.F7` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.F8` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.F9` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.F10` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.F11` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.F12` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.A` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.B` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.C` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.D` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.E` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.F` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.G` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.H` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.I` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.J` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.K` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.L` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.M` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.N` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.O` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.P` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.Q` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.R` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.S` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.T` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.U` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.V` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.W` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.X` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.Y` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.Z` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.LeftArrow` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.RightArrow` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.UpArrow` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.DownArrow` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.LeftAlt` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.LeftCtrl` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.LeftBracket` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.LeftSuper` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.LeftShift` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.RightAlt` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.RightCtrl` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.RightBracket` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.RightSuper` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.RightShift` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.Apostrophe` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.BackSlash` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.Backspace` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.CapsLock` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.Comma` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.Delete` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.End` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.Enter` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.Equals` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.Escape` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.Home` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.Insert` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.Minus` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.NumLock` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.PageDown` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.PageUp` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.Pause` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.Period` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.PrintScreen` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.ScrollLock` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.Semicolon` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.Slash` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.Space` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `input.KEY.Tab` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
 | `input.KeyboardEvent` | typ | zgodne | godot/tests/test_lua_builtin.gd | KeyEvent (SDL_Keysym): code/symbol/withShift… z klawiszy Godota (MWSdlKeys) |
 | `input.KeyboardEvent.otherwise).` | pole | zgodne | godot/tests/test_lua_builtin.gd | KeyEvent (SDL_Keysym): code/symbol/withShift… z klawiszy Godota (MWSdlKeys) |
 | `input.KeyboardEvent.code.` | pole | zgodne | godot/tests/test_lua_builtin.gd | KeyEvent (SDL_Keysym): code/symbol/withShift… z klawiszy Godota (MWSdlKeys) |
@@ -1076,10 +1076,10 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `input.TouchEvent.corner),` | pole | brak |  |  |
 | `input.TouchEvent.finger.` | pole | brak |  |  |
 | `input.ActionType` | typ | brak |  |  |
-| `input.ACTION_TYPE` | typ | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
-| `input.ACTION_TYPE.Boolean` | pole | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
-| `input.ACTION_TYPE.Number` | pole | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
-| `input.ACTION_TYPE.Range` | pole | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
+| `input.ACTION_TYPE` | typ | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/constants.json | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
+| `input.ACTION_TYPE.Boolean` | pole | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/constants.json | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
+| `input.ACTION_TYPE.Number` | pole | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/constants.json | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
+| `input.ACTION_TYPE.Range` | pole | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/constants.json | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
 | `input.ActionInfo` | typ | oryginał | godot/tests/test_lua_builtin.gd | components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian |
 | `input.Actioninfo.key` | pole | brak |  |  |
 | `input.Actioninfo.type` | pole | brak |  |  |
@@ -1184,10 +1184,10 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `nearby.CastRayOptions.collisionType` | pole | zgodne | godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json | promień i kula (radius) przez fizykę Godota; ignore (obiekt/lista/tablica), collisionType – klasy World/Door/Actor/HeightMap/Camera/VisualOnly z węzłów portu, Water – płaszczyzna poziomu wody komórki gracza; Projectile – pociski portu nie są ciałami fizyki (nie są trafiane); radius z ignore – błąd jak OpenMW. Porównanie: chybienie z ignore, kula trafiająca kapsułę gracza (ta sama wysokość), stałe; test portu: podłoże, NPC, ignore z tablicą |
 | `nearby.CastRayOptions.radius` | pole | zgodne | godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json | promień i kula (radius) przez fizykę Godota; ignore (obiekt/lista/tablica), collisionType – klasy World/Door/Actor/HeightMap/Camera/VisualOnly z węzłów portu, Water – płaszczyzna poziomu wody komórki gracza; Projectile – pociski portu nie są ciałami fizyki (nie są trafiane); radius z ignore – błąd jak OpenMW. Porównanie: chybienie z ignore, kula trafiająca kapsułę gracza (ta sama wysokość), stałe; test portu: podłoże, NPC, ignore z tablicą |
 | `nearby.castRay` | funkcja | zgodne | godot/tests/test_lua_ai.gd, tools/lua_compare/cases/api11b.json | promień i kula (radius) przez fizykę Godota; ignore (obiekt/lista/tablica), collisionType – klasy World/Door/Actor/HeightMap/Camera/VisualOnly z węzłów portu, Water – płaszczyzna poziomu wody komórki gracza; Projectile – pociski portu nie są ciałami fizyki (nie są trafiane); radius z ignore – błąd jak OpenMW. Porównanie: chybienie z ignore, kula trafiająca kapsułę gracza (ta sama wysokość), stałe; test portu: podłoże, NPC, ignore z tablicą |
-| `nearby.CastRenderingRayOptions` | typ | brak |  |  |
-| `nearby.CastRenderingRayOptions.ignore` | pole | brak |  |  |
-| `nearby.castRenderingRay` | funkcja | brak |  |  |
-| `nearby.asyncCastRenderingRay` | funkcja | brak |  |  |
+| `nearby.CastRenderingRayOptions` | typ | zgodne | godot/tests/test_lua_nav.gd, tools/lua_compare/cases/world.json | przecięcie z trójkątami widocznej geometrii (skinning CPU) |
+| `nearby.CastRenderingRayOptions.ignore` | pole | zgodne | godot/tests/test_lua_nav.gd, tools/lua_compare/cases/world.json | przecięcie z trójkątami widocznej geometrii (skinning CPU) |
+| `nearby.castRenderingRay` | funkcja | zgodne | godot/tests/test_lua_nav.gd, tools/lua_compare/cases/world.json | przecięcie z trójkątami widocznej geometrii (skinning CPU) |
+| `nearby.asyncCastRenderingRay` | funkcja | zgodne | godot/tests/test_lua_nav.gd, tools/lua_compare/cases/world.json | przecięcie z trójkątami widocznej geometrii (skinning CPU) |
 | `nearby.NAVIGATOR_FLAGS` | typ | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
 | `nearby.NAVIGATOR_FLAGS.area.` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
 | `nearby.NAVIGATOR_FLAGS.surface.` | pole | zaimplementowane | godot/tests/test_lua_ai.gd | wartości DetourNavigator |
@@ -1234,27 +1234,27 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 
 | Symbol | Rodzaj | Status | Test | Uwagi |
 |---|---|---|---|---|
-| `postprocessing.Shader` | typ | brak |  |  |
-| `postprocessing.Shader.name` | pole | brak |  |  |
-| `postprocessing.Shader.description` | pole | brak |  |  |
-| `postprocessing.Shader.author` | pole | brak |  |  |
-| `postprocessing.Shader.version` | pole | brak |  |  |
+| `postprocessing.Shader` | typ | zaimplementowane | godot/tests/test_lua_postfx.gd | techniki .omwfx na kompozytorze (shadery obliczeniowe); bez bloków vertex/compute i blend |
+| `postprocessing.Shader.name` | pole | zaimplementowane | godot/tests/test_lua_postfx.gd | techniki .omwfx na kompozytorze (shadery obliczeniowe); bez bloków vertex/compute i blend |
+| `postprocessing.Shader.description` | pole | zaimplementowane | godot/tests/test_lua_postfx.gd | techniki .omwfx na kompozytorze (shadery obliczeniowe); bez bloków vertex/compute i blend |
+| `postprocessing.Shader.author` | pole | zaimplementowane | godot/tests/test_lua_postfx.gd | techniki .omwfx na kompozytorze (shadery obliczeniowe); bez bloków vertex/compute i blend |
+| `postprocessing.Shader.version` | pole | zaimplementowane | godot/tests/test_lua_postfx.gd | techniki .omwfx na kompozytorze (shadery obliczeniowe); bez bloków vertex/compute i blend |
 | `postprocessing.load` | funkcja | częściowe | godot/tests/test_lua_console.gd | port nie ma potoku post-processingu OpenMW: łańcuch pusty, load – błąd jak dla nieznalezionego shadera |
 | `postprocessing.getChain` | funkcja | częściowe | godot/tests/test_lua_console.gd | port nie ma potoku post-processingu OpenMW: łańcuch pusty, load – błąd jak dla nieznalezionego shadera |
-| `postprocessing.Shader.enable` | funkcja | brak |  |  |
-| `postprocessing.Shader.disable` | funkcja | brak |  |  |
-| `postprocessing.Shader.isEnabled` | funkcja | brak |  |  |
-| `postprocessing.Shader.setBool` | funkcja | brak |  |  |
-| `postprocessing.Shader.setInt` | funkcja | brak |  |  |
-| `postprocessing.Shader.setFloat` | funkcja | brak |  |  |
-| `postprocessing.Shader.setVector2` | funkcja | brak |  |  |
-| `postprocessing.Shader.setVector3` | funkcja | brak |  |  |
-| `postprocessing.Shader.setVector4` | funkcja | brak |  |  |
-| `postprocessing.Shader.setIntArray` | funkcja | brak |  |  |
-| `postprocessing.Shader.setFloatArray` | funkcja | brak |  |  |
-| `postprocessing.Shader.setVector2Array` | funkcja | brak |  |  |
-| `postprocessing.Shader.setVector3Array` | funkcja | brak |  |  |
-| `postprocessing.Shader.setVector4Array` | funkcja | brak |  |  |
+| `postprocessing.Shader.enable` | funkcja | zaimplementowane | godot/tests/test_lua_postfx.gd | techniki .omwfx na kompozytorze (shadery obliczeniowe); bez bloków vertex/compute i blend |
+| `postprocessing.Shader.disable` | funkcja | zaimplementowane | godot/tests/test_lua_postfx.gd | techniki .omwfx na kompozytorze (shadery obliczeniowe); bez bloków vertex/compute i blend |
+| `postprocessing.Shader.isEnabled` | funkcja | zaimplementowane | godot/tests/test_lua_postfx.gd | techniki .omwfx na kompozytorze (shadery obliczeniowe); bez bloków vertex/compute i blend |
+| `postprocessing.Shader.setBool` | funkcja | zaimplementowane | godot/tests/test_lua_postfx.gd | techniki .omwfx na kompozytorze (shadery obliczeniowe); bez bloków vertex/compute i blend |
+| `postprocessing.Shader.setInt` | funkcja | zaimplementowane | godot/tests/test_lua_postfx.gd | techniki .omwfx na kompozytorze (shadery obliczeniowe); bez bloków vertex/compute i blend |
+| `postprocessing.Shader.setFloat` | funkcja | zaimplementowane | godot/tests/test_lua_postfx.gd | techniki .omwfx na kompozytorze (shadery obliczeniowe); bez bloków vertex/compute i blend |
+| `postprocessing.Shader.setVector2` | funkcja | zaimplementowane | godot/tests/test_lua_postfx.gd | techniki .omwfx na kompozytorze (shadery obliczeniowe); bez bloków vertex/compute i blend |
+| `postprocessing.Shader.setVector3` | funkcja | zaimplementowane | godot/tests/test_lua_postfx.gd | techniki .omwfx na kompozytorze (shadery obliczeniowe); bez bloków vertex/compute i blend |
+| `postprocessing.Shader.setVector4` | funkcja | zaimplementowane | godot/tests/test_lua_postfx.gd | techniki .omwfx na kompozytorze (shadery obliczeniowe); bez bloków vertex/compute i blend |
+| `postprocessing.Shader.setIntArray` | funkcja | zaimplementowane | godot/tests/test_lua_postfx.gd | techniki .omwfx na kompozytorze (shadery obliczeniowe); bez bloków vertex/compute i blend |
+| `postprocessing.Shader.setFloatArray` | funkcja | zaimplementowane | godot/tests/test_lua_postfx.gd | techniki .omwfx na kompozytorze (shadery obliczeniowe); bez bloków vertex/compute i blend |
+| `postprocessing.Shader.setVector2Array` | funkcja | zaimplementowane | godot/tests/test_lua_postfx.gd | techniki .omwfx na kompozytorze (shadery obliczeniowe); bez bloków vertex/compute i blend |
+| `postprocessing.Shader.setVector3Array` | funkcja | zaimplementowane | godot/tests/test_lua_postfx.gd | techniki .omwfx na kompozytorze (shadery obliczeniowe); bez bloków vertex/compute i blend |
+| `postprocessing.Shader.setVector4Array` | funkcja | zaimplementowane | godot/tests/test_lua_postfx.gd | techniki .omwfx na kompozytorze (shadery obliczeniowe); bez bloków vertex/compute i blend |
 
 ## `openmw.self`
 
@@ -1262,22 +1262,22 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 |---|---|---|---|---|
 | `self.Self.isActive` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
 | `self.Self.object` | pole | brak |  |  |
-| `self.Self.controls` | pole | brak |  |  |
-| `self.ATTACK_TYPE` | typ | brak |  |  |
-| `self.ATTACK_TYPE.NoAttack` | pole | brak |  |  |
-| `self.ATTACK_TYPE.Any` | pole | brak |  |  |
-| `self.ATTACK_TYPE.Chop` | pole | brak |  |  |
-| `self.ATTACK_TYPE.Slash` | pole | brak |  |  |
-| `self.ATTACK_TYPE.Thrust` | pole | brak |  |  |
-| `self.ActorControls` | typ | brak |  |  |
-| `self.ActorControls.backward` | pole | brak |  |  |
-| `self.ActorControls.left` | pole | brak |  |  |
-| `self.ActorControls.up` | pole | brak |  |  |
-| `self.ActorControls.walk` | pole | brak |  |  |
-| `self.ActorControls.sneak` | pole | brak |  |  |
-| `self.ActorControls.jump` | pole | brak |  |  |
-| `self.ActorControls.instead.` | pole | brak |  |  |
-| `self.Self.enableAI` | funkcja | brak |  |  |
+| `self.Self.controls` | pole | zgodne | godot/tests/test_lua_controls.gd, tools/lua_compare/cases/controls.json | Actors::updateLuaControls (blok A) |
+| `self.ATTACK_TYPE` | typ | zgodne | tools/lua_compare/cases/constants.json |  |
+| `self.ATTACK_TYPE.NoAttack` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `self.ATTACK_TYPE.Any` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `self.ATTACK_TYPE.Chop` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `self.ATTACK_TYPE.Slash` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `self.ATTACK_TYPE.Thrust` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
+| `self.ActorControls` | typ | zgodne | godot/tests/test_lua_controls.gd, tools/lua_compare/cases/controls.json | Actors::updateLuaControls (blok A) |
+| `self.ActorControls.backward` | pole | zgodne | godot/tests/test_lua_controls.gd, tools/lua_compare/cases/controls.json | Actors::updateLuaControls (blok A) |
+| `self.ActorControls.left` | pole | zgodne | godot/tests/test_lua_controls.gd, tools/lua_compare/cases/controls.json | Actors::updateLuaControls (blok A) |
+| `self.ActorControls.up` | pole | zgodne | godot/tests/test_lua_controls.gd, tools/lua_compare/cases/controls.json | Actors::updateLuaControls (blok A) |
+| `self.ActorControls.walk` | pole | zgodne | godot/tests/test_lua_controls.gd, tools/lua_compare/cases/controls.json | Actors::updateLuaControls (blok A) |
+| `self.ActorControls.sneak` | pole | zgodne | godot/tests/test_lua_controls.gd, tools/lua_compare/cases/controls.json | Actors::updateLuaControls (blok A) |
+| `self.ActorControls.jump` | pole | zgodne | godot/tests/test_lua_controls.gd, tools/lua_compare/cases/controls.json | Actors::updateLuaControls (blok A) |
+| `self.ActorControls.instead.` | pole | zgodne | godot/tests/test_lua_controls.gd, tools/lua_compare/cases/controls.json | Actors::updateLuaControls (blok A) |
+| `self.Self.enableAI` | funkcja | zgodne | godot/tests/test_lua_controls.gd, tools/lua_compare/cases/controls.json | Actors::updateLuaControls (blok A) |
 
 ## `openmw.storage`
 
@@ -1313,35 +1313,35 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.Actor.setBarterGold` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json |  |
 | `types.Actor.isDead` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
 | `types.Actor.isDeathFinished` | funkcja | zaimplementowane | godot/tests/test_lua_lifecycle.gd | koniec animacji śmierci (notifyDied) |
-| `types.Actor.getPathfindingAgentBounds` | funkcja | brak |  |  |
+| `types.Actor.getPathfindingAgentBounds` | funkcja | zgodne | godot/tests/test_lua_nav.gd, tools/lua_compare/cases/world.json |  |
 | `types.Actor.isInActorsProcessingRange` | funkcja | zaimplementowane | godot/tests/test_lua_ai.gd | odległość od gracza ≤ zasięg przetwarzania aktorów (MWAi.processing_range) |
 | `types.Actor.objectIsInstance` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
 | `types.Actor.inventory` | funkcja | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
-| `types.EQUIPMENT_SLOT` | typ | brak |  |  |
-| `types.EQUIPMENT_SLOT.Helmet` | pole | brak |  |  |
-| `types.EQUIPMENT_SLOT.Cuirass` | pole | brak |  |  |
-| `types.EQUIPMENT_SLOT.Greaves` | pole | brak |  |  |
-| `types.EQUIPMENT_SLOT.LeftPauldron` | pole | brak |  |  |
-| `types.EQUIPMENT_SLOT.RightPauldron` | pole | brak |  |  |
-| `types.EQUIPMENT_SLOT.LeftGauntlet` | pole | brak |  |  |
-| `types.EQUIPMENT_SLOT.RightGauntlet` | pole | brak |  |  |
-| `types.EQUIPMENT_SLOT.Boots` | pole | brak |  |  |
-| `types.EQUIPMENT_SLOT.Shirt` | pole | brak |  |  |
-| `types.EQUIPMENT_SLOT.Pants` | pole | brak |  |  |
-| `types.EQUIPMENT_SLOT.Skirt` | pole | brak |  |  |
-| `types.EQUIPMENT_SLOT.Robe` | pole | brak |  |  |
-| `types.EQUIPMENT_SLOT.LeftRing` | pole | brak |  |  |
-| `types.EQUIPMENT_SLOT.RightRing` | pole | brak |  |  |
-| `types.EQUIPMENT_SLOT.Amulet` | pole | brak |  |  |
-| `types.EQUIPMENT_SLOT.Belt` | pole | brak |  |  |
-| `types.EQUIPMENT_SLOT.CarriedRight` | pole | brak |  |  |
-| `types.EQUIPMENT_SLOT.CarriedLeft` | pole | brak |  |  |
-| `types.EQUIPMENT_SLOT.Ammunition` | pole | brak |  |  |
+| `types.EQUIPMENT_SLOT` | typ | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json | = `types.Actor.EQUIPMENT_SLOT` |
+| `types.EQUIPMENT_SLOT.Helmet` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Actor.EQUIPMENT_SLOT.Helmet` |
+| `types.EQUIPMENT_SLOT.Cuirass` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Actor.EQUIPMENT_SLOT.Cuirass` |
+| `types.EQUIPMENT_SLOT.Greaves` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Actor.EQUIPMENT_SLOT.Greaves` |
+| `types.EQUIPMENT_SLOT.LeftPauldron` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Actor.EQUIPMENT_SLOT.LeftPauldron` |
+| `types.EQUIPMENT_SLOT.RightPauldron` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Actor.EQUIPMENT_SLOT.RightPauldron` |
+| `types.EQUIPMENT_SLOT.LeftGauntlet` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Actor.EQUIPMENT_SLOT.LeftGauntlet` |
+| `types.EQUIPMENT_SLOT.RightGauntlet` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Actor.EQUIPMENT_SLOT.RightGauntlet` |
+| `types.EQUIPMENT_SLOT.Boots` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Actor.EQUIPMENT_SLOT.Boots` |
+| `types.EQUIPMENT_SLOT.Shirt` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Actor.EQUIPMENT_SLOT.Shirt` |
+| `types.EQUIPMENT_SLOT.Pants` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Actor.EQUIPMENT_SLOT.Pants` |
+| `types.EQUIPMENT_SLOT.Skirt` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Actor.EQUIPMENT_SLOT.Skirt` |
+| `types.EQUIPMENT_SLOT.Robe` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Actor.EQUIPMENT_SLOT.Robe` |
+| `types.EQUIPMENT_SLOT.LeftRing` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Actor.EQUIPMENT_SLOT.LeftRing` |
+| `types.EQUIPMENT_SLOT.RightRing` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Actor.EQUIPMENT_SLOT.RightRing` |
+| `types.EQUIPMENT_SLOT.Amulet` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Actor.EQUIPMENT_SLOT.Amulet` |
+| `types.EQUIPMENT_SLOT.Belt` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Actor.EQUIPMENT_SLOT.Belt` |
+| `types.EQUIPMENT_SLOT.CarriedRight` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Actor.EQUIPMENT_SLOT.CarriedRight` |
+| `types.EQUIPMENT_SLOT.CarriedLeft` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Actor.EQUIPMENT_SLOT.CarriedLeft` |
+| `types.EQUIPMENT_SLOT.Ammunition` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Actor.EQUIPMENT_SLOT.Ammunition` |
 | `types.Actor.EQUIPMENT_SLOT` | pole | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
-| `types.STANCE` | typ | brak |  |  |
-| `types.STANCE.Nothing` | pole | brak |  |  |
-| `types.STANCE.Weapon` | pole | brak |  |  |
-| `types.STANCE.Spell` | pole | brak |  |  |
+| `types.STANCE` | typ | częściowe |  | = `types.Actor.STANCE`; zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
+| `types.STANCE.Nothing` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Actor.STANCE.Nothing` |
+| `types.STANCE.Weapon` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Actor.STANCE.Weapon` |
+| `types.STANCE.Spell` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Actor.STANCE.Spell` |
 | `types.Actor.STANCE` | pole | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
 | `types.Actor.canMove` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd | martwy / sparaliżowany → false |
 | `types.Actor.getRunSpeed` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json |  |
@@ -1350,7 +1350,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.Actor.isOnGround` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json |  |
 | `types.Actor.isSwimming` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json |  |
 | `types.Actor.getStance` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
-| `types.Actor.setStance` | funkcja | brak |  |  |
+| `types.Actor.setStance` | funkcja | zaimplementowane | godot/tests/test_lua_controls.gd |  |
 | `types.Actor.hasEquipped` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
 | `types.EquipmentTable` | typ | brak |  |  |
 | `types.Actor.getEquipment` | funkcja | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
@@ -1477,22 +1477,22 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.Item.isRestocking` | funkcja | brak |  |  |
 | `types.Item.setEnchantmentCharge` | funkcja | brak |  |  |
 | `types.Item.isCarriable` | funkcja | brak |  |  |
-| `types.Item.itemData` | funkcja | brak |  |  |
-| `types.ItemData` | typ | brak |  |  |
-| `types.ItemData.condition` | pole | brak |  |  |
-| `types.ItemData.enchantmentCharge` | pole | brak |  |  |
-| `types.ItemData.soul` | pole | brak |  |  |
+| `types.Item.itemData` | funkcja | zgodne | godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json |  |
+| `types.ItemData` | typ | zgodne | godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json |  |
+| `types.ItemData.condition` | pole | zgodne | godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json |  |
+| `types.ItemData.enchantmentCharge` | pole | zgodne | godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json |  |
+| `types.ItemData.soul` | pole | zgodne | godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json |  |
 | `types.Creature` | pole | brak |  |  |
 | `types.Creature.baseType` | pole | częściowe |  |  |
 | `types.Creature.createRecordDraft` | funkcja | brak |  |  |
 | `types.Creature.records` | pole | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
 | `types.Creature.objectIsInstance` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
-| `types.CreatureTYPE` | typ | brak |  |  |
-| `types.CreatureTYPE.Creatures` | pole | brak |  |  |
-| `types.CreatureTYPE.Daedra` | pole | brak |  |  |
-| `types.CreatureTYPE.Undead` | pole | brak |  |  |
-| `types.CreatureTYPE.Humanoid` | pole | brak |  |  |
-| `types.Creature.TYPE` | pole | brak |  |  |
+| `types.CreatureTYPE` | typ | zgodne | tools/lua_compare/cases/constants.json | = `types.Creature.TYPE` |
+| `types.CreatureTYPE.Creatures` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Creature.TYPE.Creatures` |
+| `types.CreatureTYPE.Daedra` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Creature.TYPE.Daedra` |
+| `types.CreatureTYPE.Undead` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Creature.TYPE.Undead` |
+| `types.CreatureTYPE.Humanoid` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Creature.TYPE.Humanoid` |
+| `types.Creature.TYPE` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
 | `types.Creature.record` | funkcja | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
 | `types.CreatureAttack` | typ | brak |  |  |
 | `types.CreatureAttack.minDamage` | pole | brak |  |  |
@@ -1558,7 +1558,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.ClassRecord.isPlayable` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
 | `types.ClassRecord.specialization` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json |  |
 | `types.NPC.isWerewolf` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
-| `types.NPC.setWerewolf` | funkcja | zaimplementowane | godot/scripts/mw/mw_scripts.gd (set_werewolf) |  |
+| `types.NPC.setWerewolf` | funkcja | zaimplementowane | godot/scripts/mw/mw_scripts.gd |  |
 | `types.NPC.record` | funkcja | częściowe |  | zaimplementowane według kodu OpenMW, bez testu regresji lub z uproszczeniem (np. rekordy – podzbiór pól, isDead/isDeathFinished – jedna flaga, stance/canMove – brak w porcie) |
 | `types.NPC.races` | pole | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/api11b.json | id, name, skills, isPlayable, isBeast, height, weight, attributes; spells – lista id |
 | `types.Races.records` | pole | brak |  |  |
@@ -1600,20 +1600,20 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.TravelDestination.position` | pole | brak |  |  |
 | `types.TravelDestination.rotation` | pole | brak |  |  |
 | `types.Player` | pole | częściowe | godot/tests/test_lua_api.gd, godot/tests/test_lua_pcp.gd | tabela typu; funkcje – osobne wiersze |
-| `types.PLAYER` | typ | brak |  |  |
+| `types.PLAYER` | typ | częściowe | godot/tests/test_lua_api.gd, godot/tests/test_lua_pcp.gd | = `types.Player`; tabela typu; funkcje – osobne wiersze |
 | `types.PLAYER.baseType` | pole | brak |  |  |
 | `types.PLAYER.objectIsInstance` | funkcja | brak |  |  |
-| `types.PLAYER.getCrimeLevel` | funkcja | brak |  |  |
+| `types.PLAYER.getCrimeLevel` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | = `types.Player.getCrimeLevel` |
 | `types.PLAYER.setCrimeLevel` | funkcja | brak |  |  |
-| `types.OFFENSE_TYPE_IDS` | typ | brak |  |  |
-| `types.OFFENSE_TYPE_IDS.Theft` | pole | brak |  |  |
-| `types.OFFENSE_TYPE_IDS.Assault` | pole | brak |  |  |
-| `types.OFFENSE_TYPE_IDS.Murder` | pole | brak |  |  |
-| `types.OFFENSE_TYPE_IDS.Trespassing` | pole | brak |  |  |
-| `types.OFFENSE_TYPE_IDS.SleepingInOwnedBed` | pole | brak |  |  |
-| `types.OFFENSE_TYPE_IDS.Pickpocket` | pole | brak |  |  |
-| `types.PLAYER.OFFENSE_TYPE` | pole | brak |  |  |
-| `types.PLAYER.isCharGenFinished` | funkcja | brak |  |  |
+| `types.OFFENSE_TYPE_IDS` | typ | zgodne | tools/lua_compare/cases/constants.json | = `types.Player.OFFENSE_TYPE` |
+| `types.OFFENSE_TYPE_IDS.Theft` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Player.OFFENSE_TYPE.Theft` |
+| `types.OFFENSE_TYPE_IDS.Assault` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Player.OFFENSE_TYPE.Assault` |
+| `types.OFFENSE_TYPE_IDS.Murder` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Player.OFFENSE_TYPE.Murder` |
+| `types.OFFENSE_TYPE_IDS.Trespassing` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Player.OFFENSE_TYPE.Trespassing` |
+| `types.OFFENSE_TYPE_IDS.SleepingInOwnedBed` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Player.OFFENSE_TYPE.SleepingInOwnedBed` |
+| `types.OFFENSE_TYPE_IDS.Pickpocket` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Player.OFFENSE_TYPE.Pickpocket` |
+| `types.PLAYER.OFFENSE_TYPE` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Player.OFFENSE_TYPE` |
+| `types.PLAYER.isCharGenFinished` | funkcja | zgodne | godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json | = `types.Player.isCharGenFinished`; CharGenState == -1 |
 | `types.PLAYER.isTeleportingEnabled` | funkcja | brak |  |  |
 | `types.PLAYER.setTeleportingEnabled` | funkcja | brak |  |  |
 | `types.PLAYER.quests` | funkcja | brak |  |  |
@@ -1642,18 +1642,18 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.PLAYERQuest.started` | pole | brak |  |  |
 | `types.PLAYERQuest.finished` | pole | brak |  |  |
 | `types.PLAYERQuest.addJournalEntry` | funkcja | brak |  |  |
-| `types.PLAYER.getControlSwitch` | funkcja | brak |  |  |
-| `types.PLAYER.setControlSwitch` | funkcja | brak |  |  |
-| `types.ControlSwitch` | typ | brak |  |  |
-| `types.CONTROL_SWITCH` | typ | brak |  |  |
-| `types.CONTROL_SWITCH.move` | pole | brak |  |  |
-| `types.CONTROL_SWITCH.attack` | pole | brak |  |  |
-| `types.CONTROL_SWITCH.jump` | pole | brak |  |  |
-| `types.CONTROL_SWITCH.direction` | pole | brak |  |  |
-| `types.CONTROL_SWITCH.magic` | pole | brak |  |  |
-| `types.CONTROL_SWITCH.view` | pole | brak |  |  |
-| `types.CONTROL_SWITCH.time` | pole | brak |  |  |
-| `types.PLAYER.CONTROL_SWITCH` | pole | brak |  |  |
+| `types.PLAYER.getControlSwitch` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | = `types.Player.getControlSwitch` |
+| `types.PLAYER.setControlSwitch` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | = `types.Player.setControlSwitch` |
+| `types.ControlSwitch` | typ | zgodne | tools/lua_compare/cases/constants.json | = `types.Player.CONTROL_SWITCH.move` |
+| `types.CONTROL_SWITCH` | typ | zaimplementowane | godot/tests/test_lua_builtin.gd | = `types.Player.CONTROL_SWITCH` |
+| `types.CONTROL_SWITCH.move` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Player.CONTROL_SWITCH.move` |
+| `types.CONTROL_SWITCH.attack` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Player.CONTROL_SWITCH.attack` |
+| `types.CONTROL_SWITCH.jump` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Player.CONTROL_SWITCH.jump` |
+| `types.CONTROL_SWITCH.direction` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Player.CONTROL_SWITCH.direction` |
+| `types.CONTROL_SWITCH.magic` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Player.CONTROL_SWITCH.magic` |
+| `types.CONTROL_SWITCH.view` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Player.CONTROL_SWITCH.view` |
+| `types.CONTROL_SWITCH.time` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Player.CONTROL_SWITCH.time` |
+| `types.PLAYER.CONTROL_SWITCH` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd | = `types.Player.CONTROL_SWITCH` |
 | `types.PLAYER.getBirthSign` | funkcja | brak |  |  |
 | `types.PLAYER.setBirthSign` | funkcja | brak |  |  |
 | `types.PLAYER.birthSigns` | pole | brak |  |  |
@@ -1665,24 +1665,24 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.BirthSignRecord.description` | pole | brak |  |  |
 | `types.BirthSignRecord.texture` | pole | brak |  |  |
 | `types.BirthSignRecord.spells` | pole | brak |  |  |
-| `types.PLAYER.sendMenuEvent` | funkcja | brak |  |  |
+| `types.PLAYER.sendMenuEvent` | funkcja | zaimplementowane | godot/tests/test_lua_builtin.gd | = `types.Player.sendMenuEvent` |
 | `types.Armor` | pole | brak |  |  |
 | `types.Armor.baseType` | pole | częściowe |  |  |
 | `types.Armor.objectIsInstance` | funkcja | częściowe |  |  |
-| `types.ArmorTYPE` | typ | brak |  |  |
-| `types.ArmorTYPE.Helmet` | pole | brak |  |  |
-| `types.ArmorTYPE.Cuirass` | pole | brak |  |  |
-| `types.ArmorTYPE.LPauldron` | pole | brak |  |  |
-| `types.ArmorTYPE.RPauldron` | pole | brak |  |  |
-| `types.ArmorTYPE.Greaves` | pole | brak |  |  |
-| `types.ArmorTYPE.Boots` | pole | brak |  |  |
-| `types.ArmorTYPE.LGauntlet` | pole | brak |  |  |
-| `types.ArmorTYPE.RGauntlet` | pole | brak |  |  |
-| `types.ArmorTYPE.Shield` | pole | brak |  |  |
-| `types.ArmorTYPE.LBracer` | pole | brak |  |  |
-| `types.ArmorTYPE.RBracer` | pole | brak |  |  |
+| `types.ArmorTYPE` | typ | zgodne | tools/lua_compare/cases/constants.json | = `types.Armor.TYPE` |
+| `types.ArmorTYPE.Helmet` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Armor.TYPE.Helmet` |
+| `types.ArmorTYPE.Cuirass` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Armor.TYPE.Cuirass` |
+| `types.ArmorTYPE.LPauldron` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Armor.TYPE.LPauldron` |
+| `types.ArmorTYPE.RPauldron` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Armor.TYPE.RPauldron` |
+| `types.ArmorTYPE.Greaves` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Armor.TYPE.Greaves` |
+| `types.ArmorTYPE.Boots` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Armor.TYPE.Boots` |
+| `types.ArmorTYPE.LGauntlet` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Armor.TYPE.LGauntlet` |
+| `types.ArmorTYPE.RGauntlet` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Armor.TYPE.RGauntlet` |
+| `types.ArmorTYPE.Shield` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Armor.TYPE.Shield` |
+| `types.ArmorTYPE.LBracer` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Armor.TYPE.LBracer` |
+| `types.ArmorTYPE.RBracer` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Armor.TYPE.RBracer` |
 | `types.Armor.records` | pole | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
-| `types.Armor.TYPE` | pole | brak |  |  |
+| `types.Armor.TYPE` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
 | `types.Armor.record` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
 | `types.ArmorRecord` | typ | brak |  |  |
 | `types.ArmorRecord.id` | pole | brak |  |  |
@@ -1702,66 +1702,66 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.Book.baseType` | pole | częściowe |  |  |
 | `types.Book.records` | pole | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
 | `types.Book.objectIsInstance` | funkcja | częściowe |  |  |
-| `types.BookSKILL` | typ | brak |  |  |
-| `types.BookSKILL.acrobatics` | pole | brak |  |  |
-| `types.BookSKILL.alchemy` | pole | brak |  |  |
-| `types.BookSKILL.alteration` | pole | brak |  |  |
-| `types.BookSKILL.armorer` | pole | brak |  |  |
-| `types.BookSKILL.athletics` | pole | brak |  |  |
-| `types.BookSKILL.axe` | pole | brak |  |  |
-| `types.BookSKILL.block` | pole | brak |  |  |
-| `types.BookSKILL.bluntWeapon` | pole | brak |  |  |
-| `types.BookSKILL.conjuration` | pole | brak |  |  |
-| `types.BookSKILL.destruction` | pole | brak |  |  |
-| `types.BookSKILL.enchant` | pole | brak |  |  |
-| `types.BookSKILL.handToHand` | pole | brak |  |  |
-| `types.BookSKILL.heavyArmor` | pole | brak |  |  |
-| `types.BookSKILL.illusion` | pole | brak |  |  |
-| `types.BookSKILL.lightArmor` | pole | brak |  |  |
-| `types.BookSKILL.longBlade` | pole | brak |  |  |
-| `types.BookSKILL.marksman` | pole | brak |  |  |
-| `types.BookSKILL.mediumArmor` | pole | brak |  |  |
-| `types.BookSKILL.mercantile` | pole | brak |  |  |
-| `types.BookSKILL.mysticism` | pole | brak |  |  |
-| `types.BookSKILL.restoration` | pole | brak |  |  |
-| `types.BookSKILL.security` | pole | brak |  |  |
-| `types.BookSKILL.shortBlade` | pole | brak |  |  |
-| `types.BookSKILL.sneak` | pole | brak |  |  |
-| `types.BookSKILL.spear` | pole | brak |  |  |
-| `types.BookSKILL.speechcraft` | pole | brak |  |  |
-| `types.BookSKILL.unarmored` | pole | brak |  |  |
-| `types.Book.SKILL` | pole | brak |  |  |
+| `types.BookSKILL` | typ | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL` |
+| `types.BookSKILL.acrobatics` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.acrobatics` |
+| `types.BookSKILL.alchemy` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.alchemy` |
+| `types.BookSKILL.alteration` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.alteration` |
+| `types.BookSKILL.armorer` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.armorer` |
+| `types.BookSKILL.athletics` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.athletics` |
+| `types.BookSKILL.axe` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.axe` |
+| `types.BookSKILL.block` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.block` |
+| `types.BookSKILL.bluntWeapon` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.bluntWeapon` |
+| `types.BookSKILL.conjuration` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.conjuration` |
+| `types.BookSKILL.destruction` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.destruction` |
+| `types.BookSKILL.enchant` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.enchant` |
+| `types.BookSKILL.handToHand` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.handToHand` |
+| `types.BookSKILL.heavyArmor` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.heavyArmor` |
+| `types.BookSKILL.illusion` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.illusion` |
+| `types.BookSKILL.lightArmor` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.lightArmor` |
+| `types.BookSKILL.longBlade` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.longBlade` |
+| `types.BookSKILL.marksman` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.marksman` |
+| `types.BookSKILL.mediumArmor` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.mediumArmor` |
+| `types.BookSKILL.mercantile` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.mercantile` |
+| `types.BookSKILL.mysticism` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.mysticism` |
+| `types.BookSKILL.restoration` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.restoration` |
+| `types.BookSKILL.security` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.security` |
+| `types.BookSKILL.shortBlade` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.shortBlade` |
+| `types.BookSKILL.sneak` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.sneak` |
+| `types.BookSKILL.spear` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.spear` |
+| `types.BookSKILL.speechcraft` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.speechcraft` |
+| `types.BookSKILL.unarmored` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.unarmored` |
+| `types.Book.SKILL` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
 | `types.Book.record` | funkcja | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
-| `types.BookRecord` | typ | brak |  |  |
-| `types.BookRecord.id` | pole | brak |  |  |
-| `types.BookRecord.name` | pole | brak |  |  |
-| `types.BookRecord.model` | pole | brak |  |  |
-| `types.BookRecord.mwscript` | pole | brak |  |  |
-| `types.BookRecord.icon` | pole | brak |  |  |
-| `types.BookRecord.enchant` | pole | brak |  |  |
-| `types.BookRecord.text` | pole | brak |  |  |
-| `types.BookRecord.weight` | pole | brak |  |  |
-| `types.BookRecord.value` | pole | brak |  |  |
-| `types.BookRecord.skill` | pole | brak |  |  |
-| `types.BookRecord.isScroll` | pole | brak |  |  |
-| `types.BookRecord.enchantCapacity` | pole | brak |  |  |
-| `types.Book.createRecordDraft` | funkcja | brak |  |  |
+| `types.BookRecord` | typ | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.BookRecord.id` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.BookRecord.name` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.BookRecord.model` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.BookRecord.mwscript` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.BookRecord.icon` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.BookRecord.enchant` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.BookRecord.text` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.BookRecord.weight` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.BookRecord.value` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.BookRecord.skill` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.BookRecord.isScroll` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.BookRecord.enchantCapacity` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.Book.createRecordDraft` | funkcja | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json |  |
 | `types.Clothing` | pole | brak |  |  |
 | `types.Clothing.baseType` | pole | częściowe |  |  |
 | `types.Clothing.records` | pole | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
 | `types.Clothing.objectIsInstance` | funkcja | częściowe |  |  |
-| `types.ClothingTYPE` | typ | brak |  |  |
-| `types.ClothingTYPE.Amulet` | pole | brak |  |  |
-| `types.ClothingTYPE.Belt` | pole | brak |  |  |
-| `types.ClothingTYPE.LGlove` | pole | brak |  |  |
-| `types.ClothingTYPE.Pants` | pole | brak |  |  |
-| `types.ClothingTYPE.RGlove` | pole | brak |  |  |
-| `types.ClothingTYPE.Ring` | pole | brak |  |  |
-| `types.ClothingTYPE.Robe` | pole | brak |  |  |
-| `types.ClothingTYPE.Shirt` | pole | brak |  |  |
-| `types.ClothingTYPE.Shoes` | pole | brak |  |  |
-| `types.ClothingTYPE.Skirt` | pole | brak |  |  |
-| `types.Clothing.TYPE` | pole | brak |  |  |
+| `types.ClothingTYPE` | typ | zgodne | tools/lua_compare/cases/constants.json | = `types.Clothing.TYPE` |
+| `types.ClothingTYPE.Amulet` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Clothing.TYPE.Amulet` |
+| `types.ClothingTYPE.Belt` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Clothing.TYPE.Belt` |
+| `types.ClothingTYPE.LGlove` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Clothing.TYPE.LGlove` |
+| `types.ClothingTYPE.Pants` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Clothing.TYPE.Pants` |
+| `types.ClothingTYPE.RGlove` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Clothing.TYPE.RGlove` |
+| `types.ClothingTYPE.Ring` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Clothing.TYPE.Ring` |
+| `types.ClothingTYPE.Robe` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Clothing.TYPE.Robe` |
+| `types.ClothingTYPE.Shirt` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Clothing.TYPE.Shirt` |
+| `types.ClothingTYPE.Shoes` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Clothing.TYPE.Shoes` |
+| `types.ClothingTYPE.Skirt` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Clothing.TYPE.Skirt` |
+| `types.Clothing.TYPE` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
 | `types.Clothing.record` | funkcja | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
 | `types.Clothing.createRecordDraft` | funkcja | brak |  |  |
 | `types.ClothingRecord` | typ | brak |  |  |
@@ -1780,105 +1780,105 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.Ingredient.records` | pole | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
 | `types.Ingredient.objectIsInstance` | funkcja | częściowe |  |  |
 | `types.Ingredient.record` | funkcja | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
-| `types.IngredientRecord` | typ | brak |  |  |
-| `types.IngredientRecord.id` | pole | brak |  |  |
-| `types.IngredientRecord.name` | pole | brak |  |  |
-| `types.IngredientRecord.model` | pole | brak |  |  |
-| `types.IngredientRecord.mwscript` | pole | brak |  |  |
-| `types.IngredientRecord.icon` | pole | brak |  |  |
-| `types.IngredientRecord.weight` | pole | brak |  |  |
-| `types.IngredientRecord.value` | pole | brak |  |  |
-| `types.IngredientRecord.effects` | pole | brak |  |  |
+| `types.IngredientRecord` | typ | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.IngredientRecord.id` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.IngredientRecord.name` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.IngredientRecord.model` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.IngredientRecord.mwscript` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.IngredientRecord.icon` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.IngredientRecord.weight` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.IngredientRecord.value` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.IngredientRecord.effects` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
 | `types.Lockable` | pole | brak |  |  |
 | `types.LOCKABLE.objectIsInstance` | funkcja | brak |  |  |
 | `types.LOCKABLE.getKeyRecord` | funkcja | brak |  |  |
 | `types.LOCKABLE.setKeyRecord` | funkcja | brak |  |  |
 | `types.LOCKABLE.getTrapSpell` | funkcja | brak |  |  |
 | `types.LOCKABLE.setTrapSpell` | funkcja | brak |  |  |
-| `types.LOCKABLE.getLockLevel` | funkcja | brak |  |  |
-| `types.LOCKABLE.isLocked` | funkcja | brak |  |  |
-| `types.LOCKABLE.lock` | funkcja | brak |  |  |
-| `types.LOCKABLE.unlock` | funkcja | brak |  |  |
+| `types.LOCKABLE.getLockLevel` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd | = `types.Lockable.getLockLevel` |
+| `types.LOCKABLE.isLocked` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd | = `types.Lockable.isLocked` |
+| `types.LOCKABLE.lock` | funkcja | zgodne | godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json |  |
+| `types.LOCKABLE.unlock` | funkcja | zgodne | godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json |  |
 | `types.Light` | pole | brak |  |  |
 | `types.Light.baseType` | pole | częściowe |  |  |
 | `types.Light.records` | pole | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
 | `types.Light.objectIsInstance` | funkcja | częściowe |  |  |
-| `types.Light.createRecordDraft` | funkcja | brak |  |  |
+| `types.Light.createRecordDraft` | funkcja | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json |  |
 | `types.Light.record` | funkcja | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
-| `types.LightRecord` | typ | brak |  |  |
-| `types.LightRecord.id` | pole | brak |  |  |
-| `types.LightRecord.name` | pole | brak |  |  |
-| `types.LightRecord.model` | pole | brak |  |  |
-| `types.LightRecord.mwscript` | pole | brak |  |  |
-| `types.LightRecord.icon` | pole | brak |  |  |
-| `types.LightRecord.sound` | pole | brak |  |  |
-| `types.LightRecord.weight` | pole | brak |  |  |
-| `types.LightRecord.value` | pole | brak |  |  |
-| `types.LightRecord.duration` | pole | brak |  |  |
-| `types.LightRecord.radius` | pole | brak |  |  |
-| `types.LightRecord.color` | pole | brak |  |  |
-| `types.LightRecord.isCarriable` | pole | brak |  |  |
-| `types.LightRecord.isDynamic` | pole | brak |  |  |
-| `types.LightRecord.isFire` | pole | brak |  |  |
-| `types.LightRecord.isFlicker` | pole | brak |  |  |
-| `types.LightRecord.isFlickerSlow` | pole | brak |  |  |
-| `types.LightRecord.isNegative` | pole | brak |  |  |
-| `types.LightRecord.isOffByDefault` | pole | brak |  |  |
-| `types.LightRecord.isPulse` | pole | brak |  |  |
-| `types.LightRecord.isPulseSlow` | pole | brak |  |  |
+| `types.LightRecord` | typ | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.LightRecord.id` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.LightRecord.name` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.LightRecord.model` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.LightRecord.mwscript` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.LightRecord.icon` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.LightRecord.sound` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.LightRecord.weight` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.LightRecord.value` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.LightRecord.duration` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.LightRecord.radius` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.LightRecord.color` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.LightRecord.isCarriable` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.LightRecord.isDynamic` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.LightRecord.isFire` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.LightRecord.isFlicker` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.LightRecord.isFlickerSlow` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.LightRecord.isNegative` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.LightRecord.isOffByDefault` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.LightRecord.isPulse` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.LightRecord.isPulseSlow` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
 | `types.Miscellaneous` | pole | brak |  |  |
 | `types.Miscellaneous.baseType` | pole | częściowe |  |  |
 | `types.Miscellaneous.records` | pole | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
 | `types.Miscellaneous.objectIsInstance` | funkcja | częściowe |  |  |
 | `types.Miscellaneous.record` | funkcja | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
 | `types.Miscellaneous.getSoul` | funkcja | brak |  |  |
-| `types.Miscellaneous.createRecordDraft` | funkcja | brak |  |  |
+| `types.Miscellaneous.createRecordDraft` | funkcja | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json |  |
 | `types.Miscellaneous.setSoul` | funkcja | brak |  |  |
-| `types.MiscellaneousRecord` | typ | brak |  |  |
-| `types.MiscellaneousRecord.id` | pole | brak |  |  |
-| `types.MiscellaneousRecord.name` | pole | brak |  |  |
-| `types.MiscellaneousRecord.model` | pole | brak |  |  |
-| `types.MiscellaneousRecord.mwscript` | pole | brak |  |  |
-| `types.MiscellaneousRecord.icon` | pole | brak |  |  |
-| `types.MiscellaneousRecord.weight` | pole | brak |  |  |
-| `types.MiscellaneousRecord.value` | pole | brak |  |  |
-| `types.MiscellaneousRecord.isKey` | pole | brak |  |  |
+| `types.MiscellaneousRecord` | typ | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.MiscellaneousRecord.id` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.MiscellaneousRecord.name` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.MiscellaneousRecord.model` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.MiscellaneousRecord.mwscript` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.MiscellaneousRecord.icon` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.MiscellaneousRecord.weight` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.MiscellaneousRecord.value` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.MiscellaneousRecord.isKey` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
 | `types.Potion` | pole | brak |  |  |
 | `types.Potion.baseType` | pole | częściowe |  |  |
 | `types.Potion.records` | pole | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
 | `types.Potion.objectIsInstance` | funkcja | częściowe |  |  |
 | `types.Potion.record` | funkcja | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
-| `types.Potion.createRecordDraft` | funkcja | brak |  |  |
-| `types.PotionRecord` | typ | brak |  |  |
-| `types.PotionRecord.id` | pole | brak |  |  |
-| `types.PotionRecord.name` | pole | brak |  |  |
-| `types.PotionRecord.model` | pole | brak |  |  |
-| `types.PotionRecord.mwscript` | pole | brak |  |  |
-| `types.PotionRecord.icon` | pole | brak |  |  |
-| `types.PotionRecord.weight` | pole | brak |  |  |
-| `types.PotionRecord.value` | pole | brak |  |  |
-| `types.PotionRecord.effects` | pole | brak |  |  |
-| `types.PotionRecord.isAutocalc` | pole | brak |  |  |
+| `types.Potion.createRecordDraft` | funkcja | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json |  |
+| `types.PotionRecord` | typ | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.PotionRecord.id` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.PotionRecord.name` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.PotionRecord.model` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.PotionRecord.mwscript` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.PotionRecord.icon` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.PotionRecord.weight` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.PotionRecord.value` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.PotionRecord.effects` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.PotionRecord.isAutocalc` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
 | `types.Weapon` | pole | brak |  |  |
 | `types.Weapon.baseType` | pole | częściowe |  |  |
 | `types.Weapon.records` | pole | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
 | `types.Weapon.objectIsInstance` | funkcja | częściowe |  |  |
-| `types.WeaponTYPE` | typ | brak |  |  |
-| `types.WeaponTYPE.ShortBladeOneHand` | pole | brak |  |  |
-| `types.WeaponTYPE.LongBladeOneHand` | pole | brak |  |  |
-| `types.WeaponTYPE.LongBladeTwoHand` | pole | brak |  |  |
-| `types.WeaponTYPE.BluntOneHand` | pole | brak |  |  |
-| `types.WeaponTYPE.BluntTwoClose` | pole | brak |  |  |
-| `types.WeaponTYPE.BluntTwoWide` | pole | brak |  |  |
-| `types.WeaponTYPE.SpearTwoWide` | pole | brak |  |  |
-| `types.WeaponTYPE.AxeOneHand` | pole | brak |  |  |
-| `types.WeaponTYPE.AxeTwoHand` | pole | brak |  |  |
-| `types.WeaponTYPE.MarksmanBow` | pole | brak |  |  |
-| `types.WeaponTYPE.MarksmanCrossbow` | pole | brak |  |  |
-| `types.WeaponTYPE.MarksmanThrown` | pole | brak |  |  |
-| `types.WeaponTYPE.Arrow` | pole | brak |  |  |
-| `types.WeaponTYPE.Bolt` | pole | brak |  |  |
-| `types.Weapon.TYPE` | pole | brak |  |  |
+| `types.WeaponTYPE` | typ | zgodne | tools/lua_compare/cases/constants.json | = `types.Weapon.TYPE` |
+| `types.WeaponTYPE.ShortBladeOneHand` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Weapon.TYPE.ShortBladeOneHand` |
+| `types.WeaponTYPE.LongBladeOneHand` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Weapon.TYPE.LongBladeOneHand` |
+| `types.WeaponTYPE.LongBladeTwoHand` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Weapon.TYPE.LongBladeTwoHand` |
+| `types.WeaponTYPE.BluntOneHand` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Weapon.TYPE.BluntOneHand` |
+| `types.WeaponTYPE.BluntTwoClose` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Weapon.TYPE.BluntTwoClose` |
+| `types.WeaponTYPE.BluntTwoWide` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Weapon.TYPE.BluntTwoWide` |
+| `types.WeaponTYPE.SpearTwoWide` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Weapon.TYPE.SpearTwoWide` |
+| `types.WeaponTYPE.AxeOneHand` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Weapon.TYPE.AxeOneHand` |
+| `types.WeaponTYPE.AxeTwoHand` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Weapon.TYPE.AxeTwoHand` |
+| `types.WeaponTYPE.MarksmanBow` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Weapon.TYPE.MarksmanBow` |
+| `types.WeaponTYPE.MarksmanCrossbow` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Weapon.TYPE.MarksmanCrossbow` |
+| `types.WeaponTYPE.MarksmanThrown` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Weapon.TYPE.MarksmanThrown` |
+| `types.WeaponTYPE.Arrow` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Weapon.TYPE.Arrow` |
+| `types.WeaponTYPE.Bolt` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Weapon.TYPE.Bolt` |
+| `types.Weapon.TYPE` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
 | `types.Weapon.record` | funkcja | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
 | `types.WeaponRecord` | typ | brak |  |  |
 | `types.WeaponRecord.id` | pole | brak |  |  |
@@ -1907,12 +1907,12 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.Apparatus.baseType` | pole | częściowe |  |  |
 | `types.Apparatus.records` | pole | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
 | `types.Apparatus.objectIsInstance` | funkcja | częściowe |  |  |
-| `types.ApparatusTYPE` | typ | brak |  |  |
-| `types.ApparatusTYPE.MortarPestle` | pole | brak |  |  |
-| `types.ApparatusTYPE.Alembic` | pole | brak |  |  |
-| `types.ApparatusTYPE.Calcinator` | pole | brak |  |  |
-| `types.ApparatusTYPE.Retort` | pole | brak |  |  |
-| `types.Apparatus.TYPE` | pole | brak |  |  |
+| `types.ApparatusTYPE` | typ | zgodne | tools/lua_compare/cases/constants.json | = `types.Apparatus.TYPE` |
+| `types.ApparatusTYPE.MortarPestle` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Apparatus.TYPE.MortarPestle` |
+| `types.ApparatusTYPE.Alembic` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Apparatus.TYPE.Alembic` |
+| `types.ApparatusTYPE.Calcinator` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Apparatus.TYPE.Calcinator` |
+| `types.ApparatusTYPE.Retort` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Apparatus.TYPE.Retort` |
+| `types.Apparatus.TYPE` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
 | `types.Apparatus.record` | funkcja | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
 | `types.ApparatusRecord` | typ | brak |  |  |
 | `types.ApparatusRecord.id` | pole | brak |  |  |
@@ -1941,20 +1941,20 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.LockpickRecord.quality` | pole | brak |  |  |
 | `types.Probe` | pole | brak |  |  |
 | `types.Probe.baseType` | pole | częściowe |  |  |
-| `types.Probe.createRecordDraft` | funkcja | brak |  |  |
+| `types.Probe.createRecordDraft` | funkcja | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json |  |
 | `types.Probe.records` | pole | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
 | `types.Probe.objectIsInstance` | funkcja | częściowe |  |  |
 | `types.Probe.record` | funkcja | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
-| `types.ProbeRecord` | typ | brak |  |  |
-| `types.ProbeRecord.id` | pole | brak |  |  |
-| `types.ProbeRecord.name` | pole | brak |  |  |
-| `types.ProbeRecord.model` | pole | brak |  |  |
-| `types.ProbeRecord.mwscript` | pole | brak |  |  |
-| `types.ProbeRecord.icon` | pole | brak |  |  |
-| `types.ProbeRecord.maxCondition` | pole | brak |  |  |
-| `types.ProbeRecord.weight` | pole | brak |  |  |
-| `types.ProbeRecord.value` | pole | brak |  |  |
-| `types.ProbeRecord.quality` | pole | brak |  |  |
+| `types.ProbeRecord` | typ | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.ProbeRecord.id` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.ProbeRecord.name` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.ProbeRecord.model` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.ProbeRecord.mwscript` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.ProbeRecord.icon` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.ProbeRecord.maxCondition` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.ProbeRecord.weight` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.ProbeRecord.value` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.ProbeRecord.quality` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
 | `types.Repair` | pole | brak |  |  |
 | `types.Repair.baseType` | pole | częściowe |  |  |
 | `types.Repair.records` | pole | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
@@ -1974,12 +1974,12 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.Activator.records` | pole | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
 | `types.Activator.objectIsInstance` | funkcja | częściowe |  |  |
 | `types.Activator.record` | funkcja | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
-| `types.ActivatorRecord` | typ | brak |  |  |
-| `types.ActivatorRecord.id` | pole | brak |  |  |
-| `types.ActivatorRecord.name` | pole | brak |  |  |
-| `types.ActivatorRecord.model` | pole | brak |  |  |
-| `types.ActivatorRecord.mwscript` | pole | brak |  |  |
-| `types.Activator.createRecordDraft` | funkcja | brak |  |  |
+| `types.ActivatorRecord` | typ | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.ActivatorRecord.id` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.ActivatorRecord.name` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.ActivatorRecord.model` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.ActivatorRecord.mwscript` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.Activator.createRecordDraft` | funkcja | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json |  |
 | `types.Container` | pole | brak |  |  |
 | `types.Container.baseType` | pole | częściowe |  |  |
 | `types.Container.records` | pole | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
@@ -2005,7 +2005,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.DoorSTATE.Opening` | pole | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | stany drzwi portu (MWDoors) |
 | `types.DoorSTATE.Closing` | pole | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | stany drzwi portu (MWDoors) |
 | `types.Door.STATE` | pole | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | stany drzwi portu (MWDoors) |
-| `types.Door.createRecordDraft` | funkcja | brak |  |  |
+| `types.Door.createRecordDraft` | funkcja | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json |  |
 | `types.Door.records` | pole | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
 | `types.Door.objectIsInstance` | funkcja | częściowe |  |  |
 | `types.Door.isTeleport` | funkcja | zaimplementowane | godot/tests/test_lua_api.gd |  |
@@ -2017,35 +2017,35 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.Door.isOpen` | funkcja | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | stany drzwi portu (MWDoors) |
 | `types.Door.isClosed` | funkcja | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | stany drzwi portu (MWDoors) |
 | `types.Door.activateDoor` | funkcja | zgodne | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | stany drzwi portu (MWDoors) |
-| `types.DoorRecord` | typ | brak |  |  |
-| `types.DoorRecord.id` | pole | brak |  |  |
-| `types.DoorRecord.name` | pole | brak |  |  |
-| `types.DoorRecord.model` | pole | brak |  |  |
-| `types.DoorRecord.mwscript` | pole | brak |  |  |
-| `types.DoorRecord.openSound` | pole | brak |  |  |
-| `types.DoorRecord.closeSound` | pole | brak |  |  |
+| `types.DoorRecord` | typ | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.DoorRecord.id` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.DoorRecord.name` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.DoorRecord.model` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.DoorRecord.mwscript` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.DoorRecord.openSound` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.DoorRecord.closeSound` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
 | `types.Static` | pole | brak |  |  |
-| `types.Static.createRecordDraft` | funkcja | brak |  |  |
+| `types.Static.createRecordDraft` | funkcja | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json |  |
 | `types.Static.records` | pole | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
 | `types.Static.objectIsInstance` | funkcja | częściowe |  |  |
 | `types.Static.record` | funkcja | częściowe |  | rekord: podzbiór pól (id, name, model, icon, mwscript, weight, value, enchant, type …) |
-| `types.StaticRecord` | typ | brak |  |  |
-| `types.StaticRecord.id` | pole | brak |  |  |
-| `types.StaticRecord.model` | pole | brak |  |  |
-| `types.LevelledCreature` | pole | brak |  |  |
-| `types.CreatureLevelledList` | typ | brak |  |  |
-| `types.CreatureLevelledList.records` | pole | brak |  |  |
-| `types.CreatureLevelledList.objectIsInstance` | funkcja | brak |  |  |
-| `types.CreatureLevelledList.record` | funkcja | brak |  |  |
-| `types.CreatureLevelledListRecord` | typ | brak |  |  |
-| `types.CreatureLevelledListRecord.id` | pole | brak |  |  |
-| `types.CreatureLevelledListRecord.chanceNone` | pole | brak |  |  |
-| `types.CreatureLevelledListRecord.calculateFromAllLevels` | pole | brak |  |  |
-| `types.CreatureLevelledListRecord.creatures` | pole | brak |  |  |
-| `types.CreatureLevelledListRecord.getRandomId` | funkcja | brak |  |  |
-| `types.LevelledListItem` | typ | brak |  |  |
-| `types.LevelledListItem.id` | pole | brak |  |  |
-| `types.LevelledListItem.level` | pole | brak |  |  |
+| `types.StaticRecord` | typ | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.StaticRecord.id` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.StaticRecord.model` | pole | zaimplementowane | godot/tests/test_lua_content.gd | records.lua – pola jak types/*.cpp OpenMW 0.51 |
+| `types.LevelledCreature` | pole | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
+| `types.CreatureLevelledList` | typ | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
+| `types.CreatureLevelledList.records` | pole | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
+| `types.CreatureLevelledList.objectIsInstance` | funkcja | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
+| `types.CreatureLevelledList.record` | funkcja | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
+| `types.CreatureLevelledListRecord` | typ | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
+| `types.CreatureLevelledListRecord.id` | pole | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
+| `types.CreatureLevelledListRecord.chanceNone` | pole | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
+| `types.CreatureLevelledListRecord.calculateFromAllLevels` | pole | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
+| `types.CreatureLevelledListRecord.creatures` | pole | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
+| `types.CreatureLevelledListRecord.getRandomId` | funkcja | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
+| `types.LevelledListItem` | typ | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
+| `types.LevelledListItem.id` | pole | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
+| `types.LevelledListItem.level` | pole | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
 | `types.ESM4Activator` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
 | `types.ESM4Ammunition` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
 | `types.ESM4Armor` | pole | zaimplementowane | godot/tests/test_lua_activation.gd, tools/lua_compare/cases/activation.json | port wczytuje tylko ESM3: brak obiektów i rekordów ESM4 (jak OpenMW bez plików ESM4) |
@@ -2320,8 +2320,8 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `world.getPausedTags` | funkcja | zaimplementowane | godot/tests/test_lua_pause.gd |  |
 | `world.getObjectByFormId` | funkcja | brak |  |  |
 | `world.createObject` | funkcja | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
-| `world.createRecord` | funkcja | brak |  |  |
-| `world.vfx` | pole | brak |  |  |
-| `world.VFX.spawn` | funkcja | brak |  |  |
-| `world.VFX.remove` | funkcja | brak |  |  |
+| `world.createRecord` | funkcja | częściowe | godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json | zgodne dla Activator, Book, Door, Light, Miscellaneous, Potion, Probe, Static, Spell, Enchantment; brak Armor, Clothing, Container, Creature, NPC, Weapon (brak szkiców tych typów) |
+| `world.vfx` | pole | zaimplementowane | godot/tests/test_lua_combat.gd | World::spawnEffect/removeEffect (blok B) |
+| `world.VFX.spawn` | funkcja | zaimplementowane | godot/tests/test_lua_combat.gd | = `world.vfx.spawn`; World::spawnEffect/removeEffect (blok B) |
+| `world.VFX.remove` | funkcja | zaimplementowane | godot/tests/test_lua_combat.gd | = `world.vfx.remove`; World::spawnEffect/removeEffect (blok B) |
 | `world.advanceTime` | funkcja | brak |  |  |

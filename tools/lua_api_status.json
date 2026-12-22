@@ -893,11 +893,6 @@
   "test": "godot/tests/test_lua_builtin.gd",
   "note": "components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian"
  },
- "input.ACTION_TYPE*": {
-  "status": "oryginał",
-  "test": "godot/tests/test_lua_builtin.gd",
-  "note": "components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian"
- },
  "input.ActionInfo*": {
   "status": "oryginał",
   "test": "godot/tests/test_lua_builtin.gd",
@@ -920,28 +915,20 @@
  },
  "input.KEY*": {
   "status": "zgodne",
-  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json",
-  "note": "stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names"
+  "test": "tools/lua_compare/cases/constants.json"
  },
  "input.getKeyName": {
   "status": "zgodne",
   "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json",
   "note": "stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names"
  },
- "input.ACTION*": {
-  "status": "zgodne",
-  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json",
-  "note": "stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names"
- },
  "input.CONTROLLER_BUTTON*": {
   "status": "zgodne",
-  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json",
-  "note": "stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names"
+  "test": "tools/lua_compare/cases/constants.json"
  },
  "input.CONTROLLER_AXIS*": {
   "status": "zgodne",
-  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json",
-  "note": "stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names"
+  "test": "tools/lua_compare/cases/constants.json"
  },
  "input.KeyboardEvent*": {
   "status": "zgodne",
@@ -1273,7 +1260,7 @@
  },
  "camera.MODE*": {
   "status": "zgodne",
-  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json"
+  "test": "tools/lua_compare/cases/constants.json"
  },
  "camera.Mode*": {
   "status": "zgodne",
@@ -1470,33 +1457,28 @@
   "note": "jak getCollisionType"
  },
  "camera.MODE.Static": {
-  "status": "brak",
-  "test": "",
-  "note": "tryb statyczny, macierz widoku i przesunięcie rzutowania nie są przeniesione (błąd z komunikatem)"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_controls.gd"
  },
  "camera.setStaticPosition": {
-  "status": "brak",
-  "test": "",
-  "note": "tryb statyczny, macierz widoku i przesunięcie rzutowania nie są przeniesione (błąd z komunikatem)"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_controls.gd"
  },
  "camera.getViewTransform": {
-  "status": "brak",
-  "test": "",
-  "note": "tryb statyczny, macierz widoku i przesunięcie rzutowania nie są przeniesione (błąd z komunikatem)"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_controls.gd"
  },
  "camera.getProjectionOffset": {
-  "status": "brak",
-  "test": "",
-  "note": "tryb statyczny, macierz widoku i przesunięcie rzutowania nie są przeniesione (błąd z komunikatem)"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_controls.gd"
  },
  "camera.setProjectionOffset": {
-  "status": "brak",
-  "test": "",
-  "note": "tryb statyczny, macierz widoku i przesunięcie rzutowania nie są przeniesione (błąd z komunikatem)"
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_controls.gd"
  },
  "animation.PRIORITY*": {
   "status": "zgodne",
-  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json"
+  "test": "tools/lua_compare/cases/constants.json"
  },
  "animation.Priority*": {
   "status": "zgodne",
@@ -1504,7 +1486,7 @@
  },
  "animation.BLEND_MASK*": {
   "status": "zgodne",
-  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json"
+  "test": "tools/lua_compare/cases/constants.json"
  },
  "animation.BlendMask*": {
   "status": "zgodne",
@@ -1512,7 +1494,7 @@
  },
  "animation.BONE_GROUP*": {
   "status": "zgodne",
-  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json"
+  "test": "tools/lua_compare/cases/constants.json"
  },
  "animation.BoneGroup*": {
   "status": "zgodne",
@@ -1713,9 +1695,8 @@
   "note": "odległość od gracza ≤ zasięg przetwarzania aktorów (MWAi.processing_range)"
  },
  "debug.RENDER_MODE*": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_ai.gd",
-  "note": "MWRender::RenderMode 0..7"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
  },
  "debug.toggleRenderMode": {
   "status": "częściowe",
@@ -1760,14 +1741,13 @@
   "note": "przeładowanie skryptów, siatka nawigacji i przeładowanie shaderów nie są przeniesione"
  },
  "debug.NAV_MESH_RENDER_MODE*": {
-  "status": "brak",
-  "test": "",
-  "note": "przeładowanie skryptów, siatka nawigacji i przeładowanie shaderów nie są przeniesione"
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
  },
  "debug.setNavMeshRenderMode": {
-  "status": "brak",
-  "test": "",
-  "note": "przeładowanie skryptów, siatka nawigacji i przeładowanie shaderów nie są przeniesione"
+  "status": "częściowe",
+  "test": "tools/lua_compare/cases/constants.json",
+  "note": "wartość zapamiętywana; port nie rysuje trybu NavMesh"
  },
  "debug.triggerShaderReload": {
   "status": "brak",
@@ -2265,7 +2245,7 @@
  },
  "types.NPC.setWerewolf": {
   "status": "zaimplementowane",
-  "test": "godot/scripts/mw/mw_scripts.gd (set_werewolf)"
+  "test": "godot/scripts/mw/mw_scripts.gd"
  },
  "types.DoorSTATE": {
   "status": "zgodne",
@@ -2541,5 +2521,464 @@
   "status": "zaimplementowane",
   "test": "godot/tests/test_lua_console.gd",
   "note": "konsola portu (mw_console.gd), tryby Lua z wbudowanych console/*.lua"
+ },
+ "camera.*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_controls.gd",
+  "note": "MWRender::Camera portu + scripts/omw/camera (blok A)"
+ },
+ "self.Self.controls": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_controls.gd, tools/lua_compare/cases/controls.json",
+  "note": "Actors::updateLuaControls (blok A)"
+ },
+ "self.ActorControls*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_controls.gd, tools/lua_compare/cases/controls.json",
+  "note": "Actors::updateLuaControls (blok A)"
+ },
+ "self.ATTACK_TYPE*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "self.Self.enableAI": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_controls.gd, tools/lua_compare/cases/controls.json",
+  "note": "Actors::updateLuaControls (blok A)"
+ },
+ "animation.*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json",
+  "note": "warstwy animacji portu, kolejka CharacterController, VFX (blok B)"
+ },
+ "world.vfx*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_combat.gd",
+  "note": "World::spawnEffect/removeEffect (blok B)"
+ },
+ "content.*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_content.gd",
+  "note": "skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C)"
+ },
+ "core.Magic.spells": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_content.gd"
+ },
+ "core.Magic.enchantments": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_content.gd"
+ },
+ "core.Magic.effects": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_content.gd"
+ },
+ "core.Spells.recordId.": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_content.gd",
+  "note": "records.lua (magictypebindings.cpp)"
+ },
+ "core.Effects.records": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_content.gd",
+  "note": "records.lua (magictypebindings.cpp)"
+ },
+ "core.Enchantments.records": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_content.gd",
+  "note": "records.lua (magictypebindings.cpp)"
+ },
+ "core.Spell*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_content.gd",
+  "note": "records.lua (magictypebindings.cpp)"
+ },
+ "core.SpellType*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_content.gd",
+  "note": "records.lua (magictypebindings.cpp)"
+ },
+ "core.Enchantment*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_content.gd",
+  "note": "records.lua (magictypebindings.cpp)"
+ },
+ "core.EnchantmentType*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_content.gd",
+  "note": "records.lua (magictypebindings.cpp)"
+ },
+ "core.MagicEffect*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_content.gd",
+  "note": "records.lua (magictypebindings.cpp)"
+ },
+ "core.Magic.ENCHANTMENT_TYPE": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_content.gd",
+  "note": "records.lua (magictypebindings.cpp)"
+ },
+ "core.Spells.createRecordDraft": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json"
+ },
+ "core.Enchantments.createRecordDraft": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json"
+ },
+ "core.getFormId": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json"
+ },
+ "core.GameObject.getBoundingBox": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json"
+ },
+ "core.Cell.pathGrid": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json"
+ },
+ "core.PathGrid*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json"
+ },
+ "core.land": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json"
+ },
+ "core.Land.*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json"
+ },
+ "core.Cell.displayName": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_cells.gd",
+  "note": "bez plików .cel (lokalizacje nazw komórek) – nazwa z rekordu"
+ },
+ "nearby.castRenderingRay": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_nav.gd, tools/lua_compare/cases/world.json",
+  "note": "przecięcie z trójkątami widocznej geometrii (skinning CPU)"
+ },
+ "nearby.asyncCastRenderingRay": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_nav.gd, tools/lua_compare/cases/world.json",
+  "note": "przecięcie z trójkątami widocznej geometrii (skinning CPU)"
+ },
+ "nearby.CastRenderingRayOptions*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_nav.gd, tools/lua_compare/cases/world.json",
+  "note": "przecięcie z trójkątami widocznej geometrii (skinning CPU)"
+ },
+ "nearby.AgentBounds*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_nav.gd",
+  "note": "siatki dla granic agenta (wnętrza), koszty obszarów, połączenia PGRD"
+ },
+ "nearby.AreaCosts*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_nav.gd",
+  "note": "siatki dla granic agenta (wnętrza), koszty obszarów, połączenia PGRD"
+ },
+ "nearby.FindPathOptions*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_nav.gd",
+  "note": "siatki dla granic agenta (wnętrza), koszty obszarów, połączenia PGRD"
+ },
+ "nearby.NavMeshOptions*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_nav.gd",
+  "note": "siatki dla granic agenta (wnętrza), koszty obszarów, połączenia PGRD"
+ },
+ "nearby.COLLISION_SHAPE_TYPE*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "nearby.NAVIGATOR_FLAGS*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "nearby.FIND_PATH_STATUS*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "types.Actor.getPathfindingAgentBounds": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_nav.gd, tools/lua_compare/cases/world.json"
+ },
+ "types.LevelledCreature": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json"
+ },
+ "types.CreatureLevelled*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json"
+ },
+ "types.LevelledListItem*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json"
+ },
+ "postprocessing.*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_postfx.gd",
+  "note": "techniki .omwfx na kompozytorze (shadery obliczeniowe); bez bloków vertex/compute i blend"
+ },
+ "types.ActivatorRecord*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_content.gd",
+  "note": "records.lua – pola jak types/*.cpp OpenMW 0.51"
+ },
+ "types.BookRecord*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_content.gd",
+  "note": "records.lua – pola jak types/*.cpp OpenMW 0.51"
+ },
+ "types.DoorRecord*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_content.gd",
+  "note": "records.lua – pola jak types/*.cpp OpenMW 0.51"
+ },
+ "types.IngredientRecord*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_content.gd",
+  "note": "records.lua – pola jak types/*.cpp OpenMW 0.51"
+ },
+ "types.LightRecord*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_content.gd",
+  "note": "records.lua – pola jak types/*.cpp OpenMW 0.51"
+ },
+ "types.MiscellaneousRecord*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_content.gd",
+  "note": "records.lua – pola jak types/*.cpp OpenMW 0.51"
+ },
+ "types.PotionRecord*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_content.gd",
+  "note": "records.lua – pola jak types/*.cpp OpenMW 0.51"
+ },
+ "types.ProbeRecord*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_content.gd",
+  "note": "records.lua – pola jak types/*.cpp OpenMW 0.51"
+ },
+ "types.StaticRecord*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_content.gd",
+  "note": "records.lua – pola jak types/*.cpp OpenMW 0.51"
+ },
+ "types.ItemData*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json"
+ },
+ "types.Item.itemData": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json"
+ },
+ "types.Lockable.lock": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json"
+ },
+ "types.Lockable.unlock": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json"
+ },
+ "types.LOCKABLE.lock": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json"
+ },
+ "types.LOCKABLE.unlock": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json"
+ },
+ "types.Actor.setStance": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_controls.gd"
+ },
+ "core.dialogue*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json",
+  "note": "core.dialogue: magazyny DIAL wg typu, rekordy, INFO i warunki (dane z dialogue.json konwertera)"
+ },
+ "core.Dialogue*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "core.DialogueRecord*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "core.DialogueRecordInfo*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "core.DialogueInfoCondition*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "core.DialogueConditionType*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "core.DialogueConditionOperator*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "core.DialogueRecords*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "core.DialogueRecordInfos*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "types.Actor.EQUIPMENT_SLOT*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "types.Actor.STANCE*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "types.Weapon.TYPE*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "types.Armor.TYPE*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "types.Clothing.TYPE*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "types.Apparatus.TYPE*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "types.Creature.TYPE*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "types.Book.SKILL*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "types.Player.CONTROL_SWITCH*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "types.Player.OFFENSE_TYPE*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "core.magic.RANGE*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "core.magic.SPELL_TYPE*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "core.magic.ENCHANTMENT_TYPE*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "core.magic.EFFECT_TYPE*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "core.Magic.RANGE*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "core.Magic.SPELL_TYPE*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "core.Magic.ENCHANTMENT_TYPE*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "core.Magic.EFFECT_TYPE*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "input.CONTROL_SWITCH*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "nearby.COLLISION_TYPE*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "debug.Debug.RENDER_MODE*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "debug.Debug.NAV_MESH_RENDER_MODE*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/constants.json"
+ },
+ "debug.Debug.setNavMeshRenderMode": {
+  "status": "częściowe",
+  "test": "tools/lua_compare/cases/constants.json",
+  "note": "wartość zapamiętywana; port nie rysuje trybu NavMesh"
+ },
+ "world.createRecord": {
+  "status": "częściowe",
+  "test": "godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json",
+  "note": "zgodne dla Activator, Book, Door, Light, Miscellaneous, Potion, Probe, Static, Spell, Enchantment; brak Armor, Clothing, Container, Creature, NPC, Weapon (brak szkiców tych typów)"
+ },
+ "types.Activator.createRecordDraft": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json"
+ },
+ "types.Book.createRecordDraft": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json"
+ },
+ "types.Door.createRecordDraft": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json"
+ },
+ "types.Light.createRecordDraft": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json"
+ },
+ "types.Miscellaneous.createRecordDraft": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json"
+ },
+ "types.Potion.createRecordDraft": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json"
+ },
+ "types.Probe.createRecordDraft": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json"
+ },
+ "types.Static.createRecordDraft": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json"
+ },
+ "core.magic.spells.createRecordDraft": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json"
+ },
+ "core.magic.enchantments.createRecordDraft": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_content.gd, tools/lua_compare/cases/world.json"
+ },
+ "input.ACTION_TYPE*": {
+  "status": "oryginał",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/constants.json",
+  "note": "components/lua/inputactions.cpp (rejestry akcji i wyzwalaczy) bez zmian"
+ },
+ "input.ACTION*": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json",
+  "note": "stałe SDL2 2.30 jak w inputbindings.cpp; nazwy klawiszy z SDL_scancode_names"
  }
 }

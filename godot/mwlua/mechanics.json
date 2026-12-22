@@ -154,20 +154,20 @@
    "gdscript": "scripts/mw/mw_console.gd (MWScript)"
   },
   "cell_handlers": {
-   "mode": "hook",
+   "mode": "replace",
    "lua_scripts": [
     "scripts/omw/cellhandlers.lua"
    ],
    "openmw": "C++ zmiana komórki + onNewExterior/teleport w Lua",
-   "gdscript": "main.gd zmiana komórki"
+   "gdscript": "brak (bez Lua komórki spoza danych nie są tworzone)"
   },
   "esm_fallbacks": {
-   "mode": "hook",
+   "mode": "replace",
    "lua_scripts": [
     "scripts/omw/esmfallbacks.lua"
    ],
-   "openmw": "kontekst LOAD (openmw.content)",
-   "gdscript": "konwerter (rekordy z ESM)"
+   "openmw": "esmfallbacks.lua w kontekście LOAD (openmw.content): domyślne GMST, wartości [Fallback] jako GMST, statyki/drzwi znaczników, nazwy efektów magicznych",
+   "gdscript": "mw_lua_host_ext.gmst_value: warstwy fallback → rekord GMST → wartości domyślne z esmfallbacks.lua (bez Lua)"
   },
   "movement_physics": {
    "mode": "gdscript",

@@ -63,8 +63,13 @@ def parse(path: Path) -> tuple[str, str, list[dict]]:
                 name = parts[0] if tag == "function" else (parts[1] if len(parts) > 1 else parts[0])
             if not name:
                 continue
+            ftype = None
+            if tag == "field" and pm:
+                tp = rest2.split()[0] if rest2.split() else ""
+                if re.fullmatch(r"#[A-Za-z0-9_]+", tp):
+                    ftype = tp[1:]
             out.append({"name": name, "kind": "funkcja" if tag == "function" else "pole", "owner": owner,
-                        "desc": " ".join(desc)[:140]})
+                        "desc": " ".join(desc)[:140], "ftype": ftype})
             desc = []
     return module, context, out
 
@@ -106,6 +111,21 @@ def main() -> int:
         short = mod_name.split(".", 1)[1]
         cnt = summary.setdefault(mod_name, OrderedDict((s, 0) for s in STATUSES))
         cnt["_context"] = context
+        # typ dostępny przez pole (`@field [parent=#X] #T nazwa`): symbole `moduł.T.f` to w czasie działania
+        # `moduł.X.nazwa.f` – ten sam obiekt, status dziedziczony z tej ścieżki (np. types.EQUIPMENT_SLOT.Helmet ↔
+        # types.Actor.EQUIPMENT_SLOT.Helmet)
+        alias = {}
+        for e in entries:
+            if e.get("ftype") and e["ftype"] not in alias and e["ftype"] != e["owner"]:
+                alias[e["ftype"]] = full_name(short, e)
+        def aliased(fn: str, depth: int = 0):
+            parts = fn.split(".")
+            if depth > 3 or len(parts) < 2 or parts[1] not in alias:
+                return None
+            tgt = alias[parts[1]]
+            if tgt == fn or tgt.startswith(fn + "."):
+                return None
+            return ".".join([tgt] + parts[2:])
         seen = set()
         for e in entries:
             fn = full_name(short, e)
@@ -113,6 +133,17 @@ def main() -> int:
                 continue
             seen.add(fn)
             st = lookup(status, fn)
+            cur_fn, depth = fn, 0
+            while st.get("status", "brak") == "brak" and depth < 3:
+                nxt = aliased(cur_fn, depth)
+                if nxt is None:
+                    break
+                st2 = lookup(status, nxt)
+                if st2.get("status", "brak") != "brak":
+                    st = dict(st2)
+                    st["note"] = (f"= `{nxt}`; " + st2.get("note", "")).rstrip("; ")
+                    break
+                cur_fn, depth = nxt, depth + 1
             s = st.get("status", "brak")
             if s not in STATUSES:
                 raise SystemExit(f"nieznany status {s} dla {fn}")

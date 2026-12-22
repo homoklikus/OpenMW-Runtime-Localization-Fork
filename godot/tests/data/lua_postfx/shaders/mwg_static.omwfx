@@ -1,0 +1,8 @@
+uniform_float uFixed {
+    default = 0.0;
+}
+fragment main {
+    omw_In vec2 omw_TexCoord;
+    void main() { omw_FragColor = omw_GetLastShader(omw_TexCoord) + vec4(uFixed); }
+}
+technique { passes = main; flags = disable_interiors; }

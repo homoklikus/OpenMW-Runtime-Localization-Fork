@@ -353,6 +353,35 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
   LC="$ROOT/godot/tests/data/lua_combat"
   run_gd test_lua_combat.gd --data="$WORK/lua_out" --project="$WORK/project_lua_cb" --saves="$WORK/lua_cb_saves" \
     --pos=2300,2400,900 --lua-data="$LC" --lua-scripts="$LC/mwgcombat.omwscripts"
+  # blok C: komórki zewnętrzne spoza danych (onNewExterior, cellhandlers.lua, LevelledCreature, teren domyślny),
+  # nawigacja (agentBounds, areaCosts, PGRD) i castRenderingRay
+  (cd "$ROOT/converter" && $PY -c "from mwconv.synthetic_lua import write_cells_test; write_cells_test('$DATA')")
+  (cd "$ROOT/converter" && $PY -m mwconv convert --data "$DATA" --archive "$DATA/synth.bsa" \
+     --content mwg_synthtown.esm --content mwg_synthtown_patch.esp --content mwg_actors.esp --content mwg_lua.esp \
+     --content mwg_cells.esp --cell Synthville --out "$WORK/cells_out" | grep -E "Gotowe")
+  LCL="$ROOT/godot/tests/data/lua_cells"
+  run_gd test_lua_cells.gd --data="$WORK/cells_out" --project="$WORK/project_lua_cells" --saves="$WORK/lua_cells_saves" \
+    --pos=2300,2400,900 --lua-builtin=1 --lua-data="$LCL" --lua-scripts="$LCL/mwgcells.omwscripts"
+  LCT="$ROOT/godot/tests/data/lua_content"
+  run_gd test_lua_content.gd --data="$WORK/lua_out" --project="$WORK/project_lua_content" --saves="$WORK/lua_content_saves" \
+    --pos=2300,2400,900 --lua-builtin=1 --lua-data="$LCT" --lua-scripts="$LCT/mwgcontent.omwscripts"
+  # blok D: post-processing (.omwfx na kompozytorze) – wymaga RenderingDevice (Vulkan; w chmurze lavapipe na Xvfb)
+  if [[ -n "${DISPLAY:-}" ]]; then
+    LPF="$ROOT/godot/tests/data/lua_postfx"
+    log="$WORK/test_lua_postfx.log"; rc=0
+    "$GODOT" --path "$ROOT/godot" --rendering-driver vulkan -s res://tests/test_lua_postfx.gd -- --data="$WORK/lua_out" \
+      --project="$WORK/project_lua_pfx" --saves="$WORK/lua_pfx_saves" --pos=2300,2400,900 --lua-data="$LPF" \
+      --lua-scripts="$LPF/mwgpfx.omwscripts" > "$log" 2>&1 || rc=$?
+    if [[ $rc -ne 0 ]]; then
+      grep -E "FAIL|RESULT|ERROR" "$log" | head -20; echo "BŁĄD: test_lua_postfx.gd (kod $rc)"; FAILED+=("test_lua_postfx.gd")
+      [[ $KEEP_GOING -eq 1 ]] || exit 1
+    else
+      grep -E "^RESULT" "$log"; echo -e "\033[32m✔ test_lua_postfx.gd\033[0m"
+    fi
+  fi
+  LN="$ROOT/godot/tests/data/lua_nav"
+  run_gd test_lua_nav.gd --data="$WORK/lua_out" --project="$WORK/project_lua_nav" --saves="$WORK/lua_nav_saves" \
+    --pos=2300,2400,900 --lua-data="$LN" --lua-scripts="$LN/mwgnav.omwscripts"
   # wbudowane skrypty OpenMW (godot/mwlua/builtin_scripts.json): MENU, storage, l10n, input, ui, I.UI, I.SkillProgression
   LB="$ROOT/godot/tests/data/lua_builtin"
   rm -rf "$WORK/lua_builtin_saves"
@@ -373,6 +402,8 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
     lua_cmp actortypes 94 "types.Actor i types.NPC"
     lua_cmp controls 95 "kamera i sterowanie z wbudowanych skryptów (blok A)"
     lua_cmp combat 96 "I.Combat, actorcontroller/globalcontroller, kolejka animacji (blok B)"
+    lua_cmp world 97 "LevelledCreature, onNewExterior, castRenderingRay, granice agenta (blok C), createRecord (blok D)"
+    lua_cmp constants 98 "tabele stałych API i core.dialogue (blok D)"
     # openmw.ambient z nagraniem dźwięku obu silników (OpenAL „wave” / AudioEffectRecord) i music.lua
     if GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_amb" --case ambient --omw "$OMW" --display 89 \
          --openmw-src "$ROOT/gdextension_lua/third_party/openmw" > "$WORK/lua_compare_amb.log" 2>&1; then

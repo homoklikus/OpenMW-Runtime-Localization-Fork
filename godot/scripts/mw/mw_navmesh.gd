@@ -28,16 +28,32 @@ const LAYER_WATER := 2
 # iMaxActivateDist / 2 przed i za drzwiami (oś najcieńszego wymiaru bryły, rzut w dół na podłoże).
 const LAYER_DOOR := 4
 const AGENT_HALF_Z := 66.5                       # połowa wysokości aktora (j.) – prostopadłościan NPC
+# Siatka ścieżek komórki (NavigatorImpl::addPathgrid): każda krawędź PGRD to jednokierunkowe połączenie poza
+# siatką AreaType_pathgrid (Flag_usePathgrid).
+const LAYER_PATHGRID := 8
+# DetourNavigator::AreaCosts – domyślne koszty obszarów (areatype.hpp): podłoże 1, woda 1, drzwi 2, ścieżki 1
+const DEFAULT_COSTS := {"ground": 1.0, "water": 1.0, "door": 2.0, "pathgrid": 1.0}
+# Settings::game().mActorCollisionShapeType (domyślnie Aabb) – DetourNavigator::CollisionShapeType
+const SHAPE_AABB := 0
+const SHAPE_ROTATING_BOX := 1
+const SHAPE_CYLINDER := 2
 
 var main
 var regions := {}             # klucz komórki → RID regionu (podłoże)
 var water_regions := {}       # klucz komórki → RID regionu obszaru wody (LAYER_WATER)
 var rim_regions := {}         # klucz komórki → [RID] regionów brzegowych (wielokąty przy krawędzi komórki świata)
 var door_links := {}          # klucz komórki → [RID połączeń drzwi]
+var pathgrid_links := {}      # klucz komórki → [RID połączeń siatki ścieżek]
+var _region_info := {}        # RID regionu → [NavigationMesh, warstwy, łączenie krawędzi, klucz komórki]
+var _link_info := {}          # RID połączenia → [początek, koniec, dwukierunkowe, warstwy, klucz komórki]
+var generation := 0           # zmiana regionów/połączeń – unieważnia mapy zapytań z kosztami i warianty agenta
+var _cost_maps := {}          # "przestrzeń|koszty" → {"map": RID, "gen": int, "rids": [RID]}
+var _variants := {}           # "klucz komórki|granice" → {"map", "regions", "links", "state", "nm", "src"}
 var pending := {}             # klucz → true (wypiekanie w toku)
 var ready_iter := {}          # klucz → numer iteracji mapy, od którego region może być w niej widoczny
 var probe := {}               # klucz → punkt (Godot) wielokąta regionu – sprawdzenie, czy mapa już go zna
 var ready_ok := {}            # klucz → true: region potwierdzony w mapie
+var probe_region := {}        # klucz → RID regionu punktu kontrolnego, gdy inny niż region podłoża (woda)
 var enabled := true
 var bakes := 0                # liczba ukończonych (testy, diagnostyka)
 ## Wypieki w toku w puli wątków i kolejka czekających. Wypiek zajmuje wątek wysokiego priorytetu na cały czas
@@ -269,17 +285,52 @@ func _split_water(nm: NavigationMesh, swim_y: float) -> Array:
 		(water if is_water else ground).append(i)
 	return [ground, water]
 
-func _region(m: RID, layers: int, mesh: NavigationMesh, edge_connections: bool) -> RID:
+func _region(m: RID, layers: int, mesh: NavigationMesh, edge_connections: bool, key := "") -> RID:
 	var r := NavigationServer3D.region_create()
 	NavigationServer3D.region_set_map(r, m)
 	NavigationServer3D.region_set_navigation_layers(r, layers)
 	NavigationServer3D.region_set_use_edge_connections(r, edge_connections)
 	NavigationServer3D.region_set_navigation_mesh(r, mesh)
+	_region_info[r] = [mesh, layers, edge_connections, key]
 	return r
+
+func _free_region(r: RID) -> void:
+	_region_info.erase(r)
+	NavigationServer3D.free_rid(r)
+	generation += 1
+
+func _link(m: RID, a: Vector3, b: Vector3, bidirectional: bool, layers: int, cost: float, key: String) -> RID:
+	var l := NavigationServer3D.link_create()
+	NavigationServer3D.link_set_map(l, m)
+	NavigationServer3D.link_set_start_position(l, a)
+	NavigationServer3D.link_set_end_position(l, b)
+	NavigationServer3D.link_set_bidirectional(l, bidirectional)
+	NavigationServer3D.link_set_navigation_layers(l, layers)
+	NavigationServer3D.link_set_travel_cost(l, cost)
+	_link_info[l] = [a, b, bidirectional, layers, key]
+	return l
+
+## Krawędzie PGRD komórki jako pary punktów Godota (świat; NavigatorImpl::addPathgrid).
+func _pathgrid_points(key: String) -> Array:
+	var out := []
+	if main == null or main.get("db") == null:
+		return out
+	var pg: Dictionary = main.db.get_cell(key).get("pathgrid", {})
+	var pts: Array = pg.get("points", [])
+	for e in pg.get("edges", []):
+		var a := int(e[0])
+		var b := int(e[1])
+		if a < 0 or b < 0 or a >= pts.size() or b >= pts.size() or a == b:
+			continue
+		var pa: Array = pts[a]
+		var pb: Array = pts[b]
+		out.append([MWCoords.mw_to_godot(Vector3(float(pa[0]), float(pa[1]), float(pa[2]))),
+			MWCoords.mw_to_godot(Vector3(float(pb[0]), float(pb[1]), float(pb[2])))])
+	return out
 
 func _free_rims(key: String) -> void:
 	for rr in rim_regions.get(key, []):
-		NavigationServer3D.free_rid(rr)
+		_free_region(rr)
 	rim_regions.erase(key)
 
 ## Kwadrat komórki świata (Godot; obszar wypieku bez ramki border_size); pusty dla wnętrz.
@@ -377,9 +428,12 @@ func _door_link_points(root: Node3D) -> Array:
 	return out
 
 func _free_links(key: String) -> void:
-	for l in door_links.get(key, []):
+	for l in door_links.get(key, []) + pathgrid_links.get(key, []):
+		_link_info.erase(l)
 		NavigationServer3D.free_rid(l)
 	door_links.erase(key)
+	pathgrid_links.erase(key)
+	generation += 1
 
 ## Drzwi skończyły ruch (World::rotateDoor → aktualizacja obiektu nawigatora): ponowny wypiek komórki drzwi.
 func door_moved(n: Node) -> void:
@@ -410,9 +464,9 @@ func _baked(key: String, nm: NavigationMesh, swim_y := NAN, links := []) -> void
 	pending.erase(key)
 	var m := _map_for(key)
 	if regions.has(key):
-		NavigationServer3D.free_rid(regions[key])
+		_free_region(regions[key])
 	if water_regions.has(key):
-		NavigationServer3D.free_rid(water_regions[key])
+		_free_region(water_regions[key])
 		water_regions.erase(key)
 	NavigationServer3D.map_set_cell_size(m, nm.cell_size)
 	NavigationServer3D.map_set_cell_height(m, nm.cell_height)
@@ -432,27 +486,27 @@ func _baked(key: String, nm: NavigationMesh, swim_y := NAN, links := []) -> void
 	var water_parts := _rim_split(nm, water_idx, square)
 	var rims := []
 	if not (water_idx as Array).is_empty():
-		var wr := _region(m, LAYER_WATER, _sub_mesh(nm, water_parts[0]), false)
+		var wr := _region(m, LAYER_WATER, _sub_mesh(nm, water_parts[0]), false, key)
 		water_regions[key] = wr
 		if not (water_parts[1] as Array).is_empty():
-			rims.append(_region(m, LAYER_WATER, _sub_mesh(nm, water_parts[1]), true))
+			rims.append(_region(m, LAYER_WATER, _sub_mesh(nm, water_parts[1]), true, key))
 	var ground_nm := _sub_mesh(nm, ground_parts[0] if not (ground_parts[0] as Array).is_empty() else ground_parts[1])
-	var r := _region(m, LAYER_GROUND, ground_nm, (ground_parts[0] as Array).is_empty() and square.size != Vector3.ZERO)
+	var r := _region(m, LAYER_GROUND, ground_nm, (ground_parts[0] as Array).is_empty() and square.size != Vector3.ZERO, key)
 	if not (ground_parts[0] as Array).is_empty() and not (ground_parts[1] as Array).is_empty():
-		rims.append(_region(m, LAYER_GROUND, _sub_mesh(nm, ground_parts[1]), true))
+		rims.append(_region(m, LAYER_GROUND, _sub_mesh(nm, ground_parts[1]), true, key))
 	rim_regions[key] = rims
 	regions[key] = r
 	_free_links(key)
 	var lst := []
 	for pr in links:
-		var l := NavigationServer3D.link_create()
-		NavigationServer3D.link_set_map(l, m)
-		NavigationServer3D.link_set_start_position(l, pr[0])
-		NavigationServer3D.link_set_end_position(l, pr[1])
-		NavigationServer3D.link_set_bidirectional(l, true)
-		NavigationServer3D.link_set_navigation_layers(l, LAYER_DOOR)
-		lst.append(l)
+		lst.append(_link(m, pr[0], pr[1], true, LAYER_DOOR, DEFAULT_COSTS.door, key))
 	door_links[key] = lst
+	var pgl := []
+	for pr in _pathgrid_points(key):
+		pgl.append(_link(m, pr[0], pr[1], false, LAYER_PATHGRID, DEFAULT_COSTS.pathgrid, key))
+	pathgrid_links[key] = pgl
+	generation += 1
+	_drop_variants(key)
 	# region staje się widoczny w zapytaniach dopiero po synchronizacji mapy; przy asynchronicznych iteracjach
 	# (navigation/3d/use_async_iterations, domyślnie włączone) budowa trwająca w chwili zmiany kończy się
 	# iteracją bez regionu – pewna jest dopiero druga kolejna (test_navmesh)
@@ -461,9 +515,15 @@ func _baked(key: String, nm: NavigationMesh, swim_y := NAN, links := []) -> void
 	ready_iter[key] = NavigationServer3D.map_get_iteration_id(m) + 1
 	ready_ok.erase(key)
 	probe.erase(key)
-	var pv := ground_nm.get_vertices()
-	if ground_nm.get_polygon_count() > 0 and pv.size() > 0:
-		var poly := ground_nm.get_polygon(0)
+	# punkt kontrolny z regionu podłoża, a bez podłoża (np. tylko obszar wody) – z regionu wody
+	var probe_nm: NavigationMesh = ground_nm
+	probe_region.erase(key)
+	if ground_nm.get_polygon_count() == 0 and water_regions.has(key):
+		probe_nm = _region_info[water_regions[key]][0]
+		probe_region[key] = water_regions[key]
+	var pv := probe_nm.get_vertices()
+	if probe_nm.get_polygon_count() > 0 and pv.size() > 0:
+		var poly := probe_nm.get_polygon(0)
 		var c := Vector3.ZERO
 		for i in poly:
 			c += pv[i]
@@ -476,13 +536,15 @@ func clear_cell(key: String) -> void:
 	ready_iter.erase(key)
 	ready_ok.erase(key)
 	probe.erase(key)
+	probe_region.erase(key)
 	if regions.has(key):
-		NavigationServer3D.free_rid(regions[key])
+		_free_region(regions[key])
 		regions.erase(key)
 	if water_regions.has(key):
-		NavigationServer3D.free_rid(water_regions[key])
+		_free_region(water_regions[key])
 		water_regions.erase(key)
 	_free_links(key)
+	_drop_variants(key)
 
 func clear_all() -> void:
 	var keys := {}
@@ -496,6 +558,7 @@ func clear_all() -> void:
 	for ws in _maps:
 		NavigationServer3D.free_rid(_maps[ws])
 	_maps.clear()
+	_drop_cost_maps()
 
 func has_cell(key: String) -> bool:
 	if not regions.has(key):
@@ -508,7 +571,7 @@ func has_cell(key: String) -> bool:
 	if it < need:
 		return false
 	if it >= need + 1 or not probe.has(key) \
-			or NavigationServer3D.map_get_closest_point_owner(m, probe[key]) == regions[key]:
+			or NavigationServer3D.map_get_closest_point_owner(m, probe[key]) == probe_region.get(key, regions[key]):
 		ready_ok[key] = true
 		return true
 	return false
@@ -536,3 +599,260 @@ func find_path(cell_key: String, from_mw: Vector3, to_mw: Vector3, layers := 0xF
 func valid_shortcut(cell_key: String, a: Vector3, b: Vector3) -> bool:
 	var r := find_path(cell_key, a, b)
 	return String(r.status) == "ok" and (r.path as Array).size() <= 2
+
+# =============================================================================================================
+# Zapytania jak DetourNavigator z parametrami Lua (nearbybindings.cpp): AgentBounds (osobna siatka dla każdych
+# granic agenta) i AreaCosts (koszty obszarów filtra zapytania).
+# =============================================================================================================
+
+## World::getPathfindingAgentBounds: w świecie zewnętrznym (i bez aktora fizyki) domyślne granice – [Game] actor
+## collision shape type + default actor pathfind half extents; we wnętrzu typ kształtu i półwymiary aktora fizyki
+## (MWPhysics::Actor: Aabb/Cylinder tylko dla symetrycznych bez przesunięcia siatki, inaczej RotatingBox).
+func agent_bounds_of(n: Node) -> Dictionary:
+	var default := {"shape": default_shape(), "half": PATHFIND_HALF}
+	if n == null or main == null or String(main.get("interior")) == "":
+		return default
+	var ce = n.get("capsule_extents")
+	if not (ce is Vector3) or (ce as Vector3) == Vector3.ZERO:
+		return default
+	var g: Vector3 = ce
+	var sc: Vector3 = (n as Node3D).scale.abs() if n is Node3D else Vector3.ONE
+	# półwymiary fizyki (Godot: y w górę) → MW (x, y, z w górę), skala referencji
+	var h := Vector3(g.x * sc.x, g.z * sc.z, g.y * sc.y) * UNITS
+	var shape := default_shape()
+	var ratio := h.x / h.y if h.y != 0.0 else 0.0
+	var cc = n.get("capsule_center")
+	var off: Vector3 = cc if cc is Vector3 else Vector3.ZERO
+	if not (absf(off.x) < 1e-4 and absf(off.z) < 1e-4 and ratio >= 1.0 / 1.1 and ratio <= 1.1):
+		shape = SHAPE_ROTATING_BOX
+	return {"shape": shape, "half": h}
+
+func default_shape() -> int:
+	return int(main.settings.get("actor_collision_shape_type", SHAPE_AABB)) if main != null and main.get("settings") is Dictionary else SHAPE_AABB
+
+static func agent_radius(shape: int, half: Vector3) -> float:
+	match shape:
+		SHAPE_ROTATING_BOX:
+			return half.x
+		SHAPE_CYLINDER:
+			return maxf(half.x, half.y)
+	return maxf(half.x, half.y) * sqrt(2.0)
+
+static func bounds_key(shape: int, half: Vector3) -> String:
+	return "%d:%.3f:%.3f:%.3f" % [shape, half.x, half.y, half.z]
+
+func is_default_bounds(shape: int, half: Vector3) -> bool:
+	return bounds_key(shape, half) == bounds_key(default_shape(), PATHFIND_HALF)
+
+## Granice agentów, dla których nawigator ma siatkę (NavigatorImpl::addAgent przy dodaniu aktora do sceny):
+## granice aktorów wczytanych komórek (getPathfindingAgentBounds) – w świecie zewnętrznym tylko domyślne.
+func supported_bounds() -> Dictionary:
+	var out := {bounds_key(default_shape(), PATHFIND_HALF): true}
+	if main == null or String(main.get("interior")) == "":
+		return out
+	var actors: Array = [main.player] if main.player != null else []
+	if main.get("ai") != null and main.ai != null:
+		actors.append_array(main.ai.actor_nodes())
+	for n in actors:
+		var b := agent_bounds_of(n)
+		out[bounds_key(int(b.shape), b.half)] = true
+	return out
+
+## Mapa do zapytania: {"state": "ok" | "no_navmesh" | "pending", "map": RID}. Granice domyślne – siatka komórek
+## (wypiekana dla domyślnego agenta); inne obsługiwane granice – osobna siatka komórki wnętrza (wypiek na żądanie).
+## Koszty różne od domyślnych – kopia regionów i połączeń z kosztami przejścia (mapa synchroniczna).
+func query_map(cell_key: String, shape: int, half: Vector3, costs: Dictionary) -> Dictionary:
+	if not enabled:
+		return {"state": "no_navmesh"}
+	if not supported_bounds().has(bounds_key(shape, half)):
+		return {"state": "no_navmesh"}                   # Status::NavMeshNotFound
+	var base := RID()
+	var src_regions: Array = []
+	var src_links: Array = []
+	if is_default_bounds(shape, half):
+		if not has_cell(cell_key):
+			return {"state": "no_navmesh"} if not pending.has(cell_key) else {"state": "pending"}
+		base = _map_for(cell_key)
+		if _costs_default(costs):
+			return {"state": "ok", "map": base}
+		var ws := worldspace(cell_key)
+		for r in _region_info:
+			if worldspace(String(_region_info[r][3])) == ws:
+				src_regions.append(_region_info[r])
+		for l in _link_info:
+			if worldspace(String(_link_info[l][4])) == ws:
+				src_links.append(_link_info[l])
+		return {"state": "ok", "map": _cost_map(ws, costs, src_regions, src_links, base)}
+	var v := _variant(cell_key, shape, half)
+	if String(v.state) != "ok":
+		return {"state": String(v.state)}
+	if _costs_default(costs):
+		return {"state": "ok", "map": v.map}
+	return {"state": "ok", "map": _cost_map("var|" + cell_key + "|" + bounds_key(shape, half), costs, v.region_info, v.link_info, v.map)}
+
+static func _costs_default(costs: Dictionary) -> bool:
+	for k in DEFAULT_COSTS:
+		if not is_equal_approx(float(costs.get(k, DEFAULT_COSTS[k])), float(DEFAULT_COSTS[k])):
+			return false
+	return true
+
+func _cost_of(layers: int, costs: Dictionary) -> float:
+	if layers & LAYER_WATER:
+		return float(costs.get("water", DEFAULT_COSTS.water))
+	if layers & LAYER_DOOR:
+		return float(costs.get("door", DEFAULT_COSTS.door))
+	if layers & LAYER_PATHGRID:
+		return float(costs.get("pathgrid", DEFAULT_COSTS.pathgrid))
+	return float(costs.get("ground", DEFAULT_COSTS.ground))
+
+## Kopia siatki z kosztami przejścia regionów/połączeń wg obszaru (dtQueryFilter::setAreaCost); mapa bez
+## iteracji asynchronicznych zbudowana od razu (map_force_update), odtwarzana po zmianie regionów (generation).
+func _cost_map(ws: String, costs: Dictionary, src_regions: Array, src_links: Array, base: RID) -> RID:
+	var ck := "%s|%.4f|%.4f|%.4f|%.4f" % [ws, float(costs.get("ground", 1.0)), float(costs.get("water", 1.0)),
+		float(costs.get("door", 2.0)), float(costs.get("pathgrid", 1.0))]
+	var e = _cost_maps.get(ck)
+	if e is Dictionary and int(e.gen) == generation:
+		return e.map
+	if e is Dictionary:
+		_free_cost_map(e)
+	var m := NavigationServer3D.map_create()
+	NavigationServer3D.map_set_use_async_iterations(m, false)
+	NavigationServer3D.map_set_up(m, Vector3.UP)
+	NavigationServer3D.map_set_cell_size(m, NavigationServer3D.map_get_cell_size(base))
+	NavigationServer3D.map_set_cell_height(m, NavigationServer3D.map_get_cell_height(base))
+	NavigationServer3D.map_set_edge_connection_margin(m, NavigationServer3D.map_get_edge_connection_margin(base))
+	NavigationServer3D.map_set_link_connection_radius(m, NavigationServer3D.map_get_link_connection_radius(base))
+	NavigationServer3D.map_set_active(m, true)
+	var rids := []
+	for ri in src_regions:
+		var r := NavigationServer3D.region_create()
+		NavigationServer3D.region_set_use_async_iterations(r, false)
+		NavigationServer3D.region_set_map(r, m)
+		NavigationServer3D.region_set_navigation_layers(r, int(ri[1]))
+		NavigationServer3D.region_set_use_edge_connections(r, bool(ri[2]))
+		NavigationServer3D.region_set_travel_cost(r, _cost_of(int(ri[1]), costs))
+		NavigationServer3D.region_set_navigation_mesh(r, ri[0])
+		rids.append(r)
+	for li in src_links:
+		var l := NavigationServer3D.link_create()
+		NavigationServer3D.link_set_map(l, m)
+		NavigationServer3D.link_set_start_position(l, li[0])
+		NavigationServer3D.link_set_end_position(l, li[1])
+		NavigationServer3D.link_set_bidirectional(l, bool(li[2]))
+		NavigationServer3D.link_set_navigation_layers(l, int(li[3]))
+		NavigationServer3D.link_set_travel_cost(l, _cost_of(int(li[3]), costs))
+		rids.append(l)
+	NavigationServer3D.map_force_update(m)
+	_cost_maps[ck] = {"map": m, "gen": generation, "rids": rids}
+	return m
+
+func _free_cost_map(e: Dictionary) -> void:
+	for r in e.rids:
+		NavigationServer3D.free_rid(r)
+	NavigationServer3D.free_rid(e.map)
+
+func _drop_cost_maps() -> void:
+	for ck in _cost_maps:
+		_free_cost_map(_cost_maps[ck])
+	_cost_maps.clear()
+
+## Siatka komórki wnętrza dla innych granic agenta (RecastSettings z getAgentRadius/getAgentHeight): wypiek
+## w tle z tego samego źródła geometrii co siatka domyślna; do końca wypieku zapytania – StartPolygonNotFound.
+func _variant(cell_key: String, shape: int, half: Vector3) -> Dictionary:
+	if not cell_key.begins_with("int:"):
+		return {"state": "no_navmesh"}                   # w świecie zewnętrznym tylko domyślne granice
+	var vk := cell_key + "|" + bounds_key(shape, half)
+	var v = _variants.get(vk)
+	if v is Dictionary:
+		return v
+	var root: Node = main.loaded.get(cell_key) if main != null else null
+	if root == null:
+		return {"state": "no_navmesh"}
+	var nm := _navmesh()
+	nm.agent_radius = agent_radius(shape, half) / UNITS
+	nm.agent_height = 2.0 * half.z / UNITS
+	nm.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_GROUPS_EXPLICIT
+	nm.geometry_source_group_name = _group(cell_key)
+	if _tag(cell_key, [root]) == 0:
+		return {"state": "no_navmesh"}
+	var src := NavigationMeshSourceGeometryData3D.new()
+	NavigationServer3D.parse_source_geometry_data(nm, src, root)
+	var swim_y := _add_water(cell_key, nm, src, root)
+	v = {"state": "pending", "nm": nm, "src": src, "map": RID(), "rids": [], "region_info": [], "link_info": [],
+		"links": _door_link_points(root), "swim_y": swim_y}
+	_variants[vk] = v
+	NavigationServer3D.bake_from_source_geometry_data_async(nm, src, _variant_baked.bind(vk, nm))
+	return v
+
+func _variant_baked(vk: String, nm: NavigationMesh) -> void:
+	var v = _variants.get(vk)
+	if not (v is Dictionary) or v.nm != nm:
+		return
+	var m := NavigationServer3D.map_create()
+	NavigationServer3D.map_set_use_async_iterations(m, false)
+	NavigationServer3D.map_set_up(m, Vector3.UP)
+	NavigationServer3D.map_set_cell_size(m, nm.cell_size)
+	NavigationServer3D.map_set_cell_height(m, nm.cell_height)
+	NavigationServer3D.map_set_active(m, true)
+	var ground_idx: Array = range(nm.get_polygon_count())
+	var water_idx: Array = []
+	if not is_nan(float(v.swim_y)):
+		var parts := _split_water(nm, float(v.swim_y))
+		ground_idx = parts[0]
+		water_idx = parts[1]
+	var key: String = vk.get_slice("|", 0)
+	for part in [[ground_idx, LAYER_GROUND], [water_idx, LAYER_WATER]]:
+		if (part[0] as Array).is_empty():
+			continue
+		var sub := _sub_mesh(nm, part[0])
+		var r := NavigationServer3D.region_create()
+		NavigationServer3D.region_set_use_async_iterations(r, false)
+		NavigationServer3D.region_set_map(r, m)
+		NavigationServer3D.region_set_navigation_layers(r, int(part[1]))
+		NavigationServer3D.region_set_navigation_mesh(r, sub)
+		v.rids.append(r)
+		v.region_info.append([sub, int(part[1]), false, key])
+	var lks := []
+	for pr in v.links:
+		lks.append([pr[0], pr[1], true, LAYER_DOOR, key])
+	for pr in _pathgrid_points(key):
+		lks.append([pr[0], pr[1], false, LAYER_PATHGRID, key])
+	for li in lks:
+		var l := NavigationServer3D.link_create()
+		NavigationServer3D.link_set_map(l, m)
+		NavigationServer3D.link_set_start_position(l, li[0])
+		NavigationServer3D.link_set_end_position(l, li[1])
+		NavigationServer3D.link_set_bidirectional(l, bool(li[2]))
+		NavigationServer3D.link_set_navigation_layers(l, int(li[3]))
+		NavigationServer3D.link_set_travel_cost(l, _cost_of(int(li[3]), DEFAULT_COSTS))
+		v.rids.append(l)
+		v.link_info.append(li)
+	NavigationServer3D.map_force_update(m)
+	v.map = m
+	v.state = "ok"
+	v.erase("src")
+	generation += 1
+
+func _drop_variants(cell_key: String) -> void:
+	for vk in _variants.keys():
+		if String(vk).get_slice("|", 0) != cell_key:
+			continue
+		var v: Dictionary = _variants[vk]
+		for r in v.get("rids", []):
+			NavigationServer3D.free_rid(r)
+		if (v.get("map", RID()) as RID).is_valid():
+			NavigationServer3D.free_rid(v.map)
+		_variants.erase(vk)
+
+## findPath na wskazanej mapie (punkty MW) – jak find_path, z warstwami Flag_*.
+func find_path_on(m: RID, from_mw: Vector3, to_mw: Vector3, layers: int) -> Dictionary:
+	var pts := NavigationServer3D.map_get_path(m, MWCoords.mw_to_godot(from_mw), MWCoords.mw_to_godot(to_mw), true, layers)
+	if pts.is_empty():
+		return {"status": "partial", "path": []}
+	var out: Array = []
+	for p in pts:
+		out.append(MWCoords.godot_to_mw(p))
+	var last: Vector3 = out.back()
+	var horiz := Vector2(last.x - to_mw.x, last.y - to_mw.y).length()
+	var partial := horiz > 32.0 or absf(last.z - to_mw.z) > AGENT_HEIGHT * UNITS
+	return {"status": "partial" if partial else "ok", "path": out}

@@ -1,0 +1,9 @@
+{
+ "name": "world",
+ "description": "Etap 11B, blok C: types.LevelledCreature (rekordy, getRandomId – deterministyczne listy), onNewExterior (komórki zewnętrzne spoza danych po teleporcie), nearby.castRenderingRay (onFrame gracza: płyta, woda pomijana), Actor.getPathfindingAgentBounds (wnętrze/świat), findPath z granicami bez siatki – OpenMW 0.51 i port.",
+ "probe": "world_global.lua",
+ "probe_player": "world_player.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+}

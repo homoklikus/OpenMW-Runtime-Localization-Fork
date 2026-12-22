@@ -44,6 +44,8 @@ var _player_set := false
 var ext = null                     # MWLuaHostExt – ui, input, ambient, stats, menu
 var ui_renderer = null             # MWLuaUI (CanvasLayer z widżetami openmw.ui)
 var actions_sent := 0              # zdarzenia akcji (LuaManager::inputEvent Action) – testy
+var builtin_enabled := false     # builtin.omwscripts w liście treści (core.contentFiles, getFormId)
+var omwscript_files := PackedStringArray()
 var builtin_scripts := {}          # włączone wbudowane skrypty OpenMW (godot/mwlua/builtin_scripts.json)
 var last_input_msec := 0
 
@@ -66,6 +68,8 @@ func setup(data_dirs: PackedStringArray, omwscripts: PackedStringArray, settings
 	# wbudowane skrypty – tylko te z działającymi zależnościami (builtin_scripts.json)
 	dirs.append(root.path_join("lua/omw"))
 	builtin_scripts = {}
+	builtin_enabled = builtin
+	omwscript_files = omwscripts.duplicate()
 	if builtin:
 		texts.append(filter_builtin(FileAccess.get_file_as_string(root.path_join("lua/omw/builtin.omwscripts"))))
 	dirs.append_array(data_dirs)
@@ -89,6 +93,18 @@ func setup(data_dirs: PackedStringArray, omwscripts: PackedStringArray, settings
 	enabled = runtime.setup_game(root.path_join("lua/lua_libs"), root.path_join("mwlua"), dirs, texts, self, st)
 	_flush_log()
 	return enabled
+
+## GameObject.id w Lua (ESM::RefNum::toString) dla identyfikatora obiektu portu – jak api.luaObjectId.
+func lua_object_id(sid: String) -> String:
+	var h := sid.rfind("#")
+	if h <= 0 or not sid.substr(h + 1).is_valid_int():
+		return sid
+	var lst: Array = lua_call("content.list", [])
+	var file := sid.substr(0, h).to_lower()
+	for i in lst.size():
+		if String(lst[i]).to_lower() == file:
+			return "0x%x" % (i * 16777216 + int(sid.substr(h + 1)))
+	return sid
 
 ## builtin.omwscripts → tylko wiersze włączonych skryptów (godot/mwlua/builtin_scripts.json „enabled”).
 func filter_builtin(text: String) -> String:
@@ -310,6 +326,8 @@ func frame_begin() -> void:
 		_flush_log()
 
 func frame_end(dt: float, paused: bool) -> void:
+	if ext != null and ext.postprocessing != null:
+		ext.postprocessing.update_frame(dt)
 	if not enabled:
 		return
 	if ext != null:
@@ -636,6 +654,7 @@ func lua_call(op: String, args: Array) -> Variant:
 				"NPC":
 					if String(args[1]) == "player":
 						return ext.player_record()
+				"LevelledCreature": return _levc_record(String(args[1]))
 			return _record_lua(String(args[0]), String(args[1]))
 		"record.ids":
 			match String(args[0]):
@@ -643,7 +662,13 @@ func lua_call(op: String, args: Array) -> Variant:
 					var r = _records()
 					return (r._all("class" if String(args[0]) == "Class" else "race").keys() as Array).map(func(k): return String(k).to_lower()) \
 						if r != null else []
+				"LevelledCreature":
+					return (main.builder.actors._all("leveledcreature").keys() as Array).map(func(k): return String(k).to_lower()) \
+						if main.get("builder") != null and main.builder != null else []
 			return _record_ids(String(args[0]))
+		"levc.randomId":
+			var lst := _levc_list(String(args[0]))
+			return levelled_item(lst, true, int(args[1])) if not lst.is_empty() else ""
 		"cell.info": return _cell_info(String(args[0]))
 		"cell.byName", "cell.byId":
 			var k := _cell_key(String(args[0]))
@@ -652,8 +677,16 @@ func lua_call(op: String, args: Array) -> Variant:
 		"cell.exterior": return "Esm3ExteriorCell:%d:%d" % [int(args[0]), int(args[1])]
 		"cell.objects": return _cell_objects(String(args[0]), args[1] if args.size() > 1 else null)
 		"nearby.list": return _nearby(String(args[0]))
-		"content.list": return (main.db.manifest().get("content", []) as Array).map(func(c): return String(c.get("name", ""))) \
+		"content.list":
+			# World::getContentFiles: wpisy content= w kolejności konfiguracji – builtin.omwscripts (globalny
+			# openmw.cfg), pliki ESM/ESP, potem pliki .omwscripts modów
+			var esm: Array = (main.db.manifest().get("content", []) as Array).map(func(c): return String(c.get("name", ""))) \
 				if main.db.has_method("manifest") else _content_from_index()
+			var out: Array = ["builtin.omwscripts"] if builtin_enabled else []
+			out.append_array(esm)
+			for p in omwscript_files:
+				out.append(String(p).get_file())
+			return out
 		"gmst": return _gmst(String(args[0]))
 		"settings.difficulty": return int(main.settings.get("difficulty", 0))
 		"time.simulationTimeScale": return sim_time_scale
@@ -683,6 +716,7 @@ func lua_call(op: String, args: Array) -> Variant:
 			return null
 		"mwscript.hasGlobal": return main.scripts != null and (main.state.globals.has(String(args[0]).to_lower()) \
 				or not _record("global", String(args[0]).to_lower()).is_empty())
+		"game.initialized": return _player_set      # StateManager::getState() != State_NoGame
 		"game.quit":
 			push_warning("Quit requested by a Lua script.")
 			main.request_quit()
@@ -1074,6 +1108,69 @@ func _record_ids(tname: String) -> Array:
 	if file == "" or r == null:
 		return []
 	return r._all(file).keys()
+
+func _levc_list(id: String) -> Dictionary:
+	if main.get("builder") == null or main.builder == null:
+		return {}
+	return main.builder.actors.record("leveledcreature", id.to_lower())
+
+## types/levelledlist.cpp: ESM3_CreatureLevelledList (chanceNone 0–1, calculateFromAllLevels = flaga AllLevels).
+func _levc_record(id: String):
+	var r := _levc_list(id)
+	if r.is_empty():
+		return null
+	var items := []
+	for it in r.get("items", []):
+		items.append({"id": String(it.get("id", "")).to_lower(), "level": int(it.get("level", 0))})
+	return {"id": id.to_lower(), "chanceNone": clampf(int(r.get("chance_none", 0)) / 100.0, 0.0, 1.0),
+		"calculateFromAllLevels": (int(r.get("flags", 0)) & 1) != 0, "creatures": items}
+
+var prng := RandomNumberGenerator.new()    # World::getPrng (getRandomId)
+
+## mwmechanics/levelledlist.cpp getLevelledItem (dosłownie): szansa „brak” (roll0to99), najwyższy poziom ≤ poziomu,
+## kandydaci (AllLevels: dla stworzeń bit 0x01, dla przedmiotów 0x02), rollDice, nieistniejący rekord → "",
+## zagnieżdżona lista → rekurencja z tym samym poziomem.
+func levelled_item(list: Dictionary, creature: bool, level: int, depth := 0) -> String:
+	if depth > 32 or list.is_empty():
+		return ""
+	if prng.randi_range(0, 99) < int(list.get("chance_none", 0)):
+		return ""
+	var items: Array = list.get("items", [])
+	var highest := 0
+	for it in items:
+		var lv := int(it.get("level", 0))
+		if lv > highest and lv <= level:
+			highest = lv
+	var all_levels := (int(list.get("flags", 0)) & (1 if creature else 2)) != 0
+	var cand := []
+	for it in items:
+		var lv := int(it.get("level", 0))
+		if level >= lv and (all_levels or lv == highest):
+			cand.append(String(it.get("id", "")).to_lower())
+	if cand.is_empty():
+		return ""
+	var pick: String = cand[prng.randi_range(0, cand.size() - 1)]
+	var file := "leveledcreature" if creature else "leveleditem"
+	var nested: Dictionary = main.builder.actors.record(file, pick) if creature else (_records().record(file, pick) if _records() != null else {})
+	if not nested.is_empty():
+		return levelled_item(nested, creature, level, depth + 1)
+	if not _record_exists(pick):
+		push_warning("Warning: ignoring nonexistent item %s in levelled list %s" % [pick, String(list.get("id", ""))])
+		return ""
+	return pick
+
+## ESMStore::find – rekord dowolnego typu o tym id (obiekty konwersji, rekordy świata, stworzenia/NPC).
+func _record_exists(id: String) -> bool:
+	if not main.db.get_object(id).is_empty():
+		return true
+	if main.get("builder") != null and main.builder != null:
+		for f in ["creature", "npc", "leveledcreature"]:
+			if not main.builder.actors.record(f, id).is_empty():
+				return true
+	for f in TYPE_RECORD_FILE.values():
+		if not _record(f, id).is_empty():
+			return true
+	return false
 
 ## Rekord w układzie pól OpenMW (types/<typ>.cpp – record()).
 func _record_lua(tname: String, id: String):

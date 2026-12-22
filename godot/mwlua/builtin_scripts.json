@@ -17,7 +17,7 @@
   "scripts/omw/usehandlers.lua": "I.ItemUsage: przeciągnięcie przedmiotu na postać (onAvatarClicked) → _onUseItem; domyślne użycie tylko z world._runStandardUseAction (okno przedmiotów portu) – mechanika „item_usage”",
   "scripts/omw/crimes.lua": "I.Crimes: commitCrime → types.Player._runStandardCommitCrime (MWCrime.commit portu); interfejs dla skryptów – silnik nie kieruje przez niego własnych przestępstw (jak OpenMW), więc bez podwójnego wykonania",
   "scripts/omw/console/menu.lua": "konsola Lua (MENU): Console::execute → LuaManager::handleConsoleCommand (mw_console.gd)",
-  "scripts/omw/console/player.lua": "konsola Lua (PLAYER): luap/luag/luas, tryb konsoli (ui.setConsoleMode), zaznaczony obiekt; openmw.postprocessing bez potoku (load – błąd, łańcuch pusty)",
+  "scripts/omw/console/player.lua": "konsola Lua (PLAYER): luap/luag/luas, tryb konsoli (ui.setConsoleMode), zaznaczony obiekt; openmw.postprocessing – techniki .omwfx (MWPostprocessing)",
   "scripts/omw/console/global.lua": "konsola Lua (GLOBAL): OMWConsoleEval/StartLocal",
   "scripts/omw/console/local.lua": "konsola Lua (CUSTOM): dodawany do zaznaczonego obiektu przez global.lua",
   "scripts/omw/mechanics/playercontroller.lua": "automatyczne drzwi ESM4 (nearby.doors, ESM4Door.record.isAutomatic, activateBy) i zdarzenie ShowMessage",
@@ -34,10 +34,9 @@
   "scripts/omw/combat/interface.lua": "I.Combat (onHit, handlery, ATTACK_TYPES) – zdarzenie Hit z LuaManager::onHit (mw_combat.gd: trafienie wręcz i pociskiem)",
   "scripts/omw/combat/local.lua": "pancerz, trudność, dźwięki trafienia/chybienia, krew, rozwój pancerza – zastępuje część MWCombat.on_hit; obrażenia stosuje Actor._onHit → MWCombat.apply_hit (Class::onHit) – mechanika „combat”",
   "scripts/omw/combat/global.lua": "grupa ustawień SettingsOMWCombat (globalna) – czyta ją combat/local.lua",
-  "scripts/omw/combat/menu.lua": "strona ustawień walki (OMWCombat) w oknie opcji"
+  "scripts/omw/combat/menu.lua": "strona ustawień walki (OMWCombat) w oknie opcji",
+  "scripts/omw/cellhandlers.lua": "onNewExterior (WorldModel::getOrCreateExterior – komórka zewnętrzna spoza danych przy wejściu do siatki, main._lua_new_exterior), types.LevelledCreature (getLevelledItem), world.createObject + teleport do utworzonej komórki – ryby z listy h2o_all_lev-2",
+  "scripts/omw/esmfallbacks.lua": "kontekst LOAD (openmw.content: statics/doors, gameSettings z getFallbacks, magicEffects._getGMSTs) przy starcie – zastępuje warstwy GMST GDScript (mechanika „esm_fallbacks”)"
  },
- "blocked": {
-  "scripts/omw/cellhandlers.lua": "onNewExterior/teleport z Lua – nie przeniesione",
-  "scripts/omw/esmfallbacks.lua": "kontekst LOAD (openmw.content) – niezaimplementowany"
- }
+ "blocked": {}
 }

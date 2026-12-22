@@ -185,14 +185,14 @@ func _run() -> void:
 	if slot >= 0:
 		var c0: float = cb.item_health(eq[slot])
 		var inv_sid := "inv|%s|%s" % [nsid, String(eq[slot].id)]
-		lh.runtime.run_global_snippet("local w=require('openmw.world'); local a; for _,x in ipairs(w.activeActors) do if x.id == '%s' then a = x end end; local T=require('openmw.types'); local it=T.Actor.getEquipment(a, %d); require('openmw.core').sendGlobalEvent('ModifyItemCondition', {actor=a, item=it, amount=-3})" % [nsid, slot])
+		lh.runtime.run_global_snippet("local w=require('openmw.world'); local a; for _,x in ipairs(w.activeActors) do if x.id == '%s' then a = x end end; local T=require('openmw.types'); local it=T.Actor.getEquipment(a, %d); require('openmw.core').sendGlobalEvent('ModifyItemCondition', {actor=a, item=it, amount=-3})" % [lh.lua_object_id(nsid), slot])
 		await _frames(4)
 		var c1: float = cb.item_health(cb.equipment(nf).get(slot, {}))
 		check(absf(c1 - (c0 - 3.0)) < 0.01, "ModifyItemCondition → itemData.condition (%.0f → %.0f)" % [c0, c1])
 		check(absf(num(LS(nsid, "return require('openmw.types').Item.itemData(require('openmw.types').Actor.getEquipment(require('openmw.self'), %d)).condition" % slot)) - c1) < 0.01, "itemData.condition odczyt")
 		var e_local = LS(nsid, "require('openmw.types').Item.itemData(require('openmw.types').Actor.getEquipment(require('openmw.self'), %d)).condition = 1" % slot)
 		check(e_local is Dictionary and String(e_local.get("__error", "")).contains("Only global or self"), "itemData przedmiotu z ekwipunku: zapis z lokalnego – błąd jak OpenMW (LObject)")
-		var e_other = LS("player", "local a; for _,x in ipairs(require('openmw.nearby').actors) do if x.id == '%s' then a = x end end; require('openmw.types').Item.itemData(require('openmw.types').Actor.getEquipment(a, %d)).condition = 1" % [nsid, slot])
+		var e_other = LS("player", "local a; for _,x in ipairs(require('openmw.nearby').actors) do if x.id == '%s' then a = x end end; require('openmw.types').Item.itemData(require('openmw.types').Actor.getEquipment(a, %d)).condition = 1" % [lh.lua_object_id(nsid), slot])
 		check(e_other is Dictionary and String(e_other.get("__error", "")).contains("Only global or self"), "itemData: zapis z cudzego skryptu lokalnego – błąd")
 	else:
 		check(false, "NPC z przedmiotem o wytrzymałości w ekwipunku")

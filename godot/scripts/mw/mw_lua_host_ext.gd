@@ -74,10 +74,28 @@ func _init(lua_host) -> void:
 	host = lua_host
 	main = lua_host.main
 
+var content = null              # openmw.content / rekordy w układzie Lua (mw_lua_content.gd)
+var postprocessing = null       # openmw.postprocessing (mw_postprocessing.gd)
+
 func call_op(op: String, args: Array) -> Variant:
 	var dot := op.find(".")
 	var ns := op.substr(0, dot) if dot > 0 else op
+	match op:
+		"obj.boundingBox": return _bounding_box(String(args[0]))
+		"cell.pathgrid": return _cell_pathgrid(String(args[0]))
+		"land.heightAt": return _land_height(float(args[0]), float(args[1]))
+		"land.textureAt": return _land_texture(float(args[0]), float(args[1]))
+		"dialogue.ids": return _dialogue_ids(String(args[0]))
+		"dialogue.get": return _dialogue_get(String(args[0]))
 	match ns:
+		"pp":
+			if postprocessing == null:
+				postprocessing = preload("res://scripts/mw/mw_postprocessing.gd").new(host)
+			return postprocessing.call_op(op, args)
+		"records", "content":
+			if content == null:
+				content = preload("res://scripts/mw/mw_lua_content.gd").new(host)
+			return content.call_op(op, args)
 		"stats": return _stats_op(op, args)
 		"actor":
 			match op:
@@ -136,8 +154,16 @@ func call_op(op: String, args: Array) -> Variant:
 		"nearby":
 			if op in ["nearby.findPath", "nearby.randomPoint", "nearby.navRay", "nearby.nearestNav"]:
 				return _nav_op(op, args)
+			if op == "nearby.castRenderingRay":
+				return cast_rendering_ray(args[0], args[1], (args[2] as Dictionary).values() if args[2] is Dictionary else args[2])
 			if op == "nearby.castRay":
 				return cast_ray(args[0], args[1], (args[2] as Dictionary).values() if args[2] is Dictionary else args[2], int(args[3]), float(args[4]))
+	if op == "actor.agentBounds":
+		var an = _actor_node(String(args[0]))
+		var nmv = main.get("navmesh")
+		var b: Dictionary = nmv.agent_bounds_of(an) if nmv != null else {"shape": 0, "half": MWNavmesh.PATHFIND_HALF}
+		var hh: Vector3 = b.half
+		return [int(b.shape), [hh.x, hh.y, hh.z]]
 	if op == "actor.inProcessingRange":
 		var n = _actor_node(String(args[0]))
 		if n == null:
@@ -409,7 +435,26 @@ func _nav_layers(flags: int) -> int:
 		l |= MWNavmesh.LAYER_WATER
 	if flags & 4:
 		l |= MWNavmesh.LAYER_DOOR
+	if flags & 8:
+		l |= MWNavmesh.LAYER_PATHGRID
 	return l
+
+## Opcje agentBounds (indeks 5) i areaCosts (indeks 6) wywołania nawigacji → mapa zapytania MWNavmesh.query_map.
+func _nav_query(nm, key: String, args: Array) -> Dictionary:
+	var shape: int = nm.default_shape()
+	var half: Vector3 = MWNavmesh.PATHFIND_HALF
+	if args.size() > 5 and args[5] is Array:
+		var b: Array = args[5]
+		if b.size() > 0 and b[0] != null:
+			shape = int(b[0])
+		if b.size() > 1 and b[1] is Array:
+			half = _v(b[1])
+	var costs := {}
+	if args.size() > 6 and args[6] is Dictionary:
+		for k in ["ground", "water", "door", "pathgrid"]:
+			if (args[6] as Dictionary).get(k) != null:
+				costs[k] = maxf(0.0, float(args[6][k]))
+	return nm.query_map(key, shape, half, costs)
 
 func _v(a: Array) -> Vector3:
 	return Vector3(float(a[0]), float(a[1]), float(a[2]))
@@ -417,10 +462,14 @@ func _v(a: Array) -> Vector3:
 func _nav_op(op: String, args: Array) -> Variant:
 	var nm = main.get("navmesh")
 	var key: String = host._player_cell_key()
-	var ready: bool = nm != null and nm.enabled and nm.has_cell(key)
+	var nq: Dictionary = _nav_query(nm, key, args) if nm != null else {"state": "no_navmesh"}
+	var ready: bool = String(nq.state) == "ok"
+	var qmap: RID = nq.get("map", RID())
 	var layers := _nav_layers(int(args[2]))
 	match op:
 		"nearby.findPath":
+			if String(nq.state) == "pending":
+				return [3, []]                                  # siatka granic agenta w budowie – StartPolygonNotFound
 			if not ready:
 				return [2, []]                                  # NavMeshNotFound
 			var pts := [_v(args[0])]
@@ -430,9 +479,7 @@ func _nav_op(op: String, args: Array) -> Variant:
 			var path: Array = []
 			var status := 0
 			for i in pts.size() - 1:
-				var r: Dictionary = nm.find_path(key, pts[i], pts[i + 1], layers)
-				if String(r.status) == "not_found":
-					return [2, []]
+				var r: Dictionary = nm.find_path_on(qmap, pts[i], pts[i + 1], layers)
 				var seg: Array = r.path
 				if seg.is_empty():
 					return [3, []]                              # StartPolygonNotFound
@@ -448,7 +495,7 @@ func _nav_op(op: String, args: Array) -> Variant:
 		"nearby.nearestNav":
 			if not ready:
 				return null
-			var m: RID = nm._map_for(key)
+			var m: RID = qmap
 			var p := _v(args[0])
 			var q := NavigationServer3D.map_get_closest_point(m, MWCoords.mw_to_godot(p))
 			var qm := MWCoords.godot_to_mw(q)
@@ -459,24 +506,24 @@ func _nav_op(op: String, args: Array) -> Variant:
 		"nearby.randomPoint":
 			if not ready:
 				return null
-			var m: RID = nm._map_for(key)
+			var m: RID = qmap
 			var c := _v(args[0])
 			var rad := float(args[1])
 			for _i in 24:
 				var a := randf() * TAU
 				var d := sqrt(randf()) * rad
 				var cand := c + Vector3(cos(a) * d, sin(a) * d, 0.0)
-				var q := MWCoords.godot_to_mw(NavigationServer3D.map_get_closest_point(m, MWCoords.mw_to_godot(cand)))
-				if Vector2(q.x - c.x, q.y - c.y).length() > rad:
+				var qp := MWCoords.godot_to_mw(NavigationServer3D.map_get_closest_point(m, MWCoords.mw_to_godot(cand)))
+				if Vector2(qp.x - c.x, qp.y - c.y).length() > rad:
 					continue
-				var r: Dictionary = nm.find_path(key, c, q, layers)
+				var r: Dictionary = nm.find_path_on(m, c, qp, layers)
 				if String(r.status) == "ok":
-					return [q.x, q.y, q.z]
+					return [qp.x, qp.y, qp.z]
 			return null
 		"nearby.navRay":
 			if not ready:
 				return null
-			var m: RID = nm._map_for(key)
+			var m: RID = qmap
 			var a := _v(args[0])
 			var b := _v(args[1])
 			var start := MWCoords.godot_to_mw(NavigationServer3D.map_get_closest_point(m, MWCoords.mw_to_godot(a)))
@@ -488,10 +535,10 @@ func _nav_op(op: String, args: Array) -> Variant:
 			for i in range(1, steps + 1):
 				var t := float(i) / steps
 				var want := a.lerp(b, t)
-				var q := MWCoords.godot_to_mw(NavigationServer3D.map_get_closest_point(m, MWCoords.mw_to_godot(want)))
-				if Vector2(q.x - want.x, q.y - want.y).length() > MWNavmesh.CELL_SIZE:
+				var qp := MWCoords.godot_to_mw(NavigationServer3D.map_get_closest_point(m, MWCoords.mw_to_godot(want)))
+				if Vector2(qp.x - want.x, qp.y - want.y).length() > MWNavmesh.CELL_SIZE:
 					return [last.x, last.y, last.z]
-				last = q
+				last = qp
 			return [last.x, last.y, last.z]
 	return NOPE
 
@@ -606,6 +653,178 @@ func cast_ray(from_a: Array, to_a: Array, ignore: Array, collision_type: int, ra
 	return [true, [p.x, p.y, p.z], [nrm.x, nrm.y, nrm.z], best[3]]
 
 # =============================================================================================================
+# nearby.castRenderingRay (World::castRenderingRay → RenderingManager::castRay, LineSegmentIntersector MODEL,
+# LIMIT_NEAREST): przecięcie z trójkątami widocznej geometrii wczytanych komórek (obiekty, teren), aktorów
+# (siatki ze skórą – wierzchołki w bieżącej pozie szkieletu) i gracza. Maska jak getIntersectionVisitor: bez
+# nieba, efektów (mw_vfx), wody, roślinności (groundcover), debugowania. hitObject – obiekt świata węzła.
+# =============================================================================================================
+
+var _faces_cache := {}          # RID siatki → PackedVector3Array trójkątów (bez skóry)
+
+func cast_rendering_ray(from_a: Array, to_a: Array, ignore: Array) -> Variant:
+	var from := MWCoords.mw_to_godot(Vector3(float(from_a[0]), float(from_a[1]), float(from_a[2])))
+	var to := MWCoords.mw_to_godot(Vector3(float(to_a[0]), float(to_a[1]), float(to_a[2])))
+	var dir := to - from
+	if dir.length_squared() < 1e-12:
+		return null
+	host._rebuild_nodes()
+	var ignored: Array = []
+	for id in ignore:
+		var n = main.player if String(id) == "player" else host._nodes.get(String(id))
+		if n is Node:
+			ignored.append(n)
+	var roots: Array = []
+	for k in main.loaded:
+		if main.loaded[k] != null:
+			roots.append(main.loaded[k])
+	if main.player != null:
+		roots.append(main.player)
+	if main.get("ai") != null and main.ai != null:
+		for n in main.ai.actor_nodes():
+			if not roots.has(n) and not roots.any(func(r): return (r as Node).is_ancestor_of(n)):
+				roots.append(n)
+	var seg_box := AABB(from, Vector3.ZERO).expand(to)
+	var best_t := INF
+	var best: Array = []
+	for r in roots:
+		for mi in (r as Node).find_children("*", "MeshInstance3D", true, false):
+			var m := mi as MeshInstance3D
+			if m.mesh == null or not m.is_visible_in_tree() or not _render_ray_mask(m):
+				continue
+			if ignored.any(func(ig): return ig == m or (ig as Node).is_ancestor_of(m)):
+				continue
+			var wb: AABB = m.global_transform * m.get_aabb()
+			if not wb.grow(0.01).intersects(seg_box.grow(0.01)):
+				continue
+			var hit = _ray_mesh(m, from, dir)
+			if hit != null and float(hit[0]) < best_t:
+				best_t = float(hit[0])
+				best = [m, hit[1]]
+	if best.is_empty():
+		return null
+	var p := MWCoords.godot_to_mw(from + dir * best_t)
+	var nrm: Vector3 = best[1]
+	if nrm.dot(dir) > 0.0:
+		nrm = -nrm
+	nrm = Vector3(nrm.x, -nrm.z, nrm.y)
+	return [true, [p.x, p.y, p.z], [nrm.x, nrm.y, nrm.z], _render_ray_object(best[0])]
+
+## Maska przecięcia: warstwy wody i roślinności, efekty i węzły pomocnicze pominięte.
+func _render_ray_mask(m: MeshInstance3D) -> bool:
+	const WR := preload("res://scripts/mw/mw_water_reflection.gd")
+	if m.layers & (WR.LAYER_WATER | WR.LAYER_GROUNDCOVER):
+		return false
+	var n: Node = m
+	while n != null and n != main:
+		if n.is_in_group("mw_vfx"):
+			return false
+		n = n.get_parent()
+	return true
+
+## Najbliższe przecięcie odcinka from + dir·t (t ∈ [0, 1]) z trójkątami siatki: [t, normalna świata] albo null.
+func _ray_mesh(m: MeshInstance3D, from: Vector3, dir: Vector3) -> Variant:
+	var tris := _world_triangles(m)
+	var best := INF
+	var nb := Vector3.ZERO
+	var i := 0
+	while i + 2 < tris.size():
+		var a: Vector3 = tris[i]
+		var b: Vector3 = tris[i + 1]
+		var c: Vector3 = tris[i + 2]
+		i += 3
+		var e1 := b - a
+		var e2 := c - a
+		var pv := dir.cross(e2)
+		var det := e1.dot(pv)
+		if absf(det) < 1e-12:
+			continue
+		var inv := 1.0 / det
+		var tv := from - a
+		var u := tv.dot(pv) * inv
+		if u < 0.0 or u > 1.0:
+			continue
+		var qv := tv.cross(e1)
+		var v := dir.dot(qv) * inv
+		if v < 0.0 or u + v > 1.0:
+			continue
+		var t := e2.dot(qv) * inv
+		if t >= 0.0 and t <= 1.0 and t < best:
+			best = t
+			nb = e1.cross(e2).normalized()
+	return [best, nb] if best < INF else null
+
+## Trójkąty siatki w układzie świata; siatka ze skórą – skinning na CPU w bieżącej pozie szkieletu
+## (jak przecięcie z RigGeometry po aktualizacji wierzchołków w OSG).
+func _world_triangles(m: MeshInstance3D) -> PackedVector3Array:
+	var xf := m.global_transform
+	var skel: Skeleton3D = m.get_node_or_null(m.skeleton) as Skeleton3D if m.skin != null else null
+	var out := PackedVector3Array()
+	if skel == null:
+		var rid := m.mesh.get_rid()
+		var faces: PackedVector3Array = _faces_cache.get(rid, PackedVector3Array())
+		if faces.is_empty():
+			faces = m.mesh.get_faces()
+			_faces_cache[rid] = faces
+		out.resize(faces.size())
+		for k in faces.size():
+			out[k] = xf * faces[k]
+		return out
+	var skin := m.skin
+	var binds := []
+	for bi in skin.get_bind_count():
+		var bone := skin.get_bind_bone(bi)
+		if bone < 0:
+			bone = skel.find_bone(skin.get_bind_name(bi))
+		var bt := skel.global_transform * (skel.get_bone_global_pose(bone) if bone >= 0 else Transform3D()) * skin.get_bind_pose(bi)
+		binds.append(bt)
+	for si in m.mesh.get_surface_count():
+		var arr := m.mesh.surface_get_arrays(si)
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var bones = arr[Mesh.ARRAY_BONES]
+		var weights = arr[Mesh.ARRAY_WEIGHTS]
+		var idx = arr[Mesh.ARRAY_INDEX]
+		var per := 4
+		if bones != null and verts.size() > 0 and bones.size() >= verts.size() * 8:
+			per = 8
+		var sk := PackedVector3Array()
+		sk.resize(verts.size())
+		for vi in verts.size():
+			if bones == null or weights == null or bones.size() < (vi + 1) * per:
+				sk[vi] = xf * verts[vi]
+				continue
+			var acc := Vector3.ZERO
+			var wsum := 0.0
+			for j in per:
+				var w := float(weights[vi * per + j])
+				if w <= 0.0:
+					continue
+				var bidx := int(bones[vi * per + j])
+				if bidx < binds.size():
+					acc += (binds[bidx] as Transform3D) * verts[vi] * w
+					wsum += w
+			sk[vi] = acc / wsum if wsum > 0.0 else xf * verts[vi]
+		if idx != null and idx.size() > 0:
+			for k in idx:
+				out.append(sk[k])
+		else:
+			out.append_array(sk)
+	return out
+
+## Obiekt świata przecięcia (getIntersectionResult: PtrHolder na ścieżce węzłów) – sid albo null (teren, statyka
+## bez referencji Lua).
+func _render_ray_object(m: Node) -> Variant:
+	var n: Node = m
+	while n != null and n != main:
+		if n == main.player:
+			return "player"
+		if n.has_meta("mw_sid"):
+			return String(n.get_meta("mw_sid"))
+		if String(n.name).begins_with("Terrain_"):
+			return null
+		n = n.get_parent()
+	return null
+
+# =============================================================================================================
 # AI (localscripts.cpp: _isFleeing, _getActiveAiPackage, _iterateAndFilterAiSequence, _startAi*) – MWAi
 # =============================================================================================================
 
@@ -710,6 +929,7 @@ func _ai_op(op: String, args: Array) -> Variant:
 # openmw.debug – przełączniki konsoli portu
 # =============================================================================================================
 
+var nav_mesh_render_mode := 0    # openmw.debug.setNavMeshRenderMode (Settings::NavMeshRenderMode)
 const RENDER_MODES := ["CollisionDebug", "Wireframe", "Pathgrid", "Water", "Scene", "NavMesh", "ActorsPaths", "RecastMesh"]
 
 func _debug_op(op: String, args: Array) -> Variant:
@@ -727,6 +947,11 @@ func _debug_op(op: String, args: Array) -> Variant:
 				"ai": main.ai.enabled = not main.ai.enabled
 				"collision": main.toggle_collision()
 				"mwscript": main.scripts_enabled = not main.scripts_enabled
+			return null
+		"debug.navMeshMode":
+			# Settings::NavMeshRenderMode: port nie rysuje trybu NavMesh (toggleRenderMode zgłasza ostrzeżenie),
+			# wartość jest tylko zapamiętywana
+			nav_mesh_render_mode = int(args[0])
 			return null
 		"debug.state":
 			match String(args[0]):
@@ -775,9 +1000,20 @@ func _load_gmst_layers() -> void:
 
 ## core.getGMST: fallback (nadpisuje) → rekord GMST → wartość domyślna esmfallbacks.lua
 func gmst_value(id: String) -> Variant:
+	var k := id.to_lower()
+	if main.has_method("lua_owns") and main.lua_owns("esm_fallbacks"):
+		# esmfallbacks.lua (LOAD) zapisało wartości domyślne i [Fallback] jako GMST – tylko magazyn rekordów
+		var lr: Dictionary = host._record("gmst", k)
+		if lr.is_empty():
+			return null
+		match String(lr.get("type", "")):
+			"float": return float(lr.value)
+			"int", "short", "long": return int(lr.value)
+		return lr.get("value", "")
 	if _gmst_defaults == null:
 		_load_gmst_layers()
-	var k := id.to_lower()
+	if main.has_method("mechanic_ran"):
+		main.mechanic_ran("esm_fallbacks", "gdscript")
 	if _fallback_gmst.has(k):
 		return _fallback_gmst[k]
 	var r: Dictionary = host._record("gmst", k)
@@ -2117,3 +2353,136 @@ func _anim_op(op: String, args: Array) -> Variant:
 				float(o.get("startPoint", 0.0)), int(o.get("loops", 0)), force_loop)
 			return null
 	return NOPE
+
+# =============================================================================================================
+# core.GameObject.getBoundingBox, core.Cell.pathGrid, core.land (blok C)
+# =============================================================================================================
+
+## RenderingManager::getCullSafeBoundingBox: AABB świata (MW) widocznych siatek węzła obiektu → [środek, połowa].
+func _bounding_box(id: String) -> Variant:
+	host._rebuild_nodes()
+	var n = main.player if id == "player" else host._nodes.get(id)
+	if not (n is Node3D):
+		return null
+	var have := false
+	var lo := Vector3.ZERO
+	var hi := Vector3.ZERO
+	for mi in (n as Node).find_children("*", "VisualInstance3D", true, false):
+		var vi := mi as VisualInstance3D
+		if not vi.is_visible_in_tree():
+			continue
+		var wb: AABB = vi.global_transform * vi.get_aabb()
+		for k in 8:
+			var p := MWCoords.godot_to_mw(wb.get_endpoint(k))
+			if not have:
+				lo = p
+				hi = p
+				have = true
+			else:
+				lo = lo.min(p)
+				hi = hi.max(p)
+	if not have:
+		var p := MWCoords.godot_to_mw((n as Node3D).global_position)
+		return [p.x, p.y, p.z, 0.0, 0.0, 0.0]
+	var c := (lo + hi) * 0.5
+	var h := (hi - lo) * 0.5
+	return [c.x, c.y, c.z, h.x, h.y, h.z]
+
+## ESM::Pathgrid komórki: punkty względem początku komórki (zewnętrzna – róg południowo-zachodni), flagi auto,
+## krawędzie z rekordu; nil – brak siatki albo pusta.
+func _cell_pathgrid(cell_id: String) -> Variant:
+	var key: String = host._cell_key(cell_id)
+	var c: Dictionary = main.db.get_cell(key) if not main.db.find_cell(key).is_empty() else {}
+	var pg: Dictionary = c.get("pathgrid", {})
+	var pts: Array = pg.get("points", [])
+	if pts.is_empty():
+		return null
+	var ox := 0.0
+	var oy := 0.0
+	if key.begins_with("ext:"):
+		var g := key.substr(4).split(",")
+		ox = float(g[0]) * 8192.0
+		oy = float(g[1]) * 8192.0
+	var rel := []
+	for p in pts:
+		rel.append([float(p[0]) - ox, float(p[1]) - oy, float(p[2])])
+	return {"points": rel, "auto": pg.get("auto", []), "edges": pg.get("edges", [])}
+
+func _land_terrain(gx: int, gy: int) -> Variant:
+	var key: String = main.db.exterior_key(Vector2i(gx, gy))
+	var c: Dictionary = main.db.find_cell(key)
+	if c.is_empty():
+		if main.db.exterior_in_data(Vector2i(gx, gy)) and main.db.esm_exteriors != null:
+			return "Terrain of cell %d,%d is not in the converted data" % [gx, gy]
+		return {}                                   # komórka bez danych: teren domyślny (ESM::Land::DEFAULT_HEIGHT)
+	var full: Dictionary = main.db.get_cell(key)
+	if full.get("terrain") == null:
+		return {}
+	return main.db.get_terrain(full.terrain)
+
+## World::getTerrainHeightAt (ESMTerrain::Storage::getHeightAt): wysokość terenu komórki; bez LAND – −2048.
+func _land_height(x: float, y: float) -> Variant:
+	var gx := int(floor(x / 8192.0))
+	var gy := int(floor(y / 8192.0))
+	var t = _land_terrain(gx, gy)
+	if t is String:
+		return t
+	if (t as Dictionary).is_empty() or t.get("heights_f32_b64") == null:
+		return main.db.LAND_DEFAULT_HEIGHT
+	var o: Array = t["origin_godot"]
+	var local := MWCoords.mw_to_godot(Vector3(x, y, 0.0)) - Vector3(float(o[0]), float(o[1]), float(o[2]))
+	return MWTerrain.height_at(t, local) * MWCoords.UNITS_PER_METER
+
+## landbindings getTextureAt: pozycja przesunięta o ¼ teksela (−x, +y), indeks VTEX w siatce 16×16; 0 – brak
+## wyniku (tekstura podstawowa); nazwa LTEX i plik treści rekordu LAND.
+func _land_texture(x: float, y: float) -> Variant:
+	var off := (8192.0 / 16.0) * 0.25
+	var cx := x - off
+	var cy := y + off
+	var gx := int(floor(cx / 8192.0))
+	var gy := int(floor(cy / 8192.0))
+	var t = _land_terrain(gx, gy)
+	if t is String:
+		return t
+	if (t as Dictionary).is_empty() or not t.has("vtex"):
+		return null
+	var nx := (cx - gx * 8192.0) / 8192.0
+	var ny := (cy - gy * 8192.0) / 8192.0
+	var sx := clampi(int(nx * 16.0), 0, 15)
+	var sy := clampi(int(ny * 16.0), 0, 15)
+	var v := int((t.vtex as Array)[sy * 16 + sx])
+	if v == 0:
+		return null
+	var name = (t.get("ltex_names", {}) as Dictionary).get(str(v))
+	if name == null:
+		return null
+	return [String(name), String(t.get("source", ""))]
+
+
+# --- core.dialogue (dialoguebindings.cpp): rekordy DIAL/INFO z world/records/dialogue.json ----------------------
+
+const DIAL_TYPE_NAMES := ["topic", "voice", "greeting", "persuasion", "journal"]
+
+func _dialogue_data() -> Dictionary:
+	if main.get("dialogue") == null or main.dialogue == null:
+		return {}
+	return main.dialogue._load()
+
+## FilteredDialogueStore: identyfikatory dialogów danego typu (ESM::Dialogue::Type) w kolejności Store<Dialogue>
+## (mShared posortowane wg RefId – bez względu na wielkość liter).
+func _dialogue_ids(type_name: String) -> Array:
+	var d := _dialogue_data()
+	var out := []
+	for k in d:
+		if d[k] is Dictionary and String(d[k].get("type", "")) == type_name:
+			out.append(String(k).to_lower())
+	out.sort()
+	return out
+
+func _dialogue_get(key: String) -> Variant:
+	var d := _dialogue_data()
+	var r = d.get(key.to_lower())
+	if not (r is Dictionary):
+		return null
+	return {"key": key.to_lower(), "name": String(r.get("id", key)), "type": String(r.get("type", "")),
+		"infos": r.get("infos", [])}

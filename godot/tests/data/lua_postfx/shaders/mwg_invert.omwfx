@@ -1,0 +1,37 @@
+// Etap 11B blok D (test_lua_postfx): odwrócenie kolorów z mieszaniem (uniform niestatyczny)
+uniform_float uMix {
+    default = 1.0;
+    min = 0.0;
+    max = 1.0;
+    static = false;
+}
+
+uniform_vec3 uTint {
+    default = vec3(1.0, 1.0, 1.0);
+    static = false;
+}
+
+uniform_float uWeights {
+    default = 0.5;
+    size = 3;
+    static = false;
+}
+
+fragment main {
+    omw_In vec2 omw_TexCoord;
+
+    void main()
+    {
+        vec4 color = omw_GetLastShader(omw_TexCoord);
+        float w = uWeights[0] + uWeights[1] + uWeights[2];
+        color.rgb = mix(color.rgb, vec3(1.0) - color.rgb, uMix) * uTint;
+        omw_FragColor = vec4(color.rgb * (w > 0.0 ? 1.0 : 0.0), color.a);
+    }
+}
+
+technique {
+    description = "Invert test";
+    author = "MWGodot";
+    version = "1.0";
+    passes = main;
+}

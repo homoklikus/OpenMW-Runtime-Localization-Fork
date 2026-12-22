@@ -79,12 +79,12 @@ func _run() -> void:
 	check(G("return require('openmw.core').getGMST('fAlarmRadius')") == 2000, "core.getGMST float")
 	check(G("return require('openmw.core').getGMST('fNoSuchSetting') == nil") == true, "core.getGMST brak → nil")
 	check(eq(G("local c = require('openmw.core').contentFiles; return {c.has('MWG_ACTORS.ESP'), c.indexOf('mwg_actors.esp'), #c.list}"),
-		[true, 3, 4]), "core.contentFiles (%s)" % [G("local c = require('openmw.core').contentFiles; return {c.has('MWG_ACTORS.ESP'), c.indexOf('mwg_actors.esp'), #c.list}")])
+		[true, 4, 6]), "core.contentFiles – builtin.omwscripts, ESM, .omwscripts moda jak World::getContentFiles (%s)" % [G("local c = require('openmw.core').contentFiles; return {c.has('MWG_ACTORS.ESP'), c.indexOf('mwg_actors.esp'), #c.list}")])
 	check(G("return require('openmw.core').isWorldPaused()") == false, "core.isWorldPaused")
 	check(G("return require('openmw.core').getRealFrameDuration == nil") == true, "core.getRealFrameDuration brak w global")
 	# --- obiekty ----------------------------------------------------------------------------------------------
 	var code_obj := "local w = require('openmw.world'); local T = require('openmw.types'); local o; " + \
-		"for _, a in ipairs(w.activeActors) do if a.id == '%s' then o = a end end; " % guard
+		"for _, a in ipairs(w.activeActors) do if a.id == '%s' then o = a end end; " % main.lua_host.lua_object_id(guard)
 	var oi = G(code_obj + "return {o.recordId, o.type == T.NPC, T.Actor.objectIsInstance(o), T.Creature.objectIsInstance(o), o.contentFile, o.count, o.enabled, o.cell.name, o:isValid(), tostring(o):find('synth_guard') ~= nil}")
 	check(str(oi) == str(["synth_guard", true, true, false, "mwg_actors.esp", 1, true, "Synthville", true, true]), "pola GameObject (%s)" % [oi])
 	var pos = G(code_obj + "local p = o.position; return {p.x, p.y}")
@@ -135,12 +135,12 @@ func _run() -> void:
 	check(gv is Array and int(gv[0]) == 7 and gv[1] == false and gv.size() == 2, "mwscript.getGlobalVariables (%s)" % [gv])
 	check(int(main.scripts.get_global("synthbroken")) == 7, "zmienna globalna zapisana w MWScript")
 	# --- zdarzenia: kolejka do następnej klatki, obiekty w danych ------------------------------------------------
-	G("local w = require('openmw.world'); local o; for _, a in ipairs(w.activeActors) do if a.id == '%s' then o = a end end; require('openmw.core').sendGlobalEvent('mwgtest_ping', {n = 1, target = o})" % villager)
+	G("local w = require('openmw.world'); local o; for _, a in ipairs(w.activeActors) do if a.id == '%s' then o = a end end; require('openmw.core').sendGlobalEvent('mwgtest_ping', {n = 1, target = o})" % main.lua_host.lua_object_id(villager))
 	check(_logged("ping").is_empty(), "zdarzenie globalne nie od razu")
 	await _frames(5)
 	check(_logged("ping") == ["1"], "zdarzenie globalne w następnej klatce (%s)" % [_logged("ping")])
 	var back := _logged("back")
-	check(back.size() == 1 and String(back[0]).begins_with("3 " + villager), "zdarzenie lokalne + odpowiedź (%s)" % [back])
+	check(back.size() == 1 and String(back[0]).begins_with("3 " + main.lua_host.lua_object_id(villager)), "zdarzenie lokalne + odpowiedź (%s)" % [back])
 	# --- addScript (CUSTOM) z initData ---------------------------------------------------------------------------
 	G(code_obj + "o:addScript('scripts/mwgtest/custom.lua', {value = 'x'})")
 	var hs = G(code_obj + "return {o:hasScript('scripts/mwgtest/custom.lua'), o:hasScript('scripts/mwgtest/npc.lua'), pcall(function() o:addScript('scripts/mwgtest/npc.lua') end)}")
@@ -150,10 +150,10 @@ func _run() -> void:
 	G(code_obj + "o:removeScript('scripts/mwgtest/custom.lua')")
 	check(G(code_obj + "return o:hasScript('scripts/mwgtest/custom.lua')") == false, "removeScript")
 	# --- enabled: wyłączenie → nieaktywny (onInactive) ----------------------------------------------------------
-	G("local w = require('openmw.world'); for _, a in ipairs(w.activeActors) do if a.id == '%s' then a.enabled = false end end" % villager)
+	G("local w = require('openmw.world'); for _, a in ipairs(w.activeActors) do if a.id == '%s' then a.enabled = false end end" % main.lua_host.lua_object_id(villager))
 	await _frames(4)
 	check(not main.state.is_enabled(villager), "enabled = false (opóźnione) wyłącza obiekt")
-	check(_logged("inactive").has(villager), "onInactive po wyłączeniu (%s)" % [_logged("inactive")])
+	check(_logged("inactive").has(main.lua_host.lua_object_id(villager)), "onInactive po wyłączeniu (%s)" % [_logged("inactive")])
 	# --- piaskownica -----------------------------------------------------------------------------------------------
 	check(eq(G("return {io == nil, os.execute == nil, os.exit == nil, loadstring == nil, dofile == nil, require('string') ~= nil}"),
 		[true, true, true, true, true, true]), "piaskownica: brak io, os.execute/exit, loadstring, dofile")
@@ -168,7 +168,7 @@ func _run() -> void:
 	check(lt.contains("instruction count exceeded"), "pętla nieskończona przerwana limitem instrukcji")
 	check(lt.contains("mwgtest deliberate error"), "błąd handlera zgłoszony w dzienniku")
 	check(hang_ms < 30000, "przerwanie pętli w rozsądnym czasie (%d ms)" % hang_ms)
-	G("local w = require('openmw.world'); local o; for _, a in ipairs(w.activeActors) do if a.id == '%s' then o = a end end; require('openmw.core').sendGlobalEvent('mwgtest_ping', {n = 10, target = o})" % guard)
+	G("local w = require('openmw.world'); local o; for _, a in ipairs(w.activeActors) do if a.id == '%s' then o = a end end; require('openmw.core').sendGlobalEvent('mwgtest_ping', {n = 10, target = o})" % main.lua_host.lua_object_id(guard))
 	await _frames(4)
 	check(_logged("ping").has("10"), "po przerwaniu i błędzie skrypt nadal obsługuje zdarzenia (%s)" % [_logged("ping")])
 	# --- zapis i wczytanie ----------------------------------------------------------------------------------------

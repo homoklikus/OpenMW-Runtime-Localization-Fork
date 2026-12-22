@@ -40,6 +40,52 @@ for i, n in ipairs(MAGIC_EFFECT_NAMES) do MAGIC_EFFECT_INDEX[string.lower(n)] = 
 -- efekty z argumentem (ESM::MagicEffect::TargetAttribute / TargetSkill)
 local FX_ATTR = { [17] = true, [22] = true, [74] = true, [79] = true, [85] = true }
 local FX_SKILL = { [21] = true, [26] = true, [78] = true, [83] = true, [89] = true }
+-- rekordy ESM3 w układzie Lua (records.lua) i openmw.content (content.lua) – blok C
+moduleCtx.names = { MAGIC_EFFECT_NAMES = MAGIC_EFFECT_NAMES, MAGIC_EFFECT_INDEX = MAGIC_EFFECT_INDEX,
+    MAGIC_EFFECT_GMST = MAGIC_EFFECT_GMST }
+local recordsM = loadModule('mwport.records')
+moduleCtx.records = recordsM
+local contentM = loadModule('mwport.content')
+-- magazyn rekordów tylko do odczytu (addRecordFunctionBinding: records – #, [i], [id], ipairs/pairs; record(id))
+local function luaRecordStore(tname, keyOf, luaIdOf)
+    local file = recordsM.TYPES[tname].file
+    local function ids() return host('records.ids', file) or {} end
+    local function rec(key)
+        if key == nil then return nil end
+        local raw = host('records.raw', file, key)
+        return raw and recordsM.readOnlyRecord(tname, luaIdOf(key), raw) or nil
+    end
+    local proxy
+    proxy = native.newProxy({
+        len = function() return #ids() end,
+        index = function(k)
+            if type(k) == 'number' then return rec(ids()[k]) end
+            if type(k) == 'string' then return rec(keyOf(k)) end
+        end,
+        pairs = function()
+            local l = ids()
+            return function(_, i)
+                i = i + 1
+                if l[i] ~= nil then return i, rec(l[i]) end
+            end, proxy, 0
+        end,
+        tostring = function() return '{' .. #ids() .. ' ' .. tname .. ' records}' end,
+    })
+    return proxy, function(id)
+        if type(id) ~= 'string' then error('bad argument #1 to record (string expected, got ' .. type(id) .. ')', 2) end
+        return rec(keyOf(id))
+    end
+end
+local function lowerKey(id) return string.lower(id) end
+local function sameKey(k) return k end
+local function effectKeyOf(id)
+    local idx = MAGIC_EFFECT_INDEX[string.lower(id)]
+    return idx ~= nil and tostring(idx) or nil
+end
+local function effectLuaId(k)
+    local n = MAGIC_EFFECT_NAMES[(tonumber(k) or -2) + 1]
+    return n and string.lower(n) or k
+end
 local statsM = loadModule('mwport.stats')
 local coreStatsPkg = statsM.coreStats()
 local uiM = loadModule('mwport.ui')
@@ -102,6 +148,7 @@ local function rawInfo(id)
         if i == nil then return nil end
         infoCache[id] = i
         if staticById[id] == nil then
+            i.recordId = recordsM.displayId(i.recordId)
             staticById[id] = { recordId = i.recordId, type = i.type, contentFile = i.contentFile, actor = i.actor }
         end
     end
@@ -132,6 +179,7 @@ local function invalidateObject(id) infoCache[id] = nil end
 local typePackages = {} -- nazwa typu → tabela z openmw.types (ten sam obiekt dla wszystkich kontekstów)
 local cellCache = setmetatable({}, { __mode = 'v' })
 local makeCell -- (id, kind)
+local PathGridMT -- (cellbindings.cpp ESM3_PathGrid)
 local Inventory = {} -- metatablica
 local function makeInventory(o) return setmetatable({ obj = o }, Inventory) end
 
@@ -139,7 +187,22 @@ local objGetters = {}
 local objMethods = {}
 local globalOnly = {}
 
-objGetters.id = function(o) return objectId(o) end
+-- ESM::RefNum::toString (GameObject.id): referencja z pliku treści – "0x" + szesnastkowo (indeks pliku na liście
+-- treści << 24 | numer referencji); inne obiekty (utworzone w grze, gracz) – identyfikator portu
+local contentIndex = nil
+local function luaObjectId(sid)
+    local file, n = string.match(sid, '^(.+)#(%d+)$')
+    if file == nil then return sid end
+    if contentIndex == nil then
+        contentIndex = {}
+        for i, f in ipairs(host('content.list') or {}) do contentIndex[string.lower(f)] = i - 1 end
+    end
+    local ci = contentIndex[string.lower(file)]
+    if ci == nil then return sid end
+    return string.format('0x%x', ci * 16777216 + tonumber(n))
+end
+api.luaObjectId = luaObjectId
+objGetters.id = function(o) return luaObjectId(objectId(o)) end
 objGetters.contentFile = function(o) return sinfo(o).contentFile end
 objGetters.recordId = function(o) return sinfo(o).recordId end
 objGetters.globalVariable = function(o) return info(o).globalVariable end
@@ -177,6 +240,12 @@ objGetters.owner = function(o)
 end
 
 objMethods.isValid = function(o) return host('obj.exists', objectId(o)) end
+-- objectbindings.cpp getBoundingBox: RenderingManager::getCullSafeBoundingBox – AABB świata węzła obiektu
+objMethods.getBoundingBox = function(o)
+    local b = host('obj.boundingBox', objectId(o))
+    if b == nil then return util.box(util.vector3(0, 0, 0), util.vector3(0, 0, 0)) end
+    return util.box(util.vector3(b[1], b[2], b[3]), util.vector3(b[4], b[5], b[6]))
+end
 
 objMethods.sendEvent = function(o, eventName, eventData)
     if type(eventName) ~= 'string' then argError('sendEvent', 2, 'string', type(eventName)) end
@@ -379,8 +448,8 @@ objMeta.__newindex = function(o, key, value)
 end
 objMeta.__tostring = function(o)
     local i = host('obj.info', objectId(o))
-    if i == nil then return 'object' .. objectId(o) .. ' (not found)' end
-    return (i.deleted and 'deleted object' or 'object') .. objectId(o) .. ' (' .. i.type .. ', "' .. i.recordId .. '")'
+    if i == nil then return 'object' .. luaObjectId(objectId(o)) .. ' (not found)' end
+    return (i.deleted and 'deleted object' or 'object') .. luaObjectId(objectId(o)) .. ' (' .. i.type .. ', "' .. i.recordId .. '")'
 end
 native.setObjectMeta(objMeta)
 
@@ -463,6 +532,29 @@ end
 -- Komórki (cellbindings.cpp)
 -- --------------------------------------------------------------------------------------------------------------
 local Cell = {}
+PathGridMT = {
+    __index = {
+        -- getPoints: punkty (autoGenerated = mAutogenerated == 0 jak w OpenMW, relativePosition względem początku
+        -- komórki) i połączenia z każdej krawędzi w obie strony
+        getPoints = function(g)
+            local pg = rawget(g, '_pg')
+            local points = {}
+            for i, p in ipairs(pg.points) do
+                points[i] = { autoGenerated = (pg.auto and pg.auto[i] or 0) == 0,
+                    relativePosition = util.vector3(p[1], p[2], p[3]), connections = {} }
+            end
+            for _, e in ipairs(pg.edges) do
+                local p1, p2 = points[e[1] + 1], points[e[2] + 1]
+                if p1 and p2 then
+                    p1.connections[#p1.connections + 1] = p2
+                    p2.connections[#p2.connections + 1] = p1
+                end
+            end
+            return points
+        end,
+    },
+    __tostring = function(g) return 'ESM3_PathGrid["' .. tostring(rawget(g, '_cell')) .. '"]' end,
+}
 local cellGetters = {
     name = function(c) return c.__info.name end,
     id = function(c) return c.__info.id end,
@@ -475,6 +567,14 @@ local cellGetters = {
     hasWater = function(c) return c.__info.hasWater end,
     waterLevel = function(c) return c.__info.waterLevel end,
     hasSky = function(c) return c.__info.hasSky end,
+    -- translateCellName: port nie wczytuje plików .cel (lokalizacje nazw komórek) – nazwa z rekordu
+    displayName = function(c) return c.__info.name end,
+    -- ESM3_PathGrid (cellbindings.cpp): nil, gdy komórka nie ma siatki albo siatka jest pusta
+    pathGrid = function(c)
+        local pg = host('cell.pathgrid', rawget(c, '__cellId'))
+        if pg == nil then return nil end
+        return setmetatable({ _pg = pg, _cell = c.__info.id }, PathGridMT)
+    end,
 }
 Cell.__index = function(c, key)
     local g = cellGetters[key]
@@ -612,7 +712,28 @@ local function checkType(tname, o, fn)
     return i
 end
 
+-- typy z createRecordDraft/world.createRecord (worldbindings.cpp) obsługiwane przez records.lua
+local CREATABLE = { Activator = true, Book = true, Door = true, Light = true, Miscellaneous = true, Potion = true,
+    Probe = true, Static = true, Spell = true, Enchantment = true }
 local function addRecordAccess(t, tname)
+    if recordsM.TYPES[tname] ~= nil and recordsM.TYPES[tname].object ~= nil then
+        -- typy z pełnym układem pól (records.lua): Activator, Book, Door, Ingredient, Light, Miscellaneous, Potion,
+        -- Probe, Static
+        local records, byId = luaRecordStore(tname, lowerKey, sameKey)
+        t.record = function(objOrId)
+            if isObject(objOrId) then
+                local i = checkType(tname, objOrId, 'record')
+                return byId(i.recordId)
+            end
+            if type(objOrId) ~= 'string' then argError('record', 1, 'GameObject or string', type(objOrId)) end
+            return byId(objOrId)
+        end
+        t.records = records
+        if CREATABLE[tname] then
+            t.createRecordDraft = function(tbl) return recordsM.draft(tname, tbl, contentM.mutableRaw) end
+        end
+        return
+    end
     t.record = function(objOrId)
         if isObject(objOrId) then
             local i = checkType(tname, objOrId, 'record')
@@ -837,6 +958,13 @@ local function makeActorFunctions(T)
         return host('actor.canMove', objectId(o))
     end
     -- MechanicsManager::isActorInActorsProcessingRange (odległość od gracza ≤ zasięg przetwarzania aktorów)
+    -- types/actor.cpp: getPathfindingAgentBounds(LObject) – World::getPathfindingAgentBounds
+    T.getPathfindingAgentBounds = function(o)
+        if not isObject(o) then argError('getPathfindingAgentBounds', 1, 'LObject', type(o)) end
+        if objectKind(o) == K_GLOBAL then argError('getPathfindingAgentBounds', 1, 'LObject', 'GObject') end
+        local r = host('actor.agentBounds', objectId(o))
+        return { shapeType = r[1], halfExtents = vec3(r[2]) }
+    end
     T.isInActorsProcessingRange = function(o)
         checkType('Actor', o, 'isInActorsProcessingRange')
         return host('actor.inProcessingRange', objectId(o))
@@ -1008,6 +1136,8 @@ local function makeTypes()
     end
 
     local Creature = newType('Creature')
+    -- ESM::Creature::Type
+    Creature.TYPE = strictReadOnly({ Creatures = 0, Daedra = 1, Undead = 2, Humanoid = 3 })
     Creature.baseType = Actor
     makeActorFunctions(Creature)
     addRecordAccess(Creature, 'Creature')
@@ -1085,6 +1215,17 @@ local function makeTypes()
         LGauntlet = 6, RGauntlet = 7, Shield = 8, LBracer = 9, RBracer = 10 })
     types.Clothing.TYPE = strictReadOnly({ Pants = 0, Shoes = 1, Shirt = 2, Belt = 3, Robe = 4, RGlove = 5,
         LGlove = 6, Skirt = 7, Ring = 8, Amulet = 9 })
+    -- ESM::Apparatus::AppaType
+    types.Apparatus.TYPE = strictReadOnly({ MortarPestle = 0, Alembic = 1, Calcinator = 2, Retort = 3 })
+    -- types.Book.SKILL (przestarzałe w OpenMW, nadal obecne): identyfikator umiejętności → ten sam identyfikator
+    do
+        local sk = {}
+        for _, n in ipairs({ 'block', 'armorer', 'mediumarmor', 'heavyarmor', 'bluntweapon', 'longblade', 'axe', 'spear',
+            'athletics', 'enchant', 'destruction', 'alteration', 'illusion', 'conjuration', 'mysticism', 'restoration',
+            'alchemy', 'unarmored', 'security', 'sneak', 'acrobatics', 'lightarmor', 'shortblade', 'marksman',
+            'mercantile', 'speechcraft', 'handtohand' }) do sk[n] = n end
+        types.Book.SKILL = strictReadOnly(sk)
+    end
     types.Weapon.TYPE = strictReadOnly({ ShortBladeOneHand = 0, LongBladeOneHand = 1, LongBladeTwoHand = 2,
         BluntOneHand = 3, BluntTwoClose = 4, BluntTwoWide = 5, SpearTwoWide = 6, AxeOneHand = 7, AxeTwoHand = 8,
         MarksmanBow = 9, MarksmanCrossbow = 10, MarksmanThrown = 11, Arrow = 12, Bolt = 13 })
@@ -1128,6 +1269,79 @@ local function makeTypes()
         local t = newType(tname)
         addRecordAccess(t, tname)
     end
+    -- types/levelledlist.cpp: LevelledCreature (CreatureLevList). Rekordów nie buforujemy – AddToLevCreature /
+    -- RemoveFromLevCreature podmieniają listę (ESMStore::overrideRecord), a record() w OpenMW zwraca bieżący rekord.
+    local LevItemMT = {
+        __index = function(it, k) return rawget(it, '_f')[k] end,
+        __newindex = function() error('ESM3_LevelledListItem is read-only', 2) end,
+        __tostring = function(it)
+            local f = rawget(it, '_f')
+            return 'ESM3_LevelledListItem["' .. f.id .. '", ' .. tostring(f.level) .. ']'
+        end,
+    }
+    local LevListMT = {}
+    local LEVLIST_FIELDS = { id = true, chanceNone = true, calculateFromAllLevels = true }
+    LevListMT.__index = function(r, k)
+        local f = rawget(r, '_f')
+        if LEVLIST_FIELDS[k] then return f[k] end
+        if k == 'creatures' then
+            local res = {}
+            for i, it in ipairs(f.creatures) do res[i] = setmetatable({ _f = it }, LevItemMT) end
+            return res
+        end
+        if k == 'getRandomId' then
+            return function(self, level)
+                if type(self) ~= 'table' or getmetatable(self) ~= LevListMT then argError('getRandomId', 1, 'ESM3_CreatureLevelledList', type(self)) end
+                if type(level) ~= 'number' then argError('getRandomId', 2, 'number', type(level)) end
+                return host('levc.randomId', rawget(self, '_f').id, math.floor(level))
+            end
+        end
+        return nil
+    end
+    LevListMT.__newindex = function() error('ESM3_CreatureLevelledList is read-only', 2) end
+    LevListMT.__tostring = function(r) return 'ESM3_CreatureLevelledList["' .. rawget(r, '_f').id .. '"]' end
+    local function levRecord(id)
+        local d = host('record.get', 'LevelledCreature', id)
+        if d == nil then return nil end
+        return setmetatable({ _f = d }, LevListMT)
+    end
+    local LevC = newType('LevelledCreature')
+    LevC.record = function(objOrId)
+        if isObject(objOrId) then
+            local i = checkType('LevelledCreature', objOrId, 'record')
+            return levRecord(i.recordId)
+        end
+        if type(objOrId) ~= 'string' then argError('record', 1, 'GameObject or string', type(objOrId)) end
+        return levRecord(string.lower(objOrId))
+    end
+    do
+        local ids = nil
+        local function load()
+            if ids == nil then ids = host('record.ids', 'LevelledCreature') or {} end
+            return ids
+        end
+        local proxy
+        proxy = native.newProxy({
+            len = function() return #load() end,
+            index = function(k)
+                if type(k) == 'number' then
+                    local id = load()[k]
+                    return id and levRecord(id) or nil
+                elseif type(k) == 'string' then
+                    return levRecord(string.lower(k))
+                end
+            end,
+            pairs = function()
+                local l = load()
+                return function(_, i)
+                    i = i + 1
+                    if l[i] ~= nil then return i, levRecord(l[i]) end
+                end, proxy, 0
+            end,
+            tostring = function() return '{' .. #load() .. ' LevelledCreature records}' end,
+        })
+        LevC.records = proxy
+    end
     -- types.cpp: typy ESM4 (Oblivion/Skyrim/Fallout 4). Port wczytuje wyłącznie ESM3 (Morrowind), więc nie ma
     -- obiektów ani rekordów tych typów: objectIsInstance zawsze false, magazyn rekordów pusty, record → nil – tak
     -- samo jak OpenMW bez plików ESM4. Potrzebne m.in. scripts/omw/activationhandlers.lua (handlery ESM4Door/Book).
@@ -1160,18 +1374,207 @@ end
 -- --------------------------------------------------------------------------------------------------------------
 -- openmw.core (corebindings.cpp)
 -- --------------------------------------------------------------------------------------------------------------
--- magicbindings.cpp initCoreMagicBindings: stałe (RANGE, SPELL_TYPE, ENCHANTMENT_TYPE, EFFECT_TYPE). Magazyny
--- rekordów czarów, zaklęć i efektów (spells/enchantments/effects) – jeszcze nie przeniesione (brak pól w tabeli).
+-- magicbindings.cpp initCoreMagicBindings: stałe (RANGE, SPELL_TYPE, ENCHANTMENT_TYPE, EFFECT_TYPE) i magazyny
+-- rekordów czarów, zaklęć i efektów (spells/enchantments/effects – records.lua, magictypebindings.cpp).
 local coreMagicPkg
 do
     local effectType = {}
     for _, n in ipairs(MAGIC_EFFECT_NAMES) do effectType[n] = string.lower(n) end
+    local spellsRecords, spellRecord = luaRecordStore('Spell', lowerKey, sameKey)
+    local enchRecords, enchRecord = luaRecordStore('Enchantment', lowerKey, sameKey)
+    local effRecords, effRecord = luaRecordStore('MagicEffect', effectKeyOf, effectLuaId)
     coreMagicPkg = readOnly({
+        spells = readOnly({ records = spellsRecords, record = spellRecord,
+            createRecordDraft = function(t) return recordsM.draft('Spell', t, contentM.mutableRaw) end }),
+        enchantments = readOnly({ records = enchRecords, record = enchRecord,
+            createRecordDraft = function(t) return recordsM.draft('Enchantment', t, contentM.mutableRaw) end }),
+        effects = readOnly({ records = effRecords, record = effRecord }),
         RANGE = strictReadOnly({ Self = 0, Touch = 1, Target = 2 }),
         SPELL_TYPE = strictReadOnly({ Spell = 0, Ability = 1, Blight = 2, Disease = 3, Curse = 4, Power = 5 }),
         ENCHANTMENT_TYPE = strictReadOnly({ CastOnce = 0, CastOnStrike = 1, CastOnUse = 2, ConstantEffect = 3 }),
         EFFECT_TYPE = strictReadOnly(effectType),
     })
+end
+-- core.dialogue (dialoguebindings.cpp, OpenMW 0.51): magazyny DIAL wg typu, rekordy, odpowiedzi (INFO) i warunki
+local coreDialoguePkg
+do
+    local FN = { 'facreactionlowest', 'facreactionhighest', 'rankrequirement', 'reputation', 'health_percent',
+        'pcreputation', 'pclevel', 'pchealthpercent', 'pcmagicka', 'pcfatigue', 'pcstrength', 'pcblock', 'pcarmorer',
+        'pcmediumarmor', 'pcheavyarmor', 'pcbluntweapon', 'pclongblade', 'pcaxe', 'pcspear', 'pcathletics', 'pcenchant',
+        'pcdestruction', 'pcalteration', 'pcillusion', 'pcconjuration', 'pcmysticism', 'pcrestoration', 'pcalchemy',
+        'pcunarmored', 'pcsecurity', 'pcsneak', 'pcacrobatics', 'pclightarmor', 'pcshortblade', 'pcmarksman',
+        'pcmercantile', 'pcspeechcraft', 'pchandtohand', 'pcgender', 'pcexpelled', 'pccommondisease', 'pcblightdisease',
+        'pcclothingmodifier', 'pccrimelevel', 'samesex', 'samerace', 'samefaction', 'factionrankdifference', 'detected',
+        'alarmed', 'choice', 'pcintelligence', 'pcwillpower', 'pcagility', 'pcspeed', 'pcendurance', 'pcpersonality',
+        'pcluck', 'pccorprus', 'weather', 'pcvampire', 'level', 'attacked', 'talkedtopc', 'pchealth', 'creaturetarget',
+        'friendhit', 'fight', 'hello', 'alarm', 'flee', 'shouldattack', 'werewolf', 'pcwerewolfkills', 'global', 'local',
+        'journal', 'item', 'dead', 'notid', 'notfaction', 'notclass', 'notrace', 'notcell', 'notlocal' }
+    local FN_CODE = {}
+    for i, n in ipairs(FN) do FN_CODE[n] = i - 1 end
+    local CMP = { ['=='] = 48, ['!='] = 49, ['>'] = 50, ['>='] = 51, ['<'] = 52, ['<='] = 53 }
+    local RECORD_FN = { journal = true, item = true, dead = true, notid = true, notfaction = true, notclass = true,
+        notrace = true }
+    local VAR_FN = { global = true, ['local'] = true, notlocal = true }
+    local TYPE_NAMES = { 'Topic', 'Voice', 'Greeting', 'Persuasion', 'Journal' }
+    local TYPE_KEYS = { 'topic', 'voice', 'greeting', 'persuasion', 'journal' }
+    local function dq(s) return '"' .. tostring(s) .. '"' end
+    local function lowerOrNil(v) if v == nil or v == '' then return nil end return string.lower(v) end
+    local function roTable(fields, tostr)
+        return setmetatable({}, { __index = fields, __newindex = function() error('Read-only', 2) end,
+            __tostring = function() return tostr end })
+    end
+    local function makeCondition(c)
+        local fn = c.func or ''
+        local name = c.name
+        return roTable({ type = FN_CODE[fn], operator = CMP[c.cmp], value = tonumber(c.value) or 0,
+            recordId = RECORD_FN[fn] and lowerOrNil(name) or nil,
+            variableName = VAR_FN[fn] and name and string.lower(name) or nil,
+            cellName = fn == 'notcell' and name or nil }, 'ESM3_Dialogue_Info_Condition')
+    end
+    local function makeInfo(i)
+        local journal = (tonumber(i.type) or 0) == 4
+        local f = { id = string.lower(i.id or ''), text = i.text or '',
+            resultScript = (i.result ~= nil and i.result ~= '') and i.result or nil }
+        if journal then
+            f.questStage = tonumber(i.disposition) or 0
+            f.isQuestFinished = i.quest == 'finished'
+            f.isQuestRestart = i.quest == 'restart'
+            f.isQuestName = i.quest == 'name'
+        else
+            f.filterActorId = lowerOrNil(i.actor)
+            f.filterActorRace = lowerOrNil(i.race)
+            f.filterActorClass = lowerOrNil(i.class)
+            if i.faction ~= nil and i.faction ~= '' then
+                f.filterActorFaction = i.factionless and '' or string.lower(i.faction)
+            end
+            if (tonumber(i.rank) or -1) ~= -1 then f.filterActorFactionRank = i.rank + 1 end
+            f.filterPlayerCell = lowerOrNil(i.cell)
+            f.filterActorDisposition = tonumber(i.disposition) or 0
+            if (tonumber(i.gender) or -1) ~= -1 then f.filterActorGender = i.gender == 0 and 'male' or 'female' end
+            f.filterPlayerFaction = lowerOrNil(i.pcfaction)
+            if (tonumber(i.pcrank) or -1) ~= -1 then f.filterPlayerFactionRank = i.pcrank + 1 end
+            if i.sound ~= nil and i.sound ~= '' then
+                f.sound = 'sound/' .. string.gsub(string.lower(i.sound), '\\', '/')
+            end
+        end
+        local conds
+        local fields = f
+        return setmetatable({}, {
+            __index = function(_, k)
+                if k == 'conditions' then
+                    if journal then return nil end
+                    if conds == nil then
+                        conds = {}
+                        for n, c in ipairs(i.conditions or {}) do conds[n] = makeCondition(c) end
+                    end
+                    local copy = {}
+                    for n, c in ipairs(conds) do copy[n] = c end
+                    return copy
+                end
+                return fields[k]
+            end,
+            __newindex = function() error('Read-only', 2) end,
+            __tostring = function() return 'ESM3_Dialogue_Info[' .. dq(i.id or '') .. ']' end,
+        })
+    end
+    local cache = {}
+    local function makeDialogue(key)
+        if key == nil then return nil end
+        local d = cache[key]
+        if d ~= nil then return d end
+        local raw = host('dialogue.get', key)
+        if raw == nil then return nil end
+        local infos = raw.infos or {}
+        local made = {}
+        local function infoAt(n)
+            if type(n) ~= 'number' or n < 1 or n > #infos or n % 1 ~= 0 then return nil end
+            if made[n] == nil then made[n] = makeInfo(infos[n]) end
+            return made[n]
+        end
+        local infoList
+        infoList = native.newProxy({
+            len = function() return #infos end,
+            index = function(k) return infoAt(k) end,
+            pairs = function()
+                return function(_, n)
+                    n = n + 1
+                    local v = infoAt(n)
+                    if v ~= nil then return n, v end
+                end, infoList, 0
+            end,
+            tostring = function() return '{' .. #infos .. ' ESM3_Dialogue[' .. dq(raw.name) .. '] info elements}' end,
+        })
+        local questName
+        if raw.type == 'journal' then
+            for _, i in ipairs(infos) do
+                if i.quest == 'name' then questName = i.text or ''; break end
+            end
+        end
+        d = roTable({ id = raw.key, name = raw.name, questName = questName, infos = infoList },
+            'ESM3_Dialogue[' .. dq(raw.name) .. ']')
+        cache[key] = d
+        return d
+    end
+    local pkg = {}
+    for ti, tkey in ipairs(TYPE_KEYS) do
+        local typeIdx = ti - 1
+        local store
+        local function ids() return host('dialogue.ids', tkey) or {} end
+        store = native.newProxy({
+            len = function() return #ids() end,
+            index = function(k)
+                if type(k) == 'number' then return makeDialogue(ids()[k]) end
+                if type(k) == 'string' then
+                    local key = string.lower(k)
+                    local raw = cache[key] or host('dialogue.get', key)
+                    if raw == nil then return nil end
+                    local d = makeDialogue(key)
+                    -- FilteredDialogueStore::search: tylko dialog tego typu
+                    local ok = false
+                    for _, x in ipairs(ids()) do if x == key then ok = true break end end
+                    return ok and d or nil
+                end
+            end,
+            pairs = function()
+                local l = ids()
+                return function(_, n)
+                    n = n + 1
+                    if l[n] ~= nil then return n, makeDialogue(l[n]) end
+                end, store, 0
+            end,
+            tostring = function() return '{' .. #ids() .. ' ESM3_Dialogue_Type' .. typeIdx .. ' records}' end,
+        })
+        pkg[tkey] = strictReadOnly({ records = store })
+    end
+    local ctype = {}
+    local CT_NAMES = { FacReactionLowest = 'facreactionlowest', FacReactionHighest = 'facreactionhighest',
+        RankRequirement = 'rankrequirement', Reputation = 'reputation', HealthPercent = 'health_percent',
+        PcReputation = 'pcreputation', PcLevel = 'pclevel', PcHealthPercent = 'pchealthpercent', PcMagicka = 'pcmagicka',
+        PcFatigue = 'pcfatigue', PcStrength = 'pcstrength', PcBlock = 'pcblock', PcArmorer = 'pcarmorer',
+        PcMediumArmor = 'pcmediumarmor', PcHeavyArmor = 'pcheavyarmor', PcBluntWeapon = 'pcbluntweapon',
+        PcLongBlade = 'pclongblade', PcAxe = 'pcaxe', PcSpear = 'pcspear', PcAthletics = 'pcathletics',
+        PcEnchant = 'pcenchant', PcDestruction = 'pcdestruction', PcAlteration = 'pcalteration', PcIllusion = 'pcillusion',
+        PcConjuration = 'pcconjuration', PcMysticism = 'pcmysticism', PcRestoration = 'pcrestoration',
+        PcAlchemy = 'pcalchemy', PcUnarmored = 'pcunarmored', PcSecurity = 'pcsecurity', PcSneak = 'pcsneak',
+        PcAcrobatics = 'pcacrobatics', PcLightArmor = 'pclightarmor', PcShortBlade = 'pcshortblade',
+        PcMarksman = 'pcmarksman', PcMercantile = 'pcmercantile', PcSpeechcraft = 'pcspeechcraft',
+        PcHandToHand = 'pchandtohand', PcGender = 'pcgender', PcExpelled = 'pcexpelled',
+        PcCommonDisease = 'pccommondisease', PcBlightDisease = 'pcblightdisease',
+        PcClothingModifier = 'pcclothingmodifier', PcCrimeLevel = 'pccrimelevel', SameGender = 'samesex',
+        SameRace = 'samerace', SameFaction = 'samefaction', FactionRankDifference = 'factionrankdifference',
+        Detected = 'detected', Alarmed = 'alarmed', Choice = 'choice', PcIntelligence = 'pcintelligence',
+        PcWillpower = 'pcwillpower', PcAgility = 'pcagility', PcSpeed = 'pcspeed', PcEndurance = 'pcendurance',
+        PcPersonality = 'pcpersonality', PcLuck = 'pcluck', PcCorprus = 'pccorprus', Weather = 'weather',
+        PcVampire = 'pcvampire', Level = 'level', Attacked = 'attacked', TalkedToPc = 'talkedtopc', PcHealth = 'pchealth',
+        CreatureTarget = 'creaturetarget', FriendHit = 'friendhit', Fight = 'fight', Hello = 'hello', Alarm = 'alarm',
+        Flee = 'flee', ShouldAttack = 'shouldattack', Werewolf = 'werewolf', PcWerewolfKills = 'pcwerewolfkills',
+        Global = 'global', Local = 'local', Journal = 'journal', Item = 'item', Dead = 'dead', NotId = 'notid',
+        NotFaction = 'notfaction', NotClass = 'notclass', NotRace = 'notrace', NotCell = 'notcell', NotLocal = 'notlocal' }
+    for k, v in pairs(CT_NAMES) do ctype[k] = FN_CODE[v] end
+    pkg.CONDITION_TYPE = strictReadOnly(ctype)
+    pkg.CONDITION_OPERATOR = strictReadOnly({ Equal = 48, NotEqual = 49, Greater = 50, GreaterEqual = 51, Less = 52,
+        LessEqual = 53 })
+    coreDialoguePkg = readOnly(pkg)
 end
 local function makeCore(ctx)
     local core = {}
@@ -1205,6 +1608,7 @@ local function makeCore(ctx)
     end
     core.stats = coreStatsPkg
     core.magic = coreMagicPkg
+    core.dialogue = coreDialoguePkg
     core.l10n = native.l10n
     local list = host('content.list') or {}
     local lower = {}
@@ -1213,6 +1617,40 @@ local function makeCore(ctx)
         list = readOnly(list),
         indexOf = function(name) return lower[string.lower(name)] end,
         has = function(name) return lower[string.lower(name)] ~= nil end,
+    })
+    -- corebindings.cpp getFormId: ESM::RefId(ESM::FormId{index, indeks pliku treści}).serializeText()
+    core.getFormId = function(contentFile, index)
+        if type(contentFile) ~= 'string' then argError('getFormId', 1, 'string', type(contentFile)) end
+        if type(index) ~= 'number' then argError('getFormId', 2, 'number', type(index)) end
+        local i = lower[string.lower(contentFile)]
+        if i == nil then error('Content file not found: ' .. contentFile, 2) end
+        return native.formIdText(math.floor(index), i - 1)
+    end
+    -- landbindings.cpp (core.land): getHeightAt – World::getTerrainHeightAt; getTextureAt – VTEX/LTEX komórki
+    local function landCell(cellOrId)
+        local id
+        if type(cellOrId) == 'table' and rawget(cellOrId, '__cellId') ~= nil then id = rawget(cellOrId, '__cellId')
+        elseif type(cellOrId) == 'string' and cellOrId ~= '' then id = cellOrId end
+        local info = id and host('cell.info', id) or nil
+        if info == nil then error('Invalid cell', 3) end
+        if not info.isExterior then error('Cell cannot be interior', 3) end
+        return info
+    end
+    core.land = readOnly({
+        getHeightAt = function(pos, cellOrId)
+            local info = landCell(cellOrId)
+            local h = host('land.heightAt', pos.x, pos.y, info.worldSpaceId)
+            if type(h) == 'string' then error(h, 2) end
+            return h
+        end,
+        getTextureAt = function(pos, cellOrId)
+            local info = landCell(cellOrId)
+            if info.worldSpaceId ~= 'sys::default' then return end
+            local r = host('land.textureAt', pos.x, pos.y)
+            if r == nil then return end
+            if type(r) == 'string' then error(r, 2) end
+            return r[1], r[2]
+        end,
     })
     return readOnly(core)
 end
@@ -1287,6 +1725,19 @@ local function makeWorld()
         native.addAction(function() host('vfx.remove', tostring(vfxId)) end, 'openmw.vfx.remove')
     end
     world.vfx = readOnly(vfx)
+    -- World::createRecord (ESMStore::insert): nowy rekord z identyfikatorem generowanym, zapisywany z grą
+    world.createRecord = function(rec)
+        local raw, tname = recordsM.rawOf(nil, rec)
+        if raw == nil or not CREATABLE[tname] then
+            error('bad argument #1 to createRecord (record expected, got ' .. type(rec) .. ')', 2)
+        end
+        if not host('game.initialized') then
+            error('This function cannot be used until the game is fully initialized.', 2)
+        end
+        local file = recordsM.TYPES[tname].file
+        local key = host('records.create', file, raw)
+        return recordsM.readOnlyRecord(tname, key, host('records.raw', file, key))
+    end
     world.createObject = function(recordId, count)
         if type(recordId) ~= 'string' then argError('createObject', 1, 'string', type(recordId)) end
         if count ~= nil and (type(count) ~= 'number' or count < 1) then error('Invalid count', 2) end
@@ -1349,15 +1800,27 @@ local function makeNearby()
             hitObject = (hit and r[4] ~= nil) and newObject(r[4], K_LOCAL) or nil,
         })
     end
-    -- nawigacja (nearbybindings.cpp → DetourNavigator): siatka portu (MWNavmesh, NavigationServer3D, jeden rozmiar
-    -- agenta = domyślny OpenMW); flagi Walk/Swim/OpenDoor → warstwy podłoża/wody/drzwi; UsePathgrid i areaCosts – bez
-    -- odpowiednika w siatce portu (pomijane)
+    -- nawigacja (nearbybindings.cpp → DetourNavigator): siatka portu (MWNavmesh, NavigationServer3D); flagi
+    -- Walk/Swim/OpenDoor/UsePathgrid → warstwy podłoża/wody/drzwi/siatki ścieżek; agentBounds – siatka dla granic
+    -- agenta (we wnętrzu granice aktorów sceny, w świecie tylko domyślne – inaczej NavMeshNotFound); areaCosts –
+    -- koszty przejścia obszarów
     nearby.NAVIGATOR_FLAGS = strictReadOnly({ Walk = 1, Swim = 2, OpenDoor = 4, UsePathgrid = 8 })
     nearby.COLLISION_SHAPE_TYPE = strictReadOnly({ Aabb = 0, RotatingBox = 1, Cylinder = 2 })
     nearby.FIND_PATH_STATUS = strictReadOnly({ Success = 0, PartialPath = 1, NavMeshNotFound = 2,
         StartPolygonNotFound = 3, EndPolygonNotFound = 4, TargetPolygonNotFound = 5, MoveAlongSurfaceFailed = 6,
         FindPathOverPolygonsFailed = 7, InitNavMeshQueryFailed = 8, FindStraightPathFailed = 9 })
     local function navFlags(options) return (options and options.includeFlags) or 15 end
+    -- AgentBounds (shapeType, halfExtents) i AreaCosts z opcji; brak – domyślne (nil → host)
+    local function navBounds(options)
+        local t = options and options.agentBounds
+        if t == nil then return nil end
+        return { t.shapeType, t.halfExtents ~= nil and vecArg(t.halfExtents) or nil }
+    end
+    local function navCosts(options)
+        local t = options and options.areaCosts
+        if t == nil then return nil end
+        return { ground = t.ground, water = t.water, door = t.door, pathgrid = t.pathgrid }
+    end
     nearby.findPath = function(source, destination, options)
         local tol, cps = 1, {}
         if options ~= nil then
@@ -1369,23 +1832,43 @@ local function makeNearby()
                 end
             end
         end
-        local r = host('nearby.findPath', vecArg(source), vecArg(destination), navFlags(options), tol, cps)
+        local r = host('nearby.findPath', vecArg(source), vecArg(destination), navFlags(options), tol, cps,
+            navBounds(options), navCosts(options))
         local path = {}
         for i, p in ipairs(r[2]) do path[i] = vec3(p) end
         return r[1], path
     end
     nearby.findRandomPointAroundCircle = function(position, maxRadius, options)
-        local r = host('nearby.randomPoint', vecArg(position), maxRadius, navFlags(options))
+        local r = host('nearby.randomPoint', vecArg(position), maxRadius, navFlags(options), nil, nil, navBounds(options))
         return r and vec3(r) or nil
     end
     nearby.castNavigationRay = function(from, to, options)
-        local r = host('nearby.navRay', vecArg(from), vecArg(to), navFlags(options))
+        local r = host('nearby.navRay', vecArg(from), vecArg(to), navFlags(options), nil, nil, navBounds(options))
         return r and vec3(r) or nil
     end
     nearby.findNearestNavMeshPosition = function(position, options)
         local he = options and options.searchAreaHalfExtents
-        local r = host('nearby.nearestNav', vecArg(position), he and vecArg(he) or nil, navFlags(options))
+        local r = host('nearby.nearestNav', vecArg(position), he and vecArg(he) or nil, navFlags(options), nil, nil,
+            navBounds(options))
         return r and vec3(r) or nil
+    end
+    -- castRenderingRay / asyncCastRenderingRay (RenderingManager::castRay – przecięcie z geometrią widoczną:
+    -- teren, obiekty, aktorzy, gracz; bez nieba, wody, efektów i roślinności)
+    nearby.castRenderingRay = function(from, to, options)
+        if not native.isProcessingInputEvents() then
+            error('castRenderingRay can be used only in player scripts during processing of input events; '
+                .. 'use asyncCastRenderingRay instead.', 2)
+        end
+        local ignore = options ~= nil and ignoreList(options) or {}
+        return rayResult(host('nearby.castRenderingRay', vecArg(from), vecArg(to), ignore))
+    end
+    nearby.asyncCastRenderingRay = function(callback, from, to, options)
+        if not native.isCallback(callback) then argError('asyncCastRenderingRay', 1, 'Callback', type(callback)) end
+        local ignore = options ~= nil and ignoreList(options) or {}
+        local f, t = vecArg(from), vecArg(to)
+        native.addAction(function()
+            native.queueCallback(callback, rayResult(host('nearby.castRenderingRay', f, t, ignore)))
+        end, 'asyncCastRenderingRay')
     end
     nearby.castRay = function(from, to, options)
         local ignore, ctype, radius = {}, 15, 0
@@ -1505,6 +1988,12 @@ local function makeDebug()
     d.isCollisionEnabled = function() return host('debug.state', 'collision') end
     d.toggleMWScript = function() host('debug.toggle', 'mwscript') end
     d.isMWScriptEnabled = function() return host('debug.state', 'mwscript') end
+    -- Settings::NavMeshRenderMode; RenderingManager::setNavMeshMode (akcja opóźniona)
+    d.NAV_MESH_RENDER_MODE = strictReadOnly({ AreaType = 0, UpdateFrequency = 1 })
+    d.setNavMeshRenderMode = function(mode)
+        if mode ~= 0 and mode ~= 1 then error('bad argument #1 to setNavMeshRenderMode (NavMeshRenderMode expected)', 2) end
+        native.addAction(function() host('debug.navMeshMode', mode) end, 'SetNavMeshModeAction')
+    end
     return readOnly(d)
 end
 
@@ -1552,6 +2041,22 @@ local menuPkg = makeMenu()
 local ambientPkg = soundM.ambient()
 local debugPkg = makeDebug()
 
+-- onNewExterior: obiekt komórki dla zdarzenia silnika (GlobalScripts::newExterior)
+function api.cellObject(id) return makeCell(id, K_GLOBAL) end
+
+-- kontekst LOAD (luabindings.cpp initLoadPackages): openmw.core i openmw.content; openmw.storage – w C++
+function api.loadPackages()
+    return {
+        ['openmw.core'] = menuCore,
+        ['openmw.content'] = contentM.package(),
+    }
+end
+-- po skryptach LOAD: rekordy w pamięci podręcznej mogły się zmienić
+function api.contentLoaded()
+    for k in pairs(recordCache) do recordCache[k] = nil end
+    host('content.loaded')
+end
+
 function api.globalPackages()
     return {
         ['openmw.core'] = globalCore,
@@ -1561,15 +2066,130 @@ function api.globalPackages()
     }
 end
 
--- openmw.postprocessing (postprocessingbindings.cpp). Port nie ma potoku post-processingu OpenMW (technik .omwfx):
--- łańcuch jest pusty, a load kończy się błędem jak w OpenMW dla shadera nieznalezionego/niepoprawnego.
-local postprocessingPkg = readOnly({
-    load = function(name)
-        if type(name) ~= 'string' then argError('load', 1, 'string', type(name)) end
-        error(string.format("Failed loading shader '%s'", name), 2)
-    end,
-    getChain = function() return {} end,
-})
+-- openmw.postprocessing (postprocessingbindings.cpp): techniki .omwfx (MWPostprocessing/MWPostFX portu). Włączanie,
+-- wyłączanie i uniformy – akcje opóźnione (LuaManager::addAction), isEnabled uwzględnia akcję w kolejce.
+local postprocessingPkg
+do
+    local function localized(str)
+        if type(str) ~= 'string' then return '' end
+        return (string.gsub(str, '#{([%w_]+):([^}]+)}', function(ctx, key)
+            local ok, f = pcall(native.l10n, ctx)
+            if ok and type(f) == 'function' then
+                local ok2, v = pcall(f, key)
+                if ok2 and type(v) == 'string' then return v end
+            end
+            return key
+        end))
+    end
+    local ShaderMT = {}
+    local methods = {}
+    local function shaderObj(d) return setmetatable({ _d = d, _q = 0 }, ShaderMT) end
+    ShaderMT.__index = function(s, k)
+        local d = rawget(s, '_d')
+        if k == 'name' or k == 'description' or k == 'author' or k == 'version' then return localized(d[k]) end
+        return methods[k]
+    end
+    ShaderMT.__newindex = function() error('Shader is read-only', 2) end
+    ShaderMT.__tostring = function(s) return 'Shader(' .. rawget(s, '_d').name .. ', ' .. rawget(s, '_d').file .. ')' end
+    local function check(s, fn)
+        if getmetatable(s) ~= ShaderMT then error('bad argument #1 to ' .. fn .. ' (Shader expected)', 3) end
+        return rawget(s, '_d').id
+    end
+    function methods.enable(self, pos)
+        local id = check(self, 'enable')
+        if pos ~= nil and type(pos) ~= 'number' then argError('enable', 2, 'number', type(pos)) end
+        rawset(self, '_q', 1)
+        native.addAction(function()
+            rawset(self, '_q', 0)
+            if not host('pp.enable', id, pos and math.floor(pos) or nil) then
+                error("Failed enabling shader '" .. rawget(self, '_d').name .. "'")
+            end
+        end, 'EnableShaderAction')
+    end
+    function methods.disable(self)
+        local id = check(self, 'disable')
+        rawset(self, '_q', 2)
+        native.addAction(function()
+            rawset(self, '_q', 0)
+            if not host('pp.disable', id) then
+                error("Failed disabling shader '" .. rawget(self, '_d').name .. "'")
+            end
+        end, 'DisableShaderAction')
+    end
+    function methods.isEnabled(self)
+        local id = check(self, 'isEnabled')
+        local q = rawget(self, '_q')
+        if q == 1 then return true elseif q == 2 then return false end
+        return host('pp.isEnabled', id) == true
+    end
+    local function setter(fn, ty, conv)
+        methods[fn] = function(self, name, value)
+            local id = check(self, fn)
+            if type(name) ~= 'string' then argError(fn, 2, 'string', type(name)) end
+            local v = conv(value, fn)
+            native.addAction(function() host('pp.setUniform', id, name, ty, v) end, 'SetUniformShaderAction')
+        end
+    end
+    local function num(v, fn)
+        if type(v) ~= 'number' then argError(fn, 3, 'number', type(v)) end
+        return v
+    end
+    local function vec(n)
+        return function(v, fn)
+            local ok = type(v) == 'userdata' or type(v) == 'table'
+            local r = ok and { v.x, v.y, n >= 3 and v.z or nil, n >= 4 and v.w or nil } or nil
+            if r == nil or r[1] == nil or r[2] == nil or (n >= 3 and r[3] == nil) or (n >= 4 and r[4] == nil) then
+                argError(fn, 3, 'Vector' .. n, type(v))
+            end
+            return r
+        end
+    end
+    setter('setBool', 'bool', function(v, fn)
+        if type(v) ~= 'boolean' then argError(fn, 3, 'boolean', type(v)) end
+        return v
+    end)
+    setter('setInt', 'int', function(v, fn) return math.floor(num(v, fn)) end)
+    setter('setFloat', 'float', num)
+    setter('setVector2', 'vec2', vec(2))
+    setter('setVector3', 'vec3', vec(3))
+    setter('setVector4', 'vec4', vec(4))
+    local function arraySetter(fn, ty, conv)
+        methods[fn] = function(self, name, t)
+            local id = check(self, fn)
+            local size = host('pp.uniformSize', id, name)
+            if size == nil then error("Failed setting uniform array '" .. tostring(name) .. "'", 2) end
+            if type(t) ~= 'table' then argError(fn, 3, 'table', type(t)) end
+            if #t ~= size then
+                error(string.format('Mismatching uniform array size, got %d expected %d', #t, size), 2)
+            end
+            local vals = {}
+            for i = 1, size do
+                local ok, v = pcall(conv, t[i], fn)
+                if not ok then error('Invalid type for uniform array', 2) end
+                vals[i] = v
+            end
+            native.addAction(function() host('pp.setUniform', id, name, ty, vals) end, 'SetUniformShaderAction')
+        end
+    end
+    arraySetter('setFloatArray', 'float', num)
+    arraySetter('setIntArray', 'int', function(v, fn) return math.floor(num(v, fn)) end)
+    arraySetter('setVector2Array', 'vec2', vec(2))
+    arraySetter('setVector3Array', 'vec3', vec(3))
+    arraySetter('setVector4Array', 'vec4', vec(4))
+    postprocessingPkg = readOnly({
+        load = function(name)
+            if type(name) ~= 'string' then argError('load', 1, 'string', type(name)) end
+            local d = host('pp.load', name)
+            if d == nil then error(string.format("Failed loading shader '%s'", name), 2) end
+            return shaderObj(d)
+        end,
+        getChain = function()
+            local out = {}
+            for i, d in ipairs(host('pp.chain') or {}) do out[i] = shaderObj(d) end
+            return out
+        end,
+    })
+end
 
 -- initLocalPackages; gracz dodatkowo initPlayerPackages (ambient, input, ui, storage gracza)
 function api.localPackages(id, player)

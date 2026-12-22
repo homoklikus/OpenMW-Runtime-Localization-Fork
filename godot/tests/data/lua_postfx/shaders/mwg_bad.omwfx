@@ -1,0 +1,5 @@
+fragment main {
+    omw_In vec2 omw_TexCoord;
+    void main() { omw_FragColor = undefined_function(omw_TexCoord); }
+}
+technique { passes = main; }

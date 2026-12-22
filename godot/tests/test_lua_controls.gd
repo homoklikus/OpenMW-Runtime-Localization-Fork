@@ -101,6 +101,53 @@ func _run() -> void:
 	check(float(PS("return require('openmw.self').controls.movement")) == 0.0, "po puszczeniu movement = 0")
 	check(main.player.move_input == Vector2.ZERO, "po puszczeniu bez ruchu (%s)" % [main.player.move_input])
 
+	# --- gamepad: lewa gałka → oś MoveForwardBackward (actionbindings.lua: getAxisValue) → controls.movement;
+	# prawa gałka → obrót gracza (ControllerManager → Player::yaw → controls.yawChange)
+	# Input.joy_connection_changed nie jest dostępne ze skryptu: aktywny pad wybierany przez mw_gamepad
+	# (refresh_device z metadaną test_device = urządzenie 0) – zdarzenia pada w akcjach przypięte do urządzenia 0
+	main.gamepad.set_meta("test_device", 0)
+	main.gamepad.refresh_device()
+	var jm := InputEventJoypadMotion.new()
+	jm.device = 0
+	jm.axis = JOY_AXIS_LEFT_Y
+	jm.axis_value = 1.0              # do tyłu: z klawiatury gracz doszedł do przeszkody przed sobą
+	Input.parse_input_event(jm)
+	var pp0: Vector3 = main.player.global_position
+	var pfwd: Vector3 = -main.player.global_transform.basis.z
+	await _phys(30)
+	check(float(PS("return require('openmw.input').getAxisValue(require('openmw.input').CONTROLLER_AXIS.MoveForwardBackward)")) > 0.9,
+		"oś MoveForwardBackward z lewej gałki (%s)" % [PS("return require('openmw.input').getAxisValue(require('openmw.input').CONTROLLER_AXIS.MoveForwardBackward)")])
+	check(float(PS("return require('openmw.self').controls.movement")) < -0.9, "gałka: self.controls.movement ≈ −1 (%s)" % [PS("return require('openmw.self').controls.movement")])
+	check((main.player.global_position - pp0).dot(-pfwd) > 0.2, "gracz idzie do tyłu z gałki pada przez Lua (%.2f m)" % (main.player.global_position - pp0).dot(-pfwd))
+	jm = InputEventJoypadMotion.new()
+	jm.device = 0
+	jm.axis = JOY_AXIS_LEFT_Y
+	jm.axis_value = 0.0
+	Input.parse_input_event(jm)
+	await _phys(10)
+	check(float(PS("return require('openmw.self').controls.movement")) == 0.0, "gałka puszczona: movement = 0")
+	var ryp: float = main.player.rotation.y
+	var rs := InputEventJoypadMotion.new()
+	rs.device = 0
+	rs.axis = JOY_AXIS_RIGHT_X
+	rs.axis_value = 1.0
+	Input.parse_input_event(rs)
+	await _phys(20)
+	rs = InputEventJoypadMotion.new()
+	rs.device = 0
+	rs.axis = JOY_AXIS_RIGHT_X
+	rs.axis_value = 0.0
+	Input.parse_input_event(rs)
+	await _phys(5)
+	var dyaw := wrapf(ryp - main.player.rotation.y, -PI, PI)
+	check(absf(dyaw) > 0.05, "prawa gałka obraca gracza (%.3f rad)" % dyaw)
+	main.gamepad.remove_meta("test_device")
+	main.gamepad.refresh_device()
+	# gracz wraca na miejsce sprzed próby pada (cofnięty stał obok NPC sprawdzanego niżej i blokował mu drogę)
+	main.player.global_position = pp0
+	main.player.rotation.y = ryp
+	await _phys(3)
+
 	# --- self.controls z innego skryptu (I.Controls.overrideMovementControls) i obrót yawChange
 	var ry0: float = main.player.rotation.y
 	PS("local I=require('openmw.interfaces'); I.Controls.overrideMovementControls(true); local s=require('openmw.self'); s.controls.sideMovement = 1; s.controls.yawChange = 0.5")
@@ -186,8 +233,7 @@ func _run() -> void:
 		var nr0 := npc.rotation.y
 		var sk0: int = main.ai.lua_ai_skipped
 		NS.call("local s=require('openmw.self'); s:enableAI(false); s.controls.movement = 1; s.controls.yawChange = 0.3")
-		await _phys(2)
-		await _frames(30)
+		await _phys(32)                  # czas symulacji (klatki fizyki), niezależnie od liczby klatek okna
 		check(lh.runtime.actor_ai_disabled(nsid) and main.ai.lua_ai_skipped > sk0, "self:enableAI(false) wyłącza pakiety AI aktora")
 		check(is_equal_approx(wrapf(nr0 - npc.rotation.y, -PI, PI), 0.3), "yawChange obraca NPC raz (%.3f)" % wrapf(nr0 - npc.rotation.y, -PI, PI))
 		var nmv: Vector3 = npc.global_position - np0

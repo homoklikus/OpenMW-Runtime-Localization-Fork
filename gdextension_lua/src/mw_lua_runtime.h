@@ -61,6 +61,7 @@ namespace mwlua
         void animation_text_key(const godot::String& actor, const godot::String& text_key);
         void animation_ended(const godot::String& actor, const godot::String& group, double time, double completion,
             const godot::String& start_key, const godot::String& stop_key);
+        void new_exterior(const godot::String& cell_id); // LuaManager::exteriorCreated
         void actor_hit(const godot::String& victim, const godot::Dictionary& data); // LuaManager::onHit
         bool play_animation(const godot::String& actor, const godot::String& group, const godot::Dictionary& options);
         bool actor_ai_disabled(const godot::String& sid) const;

@@ -509,7 +509,10 @@ func _ready() -> void:
 		scripts.set_global("chargenstate", -1.0)
 		scripts.start_new_game()          # skrypty startowe nowej gry („main”, SSCR)
 	if lp.is_empty() and lua_host != null:
+		_created_exteriors.clear()
 		lua_host.start_new_game()          # LuaManager::newGameStarted
+		if interior == "":
+			_update_streaming(true)         # komórki spoza danych w siatce startowej → onNewExterior
 	# nowa gra: kreator postaci (gra z launchera, bez wczytywania zapisu); tryby zrzutu/testów – postać domyślna
 	if not (state.player.get("character", {}) as Dictionary).is_empty():
 		pass
@@ -780,6 +783,9 @@ func _exit_tree() -> void:
 		lua_host.save_permanent_storage()    # OMW::Engine: LuaManager::savePermanentStorage przy wyjściu
 	if navmesh != null:
 		navmesh.clear_all()                   # regiony i mapy NavigationServer (wcześniej „RID … leaked at exit”)
+	# post-processing Lua: shadery, potoki, bufory i tekstury RenderingDevice (bez tego „RIDs … leaked” przy wyjściu)
+	if lua_host != null and lua_host.ext != null and lua_host.ext.get("postprocessing") != null:
+		lua_host.ext.postprocessing.shutdown()
 	var A := preload("res://scripts/mw/mw_actor.gd")
 	if A.land_sound.is_valid() and A.land_sound.get_object() == self:
 		A.land_sound = Callable()
@@ -4363,6 +4369,10 @@ func _update_streaming(_force: bool) -> void:
 			var key := db.exterior_key(g + Vector2i(dx, dy))
 			if not db.find_cell(key).is_empty():
 				want[key] = true
+			elif lua_host != null and lua_host.enabled:
+				_lua_new_exterior(g + Vector2i(dx, dy))
+				if db.created_exteriors.has(key):
+					want[key] = true             # pusta komórka utworzona w grze – obiekty z Lua (ryby) w niej
 	var todo := want.keys().filter(func(k): return not loaded.has(k))
 	if not todo.is_empty() and loading != null:   # Scene::changeCellGrid: „Wczytywanie obszaru zewnętrznego”
 		loading.loading_on()
@@ -4936,7 +4946,10 @@ func _load_game_impl(path: String) -> Array:
 	last_savegame = path
 	_apply_state()
 	if lua_host != null and lua_host.enabled:
+		_created_exteriors.clear()          # nowy WorldModel po wczytaniu
 		lua_host.load_state(state.lua)
+		if interior == "":
+			_update_streaming(true)         # StateManager::loadGame → changeToCell po stanie Lua: onNewExterior
 	print("MWGODOT_LOAD ", path, " ostrzeżenia=", warnings.size())
 	events.game_loaded.emit(path, warnings)
 	return warnings
@@ -5501,6 +5514,18 @@ func _anim_sid(ap: Node) -> String:
 		return "player"
 	return String(n.get_meta("mw_sid", "")) if n != null else ""
 
+## WorldModel::getOrCreateExterior → LuaManager::exteriorCreated: komórka zewnętrzna spoza danych wchodzi do
+## siatki pierwszy raz w tej sesji (wczytanie gry tworzy WorldModel od nowa) – onNewExterior (cellhandlers.lua).
+var _created_exteriors := {}
+
+func _lua_new_exterior(g: Vector2i) -> void:
+	if _created_exteriors.has(g) or db.exterior_in_data(g) or not lua_host._player_set:
+		return                                # World::startNewGame: newGameStarted przed wczytaniem komórek
+	_created_exteriors[g] = true
+	db.create_exterior(g)
+	mechanic_ran("cell_handlers", "lua")
+	lua_host.runtime.new_exterior("Esm3ExteriorCell:%d:%d" % [g.x, g.y])
+
 ## Warstwy animacji aktora ze skryptami lokalnymi: klucze tekstowe i koniec animacji do Lua
 ## (CharacterController::handleTextKey → LuaManager::animationTextKey, Animation::animationEnded).
 func lua_layers(sid: String, la) -> void:
@@ -5693,7 +5718,10 @@ func new_game() -> void:
 			_new_player_character()
 	_init_player_items()
 	if lua_host != null:
+		_created_exteriors.clear()
 		lua_host.start_new_game()
+		if interior == "":
+			_update_streaming(true)
 	if loading != null:
 		loading.loading_off()
 	startup_log.append("new_game" + (" (z menu)" if from_menu else ""))

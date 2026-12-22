@@ -1,0 +1,33 @@
+// Etap 11B blok D: dwa przebiegi z render targetem (połowa rozdzielczości) – stały kolor przez target
+render_target RT_Half {
+    width_ratio = 0.5;
+    height_ratio = 0.5;
+}
+
+uniform_vec4 uColor {
+    default = vec4(0.25, 0.5, 0.75, 1.0);
+    static = false;
+}
+
+shared {
+    vec4 passColor() { return uColor; }
+}
+
+fragment fill(target=RT_Half) {
+    omw_In vec2 omw_TexCoord;
+    void main() { omw_FragColor = passColor(); }
+}
+
+fragment show(rt1=RT_Half) {
+    omw_In vec2 omw_TexCoord;
+    void main() {
+        vec4 c = omw_Texture2D(RT_Half, omw_TexCoord);
+        // dolna połowa ekranu (układ GL: y < 0.5) – kolor z targetu, górna – scena
+        omw_FragColor = omw_TexCoord.y < 0.5 ? c : omw_GetLastShader(omw_TexCoord);
+    }
+}
+
+technique {
+    description = "Two pass test";
+    passes = fill, show;
+}

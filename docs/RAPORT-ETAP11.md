@@ -1031,3 +1031,90 @@ wyłączenia odpowiadającego kodu GDScript i porównania zachowania – zostaj�
   z `mw_platform` 20/20. Wcześniejszy przebieg tej tury: jedno zadziałanie strażnika w starej wersji (§ 18.1)
   i jeden błąd testu aktywacji zależny od FPS (drzwi nie dojechały w 120 klatek przy wysokim FPS – test czeka
   teraz na stan Idle według czasu).
+
+## 19. Część 11B – podsystemy: kamera i sterowanie, animacje i walka, świat i nawigacja, pozostałe API (2026-12-21/22)
+
+Praca w czterech blokach funkcjonalnych zamiast pojedynczych symboli. Po każdym bloku: regresja w chmurze
+(`tools/run_tests.sh --keep-going`, Xvfb + lavapipe), porównania z OpenMW 0.51 przez `tools/lua_compare.py`,
+testy na RTX 5090 użytkownika (`.mwgodot-e11/job_block.sh`: testy headless + 2 przebiegi z oknem Wayland bez
+fokusu, gra na danych bazowych z MTA i PCP oraz bez modów) i lokalny commit. Push – użytkownik.
+
+### 19.1 Blok A – kamera i sterowanie (commit 5f2ee4f17c)
+
+- `self.controls` (ActorControls w C++, `Actors::updateLuaControls`) dla gracza i NPC, `self:enableAI`,
+  `self.ATTACK_TYPE`; kontroler gracza czyta sterowanie z Lua (`playercontrols.lua`, `actionbindings.lua`,
+  `smoothmovement.lua`, `gamepadcontrols.lua`, `playercontroller.lua`).
+- Kamera z `camera/*.lua`: tryb Static, `setStaticPosition`, `getViewTransform`, przesunięcie projekcji, poprawka
+  `setPreferredThirdPersonDistance`; logika kamery GDScript wyłączona przy Lua (zostaje odpowiednik MWRender::Camera).
+- Zdarzenia akcji MWInput do Lua (`onInputAction`), `Actor.setStance`, `controls.use` gracza i NPC, strony
+  ustawień Lua w oknie opcji.
+- Jednokrotne wykonanie mechanik: `test_mechanics_owner` (rejestr `godot/mwlua/mechanics.json`), sterowanie myszą,
+  klawiaturą i gamepadem w `test_lua_controls` (zdarzenia wejścia Godota → MWInput → Lua).
+- Porównanie `lua_compare controls` – zgodne.
+
+### 19.2 Blok B – animacje i walka (commit 17f586640a)
+
+- Kolejka animacji (CharacterController `mAnimQueue`): `playQueued`, `clearAnimationQueue`,
+  `skipAnimationThisFrame`, VFX aktora i świata, `_onPlayAnimation`, klucze tekstowe i koniec animacji do Lua;
+  MWScript PlayGroup/LoopGroup na tej samej kolejce.
+- I.Combat (`combat/local.lua`, `interface.lua`) ze zdarzeniem Hit i `Actor._onHit`; `actorcontroller.lua` /
+  `globalcontroller.lua` (ModifyStat, Unequip, Lock/Unlock, ModifyItemCondition).
+- Błąd znaleziony porównaniem: gracz w OpenMW nie rusza się, gdy animacja 1. osoby ma tylko idle (ruch sterowany
+  animacją) – port poruszał gracza; poprawione (`isMovementAnimationControlled`) i konwerter eksportuje modele
+  1. osoby (`xbase_anim.1st.nif/.kf` i warianty).
+- Drugi wariant zawieszenia przy zamykaniu na RTX 5090 (wątek główny w `poll` po zakończeniu wątku zdarzeń
+  Waylanda): strażnik fazy 2 (zrzut wątków i `_exit(3)` po 30 s) oraz `wl_display.sync` przy braku postępu.
+  Powtórzenia: 1/15 zawieszeń przed poprawką, 0/140 po niej; ścieżka `wl_display.sync` w tych 140 przebiegach
+  ani razu nie była potrzebna, więc skuteczność samego „kopnięcia” nie jest dowiedziona – chroni strażnik.
+- Porównania `combat` i `controls` – zgodne; RTX: headless 19/19, okno 2×20 bez błędów, gra z MTA+PCP i bez modów
+  bez błędów skryptów.
+
+### 19.3 Blok C – świat i nawigacja
+
+- `nearby.castRenderingRay` (tylko w trakcie obsługi zdarzeń wejścia, jak w OpenMW) i `asyncCastRenderingRay`
+  na geometrii renderowanej (skinning CPU, maski wody, roślinności i VFX).
+- Nawigacja: `Actor.getPathfindingAgentBounds`, `agentBounds` i `areaCosts` w `findPath`/`findRandomPointAroundCircle`/
+  `castNavigationRay`; mapy nawigacji wypiekane osobno dla rozmiarów aktora i kosztów terenu, krawędzie PGRD jako
+  linki (warstwa pathgrid), koszt drzwi; wnętrza z samą wodą rozpoznawane.
+- `openmw.content` i skrypty LOAD (`esmfallbacks.lua` zamiast warstwy GMST w GDScript – mechanika
+  `esm_fallbacks` przeniesiona na Lua), rekordy modyfikowalne przez `content.*.records`, GMST i zmienne globalne.
+- `cellhandlers`: `onNewExterior`, komórki zewnętrzne spoza danych z terenem domyślnym, `types.LevelledCreature`
+  (rekordy, `getRandomId` jak `getLevelledItem`), `Cell.displayName`, `Cell.pathGrid`, `core.land`,
+  `core.getFormId`, `GameObject:getBoundingBox`, rekordy Activator/Book/Door/Ingredient/Light/Misc/Potion/Probe/
+  Static oraz zaklęcia, zaklęcia przedmiotów i efekty magiczne w układzie pól OpenMW.
+- Błąd znaleziony porównaniem (api11b): identyfikatory obiektów widoczne w Lua miały postać portu
+  („plik#N”) zamiast RefNum OpenMW. Teraz `GameObject.id` i `tostring` używają formatu OpenMW (`0x` +
+  indeks pliku treści << 24 | numer referencji; lista treści zaczyna się od `builtin.omwscripts`).
+- Porównanie `world` – zgodne.
+
+### 19.4 Blok D – pozostałe API
+
+- Post-processing Lua: pliki `.omwfx` z VFS (`shaders/`) tłumaczone na shadery obliczeniowe GLSL i wykonywane
+  jako CompositorEffect (techniki, uniformy, cele renderowania, przebiegi ping-pong); `openmw.postprocessing`
+  (`load`, `enable`, `disable`, `setUniform*` ze sprawdzaniem typu i rozmiaru); ustawienie `post_processing`
+  domyślnie wyłączone jak w OpenMW. Ograniczenia (wpisane w tabelę): bez shaderów wierzchołków i compute z .omwfx,
+  bez mieszania (`blend`), UI rysowane po efekcie. Test `test_lua_postfx` (piksele po odwróceniu kolorów i dwóch
+  przebiegach) w chmurze (lavapipe) i na RTX 5090.
+- `world.createRecord` i `createRecordDraft` (Activator, Book, Door, Light, Miscellaneous, Potion, Probe, Static,
+  core.magic.spells/enchantments): identyfikatory `Generated:0x…` (licznik wspólny z alchemią i zaklinaniem,
+  zapisywany z grą), tylko pola obsługiwane przez `tableToX` OpenMW (np. `isKey` szkicu przedmiotu jest pomijane
+  tak jak w OpenMW), błąd ścieżki modelu bez `meshes\`, szablon z identyfikatorem, `tostring` jak
+  `RefId::toDebugString` (`Empty{}`, `Generated:0x0`). Obiekty z nowych rekordów przez `world.createObject`.
+  Armor, Clothing, Container, Creature, NPC, Weapon – brak (szkice tych typów jeszcze nie przeniesione).
+- `core.dialogue`: magazyny DIAL wg typu (kolejność Store<Dialogue>), rekordy, odpowiedzi (pola filtrów, zadania,
+  dźwięk, skrypt wyniku) i warunki (`CONDITION_TYPE`, `CONDITION_OPERATOR`, `recordId`, `variableName`, `cellName`).
+- Tabele stałych porównane w całości (przypadek `constants`): brakowało `types.Apparatus.TYPE`,
+  `types.Creature.TYPE`, `types.Book.SKILL`, `debug.NAV_MESH_RENDER_MODE`, `core.dialogue` – dodane.
+  `debug.setNavMeshRenderMode` – wartość zapamiętywana, port nie rysuje trybu NavMesh (częściowe).
+- Wbudowane skrypty: 36 włączonych, lista zablokowanych pusta (`godot/mwlua/builtin_scripts.json`).
+- Tabela zgodności: generator rozpoznaje typy dostępne przez pole (`@field [parent=#X] #T nazwa`, np.
+  `types.EQUIPMENT_SLOT.Helmet` = `types.Actor.EQUIPMENT_SLOT.Helmet`) – część spadku liczby „brak” wynika z tego
+  powiązania, nie z nowego kodu. Stan: brak 844 → 432 z 2196 symboli (zgodne 741, zaimplementowane 626,
+  częściowe 233, oryginał 164).
+
+### 19.5 Co zostaje w 11B
+
+432 symbole „brak”: pola rekordów Creature/Weapon/NPC/Armor/Clothing/Apparatus/Lockpick/Repair/Container
+(w dużej części dostępne w porcie, ale bez porównania – następny przypadek `records`), `core.weather`,
+`core.ActiveSpell*`, `debug.reloadLua`/`triggerShaderReload`, dziennik gracza (`types.Player.journal`),
+`world.mwscript`, `input` dotykowe, szkice pozostałych typów. 11C nie rozpoczęty.

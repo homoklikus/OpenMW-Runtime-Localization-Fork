@@ -203,6 +203,46 @@ def write_luacmp(data_dir: Path, default_gmsts: Path) -> Path:
     recs.append(W.record("DOOR", [W.sub("NAME", W.zs("mwg_cmp_door")), W.sub("MODL", W.zs("mwg\\cmp_door.nif")),
                                   W.sub("FNAM", W.zs("Test Door"))]))
     refs.append(W.ref_subs(len(LUA_REFS) + 1, "mwg_cmp_door", (0.0, -500.0, 0.0), (0, 0, 0)))   # za graczem – poza zrzutami okien
+    # blok C (przypadek world): płyta – cel castRenderingRay, daleko od gracza i NPC (bez wpływu na inne przypadki)
+    from .synthetic_actor import make_rigid
+    (data_dir / "meshes" / "mwg").mkdir(parents=True, exist_ok=True)
+    (data_dir / "meshes" / "mwg" / "cmp_floor.nif").write_bytes(make_rigid("cmp_floor", (200, 200, 20), (0, 0, 10)))
+    recs.append(W.record("STAT", [W.sub("NAME", W.zs("mwg_cmp_floor")), W.sub("MODL", W.zs("mwg\\cmp_floor.nif"))]))
+    refs.append(W.ref_subs(len(LUA_REFS) + 2, "mwg_cmp_floor", (3000.0, 3000.0, 0.0), (0, 0, 0)))
+    # listy LEVC do porównania types.LevelledCreature (stworzenie: synth_creature – rekord poniżej)
+    recs += [_levc("mwg_cmp_lev", [("mwg_cmp_crea", 1), ("mwg_cmp_crea", 4)]),
+             _levc("mwg_cmp_lev_all", [("mwg_cmp_lev", 1), ("mwg_cmp_crea", 6)], flags=1, chance_none=0),
+             _levc("mwg_cmp_lev_none", [("mwg_cmp_crea", 1)], chance_none=100),
+             _levc("mwg_cmp_lev_missing", [("mwg_cmp_nothing", 2)])]
+    v = [0, 1] + [30] * 8 + [10, 0, 10, 5, 10, 0, 10, 1, 2, 1, 2, 1, 2, 0]
+    recs.append(W.record("CREA", [W.sub("NAME", W.zs("mwg_cmp_crea")), W.sub("FNAM", W.zs("Test Creature")),
+                                  W.sub("MODL", W.zs("mwg\\cmp_floor.nif")), W.sub("NPDT", struct.pack("<24i", *v)),
+                                  W.sub("FLAG", struct.pack("<i", 0x40 | 0x08))]))
+    # core.dialogue (blok D): wszystkie typy DIAL, pola filtrów INFO, warunki (funkcje, zmienne, FLTV), zadania
+    recs += [
+        W.dial("Zeta Topic", 0),
+        W.info("zt1", "", "zt2", "Zeta first.", actor="mwg_cmp_npc", disposition=30, rank=1, gender=1, pcrank=0,
+               race="Dark Elf", cls="Commoner", faction="Morag Tong", cell="Lua Test Hall", pcfaction="Morag Tong",
+               conditions=[("01000", 1), ("11642", 50.5), ("22sX0MwgGlob", 3), ("33sX4ZetaLocal", 2),
+                           ("44JX3synth_q", 30), ("55IX0Synth_Item", 1), ("66DX0mwg_cmp_crea", 0),
+                           ("77XX1NotHere", 0), ("18XX0Morag Tong", 0), ("29XX0Commoner", 0),
+                           ("8AXX0Dark Elf", 1), ("9BXX0Some Cell", 1), ("0CsX1MissingLoc", 0)],
+               result="set x to 1", sound="Vo\\D\\m\\Hlo_DM001.mp3"),
+        W.info("zt2", "zt1", "", "Zeta second.", faction="FFFF"),
+        W.dial("alpha topic", 0),
+        W.info("at1", "", "", "Alpha.", gender=0),
+        W.dial("MWG Voice", 1),
+        W.info("v1", "", "", "Voice line.", typ=1, sound="vo\\x.wav"),
+        W.dial("MWG Greet", 2),
+        W.info("g1", "", "", "Greeting.", typ=2, conditions=[("01380", 1)]),
+        W.dial("MWG Persuade", 3),
+        W.info("p1", "", "", "Persuasion.", typ=3),
+        W.dial("MWG_Quest", 4),
+        W.info("q0", "", "q1", "The Test Quest", typ=4, quest="name"),
+        W.info("q1", "q0", "q2", "Started.", typ=4, disposition=10),
+        W.info("q2", "q1", "q3", "Finished.", typ=4, disposition=100, quest="finished"),
+        W.info("q3", "q2", "", "Restarted.", typ=4, disposition=5, quest="restart", result="journal x 1"),
+    ]
     recs.append(W.cell(LUACMP_CELL, (0, 0), True, refs, water=-1000.0, ambient=(0x404040, 0x808080, 0x202020, 0.5)))
     recs += _luacmp_assets(data_dir)
     esm = data_dir / "mwg_luacmp.esm"
@@ -300,3 +340,26 @@ def write_plugin_gmsts(src: Path, out: Path, master: str = "mwg_synthtown.esm", 
     out.write_bytes(W.header([(master, 0)], len(recs), desc="GMST stand-in: " + Path(src).name, is_master=False)
                     + b"".join(recs))
     return out
+
+
+# --- etap 11B blok C: komórki zewnętrzne spoza danych (onNewExterior, cellhandlers.lua) -----------------------
+def _levc(name: str, items: list, flags: int = 0, chance_none: int = 0) -> bytes:
+    subs = [W.sub("NAME", W.zs(name)), W.sub("DATA", struct.pack("<i", flags)), W.sub("NNAM", bytes([chance_none])),
+            W.sub("INDX", struct.pack("<i", len(items)))]
+    for cid, lvl in items:
+        subs += [W.sub("CNAM", W.zs(cid)), W.sub("INTV", struct.pack("<h", lvl))]
+    return W.record("LEVC", subs)
+
+
+def write_cells_test(data_dir: Path) -> Path:
+    """mwg_cells.esp: lista „h2o_all_lev-2” (nazwa używana przez scripts/omw/cellhandlers.lua) ze stworzeniem
+    syntetycznym oraz listy do testu LevelledCreature (zagnieżdżona, AllLevels, szansa „brak”)."""
+    data_dir = Path(data_dir)
+    recs = [_levc("h2o_all_lev-2", [("synth_creature", 1)]),
+            _levc("mwg_lev_nested", [("h2o_all_lev-2", 1), ("synth_creature", 5)], flags=1),
+            _levc("mwg_lev_none", [("synth_creature", 1)], chance_none=100),
+            _levc("mwg_lev_high", [("synth_creature", 1), ("mwg_missing_creature", 3)])]
+    esp = data_dir / "mwg_cells.esp"
+    esp.write_bytes(W.header([("mwg_synthtown.esm", 0), ("mwg_actors.esp", 0)], len(recs),
+                             desc="synthetic cell handler test", is_master=False) + b"".join(recs))
+    return esp
