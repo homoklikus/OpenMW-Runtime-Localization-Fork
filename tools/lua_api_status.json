@@ -520,8 +520,8 @@
   "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/coreapi.json"
  },
  "types.Lockable.isLocked": {
-  "status": "zaimplementowane",
-  "test": "godot/tests/test_lua_api.gd"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/coreapi.json"
  },
  "types.Lockable.getLockLevel": {
   "status": "zaimplementowane",
@@ -5273,5 +5273,20 @@
  "world.VFX.remove": {
   "status": "zgodne",
   "test": "godot/tests/test_lua_combat.gd, tools/lua_compare/cases/coreapi.json"
+ },
+ "content.RANGE.Self": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json",
+  "note": "skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C)"
+ },
+ "content.RANGE.Touch": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json",
+  "note": "skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C)"
+ },
+ "content.RANGE.Target": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json",
+  "note": "skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C)"
  }
 }

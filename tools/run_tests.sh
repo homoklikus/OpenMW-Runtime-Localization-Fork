@@ -234,6 +234,7 @@ run_gd test_console_toggles.gd --data="$WORK/actors_out" --project="$WORK/projec
 run_gd test_trade_sources.gd --data="$WORK/actors_out" --project="$WORK/project_trade_sources" --pos=2300,2400,900 --scripts=0
 run_gd test_item_stacks.gd --data="$WORK/actors_out" --project="$WORK/project_item_stacks" --pos=2300,2400,900 --scripts=0
 run_gd test_repair.gd --data="$WORK/actors_out" --project="$WORK/project_repair" --pos=2300,2400,900 --scripts=0
+run_gd test_inventory_stacks.gd --data="$WORK/actors_out" --project="$WORK/project_invstacks" --pos=2300,2400,900 --scripts=0
 run_gd test_alchemy.gd --data="$WORK/actors_out" --project="$WORK/project_alchemy" --pos=2300,2400,900 --scripts=0
 run_gd test_enchanting.gd --data="$WORK/actors_out" --project="$WORK/project_enchanting" --pos=2300,2400,900 --scripts=0
 run_gd test_combat.gd --data="$WORK/actors_out" --project="$WORK/project_combat" --pos=2300,2400,900 --scripts=0
@@ -435,6 +436,18 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
     lua_cmp menu 111 "openmw.menu: zapisy, stany gry, zdarzenia"
     lua_cmp reload 112 "debug.reloadLua: onSave/onLoad, magazyn, timery"
     command -v xdotool >/dev/null && lua_cmp inputev 113 "zdarzenia klawiatury i myszy, ui.MouseEvent (xdotool na ekranie Xvfb)"
+    lua_cmp coroutine 114 "API openmw.* z korutyny skryptu (etap 11C)"
+    lua_cmp questui 119 "onQuestUpdate i tryby GUI z I.UI (etap 11C)"
+    # etap 11C: mody z GitHuba (MIT) – klony w $MODS; testy autorów i sondy w obu silnikach
+    M11="${MODS:-$HOME/e11mods}"
+    [[ -d "$M11/OffTheClockMods_morrowind-openmw-mods" ]] && lua_cmp otc 115 "mody Off the Clock z testami autorów"
+    [[ -d "$M11/Qlonever_CSC-OpenMW" ]] && lua_cmp csc 116 "Custom Skill Caps"
+    [[ -d "$M11/Jeferson10380_Customizable-Skill-Multiplier-OpenMW" ]] && {
+      lua_cmp skillmult 117 "Skill Multiplier"; lua_cmp skillmult_uncapped 118 "Skill Multiplier bez limitu"; }
+    [[ -d "$M11/volcmen_openmw-mods" ]] && {
+      lua_cmp wayfinder 120 "Wayfinder"
+      [[ -d "$M11/Qlonever_pcp-openmw" && -d "$M11/wgrodzicki_dynamic-morag-tong-armor" ]] && \
+        lua_cmp modset 121 "osiem modów Lua naraz"; }
     lua_cmp types_d 101 "Door.dest*, Lockable klucz/pułapka, Container, dusza, gracz: przestępstwa, teleportacja, znak, tematy (blok D)"
     # openmw.ambient z nagraniem dźwięku obu silników (OpenAL „wave” / AudioEffectRecord) i music.lua
     if GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_amb" --case ambient --omw "$OMW" --display 89 \
@@ -452,6 +465,24 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
       tail -40 "$WORK/lua_compare_11b.log"; echo "BŁĄD: lua_compare api11b"
       [[ $KEEP_GOING -eq 1 ]] || exit 1
       FAILED+=("lua_compare_api11b"); fi
+  fi
+  # etap 11C: osiem modów Lua naraz – zapis, odczyt i ten sam zapis w grze bez modów
+  M11="${MWGODOT_LUA_MODS:-$HOME/e11mods}"; O11="$M11/OffTheClockMods_morrowind-openmw-mods/Src"
+  if [[ -d "$M11/volcmen_openmw-mods" && -d "$O11" ]]; then
+    MSD=() MSS=()
+    for d in "$M11/volcmen_openmw-mods/wayfinder/mod" "$O11/InfiniteArrowsBolts" "$O11/SkillGainMultiplier" \
+        "$O11/NoWeaponArmorWear" "$M11/Qlonever_CSC-OpenMW/00 Core" \
+        "$M11/Jeferson10380_Customizable-Skill-Multiplier-OpenMW/SkillMult" "$M11/Qlonever_pcp-openmw/00 Core" \
+        "$M11/wgrodzicki_dynamic-morag-tong-armor"; do
+      for f in "$d"/*.omwscripts; do [[ -f "$f" ]] && { MSD+=("$d"); MSS+=("$f"); }; done
+    done
+    MSC=(--data="$WORK/lua_out" --project="$WORK/modset/p" --saves="$WORK/modset/s" --pos=2300,2400,900
+         --items=synth_sword,synth_arrow)
+    # błąd samego moda (najniższa ranga frakcji), taki sam w OpenMW 0.51 – przypadek mta_equipment
+    run_gd_noleak test_lua_modset.gd "${MSC[@]}" --lua-builtin=1 \
+      '--known-error=dynamicmoragtongarmor/global.lua"]:134: bad argument' \
+      "--lua-data=$(IFS=';'; echo "${MSD[*]}")" "--lua-scripts=$(IFS=';'; echo "${MSS[*]}")"
+    run_gd_noleak test_lua_modset.gd "${MSC[@]}" --phase=nomods
   fi
   # Potential Character Progression (MIT): GMST wtyczki moda przepisane na świat syntetyczny (master Morrowind.esm)
   PCP="${MWGODOT_LUA_MODS:-$HOME/e11mods}/Qlonever_pcp-openmw/00 Core"

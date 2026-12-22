@@ -1256,13 +1256,13 @@ func add_entry(quest: String, index: int, who := {}) -> void:
 	var info := _journal_info(q, index)
 	if info.is_empty() or String(dialogue(q).get("type", "")) != "journal":
 		if int(state.journal.get(q, 0)) < index:
-			state.journal[q] = index
+			_set_quest_index(q, index)
 		return
 	var iid := String(info.get("id", ""))
 	for e in _ds().entries:
 		if String(e.get("quest", "")) == q and String(e.get("info", "")) == iid:
 			if int(state.journal.get(q, 0)) < index:
-				state.journal[q] = index
+				_set_quest_index(q, index)
 				_notify_journal()
 			return
 	var qq := _quest(q)
@@ -1270,7 +1270,7 @@ func add_entry(quest: String, index: int, who := {}) -> void:
 	if status == "finished" or status == "restart":
 		qq["finished"] = status == "finished"
 	if index > int(state.journal.get(q, 0)):
-		state.journal[q] = index
+		_set_quest_index(q, index)
 	if not iid in qq["infos"]:
 		qq["infos"].append(iid)
 	if status == "restart":
@@ -1292,7 +1292,13 @@ func add_entry(quest: String, index: int, who := {}) -> void:
 ## Journal::setJournalIndex: zadanie rozpoczęte (getOrStartQuest) z indeksem
 func set_journal_index(quest: String, index: int) -> void:
 	_quest(quest.to_lower())
-	state.journal[quest.to_lower()] = index
+	_set_quest_index(quest.to_lower(), index)
+
+## Quest::setIndex / addEntry → LuaManager::questUpdated (onQuestUpdate skryptów gracza, od razu).
+func _set_quest_index(q: String, index: int) -> void:
+	state.journal[q] = index
+	if main.get("lua_host") != null and main.lua_host != null and main.lua_host.enabled:
+		main.lua_host.runtime.quest_updated(q, index)
 
 func _notify_journal() -> void:
 	var t := gmst_text("sJournalEntry", "Your journal has been updated.")

@@ -82,6 +82,14 @@ func pump_prefetch() -> void:
 			_pending[g] = path
 			busy += 1
 
+## Zamykanie gry: odbiór żądań wczytania w tle, których nikt nie wykorzystał (Godot trzyma znacznik żądania do
+## load_threaded_get – bez odbioru wyciek przy wyjściu, po jednym na model).
+func drain_prefetch() -> void:
+	_waiting.clear()
+	for g in _pending:
+		ResourceLoader.load_threaded_get(String(_pending[g]))
+	_pending.clear()
+
 func pending_count() -> int:
 	return _pending.size() + _waiting.size()
 

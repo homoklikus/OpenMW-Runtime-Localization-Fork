@@ -1,0 +1,20 @@
+{
+ "name": "wayfinder",
+ "probe": "mod_noop.lua",
+ "builtin": true,
+ "timeout": 120,
+ "log_absent": [
+  "Can't start",
+  "failed. Lua error",
+  "SCRIPT ERROR"
+ ],
+ "description": "Etap 11C: Wayfinder 2.1.1 (MIT) – wczytanie danych (LOAD, GLOBAL, PLAYER), zadania i tryby GUI z działającym modem; wiersze dziennika moda porównywane w kolejności.",
+ "mods": [
+  {
+   "dir": "$MODS/volcmen_openmw-mods/wayfinder/mod",
+   "omwscripts": "wayfinder.omwscripts"
+  }
+ ],
+ "probe_player": "questui_player.lua",
+ "lines_regex": "\\[Wayfinder\\] (.*?)\\s*$"
+}

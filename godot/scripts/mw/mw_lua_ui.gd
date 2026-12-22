@@ -22,6 +22,8 @@ const DEFAULT_LAYERS := [["Scene", false], ["FadeToBlack", false], ["HitOverlay"
 
 var host                       # MWLuaHost (runtime.ui_event)
 var layers: Array = []         # [{"name", "interactive", "node": Control}]
+var layout_gen := 0            # Ext.update_coord: numer stanu drzew (zmiana po budowie unieważnia zapamiętany układ)
+var layout_memo := true        # wyłączany tylko w teście równości układu
 var elements := {}             # id → Ext (korzeń elementu)
 var element_layer := {}        # id → nazwa warstwy
 var data_dirs: PackedStringArray = []
@@ -92,6 +94,7 @@ class Ext:
 		match type:
 			"Text":
 				r.style_label(label, self)
+				_ts = NO_SIZE
 			"TextEdit":
 				r.style_edit(edit, self)
 			"Image":
@@ -148,6 +151,9 @@ class Ext:
 		var p := parent_size()
 		return Vector2i(abs_size.x + int(rel_size.x * p.x), abs_size.y + int(rel_size.y * p.y))
 
+	const NO_SIZE := Vector2i(-1, -1)
+	var _ts := NO_SIZE                     # rozmiar tekstu (autoSize) – liczony raz na zmianę właściwości
+
 	func calculate_size() -> Vector2i:
 		match type:
 			"Flex":
@@ -159,7 +165,9 @@ class Ext:
 				return outer_size
 			"Text":
 				if bool(prop("autoSize", true)):
-					return r.text_size(label)
+					if _ts == NO_SIZE:
+						_ts = r.text_size(label)
+					return _ts
 			"TextEdit":
 				var sz2 := base_size()
 				var ro := bool(prop("readOnly", false))
@@ -201,9 +209,30 @@ class Ext:
 			return inner_size
 		return coord.size
 
-	func update_coord() -> void:
+	# Flex układa każde dziecko dwa razy na przebieg (updateChildren i pętla niżej), więc koszt rósł jak 2^głębokość:
+	# strona ustawień moda z 7,8 tys. węzłów budowała się 7–9 s. Poddrzewo pomijamy tylko wtedy, gdy poprzedni pełny
+	# przebieg z tymi samymi danymi wejściowymi (rozmiar rodzica, wymuszenia) niczego już nie zmienił (punkt stały);
+	# zmiana drzewa lub właściwości po budowie podnosi r.layout_gen i unieważnia wszystko. Zwraca: czy coś się zmieniło.
+	var _key: Array = []
+	var _state: Array = []
+	var _stable := false
+
+	func update_coord() -> bool:
+		var key := [r.layout_gen, parent_size(), force_pos, force_size, forced]
+		if _stable and r.layout_memo and key == _key:
+			return false
+		var changed := _update_coord()
+		var st := [coord, children_size, inner_size, outer_size]
+		changed = changed or st != _state
+		_stable = not changed and key == _key
+		_key = key
+		_state = st
+		return changed
+
+	func _update_coord() -> bool:
+		var changed := false
 		if type == "Flex":
-			update_flex_children()
+			changed = update_flex_children()
 		elif type == "Container":
 			update_size_to_fit()
 		control.visible = visible_prop
@@ -217,14 +246,16 @@ class Ext:
 			label.position = Vector2.ZERO
 			label.size = Vector2(coord.size)
 		for w in template_children:
-			w.update_coord()
+			changed = w.update_coord() or changed
 		for w in children:
-			w.update_coord()
+			changed = w.update_coord() or changed
 		if type == "Image":
 			r.layout_image(self)
+		return changed
 
 	# LuaFlex::updateChildren
-	func update_flex_children() -> void:
+	func update_flex_children() -> bool:
+		var changed := false
 		var horizontal := bool(prop("horizontal", false))
 		var total_grow := 0.0
 		var cs := Vector2i.ZERO
@@ -267,7 +298,8 @@ class Ext:
 			w.force_pos = true
 			w.force_size = true
 			w.forced = Rect2i(pos, s)
-			w.update_coord()
+			changed = w.update_coord() or changed
+		return changed
 
 	# LuaContainer::updateSizeToFit
 	# WidgetExtension::setChildren → updateChildren (przy budowie drzewa, od liści): LuaFlex – rozmiar dzieci i ich
@@ -400,6 +432,7 @@ func render(element_id: int, tree: Dictionary, layer_name: String, _menu: bool):
 			root.parent = parent_ext
 			root.template_child = false
 			parent_ext.slot.control.add_child(root.control)
+			layout_gen += 1
 			_root_of(parent_ext).update_coord()
 			return null
 	if layer_name != "":
@@ -474,6 +507,7 @@ func destroy(element_id: int) -> void:
 	attached.erase(element_id)
 	if e.parent != null:
 		e.parent.children.erase(e)
+		layout_gen += 1
 	_free_ext(e, true)
 
 func _free_ext(e: Ext, detach_nested_roots: bool, now := false) -> void:
@@ -597,6 +631,7 @@ func _child(c: Dictionary) -> Ext:
 			r.control.get_parent().remove_child(r.control)
 		if r.parent != null:
 			r.parent.children.erase(r)
+			layout_gen += 1
 		return r
 	return _build(c, false)
 
@@ -721,7 +756,7 @@ func load_texture(path: String) -> Texture2D:
 				var p := d.path_join(path)
 				for cand in [p, p.get_basename() + ".dds", p.get_basename() + ".png", p.get_basename() + ".tga"]:
 					if FileAccess.file_exists(cand):
-						var img := Image.load_from_file(cand)
+						var img := UIScript.load_image(cand)
 						if img != null and not img.is_empty():
 							if img.is_compressed():
 								img.decompress()
@@ -838,6 +873,7 @@ func _connect_window_action(win: Ext, a: Ext) -> void:
 			win.force_pos = true
 			win.force_size = true
 			win.forced = win.move_resize
+			layout_gen += 1
 			win.update_coord()
 			win.prev_mouse = p
 			_fire(win, "windowDrag", {"position": [win.coord.position.x, win.coord.position.y],

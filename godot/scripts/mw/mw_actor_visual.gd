@@ -363,6 +363,8 @@ func _anim_cache_path(key: String, files: Array) -> String:
 
 ## Biblioteka z pamięci (sesja), z dysku albo zbudowana przez build (Callable → AnimationLibrary) i zapisana.
 func cached_library(key: String, files: Array, build: Callable) -> AnimationLibrary:
+	if _warm.has(key):
+		_take_warm(key)
 	if _libs.has(key):
 		return _libs[key]
 	var path := _anim_cache_path(key, files) if anim_cache else ""
@@ -379,6 +381,82 @@ func cached_library(key: String, files: Array, build: Callable) -> AnimationLibr
 		if ResourceSaver.save(lib, tmp) == OK:
 			DirAccess.rename_absolute(tmp, path)
 	return lib
+
+## Biblioteki animacji NPC (męska, żeńska, zwierzęca) przygotowane w tle po starcie gry, po jednej na klatkę zlecenia:
+## odczyt z dysku ok. 85 ms, a pierwsza budowa (nowa konwersja lub wersja portu) 1–3 s zatrzymywały grę przy pierwszej
+## postaci danej budowy, np. po przejściu do komórki z Khajiitem. cached_library czeka tylko na resztę pracy.
+var _warm := {}                # klucz biblioteki → [id zadania budowy, [wynik], szkielet] albo [plik z user://anim_cache, null, null]
+var _warm_todo = null          # null – jeszcze nie ustalone; dalej lista budów do zlecenia
+
+func warm_libraries() -> void:
+	for k in _warm.keys():
+		var t: Array = _warm[k]
+		if (WorkerThreadPool.is_task_completed(int(t[0])) if t[0] is int
+				else ResourceLoader.load_threaded_get_status(String(t[0])) != ResourceLoader.THREAD_LOAD_IN_PROGRESS):
+			_take_warm(k)
+	if _warm_todo == null:
+		_warm_todo = ["male", "female", "beast"] if available() else []
+	if (_warm_todo as Array).is_empty():
+		return
+	var kind: String = _warm_todo.pop_front()
+	var actor: Dictionary = records_index().get("actor", {})
+	var skels: Dictionary = actor.get("skeletons", {})
+	var glb := String(skels.get(kind, skels.get("male", "")))
+	var setup := npc_library_setup(kind, glb, actor.get("anims", {}), false)
+	var key: String = setup[0]
+	if glb.is_empty() or _libs.has(key) or _warm.has(key):
+		return
+	var files: Array = setup[1] + [glb]
+	var cpath := _anim_cache_path(key, files) if anim_cache else ""
+	if not cpath.is_empty() and FileAccess.file_exists(cpath):
+		# ResourceLoader.load z zadania WorkerThreadPool zostawia znacznik wczytania (wyciek przy wyjściu)
+		if ResourceLoader.load_threaded_request(cpath, "AnimationLibrary", false, ResourceLoader.CACHE_MODE_IGNORE) == OK:
+			_warm[key] = [cpath, null, null]
+		return
+	var src: Node3D = models.instantiate(glb)
+	if src == null:
+		return
+	var sk := build_skeleton(flatten_skeleton(src))
+	src.free()
+	var w = get_script().new(db, models)          # osobny obiekt: bez współdzielenia słowników z wątkiem głównym
+	var holder := [null]
+	var paths: Array = setup[1]
+	var tid := WorkerThreadPool.add_task(func():
+		holder[0] = w.cached_library(key, files, func():
+			return w.anim_library(key, paths.map(func(dp): return w._anim_doc(dp)), sk)), false, "npc anim " + kind)
+	_warm[key] = [tid, holder, sk]
+
+func _take_warm(key: String) -> void:
+	var t: Array = _warm[key]
+	_warm.erase(key)
+	var lib = null
+	if t[0] is String:
+		lib = ResourceLoader.load_threaded_get(t[0])
+		if lib is AnimationLibrary:
+			anim_cache_hits += 1
+	else:
+		WorkerThreadPool.wait_for_task_completion(int(t[0]))
+		(t[2] as Node).free()
+		lib = t[1][0]
+	if lib is AnimationLibrary and not _libs.has(key):
+		_libs[key] = lib
+
+func finish_warm() -> void:
+	_warm_todo = []
+	for k in _warm.keys():
+		_take_warm(k)
+
+## [klucz biblioteki, dokumenty .anim.json]: baza + (żeńskie | zwierzęce) z pierwszeństwem.
+func npc_library_setup(kind: String, skel_glb: String, anims: Dictionary, fp: bool) -> Array:
+	var lib_key := kind + "|" + skel_glb + ("|1st" if fp else "")
+	var doc_paths := [String(anims.get("base", ""))]
+	if kind != "male" and anims.has(kind) and not (fp and kind == "female"):
+		doc_paths.append(String(anims[kind]))
+	var n_docs := doc_paths.size()
+	doc_paths = with_additional(doc_paths)
+	if doc_paths.size() != n_docs:
+		lib_key += "|add"
+	return [lib_key, doc_paths]
 
 func anim_library(key: String, docs: Array, sk: Skeleton3D, prefix := "Skeleton", targets := {}) -> AnimationLibrary:
 	if _libs.has(key):
@@ -730,14 +808,9 @@ func build_npc_rec(npc: Dictionary, npc_id: String, seed: int = 0, sid := "", it
 	# animacje: baza + (żeńskie | zwierzęce) z pierwszeństwem
 	# dokumenty .anim.json (xbase_anim ~6 MB) czytane tylko przy budowie biblioteki – wcześniej przy każdym NPC
 	# (~0,5 s na postać przy pierwszym wczytaniu komórki, profil wczytywania § 20)
-	var lib_key := kind + "|" + skel_glb + ("|1st" if fp else "")
-	var doc_paths := [String(anims.get("base", ""))]
-	if kind != "male" and anims.has(kind) and not (fp and kind == "female"):
-		doc_paths.append(String(anims[kind]))
-	var n_docs := doc_paths.size()
-	doc_paths = with_additional(doc_paths)
-	if doc_paths.size() != n_docs:
-		lib_key += "|add"
+	var setup := npc_library_setup(kind, skel_glb, anims, fp)
+	var lib_key: String = setup[0]
+	var doc_paths: Array = setup[1]
 	var lib := cached_library(lib_key, doc_paths + [skel_glb], func():
 		return anim_library(lib_key, doc_paths.map(func(dp): return _anim_doc(dp)), sk))
 	var ap := AnimationPlayer.new()

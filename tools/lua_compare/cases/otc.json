@@ -1,0 +1,33 @@
+{
+ "name": "otc",
+ "description": "Etap 11C: mody Off the Clock (MIT) – Skill Gain Multiplier, No Weapon and Armor Wear, Infinite Arrows and Bolts – z testami autorów (Src/_SelfCheck) uruchomionymi w OpenMW 0.51 i w porcie; porównywane są wszystkie wiersze PASS/FAIL ze szczegółami.",
+ "mods": [
+  {
+   "dir": "$MODS/OffTheClockMods_morrowind-openmw-mods/Src/_SelfCheck",
+   "omwscripts": "OtcSelfCheck.omwscripts"
+  },
+  {
+   "dir": "$MODS/OffTheClockMods_morrowind-openmw-mods/Src/SkillGainMultiplier",
+   "omwscripts": "OtcSkillGainMultiplier.omwscripts"
+  },
+  {
+   "dir": "$MODS/OffTheClockMods_morrowind-openmw-mods/Src/NoWeaponArmorWear",
+   "omwscripts": "OtcNoWeaponArmorWear.omwscripts"
+  },
+  {
+   "dir": "$MODS/OffTheClockMods_morrowind-openmw-mods/Src/InfiniteArrowsBolts",
+   "omwscripts": "OtcInfiniteArrowsBolts.omwscripts"
+  }
+ ],
+ "probe": "mod_noop.lua",
+ "builtin": true,
+ "timeout": 200,
+ "done_marker": "[OTC-SC] DONE",
+ "lines_regex": "\\[OTC-SC\\] ((?:PASS|FAIL|SUMMARY|DONE|MOD) .*?)\\s*$",
+ "log_absent": [
+  "Can't start",
+  "failed. Lua error",
+  "SCRIPT ERROR",
+  "[OTC-SC] FAIL"
+ ]
+}

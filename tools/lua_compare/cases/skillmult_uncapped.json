@@ -1,0 +1,19 @@
+{
+ "name": "skillmult_uncapped",
+ "description": "Etap 11C: Skill Multiplier – wersja bez limitu 100 (MIT) – rozwój umiejętności z modem: ustawienia, mnożniki, limity, awanse przy 100 i ponad, trener i książka.",
+ "mods": [
+  {
+   "dir": "$MODS/Jeferson10380_Customizable-Skill-Multiplier-OpenMW/SkillMultUncapped",
+   "omwscripts": "skill_mult_uncapped.omwscripts"
+  }
+ ],
+ "probe": "mod_noop.lua",
+ "probe_player": "skillmods_player.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": [
+  "Can't start",
+  "failed. Lua error",
+  "SCRIPT ERROR"
+ ]
+}

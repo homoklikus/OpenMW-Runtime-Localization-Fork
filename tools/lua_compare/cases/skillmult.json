@@ -1,0 +1,19 @@
+{
+ "name": "skillmult",
+ "description": "Etap 11C: Skill Multiplier (MIT) – rozwój umiejętności z modem: ustawienia, mnożniki, limity, awanse przy 100 i ponad, trener i książka.",
+ "mods": [
+  {
+   "dir": "$MODS/Jeferson10380_Customizable-Skill-Multiplier-OpenMW/SkillMult",
+   "omwscripts": "skill_mult.omwscripts"
+  }
+ ],
+ "probe": "mod_noop.lua",
+ "probe_player": "skillmods_player.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": [
+  "Can't start",
+  "failed. Lua error",
+  "SCRIPT ERROR"
+ ]
+}

@@ -237,6 +237,10 @@ static func _inv_entry(it: Dictionary) -> Dictionary:
 		e["parts"] = (it.parts as Array).map(func(p): return int(p))
 	if bool(it.get("restock", false)):
 		e["restock"] = true
+	if it.get("tok") is String and String(it.tok) != e.id:      # trwała tożsamość stosu (MWInventory.token_of)
+		e["tok"] = String(it.tok)
+	if bool(it.get("worn", false)):                             # założony (MWInventory.sync_stacks)
+		e["worn"] = true
 	return e
 
 ## Przedmiot położony w świecie (gracz wyrzucił/odłożył): nowy sid dyn#N.

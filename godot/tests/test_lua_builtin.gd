@@ -223,6 +223,8 @@ func _run() -> void:
 	await _frames(5)
 	_ev("mwgb_replace_levelup")
 	await _frames(3)
+	var dds: Texture2D = lh.ext.ui.load_texture("textures/omw_menu_scroll_up.dds")
+	check(dds != null and dds.get_size() == Vector2(16, 16), "tekstura DDS z katalogu danych Lua w oknach (openmw.ui.texture)")
 	check(lh.ext.is_window_disabled("LevelUpDialog"), "I.UI.registerWindow → okno silnika wyłączone")
 	main.levelup_window.open()
 	await _frames(4)

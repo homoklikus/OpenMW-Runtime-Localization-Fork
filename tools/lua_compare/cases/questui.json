@@ -1,0 +1,13 @@
+{
+ "name": "questui",
+ "description": "Etap 11C: onQuestUpdate i tryby GUI z I.UI (stos, pauza świata, UiModeChanged) – różnice znalezione modem Wayfinder.",
+ "probe": "mod_noop.lua",
+ "probe_player": "questui_player.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": [
+  "Can't start",
+  "failed. Lua error",
+  "SCRIPT ERROR"
+ ]
+}

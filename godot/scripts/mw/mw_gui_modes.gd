@@ -93,6 +93,18 @@ func pop() -> void:
 	if cm != null and cm.enabled:
 		cm.mode_resumed.call_deferred()              # popGuiMode: reapplyActiveControllerWindow
 
+## popGuiMode z Lua (ui._setUiModeStack): okna trybu dostają onClose – inaczej okno portu zostałoby otwarte poza stosem
+## i nie dałoby się go otworzyć ponownie.
+func pop_closing() -> void:
+	if stack.is_empty():
+		return
+	var e: Dictionary = stack.back()
+	for w in e.windows:
+		if w != null and is_instance_valid(w) and w.has_method("close"):
+			w.close()
+	if not stack.is_empty() and stack.back() == e:
+		pop()
+
 ## removeGuiMode.
 func remove(mode: String) -> void:
 	if get_mode() == mode:
@@ -149,6 +161,11 @@ func _cover_main_menu() -> void:
 		if stack.size() < mm.base_depth:
 			mm.base_depth = stack.size()
 		mm.set_covered_by(stack.size())
+
+## pushGuiMode(GM_MainMenu) nad innym trybem (z Lua: I.UI.addMode) – okna trybu pod spodem ukryte do zamknięcia menu.
+func main_menu_over(on: bool) -> void:
+	if not stack.is_empty():
+		_set_visible(stack.back().windows, not on, [], not on)
 
 ## GuiModeState::update: okno wspólne z trybem docelowym (np. ekwipunek w handlu) nie jest ukrywane.
 func _set_visible(windows: Array, on: bool, keep: Array, resumed := false) -> void:

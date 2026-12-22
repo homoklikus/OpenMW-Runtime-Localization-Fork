@@ -43,6 +43,18 @@ static func charged_id(id: String, charge: float, max_charge: float) -> String:
 		return b
 	return "%s#c:%d" % [b, int(charge)]
 
+## Osobne stosy tego samego rekordu i stanu (założony przedmiot – InventoryStore::stacks, egzemplarze zużyte –
+## ContainerStore::stacks): identyfikator stosu z przyrostkiem „#s:N” (na końcu). Klucz stanu – bez niego.
+static func state_key(id: String) -> String:
+	var k := id.to_lower()
+	var i := k.find("#s:")
+	return k.substr(0, i) if i >= 0 else k
+
+## Trwała tożsamość stosu (RefNum w OpenMW – obiekt Lua zostaje ten sam po zużyciu, założeniu i podziale):
+## „tok” wpisu, gdy różni się od bieżącego identyfikatora stosu.
+static func token_of(e: Dictionary) -> String:
+	return String(e.get("tok", e.id))
+
 ## Największy stan przedmiotu (getItemMaxHealth): wytrzymałość broni i pancerza, użycia wytrychów, sond, narzędzi.
 static func max_charge(rec: Dictionary) -> float:
 	return float(rec.get("health", rec.get("uses", 0)))
@@ -129,15 +141,6 @@ func _rng_for(sid: String) -> RandomNumberGenerator:
 	rng.seed = hash("%d|%s" % [int(state.seed) if state != null else 0, sid])
 	return rng
 
-static func _add(out: Array, id: String, count: int) -> void:
-	for e in out:
-		if e.id == id:
-			e.count += count
-			if e.has("parts"):
-				e["parts"] = stacks_of(e) + [count] if count > 0 else stacks_of(e)
-			return
-	out.append({"id": id, "count": count})
-
 ## ContainerStore::stacks: przedmioty ze skryptem nigdy nie łączą się w stos – każda dodana porcja (wpis NPCO
 ## rekordu, podniesiona referencja, przełożona część) to osobny stos. Wpis inwentarza trzyma wtedy „parts”: liczby
 ## sztuk kolejnych stosów (suma = count).
@@ -145,18 +148,234 @@ func is_scripted(id: String) -> bool:
 	var it := item(id)
 	return not it.is_empty() and not String(it.rec.get("script", "")).is_empty()
 
-func _put(out: Array, id: String, count: int) -> void:
-	if count <= 0 or not is_scripted(id):
-		_add(out, id, count)
-		return
+## ContainerStore::addImp: dołożenie do pasującego stosu (nie do założonego – worn, nie do zużytego) albo nowy stos.
+## tok – tożsamość przenoszonego obiektu (nowy stos ją zachowuje). → wpis
+func _put(out: Array, id: String, count: int, worn := {}, tok := "") -> Dictionary:
+	var k := state_key(id)
+	if count > 0 and is_scripted(k):
+		for e in out:
+			if e.id == k:
+				var parts := stacks_of(e)
+				e.count += count
+				parts.append(count)
+				e["parts"] = parts
+				return e
+		var ne := _new_entry(out, k, count, tok)
+		ne["parts"] = [count]
+		return ne
+	if charge_of(k) < 0.0:
+		for e in out:
+			if state_key(String(e.id)) == k and not worn.has(String(e.id)):
+				e.count += count
+				if e.has("parts"):
+					e["parts"] = stacks_of(e)
+				return e
+	return _new_entry(out, k, count, tok)
+
+static func _new_entry(out: Array, k: String, count: int, tok := "") -> Dictionary:
+	var ids := {}
+	var toks := {}
 	for e in out:
-		if e.id == id:
-			var parts := stacks_of(e)
-			e.count += count
-			parts.append(count)
-			e["parts"] = parts
-			return
-	out.append({"id": id, "count": count, "parts": [count]})
+		ids[String(e.id)] = true
+		toks[token_of(e)] = true
+	var id := _free_name(k, ids)
+	var t := tok if not tok.is_empty() and not toks.has(tok) else _free_name(id, toks)
+	var ne := {"id": id, "count": count}
+	if t != id:
+		ne["tok"] = t
+	out.append(ne)
+	return ne
+
+static func _free_name(k: String, used: Dictionary) -> String:
+	if not used.has(k):
+		return k
+	var b := state_key(k)
+	var n := 1
+	while used.has("%s#s:%d" % [b, n]):
+		n += 1
+	return "%s#s:%d" % [b, n]
+
+static func _rename(e: Dictionary, id: String) -> void:
+	var t := token_of(e)
+	e["id"] = id
+	if t == id:
+		e.erase("tok")
+	else:
+		e["tok"] = t
+
+## Ekwipunek aktora ustawiony jawnie: słownik slot → identyfikator (gracz: character.equipment[slot].id, NPC:
+## equip_set). NPC z doborem automatycznym – pusty (ekwipunek liczony z zawartości).
+func _worn_slots(sid: String) -> Dictionary:
+	if state == null:
+		return {}
+	if sid == "player":
+		var eq = (state.get("player").get("character", {}) as Dictionary).get("equipment") if state.get("player") is Dictionary else null
+		return eq if eq is Dictionary else {}
+	if state.get("actors") is Dictionary and state.actors.has(sid):
+		var es = (state.actors[sid] as Dictionary).get("equip_set")
+		return es if es is Dictionary else {}
+	return {}
+
+func _worn_ids(sid: String) -> Dictionary:
+	var out := {}
+	var ws := _worn_slots(sid)
+	for sl in ws:
+		out[String(ws[sl].get("id", "")) if ws[sl] is Dictionary else String(ws[sl])] = sl
+	return out
+
+func _set_worn(sid: String, slot, id: String) -> void:
+	var ws := _worn_slots(sid)
+	if ws[slot] is Dictionary:
+		ws[slot]["id"] = id
+	else:
+		ws[slot] = id
+
+## Class::getEquipmentSlots(…).second: amunicja i broń miotana zostają w stosie po założeniu.
+func _stays_stacked(id: String) -> bool:
+	var it := item(id)
+	return not it.is_empty() and String(it.kind) == "weapon" and int(it.rec.get("weapon_type", 0)) >= 11
+
+## Wpis stosu: dokładny identyfikator, a gdy stos zmienił nazwę (założenie, zdjęcie) – niezałożony stos tego stanu,
+## potem dowolny; "" – brak.
+func resolve_id(sid: String, items: Array, id: String) -> String:
+	var k := id.to_lower()
+	for e in items:
+		if e.id == k and int(e.count) > 0:
+			return k
+	var st := state_key(k)
+	var worn := _worn_ids(sid)
+	var any := ""
+	for e in items:
+		if state_key(String(e.id)) == st and int(e.count) > 0:
+			if not worn.has(String(e.id)):
+				return String(e.id)
+			if any.is_empty():
+				any = String(e.id)
+	return any
+
+## Stosy po zmianie ekwipunku albo zawartości: InventoryStore::equip (unstack – założona sztuka osobno, reszta
+## w nowym stosie) i unequipSlot (restack – zdjęty przedmiot wraca do pasującego stosu, jego obiekt znika).
+func sync_stacks(sid: String) -> void:
+	if state == null or not state.has_inventory(sid):
+		return
+	var items := (state.inventory(sid) as Array).duplicate(true)
+	var changed := false
+	var ws := _worn_slots(sid)
+	for sl in ws.keys():
+		var wid := String(ws[sl].get("id", "")) if ws[sl] is Dictionary else String(ws[sl])
+		for e in items:
+			if e.id == wid and int(e.count) > 1 and not is_scripted(wid) and not _stays_stacked(wid):
+				var rest := int(e.count) - 1
+				e["count"] = 1
+				var ids := {}
+				for x in items:
+					ids[String(x.id)] = true
+				var nid := _free_name(wid, ids)
+				_rename(e, nid)
+				_move_charge(sid, wid, nid)
+				_set_worn(sid, sl, nid)
+				var ne := _new_entry(items, wid, rest)
+				if bool(e.get("restock", false)):
+					ne["restock"] = true
+					e.erase("restock")
+				changed = true
+				break
+	var worn := _worn_ids(sid)
+	var first := {}
+	for e in items:
+		var is_worn: bool = worn.has(String(e.id))
+		var k := state_key(String(e.id))
+		if not is_worn and charge_of(k) < 0.0 and int(e.count) > 0 and not _charge_used(sid, String(e.id)):
+			if first.has(k):
+				if is_scripted(k):
+					continue
+				var keep: Dictionary = first[k]
+				var gone: Dictionary = e
+				if bool(keep.get("worn", false)) and not bool(e.get("worn", false)):
+					keep = e
+					gone = first[k]
+					first[k] = e
+				keep["count"] = int(keep.count) + int(gone.count)
+				if bool(gone.get("restock", false)):
+					keep["restock"] = true
+				gone["count"] = 0
+				changed = true
+			else:
+				first[k] = e
+	for e in items:
+		var w: bool = worn.has(String(e.id))
+		if bool(e.get("worn", false)) != w:
+			changed = true
+			if w:
+				e["worn"] = true
+			else:
+				e.erase("worn")
+	items = items.filter(func(e): return int(e.count) != 0)
+	# jedyny stos danego stanu nosi identyfikator bez przyrostka
+	var num := {}
+	for e in items:
+		var k2 := state_key(String(e.id))
+		num[k2] = int(num.get(k2, 0)) + 1
+	for e in items:
+		var old := String(e.id)
+		var k3 := state_key(old)
+		if old != k3 and int(num[k3]) == 1:
+			_rename(e, k3)
+			_move_charge(sid, old, k3)
+			for sl in ws.keys():
+				if (String(ws[sl].get("id", "")) if ws[sl] is Dictionary else String(ws[sl])) == old:
+					_set_worn(sid, sl, k3)
+			changed = true
+	if changed:
+		state.set_inventory(sid, items)
+
+func _charges(sid: String) -> Dictionary:
+	var st = (state.get("player").get("character", {}) if state.get("player") is Dictionary else {}) if sid == "player" \
+		else (state.actors.get(sid, {}) if state.get("actors") is Dictionary else {})
+	var c = st.get("item_charge") if st is Dictionary else null
+	return c if c is Dictionary else {}
+
+func _charge_used(sid: String, id: String) -> bool:
+	return _charges(sid).has(id)
+
+func _move_charge(sid: String, from_id: String, to_id: String) -> void:
+	var c := _charges(sid)
+	if c.has(from_id):
+		c[to_id] = c[from_id]
+		c.erase(from_id)
+
+## Zmiana stanu jednej sztuki stosu (CellRef::setCharge, setSoul): ten sam obiekt – tożsamość i miejsce ekwipunku
+## zostają; ze stosu > 1 wydzielana jest jedna sztuka. → identyfikator zmienionego stosu
+func change_state(sid: String, rec: Dictionary, id: String, new_state: String) -> String:
+	var items := contents(sid, rec)
+	var k := resolve_id(sid, items, id)
+	if k.is_empty() or state_key(k) == state_key(new_state):
+		return k
+	var worn := _worn_ids(sid)
+	for e in items:
+		if e.id != k:
+			continue
+		var changed := e as Dictionary
+		if int(e.count) > 1:
+			_take(e, 1)
+			changed = _new_entry(items, state_key(new_state), 1)
+		else:
+			var ids := {}
+			for x in items:
+				if x != e:
+					ids[String(x.id)] = true
+			_rename(e, _free_name(state_key(new_state), ids))
+			_move_charge(sid, k, String(e.id))
+		if worn.has(k):
+			_set_worn(sid, worn[k], String(changed.id))
+		var tok := token_of(changed)
+		state.set_inventory(sid, items)
+		sync_stacks(sid)
+		for x in state.inventory(sid):
+			if token_of(x) == tok:
+				return String(x.id)
+		return resolve_id(sid, state.inventory(sid), new_state)
+	return k
 
 ## Odjęcie n sztuk z wpisu; stosy (parts) ubywają od ostatniego (najnowszego).
 static func _take(e: Dictionary, n: int) -> void:
@@ -251,36 +470,45 @@ func ordered(items: Array) -> Array:
 func transfer(from_sid: String, from_rec: Dictionary, to_sid: String, to_rec: Dictionary, id: String, count: int, trading := false) -> int:
 	var src := contents(from_sid, from_rec)
 	var dst := contents(to_sid, to_rec)
-	var k := id.to_lower()
+	var k := resolve_id(from_sid, src, id)
 	var moved := 0
+	var tok := ""
 	for e in src:
 		if e.id == k:
 			moved = mini(count, int(e.count))
 			if not (trading and is_restocking(e)):
+				if moved == int(e.count) and e.has("tok"):
+					tok = token_of(e)                # cały stos: ten sam obiekt w nowym miejscu
 				_take(e, moved)
 			break
 	if moved <= 0:
 		return 0
-	_put(dst, k, moved)
+	_put(dst, k, moved, _worn_ids(to_sid), tok)
 	state.set_inventory(from_sid, src)
 	state.set_inventory(to_sid, dst)
+	sync_stacks(from_sid)
+	sync_stacks(to_sid)
 	return moved
 
 ## auto_equip: InventoryStore::add(…, allowAutoEquip) – dodanie zbroi/ubrania NPC przelicza ekwipunek od nowa
 ## (autoEquip), więc jawnie ustawiony ekwipunek (state.actors[sid].equip_set) przestaje obowiązywać.
 ## Lua (moveInto) dodaje bez autoEquip.
-func add(sid: String, rec: Dictionary, id: String, count: int, auto_equip := true) -> void:
+## tok – tożsamość dodawanego obiektu; → czy powstał z nią nowy stos (dołożenie do istniejącego – obiekt znika).
+func add(sid: String, rec: Dictionary, id: String, count: int, auto_equip := true, tok := "") -> bool:
 	var items := contents(sid, rec)
-	_put(items, id.to_lower(), count)
+	var e := _put(items, id, count, _worn_ids(sid), tok)
+	var kept := not tok.is_empty() and token_of(e) == tok
 	state.set_inventory(sid, items)
 	if auto_equip and sid != "player" and state.get("actors") is Dictionary and state.actors.has(sid) \
 			and String(item(id).get("kind", "")) in ["armor", "clothing"]:
 		(state.actors[sid] as Dictionary).erase("equip_set")
+	sync_stacks(sid)
+	return kept
 
 ## Usuwa do count sztuk; zwraca usuniętą liczbę.
 func remove(sid: String, rec: Dictionary, id: String, count: int) -> int:
 	var items := contents(sid, rec)
-	var k := id.to_lower()
+	var k := resolve_id(sid, items, id)
 	for e in items:
 		if e.id == k:
 			var n := mini(count, int(e.count))
@@ -290,8 +518,10 @@ func remove(sid: String, rec: Dictionary, id: String, count: int) -> int:
 	return 0
 
 func count_of(sid: String, rec: Dictionary, id: String) -> int:
-	for e in contents(sid, rec):
-		if e.id == id.to_lower():
+	var items := contents(sid, rec)
+	var k := resolve_id(sid, items, id)
+	for e in items:
+		if e.id == k:
 			return int(e.count)
 	return 0
 

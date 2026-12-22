@@ -177,7 +177,7 @@ def write_luacmp(data_dir: Path, default_gmsts: Path) -> Path:
     recs = [_race()] + [_body(k, *v) for k, v in BODYPARTS.items()] + [W.record("CLAS", [W.sub("NAME", W.zs("Commoner")), W.sub("FNAM", W.zs("Commoner")),
                                        W.sub("CLDT", cldt)]), _fact()]
     recs += [_gmst(*g) for g in _default_gmsts(default_gmsts)]
-    recs += [W.record("SKIL", [W.sub("INDX", struct.pack("<i", i)), W.sub("SKDT", struct.pack("<ii4f", i % 8, i % 3,
+    recs += [W.record("SKIL", [W.sub("INDX", struct.pack("<i", i)), W.sub("SKDT", struct.pack("<ii4f", *SKILL_ATTR_SPEC[i],
                                                                                            1, 1, 1, 1))])
              for i in range(27)]
     from .synthetic_actor import _mgef
@@ -199,6 +199,10 @@ def write_luacmp(data_dir: Path, default_gmsts: Path) -> Path:
                                   W.sub("NPDT", npdt), W.sub("FLAG", struct.pack("<i", 0x08))]))
     recs += [_armor(k, t, 5.0, 10, 100, 10, "a\\a_synth_cuirass.nif", []) for k, t in LUA_ARMORS.items()]
     recs += [_armor("synth_cuirass", 1, 18.0, 80, 200, 12, "a\\a_synth_cuirass.nif", [])]
+    # etap 11C (testy modów Off the Clock): tarcza i wytrych o co najmniej 5 użyciach
+    recs += [_armor("synth_cmp_shield", 8, 6.0, 40, 150, 10, "a\\a_synth_cuirass.nif", []),
+             W.record("LOCK", [W.sub("NAME", W.zs("synth_cmp_lockpick")), W.sub("FNAM", W.zs("Comparison Lockpick")),
+                               W.sub("MODL", W.zs("a\\a_synth_cuirass.nif")), W.sub("LKDT", struct.pack("<fifi", 0.25, 10, 1.0, 25))])]
     recs += [_clothing(k, t, 5, "c\\c_synth_shirt_cheap.nif", []) for k, t in LUA_CLOTHES.items()]
     recs += [_clothing("synth_shirt_cheap", 2, 2, "c\\c_synth_shirt_cheap.nif", [])]
     for rn, (nid, rank, *_rest) in LUA_REFS.items():

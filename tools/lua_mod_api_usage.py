@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from lua_api_table import lookup  # noqa: E402
 
-REQ = re.compile(r"local\s+(\w+)\s*=\s*require\s*\(?\s*['\"](openmw\.\w+|openmw_aux\.\w+)['\"]\s*\)?")
+REQ = re.compile(r"local\s+(\w+)\s*=\s*require\s*\(?\s*['\"](openmw\.\w+|openmw_aux\.\w+)['\"]\s*\)?((?:\.\w+)*)")
 HANDLERS = {"global": {"onNewGame", "onPlayerAdded", "onObjectActive", "onActorActive", "onItemActive", "onActivate",
                        "onNewExterior"},
             "local": {"onActive", "onInactive", "onTeleported", "onActivated", "onConsume"},
@@ -76,31 +76,45 @@ def scripts_of(mod: Path) -> dict:
     return out
 
 
+def strip_comments(text: str) -> str:
+    """Bez komentarzy Lua (napisy zostają: „--” w cudzysłowie nie jest komentarzem)."""
+    return re.sub(r"--\[(=*)\[.*?\]\1\]|--[^\n]*|(\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*')",
+                  lambda m: m.group(2) or "", text, flags=re.S)
+
+
 def analyze(mod: Path) -> dict:
     status = json.loads((ROOT / "tools" / "lua_api_status.json").read_text(encoding="utf-8"))
     used: dict[str, set] = {}
     handlers: set = set()
     interfaces: set = set()
     for rel, tags in scripts_of(mod).items():
-        text = (mod / rel).read_text(encoding="utf-8", errors="replace")
-        vars_ = {m.group(1): m.group(2).split(".", 1)[1] for m in REQ.finditer(text)}
+        text = strip_comments((mod / rel).read_text(encoding="utf-8", errors="replace"))
+        vars_ = {m.group(1): m.group(2).split(".", 1)[1] for m in REQ.finditer(text) if not m.group(3)}
+        # „local T = require('openmw.interfaces').MWUI.templates”: zmienna to pole, nie cały pakiet
+        for m in REQ.finditer(text):
+            if m.group(3):
+                path, module = m.group(3)[1:].split("."), m.group(2).split(".", 1)[1]
+                if module == "interfaces":
+                    interfaces.add(".".join(path[:2]))
+                else:
+                    used.setdefault(".".join([module] + path[:2 if path[0][:1].isupper() else 1]), set()).add(rel)
         for var, module in vars_.items():
             if module == "interfaces":
-                for m in re.finditer(r"\b%s\.(\w+)(?:\.(\w+))?" % re.escape(var), text):
+                for m in re.finditer(r"(?<![\w.])%s\.(\w+)(?:\.(\w+))?" % re.escape(var), text):
                     interfaces.add(m.group(1) + ("." + m.group(2) if m.group(2) else ""))
                 continue
             # aliasy typów: „local Player = types.Player” → Player.stats = types.Player.stats (sama tabela typu
             # to tylko przestrzeń nazw – nie jest osobnym symbolem)
             aliases = {m.group(1): m.group(2) for m in
                        re.finditer(r"\blocal\s+(\w+)\s*=\s*%s\.([A-Z]\w*)\s*(?:\n|;|--)" % re.escape(var), text)}
-            for m in re.finditer(r"\b%s\.(\w+)(?:\.(\w+))?" % re.escape(var), text):
+            for m in re.finditer(r"(?<![\w.])%s\.(\w+)(?:\.(\w+))?" % re.escape(var), text):
                 name = f"{module}.{m.group(1)}"
                 if m.group(1) in aliases.values() and not m.group(2):
                     continue
                 full = f"{name}.{m.group(2)}" if m.group(2) and m.group(1)[:1].isupper() else name
                 used.setdefault(full, set()).add(rel)
             for alias, tname in aliases.items():
-                for m in re.finditer(r"\b%s\.(\w+)" % re.escape(alias), text):
+                for m in re.finditer(r"(?<![\w.])%s\.(\w+)" % re.escape(alias), text):
                     used.setdefault(f"{module}.{tname}.{m.group(1)}", set()).add(rel)
         for m in re.finditer(r"\b(on[A-Z]\w+)\s*=", text):
             if any(m.group(1) in s for s in HANDLERS.values()):

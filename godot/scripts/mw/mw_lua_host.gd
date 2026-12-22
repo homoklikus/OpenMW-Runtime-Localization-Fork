@@ -34,7 +34,7 @@ var sim_time_scale := 1.0
 var paused_tags := {}
 var _nodes := {}                   # sid → węzeł referencji (wczytane komórki)
 var _node_cell := {}               # sid → klucz komórki
-var _active := {}                  # sid → true: obiekty zgłoszone jako dodane do sceny
+var _active := {}                  # sid → typ Lua: obiekty zgłoszone jako dodane do sceny
 var _dirty := true
 var _next_lua := 1
 var loose := {}                    # lua#N → {"base", "count", "deleted"}
@@ -97,7 +97,12 @@ func setup(data_dirs: PackedStringArray, omwscripts: PackedStringArray, settings
 		ext.ui = ui_renderer
 		if main is Node:
 			(main as Node).add_child(ui_renderer)
-	enabled = runtime.setup_game(root.path_join("lua/lua_libs"), root.path_join("mwlua"), dirs, texts, self, st)
+	var target: Object = self
+	if main.has_method("arg") and main.arg("lua-prof", "0") != "0":
+		op_prof = OpProf.new()
+		op_prof.host = weakref(self)
+		target = op_prof
+	enabled = runtime.setup_game(root.path_join("lua/lua_libs"), root.path_join("mwlua"), dirs, texts, target, st)
 	_flush_log()
 	return enabled
 
@@ -120,7 +125,9 @@ func reload_all_scripts() -> void:
 	setup(_setup_args[0], _setup_args[1], rs, _setup_args[3])
 	_setup_args = keep
 	_active.clear()
+	_scene_version = -1
 	_dirty = true
+	_scene_version = -1
 	_player_set = false
 	if had_player and data != null:
 		runtime.load(data)
@@ -292,6 +299,8 @@ func actor_died(sid: String) -> void:
 
 ## LuaManager::savePermanentStorage (OMW::Engine przy wyjściu)
 func save_permanent_storage() -> void:
+	if op_prof != null:
+		op_prof.report()
 	if enabled:
 		runtime.save_permanent_storage()
 		_flush_log()
@@ -335,6 +344,7 @@ func _reset_world_tracking() -> void:
 	Engine.time_scale = 1.0
 	_active.clear()
 	_dirty = true
+	_scene_version = -1
 	_player_set = false
 	pending_counts.clear()
 
@@ -350,23 +360,57 @@ func sync_scene() -> void:
 		return
 	_ensure_player()
 	_rebuild_nodes()
+	# bez zmiany sceny (komórki, obiekty dynamiczne, Enable/Disable – przebudowa węzłów ustawia _dirty) nic się nie
+	# zmienia; przeglądanie wszystkich referencji co klatkę kosztowało ok. 3 ms przy trzech komórkach Seyda Neen
+	if _nodes_version == _scene_version:
+		return
+	_scene_version = _nodes_version
 	var now := {}
 	for sid in _nodes:
 		var n: Node = _nodes[sid]
 		if n.get_meta("mw_disabled", false) or n.get_meta("mw_marker", false):
 			continue
-		if _type_of_base(String(n.get_meta("mw_base", ""))) == "":
-			continue
-		now[sid] = true
+		if _type_of_base(String(n.get_meta("mw_base", ""))) != "":
+			now[sid] = true
 	for sid in _active.keys():
 		if not now.has(sid):
 			_active.erase(sid)
 			runtime.object_removed(sid)
 	for sid in now:
 		if not _active.has(sid):
-			_active[sid] = true
+			_active[sid] = _type_of(sid)
 			var base := String(_nodes[sid].get_meta("mw_base", "")).to_lower()
 			runtime.object_added(sid, _type_of_base(base), base)
+
+var _nodes_version := 0
+var _scene_version := -1
+
+## --lua-prof=1: czas i liczba wywołań warstwy API (native.host) wg operacji – pośrednik podstawiany zamiast
+## gospodarza, więc bez argumentu nic nie kosztuje. Raport przy zamykaniu gry.
+class OpProf:
+	extends RefCounted
+	var host: WeakRef
+	var us := {}
+	var calls := {}
+	var peak := {}                # najwięcej wywołań w jednej klatce
+	var _fr := {}
+	func lua_call(op: String, args: Array) -> Variant:
+		var t := Time.get_ticks_usec()
+		var r = host.get_ref().lua_call(op, args)
+		us[op] = int(us.get(op, 0)) + Time.get_ticks_usec() - t
+		calls[op] = int(calls.get(op, 0)) + 1
+		var f := Engine.get_process_frames()
+		var c: Array = _fr.get(op, [f, 0])
+		_fr[op] = [f, int(c[1]) + 1 if int(c[0]) == f else 1]
+		peak[op] = maxi(int(peak.get(op, 0)), int(_fr[op][1]))
+		return r
+	func report() -> void:
+		var ops := us.keys()
+		ops.sort_custom(func(a, b): return us[a] > us[b])
+		for op in ops.slice(0, 30):
+			print("LUA_PROF %9.1f ms %8d wywołań %7.2f µs  maks/klatkę %6d  %s" % [us[op] / 1000.0, calls[op], float(us[op]) / calls[op], peak[op], op])
+
+var op_prof: OpProf = null
 
 func mark_dirty() -> void:
 	_dirty = true
@@ -387,6 +431,7 @@ func _rebuild_nodes() -> void:
 			_nodes[sid] = n
 			_node_cell[sid] = key
 	_dirty = false
+	_nodes_version += 1
 
 func frame_begin() -> void:
 	if enabled:
@@ -436,6 +481,7 @@ func load_state(d: Dictionary) -> void:
 	sim_time = float(d.get("sim_time", 0.0))
 	loose = (d.get("loose", {}) as Dictionary).duplicate(true)
 	_next_lua = int(d.get("next_lua", 1))
+	_rebuild_inv_alias()
 	# LuaManager::readRecord przed World::setupPlayer: kontener gracza z zapisu, potem setupPlayer (bez autostartu)
 	runtime.load(_b64_to_bytes(d.get("scripts", {})))
 	_ensure_player()
@@ -624,12 +670,76 @@ var placed_alias := {}              # dyn#N → lua#N
 func _alias(sid: String) -> String:
 	return String(placed_alias.get(sid, sid))
 
+## Obiekt w ekwipunku: identyfikator Lua = trwała tożsamość stosu (MWInventory.token_of), wewnątrz portu –
+## bieżący identyfikator stosu („inv|właściciel|stos”). Obiekt przeniesiony z Lua do pojemnika (moveInto) zachowuje
+## swój identyfikator (lua#N, referencja świata), dopóki jego stos istnieje – jak RefNum w OpenMW.
+var inv_alias := {}                 # identyfikator obiektu → właściciel ekwipunku, w którym jest jego stos
+
+func inv_sid(owner: String, id: String) -> String:
+	for e in _inv_items(owner):
+		if String(e.id) == id:
+			var t := MWInventory.token_of(e)
+			return t if inv_alias.has(t) else "inv|%s|%s" % [owner, t]
+	return "inv|%s|%s" % [owner, id]
+
+func _alias_owner(sid: String) -> String:
+	var o := String(inv_alias[sid])
+	for e in _inv_items(o):
+		if String(e.get("tok", "")) == sid:
+			return o
+	for o2 in main.state.inventories:                       # przełożony przez okno (handel, pojemnik)
+		for e in main.state.inventories[o2]:
+			if String(e.get("tok", "")) == sid:
+				inv_alias[sid] = String(o2)
+				return String(o2)
+	inv_alias.erase(sid)
+	return ""
+
+## Tożsamości obiektów po wczytaniu zapisu (wpisy ekwipunków z „tok” spoza układu stosów).
+func _rebuild_inv_alias() -> void:
+	inv_alias.clear()
+	for o in main.state.inventories:
+		for e in main.state.inventories[o]:
+			var t := String(e.get("tok", ""))
+			if t != "" and (t.begins_with("lua#") or t.begins_with("dyn#") or t.contains(".es") or t.contains(".omw")):
+				inv_alias[t] = String(o)
+
+func _resolve_arg(a: Variant) -> Variant:
+	if a is String:
+		var x := String(a)
+		if x.begins_with("inv|"):
+			var o := x.get_slice("|", 1)
+			var t := x.get_slice("|", 2)
+			for e in _inv_items(o):
+				if MWInventory.token_of(e) == t:
+					return "inv|%s|%s" % [o, e.id]
+			return x
+		if not inv_alias.is_empty() and inv_alias.has(x):
+			var ow := _alias_owner(x)
+			if ow != "":
+				for e in _inv_items(ow):
+					if String(e.get("tok", "")) == x:
+						return "inv|%s|%s" % [ow, e.id]
+		if x.begins_with("lua#"):
+			var pl = loose.get(x, {}).get("placed")
+			if pl != null:
+				return String(pl)
+		return a
+	if a is Array and not a.is_empty() and (a[0] is Dictionary or a[0] is String):
+		return (a as Array).map(_resolve_arg)
+	if a is Dictionary and a.has("obj"):
+		var d: Dictionary = (a as Dictionary).duplicate()
+		d["obj"] = _resolve_arg(d.obj)
+		return d
+	return a
+
 func lua_call(op: String, args: Array) -> Variant:
-	if not args.is_empty() and args[0] is String and String(args[0]).begins_with("lua#"):
-		var pl = loose.get(String(args[0]), {}).get("placed")
-		if pl != null:
-			args = args.duplicate()
-			args[0] = String(pl)
+	var orig := String(args[0]) if not args.is_empty() and args[0] is String else ""
+	for i in args.size():
+		var v = args[i]
+		if (v is String and (v.begins_with("inv|") or v.begins_with("lua#") or (not inv_alias.is_empty() and inv_alias.has(v)))) \
+				or (v is Array and op == "actor.setEquipment"):
+			args[i] = _resolve_arg(v)
 	match op:
 		"obj.info": return _obj_info(String(args[0]))
 		"obj.exists": return not _obj_info(String(args[0])) == null
@@ -647,7 +757,7 @@ func lua_call(op: String, args: Array) -> Variant:
 			_set_enabled(String(args[0]), bool(args[1]))
 			return null
 		"obj.moveIntoApply":
-			_move_into(String(args[0]), String(args[1]), int(args[2]))
+			_move_into(String(args[0]), String(args[1]), int(args[2]), orig)
 			return null
 		"obj.setScale":
 			main.script_host.script_set_scale({"sid": String(args[0]), "node": _nodes.get(String(args[0]))}, float(args[1]))
@@ -786,8 +896,10 @@ func lua_call(op: String, args: Array) -> Variant:
 		"inv.countOf": return _inv_count(String(args[0]), String(args[1]))
 		"inv.find": return _inv_find(String(args[0]), String(args[1]))
 		"inv.findAll":
-			var f = _inv_find(String(args[0]), String(args[1]))
-			return [f] if f != null else []
+			var fo := String(args[0])
+			var fr := String(args[1])
+			return _inv_items(fo).filter(func(e): return String(e.id) == fr or MWInventory.base_id(String(e.id)) == fr) \
+					.map(func(e): return inv_sid(fo, String(e.id)))
 		"inv.isResolved":
 			# ContainerStore::isResolved: aktorzy – fill() przy tworzeniu (rozwiązane); pojemniki – fillNonRandom do
 			# pierwszego otwarcia/resolve (port: zawartość w stanie gry = rozwiązana)
@@ -802,9 +914,9 @@ func lua_call(op: String, args: Array) -> Variant:
 				main.state.set_inventory(rv, _inv().contents(rv, _owner_rec(rv)))
 			return null
 		"actor.equipment": return _equipment(String(args[0]))
-		"actor.hasEquipped": return String(args[1]) in (_equipment(String(args[0])) as Dictionary).values()
+		"actor.hasEquipped": return (_equipment(String(args[0])) as Dictionary).values().any(func(x): return _resolve_arg(x) == String(args[1]))
 		"actor.setEquipment":
-			_set_equipment(String(args[0]), args[1])
+			_set_equipment(String(args[0]), args[1] if args[1] is Array else [])      # pusta tabela Lua – zdjęcie wszystkiego
 			return null
 		"actor.isDead":
 			var fd := _fighter(String(args[0]))
@@ -941,7 +1053,7 @@ func _is_deleted(sid: String) -> bool:
 	if sid.begins_with("lua#"):
 		return bool(loose.get(sid, {}).get("deleted", true))
 	if sid.begins_with("inv|"):
-		return _inv_count(sid.get_slice("|", 1), sid.get_slice("|", 2)) <= 0
+		return _stack_count(sid.get_slice("|", 1), sid.get_slice("|", 2)) <= 0
 	if sid == "player":
 		return false
 	return bool(main.state.refs.get(sid, {}).get("deleted", false))
@@ -974,7 +1086,7 @@ func _obj_info(sid: String):
 		return i
 	if sid.begins_with("inv|"):
 		var owner := sid.get_slice("|", 1)
-		var c := _inv_count(owner, sid.get_slice("|", 2))
+		var c := _stack_count(owner, sid.get_slice("|", 2))
 		i.count = int(pending_counts.get(sid, c))
 		i["parent"] = owner
 		i["deleted"] = c <= 0
@@ -1038,6 +1150,8 @@ func _remove_apply(sid: String, n: int) -> void:
 	if sid.begins_with("inv|"):
 		var owner := sid.get_slice("|", 1)
 		var id := sid.get_slice("|", 2)
+		if _stack_count(owner, id) <= 0:
+			return
 		_freeze_equipment(owner)
 		if owner == "player":
 			main.interaction.inventory.remove("player", {}, id, n)
@@ -1069,14 +1183,16 @@ func _set_enabled(sid: String, on: bool) -> void:
 	main.state.set_enabled(sid, on)
 	_dirty = true
 
-func _move_into(sid: String, dest: String, count: int) -> void:
+func _move_into(sid: String, dest: String, count: int, orig := "") -> void:
 	pending_counts.erase(sid)
 	var id := _stack_id(sid)                             # ContainerStore::add(ptr) – z CellRef (stan, dusza)
+	var moved_to := ""
 	_freeze_equipment(dest)
-	if dest == "player":
-		main.interaction.inventory.add("player", {}, id, count, false)
-	else:
-		main.interaction.inventory.add(dest, _owner_rec(dest), id, count, false)
+	var tok := orig if orig != "" else sid
+	if sid.begins_with("inv|") and not inv_alias.has(tok):
+		tok = ""                                         # zwykły stos: w nowym miejscu tożsamość wg nowego właściciela
+	if main.interaction.inventory.add(dest, _owner_rec(dest) if dest != "player" else {}, id, count, false, tok):
+		moved_to = dest
 	# stary obiekt: liczba 0 i usunięcie (delayedRemovalFn)
 	if sid.begins_with("lua#"):
 		loose[sid]["count"] = 0
@@ -1088,6 +1204,10 @@ func _move_into(sid: String, dest: String, count: int) -> void:
 	else:
 		main.state.delete_ref(sid)
 		_dirty = true
+	if moved_to != "":
+		inv_alias[tok] = moved_to
+	else:
+		inv_alias.erase(tok)                             # dołożony do istniejącego stosu – obiekt przestał istnieć
 
 func _activate_by(sid: String, actor: String) -> void:
 	_rebuild_nodes()
@@ -1185,7 +1305,7 @@ func _create_object(rec_id: String, count: int) -> Variant:
 func _active_actors() -> Array:
 	var out := ["player"]
 	for sid in _active:
-		if _type_of(sid) in ["NPC", "Creature"]:
+		if _active[sid] in ["NPC", "Creature"]:
 			out.append(sid)
 	return out
 
@@ -1197,7 +1317,8 @@ func _inv_list(owner: String, tname) -> Array:
 			var it: Dictionary = _inv().item(id)
 			if it.is_empty() or KIND_TYPE.get(String(it.kind), "") != String(tname):
 				continue
-		out.append("inv|%s|%s" % [owner, id])
+		var tok := MWInventory.token_of(e)
+		out.append(tok if inv_alias.has(tok) else "inv|%s|%s" % [owner, tok])
 	return out
 
 func _inv_count(owner: String, rec_id: String) -> int:
@@ -1207,10 +1328,16 @@ func _inv_count(owner: String, rec_id: String) -> int:
 			n += int(e.count)
 	return n
 
+func _stack_count(owner: String, id: String) -> int:
+	for e in _inv_items(owner):
+		if String(e.id) == id:
+			return int(e.count)
+	return 0
+
 func _inv_find(owner: String, rec_id: String):
 	for e in _inv_items(owner):
 		if String(e.id) == rec_id or _inv().base_id(String(e.id)) == rec_id:
-			return "inv|%s|%s" % [owner, String(e.id)]
+			return inv_sid(owner, String(e.id))
 	return null
 
 func _equipment(sid: String) -> Dictionary:
@@ -1220,7 +1347,7 @@ func _equipment(sid: String) -> Dictionary:
 	var eq: Dictionary = main.combat.equipment(f)
 	var out := {}
 	for s in eq:
-		out[int(s)] = "inv|%s|%s" % [sid, String(eq[s].id)]
+		out[int(s)] = inv_sid(sid, String(eq[s].id))
 	return out
 
 ## actor.cpp setEquipment: każdy slot – przedmiot z inwentarza (obiekt albo recordId), sloty bez wpisu zdjęte;
@@ -1260,6 +1387,7 @@ func _set_equipment(sid: String, eqp_list: Array) -> void:
 		for s in result:
 			eq[str(s)] = {"id": result[s]}
 		ps["equipment"] = eq
+		_inv().sync_stacks("player")
 		return
 	var st: Dictionary = main.combat._actor_state(f)
 	var set := {}
@@ -1267,6 +1395,7 @@ func _set_equipment(sid: String, eqp_list: Array) -> void:
 		set[str(s)] = result[s]
 	st["equip_set"] = set
 	st.erase("equip_override")
+	_inv().sync_stacks(sid)
 
 func _try_equip(slot: int, v: Dictionary, have: Dictionary, used: Dictionary, result: Dictionary, sid: String) -> bool:
 	var item_id := ""
@@ -1712,30 +1841,21 @@ func _cell_by_name(nm: String) -> Variant:
 var created_ext := {}              # klucze komórek zewnętrznych utworzonych przez world.getExteriorCell
 
 ## nearbybindings.cpp: listy aktywnych obiektów (ObjectLists – obiekty w aktywnych komórkach).
+static var NEARBY_TYPES := {"actors": {"NPC": true, "Creature": true}, "doors": {"Door": true},
+	"containers": {"Container": true}, "activators": {"Activator": true},
+	"items": KIND_TYPE.values().reduce(func(d, t): d[t] = true; return d, {})}
+
 func _nearby(kind: String) -> Array:
 	var out := []
 	if kind == "players":
 		return ["player"]
 	if kind == "actors":
 		out.append("player")
+	# typ zapamiętany przy dodaniu do sceny – wyznaczanie go z rekordów dla każdego obiektu kosztowało ok. 3 ms na listę
+	var want: Dictionary = NEARBY_TYPES.get(kind, {})
 	for sid in _active:
-		var t := _type_of(sid)
-		match kind:
-			"actors":
-				if t in ["NPC", "Creature"]:
-					out.append(_alias(sid))
-			"items":
-				if KIND_TYPE.values().has(t):
-					out.append(_alias(sid))
-			"doors":
-				if t == "Door":
-					out.append(_alias(sid))
-			"containers":
-				if t == "Container":
-					out.append(_alias(sid))
-			"activators":
-				if t == "Activator":
-					out.append(_alias(sid))
+		if want.has(_active[sid]):
+			out.append(_alias(sid))
 	return out
 
 

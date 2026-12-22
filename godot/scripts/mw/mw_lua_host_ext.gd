@@ -1491,7 +1491,10 @@ func _set_player_stat(st: Dictionary, kind: String, index, prop: String, value) 
 				return
 			match prop:
 				"base":
-					st[key][i] = float(value)
+					if kind == "skill":
+						ch.set_skill_base(st, i, float(value))
+					else:
+						st[key][i] = ch.f32(float(value))
 				"damage":
 					if not st.get("magic_damage") is Dictionary:
 						st["magic_damage"] = {}
@@ -1512,7 +1515,7 @@ func _set_player_stat(st: Dictionary, kind: String, index, prop: String, value) 
 					adj[i] = float(adj[i]) + float(value) - cur_mod
 					st.mod_adjust[key] = adj
 				"progress":
-					st.skill_progress[i] = float(value)
+					ch.set_skill_progress(st, i, float(value))
 		"ai":
 			if not st.get("ai_settings") is Dictionary:
 				st["ai_settings"] = {}
@@ -1876,14 +1879,21 @@ static func _switch_name(key: String) -> String:
 
 func mode_stack() -> Array:
 	var out := []
-	if main.get("main_menu") != null and main.main_menu != null and main.main_menu.is_open():
+	var mm = main.get("main_menu")
+	# GM_MainMenu port trzyma poza stosem trybów okien (mw_main_menu.gd) – miejsce na stosie: base_depth
+	var at: int = int(mm.base_depth) if mm != null and mm.is_open() else -1
+	if main.get("gui") != null and main.gui != null:
+		var ms: Array = main.gui.modes()
+		for i in ms.size():
+			if i == at:
+				out.append("MainMenu")
+			var n := String(PORT_TO_MODE.get(String(ms[i]), ""))
+			if n != "" and (out.is_empty() or out.back() != n):
+				out.append(n)
+		if at >= ms.size():
+			out.append("MainMenu")
+	elif at >= 0:
 		out.append("MainMenu")
-	if main.get("gui") == null or main.gui == null:
-		return out
-	for m in main.gui.modes():
-		var n := String(PORT_TO_MODE.get(String(m), ""))
-		if n != "" and (out.is_empty() or out.back() != n):
-			out.append(n)
 	return out
 
 func is_window_disabled(window_id: String) -> bool:
@@ -2015,26 +2025,19 @@ func _apply_window_disabled(window_id: String) -> void:
 ## zastąpiła Lua (wtedy tryb nie ma własnych okien silnika); inaczej błąd w dzienniku.
 func set_mode_stack(new_stack: Array, arg) -> void:
 	var cur := mode_stack()
-	var mm_open: bool = not cur.is_empty() and cur[0] == "MainMenu"
-	if mm_open:
-		cur.remove_at(0)
-	# GM_MainMenu (w porcie poza stosem trybów – mw_main_menu.gd, pod trybami ze stosu)
-	var want: Array = new_stack.duplicate()
-	var mm_want: bool = not want.is_empty() and String(want[0]) == "MainMenu"
-	if mm_want:
-		want.remove_at(0)
-	new_stack = want
-	if mm_open and not mm_want:
-		main.close_main_menu()
-	elif mm_want and not mm_open:
-		main.open_main_menu()
 	var common := 0
 	while common < mini(cur.size(), new_stack.size()) and cur[common] == String(new_stack[common]):
 		common += 1
-	for i in range(cur.size() - common):
-		main.gui.pop()
+	for i in range(cur.size() - 1, common - 1, -1):
+		if cur[i] == "MainMenu":
+			main.close_main_menu()
+		else:
+			main.gui.pop_closing()
 	for i in range(common, new_stack.size()):
-		_push_mode(String(new_stack[i]), arg)
+		if String(new_stack[i]) == "MainMenu":
+			main.open_main_menu()
+		else:
+			_push_mode(String(new_stack[i]), arg)
 
 func _push_mode(mode: String, arg) -> void:
 	var port := String(MODE_TO_PORT.get(mode, ""))
@@ -2423,9 +2426,7 @@ func _item_data_op(op: String, args: Array) -> Variant:
 				main.state._entry(sid)["health"] = int(v)
 			elif owner != "":
 				var new_id: String = inv.charged_id(id, floorf(v), inv.max_charge(it.rec))
-				if new_id != id and inv.count_of(owner, host._owner_rec(owner), id) > 0:
-					inv.remove(owner, host._owner_rec(owner), id, 1)
-					inv.add(owner, host._owner_rec(owner), new_id, 1, false)
+				inv.change_state(owner, host._owner_rec(owner), id, new_id)
 			return null
 		"enchantmentCharge":
 			var en := String(it.rec.get("enchant", ""))
@@ -2467,9 +2468,8 @@ func _item_data_op(op: String, args: Array) -> Variant:
 				if main.builder.actors.record("creature", String(args[2]).to_lower()).is_empty():
 					return _ext_err("Cannot use non-existent creature as a soul: " + String(args[2]))
 				nid = b0 + "@" + String(args[2]).to_lower()
-			if owner != "" and inv.count_of(owner, host._owner_rec(owner), id) > 0:
-				inv.remove(owner, host._owner_rec(owner), id, 1)
-				inv.add(owner, host._owner_rec(owner), nid, 1, false)
+			if owner != "":
+				inv.change_state(owner, host._owner_rec(owner), id, nid)
 			return null
 	return null
 
@@ -2798,12 +2798,23 @@ func _dialogue_data() -> Dictionary:
 ## (mShared posortowane wg RefId – bez względu na wielkość liter).
 func _dialogue_ids(type_name: String) -> Array:
 	var d := _dialogue_data()
+	if not is_same(d, _dial_ids_src) or d.size() != _dial_ids_size:
+		_dial_ids_src = d
+		_dial_ids_size = d.size()
+		_dial_ids.clear()
+	if _dial_ids.has(type_name):
+		return _dial_ids[type_name]
 	var out := []
 	for k in d:
 		if d[k] is Dictionary and String(d[k].get("type", "")) == type_name:
 			out.append(String(k).to_lower())
 	out.sort()
+	_dial_ids[type_name] = out
 	return out
+
+var _dial_ids := {}                   # typ → identyfikatory (magazyn dialogów nie zmienia się w trakcie gry)
+var _dial_ids_src = null
+var _dial_ids_size := -1
 
 func _dialogue_get(key: String) -> Variant:
 	var d := _dialogue_data()

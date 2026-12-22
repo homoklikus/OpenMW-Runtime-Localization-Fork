@@ -76,8 +76,7 @@ func repair(tool_id: String, item_id: String, roll := -1) -> Dictionary:
 	# unstack + setCharge(uses − 1)
 	var uses := maxf(0.0, inv.item_charge(tool_id) - 1.0)
 	var new_tool: String = inv.charged_id(tool_id, uses, inv.max_charge(tool.rec)) if uses > 0.0 else "%s#c:0" % inv.base_id(tool_id)
-	inv.remove("player", {}, tool_id, 1)
-	inv.add("player", {}, new_tool, 1)
+	new_tool = inv.change_state("player", {}, tool_id, new_tool)
 	res.tool = new_tool
 	var me: Dictionary = main.combat.player_fighter()
 	var at: Array = main.combat.attributes(me)
@@ -89,8 +88,7 @@ func repair(tool_id: String, item_id: String, roll := -1) -> Dictionary:
 		var mx: float = inv.max_charge(target.rec)
 		var charge := minf(inv.item_charge(item_id) + y, mx)
 		var new_item: String = inv.charged_id(item_id, charge, mx)
-		if new_item != item_id:
-			_replace_stack(item_id, new_item)
+		new_item = inv.change_state("player", {}, item_id, new_item)
 		res.item = new_item
 		if main.get("scripts") != null and main.scripts != null:
 			main.scripts.item_repaired(new_item)
@@ -112,18 +110,6 @@ func repair(tool_id: String, item_id: String, roll := -1) -> Dictionary:
 				res.sounds.append("Item Repair Up")
 				break
 	return res
-
-## Egzemplarz zmienia stan: jedna sztuka ze stosu old_id do stosu new_id (także w założonym miejscu).
-func _replace_stack(old_id: String, new_id: String) -> void:
-	var inv = _inv()
-	# najpierw miejsce ekwipunku (sprawdzenie założonych rzeczy po zmianie inwentarza nie może go zdjąć)
-	var eq: Dictionary = main._equipment()
-	for k in eq:
-		if String(eq[k].id) == old_id:
-			eq[k]["id"] = new_id
-			break
-	inv.add("player", {}, new_id, 1)
-	inv.remove("player", {}, old_id, 1)
 
 # --- usługa NPC ----------------------------------------------------------------------------------------------
 
@@ -165,7 +151,7 @@ func merchant_repair(a: Dictionary, item_id: String) -> bool:
 			offer = o
 	if offer.is_empty() or int(offer.price) > main.trade.player_gold():
 		return false
-	_replace_stack(item_id, inv.base_id(item_id))
+	inv.change_state("player", {}, item_id, inv.base_id(item_id))
 	inv.remove("player", {}, "gold_001", int(offer.price))
 	main.trade.set_merchant_gold(a, main.trade.merchant_gold(a) + int(offer.price))
 	if main.get("audio") != null and main.audio != null:

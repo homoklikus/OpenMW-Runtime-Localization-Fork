@@ -364,7 +364,7 @@ def run_omw(work: Path, case: dict, omw: Path, display: int, timeout: float) -> 
     try:
         with open(log, "w") as out:
             p = subprocess.Popen(cmd, cwd=rel, env=env, stdout=out, stderr=subprocess.STDOUT)
-            status = _wait(p, log, timeout, "RLF_LUA DONE", display, work / f"{case['name']}.omw")
+            status = _wait(p, log, timeout, case.get("done_marker", "RLF_LUA DONE"), display, work / f"{case['name']}.omw")
             if case.get("audio"):
                 _wait_exit(p, 20)          # plik dźwięku domyka się przy zamknięciu silnika
             if p.poll() is None:
@@ -403,7 +403,7 @@ def run_godot(work: Path, case: dict, godot: str, display: int, timeout: float, 
     try:
         with open(log, "w") as out:
             p = subprocess.Popen(cmd, env=dict(os.environ, DISPLAY=f":{display}"), stdout=out, stderr=subprocess.STDOUT)
-            status = _wait(p, log, timeout, "RLF_LUA DONE", display, work / f"{case['name']}.godot")
+            status = _wait(p, log, timeout, case.get("done_marker", "RLF_LUA DONE"), display, work / f"{case['name']}.godot")
             if case.get("audio"):
                 _wait_exit(p, 20)
             if p.poll() is None:
@@ -442,6 +442,15 @@ def diff(work: Path, case: dict) -> dict:
         if ra.get(k) != rb.get(k):
             diffs.append({"record": k, "openmw": ra.get(k), "openmwgodot": rb.get(k)})
     logs = {e: (work / f"{case['name']}.{e}.log").read_text(errors="replace") for e in ("omw", "godot")}
+    # lines_regex: wiersze wypisywane przez testy dostarczone z modem (pierwsza grupa wyrażenia), w kolejności
+    if case.get("lines_regex"):
+        la, lb = (re.findall(case["lines_regex"], logs[e], re.M) for e in ("omw", "godot"))
+        if not la or not lb:
+            diffs.append({"lines": "brak wierszy testów moda", "openmw": len(la), "openmwgodot": len(lb)})
+        for i in range(max(len(la), len(lb))):
+            x, y = la[i] if i < len(la) else None, lb[i] if i < len(lb) else None
+            if x != y:
+                diffs.append({"record": f"line_{i}", "openmw": x, "openmwgodot": y})
     for s in case.get("log_contains", []):
         for e, t in logs.items():
             if s not in t:

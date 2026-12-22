@@ -214,7 +214,14 @@ rekordów jak w ESMStore (eksport świata 31), `input.setControlSwitch`, animacj
 z `openmw.menu`, własne efekty magiczne z `openmw.content`, komórki poza sceną, stan przedmiotów przy przenoszeniu,
 `nearby.findPath` jak Detour. Zaimplementowane bez porównania 575 → 18 (touchpad kontrolera, rekordy ESM4).
 
-Otwarte (kolejność): kolejne mody z GitHuba na rzeczywistych danych. Etap 11C – po domknięciu 11B przez użytkownika.
+## 1c. Etap 11C – mody na danych gry i wydajność (od 2026-12-22, `RAPORT-ETAP11.md` § 20)
+
+1. ~~Mody z GitHuba na danych gry~~ – Wayfinder, Off the Clock ×3, Custom Skill Caps, Skill Multiplier ×2: zgodne
+   z OpenMW 0.51 i odblokowane.
+2. Duże mody (Patch for Purists, Tamriel Data, Tamriel Rebuilt) – czeka na folder z archiwami użytkownika.
+3. Wydajność – skrypty Lua, interfejs Lua, animacje NPC i nawigacja przy zmianie komórek zrobione; otwarte: budowa
+   komórek przy przejściu granicy (135–220 ms) i długie klatki pierwszego przejścia
+   z oknem na RTX 5090 (do 1,4 s).
 
 ## 5. Optymalizacja (na końcu – rozpoczęta)
 

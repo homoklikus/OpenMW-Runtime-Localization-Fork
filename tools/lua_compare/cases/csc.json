@@ -1,0 +1,19 @@
+{
+ "name": "csc",
+ "description": "Etap 11C: Custom Skill Caps 1.1.0 (MIT) – rozwój umiejętności z modem: ustawienia, mnożniki, limity, awanse przy 100 i ponad, trener i książka.",
+ "mods": [
+  {
+   "dir": "$MODS/Qlonever_CSC-OpenMW/00 Core",
+   "omwscripts": "CustomSkillCaps.omwscripts"
+  }
+ ],
+ "probe": "mod_noop.lua",
+ "probe_player": "skillmods_player.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": [
+  "Can't start",
+  "failed. Lua error",
+  "SCRIPT ERROR"
+ ]
+}

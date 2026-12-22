@@ -180,12 +180,37 @@ var _batch = null             # null albo klucz → true (komórki do wypieku po
 func begin_batch() -> void:
 	_batch = {}
 
-func end_batch() -> void:
+## spread – odczyt geometrii (ok. 9 ms na komórkę, przy przejściu do sąsiedniej 9 komórek naraz) rozłożony po jednej
+## komórce na klatkę (tick), od komórki gracza; do tego czasu działają dotychczasowe siatki sąsiadów.
+func end_batch(spread := false) -> void:
 	var keys: Dictionary = _batch if _batch != null else {}
 	_batch = null
+	if spread:
+		for k in keys:
+			_todo[k] = true
+		return
 	for k in keys:
 		if main.loaded.has(k):
 			bake_cell(k, main.loaded[k], false)
+
+var _todo := {}               # klucz → true: komórki czekające na odczyt geometrii (end_batch(true))
+
+func tick() -> void:
+	if _todo.is_empty():
+		return
+	var key: String = _todo.keys()[0]
+	if main.get("player") != null:
+		var best := INF
+		var g := MWCoords.cell_of(main.player.global_position)
+		for k in _todo:
+			var c := String(k).substr(4).split(",")
+			var d := Vector2(int(c[0]) - g.x, int(c[1]) - g.y).length_squared() if c.size() == 2 else 0.0
+			if d < best:
+				best = d
+				key = k
+	_todo.erase(key)
+	if main.loaded.has(key) and is_instance_valid(main.loaded[key]):
+		bake_cell(key, main.loaded[key], false)
 
 func bake_cell(key: String, root: Node3D, rebake_neighbors := true) -> void:
 	if not enabled or root == null:
@@ -534,6 +559,7 @@ func _baked(key: String, nm: NavigationMesh, swim_y := NAN, links := []) -> void
 	bakes += 1
 
 func clear_cell(key: String) -> void:
+	_todo.erase(key)
 	_free_rims(key)
 	pending.erase(key)
 	ready_iter.erase(key)
@@ -557,6 +583,7 @@ func clear_all() -> void:
 	for k in keys:
 		clear_cell(k)
 	pending.clear()
+	_todo.clear()
 	_queue.clear()
 	for ws in _maps:
 		NavigationServer3D.free_rid(_maps[ws])

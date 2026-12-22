@@ -1,0 +1,46 @@
+{
+ "name": "modset",
+ "probe": "mod_noop.lua",
+ "builtin": true,
+ "timeout": 120,
+ "log_absent": [
+  "Can't start",
+  "SCRIPT ERROR"
+ ],
+ "description": "Etap 11C: osiem modów Lua naraz (Wayfinder, Off the Clock ×3, Custom Skill Caps, Skill Multiplier, PCP, Dynamic Morag Tong Armor) – rozwój umiejętności przez łańcuch wszystkich handlerów w kolejności wczytania.",
+ "mods": [
+  {
+   "dir": "$MODS/volcmen_openmw-mods/wayfinder/mod",
+   "omwscripts": "wayfinder.omwscripts"
+  },
+  {
+   "dir": "$MODS/OffTheClockMods_morrowind-openmw-mods/Src/InfiniteArrowsBolts",
+   "omwscripts": "OtcInfiniteArrowsBolts.omwscripts"
+  },
+  {
+   "dir": "$MODS/OffTheClockMods_morrowind-openmw-mods/Src/SkillGainMultiplier",
+   "omwscripts": "OtcSkillGainMultiplier.omwscripts"
+  },
+  {
+   "dir": "$MODS/OffTheClockMods_morrowind-openmw-mods/Src/NoWeaponArmorWear",
+   "omwscripts": "OtcNoWeaponArmorWear.omwscripts"
+  },
+  {
+   "dir": "$MODS/Qlonever_CSC-OpenMW/00 Core",
+   "omwscripts": "CustomSkillCaps.omwscripts"
+  },
+  {
+   "dir": "$MODS/Jeferson10380_Customizable-Skill-Multiplier-OpenMW/SkillMult",
+   "omwscripts": "skill_mult.omwscripts"
+  },
+  {
+   "dir": "$MODS/Qlonever_pcp-openmw/00 Core",
+   "omwscripts": "PotentialCharacterProgression.omwscripts"
+  },
+  {
+   "dir": "$MODS/wgrodzicki_dynamic-morag-tong-armor",
+   "omwscripts": "dynamic_morag_tong_armor.omwscripts"
+  }
+ ],
+ "probe_player": "skillmods_player.lua"
+}

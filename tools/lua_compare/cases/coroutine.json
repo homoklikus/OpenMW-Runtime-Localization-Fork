@@ -1,0 +1,9 @@
+{
+ "name": "coroutine",
+ "description": "Etap 11C: API openmw.* wywoływane z korutyny skryptu gracza (wprost, po wznowieniu, zagnieżdżone) – błąd znaleziony testami modów Off the Clock.",
+ "probe": "mod_noop.lua",
+ "probe_player": "coroutine_player.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+}

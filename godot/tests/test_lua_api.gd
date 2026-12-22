@@ -166,8 +166,9 @@ func _run() -> void:
 	check(G(code_obj + "return T.Actor.inventory(o):countOf('synth_helm')") == before, "moveInto opóźnione")
 	await _frames(2)
 	check(int(G(code_obj + "return T.Actor.inventory(o):countOf('synth_helm')")) == int(before) + 2, "moveInto po akcji: +2")
-	var rm = G(code_obj + "local it = T.Actor.inventory(o):find('synth_helm'); local ok, e = pcall(function() it:remove(5) end); it:remove(1); return {ok, it.count}")
-	check(rm is Array and rm[0] == false and int(rm[1]) == int(before) + 1, "remove: walidacja liczby i natychmiastowa liczba (%s)" % [rm])
+	# założony hełm to osobny stos (InventoryStore::stacks) – sprawdzany największy
+	var rm = G(code_obj + "local it for _, x in ipairs(T.Actor.inventory(o):findAll('synth_helm')) do if it == nil or x.count > it.count then it = x end end; local n = it.count; local ok, e = pcall(function() it:remove(n + 3) end); it:remove(1); return {ok, it.count, n}")
+	check(rm is Array and rm[0] == false and int(rm[2]) >= 2 and int(rm[1]) == int(rm[2]) - 1, "remove: walidacja liczby i natychmiastowa liczba (%s)" % [rm])
 	await _frames(2)
 	check(int(G(code_obj + "return T.Actor.inventory(o):countOf('synth_helm')")) == int(before) + 1, "remove po akcji")
 	check(_err(G("require('openmw.world').createObject('no_such_record')")) != "", "createObject: nieznany rekord – błąd")

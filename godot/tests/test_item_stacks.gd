@@ -22,7 +22,20 @@ func _frames(n: int) -> void:
 		await process_frame
 
 func _entries(mm, id: String) -> Array:
-	return mm.sorted_items("player").filter(func(e): return String(e.id) == id)
+	# założona sztuka to osobny stos („id#s:N” – MWInventory.sync_stacks)
+	return mm.sorted_items("player").filter(func(e): return mm.Inv.state_key(String(e.id)) == id)
+
+## Wszystkie sztuki rekordu w ekwipunku gracza (założone i nie).
+func _total(main, id: String) -> int:
+	var n := 0
+	for e in main.state.inventory("player"):
+		if main.interaction.inventory.state_key(String(e.id)) == id:
+			n += int(e.count)
+	return n
+
+func _worn_id(main, id: String) -> String:
+	var sl: int = main.equipped_slot_of(id)
+	return String(main._equipment()[str(sl)].id) if sl >= 0 else ""
 
 func _ref(main, base: String) -> Node3D:
 	for key in main.loaded:
@@ -66,18 +79,18 @@ func _run() -> void:
 		"pełny stan / brak stanu – stos bez przyrostka")
 	check(inv.ref_stack_id(ARROW, {"health": 1}) == ARROW, "amunicja bez wytrzymałości (WeaponType bez HasHealth)")
 	# --- założony egzemplarz osobnym stosem (Type_Equipped) ---
-	var s0: int = inv.count_of("player", {}, SWORD)
+	var s0: int = _total(main, SWORD)
 	inv.add("player", {}, SWORD, 3 - s0 if s0 < 3 else 0)
 	main.equip_item(SWORD, false)
 	var se := _entries(mm, SWORD)
 	var worn := se.filter(func(e): return bool(e.worn))
 	var loose := se.filter(func(e): return not bool(e.worn))
-	check(worn.size() == 1 and int(worn[0].count) == 1 and loose.size() == 1 and int(loose[0].count) == inv.count_of("player", {}, SWORD) - 1,
+	check(worn.size() == 1 and int(worn[0].count) == 1 and loose.size() == 1 and int(loose[0].count) == _total(main, SWORD) - 1,
 		"założony miecz: stos założony 1 + niezałożone (%s)" % [se.map(func(e): return [e.count, e.worn])])
 	check(int(worn[0].stype) == 1 and int(loose[0].stype) == 2, "SortFilterItemModel: założony (Type_Equipped) przed zwykłym")
 	# podniesienie niezałożonego stosu – założony egzemplarz zostaje (ensureSelectedItemUnequipped tylko dla założonego)
 	mm.pressed_stack = loose[0].stack
-	mm.cell_pressed(SWORD, "inventory", {"shift": true})
+	mm.cell_pressed(String(loose[0].id), "inventory", {"shift": true})
 	mm.pressed_stack = {}
 	check(mm.is_holding() and int(mm.held.count) == int(loose[0].count), "podniesione tylko sztuki niezałożone (%s)" % [mm.held])
 	check(main.equipped_slot_of(SWORD) >= 0, "założony miecz nadal założony po podniesieniu niezałożonych")
@@ -85,7 +98,7 @@ func _run() -> void:
 	# podniesienie założonego stosu – zdjęcie
 	worn = _entries(mm, SWORD).filter(func(e): return bool(e.worn))
 	mm.pressed_stack = worn[0].stack
-	mm.cell_pressed(SWORD, "inventory", {"shift": true})
+	mm.cell_pressed(String(worn[0].id), "inventory", {"shift": true})
 	mm.pressed_stack = {}
 	check(mm.is_holding() and int(mm.held.count) == 1 and main.equipped_slot_of(SWORD) < 0, "podniesiony założony egzemplarz – zdjęty (%s)" % [mm.held])
 	mm.held_drop("inventory")
@@ -117,8 +130,8 @@ func _run() -> void:
 	if trader != null and main.open_dialogue(trader):
 		var a: Dictionary = main.dialogue.actor
 		main.equip_item(SWORD, false)
-		var pi: Array = main.trade.player_items(a).filter(func(x): return String(x.id) == SWORD)
-		check(pi.size() == 1 and (pi[0].stacks as Array).size() == 2, "ekwipunek gracza w handlu: założony stos osobno (%s)" % [pi])
+		var pi: Array = main.trade.player_items(a).filter(func(x): return inv.state_key(String(x.id)) == SWORD)
+		check(pi.size() == 2 and pi.filter(func(x): return (x.stacks as Array).size() == 1 and bool(x.stacks[0].worn)).size() == 1, "ekwipunek gracza w handlu: założony stos osobno (%s)" % [pi])
 		# zwłoki / towarzysz: InventoryItemModel aktora – założone egzemplarze NPC osobnym stosem Type_Equipped
 		var own: Array = inv.contents(String(a.sid), a.rec)
 		var aw: Dictionary = mm.actor_worn(String(a.sid), a.rec, own)
@@ -129,12 +142,14 @@ func _run() -> void:
 			ok_worn = ok_worn and w.size() == mini(int(aw[id]), inv.count_of(String(a.sid), a.rec, id)) and int(w[0].stype) == 1
 		check(ok_worn, "założone przedmioty NPC w oknie pojemnika osobno, przed zwykłymi (%s)" % [aw])
 		# sprzedaż sztuki z założonego stosu – zdjęcie (InventoryStore::remove), niezałożone zostają
-		var c0: int = inv.count_of("player", {}, SWORD)
+		var c0: int = _total(main, SWORD)
 		main.equip_item(SWORD, false)
-		var mo: int = main.trade.merchant_offer(a, {}, {SWORD: 1})
-		var r: Dictionary = main.trade.offer(a, {}, {SWORD: 1}, mo, 1, {SWORD: 1})
-		check(bool(r.ok) and inv.count_of("player", {}, SWORD) == c0 - 1 and main.equipped_slot_of(SWORD) < 0,
-			"sprzedany założony egzemplarz zdjęty (%s, %d)" % [r, inv.count_of("player", {}, SWORD)])
+		var wi := _worn_id(main, SWORD)
+		var mo: int = main.trade.merchant_offer(a, {}, {wi: 1})
+		var r: Dictionary = main.trade.offer(a, {}, {wi: 1}, mo, 1, {wi: 1})
+		check(bool(r.ok) and _total(main, SWORD) == c0 - 1 and main.equipped_slot_of(SWORD) < 0,
+			"sprzedany założony egzemplarz zdjęty (%s, %d)" % [r, _total(main, SWORD)])
+		inv.add("player", {}, SWORD, 1)
 		main.equip_item(SWORD, false)
 		mo = main.trade.merchant_offer(a, {}, {SWORD: 1})
 		r = main.trade.offer(a, {}, {SWORD: 1}, mo, 1, {})

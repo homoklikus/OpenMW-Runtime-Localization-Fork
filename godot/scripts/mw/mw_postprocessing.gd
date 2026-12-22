@@ -226,18 +226,7 @@ static func dds_volume(b: PackedByteArray) -> Dictionary:
 	return {"w": w, "h": h, "d": d, "data": out}
 
 func _load_image(p: String) -> Image:
-	if not FileAccess.file_exists(p):
-		return null
-	var buf := FileAccess.get_file_as_bytes(p)
-	var img := Image.new()
-	var e := ERR_FILE_UNRECOGNIZED
-	match p.get_extension().to_lower():
-		"png": e = img.load_png_from_buffer(buf)
-		"dds": e = img.load_dds_from_buffer(buf)
-		"tga": e = img.load_tga_from_buffer(buf)
-		"jpg", "jpeg": e = img.load_jpg_from_buffer(buf)
-		"bmp": e = img.load_bmp_from_buffer(buf)
-	return img if e == OK else null
+	return preload("res://scripts/mw/mw_ui.gd").load_image(p)
 
 func info(id: int) -> Dictionary:
 	var t = techniques.get(id)

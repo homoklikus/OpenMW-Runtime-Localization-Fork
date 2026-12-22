@@ -347,7 +347,7 @@ func item_health(e: Dictionary) -> float:
 		var c: float = main.interaction.inventory.charge_of(String(e.get("id", ""))) if main != null and main.get("interaction") != null else -1.0
 		if c >= 0.0:
 			return c
-	return float(e.rec.get("health", 0)) if h < 0.0 else h
+	return float(e.rec.get("health", e.rec.get("uses", 0))) if h < 0.0 else h      # wytrych, sonda: liczba użyć
 
 ## Stan przedmiotu w miejscu ekwipunku. Gracz: stan należy do egzemplarza w inwentarzu (CellRef::charge) – założony
 ## stos zmienia identyfikator na „id#c:N” (pełny – bez przyrostka), więc po zdjęciu uszkodzenie zostaje w ekwipunku.
@@ -361,10 +361,8 @@ func _set_item_health(f: Dictionary, slot: int, h: float) -> void:
 		var old_id := String(eq[key].id)
 		var it: Dictionary = inv.item(old_id)
 		var new_id: String = inv.charged_id(old_id, h, inv.max_charge(it.rec) if not it.is_empty() else 0.0)
-		if new_id != old_id and inv.count_of("player", {}, old_id) > 0:
-			eq[key]["id"] = new_id                 # najpierw miejsce ekwipunku, potem stosy
-			inv.add("player", {}, new_id, 1)
-			inv.remove("player", {}, old_id, 1)
+		if new_id != inv.state_key(old_id):
+			inv.change_state("player", {}, old_id, new_id)      # ten sam egzemplarz, miejsce ekwipunku zostaje
 		eq[key]["health"] = -1.0
 	else:
 		var st := _actor_state(f)
@@ -855,7 +853,7 @@ func _lua_hit(vic: Dictionary, att: Dictionary, damages: Dictionary, successful:
 		# getHitContact: punkt trafienia na wysokości środka ofiary
 		hp = MWCoords.godot_to_mw((vn as Node3D).global_position + Vector3.UP * float(vn.get("height") if vn.get("height") != null else 1.8) * 0.5)
 	var health_dmg := damages.has("health") or not damages.has("fatigue")
-	var d := {"attacker": asid, "weapon": ("inv|%s|%s" % [asid, wid]) if not wid.is_empty() and not asid.is_empty() else "",
+	var d := {"attacker": asid, "weapon": main.lua_host.inv_sid(asid, wid) if main.get("lua_host") != null and not wid.is_empty() and not asid.is_empty() else "",
 		"ammo": String(info.get("ammo", "")), "type": int(info.get("type", -1)) if not wid.is_empty() or not att.is_empty() else -1,
 		"strength": float(info.get("strength", 0.0)), "damage": float(damages.get("health", damages.get("fatigue", 0.0))),
 		"isHealth": health_dmg, "hitPos": hp, "successful": successful, "sourceType": String(info.get("source", "unspecified")),

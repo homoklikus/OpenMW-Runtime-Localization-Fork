@@ -94,6 +94,10 @@ func _run() -> void:
 	# --- włączony
 	main.settings["post_processing"] = true
 	await _frames(5)
+	# scena nieruchoma na czas porównań pikseli (animacje, fizyka i TIME shaderów): okno zasłonięte lub wygaszony
+	# ekran rysuje ok. 1 klatkę/s i między zrzutami mijałyby sekundy ruchu sceny
+	Engine.time_scale = 0.0
+	await _frames(3)
 	var before := await _shot()
 	var q = L("local s=pp.load('mwg_invert'); s:enable(); return tostring(s:isEnabled())")
 	check(str(q) == "true", "isEnabled z akcją w kolejce")

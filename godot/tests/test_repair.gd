@@ -111,7 +111,8 @@ func _run() -> void:
 	var sp: Control = main.service_window.panel
 	check(sp != null and sp.size.is_equal_approx(Vector2(420, 250) * preload("res://scripts/mw/mw_ui.gd").ui_scale()), "okno 420 × 250")
 	main.service_window.choose(dmg_id)
-	check(inv.count_of("player", {}, dmg_id) == 0 and inv.count_of("player", {}, "synth_sword") == 2
+	check(inv.contents("player", {}).filter(func(e): return inv.charge_of(String(e.id)) >= 0.0 and inv.base_id(String(e.id)) == "synth_sword").is_empty()
+			and inv.contents("player", {}).filter(func(e): return inv.state_key(String(e.id)) == "synth_sword").reduce(func(n, e): return n + int(e.count), 0) == 2
 			and main.trade.player_gold() == gold0 - exp_price and main.trade.merchant_gold(a) == mg0 + exp_price
 			and main.service_window.rows.is_empty(),
 		"naprawa u kupca: pełny stan, złoto do puli kupca")

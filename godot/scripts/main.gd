@@ -150,7 +150,7 @@ func _ready() -> void:
 	settings.merge(_load_ingame_settings(), true)      # etap 10: zmiany z „Ustawienia” w grze (nowsze)
 	# Engine::createWindow: okno w trybie i rozdzielczości z ustawień, zanim cokolwiek się wczyta – bez tego start
 	# z --load wczytywał świat w oknie domyślnym 1152 × 648, a przejście w pełny ekran następowało w trakcie
-	if not settings.is_empty() and arg("screenshot").is_empty():
+	if (not settings.is_empty() and arg("screenshot").is_empty()) or not arg("headless-size").is_empty():
 		apply_display()
 	UI.gui_scaling = clampf(float(settings.get("gui_scaling_factor", 1.0)), 0.5, 8.0)
 	# tekstury interfejsu (ramki MW_Box/MW_Dialog, przyciski) dostępne przed budową okien w _ready – bez tego
@@ -170,6 +170,8 @@ func _ready() -> void:
 	radius = int(settings.get("load_radius", ProjectSettings.get_setting("mwgodot/load_radius", 1)))
 	interior = arg("cell", ProjectSettings.get_setting("mwgodot/start_cell", ""))
 	db = MWWorldDB.new(data, project)
+	if not interior.is_empty() and db.find_cell("int:" + interior.to_lower()).is_empty():
+		interior = ""                               # --cell z nazwą komórki zewnętrznej (jak --start OpenMW) – _start_transform
 	models = MWModelCache.new(data)
 	builder = MWCellBuilder.new(db, models)
 	builder.state = state
@@ -780,6 +782,10 @@ func audio_record_save() -> void:
 
 func _exit_tree() -> void:
 	audio_record_save()
+	if models != null:
+		models.drain_prefetch()
+	if builder != null and builder.actors != null:
+		builder.actors.finish_warm()
 	if lua_host != null:
 		lua_host.save_permanent_storage()    # OMW::Engine: LuaManager::savePermanentStorage przy wyjściu
 	if navmesh != null:
@@ -1365,7 +1371,8 @@ func equip_item(id: String, resolve := true, force := false) -> String:
 			if int(e.count) > 0 and interaction.inventory.base_id(String(e.id)) == k:
 				k = String(e.id)
 				break
-	if interaction.inventory.count_of("player", {}, k) <= 0:
+	k = interaction.inventory.resolve_id("player", interaction.inventory.contents("player", {}), k)
+	if k.is_empty():
 		return "You do not have this item."
 	var slots := item_slots(k)
 	if slots.is_empty():
@@ -1393,6 +1400,8 @@ func equip_item(id: String, resolve := true, force := false) -> String:
 	if prev >= 0 and interaction.inventory.count_of("player", {}, k) <= 1:
 		eq.erase(str(prev))
 	eq[str(slot)] = {"id": k, "health": -1.0}
+	interaction.inventory.sync_stacks("player")      # założona sztuka – osobny stos, zdjęta wraca do pasującego
+	k = String(eq[str(slot)].id)
 	_weight_cache = -1.0
 	if scripts != null:
 		scripts.item_equipped(k)             # OnPCEquip
@@ -1413,14 +1422,19 @@ func _beast_equip_message(it: Dictionary) -> String:
 	return ""
 
 func unequip_slot(slot: int) -> void:
-	_equipment().erase(str(slot))
+	if _equipment().erase(str(slot)):
+		interaction.inventory.sync_stacks("player")
 
 ## Zdejmuje założone rzeczy, których gracz już nie ma (sprzedane, odłożone).
 func _check_equipment() -> void:
 	var eq := _equipment()
+	var have := {}
+	for e in interaction.inventory.contents("player", {}):
+		have[String(e.id)] = true
 	for s in eq.keys():
-		if interaction.inventory.count_of("player", {}, String(eq[s].id)) <= 0:
+		if not have.has(String(eq[s].id)):
 			eq.erase(s)
+	interaction.inventory.sync_stacks("player")
 
 ## Cel ataku wręcz (getHitContact): najbliższy żywy aktor w zasięgu, przed graczem (kąty fCombatAngleXY/Z),
 ## w linii wzroku.
@@ -2138,14 +2152,40 @@ func pass_magic_time(seconds: float) -> void:
 func fighter_by_sid(sid: String) -> Dictionary:
 	if sid == "player":
 		return combat.player_fighter()
+	var n := ref_node(sid)
+	return combat.fighter_of(n) if n != null else {}
+
+var _sid_index := {}                  # sid → węzeł referencji we wczytanych komórkach
+var _sid_index_sig := -1
+var _sid_index_frame := -1
+
+## Węzeł referencji o danym sid (wczytane komórki). Indeks budowany przy braku trafienia, najwyżej raz na klatkę
+## i zmianę liczby węzłów – przeglądanie całej sceny przy każdym zapytaniu (skrypty Lua: tysiące na klatkę) trwało
+## sekundy.
+func ref_node(sid: String) -> Node:
+	var n = _sid_index.get(sid)
+	if n != null and is_instance_valid(n) and n.is_inside_tree() and not n.is_queued_for_deletion() \
+			and String(n.get_meta("mw_sid", "")) == sid:
+		return n
+	var sig := 0
+	var lists := []
 	for key in loaded:
 		var refs: Node = loaded[key].get_node_or_null("Refs")
-		if refs == null:
-			continue
-		for n in refs.get_children():
-			if String(n.get_meta("mw_sid", "")) == sid:
-				return combat.fighter_of(n)
-	return {}
+		if refs != null:
+			lists.append(refs)
+			sig = sig * 31 + refs.get_child_count()
+	var fr := Engine.get_process_frames() * 1000003 + Engine.get_physics_frames()
+	if sig == _sid_index_sig and fr == _sid_index_frame:
+		return null
+	_sid_index_sig = sig
+	_sid_index_frame = fr
+	_sid_index.clear()
+	for refs in lists:
+		for c in refs.get_children():
+			var s := String(c.get_meta("mw_sid", ""))
+			if not s.is_empty() and not _sid_index.has(s):
+				_sid_index[s] = c
+	return _sid_index.get(sid)
 
 ## Przywołanie (Recall): miejsce Znaku (Mark) – wnętrze albo świat zewnętrzny.
 func recall_to_mark() -> void:
@@ -2684,6 +2724,10 @@ func no_input_window() -> bool:
 ## Tryb okna i rozdzielczość (SettingsWindow::onWindowModeChanged / onResolutionAccept).
 func apply_display() -> void:
 	if DisplayServer.get_name() == "headless":
+		# --headless-size=SZERxWYS: rozmiar ekranu w trybie bez okna (sterownik headless ma 64×64) – układ okien w testach
+		var hs := arg("headless-size").split("x")
+		if hs.size() == 2:
+			get_window().size = Vector2i(int(hs[0]), int(hs[1]))
 		return
 	# --no-focus=1 (pomiary, sondy z oknem): okno nie przejmuje fokusu, więc nie przechwytuje klawiatury i myszy
 	# użytkownika pracującego obok
@@ -2780,7 +2824,7 @@ func _start_transform() -> Transform3D:
 		var v := p.split(",")
 		return Transform3D(Basis(), MWCoords.mw_to_godot(Vector3(float(v[0]), float(v[1]), float(v[2]))))
 	if interior.is_empty():
-		for name in [arg("start"), String(settings.get("start_location", "")), "Balmora", "Seyda Neen"]:
+		for name in [arg("start"), arg("cell"), String(settings.get("start_location", "")), "Balmora", "Seyda Neen"]:
 			if name.is_empty():
 				continue
 			var t = _named_start(name)
@@ -3325,9 +3369,12 @@ func _process(_d: float) -> void:
 		return
 	if builder != null and builder.actors != null:
 		builder.actors.poll_records()
+		builder.actors.warm_libraries()
 	if interior.is_empty():
 		_update_streaming(false)
 	_prefetch_tick()
+	if navmesh != null:
+		navmesh.tick()
 	if interior.is_empty():
 		var g := MWCoords.cell_of(player.global_position)
 		var c := db.get_cell(db.exterior_key(g))
@@ -3936,7 +3983,7 @@ func activate(r: Node, force_default := false) -> bool:
 func use_item_dragged(id: String) -> void:
 	if lua_owns("item_usage"):
 		mechanic_ran("item_usage", "lua")
-		lua_host.runtime.use_item("inv|player|" + id, "player", false)
+		lua_host.runtime.use_item(lua_host.inv_sid("player", id), "player", false)
 		return
 	mechanic_ran("item_usage", "default")
 	menu_mode.use_item(id)
@@ -4428,7 +4475,7 @@ func _update_streaming(_force: bool) -> void:
 			loading.increase_progress()
 	if navmesh != null and todo.size() > 1:
 		var tn := Time.get_ticks_usec()
-		navmesh.end_batch()
+		navmesh.end_batch(loaded.size() > todo.size())     # pierwsze wczytanie (ekran wczytywania) – od razu
 		LoadProf.add("load.navmesh_batch", Time.get_ticks_usec() - tn)
 	if not todo.is_empty():
 		_clamp_after_long_work(tl)
@@ -5452,6 +5499,8 @@ func open_main_menu() -> void:
 	if main_menu == null:
 		return
 	var was_open: bool = main_menu.is_open()
+	if not was_open and gui != null:
+		gui.main_menu_over(true)
 	main_menu.open()
 	if game_state != "nogame":
 		get_tree().paused = true
@@ -5463,8 +5512,13 @@ func close_main_menu() -> void:
 		return
 	var was_open: bool = main_menu.is_open()
 	main_menu.close()
+	if was_open and gui != null and int(main_menu.base_depth) >= gui.stack.size():
+		gui.main_menu_over(false)
 	if was_open and lua_host != null:
 		lua_host.on_ui_mode_changed()       # popGuiMode(GM_MainMenu)
+	if gui != null and not gui.stack.is_empty():
+		gui.update_visible()                # zostaje tryb pod menu (kursor i pauza wg niego)
+		return
 	if game_state == "running" and not (msgbox != null and is_instance_valid(msgbox) and msgbox.visible):
 		release_gui_pause()
 		if DisplayServer.get_name() != "headless":

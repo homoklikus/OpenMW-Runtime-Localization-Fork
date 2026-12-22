@@ -679,10 +679,13 @@ namespace mwlua
         // Pola i metody obiektów oraz list definiuje warstwa API (mwport.api, native.setObjectMeta): metafunkcje
         // typu przekazują wywołanie do jej funkcji. Tożsamość (==) po sid – jak MWLua::Object (RefNum).
         Core* cp = &c;
-        auto fwd = [](const sol::main_protected_function& f, auto&&... args) -> sol::object {
+        // Wywołanie na stanie skryptu (this_state), nie na głównym: gdy skrypt działa w korutynie, główny stan jest
+        // w trakcie coroutine.resume i LuaJIT zwracałby z niego nil (OpenMW liczy metafunkcje w C++ na stanie wołającego)
+        auto fwd = [](lua_State* L, const sol::main_protected_function& f, auto&&... args) -> sol::object {
             if (!f.valid())
                 throw std::runtime_error("MWGodot: object API not initialised");
-            sol::protected_function_result r = f(std::forward<decltype(args)>(args)...);
+            sol::protected_function fn(L, f);
+            sol::protected_function_result r = fn(std::forward<decltype(args)>(args)...);
             if (!r.valid())
             {
                 sol::error err = r;
@@ -697,12 +700,14 @@ namespace mwlua
                 return a.mId == b.mId && ((a.mKind == ObjKind::Self) == (b.mKind == ObjKind::Self));
             },
             sol::meta_function::index,
-            [cp, fwd](const PortObj& o, sol::stack_object key) { return fwd(cp->objIndex, o, key); },
+            [cp, fwd](const PortObj& o, sol::stack_object key, sol::this_state ts) { return fwd(ts, cp->objIndex, o, key); },
             sol::meta_function::new_index,
-            [cp, fwd](const PortObj& o, sol::stack_object key, sol::stack_object v) { fwd(cp->objNewIndex, o, key, v); },
-            sol::meta_function::to_string, [cp, fwd](const PortObj& o) { return fwd(cp->objToString, o); });
+            [cp, fwd](const PortObj& o, sol::stack_object key, sol::stack_object v, sol::this_state ts) {
+                fwd(ts, cp->objNewIndex, o, key, v);
+            },
+            sol::meta_function::to_string, [cp, fwd](const PortObj& o, sol::this_state ts) { return fwd(ts, cp->objToString, o); });
         s.new_usertype<PortList>("MWGodotObjectList", sol::no_constructor, sol::meta_function::index,
-            [cp, fwd](const PortList& l, sol::stack_object key) { return fwd(cp->listIndex, l, key); },
+            [cp, fwd](const PortList& l, sol::stack_object key, sol::this_state ts) { return fwd(ts, cp->listIndex, l, key); },
             sol::meta_function::length, [](const PortList& l) { return l.mIds->size(); },
             // ipairsForArray: (iterator, lista, 0) – iterator z warstwy API
             sol::meta_function::pairs,
@@ -732,8 +737,8 @@ namespace mwlua
             controls["use"] = MWG_CONTROL(int, mUse);
 #undef MWG_CONTROL
         }
-        auto call = [](const sol::main_table& impl, const char* name, auto&&... args) -> sol::object {
-            sol::object f = impl[name];
+        auto call = [](lua_State* L, const sol::main_table& impl, const char* name, auto&&... args) -> sol::object {
+            sol::object f = sol::table(L, impl)[name];
             if (f.get_type() != sol::type::function)
                 return sol::lua_nil;
             sol::protected_function_result r = f.as<sol::protected_function>()(std::forward<decltype(args)>(args)...);
@@ -745,10 +750,10 @@ namespace mwlua
             return r.get<sol::object>();
         };
         s.new_usertype<PortProxy>("MWGodotProxy", sol::no_constructor, sol::meta_function::index,
-            [call](const PortProxy& p, sol::stack_object key) { return call(p.impl, "index", key); },
+            [call](const PortProxy& p, sol::stack_object key, sol::this_state ts) { return call(ts, p.impl, "index", key); },
             sol::meta_function::new_index,
-            [](const PortProxy& p, sol::stack_object key, sol::stack_object v) {
-                sol::object f = p.impl["newindex"];
+            [](const PortProxy& p, sol::stack_object key, sol::stack_object v, sol::this_state ts) {
+                sol::object f = sol::table(ts, p.impl)["newindex"];
                 if (f.get_type() != sol::type::function)
                     throw std::runtime_error("Attempt to modify read-only table");
                 sol::protected_function_result r = f.as<sol::protected_function>()(key, v);
@@ -758,10 +763,10 @@ namespace mwlua
                     throw std::runtime_error(err.what());
                 }
             },
-            sol::meta_function::length, [call](const PortProxy& p) { return call(p.impl, "len"); },
+            sol::meta_function::length, [call](const PortProxy& p, sol::this_state ts) { return call(ts, p.impl, "len"); },
             sol::meta_function::pairs,
             [](const PortProxy& p, sol::this_state ts) {
-                sol::protected_function_result r = p.impl.get<sol::protected_function>("pairs")();
+                sol::protected_function_result r = sol::table(ts, p.impl).get<sol::protected_function>("pairs")();
                 if (!r.valid())
                 {
                     sol::error err = r;
@@ -771,7 +776,7 @@ namespace mwlua
             },
             sol::meta_function::ipairs,
             [](const PortProxy& p, sol::this_state ts) {
-                sol::protected_function_result r = p.impl.get<sol::protected_function>("pairs")();
+                sol::protected_function_result r = sol::table(ts, p.impl).get<sol::protected_function>("pairs")();
                 if (!r.valid())
                 {
                     sol::error err = r;
@@ -779,8 +784,8 @@ namespace mwlua
                 }
                 return std::make_tuple(r.get<sol::object>(0), r.get<sol::object>(1), r.get<sol::object>(2));
             },
-            sol::meta_function::to_string, [call](const PortProxy& p) {
-                sol::object r = call(p.impl, "tostring");
+            sol::meta_function::to_string, [call](const PortProxy& p, sol::this_state ts) {
+                sol::object r = call(ts, p.impl, "tostring");
                 return r.is<std::string>() ? r.as<std::string>() : std::string("userdata");
             });
     }

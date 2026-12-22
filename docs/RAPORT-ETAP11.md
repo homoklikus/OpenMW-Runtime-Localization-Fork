@@ -1340,4 +1340,93 @@ RTX 5090 (Godot 4.8-stable, Vulkan Forward+), zadanie blokE4 z poprawionymi test
 
 Symboli „brak” i „częściowe”: 0. „Zaimplementowane”: 18, których nie da się porównać w tym środowisku –
 `input.TouchEvent` (wymaga fizycznego touchpada kontrolera) i pola rekordów ESM4 (port i OpenMW bez plików ESM4
-nie mają takich rekordów). 11C nie rozpoczęty.
+nie mają takich rekordów).
+
+## 20. Etap 11C – mody Lua na danych gry i wydajność (2026-12-22)
+
+Zakres ustalony z użytkownikiem: mody z GitHuba na danych gry, duże mody z archiwów użytkownika, wydajność.
+Modernizacja grafiki i interfejsu poza zakresem.
+
+### 20.1 Mody
+
+Świat na komputerze użytkownika wyeksportowano ponownie do wersji 31 (2887 komórek; niezależna weryfikacja 2925/2925
+plików), po pełnej kopii poprzedniego.
+
+| Mod (MIT) | Porównanie z OpenMW 0.51 (świat syntetyczny) | Dane gry |
+|---|---|---|
+| Wayfinder 2.1.1 | `wayfinder`, `questui` – zgodne | scenariusze autora: journey 46/46, s 27/27, g 13/13 |
+| OTC Infinite Arrows and Bolts, Skill Gain Multiplier, No Weapon and Armor Wear | `otc` – 39/39 sprawdzeń autora w obu silnikach | w zestawie |
+| Custom Skill Caps 1.1.0 | `csc` – zgodne | w zestawie |
+| Skill Multiplier (oraz wersja Uncapped) | `skillmult`, `skillmult_uncapped` – zgodne | w zestawie (bez Uncapped) |
+
+`modset`: osiem modów naraz (powyższe bez Uncapped, a także PCP i Dynamic Morag Tong Armor) – zgodne z OpenMW 0.51.
+`test_lua_modset.gd`: zapis, odczyt i ten sam zapis w grze bez modów – ekwipunek bez strat. Na danych gry test
+objął sześć modów (bez PCP i Morag Tong Armor).
+
+Te wersje odblokowuje `converter/mwcore/lua_verified.json` (SHA-256 skryptów); zmiana skryptu przywraca blokadę
+(`converter/tests/test_lua_mods_11c.py`).
+
+### 20.2 Błędy portu znalezione modami i naprawione
+
+- API wywołane z korutyny zwracało `nil` (metafunkcje działały na głównym stanie Lua) – przypadek `coroutine`.
+- Stosy ekwipunku jak `ContainerStore`/`InventoryStore`: założona lub zużyta sztuka to osobny stos z trwałą
+  tożsamością; identyfikator obiektu Lua nie zmienia się przy zużyciu ani przełożeniu.
+- `onQuestUpdate` nigdy nie był wywoływany.
+- Stos trybów GUI z menu głównym (`I.UI.addMode`/`removeMode`/`setMode`) i zdarzenia `UiModeChanged`.
+- Tekstury DDS w interfejsie Lua i post-processingu nie były wyświetlane.
+- Postęp i podstawa umiejętności zapisywane z dokładnością float32, jak w OpenMW.
+- `--cell=<nazwa>` komórki zewnętrznej stawiało gracza w pustce; `--headless-size` nie działało bez profilu ustawień.
+- Wyciek przy wyjściu: 85 obiektów w Seyda Neen (nieodebrane żądania wczytania modeli w tle).
+- `tools/lua_mod_api_usage.py` zgłaszało moduły moda o nazwie `ui.*` jako brakujące API.
+
+### 20.3 Wydajność (dane gry, komputer użytkownika, bez okna)
+
+| Pomiar | Przed | Po |
+|---|---|---|
+| Czas skryptów na klatkę, scenariusz g Wayfindera (profiler) | 16,8 ms | 5,5 ms |
+| Otwarcie okna zadań Wayfindera, zatrzymanie gry | 3,9–4,2 s | 0,32 s |
+| Najdłuższa klatka w 40 s marszu od Seyda Neen, pusta pamięć animacji | 3696 ms | 268–305 ms |
+| To samo, kolejne uruchomienie | 454 ms | 280 ms |
+
+Każdy wiersz to pojedyncze przebiegi, więc różnice rzędu kilkudziesięciu ms mieszczą się w rozrzucie.
+
+- Układ interfejsu Lua: `Flex` liczył każde dziecko dwa razy na każdym poziomie, więc koszt rósł jak 2^głębokość
+  (strona ustawień z 7,8 tys. węzłów: 7–9 s w chmurze). Zapamiętywanie pomija poddrzewo dopiero wtedy, gdy przebieg
+  z tymi samymi danymi nic nie zmienił. Łączny czas `ui.render` z ośmioma modami w chmurze: 41,7 → 6–8 s; układ
+  identyczny w 499/499 porównanych drzew.
+- Biblioteki animacji NPC przygotowywane w tle po starcie; wcześniej pierwsza postać danej budowy zatrzymywała grę.
+- Geometria siatki nawigacji przy przejściu między komórkami czytana po jednej komórce na klatkę (było 75–90 ms naraz).
+- `nearby.*`: typ obiektu zapamiętany przy dodaniu do sceny. Odnajdywanie aktora po identyfikatorze przez indeks.
+- `--lua-prof=1`: czas i liczba wywołań API Lua wg operacji, raport przy wyjściu.
+
+Zostaje ok. 135–220 ms na wczytanie trzech komórek przy przejściu granicy. Zmierzono bez okna, więc te liczby nie
+obejmują pracy karty graficznej ani kompilacji shaderów; przebiegi z oknem – § 20.4.
+
+### 20.4 Weryfikacja
+
+Regresja w chmurze F3 (Xvfb/lavapipe, OpenMW 0.51): 211/211. Po niej zmieniono tylko `test_lua_postfx.gd` (niżej),
+sprawdzony osobno.
+
+RTX 5090 (Godot 4.8-stable, Vulkan Forward+), okno bez fokusu:
+
+- blok11C: testy Lua bez okna 29/29, z oknem 22/23 w obu przebiegach. Niezaliczony był `test_lua_postfx`: okno
+  X11 rysowało ok. 1 klatkę/s (154 s zamiast 5 s; przyczyny spowolnienia nie ustalono, prawdopodobnie wygaszony ekran
+  lub zasłonięte okno), więc scena zmieniała się między zrzutami. Test zatrzymuje teraz czas sceny na czas porównań,
+  progi bez zmian: 2/2 na RTX 5090 mimo wolnego okna.
+- Wayfinder: journey 46/46, s 27/27, g 13/13; 0 błędów Lua i skryptów, 0 wycieków (tak samo bez okna).
+
+Marsz 40 s od Seyda Neen, ta sama trasa, okno Wayland na RTX 5090:
+
+| Przebieg | Mediana klatki | p99 | Najdłuższa |
+|---|---|---|---|
+| pierwszy | 11,1 ms | 27,5 ms | 1375 ms |
+| drugi | 11,0 ms | 27,5 ms | 392 ms |
+
+Długich klatek pierwszego przebiegu (1375, 907, 517 ms) nie rozłożono na części; w drugim nie wystąpiły, co pasuje
+do jednorazowej kompilacji potoków shaderów, ale nie jest to potwierdzone.
+
+### 20.5 Co zostaje w 11C
+
+- Patch for Purists, Tamriel Data, Tamriel Rebuilt: na komputerze nie znaleziono archiwów; potrzebny folder z nimi.
+- Długie klatki pierwszego przejścia z oknem na RTX 5090 (do 1,4 s): ustalenie przyczyny.
+- Budowa trzech komórek przy przejściu granicy.

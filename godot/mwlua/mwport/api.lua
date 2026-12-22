@@ -408,12 +408,11 @@ objMethods.moveInto = function(o, dest)
         error('Object ' .. destId .. ' has no container store', 2) -- getContainerStore rzuca wyjątek
     end
     local count = info(o).count
-    local delayed = removeFn(o, count)
+    removeFn(o, count)
     local id = objectId(o)
-    native.addAction(function()
-        host('obj.moveIntoApply', id, destId, count)
-        if delayed then delayed() end
-    end, 'MoveIntoAction')
+    -- moveIntoApply: dodanie i usunięcie starego obiektu razem (obiekt zachowuje tożsamość w nowym stosie, więc
+    -- osobne usunięcie po identyfikatorze skasowałoby przeniesiony przedmiot)
+    native.addAction(function() host('obj.moveIntoApply', id, destId, count) end, 'MoveIntoAction')
 end
 
 globalOnly.teleport = true
@@ -2239,7 +2238,17 @@ do
     for ti, tkey in ipairs(TYPE_KEYS) do
         local typeIdx = ti - 1
         local store
-        local function ids() return host('dialogue.ids', tkey) or {} end
+        -- magazyn dialogów nie zmienia się w trakcie gry (jak Store<ESM::Dialogue>) – lista i zbiór raz na typ
+        local idList, idSet
+        local function ids()
+            if idList == nil then
+                idList = host('dialogue.ids', tkey) or {}
+                idSet = {}
+                for _, x in ipairs(idList) do idSet[x] = true end
+                if #idList == 0 then local l = idList idList = nil return l end
+            end
+            return idList
+        end
         store = native.newProxy({
             len = function() return #ids() end,
             index = function(k)
@@ -2250,9 +2259,8 @@ do
                     if raw == nil then return nil end
                     local d = makeDialogue(key)
                     -- FilteredDialogueStore::search: tylko dialog tego typu
-                    local ok = false
-                    for _, x in ipairs(ids()) do if x == key then ok = true break end end
-                    return ok and d or nil
+                    ids()
+                    return idSet[key] and d or nil
                 end
             end,
             pairs = function()

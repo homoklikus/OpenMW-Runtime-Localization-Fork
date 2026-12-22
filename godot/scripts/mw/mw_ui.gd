@@ -17,6 +17,21 @@ static var _themes := {}
 ## mieści więcej, elementy się nie powiększają. Ustawienie gry „gui_scaling_factor” (domyślnie 1,0).
 static var gui_scaling := 1.0
 
+## Obraz z pliku wprost z katalogu danych moda (Image.load_from_file nie obsługuje DDS). Brak albo błąd – null.
+static func load_image(p: String) -> Image:
+	if not FileAccess.file_exists(p):
+		return null
+	var buf := FileAccess.get_file_as_bytes(p)
+	var img := Image.new()
+	var e := ERR_FILE_UNRECOGNIZED
+	match p.get_extension().to_lower():
+		"png": e = img.load_png_from_buffer(buf)
+		"dds": e = img.load_dds_from_buffer(buf)
+		"tga": e = img.load_tga_from_buffer(buf)
+		"jpg", "jpeg": e = img.load_jpg_from_buffer(buf)
+		"bmp": e = img.load_bmp_from_buffer(buf)
+	return img if e == OK else null
+
 static func ui_scale() -> float:
 	return gui_scaling * maxf(1.0, DisplayServer.screen_get_scale())
 

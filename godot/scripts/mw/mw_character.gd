@@ -465,6 +465,22 @@ func _ensure_progress(st: Dictionary) -> void:
 		var a: Array = st.get("attributes", [])
 		st["health_base"] = floorf(0.5 * (float(a[ATTR_STRENGTH]) + float(a[ATTR_ENDURANCE]))) if a.size() >= 8 else 0.0
 
+## Zaokrąglenie do float (32 bity) – pola SkillValue i AttributeValue OpenMW.
+static func f32(v: float) -> float:
+	return PackedFloat32Array([v])[0]
+
+## SkillStat::setValue: postęp trzymany jako liczba punktów (ułamek × getSkillProgressRequirement, float) – port
+## trzyma ułamek, więc zapis przechodzi przez to samo zaokrąglenie, a zmiana poziomu bazowego przelicza ułamek.
+func set_skill_progress(st: Dictionary, i: int, fraction: float) -> void:
+	var req := f32(skill_requirement(st, i))
+	st.skill_progress[i] = f32(f32(f32(fraction) * req) / req)
+
+func set_skill_base(st: Dictionary, i: int, base: float) -> void:
+	var raw := f32(float(st.skill_progress[i]) * f32(skill_requirement(st, i)))
+	st.skills[i] = f32(base)
+	st.skill_progress[i] = f32(raw / f32(skill_requirement(st, i))) if raw != 0.0 else 0.0
+
+
 ## getSkillProgressRequirement: (wartość bazowa + 1) × współczynnik (główna/drugorzędna/inna) × specjalizacja.
 func skill_requirement(st: Dictionary, i: int) -> float:
 	var cls := _class_of(st)
@@ -492,7 +508,7 @@ func use_skill(st: Dictionary, i: int, use_type: int, scale := 1.0) -> Array:
 	var base := float(st.skills[i])
 	if (base >= 100.0 and gain > 0.0) or (base <= 0.0 and gain < 0.0):
 		return []
-	st.skill_progress[i] = float(st.skill_progress[i]) + gain / skill_requirement(st, i)
+	set_skill_progress(st, i, float(st.skill_progress[i]) + gain / skill_requirement(st, i))
 	if float(st.skill_progress[i]) >= 1.0:
 		return skill_level_up(st, i, "usage")
 	return []
@@ -520,7 +536,7 @@ func skill_level_up(st: Dictionary, i: int, source := "usage") -> Array:
 	var base := float(st.skills[i])
 	if (base >= 100.0 and inc > 0) or (base <= 0.0 and inc < 0):
 		return []
-	st.skills[i] = base + inc
+	set_skill_base(st, i, base + inc)                # punkty postępu zostają (SkillValue::mProgress)
 	var msgs := []
 	if not jail:
 		st.level_progress = int(st.level_progress) + lvl
