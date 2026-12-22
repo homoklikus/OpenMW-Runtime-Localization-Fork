@@ -21,6 +21,7 @@
 //  * biblioteka przypięta w pamięci (dlopen RTLD_NODELETE) – kod obsługi sygnału i wątku pomocniczego nie może
 //    zniknąć przy wyładowaniu rozszerzeń w trakcie zamykania silnika;
 //  * wolny sygnał RT (obsługa domyślna, nikt go nie używa) – inaczej obejście się nie włącza.
+// Drugi wariant (wątek zdarzeń zakończony, wątek główny w poll roundtripu) – patrz send_display_sync niżej.
 // Gdyby zamykanie mimo to trwało > 8 s, proces kończy się kodem 3 ze znacznikiem MWGODOT_EXIT_WATCHDOG – testy
 // traktują to jako błąd, launcher widzi niezerowy kod.
 #include "wayland_exit_fix.h"
@@ -48,6 +49,64 @@ namespace mwplatform {
 namespace {
 
 int g_signal = 0;
+
+// Drugi wariant zawieszenia (etap 11B, RTX 5090: 1 na ~15 zamknięć po wybudzeniu): wątek zdarzeń przed wyjściem
+// rozdzielił odpowiedź wl_display.sync z wl_display_roundtrip wątku głównego (ustawił jego „done”), a wątek główny
+// czeka już w poll() na gnieździe, na którym nic więcej nie przyjdzie (wl_display_poll ponawia poll po EINTR, więc
+// sygnał nie pomaga). Obejście: gdy wątek zdarzeń już nie istnieje, a wątek główny od ≥ 1 s czeka w poll i gniazdo
+// wyświetlacza jest nadal otwarte (ten sam i-węzeł co przy uzbrojeniu – wl_display_disconnect jeszcze nie nastąpił),
+// wątek pomocniczy wysyła drugie wl_display.sync: odpowiedź budzi poll wątku głównego, roundtrip kończy się
+// (jego „done” jest już ustawione), a zdarzenie wywołania zwrotnego bez obsługi libwayland pomija.
+void* g_display = nullptr;
+int g_display_fd = -1;
+unsigned long long g_display_ino = 0;
+
+unsigned long long fd_inode(int fd)
+{
+    if (fd < 0)
+        return 0;
+    char path[64], link[128] = {0};
+    std::snprintf(path, sizeof(path), "/proc/self/fd/%d", fd);
+    const ssize_t n = readlink(path, link, sizeof(link) - 1);
+    if (n <= 0)
+        return 0;
+    unsigned long long ino = 0;
+    if (std::sscanf(link, "socket:[%llu]", &ino) != 1)
+        return 0;
+    return ino;
+}
+
+long task_syscall(pid_t tid)
+{
+    char path[64];
+    std::snprintf(path, sizeof(path), "/proc/self/task/%d/syscall", (int)tid);
+    long nr = -1;
+    if (FILE* f = std::fopen(path, "r")) {
+        if (std::fscanf(f, "%ld", &nr) != 1)
+            nr = -1;
+        std::fclose(f);
+    }
+    return nr;
+}
+
+// wl_display.sync (opcode 0) i wl_display_flush przez symbole załadowanej już libwayland-client (Godot ładuje ją
+// dynamicznie); false – brak symboli.
+bool send_display_sync()
+{
+    void* lib = dlopen("libwayland-client.so.0", RTLD_NOW | RTLD_NOLOAD);
+    if (lib == nullptr || g_display == nullptr)
+        return false;
+    using marshal_ctor_t = void* (*)(void*, uint32_t, const void*, ...);
+    using flush_t = int (*)(void*);
+    auto ctor = reinterpret_cast<marshal_ctor_t>(dlsym(lib, "wl_proxy_marshal_constructor"));
+    auto flush = reinterpret_cast<flush_t>(dlsym(lib, "wl_display_flush"));
+    const void* cb_iface = dlsym(lib, "wl_callback_interface");
+    if (ctor == nullptr || flush == nullptr || cb_iface == nullptr)
+        return false;
+    ctor(g_display, 0u, cb_iface, nullptr);
+    flush(g_display);
+    return true;
+}
 
 void wake_handler(int) {}
 
@@ -131,7 +190,14 @@ void dump_threads()
         char* sp = std::strchr(sc, ' ');
         if (sp != nullptr)
             *sp = 0;
-        std::fprintf(stderr, "MWGODOT_EXIT_THREAD %s %s syscall=%s\n", e->d_name, comm, sc);
+        char wchan[64] = {0};
+        std::snprintf(path, sizeof(path), "/proc/self/task/%s/wchan", e->d_name);
+        if (FILE* f = std::fopen(path, "r")) {
+            if (std::fgets(wchan, sizeof(wchan), f) == nullptr)
+                wchan[0] = 0;
+            std::fclose(f);
+        }
+        std::fprintf(stderr, "MWGODOT_EXIT_THREAD %s %s syscall=%s wchan=%s\n", e->d_name, comm, sc, wchan);
     }
     closedir(d);
 }
@@ -195,16 +261,50 @@ bool wayland_exit_fix_arm()
     if (sigaction(sig, &sa, nullptr) != 0)
         return false;
     g_signal = sig;
+    // wl_display* (DisplayServer::window_get_native_handle(DISPLAY_HANDLE)) i i-węzeł jego gniazda
+    if (Object* ds = Engine::get_singleton()->get_singleton("DisplayServer")) {
+        g_display = reinterpret_cast<void*>((intptr_t)(int64_t)ds->call("window_get_native_handle", 0, 0));
+        if (g_display != nullptr) {
+            void* lib = dlopen("libwayland-client.so.0", RTLD_NOW | RTLD_NOLOAD);
+            using get_fd_t = int (*)(void*);
+            auto get_fd = lib != nullptr ? reinterpret_cast<get_fd_t>(dlsym(lib, "wl_display_get_fd")) : nullptr;
+            g_display_fd = get_fd != nullptr ? get_fd(g_display) : -1;
+            g_display_ino = fd_inode(g_display_fd);
+        }
+    }
     const pid_t pid = getpid();
     std::thread([pid, sig]() {
         int wakes = 0;
         for (int i = 0; i < 80; i++) {
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
             const WaylandThreadState st = wayland_thread_state();
-            // wątek zdarzeń zakończony – pthread_join w WaylandThread::destroy wrócił, błąd nie wystąpi; dalsze
-            // zamykanie silnika (np. oczekiwanie na zadania puli wątków) nie jest sprawą tego obejścia
-            if (st.tid == 0)
-                return;
+            // wątek zdarzeń zakończony – pthread_join w WaylandThread::destroy wrócił, błąd Wayland nie wystąpi.
+            // Dalsze zamykanie silnika (pula wątków, serwery) zwykle trwa ułamek sekundy; strażnik drugiego etapu
+            // (etap 11B: jedno zawieszenie po wybudzeniu w przebiegu RTX) – po 30 s od deinicjalizacji stan
+            // wątków na stderr i kod 3 zamiast zawieszenia do zewnętrznego limitu czasu.
+            if (st.tid == 0) {
+                int main_in_poll = 0;
+                int kicks = 0;
+                for (int j = i + 1; j < 300; j++) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                    main_in_poll = is_poll_syscall(task_syscall(pid)) ? main_in_poll + 1 : 0;
+                    if (main_in_poll >= 10 && kicks < 3 && g_display_ino != 0 && fd_inode(g_display_fd) == g_display_ino) {
+                        if (send_display_sync()) {
+                            kicks++;
+                            std::fprintf(stderr, "MWGODOT_WAYLAND_SYNC_KICK %d (%d ms po deinicjalizacji)\n", kicks, (j + 1) * 100);
+                            std::fflush(stderr);
+                        }
+                        main_in_poll = 0;
+                    }
+                }
+                std::fprintf(stderr,
+                    "MWGODOT_EXIT_WATCHDOG zamykanie silnika trwa > 30 s po zakonczeniu watku \"Wayland Events\""
+                    " (wybudzenia: %d) - wymuszone zakonczenie z kodem 3\n", wakes);
+                dump_threads();
+                std::fflush(stderr);
+                std::fflush(stdout);
+                _exit(3);
+            }
             if (st.in_poll && syscall(SYS_tgkill, pid, st.tid, sig) == 0 && ++wakes <= 3) {
                 std::fprintf(stderr, "MWGODOT_WAYLAND_WAKE %d (%d ms po deinicjalizacji)\n", wakes, (i + 1) * 100);
                 std::fflush(stderr);

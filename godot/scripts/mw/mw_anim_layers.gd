@@ -34,6 +34,11 @@ var active := ["", "", "", ""]   # aktywny stan w grupie kości („” – pods
 var _tree_on := false
 var _sig := ["", "", "", ""]     # „grupa:klucz startu” aktywnego stanu w grupie kości (AnimBlendStateData)
 var _blend: AnimBlend = null
+var play_scripted_only := false  # Animation::mPlayScriptedOnly (kolejka animacji ze skryptu)
+var special_idle := false        # CharState_SpecialIdle: bezczynność podstawy wyłączona (clearStateAnimation(mCurrentIdle))
+var skip_frame := false          # MechanicsManager::skipAnimation (SkipAnim / skipAnimationThisFrame)
+var lua_sid := ""                # aktor ze skryptami Lua – klucze tekstowe i koniec animacji → LuaManager
+var lua_host = null
 
 ## [Game] smooth animation transitions (OpenMW; domyślnie wyłączone): płynne przejścia między animacjami wg reguł
 ## animations/animation-config.yaml (AnimBlendController). Ustawienie portu „smooth_animation_transitions”.
@@ -139,6 +144,8 @@ func play(group: String, priority, blend_mask := MASK_ALL, autodisable := true, 
 		start_key := "start", stop_key := "stop", start_point := 0.0, loops := 0, loop_fallback := false) -> bool:
 	group = group.to_lower()
 	var prio: Array = priority if priority is Array else priority_all(int(priority))
+	if play_scripted_only and int(prio[0]) != PRIORITY_SCRIPTED:
+		return false                                       # Animation::play: tylko animacje skryptowe
 	if states.has(group):
 		states[group].priority = prio
 	for g in states.keys():
@@ -215,6 +222,8 @@ func _text_key(st: Dictionary, group: String, k: Array) -> void:
 		st.loop_stop = float(k[0])
 	if text_key_listener.is_valid():
 		text_key_listener.call(group, key, float(k[0]))
+	if lua_host != null and not lua_sid.is_empty():
+		lua_host.runtime.animation_text_key(lua_sid, group + ": " + key)    # LuaManager::animationTextKey
 
 ## Przejęcie stanu grupy z warstw poprzedniego modelu tej samej postaci (przebudowa części – ten sam zestaw
 ## animacji, więc czasy kluczy zgodne); bez ponownego wywołania kluczy tekstowych. Zwraca, czy przejęto.
@@ -286,6 +295,8 @@ func _reset_active() -> void:
 	for m in NUM_MASKS:
 		var best := ""
 		var best_p := int(base_priority[m])
+		if special_idle and best_p == PRIORITY_DEFAULT:
+			best_p = -1                     # bezczynność podstawy wyłączona – stan Priority_Default wygrywa
 		for g in states:
 			var st: Dictionary = states[g]
 			if int(st.mask) & (1 << m) and int(st.priority[m]) > best_p:
@@ -413,6 +424,10 @@ class AnimBlend extends SkeletonModifier3D:
 
 ## runAnimation: czas stanów, klucze tekstowe, pętle, autowyłączanie; potem złożenie pozy.
 func update(dt: float) -> void:
+	if skip_frame:
+		skip_frame = false                  # CharacterController::update: mSkipAnim – bez kroku animacji
+		_compose(0.0)
+		return
 	for g in states.keys():
 		var st: Dictionary = states[g]
 		var keys: Array = ap.get_animation(g).get_meta("mw_text_keys", []) if ap.has_animation(g) else []
@@ -440,10 +455,21 @@ func update(dt: float) -> void:
 					break
 			if passed <= 0.0:
 				break
+		if not bool(st.playing) and not bool(st.get("ended", false)):
+			st["ended"] = true
+			_animation_ended(g, st)
 		if not bool(st.playing) and bool(st.autodisable):
 			states.erase(g)
 	_reset_active()
 	_compose(dt)
+
+## Animation::animationEnded → LuaManager::animationEnded (grupa, czas, ukończenie, klucze start/stop).
+func _animation_ended(g: String, st: Dictionary) -> void:
+	if lua_host == null or lua_sid.is_empty():
+		return
+	var span := float(st.stop) - float(st.start)
+	var comp := 1.0 if span <= 0.0 else clampf((float(st.time) - float(st.start)) / span, 0.0, 1.0)
+	lua_host.runtime.animation_ended(lua_sid, g, float(st.time), comp, String(st.get("start_key", "start")), "stop")
 
 static func _should_loop(st: Dictionary) -> bool:
 	return float(st.time) >= float(st.loop_stop) and int(st.loops) > 0

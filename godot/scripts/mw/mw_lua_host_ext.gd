@@ -82,6 +82,14 @@ func call_op(op: String, args: Array) -> Variant:
 		"actor":
 			match op:
 				"actor.stat": return _actor_stat(String(args[0]), String(args[1]), args[2], String(args[3]))
+				"actor.onHit":
+					# Actor._onHit → Class::onHit (obrażenia już po pancerzu i trudności z combat/local.lua)
+					var vf: Dictionary = host._fighter(String(args[0]))
+					if vf.is_empty():
+						return _ext_err("Actor expected")
+					var af: Dictionary = host._fighter(String(args[3])) if String(args[3]) != "" else {}
+					main.combat.apply_hit(vf, af, args[1] if args[1] is Dictionary else {}, String(args[2]), bool(args[4]))
+					return null
 				"actor.setStats":
 					_actor_set_stats(String(args[0]), args[1])
 					return null
@@ -96,6 +104,13 @@ func call_op(op: String, args: Array) -> Variant:
 		"menu": return _menu_op(op, args)
 		"camera": return _camera_op(op, args)
 		"anim": return _anim_op(op, args)
+		"vfx": return _vfx_op(op, args)
+		"item":
+			if op in ["item.hasData", "item.data", "item.setData"]:
+				return _item_data_op(op, args)
+		"lockable":
+			if op in ["lockable.lock", "lockable.unlock"]:
+				return _lock_op(op, args)
 		"ai": return _ai_op(op, args)
 		"debug": return _debug_op(op, args)
 		"magic": return _magic_op(op, args)
@@ -916,27 +931,42 @@ func _npc_stat(sid: String, kind: String, index, prop: String) -> Variant:
 		"skillIncreasesForAttribute", "skillIncreasesForSpecialization":
 			return 0
 		"dynamic":
+			# CreatureStats: bieżące zdrowie/kondycja/magia ze stanu walki i magii aktora, podstawa – wartości
+			# pochodne (MWCombat.max_health/max_fatigue, MWMagic.max_magicka)
 			var k: String = DYN[int(index)]
 			var base := float(rec.get(k, 0))
+			if not f.is_empty():
+				match k:
+					"health": base = float(main.combat.max_health(f))
+					"fatigue": base = float(main.combat.max_fatigue(f))
+					"magicka": base = float(main.magic.max_magicka(f)) if main.magic != null else base
 			match prop:
 				"base": return base
 				"current":
-					if k == "health" and not f.is_empty():
-						return float(main.combat.health(f))
+					if not f.is_empty():
+						match k:
+							"health": return float(main.combat.health(f))
+							"fatigue": return float(main.combat.fatigue(f))
+							"magicka": return float(main.magic.magicka(f)) if main.magic != null else base
 					return base
 				"modifier": return 0.0
-		"attribute":
-			var i := attribute_ids().find(String(index))
-			var a: Array = rec.get("attributes", [])
-			if i < 0 or i >= a.size():
+		"attribute", "skill":
+			# NPC: podstawa autoobliczona/z rekordu/ze skryptu (MWCombat._npc_stats), modyfikator – efekty magii
+			var ids := attribute_ids() if kind == "attribute" else skill_ids()
+			var i := ids.find(String(index))
+			if i < 0 or f.is_empty() or (kind == "skill" and String(f.get("kind", "")) != "npc"):
 				return null
-			return float(a[i]) if prop == "base" else 0.0
-		"skill":
-			var i := skill_ids().find(String(index))
-			var s: Array = rec.get("skills", [])
-			if i < 0 or i >= s.size():
+			var key2 := "attributes" if kind == "attribute" else "skills"
+			var basev: Array = main.combat._npc_stats(f).get(key2, [])
+			if i >= basev.size():
 				return null
-			return float(s[i]) if prop == "base" else 0.0
+			var modv: Array = main.combat.attributes(f) if kind == "attribute" else main.combat._npc_skills(f)
+			match prop:
+				"base": return float(basev[i])
+				"damage": return 0.0
+				"modifier": return (float(modv[i]) if i < modv.size() else float(basev[i])) - float(basev[i])
+				"progress": return 0.0
+			return null
 		"ai":
 			var ai: Dictionary = rec.get("ai", {})
 			return int(ai.get(String(index), 0)) if prop == "base" else 0
@@ -959,8 +989,23 @@ func _actor_set_stats(sid: String, entries: Array) -> void:
 	for e in entries:
 		var kind := String(e.kind)
 		var prop := String(e.prop)
-		if kind == "dynamic" and int(e.index) == 0 and prop == "current" and not f.is_empty():
-			main.combat.set_health(f, float(e.value))         # DynamicStat::setCurrent(v, true, true)
+		if kind == "dynamic" and prop == "current" and not f.is_empty():
+			match int(e.index):                                # DynamicStat::setCurrent(v, true, true)
+				0: main.combat.set_health(f, float(e.value))
+				1:
+					if main.magic != null:
+						main.magic.set_magicka(f, float(e.value))
+				2: main.combat.set_fatigue(f, float(e.value))
+			continue
+		if kind in ["attribute", "skill"] and prop == "base" and not f.is_empty() and String(f.get("kind", "")) == "npc":
+			var ids2 := attribute_ids() if kind == "attribute" else skill_ids()
+			var i2 := ids2.find(String(e.index))
+			if i2 >= 0:
+				var key3 := "attributes" if kind == "attribute" else "skills"
+				var cur: Array = (main.combat._npc_stats(f).get(key3, []) as Array).duplicate()
+				if i2 < cur.size():
+					cur[i2] = float(e.value)
+					main.combat._actor_state(f)[key3] = cur    # stan aktora – czytany przez walkę i AI
 			continue
 		ls["%s:%s:%s" % [kind, str(e.get("index")), prop]] = e.value
 
@@ -1753,6 +1798,24 @@ func _ext_err(msg: String) -> Dictionary:
 # =============================================================================================================
 
 const AnimLayersScript := preload("res://scripts/mw/mw_anim_layers.gd")
+const AnimQueueScript := preload("res://scripts/mw/mw_anim_queue.gd")
+const Vfx := preload("res://scripts/mw/mw_vfx.gd")
+
+func _is_actor_sid(sid: String) -> bool:
+	return sid == "player" or host._type_of(sid) in ["NPC", "Creature", "Player"]
+
+var lua_anim_actors := {}      # sid → true: animacje postaci przez _onPlayAnimation (enableLuaAnimations)
+
+## MechanicsManager::enableLuaAnimations: warstwy aktora zgłaszają klucze tekstowe i koniec animacji do Lua,
+## a CharacterController (main.char_play) kieruje odtwarzanie przez _onPlayAnimation (animationcontroller.lua).
+func _lua_anim_actor(sid: String, la, enable: bool) -> void:
+	if enable:
+		lua_anim_actors[sid] = true
+	else:
+		lua_anim_actors.erase(sid)
+	if la != null:
+		la.lua_sid = sid
+		la.lua_host = host
 # Animation::isLoopingAnimation – grupy zawsze zapętlone w Morrowindzie (bez sufiksu grupy broni)
 const LOOPING_GROUPS := ["walkforward", "walkback", "walkleft", "walkright", "swimwalkforward", "swimwalkback",
 	"swimwalkleft", "swimwalkright", "runforward", "runback", "runleft", "runright", "swimrunforward", "swimrunback",
@@ -1763,6 +1826,10 @@ const LOOPING_GROUPS := ["walkforward", "walkback", "walkleft", "walkright", "sw
 const WEAPON_SHORT_GROUPS := ["1b", "1h", "1s", "1t", "2b", "2c", "2w", "bow", "crossbow", "hh", "spell"]
 
 func _anim_player(sid: String) -> AnimationPlayer:
+	if sid == "player" and main.get("player_body") != null and main.player_body != null:
+		var pap: AnimationPlayer = main.player_body.active_player()
+		if pap != null:
+			return pap                          # NpcAnimation gracza (aktywny model: 1. albo 3. osoba)
 	var n: Node = main.player if sid == "player" else host._nodes.get(sid)
 	if n == null or not is_instance_valid(n):
 		host._rebuild_nodes()
@@ -1771,10 +1838,181 @@ func _anim_player(sid: String) -> AnimationPlayer:
 		return null
 	return n.find_child("AnimationPlayer", true, false) as AnimationPlayer
 
+## Ścieżka modelu z Lua („meshes/e/x.nif”, „e\\x.nif”) → GLB konwersji (meshes/…/x.glb, małe litery).
+static func model_glb(path: String) -> String:
+	var p := path.replace("\\", "/").to_lower().strip_edges()
+	if not p.begins_with("meshes/"):
+		p = "meshes/" + p
+	if p.ends_with(".nif"):
+		p = p.substr(0, p.length() - 4) + ".glb"
+	return p
+
+var world_vfx := {}            # vfxId → efekt w świecie (World::spawnEffect z id, world.vfx.remove)
+var vfx_log: Array = []        # testy: [op, model, id]
+
+## openmw.world.vfx: World::spawnEffect (model, tekstura cząsteczek, pozycja, skala, id, pętla) i removeEffect.
+func _vfx_op(op: String, args: Array) -> Variant:
+	if main.get("spell_vfx") == null or main.spell_vfx == null:
+		return _ext_err("VFX unavailable")
+	match op:
+		"vfx.spawn":
+			var o: Dictionary = args[2]
+			var glb := model_glb(String(args[0]))
+			var pos := MWCoords.mw_to_godot(Vector3(float(args[1][0]), float(args[1][1]), float(args[1][2])))
+			var fx = main.spell_vfx.spawn_effect(glb, String(o.get("particleTextureOverride", "")), pos,
+				float(o.get("scale", 1.0)), String(o.get("vfxId", "")), bool(o.get("loop", false)))
+			vfx_log.append(["spawn", glb, String(o.get("vfxId", "")), fx != null])
+			if fx == null:
+				host.log_lines.append("[E] Failed to spawn effect: " + String(args[0]))
+			elif String(o.get("vfxId", "")) != "":
+				world_vfx[String(o.vfxId)] = fx
+			return null
+		"vfx.remove":
+			var id := String(args[0])
+			var fx = world_vfx.get(id)
+			world_vfx.erase(id)
+			if fx != null and is_instance_valid(fx):
+				fx.set("finished", true)
+				fx.queue_free()
+			vfx_log.append(["remove", "", id, fx != null])
+			return null
+	return NOPE
+
+## itemdata.cpp: stan (wytrzymałość/użycia; światło – pozostały czas), ładunek zaklęcia, dusza kamienia.
+func _item_parts(sid: String) -> Dictionary:
+	if sid.begins_with("inv|"):
+		return {"owner": sid.get_slice("|", 1), "id": sid.get_slice("|", 2)}
+	return {"owner": "", "id": host._base_of(sid), "ref": sid}
+
+func _item_data_op(op: String, args: Array) -> Variant:
+	var sid := String(args[0])
+	var pr := _item_parts(sid)
+	var inv = main.interaction.inventory
+	var it: Dictionary = inv.item(String(pr.id))
+	if op == "item.hasData":
+		return not it.is_empty()
+	if it.is_empty():
+		return null
+	var prop := String(args[1])
+	var owner := String(pr.owner)
+	var id := String(pr.id)
+	match prop:
+		"condition":
+			if String(it.kind) == "light":
+				var lt = main.state.refs.get(sid, {}).get("light_time") if not pr.has("ref") else null
+				return float(lt) if lt != null else float(it.rec.get("time", 0))
+			if not inv.has_item_health(String(it.kind), it.rec):
+				return null
+			if op == "item.data":
+				var slot := _equipped_slot(owner, id)
+				if slot >= 0:
+					return float(main.combat.item_health(main.combat.equipment(host._fighter(owner)).get(slot, {})))
+				if pr.has("ref"):
+					var rc = main.state.refs.get(sid, {}).get("health")
+					return float(rc) if rc != null else inv.item_charge(id)
+				return inv.item_charge(id)
+			var v := maxf(0.0, float(args[2]))
+			var slot2 := _equipped_slot(owner, id)
+			if slot2 >= 0:
+				main.combat._set_item_health(host._fighter(owner), slot2, floorf(v))
+			elif pr.has("ref"):
+				main.state._entry(sid)["health"] = int(v)
+			elif owner != "":
+				var new_id: String = inv.charged_id(id, floorf(v), inv.max_charge(it.rec))
+				if new_id != id and inv.count_of(owner, host._owner_rec(owner), id) > 0:
+					inv.remove(owner, host._owner_rec(owner), id, 1)
+					inv.add(owner, host._owner_rec(owner), new_id, 1, false)
+			return null
+		"enchantmentCharge":
+			var en := String(it.rec.get("enchant", ""))
+			if en.is_empty():
+				return null
+			var ench: Dictionary = main.builder.actors.record("enchantment", en.to_lower())
+			var full: float = float(main.magic.enchantment_charge(ench)) if main.magic != null and not ench.is_empty() else 0.0
+			var st: Dictionary = main.player_stats() if owner == "player" else main.combat._actor_state({"sid": owner if owner != "" else sid})
+			if not st.get("item_charge") is Dictionary:
+				st["item_charge"] = {}
+			if op == "item.data":
+				return float(st.item_charge.get(id, full))
+			if args[2] == null:
+				st.item_charge.erase(id)
+			else:
+				st.item_charge[id] = maxf(0.0, float(args[2]))
+			return null
+		"soul":
+			var base := id.get_slice("#", 0)
+			if op == "item.data":
+				return base.get_slice("@", 1) if base.contains("@") else null
+			var b0 := base.get_slice("@", 0)
+			var nid := b0
+			if args[2] != null:
+				if main.builder.actors.record("creature", String(args[2]).to_lower()).is_empty():
+					return _ext_err("Cannot use non-existent creature as a soul: " + String(args[2]))
+				nid = b0 + "@" + String(args[2]).to_lower()
+			if owner != "" and inv.count_of(owner, host._owner_rec(owner), id) > 0:
+				inv.remove(owner, host._owner_rec(owner), id, 1)
+				inv.add(owner, host._owner_rec(owner), nid, 1, false)
+			return null
+	return null
+
+func _equipped_slot(owner: String, id: String) -> int:
+	if owner.is_empty():
+		return -1
+	var f: Dictionary = host._fighter(owner)
+	if f.is_empty():
+		return -1
+	var eq: Dictionary = main.combat.equipment(f)
+	for s in eq:
+		if String(eq[s].get("id", "")).to_lower() == id.to_lower():
+			return int(s)
+	return -1
+
+## types/lockable.cpp lock/unlock (CellRef::setLocked, setLockLevel).
+func _lock_op(op: String, args: Array) -> Variant:
+	var sid := String(args[0])
+	host._rebuild_nodes()
+	var n = host._nodes.get(sid)
+	var base := int(main.interaction.extra_of(n).get("lock_level", 0)) if n != null else 0
+	var cur: int = main.state.lock_of(sid, base)
+	if op == "lockable.lock":
+		var level := 1
+		if args.size() > 1 and args[1] != null:
+			level = int(args[1])
+		elif cur < 0:
+			level = -cur
+		elif cur > 0:
+			level = cur
+		var e: Dictionary = main.state._entry(sid)
+		e["lock"] = level
+		e["locked"] = true
+		main.state.ref_changed.emit(sid)
+	else:
+		if not main.state.is_locked(sid, base):
+			return null
+		var e2: Dictionary = main.state._entry(sid)
+		e2["lock"] = -cur
+		e2["locked"] = false
+		main.state.ref_changed.emit(sid)
+	return null
+
+## Animation::hasAnimation: grupa istnieje, gdy źródło animacji ma klucz „<grupa>: start” (TextKeyMap::hasGroupStart).
+static func has_group_start(ap: AnimationPlayer, g: String) -> bool:
+	if ap == null or not ap.has_animation(g):
+		return false
+	for k in ap.get_animation(g).get_meta("mw_text_keys", []):
+		if String(k[1]) == "start":
+			return true
+	return false
+
 func _anim_op(op: String, args: Array) -> Variant:
 	var sid := String(args[0])
 	if not main.state.is_enabled(sid) and sid != "player" and not sid.begins_with("lua#") and not sid.begins_with("inv|"):
 		return _ext_err("Can't use a disabled object")
+	if op == "anim.enableLua":
+		# Actors::enableLuaAnimations: bez błędu, gdy obiekt nie ma CharacterControllera/animacji
+		var eap := _anim_player(sid)
+		_lua_anim_actor(sid, AnimLayersScript.of(eap) if eap != null else null, bool(args[1]))
+		return null
 	var ap := _anim_player(sid)
 	if op == "anim.has":
 		return ap != null
@@ -1786,7 +2024,7 @@ func _anim_op(op: String, args: Array) -> Variant:
 			var what := String(args[1])
 			var g := String(args[2]).to_lower() if args[2] is String else ""
 			match what:
-				"hasGroup": return ap.has_animation(g)
+				"hasGroup": return has_group_start(ap, g)
 				"hasBone":
 					var sk: Skeleton3D = la.skeleton
 					return sk != null and sk.find_bone(String(args[2])) >= 0
@@ -1834,9 +2072,45 @@ func _anim_op(op: String, args: Array) -> Variant:
 			if st != null:
 				st.speed = float(args[2])                        # Animation::adjustSpeedMult
 			return null
+		"anim.playQueued":
+			if not has_group_start(ap, String(args[1]).to_lower()):
+				return null                      # playGroupLua: !hasAnimation(grupa) → false
+			var q = AnimQueueScript.of(la, _is_actor_sid(sid))
+			q.looping_check = func(g): return bool(_anim_op("anim.query", [sid, "isLooping", g]))
+			var qo: Dictionary = args[2]
+			q.play_group_lua(String(args[1]), float(qo.get("speed", 1.0)), String(qo.get("startKey", "start")),
+				String(qo.get("stopKey", "stop")), int(qo.get("loops", 0)), bool(qo.get("forceLoop", false)))
+			return null
+		"anim.clearQueue":
+			var q2 = AnimQueueScript.of(la, _is_actor_sid(sid))
+			q2.clear(bool(args[1]))
+			return null
+		"anim.skip":
+			la.skip_frame = true
+			la._register()
+			return null
+		"anim.addVfx":
+			var vo: Dictionary = args[2]
+			var holder: Node3D = main.player if sid == "player" else host._nodes.get(sid)
+			var fx = main.spell_vfx.add_effect(holder, model_glb(String(args[1])), String(vo.get("vfxId", "")),
+				bool(vo.get("loop", false)), String(vo.get("boneName", "")), String(vo.get("particleTextureOverride", "")))
+			vfx_log.append(["addVfx", model_glb(String(args[1])), String(vo.get("vfxId", "")), fx != null])
+			return null
+		"anim.removeVfx":
+			var h2: Node3D = main.player if sid == "player" else host._nodes.get(sid)
+			Vfx.remove(h2, String(args[1]))
+			vfx_log.append(["removeVfx", "", String(args[1]), true])
+			return null
+		"anim.removeAllVfx":
+			var h3: Node3D = main.player if sid == "player" else host._nodes.get(sid)
+			Vfx.remove(h3, "", true)
+			vfx_log.append(["removeAllVfx", "", "", true])
+			return null
 		"anim.play":
 			var o: Dictionary = args[2]
 			var g := String(args[1])
+			if not has_group_start(ap, g.to_lower()):
+				return null                      # Animation::play: brak źródła grupy – bez stanu
 			var force_loop := bool(o.get("forceLoop", false)) or bool(_anim_op("anim.query", [sid, "isLooping", g]))
 			la.play(g, o.priority, int(o.get("blendMask", 15)), bool(o.get("autoDisable", true)), float(o.get("speed", 1.0)),
 				String(o.get("startKey", "start")).to_lower(), String(o.get("stopKey", "stop")).to_lower(),

@@ -1,0 +1,2 @@
+NPC,CREATURE,PLAYER: scripts/mwgc/actor.lua
+GLOBAL: scripts/mwgc/global.lua

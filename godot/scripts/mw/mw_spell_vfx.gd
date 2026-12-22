@@ -125,13 +125,13 @@ func _creature_transform(h: Node3D) -> Transform3D:
 	return Transform3D(Basis.IDENTITY.scaled(Vector3(s, s, s)), Vector3(0, offset * scale / UNITS, 0))
 
 ## World::spawnEffect / EffectManager::addEffect: efekt jednorazowy w świecie (pozycja Godota, skala).
-func spawn_effect(glb: String, tex_name: String, pos: Vector3, scale: float) -> Node3D:
+func spawn_effect(glb: String, tex_name: String, pos: Vector3, scale: float, id := "", looped := false) -> Node3D:
 	if glb.is_empty():
 		return null
 	var inst: Node3D = instantiate(glb)
 	if inst == null:
 		return null
-	var fx = Vfx.make(inst, "", false, texture(tex_name))
+	var fx = Vfx.make(inst, id, looped, texture(tex_name))
 	fx.name = "MWVfxWorld"
 	main.add_child(fx)
 	fx.global_position = pos

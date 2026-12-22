@@ -1248,7 +1248,12 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 			var wi: int = game.WEATHER_NAMES.find(String(game.envr.weather).to_lower())
 			return float(maxi(wi, 0))
 		"playgroup", "loopgroup":
-			game.play_group(_target(ref, c), _str(args, 0).to_lower(), int(_num(args, 1, c)) if args.size() > 1 else 0, fname == "loopgroup", int(_num(args, 2, c, 1)) if args.size() > 2 else 1)
+			# PlayGroup grupa [tryb] (pętle: UINT_MAX); LoopGroup grupa pętle [tryb] (animationextensions.cpp)
+			if fname == "playgroup":
+				game.play_group(_target(ref, c), _str(args, 0).to_lower(), int(_num(args, 1, c)) if args.size() > 1 else 0, false, 4294967295)
+			else:
+				game.play_group(_target(ref, c), _str(args, 0).to_lower(), int(_num(args, 2, c)) if args.size() > 2 else 0, true,
+					maxi(0, int(_num(args, 1, c, 1))) if args.size() > 1 else 1)
 			return null
 		"getstandingpc":
 			return 1.0 if game.player_standing_on(_target(ref, c)) else 0.0

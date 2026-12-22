@@ -996,11 +996,13 @@ func _update_weapon_anim() -> void:
 	if ap == null:
 		weapon_anim = null
 		return
+	lua_layers("player", AnimLayers.of(ap))
 	if weapon_anim != null and weapon_anim.la.ap != ap:
 		weapon_anim.rebind(AnimLayers.of(ap))          # przebudowa postaci – stan broni zostaje
 	if weapon_anim == null:
 		weapon_anim = WeaponAnim.new(AnimLayers.of(ap))
 		weapon_anim.choose_attack = func(): return ["chop", "slash", "thrust"][_player_attack_type()]
+		weapon_anim.play_hook = func(g, pr, m, ad, sp, st, so, sp0, lp): return char_play("player", weapon_anim.la, g, pr, m, ad, sp, st, so, sp0, lp, false)
 		weapon_anim.on_hit = func(st, t): player_attack(-1, st, t)
 		weapon_anim.on_release = func(st): player_attack(-1, st)
 		weapon_anim.on_prepare_hit = func(_st):
@@ -1040,11 +1042,14 @@ func npc_weapon_anim(n: Node, wtype: int):
 	if ap == null:
 		return null
 	var wa = n.get_meta("mw_weapon_anim") if n.has_meta("mw_weapon_anim") else null
+	lua_layers(String(n.get_meta("mw_sid", "")), AnimLayers.of(ap))
 	if wa != null and wa.la.ap != ap:
 		wa.rebind(AnimLayers.of(ap))
 	if wa == null:
 		wa = WeaponAnim.new(AnimLayers.of(ap), kind == "npc" or bool(combat.fighter_of(n).get("rec", {}).get("bipedal", false)))
 		wa.choose_attack = func(): return String(n.get_meta("mw_attack_type", "chop"))
+		var wsid := String(n.get_meta("mw_sid", ""))
+		wa.play_hook = func(g, pr, m, ad, sp, st, so, sp0, lp): return char_play(wsid, wa.la, g, pr, m, ad, sp, st, so, sp0, lp, false)
 		wa.on_hit = func(st, t): _npc_weapon_hit(n, st, t)
 		wa.on_release = func(st): _npc_weapon_release(n, st)
 		wa.on_show_weapons = func(on): ActorVisual.set_weapon_visible(n.get_node_or_null("Model"), on)
@@ -1140,7 +1145,7 @@ func creature_attack(n: Node, target: Node) -> int:
 			has_hit = true
 	n.set_meta("mw_creature_attack", {"group": group, "target": target, "hit_key": has_hit, "ready": true})
 	la.text_key_listener = func(g, key, _t): _creature_key(n, g, key)
-	if not la.play(group, AnimLayers.PRIORITY_WEAPON, AnimLayers.MASK_ALL, true, 1.0, "start", "stop", 0.0, 0):
+	if not char_play(String(n.get_meta("mw_sid", "")), la, group, AnimLayers.PRIORITY_WEAPON, AnimLayers.MASK_ALL, true, 1.0, "start", "stop", 0.0, 0, false):
 		n.remove_meta("mw_creature_attack")
 		return 0
 	_cdiag({"ev": "creature_attack", "group": group, "hit_key": has_hit, "actor": String(n.get_meta("mw_base", ""))})
@@ -2019,7 +2024,7 @@ func _update_block(a: Dictionary, ap: AnimationPlayer) -> void:
 	if la.is_playing("shield"):
 		la.disable("shield")
 	var prio := [AnimLayers.PRIORITY_WEAPON_LOWER_BODY, AnimLayers.PRIORITY_HIT, AnimLayers.PRIORITY_BLOCK, AnimLayers.PRIORITY_HIT]
-	la.play("shield", prio, AnimLayers.MASK_ALL, true, 1.0, "block start", "block stop", 0.0, 0x7fffffff)
+	char_play(_anim_sid(ap), la, "shield", prio, AnimLayers.MASK_ALL, true, 1.0, "block start", "block stop", 0.0, 0x7fffffff, false)
 
 func _update_knockdown(a: Dictionary, dt: float, n: Node = null) -> void:
 	var knockout := a.has("fatigue") and float(a.fatigue) < 0.0
@@ -2048,7 +2053,7 @@ func _update_knockdown(a: Dictionary, dt: float, n: Node = null) -> void:
 		var la = AnimLayers.of(ap)
 		if String(n.get_meta("mw_hit_anim", "")) != group:
 			n.set_meta("mw_hit_anim", group)
-			la.play(group, AnimLayers.PRIORITY_KNOCKDOWN, AnimLayers.MASK_ALL, true, 1.0, "start", "stop", 0.0, 0x7fffffff)
+			char_play(String(n.get_meta("mw_sid", "player" if n == player else "")), la, group, AnimLayers.PRIORITY_KNOCKDOWN, AnimLayers.MASK_ALL, true, 1.0, "start", "stop", 0.0, 0x7fffffff, false)
 		if not knockout:
 			la.set_looping_enabled(group, false)
 		done = not knockout and not la.has_state(group)
@@ -3199,6 +3204,7 @@ func _process(_d: float) -> void:
 	if not get_tree().paused:
 		if player_body != null:
 			_update_weapon_anim()
+		preload("res://scripts/mw/mw_anim_queue.gd").update_all()   # CharacterController::updateAnimQueue
 		AnimLayers.update_all(_d)            # warstwy animacji aktorów (broń, czary – MWRender::Animation)
 		if combat_diag:
 			_combat_diag_tick(_d)
@@ -5486,12 +5492,48 @@ func lua_player_use(attacking: bool) -> void:
 
 var _lua_attacking := false
 
+## sid aktora właściciela AnimationPlayera (gracz – „player”).
+func _anim_sid(ap: Node) -> String:
+	var n := ap
+	while n != null and not n.has_meta("mw_sid") and n != player:
+		n = n.get_parent()
+	if n == player:
+		return "player"
+	return String(n.get_meta("mw_sid", "")) if n != null else ""
+
+## Warstwy animacji aktora ze skryptami lokalnymi: klucze tekstowe i koniec animacji do Lua
+## (CharacterController::handleTextKey → LuaManager::animationTextKey, Animation::animationEnded).
+func lua_layers(sid: String, la) -> void:
+	if la == null or sid.is_empty():
+		return
+	var on: bool = lua_host != null and lua_host.enabled and lua_host.runtime.has_local_scripts(sid)
+	if on and la.lua_sid != sid:
+		la.lua_sid = sid
+		la.lua_host = lua_host
+	elif not on and la.lua_sid != "":
+		la.lua_sid = ""
+		la.lua_host = null
+
+## CharacterController::playBlendedAnimation: z włączonymi animacjami Lua (animationcontroller.lua) odtwarzanie
+## idzie przez _onPlayAnimation skryptów aktora (handlery mogą zmienić opcje albo pominąć), inaczej – wprost.
+func char_play(sid: String, la, group: String, priority, blend_mask: int, autodisable: bool, speed: float,
+		start_key: String, stop_key: String, start_point: float, loops: int, loop_fallback: bool) -> bool:
+	if lua_host != null and lua_host.enabled and lua_host.ext.lua_anim_actors.has(sid):
+		var pr = priority if priority is Array else [int(priority), int(priority), int(priority), int(priority)]
+		var opts := {"priority": pr, "blendMask": blend_mask, "autoDisable": autodisable, "speed": speed,
+			"startKey": start_key, "stopKey": stop_key, "startPoint": start_point, "loops": loops, "forceLoop": loop_fallback}
+		mechanic_ran("animation", "lua")
+		if lua_host.runtime.play_animation(sid, group, opts):
+			return la.has_state(group)
+	mechanic_ran("animation", "gdscript")
+	return la.play(group, priority, blend_mask, autodisable, speed, start_key, stop_key, start_point, loops, loop_fallback)
+
 ## Actors::updateLuaControls dla NPC/stworzenia: controls.use → setAttackingOrSpell. Postawa broni – zamach trwa,
 ## dopóki skrypt trzyma „use” (puszczenie = cios z siłą z czasu zamachu), typ z controls.use (getDesiredAttackType)
 ## albo losowy; cel – getHitContact w chwili zamachu (aktor przed napastnikiem w zasięgu broni). Postawa magii –
 ## rzucenie wybranego czaru (ActionSpell).
 func npc_lua_use(n: Node, attacking: bool, attack_type: String) -> void:
-	mechanic_ran("actor_controls", "lua_use")
+	mechanic_ran("npc_controls", "lua_use")
 	if not attacking:
 		n.set_meta("mw_attack", false)          # AttackWindUp → AttackRelease
 		if n.has_meta("mw_lua_attack_t0"):

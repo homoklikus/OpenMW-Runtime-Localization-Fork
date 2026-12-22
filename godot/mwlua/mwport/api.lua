@@ -803,6 +803,27 @@ local function makeActorFunctions(T)
         if type(stance) ~= 'number' then argError('setStance', 2, 'number', type(stance)) end
         host('actor.setStance', objectId(o), stance)
     end
+    -- types/actor.cpp _onHit(SelfObject, opcje): Class::onHit w akcji (obrażenia po pancerzu z combat/local.lua)
+    T._onHit = function(o, options)
+        if not isObject(o) or objectKind(o) ~= K_SELF then argError('_onHit', 1, 'SelfObject', type(o)) end
+        local dmg = {}
+        if options.damage ~= nil then
+            for k, v in pairs(options.damage) do
+                if type(v) ~= 'number' or v ~= v or v == math.huge or v == -math.huge then
+                    error('Value is not a finite number', 2)
+                end
+                dmg[k] = v
+            end
+        end
+        local weaponId = options.ammo
+        if (weaponId == nil or weaponId == '') and options.weapon ~= nil and isObject(options.weapon) then
+            local wi = host('obj.info', objectId(options.weapon))
+            weaponId = wi and wi.recordId or nil
+        end
+        local attacker = options.attacker ~= nil and isObject(options.attacker) and objectId(options.attacker) or ''
+        local id, successful, src = objectId(o), options.successful == true, options.sourceType or 'unspecified'
+        native.addAction(function() host('actor.onHit', id, dmg, weaponId or '', attacker, successful, src) end, 'HitAction')
+    end
     T.isDead = function(o)
         checkType('Actor', o, 'isDead')
         return host('actor.isDead', objectId(o))
@@ -835,6 +856,32 @@ local function makeTypes()
     local Item = newType('Item')
     Item.isCarriable = function(o) return host('item.isCarriable', objectId(o)) end
     Item.getEnchantmentCharge = function(o) return host('item.enchantmentCharge', objectId(o)) end
+    -- itemdata.cpp: ItemData (condition, enchantmentCharge, soul) – zapis tylko w skryptach globalnych i self
+    local ITEMDATA_PROPS = { condition = true, enchantmentCharge = true, soul = true }
+    local ItemDataMeta = {
+        __index = function(d, k)
+            if not ITEMDATA_PROPS[k] then return nil end
+            return host('item.data', rawget(d, '__id'), k)
+        end,
+        __newindex = function(d, k, v)
+            if not ITEMDATA_PROPS[k] then error("Unknown ItemData property '" .. tostring(k) .. "'", 2) end
+            local kind = rawget(d, '__kind')
+            if kind ~= K_GLOBAL and kind ~= K_SELF then error('Only global or self scripts can set the value', 2) end
+            if k == 'condition' and type(v) ~= 'number' then
+                error("'condition' received invalid value type (" .. type(v) .. ")", 2)
+            elseif k == 'enchantmentCharge' and v ~= nil and type(v) ~= 'number' then
+                error("'enchantmentCharge' received invalid value type (" .. type(v) .. ")", 2)
+            elseif k == 'soul' and v ~= nil and type(v) ~= 'string' then
+                error("'soul' received invalid value type (" .. type(v) .. ")", 2)
+            end
+            host('item.setData', rawget(d, '__id'), k, v)
+        end,
+    }
+    Item.itemData = function(o)
+        if not isObject(o) then argError('itemData', 1, 'GameObject', type(o)) end
+        if not host('item.hasData', objectId(o)) then return nil end
+        return setmetatable({ __id = objectId(o), __kind = objectKind(o) }, ItemDataMeta)
+    end
     local Lockable = newType('Lockable')
     Lockable.isLocked = function(o)
         checkType('Lockable', o, 'isLocked')
@@ -843,6 +890,18 @@ local function makeTypes()
     Lockable.getLockLevel = function(o)
         checkType('Lockable', o, 'getLockLevel')
         return host('lockable.lockLevel', objectId(o))
+    end
+    -- types/lockable.cpp: lock(GObject, poziom?) / unlock(GObject)
+    Lockable.lock = function(o, level)
+        checkType('Lockable', o, 'lock')
+        if objectKind(o) ~= K_GLOBAL then argError('lock', 1, 'GObject', 'LObject') end
+        if level ~= nil and type(level) ~= 'number' then argError('lock', 2, 'number', type(level)) end
+        host('lockable.lock', objectId(o), level)
+    end
+    Lockable.unlock = function(o)
+        checkType('Lockable', o, 'unlock')
+        if objectKind(o) ~= K_GLOBAL then argError('unlock', 1, 'GObject', 'LObject') end
+        host('lockable.unlock', objectId(o))
     end
 
     local NPC = newType('NPC')
@@ -1213,6 +1272,21 @@ local function makeWorld()
     world.pause = function(tag) host('time.pause', tag or 'paused') end
     world.unpause = function(tag) host('time.unpause', tag or 'paused') end
     world.getPausedTags = function() return host('time.pausedTags') or {} end
+    -- animationbindings.cpp initWorldVfxBindings: openmw.world.vfx (akcje)
+    local vfx = {}
+    vfx.spawn = function(model, pos, options)
+        if type(model) ~= 'string' then argError('spawn', 1, 'string', type(model)) end
+        local o = { mwMagicVfx = true, particleTextureOverride = '', scale = 1, vfxId = '', loop = false, useAmbientLight = true }
+        if options ~= nil then
+            for k, v in pairs(options) do o[k] = v end
+        end
+        local p = { pos.x, pos.y, pos.z }
+        native.addAction(function() host('vfx.spawn', model, p, o) end, 'openmw.vfx.spawn')
+    end
+    vfx.remove = function(vfxId)
+        native.addAction(function() host('vfx.remove', tostring(vfxId)) end, 'openmw.vfx.remove')
+    end
+    world.vfx = readOnly(vfx)
     world.createObject = function(recordId, count)
         if type(recordId) ~= 'string' then argError('createObject', 1, 'string', type(recordId)) end
         if count ~= nil and (type(count) ~= 'number' or count < 1) then error('Invalid count', 2) end
@@ -1353,6 +1427,10 @@ api._selfFields = {
         end
     end,
     ATTACK_TYPE = function(o) return api._ATTACK_TYPE end,
+    -- MechanicsManager::enableLuaAnimations: odtwarzanie animacji postaci przez _onPlayAnimation (animationcontroller.lua)
+    _enableLuaAnimations = function(o)
+        return function(self, v) host('anim.enableLua', objectId(self), v == true) end
+    end,
 }
 api._ATTACK_TYPE = strictReadOnly({ NoAttack = 0, Any = 1, Chop = 2, Slash = 3, Thrust = 4 })
 api._selfSetters = {}

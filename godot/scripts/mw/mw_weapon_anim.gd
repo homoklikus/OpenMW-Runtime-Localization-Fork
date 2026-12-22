@@ -115,7 +115,11 @@ func supported(t: int) -> bool:
 	var g := long_group(t)
 	return not g.is_empty() and la.ap.has_animation(g) and la.key_time(g, "equip start") >= 0.0
 
+var play_hook: Callable                   # (grupa, priorytet, maska, autodisable, prędkość, start, stop, punkt, pętle) → bool – main.char_play
+
 func _play(start: String, stop: String, speed := 1.0, start_point := 0.0) -> bool:
+	if play_hook.is_valid():               # CharacterController::playBlendedAnimation (Lua: _onPlayAnimation)
+		return bool(play_hook.call(group, priority, Layers.MASK_ALL, false, speed, start, stop, start_point, 0))
 	return la.play(group, priority, Layers.MASK_ALL, false, speed, start, stop, start_point, 0)
 
 ## WeaponAnimation::WeaponAnimationTime::getValue – czas kontrolerów modelu broni (np. cięciwa i „ArrowBone” łuku):

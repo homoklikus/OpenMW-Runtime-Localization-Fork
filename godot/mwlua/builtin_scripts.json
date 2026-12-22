@@ -27,16 +27,16 @@
   "scripts/omw/camera/camera.lua": "tryby kamery, podgląd TogglePOV, vanity, zoom, third_person/head_bobbing/move360/first_person_auto_switch na openmw.camera (MWRender::Camera portu); logika kamery GDScript wyłączona – mechanika „camera”",
   "scripts/omw/input/actionbindings.lua": "akcje i wyzwalacze z MWInput (input.bindAction, onInputAction ze zdarzeń akcji portu)",
   "scripts/omw/input/smoothmovement.lua": "płynny ruch z gałki pada (Smooth* akcje, NPC.getWalkSpeed/getRunSpeed, isOnGround, isSwimming)",
-  "scripts/omw/input/gamepadcontrols.lua": "I.GamepadControls: kursor GUI pada (input._set/_isGamepadCursorActive → mw_gamepad.gui_cursor, WindowManager::setCursorActive)"
+  "scripts/omw/input/gamepadcontrols.lua": "I.GamepadControls: kursor GUI pada (input._set/_isGamepadCursorActive → mw_gamepad.gui_cursor, WindowManager::setCursorActive)",
+  "scripts/omw/mechanics/animationcontroller.lua": "I.AnimationController: self:_enableLuaAnimations – CharacterController::playBlendedAnimation portu (main.char_play: broń, czary, trafienia, blok, powalenie, ataki stworzeń, animacje kolejki) przez _onPlayAnimation, klucze tekstowe (_onAnimationTextKey) i koniec animacji (_onAnimationEnded) z warstw MWAnimLayers, zdarzenie AddVfx",
+  "scripts/omw/mechanics/actorcontroller.lua": "zdarzenia aktora ModifyStat, PlaySound3d, BreakInvisibility, Unequip (statystyki, dźwięk 3D, activeEffects:remove, setEquipment)",
+  "scripts/omw/mechanics/globalcontroller.lua": "zdarzenia globalne SpawnVfx (world.vfx.spawn), PlaySound3d, ConsumeItem, Lock/Unlock (Lockable.lock/unlock), ModifyItemCondition (Item.itemData.condition)",
+  "scripts/omw/combat/interface.lua": "I.Combat (onHit, handlery, ATTACK_TYPES) – zdarzenie Hit z LuaManager::onHit (mw_combat.gd: trafienie wręcz i pociskiem)",
+  "scripts/omw/combat/local.lua": "pancerz, trudność, dźwięki trafienia/chybienia, krew, rozwój pancerza – zastępuje część MWCombat.on_hit; obrażenia stosuje Actor._onHit → MWCombat.apply_hit (Class::onHit) – mechanika „combat”",
+  "scripts/omw/combat/global.lua": "grupa ustawień SettingsOMWCombat (globalna) – czyta ją combat/local.lua",
+  "scripts/omw/combat/menu.lua": "strona ustawień walki (OMWCombat) w oknie opcji"
  },
  "blocked": {
-  "scripts/omw/mechanics/animationcontroller.lua": "openmw.animation – niezaimplementowane w pełni",
-  "scripts/omw/mechanics/actorcontroller.lua": "self.controls aktorów – nie przeniesione",
-  "scripts/omw/mechanics/globalcontroller.lua": "zależy od actorcontroller/playercontroller",
-  "scripts/omw/combat/interface.lua": "I.Combat: mechanika walki portu nie woła interfejsu",
-  "scripts/omw/combat/local.lua": "openmw.debug, onHit – niezaimplementowane",
-  "scripts/omw/combat/global.lua": "strona ustawień walki – mechanika portu jej nie czyta",
-  "scripts/omw/combat/menu.lua": "strona ustawień walki – mechanika portu jej nie czyta",
   "scripts/omw/cellhandlers.lua": "onNewExterior/teleport z Lua – nie przeniesione",
   "scripts/omw/esmfallbacks.lua": "kontekst LOAD (openmw.content) – niezaimplementowany"
  }

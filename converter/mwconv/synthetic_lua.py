@@ -51,6 +51,7 @@ End"""
 
 BUILTIN_GMST_F = {"fVanityDelay": 30.0, "fCombatArmorMinMult": 0.25, "fDifficultyMult": 5.0, "fLightMaxMod": 0.6,
                   "fMedMaxMod": 0.9, "fUnarmoredBase1": 0.1, "fUnarmoredBase2": 0.065}
+BLOOD_TEXTURE = "tx_synth_grass.dds"
 BUILTIN_GMST_I = {"iBaseArmorSkill": 30, "iBootsWeight": 20, "iCuirassWeight": 30, "iGauntletWeight": 5,
                   "iGreavesWeight": 15, "iHelmWeight": 5, "iPauldronWeight": 10, "iShieldWeight": 15}
 
@@ -76,6 +77,9 @@ def write_lua_test(data_dir: Path) -> Path:
     # (apps/opencs/model/world/defaultgmsts.cpp)
     recs += [_gmst(n, "f", v) for n, v in BUILTIN_GMST_F.items()]
     recs += [_gmst(n, "i", v) for n, v in BUILTIN_GMST_I.items()]
+    # krew trafień (combat/local.lua spawnBloodEffect): modele i tekstura cząsteczek z danych syntetycznych
+    recs += [_gmst("Blood_Model_%d" % i, "s", "synth\\hard_particles.nif") for i in range(3)]
+    recs += [_gmst("Blood_Texture_0", "s", BLOOD_TEXTURE)]
     # pozostałe rekordy SKIL (gra ma wszystkie 27; mwg_actors.esp definiuje część) – atrybut i specjalizacja gry
     defined = {5, 16, 20, 8, 24, 9, 10, 14, 15}
     recs += [W.record("SKIL", [W.sub("INDX", struct.pack("<i", i)), W.sub("SKDT", struct.pack("<ii4f", a, sp, 1, 1, 1, 1))])
@@ -160,6 +164,9 @@ def write_luacmp(data_dir: Path, default_gmsts: Path) -> Path:
                      ("base_anim.nif", "xbase_anim.1st.nif"), ("base_anim.nif", "base_anim.1st.nif")):
         if (data_dir / "meshes" / src).is_file():
             (data_dir / "meshes" / dst).write_bytes((data_dir / "meshes" / src).read_bytes())
+    # animacje 1. osoby (NpcAnimation: xbase_anim.1st.kf) – te same grupy co 3. osoby, jak w grze
+    if (data_dir / "meshes" / "xbase_anim.kf").is_file():
+        (data_dir / "meshes" / "xbase_anim.1st.kf").write_bytes((data_dir / "meshes" / "xbase_anim.kf").read_bytes())
     cldt = struct.pack("<15i", 0, 1, 0, *range(10), 0, 0)
     recs = [_race()] + [_body(k, *v) for k, v in BODYPARTS.items()] + [W.record("CLAS", [W.sub("NAME", W.zs("Commoner")), W.sub("FNAM", W.zs("Commoner")),
                                        W.sub("CLDT", cldt)]), _fact()]

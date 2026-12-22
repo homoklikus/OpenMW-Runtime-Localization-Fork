@@ -3,8 +3,9 @@
 -- Odpowiednik apps/openmw/mwlua/animationbindings.cpp (OpenMW 0.51) na warstwach animacji portu
 -- (godot/scripts/mw/mw_anim_layers.gd – przeniesienie MWRender::Animation: stany grup, priorytety na grupę kości,
 -- maska, klucze start/stop/pętle, autowyłączanie). Zmiany tylko dla `openmw.self` (SelfObject), odczyt dla
--- dowolnego aktora. Kolejka animacji (playQueued, clearAnimationQueue – CharacterController) oraz efekty VFX
--- oraz skipAnimationThisFrame (SkipAnim) nie są przeniesione: zwracają błąd. Czasy (getCurrentTime,
+-- dowolnego aktora. Kolejka animacji (playQueued, clearAnimationQueue) – mw_anim_queue.gd (CharacterController
+-- mAnimQueue), efekty VFX – MWSpellVfx.add_effect/Vfx.remove (Animation::addEffect), skipAnimationThisFrame –
+-- pominięcie kroku warstw w klatce (SkipAnim). Czasy (getCurrentTime,
 -- getTextKeyTime) liczone są względem klipu grupy (port: klip na grupę), nie względem pliku KF jak w OpenMW.
 local ctx = ...
 local native, host = ctx.native, ctx.host
@@ -92,12 +93,40 @@ function M.package()
             startPoint = options.startPoint or 0.0, forceLoop = options.forceLoop == true,
         })
     end
-    api.skipAnimationThisFrame = function() error('animation.skipAnimationThisFrame is not implemented in the port', 2) end
-    api.playQueued = function() error('animation.playQueued is not implemented in the port (no CharacterController queue)', 2) end
-    api.clearAnimationQueue = function() error('animation.clearAnimationQueue is not implemented in the port', 2) end
-    api.addVfx = function() error('animation.addVfx is not implemented in the port', 2) end
-    api.removeVfx = function() error('animation.removeVfx is not implemented in the port', 2) end
-    api.removeAllVfx = function() error('animation.removeAllVfx is not implemented in the port', 2) end
+    -- MechanicsManager::skipAnimation (SkipAnim): pominięcie aktualizacji animacji w tej klatce
+    api.skipAnimationThisFrame = function(o) call('anim.skip', selfObj(o, 'skipAnimationThisFrame')) end
+    -- CharacterController::playGroupLua / clearAnimQueue (kolejka animacji)
+    api.playQueued = function(o, group, options)
+        local id = selfObj(o, 'playQueued')
+        if type(group) ~= 'string' then error('bad argument #2 to playQueued: string expected', 2) end
+        local opt = { loops = 4294967295, speed = 1, startKey = 'start', stopKey = 'stop', forceLoop = false }
+        if options ~= nil then
+            if type(options) ~= 'table' then error('bad argument #3 to playQueued: table expected', 2) end
+            for k in pairs(opt) do if options[k] ~= nil then opt[k] = options[k] end end
+        else
+            opt.loops = 2147483647
+        end
+        call('anim.playQueued', id, group, opt)
+    end
+    api.clearAnimationQueue = function(o, clearScripted)
+        call('anim.clearQueue', selfObj(o, 'clearAnimationQueue'), clearScripted == true)
+    end
+    -- Animation::addEffect / removeEffect / removeEffects (akcje)
+    api.addVfx = function(o, model, options)
+        local id = selfObj(o, 'addVfx')
+        if type(model) ~= 'string' then error('bad argument #2 to addVfx: string expected', 2) end
+        local opt = { vfxId = '', loop = false, boneName = '', particleTextureOverride = '', useAmbientLight = true }
+        if options ~= nil then for k in pairs(opt) do if options[k] ~= nil then opt[k] = options[k] end end end
+        native.addAction(function() call('anim.addVfx', id, model, opt) end, 'addVfxAction')
+    end
+    api.removeVfx = function(o, vfxId)
+        local id = selfObj(o, 'removeVfx')
+        native.addAction(function() call('anim.removeVfx', id, tostring(vfxId)) end, 'removeVfxAction')
+    end
+    api.removeAllVfx = function(o)
+        local id = selfObj(o, 'removeAllVfx')
+        native.addAction(function() call('anim.removeAllVfx', id) end, 'removeVfxAction')
+    end
     pkg = readOnly(api)
     return pkg
 end

@@ -348,6 +348,11 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
   # mysz, pad, tryb Static, przejścia, perspektywa, strony ustawień Lua; jednokrotne wykonanie mechanik
   run_gd test_lua_controls.gd --data="$WORK/lua_out" --project="$WORK/project_lua_ctl" --saves="$WORK/lua_ctl_saves" \
     --pos=2300,2400,900 --lua-data="$LT" --lua-scripts="$LT/mwgtest.omwscripts"
+  # blok B: walka (combat/local.lua – I.Combat, zdarzenie Hit, Actor._onHit), animacje (kolejka, VFX, _onPlayAnimation),
+  # zdarzenia actorcontroller/globalcontroller, MWScript PlayGroup na kolejce animacji
+  LC="$ROOT/godot/tests/data/lua_combat"
+  run_gd test_lua_combat.gd --data="$WORK/lua_out" --project="$WORK/project_lua_cb" --saves="$WORK/lua_cb_saves" \
+    --pos=2300,2400,900 --lua-data="$LC" --lua-scripts="$LC/mwgcombat.omwscripts"
   # wbudowane skrypty OpenMW (godot/mwlua/builtin_scripts.json): MENU, storage, l10n, input, ui, I.UI, I.SkillProgression
   LB="$ROOT/godot/tests/data/lua_builtin"
   rm -rf "$WORK/lua_builtin_saves"
@@ -367,6 +372,7 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
     # types.Actor (obciążenie, udźwig, prędkości, złoto handlowe, podłoże, pływanie), types.NPC (dyspozycja, frakcje)
     lua_cmp actortypes 94 "types.Actor i types.NPC"
     lua_cmp controls 95 "kamera i sterowanie z wbudowanych skryptów (blok A)"
+    lua_cmp combat 96 "I.Combat, actorcontroller/globalcontroller, kolejka animacji (blok B)"
     # openmw.ambient z nagraniem dźwięku obu silników (OpenAL „wave” / AudioEffectRecord) i music.lua
     if GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_amb" --case ambient --omw "$OMW" --display 89 \
          --openmw-src "$ROOT/gdextension_lua/third_party/openmw" > "$WORK/lua_compare_amb.log" 2>&1; then

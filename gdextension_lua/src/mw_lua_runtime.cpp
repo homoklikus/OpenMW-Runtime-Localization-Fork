@@ -122,6 +122,22 @@ namespace mwlua
             callEngineHandlers(mOnSkillLevelUp, skillId, source);
         }
         void onJailTimeServed(int days) { callEngineHandlers(mOnJailTimeServed, days); }
+        // LocalScripts::onAnimationTextKey / onPlayAnimation / onAnimationEnded (localscripts.hpp)
+        void onAnimationTextKey(std::string_view group, std::string_view key)
+        {
+            callEngineHandlers(mOnAnimationTextKeyHandlers, group, key);
+        }
+        bool onPlayAnimation(std::string_view group, const sol::table& options)
+        {
+            callEngineHandlers(mOnPlayAnimationHandlers, group, options);
+            return !mOnPlayAnimationHandlers.mList.empty();
+        }
+        void onAnimationEnded(std::string_view group, std::string_view startKey, std::string_view stopKey, float time,
+            float completion)
+        {
+            callEngineHandlers(mOnAnimationEndedHandlers, group, startKey, stopKey, time, completion);
+        }
+        bool hasPlayAnimationHandlers() const { return !mOnPlayAnimationHandlers.mList.empty(); }
         // ScriptsContainer::callInterface (jak LocalScripts::callPlayerInterface w OpenMW) – dla fragmentów testowych
         sol::object interfaceCall(std::string_view iface, std::string_view fn, sol::object a, sol::object b)
         {
@@ -260,8 +276,17 @@ namespace mwlua
         std::string actor;
         int days;
     };
+    struct EvAnimTextKey // EngineEvents::OnAnimationTextKey
+    {
+        std::string actor, group, key;
+    };
+    struct EvAnimEnded // EngineEvents::OnAnimationEnded
+    {
+        std::string actor, group, startKey, stopKey;
+        float time, completion;
+    };
     using EngineEvent = std::variant<EvActive, EvInactive, EvTeleported, EvActivate, EvConsume, EvSkillUse,
-        EvSkillLevelUp, EvJailTimeServed, EvUseItem>;
+        EvSkillLevelUp, EvJailTimeServed, EvUseItem, EvAnimTextKey, EvAnimEnded>;
 
     struct ObjInfo
     {
@@ -1380,6 +1405,11 @@ namespace mwlua
             ls->mControls->mJump = false;
     }
 
+    bool MWLuaRuntime::has_local_scripts(const String& sid) const
+    {
+        return mCore->locals.count(utf8(sid)) > 0;
+    }
+
     // self:enableAI(false) → CharacterController: aiInactive (mDisableAI)
     bool MWLuaRuntime::actor_ai_disabled(const String& sid) const
     {
@@ -1487,6 +1517,16 @@ namespace mwlua
                     {
                         if (LocalScripts* ls = c.local(e.actor))
                             ls->onJailTimeServed(e.days);
+                    }
+                    else if constexpr (std::is_same_v<T, EvAnimTextKey>)
+                    {
+                        if (LocalScripts* ls = c.local(e.actor))
+                            ls->onAnimationTextKey(e.group, e.key);
+                    }
+                    else if constexpr (std::is_same_v<T, EvAnimEnded>)
+                    {
+                        if (LocalScripts* ls = c.local(e.actor))
+                            ls->onAnimationEnded(e.group, e.startKey, e.stopKey, e.time, e.completion);
                     }
                 },
                 ev);
@@ -2026,6 +2066,112 @@ namespace mwlua
         mCore->engineEvents.push_back(EvJailTimeServed{ utf8(actor), days });
     }
 
+    // LuaManager::onHit: zdarzenie lokalne „Hit” ofiary (combat/local.lua – I.Combat) z tabelą jak OpenMW:
+    // attacker, weapon (obiekty), ammo (id rekordu), type, strength, damage {health|fatigue}, hitPos, successful,
+    // sourceType (unspecified/melee/ranged/magic)
+    void MWLuaRuntime::actor_hit(const String& victim, const Dictionary& d)
+    {
+        Core& c = *mCore;
+        if (!c.lua)
+            return;
+        Capture cap(c);
+        try
+        {
+            std::string bin;
+            c.lua->protectedCall([&](LuaUtil::LuaView& view) {
+                sol::state_view lua = view.sol();
+                sol::table dmg(lua, sol::create);
+                dmg[bool(d.get("isHealth", true)) ? "health" : "fatigue"] = double(d.get("damage", 0.0));
+                sol::table data(lua, sol::create);
+                String att = d.get("attacker", "");
+                if (!att.is_empty())
+                    data["attacker"] = PortObj{ utf8(att), ObjKind::Local };
+                String wpn = d.get("weapon", "");
+                if (!wpn.is_empty())
+                    data["weapon"] = PortObj{ utf8(wpn), ObjKind::Local };
+                String ammo = d.get("ammo", "");
+                if (!ammo.is_empty())
+                    data["ammo"] = utf8(ammo);
+                data["type"] = int64_t(d.get("type", -1));
+                data["strength"] = double(d.get("strength", 0.0));
+                data["damage"] = dmg;
+                Vector3 hp = d.get("hitPos", Vector3());
+                data["hitPos"] = osg::Vec3f(hp.x, hp.y, hp.z);
+                data["successful"] = bool(d.get("successful", false));
+                data["sourceType"] = utf8(String(d.get("sourceType", "unspecified")));
+                bin = LuaUtil::serialize(data, &c.localSerializer);
+            });
+            c.newEvents.push_back({ utf8(victim), "Hit", bin });
+        }
+        catch (const std::exception& e)
+        {
+            std::cout << "ERROR hit event: " << e.what() << "\n";
+        }
+    }
+
+    // LuaManager::animationTextKey: „grupa: klucz” → zdarzenie silnika (tylko z dwukropkiem)
+    void MWLuaRuntime::animation_text_key(const String& actor, const String& text_key)
+    {
+        std::string key = utf8(text_key);
+        auto pos = key.find(": ");
+        if (pos != std::string::npos && mCore->locals.count(utf8(actor)))
+            mCore->engineEvents.push_back(EvAnimTextKey{ utf8(actor), key.substr(0, pos), key.substr(pos + 2) });
+    }
+
+    // LuaManager::animationEnded (Animation::animationEnded – stan grupy zakończony)
+    void MWLuaRuntime::animation_ended(const String& actor, const String& group, double time, double completion,
+        const String& start_key, const String& stop_key)
+    {
+        if (mCore->locals.count(utf8(actor)))
+            mCore->engineEvents.push_back(EvAnimEnded{ utf8(actor), utf8(group), utf8(start_key), utf8(stop_key),
+                float(time), float(completion) });
+    }
+
+    // LuaManager::playAnimation: natychmiast (bez kolejki) – _onPlayAnimation skryptów aktora z tabelą opcji
+    // (priorytet liczbą albo tabelą BoneGroup → Priority). Zwraca, czy aktor ma handlery (animationcontroller.lua).
+    bool MWLuaRuntime::play_animation(const String& actor, const String& group, const Dictionary& options)
+    {
+        Core& c = *mCore;
+        LocalScripts* ls = c.lua ? c.local(utf8(actor)) : nullptr;
+        if (ls == nullptr || !ls->hasPlayAnimationHandlers())
+            return false;
+        bool handled = false;
+        Capture cap(c);
+        c.lua->protectedCall([&](LuaUtil::LuaView& view) {
+            sol::state_view lua = view.sol();
+            sol::table o(lua, sol::create);
+            o["blendMask"] = int(int64_t(options.get("blendMask", 15)));
+            o["autoDisable"] = bool(options.get("autoDisable", true));
+            o["speed"] = double(options.get("speed", 1.0));
+            o["startKey"] = utf8(String(options.get("startKey", "start")));
+            o["stopKey"] = utf8(String(options.get("stopKey", "stop")));
+            o["startPoint"] = double(options.get("startPoint", 0.0));
+            o["loops"] = int64_t(options.get("loops", 0));
+            o["forceLoop"] = bool(options.get("forceLoop", false));
+            Variant pr = options.get("priority", 0);
+            if (pr.get_type() == Variant::ARRAY)
+            {
+                Array a = pr;
+                bool same = true;
+                for (int i = 1; i < a.size(); ++i)
+                    same = same && int64_t(a[i]) == int64_t(a[0]);
+                if (same && a.size() > 0)
+                    o["priority"] = int64_t(a[0]);
+                else
+                {
+                    sol::table pt(lua, sol::create);
+                    for (int i = 0; i < a.size(); ++i)
+                        pt[i] = int64_t(a[i]);
+                    o["priority"] = pt;
+                }
+            }
+            else
+                o["priority"] = int64_t(pr);
+            handled = ls->onPlayAnimation(utf8(group), o);
+        });
+        return handled;
+    }
+
     void MWLuaRuntime::actor_died(const String& actor)
     {
         Core& c = *mCore;
@@ -2194,7 +2340,13 @@ namespace mwlua
         ClassDB::bind_method(
             D_METHOD("update_lua_controls", "sid", "is_player", "state"), &MWLuaRuntime::update_lua_controls);
         ClassDB::bind_method(D_METHOD("reset_lua_jump", "sid"), &MWLuaRuntime::reset_lua_jump);
+        ClassDB::bind_method(D_METHOD("animation_text_key", "actor", "text_key"), &MWLuaRuntime::animation_text_key);
+        ClassDB::bind_method(D_METHOD("animation_ended", "actor", "group", "time", "completion", "start_key", "stop_key"),
+            &MWLuaRuntime::animation_ended);
+        ClassDB::bind_method(D_METHOD("play_animation", "actor", "group", "options"), &MWLuaRuntime::play_animation);
+        ClassDB::bind_method(D_METHOD("actor_hit", "victim", "data"), &MWLuaRuntime::actor_hit);
         ClassDB::bind_method(D_METHOD("actor_ai_disabled", "sid"), &MWLuaRuntime::actor_ai_disabled);
+        ClassDB::bind_method(D_METHOD("has_local_scripts", "sid"), &MWLuaRuntime::has_local_scripts);
         ClassDB::bind_method(D_METHOD("quest_updated", "quest", "stage"), &MWLuaRuntime::quest_updated);
         ClassDB::bind_method(D_METHOD("update", "dt", "simulation_time", "game_time"), &MWLuaRuntime::update);
         ClassDB::bind_method(D_METHOD("update_frame", "dt", "paused", "simulation_time", "game_time"),

@@ -541,9 +541,10 @@ func melee(att: Dictionary, vic: Dictionary, attack_type: int, strength: float, 
 	var helpless := knocked_down(vic)        # Npc::hit: fCombatKODamageMult – także powalony gracz
 	var chance := hit_chance(att, vic, skill(att, weapon_skill(w)), helpless)
 	var r := roll if roll >= 0 else roll100()
+	var hit_info := {"type": attack_type, "strength": strength, "source": "melee"}
 	if r >= chance:
 		reduce_weapon_condition(att, 0.0, false)
-		on_hit(vic, att, {}, false)
+		on_hit(vic, att, {}, false, false, hit_info)
 		return {"success": false, "chance": chance}
 	var damage := 0.0
 	var health_dmg := true
@@ -583,7 +584,7 @@ func melee(att: Dictionary, vic: Dictionary, attack_type: int, strength: float, 
 	# Npc::hit / Creature::hit: diseaseContact(ofiara, atakujący) po bloku, także przy zablokowanym ciosie
 	if main.magic != null and main.magic.main != null:
 		main.magic.disease_contact(vic, att)
-	var res := on_hit(vic, att, {"health": damage} if health_dmg else {"fatigue": damage}, true)
+	var res := on_hit(vic, att, {"health": damage} if health_dmg else {"fatigue": damage}, true, false, hit_info)
 	if ench:
 		res["enchanted"] = true
 	res["chance"] = chance
@@ -748,7 +749,11 @@ func _hit_reaction(vic: Dictionary, att: Dictionary) -> void:
 
 ## onHit (Lua: pancerz, trudność, powalenie) + Npc::onHit (zdrowie, kondycja, śmierć).
 ## damages: {"health": x} albo {"fatigue": x}. → {"success", "damage", "health", "victim_dead"}
-func on_hit(vic: Dictionary, att: Dictionary, damages: Dictionary, successful: bool, ignore_armor := false) -> Dictionary:
+func on_hit(vic: Dictionary, att: Dictionary, damages: Dictionary, successful: bool, ignore_armor := false, info := {}) -> Dictionary:
+	if _lua_combat(vic):
+		return _lua_hit(vic, att, damages, successful, info)
+	if main != null and main.has_method("mechanic_ran"):
+		main.mechanic_ran("combat_hit", "gdscript")
 	if vic.kind != "player" and not att.is_empty():
 		_hit_reaction(vic, att)
 	# setLastHitAttemptObject / setLastHitObject (HitAttemptOnMe / HitOnMe): id broni (pocisku, czaru) ataku
@@ -808,6 +813,92 @@ func on_hit(vic: Dictionary, att: Dictionary, damages: Dictionary, successful: b
 		main.on_actor_died(vic, att)
 	return {"success": true, "damage": hd if hd > 0.0 else fd, "health": hd > 0.0, "victim_dead": dead}
 
+# --- I.Combat (combat/local.lua) – etap 11B, blok B --------------------------------------------------------------
+
+var lua_hits := 0                      # trafienia przekazane do Lua (LuaManager::onHit) – testy
+var lua_hit_applied := 0               # Actor._onHit z Lua (Class::onHit) – testy
+
+## Mechanika „combat” należy do Lua (combat/interface.lua + combat/local.lua): pancerz, trudność, dźwięki,
+## krew i rozwój umiejętności pancerza w skrypcie; tu tylko Class::onHit (Actor._onHit).
+func _lua_combat(vic: Dictionary) -> bool:
+	if main == null or not main.has_method("lua_owns") or not main.lua_owns("combat_hit"):
+		return false
+	var sid := "player" if vic.get("kind", "") == "player" else String(vic.get("sid", ""))
+	return not sid.is_empty() and main.lua_host.runtime.has_local_scripts(sid)
+
+## Npc::hit / Creature::hit / projectileHit → LuaManager::onHit: zdarzenie „Hit” ofiary (obrażenia przed pancerzem).
+func _lua_hit(vic: Dictionary, att: Dictionary, damages: Dictionary, successful: bool, info: Dictionary) -> Dictionary:
+	lua_hits += 1
+	main.mechanic_ran("combat_hit", "lua")
+	var vsid := "player" if vic.kind == "player" else String(vic.sid)
+	var asid := ""
+	if not att.is_empty():
+		asid = "player" if att.kind == "player" else String(att.get("sid", ""))
+	var wid := String(info.get("weapon", ""))
+	if wid.is_empty() and not att.is_empty() and String(info.get("source", "")) == "melee":
+		var aw := weapon(att)
+		wid = String(aw.get("id", "")) if not aw.is_empty() else ""
+	var hp := Vector3.ZERO
+	var vn = vic.get("node")
+	if vic.kind == "player":
+		vn = main.player
+	if vn is Node3D and is_instance_valid(vn):
+		# getHitContact: punkt trafienia na wysokości środka ofiary
+		hp = MWCoords.godot_to_mw((vn as Node3D).global_position + Vector3.UP * float(vn.get("height") if vn.get("height") != null else 1.8) * 0.5)
+	var health_dmg := damages.has("health") or not damages.has("fatigue")
+	var d := {"attacker": asid, "weapon": ("inv|%s|%s" % [asid, wid]) if not wid.is_empty() and not asid.is_empty() else "",
+		"ammo": String(info.get("ammo", "")), "type": int(info.get("type", -1)) if not wid.is_empty() or not att.is_empty() else -1,
+		"strength": float(info.get("strength", 0.0)), "damage": float(damages.get("health", damages.get("fatigue", 0.0))),
+		"isHealth": health_dmg, "hitPos": hp, "successful": successful, "sourceType": String(info.get("source", "unspecified")),
+		"object": String(damages.get("object", ""))}
+	_pending_objects[vsid] = String(damages.get("object", ""))
+	main.lua_host.runtime.actor_hit(vsid, d)
+	return {"success": successful, "lua": true, "damage": float(d.damage), "health": health_dmg, "victim_dead": false}
+
+var _pending_objects := {}             # ofiara → id obiektu trafienia (pocisk/łuk) do Actor._onHit
+
+## Actor._onHit (types/actor.cpp → Class::onHit): reakcja, ostatnie trafienie, obrażenia zdrowia/kondycji/magii,
+## kwestia „Hit”, powalenie albo odrzut, śmierć. weapon_id – id rekordu broni/pocisku (setLastHit*Object).
+func apply_hit(vic: Dictionary, att: Dictionary, damages: Dictionary, weapon_id: String, successful: bool) -> void:
+	lua_hit_applied += 1
+	if vic.kind != "player" and not att.is_empty():
+		_hit_reaction(vic, att)
+	var vsid := "player" if vic.kind == "player" else String(vic.get("sid", ""))
+	var obj := String(_pending_objects.get(vsid, ""))
+	_pending_objects.erase(vsid)
+	if obj.is_empty():
+		obj = weapon_id
+	var vh: Dictionary = main.player_stats() if vic.kind == "player" else _actor_state(vic)
+	if not obj.is_empty():
+		vh["last_hit_attempt"] = obj.to_lower()
+		if successful:
+			vh["last_hit"] = obj.to_lower()
+	if not successful:
+		return
+	hits += 1
+	if vic.kind == "player" and bool(main.get("god_mode")):
+		return                               # Npc::onHit: tryb boga gracza
+	var hd := float(damages.get("health", 0.0))
+	var fd := float(damages.get("fatigue", 0.0))
+	var md := float(damages.get("magicka", 0.0))
+	var has_damage := false
+	if hd >= 0.001:
+		has_damage = true
+		set_health(vic, health(vic) - hd)
+	if fd >= 0.001:
+		has_damage = true
+		set_fatigue(vic, fatigue(vic) - fd)
+	if md >= 0.001 and main.magic != null:
+		has_damage = true
+		main.magic.set_magicka(vic, main.magic.magicka(vic) - md)
+	if has_damage and not att.is_empty():
+		if vic.kind == "npc" and vic.get("node") != null and main.dialogue != null \
+				and roll100() < int(_gmst("iVoiceHitOdds", 30)) and health(vic) > 0.0:
+			main.dialogue.say_voice(vic.node, "hit")
+		_stagger(vic, hd, true)
+	if health(vic) <= 0.0 and not is_dead(vic):
+		main.on_actor_died(vic, att)
+
 func _difficulty(d: float, att: Dictionary, vic: Dictionary) -> float:
 	var ap: bool = not att.is_empty() and att.kind == "player"
 	var vp: bool = vic.kind == "player"
@@ -852,9 +943,11 @@ func projectile_hit(att: Dictionary, vic: Dictionary, launcher: Dictionary, ammo
 		return {"success": false}
 	var skid := weapon_skill(launcher) if not launcher.is_empty() else SK_MARKSMAN
 	var chance := hit_chance(att, vic, skill(att, skid))
+	var pinfo := {"type": 0, "strength": strength, "source": "ranged", "ammo": String(ammo.get("id", "")).get_slice("#", 0),
+		"weapon": String(launcher.get("id", "")) if not launcher.is_empty() else ""}
 	if (roll if roll >= 0 else roll100()) >= chance:
 		reduce_weapon_condition(att, 0.0, false)  # reduceWeaponCondition(damage, false, weapon) – także przy chybieniu
-		on_hit(vic, att, {}, false)
+		on_hit(vic, att, {}, false, false, pinfo)
 		return {"success": false, "chance": chance}
 	var c1: Array = launcher.rec.get("chop", [0, 0]) if not launcher.is_empty() else [0, 0]
 	var c2: Array = ammo.rec.get("chop", [0, 0])
@@ -885,7 +978,7 @@ func projectile_hit(att: Dictionary, vic: Dictionary, launcher: Dictionary, ammo
 			and rng.randf() < float(_gmst("fProjectileThrownStoreChance", 25.0)) / 100.0:
 		main.interaction.inventory.add(String(vic.sid), vic.get("rec", {}), String(ammo.id), 1)
 		stored = true
-	var res := on_hit(vic, att, {"health": dmg, "object": String(launcher.get("id", ammo.get("id", "")))}, true)
+	var res := on_hit(vic, att, {"health": dmg, "object": String(launcher.get("id", ammo.get("id", "")))}, true, false, pinfo)
 	res["enchanted"] = ench
 	res["stored"] = stored
 	res["chance"] = chance

@@ -340,9 +340,25 @@ func _animate() -> void:
 		want = "idleswim"
 	elif sneak and ap.has_animation("idlesneak"):
 		want = "idlesneak"
+	# CharacterController::refreshMovementAnims: brak grupy ruchu (po zamianach run→walk, swim→bez swim) – stan ruchu
+	# wyzerowany, a stan bezczynności zostaje; isMovementAnimationControlled = mIdleState != None, więc ruch bierze się
+	# z animacji idle (bez przesunięcia korzenia) – postać stoi (nie dotyczy skoku: mInJump).
+	var idle_controlled := false
+	if mi != Vector2.ZERO and not in_air and ap.has_animation("idle") \
+			and not (main != null and main.get("settings") is Dictionary and bool(main.settings.get("player_movement_ignores_animation", false))):
+		var pre := "sneak" if sneak else ("run" if run else "walk")
+		if swim:
+			pre = "swimrun" if run else "swimwalk"
+		var has_move := false
+		for g in [pre + "forward", pre + "back", pre + "left", pre + "right", "walkforward", "swimwalkforward", "runforward"]:
+			if ap.has_animation(g):
+				has_move = true
+				break
+		idle_controlled = not has_move
 	if not ap.has_animation(want):
 		want = "idle" if ap.has_animation("idle") else ""
 	if want.is_empty():
+		actor.anim_move_factor = 1.0
 		return
 	# z dobytą bronią: grupa z krótką nazwą broni (idle1h, walkforward1h…) – fallbackShortWeaponGroup
 	var wa = main.get("weapon_anim")
@@ -358,7 +374,10 @@ func _animate() -> void:
 	# ruch z animacji (movementFromAnimation): w pierwszej osobie grupy bez ruchu korzenia – stała prędkość
 	var playing := String(ap.current_animation)
 	var cur := ap.get_animation(playing) if ap.has_animation(playing) else null
-	actor.anim_move_factor = MWActorVisual.root_motion_factor(cur, ap.current_animation_position) if shown and cur != null and mi != Vector2.ZERO else 1.0
+	if idle_controlled:
+		actor.anim_move_factor = 0.0
+	else:
+		actor.anim_move_factor = MWActorVisual.root_motion_factor(cur, ap.current_animation_position) if shown and cur != null and mi != Vector2.ZERO else 1.0
 
 var _turn_dir := 0
 var _turn_speed := 1.0

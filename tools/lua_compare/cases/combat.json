@@ -1,0 +1,9 @@
+{
+ "name": "combat",
+ "description": "Etap 11B, blok B: combat/local.lua + interface.lua (I.Combat: pancerz, umiejętność pancerza, adjustDamageForArmor, zdarzenie Hit – obrażenia po pancerzu, chybienie, kondycja), actorcontroller.lua (ModifyStat, Unequip), globalcontroller.lua (ModifyItemCondition → itemData.condition, Lock/Unlock), animacje (hasGroup, playQueued, isPlaying) – OpenMW 0.51 i port.",
+ "probe": "combat_global.lua",
+ "probe_player": "combat_player.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+}

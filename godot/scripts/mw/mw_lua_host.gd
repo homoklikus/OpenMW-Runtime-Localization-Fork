@@ -590,7 +590,7 @@ func lua_call(op: String, args: Array) -> Variant:
 		"lockable.lockLevel":
 			_rebuild_nodes()
 			var ln2 = _nodes.get(String(args[0]))
-			return main.interaction.lock_level(ln2) if ln2 != null else 0
+			return absi(main.interaction.lock_level(ln2)) if ln2 != null else 0   # std::abs(getLockLevel())
 		"item.isCarriable":
 			# Class::isItem: przedmioty; światło – tylko z flagą Carry
 			var t := _type_of(String(args[0]))
@@ -1119,11 +1119,24 @@ func _record_lua(tname: String, id: String):
 			o["isRespawning"] = bool(r.get("respawn", false))
 			o["primaryFaction"] = String(r.get("faction", "")).to_lower() if r.get("faction", "") != "" else null
 			o["primaryFactionRank"] = int(r.get("rank", 0)) + 1 if r.get("faction", "") != "" else 0
+			o["bloodType"] = int(r.get("blood", 0))            # ESM::NPC::mBloodType
 		"Creature":
 			o["type"] = int(r.get("creature_type", 0))
 			o["soulValue"] = int(r.get("soul", 0))
 			o["isEssential"] = bool(r.get("essential", false))
 			o["isRespawning"] = bool(r.get("respawn", false))
+			# types/creature.cpp: umiejętności grup, krew, ataki (min, max), flagi ruchu
+			o["combatSkill"] = int(r.get("combat", 0))
+			o["magicSkill"] = int(r.get("magic", 0))
+			o["stealthSkill"] = int(r.get("stealth", 0))
+			o["bloodType"] = int(r.get("blood", 0))
+			var atk: Array = r.get("attack", [[0, 0], [0, 0], [0, 0]])
+			o["attack"] = [int(atk[0][0]), int(atk[0][1]), int(atk[1][0]), int(atk[1][1]), int(atk[2][0]), int(atk[2][1])]
+			o["isBiped"] = bool(r.get("bipedal", false))
+			o["canFly"] = bool(r.get("flies", false))
+			o["canSwim"] = bool(r.get("swims", false))
+			o["canWalk"] = bool(r.get("walks", false))
+			o["canUseWeapons"] = bool(r.get("weapon_and_shield", false))
 	return o
 
 func _cell_info(id: String):

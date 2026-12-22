@@ -672,17 +672,18 @@ func script_rotate(t: Dictionary, axis: String, deg: float) -> void:
 		"x": n.rotate_object_local(Vector3.RIGHT, a)
 		"y": n.rotate_object_local(Vector3.FORWARD, a)
 
-## PlayGroup/LoopGroup: animacja z biblioteki aktora albo obiektu (np. bezczynność skryptowa); bez grupy – nic.
-func play_group(t: Dictionary, group: String, _mode: int, loop: bool, _count: int) -> void:
+## PlayGroup/LoopGroup → MechanicsManager::playAnimationGroup (scripted): kolejka animacji obiektu
+## (CharacterController::playGroup – mw_anim_queue.gd) na warstwach jego AnimationPlayera; tryb 0–2, liczba pętli.
+func play_group(t: Dictionary, group: String, mode: int, _loop: bool, count: int) -> void:
 	var n := _node(t)
-	if n == null:
+	if n == null or mode < 0 or mode > 2:
 		return
 	for ap in n.find_children("*", "AnimationPlayer", true, false):
 		var a := ap as AnimationPlayer
 		if a.has_animation(group):
-			a.play(group)
-			if loop:
-				a.get_animation(group).loop_mode = Animation.LOOP_LINEAR
+			var la = preload("res://scripts/mw/mw_anim_layers.gd").of(a)
+			var q = preload("res://scripts/mw/mw_anim_queue.gd").of(la, n == main.player or n.has_meta("mw_actor"))
+			q.play_group(group, mode, count, true)
 			return
 
 ## PlayBink: film „video\<nazwa>” (WindowManager::playVideo; świat stoi do końca filmu).

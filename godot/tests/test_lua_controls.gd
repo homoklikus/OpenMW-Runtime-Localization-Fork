@@ -208,7 +208,7 @@ func _run() -> void:
 		NS.call("local s=require('openmw.self'); s.controls.use = s.ATTACK_TYPE.NoAttack")
 		await _frames(4)
 		check(not bool(npc.get_meta("mw_attack", false)) and not npc.has_meta("mw_lua_attack_t0"), "NoAttack → puszczenie ciosu")
-		check(int(main.mechanic_runs.get("actor_controls:lua_use", 0)) == 2, "atak NPC: początek i koniec raz (%s)" % [main.mechanic_runs])
+		check(int(main.mechanic_runs.get("npc_controls:lua_use", 0)) == 2, "atak NPC: początek i koniec raz (%s)" % [main.mechanic_runs])
 		NS.call("local s=require('openmw.self'); require('openmw.types').Actor.setStance(s, 0); s:enableAI(true)")
 		await _frames(3)
 		check(not lh.runtime.actor_ai_disabled(nsid), "self:enableAI(true)")
