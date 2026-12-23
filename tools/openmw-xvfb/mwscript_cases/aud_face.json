@@ -1,0 +1,70 @@
+{
+ "name": "aud_face",
+ "cell": "Seyda Neen",
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects",
+  ".ai"
+ ],
+ "tol": {
+  "fatigue[1]": 12,
+  "sx": 60,
+  "sy": 60
+ },
+ "frames": 20,
+ "setup": [
+  "player->Position -12288 -69632 120 0",
+  "fargoth->Position -12288 -69432 120 180"
+ ],
+ "seconds": 5,
+ "actors": [],
+ "commands": [
+  "fargoth->AITravel -12288 -69432 120",
+  "fargoth->Face -12000 -69432"
+ ],
+ "after_s": [
+  [
+   0.6,
+   "set z1 to fargoth->GetAngle z"
+  ],
+  [
+   3.5,
+   "set z2 to fargoth->GetAngle z"
+  ],
+  [
+   3.6,
+   "fargoth->SetAtStart"
+  ],
+  [
+   4.0,
+   "set sx to fargoth->GetPos x"
+  ],
+  [
+   4.0,
+   "set sy to fargoth->GetPos y"
+  ]
+ ],
+ "vars": [
+  [
+   "float",
+   "z1"
+  ],
+  [
+   "float",
+   "z2"
+  ],
+  [
+   "float",
+   "x1"
+  ],
+  [
+   "float",
+   "sx"
+  ],
+  [
+   "float",
+   "sy"
+  ]
+ ]
+}

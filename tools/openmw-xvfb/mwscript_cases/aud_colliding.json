@@ -1,0 +1,79 @@
+{
+ "name": "aud_colliding",
+ "cell": "Seyda Neen",
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects"
+ ],
+ "tol": {
+  "fatigue[1]": 40,
+  "health[1]": 2
+ },
+ "frames": 20,
+ "setup": [
+  "player->Position -12288 -69632 120 0",
+  "PlaceItem \"crate_01_falanaamo\" -12288 -69502 100 0"
+ ],
+ "seconds": 5,
+ "controls": [
+  [
+   0.5,
+   4.0,
+   {
+    "forward": 1,
+    "run": true
+   }
+  ]
+ ],
+ "actors": [],
+ "after_s": [
+  [
+   0.2,
+   "set c2 to \"crate_01_falanaamo\"->GetCollidingPC"
+  ],
+  [
+   2.5,
+   "set s1 to \"crate_01_falanaamo\"->GetStandingPC"
+  ],
+  [
+   4.5,
+   "set h1 to player->GetHealth"
+  ]
+ ],
+ "every": [
+  "if ( mwprobe_t > 1.5 )",
+  "if ( mwprobe_t < 3 )",
+  "if ( \"crate_01_falanaamo\"->GetCollidingPC )",
+  "  set c1 to 1",
+  "endif",
+  "if ( \"crate_01_falanaamo\"->GetCollidingActor )",
+  "  set cn to 1",
+  "endif",
+  "\"crate_01_falanaamo\"->HurtCollidingActor 5",
+  "endif",
+  "endif"
+ ],
+ "vars": [
+  [
+   "short",
+   "c1"
+  ],
+  [
+   "short",
+   "c2"
+  ],
+  [
+   "short",
+   "s1"
+  ],
+  [
+   "short",
+   "cn"
+  ],
+  [
+   "float",
+   "h1"
+  ]
+ ]
+}

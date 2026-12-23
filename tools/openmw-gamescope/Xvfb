@@ -1,0 +1,13 @@
+#!/bin/bash
+# Zamiennik Xvfb: gamescope bez ekranu (--backend headless) z własnym Xwayland, podpięty jako :N (README.md)
+N=${1#:}; S=1280x720; prev=; for a in "$@"; do [ "$prev" = 0 ] && S=$a; prev=$a; done
+W=${S%%x*}; r=${S#*x}; H=${r%%x*}; T=$(mktemp -d /tmp/gsx.XXXXXX)
+cleanup() { [ -n "$G" ] && kill "$G" 2>/dev/null; rm -f "/tmp/.X11-unix/X$N"; kill $(cat "$T/child" 2>/dev/null) 2>/dev/null; exit 0; }
+trap cleanup TERM INT EXIT
+unset DISPLAY WAYLAND_DISPLAY
+gamescope --backend headless -W "$W" -H "$H" -w "$W" -h "$H" -r 1000 -- \
+  bash -c 'echo $$ > '"$T"'/child; echo $DISPLAY > '"$T"'/disp; exec sleep 100000' > "$T/log" 2>&1 &
+G=$!
+for i in $(seq 200); do [ -s "$T/disp" ] && break; sleep 0.1; done
+D=$(cat "$T/disp"); ln -sf "/tmp/.X11-unix/X${D#:}" "/tmp/.X11-unix/X$N"
+while kill -0 $G 2>/dev/null; do sleep 0.3; [ "$PPID" = 1 ] && break; done

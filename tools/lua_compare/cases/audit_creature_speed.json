@@ -1,0 +1,9 @@
+{
+ "name": "audit_creature_speed",
+ "description": "Audyt 2026-12: prędkość chodu i biegu 45 stworzeń na danych gry (--real-cfg) – ruch z animacji (refreshMovementAnims).",
+ "probe": "audit_creature_speed_global.lua",
+ "probe_player": "audit_combat_player.lua",
+ "builtin": true,
+ "timeout": 900,
+ "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+}

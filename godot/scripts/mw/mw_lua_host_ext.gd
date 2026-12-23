@@ -325,7 +325,7 @@ func _npcx_op(op: String, args: Array) -> Variant:
 	if op == "npcx.factionExists":
 		return host._records() != null and not host._records().record("faction", sid).is_empty()
 	var n = _actor_node(sid)
-	var a: Dictionary = dl.make_actor(n) if n != null and sid != "player" else {}
+	var a: Dictionary = (dl.make_actor(n) if n != null else _dlg_actor(sid)) if sid != "player" else {}
 	match op:
 		"npcx.disposition":
 			if a.is_empty():
@@ -345,11 +345,11 @@ func _npcx_op(op: String, args: Array) -> Variant:
 				if not pf.has(fac) or int(pf[fac].get("rank", -1)) < 0:
 					return "Target actor is not a member of faction \"%s\"" % _faction_display_id(fac)
 				if modify:
-					pf[fac]["rank"] = clampi(int(pf[fac].rank) + v, 0, ranks - 1)
+					dl.set_player_rank(fac, clampi(int(pf[fac].rank) + v, 0, ranks - 1))
 				else:
 					if v <= 0 or v > ranks:
 						return "Requested rank does not exist"
-					pf[fac]["rank"] = v - 1
+					dl.set_player_rank(fac, v - 1)
 				return null
 			if a.is_empty() or String(a.rec.get("faction", "")).to_lower() != fac:
 				return "Only players can modify ranks in non-primary factions"
@@ -361,13 +361,11 @@ func _npcx_op(op: String, args: Array) -> Variant:
 		"npcx.joinFaction":
 			if sid != "player":
 				return "Only player can join factions" if bool(args[2]) else "Only player can leave factions"
-			var pf: Dictionary = dl.player_factions()
 			var fac := String(args[1])
 			if bool(args[2]):
-				if not pf.has(fac) or int(pf[fac].get("rank", -1)) < 0:
-					pf[fac] = {"rank": 0, "expelled": bool((pf.get(fac, {}) as Dictionary).get("expelled", false))}
-			elif pf.has(fac):
-				pf[fac]["rank"] = -1
+				dl.join_faction(fac)
+			else:
+				dl.set_player_rank(fac, -1)
 			return null
 		"npcx.reputation":
 			return dl.faction_reputation(String(args[1])) if sid == "player" else 0
@@ -378,14 +376,10 @@ func _npcx_op(op: String, args: Array) -> Variant:
 			return null
 		"npcx.expel":
 			if sid == "player":
-				var pf: Dictionary = dl.player_factions()
-				var fac := String(args[1])
 				if bool(args[2]):
-					if not pf.has(fac):
-						pf[fac] = {"rank": -1, "expelled": false}
-					pf[fac]["expelled"] = true
-				elif pf.has(fac):
-					pf[fac]["expelled"] = false
+					dl.expel(String(args[1]), false)
+				else:
+					dl.clear_expelled(String(args[1]))
 			return null
 		"npcx.isExpelled":
 			if sid != "player":
@@ -950,10 +944,10 @@ func _ai_op(op: String, args: Array) -> Variant:
 				"combat":
 					if tgt == null:
 						return host._err("target required")
-					if cancel:
-						main.ai.stack(n, {"type": "combat", "target": String(o.target), "priority": 1}, true)
-					else:
-						main.ai.start_combat(n, tgt)
+					# AiSequence::stack(AiCombat) – AiCombat nie anuluje innych pakietów (mShouldCancelPreviousAi)
+					main.ai.add_combat(n, String(o.target))
+					if main.has_method("on_combat_started"):
+						main.on_combat_started(n, tgt)
 				"pursue":
 					main.ai.stack(n, {"type": "pursue", "target": String(o.target)}, cancel)
 				"follow", "escort":
@@ -1196,7 +1190,9 @@ func _player_stat(kind: String, index, prop: String) -> Variant:
 				"progress": return float(st.skill_progress[i])
 		"ai":
 			var ai: Dictionary = st.get("ai_settings", {})
-			return int(ai.get(String(index) + ":" + prop, 0 if prop == "modifier" else (30 if String(index) == "hello" else 0)))
+			# rekord NPC „player” (AIDT) – w Morrowindzie wszystkie ustawienia poza Alarm: 30
+			var pai: Dictionary = main.builder.actors.record("npc", "player").get("ai", {}) if main.get("builder") != null else {}
+			return int(ai.get(String(index) + ":" + prop, 0 if prop == "modifier" else pai.get(String(index), 30 if String(index) == "hello" else 0)))
 		"reputation":
 			return int(st.get("reputation", 0))
 	return null
@@ -1290,7 +1286,7 @@ func _current_speed(n: Node) -> float:
 	var f: Dictionary = main.combat.fighter_of(n)
 	if f.is_empty() or main.combat.is_dead(f) or main.combat.knocked_down(f):
 		return 0.0
-	if main.magic != null and main.magic.magnitude_of(f, main.magic.FX_PARALYZE) > 0.0:
+	if main.magic != null and main.magic.paralyzed(f):
 		return 0.0
 	var mi: Vector2 = n.move_input
 	var factor := minf(mi.length(), 1.0)
@@ -1312,10 +1308,15 @@ func _current_speed(n: Node) -> float:
 
 ## Opis aktora dla MWDialogue (sid, base, rekord) – węzeł w świecie.
 func _dlg_actor(sid: String) -> Dictionary:
-	var n = host._nodes.get(sid)
-	if n == null or not is_instance_valid(n) or main.get("dialogue") == null or main.dialogue == null:
+	if main.get("dialogue") == null or main.dialogue == null:
 		return {}
-	return main.dialogue.make_actor(n)
+	var n = host._nodes.get(sid)
+	if n != null and is_instance_valid(n):
+		return main.dialogue.make_actor(n)
+	var f: Dictionary = host._fighter(sid)       # aktor spoza wczytanych komórek
+	if f.is_empty() or f.kind == "player":
+		return {}
+	return {"sid": sid, "base": f.base, "node": null, "npc": f.kind == "npc", "rec": f.rec, "script": String(f.rec.get("script", "")).to_lower()}
 
 ## Kolejność setterów w apps/openmw/mwlua/stats.cpp (SelfObject::mStatsCache to std::map<CachedStat> porządkowana
 ## wskaźnikiem settera – w praktyce kolejnością definicji funkcji – potem indeksem i nazwą pola).
@@ -1391,7 +1392,7 @@ func _set_npc_stat(f: Dictionary, stx, sid: String, kind: String, index, prop: S
 					stx._set_dyn_base(f, k, v)                     # DynamicStat::setBase – bieżąca bez zmian
 				"current":
 					match k:                                       # DynamicStat::setCurrent(v, true, true)
-						0: main.combat.set_health(f, v)
+						0: stx._set_current(f, 0, v, true, true)   # < 1 – śmierć (setDynamic)
 						1:
 							if main.magic != null:
 								main.magic.set_magicka(f, v)
@@ -1648,7 +1649,7 @@ func race_record(id: String):
 	for i in aids.size():
 		attrs[aids[i]] = {"male": int(am[i]) if i < am.size() else 0, "female": int(af[i]) if i < af.size() else 0}
 	return {"id": id, "name": String(rec.get("name", "")), "description": String(rec.get("description", "")),
-		"spells": (rec.get("spells", []) as Array).map(func(s): return String(s).to_lower()), "skills": skills,
+		"spells": (rec.get("powers", []) as Array).map(func(s): return String(s).to_lower()), "skills": skills,
 		"isPlayable": bool(rec.get("playable", false)), "isBeast": bool(rec.get("beast", false)),
 		"height": rec.get("height", {"male": 1.0, "female": 1.0}),
 		"weight": rec.get("weight", {"male": 1.0, "female": 1.0}), "attributes": attrs}
@@ -2308,7 +2309,7 @@ func _lua_anim_actor(sid: String, la, enable: bool) -> void:
 	else:
 		lua_anim_actors.erase(sid)
 	if la != null:
-		la.lua_sid = sid
+		la.lua_sid = host._alias(sid)
 		la.lua_host = host
 # Animation::isLoopingAnimation – grupy zawsze zapętlone w Morrowindzie (bez sufiksu grupy broni)
 const LOOPING_GROUPS := ["walkforward", "walkback", "walkleft", "walkright", "swimwalkforward", "swimwalkback",
@@ -2833,20 +2834,10 @@ func _spell_list(f: Dictionary) -> Array:
 		return (sp as Array).map(func(x): return String(x).to_lower()) if sp is Array else []
 	return main.magic.actor_spells(f).map(func(x): return String(x).to_lower()) if main.magic != null else []
 
-## Spells::remove / RemoveSpell (jak MWScript removespell)
+## Spells::remove(spell, false) – tylko ten aktor
 func _spell_remove(f: Dictionary, spid: String) -> void:
-	if f.kind == "player":
-		var sp: Array = main.player_stats().get("spells", [])
-		sp.erase(spid)
-		main.player_stats()["spells"] = sp
-	else:
-		var ast: Dictionary = main.combat._actor_state(f)
-		if not ast.get("spells") is Array:
-			ast["spells"] = (f.rec.get("spells", []) as Array).map(func(x): return String(x).to_lower())
-		ast.spells.erase(spid)
 	if main.magic != null:
-		main.magic.invalidate_effects()
-		main.magic.sync_dynamic(f)
+		main.magic.remove_spell(f, spid, false)
 
 ## ActiveSpellParams → słownik dla Lua (tylko efekty z Flag_Applied – ActiveSpell.effects)
 func _active_entry(e: Dictionary) -> Dictionary:
@@ -2862,7 +2853,8 @@ func _active_entry(e: Dictionary) -> Dictionary:
 	return {"id": String(e.get("id", "")).to_lower(), "name": String(e.get("name", "")), "kind": kind,
 		"caster": String(e.get("caster", "")), "item": String(e.get("item_sid", "")),
 		"aid": String(e.get("aid", "")), "temporary": bool(e.get("temporary", true)),
-		"stackable": bool(e.get("stackable", kind in ["potion", "ingredient"])), "effects": fx}
+		"stackable": bool(e.get("stackable", kind in ["potion", "ingredient"])), "effects": fx,
+		"equipment": bool(e.get("equipment", false)), "base_values": bool(e.get("base_values", false))}
 
 ## Identyfikator ActiveSpellParams (ESMStore::generateId – licznik wspólny z createRecord)
 func _ensure_aid(e: Dictionary) -> String:
@@ -2879,7 +2871,7 @@ func _spells_op(op: String, args: Array) -> Variant:
 		"spells.list": return _spell_list(f)
 		"spells.add":
 			if main.magic != null:
-				main.magic.add_spell(f, String(args[1]).to_lower())
+				main.magic.add_spell(f, String(args[1]).to_lower(), false)
 			return null
 		"spells.remove":
 			_spell_remove(f, String(args[1]).to_lower())
@@ -2938,21 +2930,25 @@ func _spells_op(op: String, args: Array) -> Variant:
 		"active.list":
 			var out := []
 			if main.magic != null:
-				for e in main.magic.active(f):
+				for e in main.magic.all_active(f):
 					_ensure_aid(e)
-					out.append(_active_entry(e))
+					var en := _active_entry(e)
+					if en.equipment:
+						var iref = host._inv_find(String(args[0]), String(e.get("item_id", "")))
+						en.item = String(iref) if iref != null else ""
+					out.append(en)
 			return out
 		"active.isActive":
 			var key := String(args[1]).to_lower()
 			if main.magic != null:
-				for e in main.magic.active(f):
+				for e in main.magic.all_active(f):
 					if String(e.get("id", "")).to_lower() == key:
 						return true
 			return false
 		"active.remove":
 			if main.magic == null:
 				return null
-			for e in main.magic.active(f):
+			for e in main.magic.all_active(f):
 				if _ensure_aid(e) == String(args[1]):
 					if not bool(e.get("temporary", true)):
 						return host._err("Can only remove temporary effects.")

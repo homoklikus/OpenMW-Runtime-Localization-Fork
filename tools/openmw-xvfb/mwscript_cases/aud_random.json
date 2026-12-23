@@ -1,0 +1,62 @@
+{
+ "name": "aud_random",
+ "cell": "Seyda Neen",
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects"
+ ],
+ "tol": {
+  "fatigue[1]": 12
+ },
+ "frames": 400,
+ "setup": [
+  "player->Position -12288 -69632 120 0"
+ ],
+ "actors": [],
+ "commands": [
+  "set mn to 100",
+  "set pn to 100",
+  "set z to Random 0"
+ ],
+ "every": [
+  "set r to Random 4",
+  "if ( r < mn )",
+  "set mn to r",
+  "endif",
+  "if ( r > mx )",
+  "set mx to r",
+  "endif",
+  "set r to 0"
+ ],
+ "vars": [
+  [
+   "short",
+   "r"
+  ],
+  [
+   "short",
+   "mn"
+  ],
+  [
+   "short",
+   "mx"
+  ],
+  [
+   "float",
+   "rp"
+  ],
+  [
+   "float",
+   "pn"
+  ],
+  [
+   "float",
+   "px"
+  ],
+  [
+   "short",
+   "z"
+  ]
+ ]
+}

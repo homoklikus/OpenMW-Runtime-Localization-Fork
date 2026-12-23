@@ -46,9 +46,22 @@ func _run() -> void:
 	check(hud.minimap != null and hud.minimap_tiles.get_child_count() > 0, "HUD: minimapa z segmentami mapy lokalnej")
 	check(hud.big_icon("s\\tx_s_fire.dds") == "s/b_tx_s_fire.dds", "HUD: wielka ikona efektu (b_)")
 	check(not main.hud.visible, "pasek informacji ukryty (F3)")
+	# ikona tylko przy skradaniu niezauważonym (Actors::updateSneaking – zasady w test_audit_mechanics)
 	main.player.want_sneak = true
+	main.ai.enabled = false
+	for i in 90:
+		await process_frame
+		if main.sneak_visible != hud.sneak_box.visible:
+			await process_frame
+			check(main.sneak_visible == hud.sneak_box.visible, "HUD: ikona skradania jak stan skradania")
+			break
+	main.sneak_visible = true
 	hud._process(0.0)
-	check(hud.sneak_box.visible, "HUD: ikona skradania")
+	check(hud.sneak_box.visible, "HUD: ikona skradania – niezauważony")
+	main.sneak_visible = false
+	hud._process(0.0)
+	check(not hud.sneak_box.visible, "HUD: bez ikony – zauważony")
+	main.ai.enabled = true
 	main.player.want_sneak = false
 	var inv = main.interaction.inventory
 	# Npc::getNpcData dla gracza: ekwipunek rekordu „player” (ContainerStore::fill) i autoEquip

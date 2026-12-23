@@ -82,7 +82,11 @@ JSON skompresowany Zstandard (`FileAccess.open_compressed`). Kod: `godot/scripts
                                              "effects": [{"effect": 75, "min": 20, "max": 20, "duration": 59, "range": 0}]}},
               "enchantment": {"mwg_generated_2": {"type": 2, "cost": 2, "charge": 5, "effects": […]}},
               "clothing": {"mwg_generated_3": {"name": "…", "enchant": "mwg_generated_2", "source_object": "…", …}}},
-  "created_next": 4
+  "created_next": 4,
+  // audyt 2026-12 (bez zmiany wersji – brak pól = stan z danych): "respawn" – odradzanie (CellStore::respawn): kiedy
+  //   komórka była ostatnio odradzana, stworzenia z list poziomowanych ("lists") i liczniki odnowień ("gen");
+  //   w „actors” – "death_time" (godzina gry śmierci, ciało znika po fCorpseClearDelay), "item_fx" (wylosowane
+  //   wielkości stałych zaklęć założonych przedmiotów po odporności)
 }
 ```
 

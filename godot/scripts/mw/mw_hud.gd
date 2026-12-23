@@ -293,6 +293,45 @@ func flash(text: String) -> void:
 ## FadeToBlack, pod oślepieniem) na cały ekran, gdy gracz jest wilkołakiem w pierwszej osobie; [GUI] werewolf overlay.
 var wolf_fader: TextureRect = null
 
+## WindowManager::activateHitOverlay: ScreenFader „bm_player_hit_01” (albo środek „player_hit_01”: 0,2 0,25 0,6 0,5) na
+## cały ekran – krycie 100% i zanik do 0 w 0,5 s; [GUI] hit fader.
+var hit_fader: TextureRect = null
+var _hit_alpha := 0.0
+
+func hit_overlay(interrupt := true) -> void:
+	if not bool(main.settings.get("hit_fader", true)) or (not interrupt and _hit_alpha > 0.0):
+		return
+	if _blind_layer == null:
+		update_blindness()
+	if hit_fader == null:
+		var tex: Texture2D = UI.texture("textures/bm_player_hit_01")
+		if tex == null:
+			var full: Texture2D = UI.texture("textures/player_hit_01")
+			if full == null:
+				return
+			var at := AtlasTexture.new()
+			at.atlas = full
+			at.region = Rect2(Vector2(0.2, 0.25) * full.get_size(), Vector2(0.6, 0.5) * full.get_size())
+			tex = at
+		hit_fader = TextureRect.new()
+		hit_fader.name = "HitOverlay"
+		hit_fader.texture = tex
+		hit_fader.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		hit_fader.stretch_mode = TextureRect.STRETCH_SCALE
+		hit_fader.set_anchors_preset(Control.PRESET_FULL_RECT)
+		hit_fader.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_blind_layer.add_child(hit_fader)
+	_hit_alpha = 1.0
+	hit_fader.modulate.a = 1.0
+	hit_fader.visible = true
+
+func _hit_tick(delta: float) -> void:
+	if hit_fader == null or _hit_alpha <= 0.0:
+		return
+	_hit_alpha = maxf(0.0, _hit_alpha - delta / 0.5)
+	hit_fader.modulate.a = _hit_alpha
+	hit_fader.visible = _hit_alpha > 0.0
+
 func update_werewolf() -> void:
 	if _blind_layer == null:
 		update_blindness()
@@ -345,6 +384,7 @@ func refresh(delta: float, force := false) -> void:
 	if root == null or main == null or main.player == null:
 		return
 	_enemy_tick(delta)                         # HUD::onFrame – licznik także pod oknami
+	_hit_tick(delta)
 	if force:
 		_map_t = 1.0
 	update_blindness()
@@ -363,7 +403,7 @@ func refresh(delta: float, force := false) -> void:
 		crosshair.visible = crosshair_enabled and camera_crosshair and not (gm != null and gm.is_gui_mode())
 	update_stats()
 	update_weapon_spell()
-	sneak_box.visible = bool(main.player.want_sneak)
+	sneak_box.visible = bool(main.get("sneak_visible"))       # skradanie niezauważone (Actors::updateSneaking)
 	_fade(flash_label, delta, "_flash_t")
 	var loc: String = main.display_location()
 	if loc != _last_cell:

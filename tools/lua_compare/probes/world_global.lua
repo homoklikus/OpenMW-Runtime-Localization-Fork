@@ -21,6 +21,7 @@ local function finish() if not done then done = true; print('RLF_LUA DONE'); cor
 return {
   engineHandlers = {
     onNewExterior = function(cell)
+      if math.abs(cell.gridX) > 1 or math.abs(cell.gridY) > 1 then return end  -- CellPreloader OpenMW (w tle, losowo)
       newExt[#newExt + 1] = string.format('%d,%d,%s,%s', cell.gridX, cell.gridY, tostring(cell.isExterior), cell.worldSpaceId)
     end,
     onUpdate = function(dt)

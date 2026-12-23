@@ -1,0 +1,138 @@
+{
+ "name": "aud_faction2",
+ "cell": "Seyda Neen",
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects"
+ ],
+ "tol": {
+  "fatigue[1]": 12
+ },
+ "frames": 16,
+ "setup": [
+  "player->Position -12288 -69632 90 0"
+ ],
+ "commands": [
+  "PCExpell \"Temple\"",
+  "PCJoinFaction \"Fighters Guild\"",
+  "PCLowerRank \"Fighters Guild\"",
+  "PCJoinFaction \"Mages Guild\"",
+  "PCRaiseRank \"Mages Guild\"",
+  "PCRaiseRank \"Mages Guild\"",
+  "PCRaiseRank \"Mages Guild\"",
+  "PCRaiseRank \"Mages Guild\"",
+  "PCRaiseRank \"Mages Guild\"",
+  "PCRaiseRank \"Mages Guild\"",
+  "PCRaiseRank \"Mages Guild\"",
+  "PCRaiseRank \"Mages Guild\"",
+  "PCRaiseRank \"Mages Guild\"",
+  "PCRaiseRank \"Mages Guild\"",
+  "PCRaiseRank \"Mages Guild\"",
+  "PCRaiseRank \"Mages Guild\"",
+  "PCJoinFaction \"Blades\"",
+  "PCRaiseRank \"Blades\"",
+  "PCRaiseRank \"Blades\"",
+  "PCRaiseRank \"Blades\"",
+  "PCRaiseRank \"Blades\"",
+  "PCRaiseRank \"Blades\"",
+  "PCRaiseRank \"Blades\"",
+  "PCRaiseRank \"Blades\"",
+  "PCRaiseRank \"Blades\"",
+  "PCRaiseRank \"Blades\"",
+  "PCExpell \"Blades\"",
+  "PCLowerRank \"Hlaalu\"",
+  "ModPCFacRep 4 \"Hlaalu\""
+ ],
+ "after": [
+  [
+   5,
+   "set a to PCExpelled \"Temple\""
+  ],
+  [
+   5,
+   "set b to GetPCRank \"Temple\""
+  ],
+  [
+   5,
+   "set c to GetPCRank \"Fighters Guild\""
+  ],
+  [
+   5,
+   "set d to GetPCRank \"Mages Guild\""
+  ],
+  [
+   5,
+   "set e to GetPCRank \"Blades\""
+  ],
+  [
+   5,
+   "set f1 to PCExpelled \"Blades\""
+  ],
+  [
+   5,
+   "set g to GetPCRank \"Hlaalu\""
+  ],
+  [
+   5,
+   "set h to GetPCFacRep \"Hlaalu\""
+  ],
+  [
+   7,
+   "PCClearExpelled \"Temple\""
+  ],
+  [
+   9,
+   "set i to PCExpelled \"Temple\""
+  ],
+  [
+   9,
+   "set j to GetPCRank \"Temple\""
+  ]
+ ],
+ "vars": [
+  [
+   "float",
+   "a"
+  ],
+  [
+   "float",
+   "b"
+  ],
+  [
+   "float",
+   "c"
+  ],
+  [
+   "float",
+   "d"
+  ],
+  [
+   "float",
+   "e"
+  ],
+  [
+   "float",
+   "f1"
+  ],
+  [
+   "float",
+   "g"
+  ],
+  [
+   "float",
+   "h"
+  ],
+  [
+   "float",
+   "i"
+  ],
+  [
+   "float",
+   "j"
+  ]
+ ],
+ "actors": [
+  "player"
+ ]
+}

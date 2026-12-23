@@ -295,7 +295,7 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `menumode` | 289 | funkcja (wartość) | Zweryfikowane | test_scripts | — | — | sonda nowej gry (bez porównania funkcji osobno) |
 | `onactivate` | 258 | funkcja (wartość) | Zweryfikowane | test_scripts | — | — | sonda nowej gry (bez porównania funkcji osobno) |
 | `getdisabled` | 225 | funkcja (wartość) | Zweryfikowane | sonda nowej gry | — | — | sonda nowej gry (bez porównania funkcji osobno) |
-| `ondeath` | 221 | funkcja (wartość) | Częściowo zgodne | test_mwscript_functions | zgodne: events_death | śmierć aktora | flaga po końcu animacji śmierci jak notifyDied (etap 10); porównanie events_death sprzed tej zmiany – do powtórzenia |
+| `ondeath` | 221 | funkcja (wartość) | Zweryfikowane | test_mwscript_functions, test_ref_moves | zgodne: events_death, aud_knock | śmierć aktora | flaga po końcu animacji śmierci (notifyDied) |
 | `cellchanged` | 201 | funkcja (wartość) | Zaimplementowane | — | — | — | nieporównane z OpenMW |
 | `getdistance` | 194 | funkcja (wartość) | Zweryfikowane | sonda nowej gry | — | — | sonda nowej gry (bez porównania funkcji osobno) |
 | `messagebox` | 172 | — | Zweryfikowane | sonda nowej gry | — | — | sonda nowej gry (bez porównania funkcji osobno) |
@@ -315,7 +315,7 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `gethealth` | 69 | funkcja (wartość) | Zweryfikowane | — | zgodne: stats_player, stats_npc | — | — |
 | `playsound` | 62 | instrukcja | Zaimplementowane | — | — | — | nieporównane z OpenMW |
 | `positioncell` | 57 | instrukcja | Zweryfikowane | sonda nowej gry | — | — | sonda nowej gry (bez porównania funkcji osobno) |
-| `cast` | 53 | instrukcja | Częściowo zgodne | — | — | — | gracz: tylko wybór czaru (jak OpenMW); NPC: efekty od razu, bez AiCast/animacji |
+| `cast` | 53 | instrukcja | Zweryfikowane | test_scripts | zgodne: aud_cast, cast_mix, cast_object | — | NPC – pakiet AiCast z animacją; gracz i aktor – rzut jak CastSpell; z obiektu – pocisk/dotyk/obszar (audyt 2026-12) |
 | `addspell` | 52 | instrukcja | Zweryfikowane | — | zgodne: misc2 | — | — |
 | `getbuttonpressed` | 48 | funkcja (wartość) | Zweryfikowane | sonda nowej gry | — | — | sonda nowej gry (bez porównania funkcji osobno) |
 | `getcurrentaipackage` | 48 | funkcja (wartość) | Zweryfikowane | — | zgodne: misc3 | — | — |
@@ -356,7 +356,7 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `iswerewolf` | 14 | funkcja (wartość) | Zweryfikowane | test_mwscript_functions | zgodne: werewolf | stan wilkołaka | — |
 | `playsound3d` | 14 | instrukcja | Zaimplementowane | — | — | — | nieporównane z OpenMW |
 | `position` | 14 | instrukcja | Zweryfikowane | — | zgodne: stats_player | — | — |
-| `getstandingpc` | 13 | funkcja (wartość) | Częściowo zgodne | sonda nowej gry | — | — | jak GetStandingActor |
+| `getstandingpc` | 13 | funkcja (wartość) | Zweryfikowane | test_scripts | zgodne: aud_standing | — | obrażenia na sekundę, nakładka obrażeń gracza (audyt 2026-12) |
 | `modreputation` | 12 | instrukcja | Zweryfikowane | — | zgodne: misc2 | — | — |
 | `getpcsleep` | 11 | funkcja (wartość) | Zaimplementowane | test_mwscript_functions | — | odpoczynek (okno) | nieporównane z OpenMW |
 | `getdetected` | 10 | funkcja (wartość) | Zgodne | — | — | test_los | obserwator-NPC: getLOS i awarenessCheck; inaczej sąsiedzi z graczem w [Game] actors processing range (etap 10, 3.3) |
@@ -385,13 +385,13 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `changeweather` | 5 | instrukcja | Zweryfikowane | sonda nowej gry | — | — | sonda nowej gry (bez porównania funkcji osobno) |
 | `enableplayerfighting` | 5 | instrukcja | Zweryfikowane | sonda nowej gry | — | — | sonda nowej gry (bez porównania funkcji osobno) |
 | `enableplayermagic` | 5 | instrukcja | Zweryfikowane | sonda nowej gry | — | — | sonda nowej gry (bez porównania funkcji osobno) |
-| `explodespell` | 5 | instrukcja | Częściowo zgodne | — | — | — | gracz: tylko wybór czaru (jak OpenMW); NPC: efekty od razu, bez AiCast/animacji |
+| `explodespell` | 5 | instrukcja | Zweryfikowane | test_scripts | zgodne: aud_explode, aud_area | — | efekty na siebie, obszar i zamki (audyt 2026-12; różnice tylko losowej odporności) |
 | `getattacked` | 5 | funkcja (wartość) | Zaimplementowane | test_mwscript_functions | — | walka, przestępstwa (spłata) | nieporównane z OpenMW |
 | `getfatigue` | 5 | funkcja (wartość) | Zaimplementowane | — | — | — | ta sama ścieżka kodu (rodzina statystyk) co funkcje zweryfikowane porównaniem |
 | `loopgroup` | 5 | instrukcja | Zaimplementowane | — | — | — | nieporównane z OpenMW |
 | `move` | 5 | instrukcja | Zweryfikowane | — | zgodne: move_scale | fizyka, aktorzy na obiekcie | — |
 | `moveworld` | 5 | instrukcja | Zweryfikowane | test_mwscript_functions | zgodne: move_scale | fizyka, aktorzy na obiekcie | — |
-| `onknockout` | 5 | funkcja (wartość) | Częściowo zgodne | test_mwscript_functions | zgodne: events_death | kondycja, powalenie | powalenie z animacją knockdown/knockout (etap 10); porównanie events_death sprzed zmiany – do powtórzenia |
+| `onknockout` | 5 | funkcja (wartość) | Zweryfikowane | test_mwscript_functions, test_knockdown | zgodne: events_death, aud_knock | kondycja, powalenie | jedna klatka po powaleniu |
 | `onmurder` | 5 | funkcja (wartość) | Zweryfikowane | test_mwscript_functions | zgodne: events_death | przestępstwa (morderstwo) | — |
 | `pcraiserank` | 5 | instrukcja | Zweryfikowane | — | zgodne: misc2 | — | — |
 | `playloopsound3d` | 5 | instrukcja | Zaimplementowane | — | — | — | nieporównane z OpenMW |
@@ -400,7 +400,7 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `undowerewolf` | 5 | instrukcja | Zaimplementowane | test_mwscript_functions, test_werewolf_rules | zgodne: werewolf_undo | statystyki, ekwipunek | jak BecomeWerewolf |
 | `aiescort` | 4 | instrukcja | Zweryfikowane | sonda nowej gry | — | — | sonda nowej gry (bez porównania funkcji osobno) |
 | `clearforcesneak` | 4 | instrukcja | Zaimplementowane | test_mwscript_functions | — | ruch aktora | nieporównane z OpenMW |
-| `enableteleporting` | 4 | instrukcja | Częściowo zgodne | test_mwscript_functions | — | — | Znakowanie/Przywołanie respektują flagę; Boska/Almsivi interwencja nie istnieją (magia) |
+| `enableteleporting` | 4 | instrukcja | Zweryfikowane | test_mwscript_functions | zgodne: misc_player, aud_teleport | — | Znak, Przywołanie, Boska i Almsivi interwencja (audyt 2026-12) |
 | `forcesneak` | 4 | instrukcja | Zweryfikowane | test_mwscript_functions | zgodne: misc_player | ruch aktora | — |
 | `getlocked` | 4 | funkcja (wartość) | Zweryfikowane | — | zgodne: misc3 | — | — |
 | `hassoulgem` | 4 | funkcja (wartość) | Zweryfikowane | — | zgodne: misc_player | — | — |
@@ -410,7 +410,7 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `playsound3dvp` | 4 | instrukcja | Zaimplementowane | — | — | — | nieporównane z OpenMW |
 | `setalarm` | 4 | instrukcja | Zweryfikowane | — | zgodne: misc2 | — | — |
 | `showrestmenu` | 4 | instrukcja | Zaimplementowane | — | — | — | nieporównane z OpenMW |
-| `disableteleporting` | 3 | instrukcja | Częściowo zgodne | test_mwscript_functions | zgodne: misc_player | — | jak EnableTeleporting |
+| `disableteleporting` | 3 | instrukcja | Zweryfikowane | test_mwscript_functions | zgodne: misc_player, aud_teleport | — | Znak, Przywołanie, Boska i Almsivi interwencja (audyt 2026-12) |
 | `drop` | 3 | instrukcja | Zweryfikowane | test_mwscript_functions | zgodne: misc_player | ekwipunek, świat | — |
 | `enableinventorymenu` | 3 | instrukcja | Zweryfikowane | sonda nowej gry | — | — | sonda nowej gry (bez porównania funkcji osobno) |
 | `enablemagicmenu` | 3 | instrukcja | Zweryfikowane | sonda nowej gry | — | — | sonda nowej gry (bez porównania funkcji osobno) |
@@ -421,7 +421,7 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `getspelleffects` | 3 | funkcja (wartość) | Zaimplementowane | — | — | — | nieporównane z OpenMW |
 | `getweapondrawn` | 3 | funkcja (wartość) | Zaimplementowane | — | — | — | nieporównane z OpenMW |
 | `getwerewolfkills` | 3 | funkcja (wartość) | Zweryfikowane | test_mwscript_functions | zgodne: werewolf | śmierć NPC (wilkołak) | — |
-| `hurtcollidingactor` | 3 | instrukcja | Częściowo zgodne | — | — | — | jak GetCollidingPC |
+| `hurtcollidingactor` | 3 | instrukcja | Zweryfikowane | test_scripts | zgodne: aud_colliding | — | audyt 2026-12 |
 | `modwillpower` | 3 | instrukcja | Zaimplementowane | — | — | — | ta sama ścieżka kodu (rodzina statystyk) co funkcje zweryfikowane porównaniem |
 | `setmagicka` | 3 | instrukcja | Zweryfikowane | — | zgodne: stats_player | — | — |
 | `setmarksman` | 3 | instrukcja | Zweryfikowane | — | zgodne: misc2 | — | — |
@@ -429,7 +429,7 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `setwerewolfacrobatics` | 3 | instrukcja | Zweryfikowane | — | zgodne: werewolf | statystyki | — |
 | `disablelevitation` | 2 | instrukcja | Zaimplementowane | — | — | — | nieporównane z OpenMW |
 | `enablelevitation` | 2 | instrukcja | Zaimplementowane | — | — | — | nieporównane z OpenMW |
-| `getcollidingpc` | 2 | funkcja (wartość) | Częściowo zgodne | — | — | — | zderzenie z ostatniego ruchu Godota (slide collisions) zamiast Bullet |
+| `getcollidingpc` | 2 | funkcja (wartość) | Zweryfikowane | test_scripts | zgodne: aud_colliding | — | audyt 2026-12 |
 | `getinterior` | 2 | funkcja (wartość) | Zweryfikowane | — | zgodne: misc2 | — | — |
 | `getlos` | 2 | funkcja (wartość) | Zgodne | — | — | test_los | promień między oczami (środek kształtu + 0,9 × połowa wysokości, jak hasLineOfSight); kolizje Jolt zamiast Bullet (etap 10, 3.3) |
 | `getpcinjail` | 2 | funkcja (wartość) | Zaimplementowane | — | — | więzienie | nieporównane z OpenMW |
@@ -440,7 +440,7 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `getstrength` | 2 | funkcja (wartość) | Zweryfikowane | — | zgodne: stats_player | — | — |
 | `hasitemequipped` | 2 | funkcja (wartość) | Zweryfikowane | test_mwscript_functions | zgodne: misc_player | — | — |
 | `hitonme` | 2 | funkcja (wartość) | Zaimplementowane | test_mwscript_functions | — | walka | nieporównane z OpenMW |
-| `hurtstandingactor` | 2 | instrukcja | Częściowo zgodne | — | — | — | jak GetStandingActor |
+| `hurtstandingactor` | 2 | instrukcja | Zweryfikowane | test_scripts | zgodne: aud_standing | — | obrażenia na sekundę, nakładka obrażeń gracza (audyt 2026-12) |
 | `modagility` | 2 | instrukcja | Zweryfikowane | — | zgodne: stats_player | — | — |
 | `modblock` | 2 | instrukcja | Zweryfikowane | — | zgodne: misc2 | — | — |
 | `modcurrentfatigue` | 2 | instrukcja | Zweryfikowane | test_mwscript_functions | zgodne: stats_player, stats_npc | — | — |
@@ -480,7 +480,7 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `forcerun` | 1 | instrukcja | Zweryfikowane | test_mwscript_functions | zgodne: misc_player | ruch aktora | — |
 | `getagility` | 1 | funkcja (wartość) | Zaimplementowane | — | — | — | ta sama ścieżka kodu (rodzina statystyk) co funkcje zweryfikowane porównaniem |
 | `getchameleon` | 1 | funkcja (wartość) | Zweryfikowane | — | zgodne: stats_npc | — | — |
-| `getcollidingactor` | 1 | funkcja (wartość) | Częściowo zgodne | — | — | — | jak GetCollidingPC |
+| `getcollidingactor` | 1 | funkcja (wartość) | Zweryfikowane | test_scripts | zgodne: aud_colliding | — | audyt 2026-12 |
 | `getcurrentweather` | 1 | funkcja (wartość) | Zweryfikowane | — | zgodne: misc3 | — | — |
 | `getdisposition` | 1 | funkcja (wartość) | Zweryfikowane | — | zgodne: misc2 | — | — |
 | `getendurance` | 1 | funkcja (wartość) | Zaimplementowane | — | — | — | ta sama ścieżka kodu (rodzina statystyk) co funkcje zweryfikowane porównaniem |
@@ -493,7 +493,7 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `getpersonality` | 1 | funkcja (wartość) | Zaimplementowane | — | — | — | ta sama ścieżka kodu (rodzina statystyk) co funkcje zweryfikowane porównaniem |
 | `getspeed` | 1 | funkcja (wartość) | Zaimplementowane | — | — | — | ta sama ścieżka kodu (rodzina statystyk) co funkcje zweryfikowane porównaniem |
 | `getsquareroot` | 1 | funkcja (wartość) | Zweryfikowane | test_mwscript_functions | zgodne: misc_player | — | — |
-| `getstandingactor` | 1 | funkcja (wartość) | Częściowo zgodne | — | — | — | kontakt z podłożem (normalna) zamiast Bullet |
+| `getstandingactor` | 1 | funkcja (wartość) | Zweryfikowane | test_scripts | zgodne: aud_standing | — | obrażenia na sekundę, nakładka obrażeń gracza (audyt 2026-12) |
 | `getstat` | 1 | funkcja (wartość) | Zweryfikowane | test_mwscript_functions | zgodne: misc_player | — | — |
 | `getweapontype` | 1 | funkcja (wartość) | Zweryfikowane | test_mwscript_functions | zgodne: misc_player | — | — |
 | `getwillpower` | 1 | funkcja (wartość) | Zweryfikowane | — | zgodne: stats_npc | — | — |
@@ -541,7 +541,7 @@ z daną funkcją; „Porównanie” – przypadki z wynikiem 0 różnic. Generow
 | `turnmoonred` | 1 | instrukcja | Zaimplementowane | test_moons | — | — | nieporównane z OpenMW |
 | `turnmoonwhite` | 1 | instrukcja | Zaimplementowane | test_moons | — | — | nieporównane z OpenMW |
 
-Podsumowanie: Zweryfikowane 153, Częściowo zgodne 17, Zaimplementowane 81, Brakujące 0, Nie funkcja 1 (razem 252).
+Podsumowanie (audyt 2026-12): Zweryfikowane 165, Zgodne 3, Zaimplementowane 83, Brakujące 0, Nie funkcja 1 (razem 252).
 
 ## 5. Magia (etap 2026-11-17: pełna mechanika efektów)
 
@@ -841,10 +841,10 @@ w OpenMW za błąd #9154) – świadoma różnica.
   Leczenie Korpusu na trwałym czarze (choroba z listy czarów) – jak removeMagicEffect(Corprus): pogorszenia
   cofnięte, wszystkie efekty czaru usunięte, czar zostaje bez efektów i bez dalszego pogarszania (wcześniej
   Godot usuwał tylko efekt Korpusu z czarów tymczasowych).
-- **Śmierć bez animacji w Godocie:** OpenMW liczy GetDeadCount i czyści czary trupa po animacji śmierci
-  (Result_DeathAnimJustFinished), Godot od razu (animacja śmierci – etap 10, poza magią) – fx_soultrap.
-- **Ruch stworzeń:** OpenMW przesuwa część stworzeń ruchem z animacji (skamp ~250 j./s zamiast 22,7 j./s ze wzoru
-  getWalkSpeed); Godot – wzór. Poza magią (Rozkaz stworzeniu: podążanie zgodne).
+- **Śmierć:** ~~Godot od razu~~ – jak w OpenMW po końcu animacji śmierci (notifyDied, etap 10); aktorzy z zerowym
+  zdrowiem w danych są martwi od wczytania (audyt 2026-12: 84 NPC i ponad 20 stworzeń).
+- **Ruch stworzeń:** jak w OpenMW z animacji (refreshMovementAnims, calcAnimVelocity) – audyt 2026-12, porównanie
+  `audit_creature_speed` na 45 stworzeniach (AUDYT-2026-12 § 3).
 - **Stworzenia spoza przekonwertowanych komórek** (np. „scamp”) nie mają obiektu w objects.json – PlaceAtPC
   w Godocie tworzy obiekt bez aktora; testy używają stworzeń z konwersji (zależność od zakresu konwersji).
 - **Bez porównania (brak źródła albo dostępu):** Tarcza (wynik zależy od losowych obrażeń broni, OpenMW nie
@@ -854,11 +854,8 @@ w OpenMW za błąd #9154) – świadoma różnica.
 - **Sen i skrypty gry:** skrypt Tribunalu `dbattackscript` budzi śpiącego gracza losowo (20 % na poziomie 1)
   i stawia zabójcę – w obu silnikach; ctl_rest_stunted ustawia `Journal TR_DBAttack 50`, żeby wynik był
   powtarzalny. Do testów snu konwersja obejmuje dodatkowo komórki dziczy -3,-9 i -1,-9 (`--grid`).
-- **Zależności:** Wampiryzm (reakcje NPC, sen, wygląd), znaczniki Wykrywania jako proste kwadraty (bez ikon
-  detect_*_icon), przenoszenie stałych referencji NPC między komórkami
-  (towarzysze przez drzwi – działa dla przywołań i obiektów dynamicznych), AiCast (Cast/ExplodeSpell NPC działa
-  natychmiast, bez animacji), światło/widzenie w ciemności bez porównania obrazu, Boska/Almsivi do komórek spoza
-  konwersji (x, y zgodne; teren i nazwa komórki – zależność od konwersji).
+- **Zależności:** Wampiryzm (reakcje NPC, sen, wygląd), światło/widzenie w ciemności bez porównania obrazu.
+  Zamknięte w audycie 2026-12: przechodzenie aktorów między komórkami, AiCast z animacją, Boska/Almsivi (aud_teleport).
 
 ## 6. Świat i obraz
 
@@ -872,7 +869,7 @@ w OpenMW za błąd #9154) – świadoma różnica.
 | Niebo nocne (sky_night_02.nif: gwiazdy, gwiazdozbiory, mgławica) i chmury (sky_clouds_01.nif) | Zweryfikowane (położenie) | § 12.2: kopuła NIF jak SkyManager (ModVertexAlphaVisitor::Stars, paintAtmosphereNight, obrót mAtmosphereNightRoll); render_night_sky (7). § 13.7: chmury z kopuły sky_clouds_01 (pierścienie, alfa ModVertexAlphaVisitor::Clouds, UV z modelu, przesuw mCloudAnimationTimer, obrót burzy, dwie warstwy) – ten sam wzór chmur na zrzucie; test_cloud_dome (10). § 16.6: walec atmosfery sky_atmosphere.nif (kolor nieba nad mgłą w gamma) – niebo dzienne zgodne (±2/255), nocne +7/255 (otwarte) | P2 |
 | Mgła pogody (FogManager) | Częściowo zgodne | wzór start/koniec jak FogManager::configure; mieszanie w przestrzeni liniowej Godota (smoothstep) zamiast liniowo w gamma – przy dużej głębokości (zamieć 2,8) mgła gęstsza przy kamerze; brak `exponential fog`, `radial fog`, `sky blending` z profilu odniesienia | P2 |
 | Cząsteczki NIF (NiParticleSystemController, NiGravity, ParticleShooter) | Zweryfikowane (dym, popiół) | § 12.3: wiatr × 1,6 j./s² w układzie węzła (GravityAffector::beginOperate), czas życia L + V·los, prędkość ± var/2, BoxPlacer ±wymiar/2, bok = 2 × rozmiar; odświeżanie wypieczonych scen; § 13.7: NiGravity punktowe (przyciąganie do punktu, zanik exp(−decay·d)) i wiatr z zanikiem; test_controllers. Bez stanu początkowego z NIF (symulacja wstępna) | P3 |
-| Kręgi i plusk na wodzie, ślady | Brakujące | | P3 |
+| Kręgi i plusk na wodzie, kręgi deszczu | Zaimplementowane | RAPORT-ETAP10 § 7.21e (RippleSimulation, rain_ripples.glsl); test_ripples, render_ripples | P3 |
 | Wierność oświetlenia (OpenMW: na wierzchołek, w gamma) | Zweryfikowane (obraz, etap 1) | § 16: MWLit – objects/terrain/groundcover.vert w gamma, światła punktowe jak lighting.glsl, cienie przez light(); mur/teren/kadłub/żagiel dzień/świt/noc i wnętrze z 28 światłami ≤ 2/255 (RTX 5090); domyślnie dla terenu, roślinności, budowli, wnętrz, świateł, przedmiotów; postacie, wyposażenie, stworzenia – etap 2; flicker/pulse świateł brak | P1 |
 | Daleki teren i obiekty na horyzoncie | Zaimplementowane | roadmapa 2.5; § 16.8: mgła na dalekich obiektach słabsza niż w OpenMW (otwarte) | P2 |
 | Odbicia wody (poziomy 0–5) | Częściowo zgodne | etap 10 cz. 38: kamera odbicia (Reflection z water.cpp), reflection detail, rtt size, odcięcie terenu pod wodą; brak odcinania siatek statycznych pod wodą i cienie kierunkowe w odbiciu; kałuże w płaszczyźnie terenu – czeka na porównanie zrzutem z OpenMW | P3 |

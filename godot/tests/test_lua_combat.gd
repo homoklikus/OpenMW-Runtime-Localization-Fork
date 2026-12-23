@@ -268,9 +268,11 @@ func _run() -> void:
 		var t0: float = la.current_time(group)
 		await _frames(1)
 		check(is_equal_approx(la.current_time(group), t0), "skipAnimationThisFrame zatrzymuje krok w klatce")
+		var moved := false                        # pętla (loops = 2) może w tym czasie wrócić na początek – liczy się każdy krok
 		for i in 30:
 			await process_frame
-		check(la.current_time(group) > t0 + 1e-5 or not la.is_playing(group), "animacja płynie dalej po pominiętej klatce (%.4f → %.4f)" % [t0, la.current_time(group)])
+			moved = moved or absf(la.current_time(group) - t0) > 1e-5
+		check(moved or not la.is_playing(group), "animacja płynie dalej po pominiętej klatce (%.4f → %.4f)" % [t0, la.current_time(group)])
 		LS(nsid, "require('openmw.animation').clearAnimationQueue(require('openmw.self'), true)")
 		await _frames(2)
 		check(q.queue.is_empty() and not la.has_state(group) and not la.play_scripted_only, "clearAnimationQueue(true)")

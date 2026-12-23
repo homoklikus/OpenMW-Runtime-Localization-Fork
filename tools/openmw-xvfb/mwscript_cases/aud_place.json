@@ -1,0 +1,39 @@
+{
+ "name": "aud_place",
+ "cell": "Seyda Neen",
+ "frames": 20,
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects.fargoth",
+  ".objects.player"
+ ],
+ "tol": {
+  "fatigue[1]": 12,
+  ".pos[2]": 3
+ },
+ "setup": [
+  "player->Position -12288 -69632 90 0"
+ ],
+ "commands": [
+  "PlaceAtPC \"iron dagger\" 2 128 0",
+  "PlaceAtPC \"iron longsword\" 1 200 1",
+  "PlaceAtPC \"iron mace\" 1 200 2",
+  "PlaceAtPC \"iron club\" 1 200 3",
+  "fargoth->PlaceAtMe \"iron spear\" 1 100 0",
+  "PlaceItem \"iron_shield\" -12200 -69500 140 45",
+  "PlaceItemCell \"iron boots\" \"Seyda Neen\" -12250 -69550 140 90"
+ ],
+ "objects": [
+  "iron dagger",
+  "iron longsword",
+  "iron mace",
+  "iron club",
+  "iron spear",
+  "iron_shield",
+  "iron boots"
+ ],
+ "actors": [
+  "player"
+ ]
+}

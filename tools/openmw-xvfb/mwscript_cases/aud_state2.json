@@ -1,0 +1,139 @@
+{
+ "name": "aud_state2",
+ "cell": "Seyda Neen",
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects"
+ ],
+ "tol": {
+  "fatigue[1]": 12
+ },
+ "frames": 60,
+ "setup": [
+  "player->Position -12288 -69632 120 0"
+ ],
+ "actors": [
+  "fargoth"
+ ],
+ "commands": [
+  "player->AddSpell \"ash-chancre\"",
+  "player->AddSpell \"ataxia\"",
+  "fargoth->AddSpell \"ataxia\"",
+  "ModFactionReaction \"Temple\" \"Redoran\" -3",
+  "ModFactionReaction \"Redoran\" \"Temple\" 7",
+  "DisableLevitation"
+ ],
+ "after": [
+  [
+   20,
+   "set b1 to player->GetBlightDisease"
+  ],
+  [
+   20,
+   "set b2 to fargoth->GetBlightDisease"
+  ],
+  [
+   20,
+   "set c1 to player->GetCommonDisease"
+  ],
+  [
+   20,
+   "set c2 to fargoth->GetCommonDisease"
+  ],
+  [
+   20,
+   "set wd to GetWeaponDrawn"
+  ],
+  [
+   20,
+   "set sr to GetSpellReadied"
+  ],
+  [
+   20,
+   "set ps to GetPCSneaking"
+  ],
+  [
+   20,
+   "set pt to GetPCTraveling"
+  ],
+  [
+   20,
+   "set pj to GetPCInJail"
+  ],
+  [
+   20,
+   "set sl to GetPCSleep"
+  ],
+  [
+   21,
+   "player->AddSpell \"levitate\""
+  ],
+  [
+   22,
+   "EnableLevitation"
+  ],
+  [
+   25,
+   "set pp to GetPCJumping"
+  ]
+ ],
+ "vars": [
+  [
+   "short",
+   "b1"
+  ],
+  [
+   "short",
+   "b2"
+  ],
+  [
+   "short",
+   "c1"
+  ],
+  [
+   "short",
+   "c2"
+  ],
+  [
+   "short",
+   "wd"
+  ],
+  [
+   "short",
+   "sr"
+  ],
+  [
+   "short",
+   "ps"
+  ],
+  [
+   "short",
+   "pt"
+  ],
+  [
+   "short",
+   "pj"
+  ],
+  [
+   "short",
+   "sl"
+  ],
+  [
+   "short",
+   "le"
+  ],
+  [
+   "short",
+   "fr"
+  ],
+  [
+   "short",
+   "an"
+  ],
+  [
+   "short",
+   "pp"
+  ]
+ ]
+}

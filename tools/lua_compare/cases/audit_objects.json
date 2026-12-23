@@ -1,0 +1,13 @@
+{
+ "name": "audit_objects",
+ "description": "Audyt 2026-12: tożsamość i zdarzenia obiektów utworzonych z Lua (skrypt lokalny, listy komórki), własność referencji (owner), znaczniki w getAll, skala, usuwanie.",
+ "probe": "audit_objects_global.lua",
+ "probe_custom": "audit_objects_custom.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": [
+  "Can't start",
+  "failed. Lua error",
+  "SCRIPT ERROR"
+ ]
+}

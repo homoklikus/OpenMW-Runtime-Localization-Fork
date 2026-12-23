@@ -1,0 +1,139 @@
+{
+ "cell": "Seyda Neen",
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects",
+  ".ai"
+ ],
+ "tol": {
+  "fatigue[1]": 12
+ },
+ "frames": 20,
+ "actors": [],
+ "name": "aud_face2",
+ "seconds": 3,
+ "setup": [
+  "player->Position -12288 -69632 120 0",
+  "fargoth->Position -12288 -69432 120 180"
+ ],
+ "commands": [
+  "fargoth->Face -12000 -69432"
+ ],
+ "after_s": [
+  [
+   0.05,
+   "set z0 to fargoth->GetAngle z"
+  ],
+  [
+   0.05,
+   "set y0 to fargoth->GetPos y"
+  ],
+  [
+   0.1,
+   "set z1 to fargoth->GetAngle z"
+  ],
+  [
+   0.1,
+   "set y1 to fargoth->GetPos y"
+  ],
+  [
+   0.2,
+   "set z2 to fargoth->GetAngle z"
+  ],
+  [
+   0.2,
+   "set y2 to fargoth->GetPos y"
+  ],
+  [
+   0.3,
+   "set z3 to fargoth->GetAngle z"
+  ],
+  [
+   0.3,
+   "set y3 to fargoth->GetPos y"
+  ],
+  [
+   0.5,
+   "set z4 to fargoth->GetAngle z"
+  ],
+  [
+   0.5,
+   "set y4 to fargoth->GetPos y"
+  ],
+  [
+   1.0,
+   "set z5 to fargoth->GetAngle z"
+  ],
+  [
+   1.0,
+   "set y5 to fargoth->GetPos y"
+  ],
+  [
+   2.0,
+   "set z6 to fargoth->GetAngle z"
+  ],
+  [
+   2.0,
+   "set y6 to fargoth->GetPos y"
+  ]
+ ],
+ "vars": [
+  [
+   "float",
+   "z0"
+  ],
+  [
+   "float",
+   "y0"
+  ],
+  [
+   "float",
+   "z1"
+  ],
+  [
+   "float",
+   "y1"
+  ],
+  [
+   "float",
+   "z2"
+  ],
+  [
+   "float",
+   "y2"
+  ],
+  [
+   "float",
+   "z3"
+  ],
+  [
+   "float",
+   "y3"
+  ],
+  [
+   "float",
+   "z4"
+  ],
+  [
+   "float",
+   "y4"
+  ],
+  [
+   "float",
+   "z5"
+  ],
+  [
+   "float",
+   "y5"
+  ],
+  [
+   "float",
+   "z6"
+  ],
+  [
+   "float",
+   "y6"
+  ]
+ ]
+}

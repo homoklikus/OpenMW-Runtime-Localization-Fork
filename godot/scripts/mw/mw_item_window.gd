@@ -183,6 +183,9 @@ func use_item(i: int, force := false) -> void:
 			info.text = String(r.get("message", "")) if not String(r.get("message", "")).is_empty() else "Zjedzono: " + interaction.item_name("ingredient", id, it.rec)
 		"apparatus":
 			# Apparatus::use → GM_Alchemy (AlchemyWindow)
+			if main.has_method("_player_in_combat") and main._player_in_combat():      # ActionAlchemy
+				main._toast(main.dialogue.gmst_text("sInventoryMessage3", "You cannot do that during combat."))
+				return
 			close()
 			main.alchemy_window.open()
 			return

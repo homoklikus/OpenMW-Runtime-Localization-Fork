@@ -1,0 +1,375 @@
+{
+ "name": "aud_skills_npc",
+ "cell": "Seyda Neen",
+ "frames": 14,
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects"
+ ],
+ "tol": {
+  "fatigue[1]": 12
+ },
+ "setup": [
+  "player->Position -12288 -69632 120 0"
+ ],
+ "commands": [
+  "fargoth->SetBlock 11",
+  "fargoth->ModBlock 5",
+  "fargoth->SetArmorer 14",
+  "fargoth->ModArmorer -7",
+  "fargoth->SetMediumArmor 17",
+  "fargoth->ModMediumArmor 120",
+  "fargoth->SetHeavyArmor 20",
+  "fargoth->ModHeavyArmor -200",
+  "fargoth->SetBluntWeapon 23",
+  "fargoth->ModBluntWeapon 0",
+  "fargoth->SetLongBlade 26",
+  "fargoth->ModLongBlade 5",
+  "fargoth->SetAxe 29",
+  "fargoth->ModAxe -7",
+  "fargoth->SetSpear 32",
+  "fargoth->ModSpear 120",
+  "fargoth->SetAthletics 35",
+  "fargoth->ModAthletics -200",
+  "fargoth->SetEnchant 38",
+  "fargoth->ModEnchant 0",
+  "fargoth->SetDestruction 41",
+  "fargoth->ModDestruction 5",
+  "fargoth->SetAlteration 44",
+  "fargoth->ModAlteration -7",
+  "fargoth->SetIllusion 47",
+  "fargoth->ModIllusion 120",
+  "fargoth->SetConjuration 50",
+  "fargoth->ModConjuration -200",
+  "fargoth->SetMysticism 53",
+  "fargoth->ModMysticism 0",
+  "fargoth->SetRestoration 56",
+  "fargoth->ModRestoration 5",
+  "fargoth->SetAlchemy 59",
+  "fargoth->ModAlchemy -7",
+  "fargoth->SetUnarmored 62",
+  "fargoth->ModUnarmored 120",
+  "fargoth->SetSecurity 65",
+  "fargoth->ModSecurity -200",
+  "fargoth->SetSneak 68",
+  "fargoth->ModSneak 0",
+  "fargoth->SetAcrobatics 71",
+  "fargoth->ModAcrobatics 5",
+  "fargoth->SetLightArmor 74",
+  "fargoth->ModLightArmor -7",
+  "fargoth->SetShortBlade 77",
+  "fargoth->ModShortBlade 120",
+  "fargoth->SetMarksman 80",
+  "fargoth->ModMarksman -200",
+  "fargoth->SetMercantile 83",
+  "fargoth->ModMercantile 0",
+  "fargoth->SetSpeechcraft 86",
+  "fargoth->ModSpeechcraft 5",
+  "fargoth->SetHandToHand 89",
+  "fargoth->ModHandToHand -7",
+  "fargoth->SetStrength 30",
+  "fargoth->ModStrength 4",
+  "fargoth->SetIntelligence 35",
+  "fargoth->ModIntelligence -9",
+  "fargoth->SetWillpower 40",
+  "fargoth->ModWillpower 100",
+  "fargoth->SetAgility 45",
+  "fargoth->ModAgility -300",
+  "fargoth->SetSpeed 50",
+  "fargoth->ModSpeed 4",
+  "fargoth->SetEndurance 55",
+  "fargoth->ModEndurance -9",
+  "fargoth->SetPersonality 60",
+  "fargoth->ModPersonality 100",
+  "fargoth->SetLuck 65",
+  "fargoth->ModLuck -300"
+ ],
+ "after": [
+  [
+   2,
+   "set v0 to fargoth->GetBlock"
+  ],
+  [
+   2,
+   "set v1 to fargoth->GetArmorer"
+  ],
+  [
+   2,
+   "set v2 to fargoth->GetMediumArmor"
+  ],
+  [
+   2,
+   "set v3 to fargoth->GetHeavyArmor"
+  ],
+  [
+   2,
+   "set v4 to fargoth->GetBluntWeapon"
+  ],
+  [
+   2,
+   "set v5 to fargoth->GetLongBlade"
+  ],
+  [
+   2,
+   "set v6 to fargoth->GetAxe"
+  ],
+  [
+   2,
+   "set v7 to fargoth->GetSpear"
+  ],
+  [
+   2,
+   "set v8 to fargoth->GetAthletics"
+  ],
+  [
+   2,
+   "set v9 to fargoth->GetEnchant"
+  ],
+  [
+   2,
+   "set v10 to fargoth->GetDestruction"
+  ],
+  [
+   2,
+   "set v11 to fargoth->GetAlteration"
+  ],
+  [
+   2,
+   "set v12 to fargoth->GetIllusion"
+  ],
+  [
+   2,
+   "set v13 to fargoth->GetConjuration"
+  ],
+  [
+   2,
+   "set v14 to fargoth->GetMysticism"
+  ],
+  [
+   2,
+   "set v15 to fargoth->GetRestoration"
+  ],
+  [
+   2,
+   "set v16 to fargoth->GetAlchemy"
+  ],
+  [
+   2,
+   "set v17 to fargoth->GetUnarmored"
+  ],
+  [
+   2,
+   "set v18 to fargoth->GetSecurity"
+  ],
+  [
+   2,
+   "set v19 to fargoth->GetSneak"
+  ],
+  [
+   2,
+   "set v20 to fargoth->GetAcrobatics"
+  ],
+  [
+   2,
+   "set v21 to fargoth->GetLightArmor"
+  ],
+  [
+   2,
+   "set v22 to fargoth->GetShortBlade"
+  ],
+  [
+   2,
+   "set v23 to fargoth->GetMarksman"
+  ],
+  [
+   2,
+   "set v24 to fargoth->GetMercantile"
+  ],
+  [
+   2,
+   "set v25 to fargoth->GetSpeechcraft"
+  ],
+  [
+   2,
+   "set v26 to fargoth->GetHandToHand"
+  ],
+  [
+   2,
+   "set a0 to fargoth->GetStrength"
+  ],
+  [
+   2,
+   "set a1 to fargoth->GetIntelligence"
+  ],
+  [
+   2,
+   "set a2 to fargoth->GetWillpower"
+  ],
+  [
+   2,
+   "set a3 to fargoth->GetAgility"
+  ],
+  [
+   2,
+   "set a4 to fargoth->GetSpeed"
+  ],
+  [
+   2,
+   "set a5 to fargoth->GetEndurance"
+  ],
+  [
+   2,
+   "set a6 to fargoth->GetPersonality"
+  ],
+  [
+   2,
+   "set a7 to fargoth->GetLuck"
+  ]
+ ],
+ "vars": [
+  [
+   "float",
+   "v0"
+  ],
+  [
+   "float",
+   "v1"
+  ],
+  [
+   "float",
+   "v2"
+  ],
+  [
+   "float",
+   "v3"
+  ],
+  [
+   "float",
+   "v4"
+  ],
+  [
+   "float",
+   "v5"
+  ],
+  [
+   "float",
+   "v6"
+  ],
+  [
+   "float",
+   "v7"
+  ],
+  [
+   "float",
+   "v8"
+  ],
+  [
+   "float",
+   "v9"
+  ],
+  [
+   "float",
+   "v10"
+  ],
+  [
+   "float",
+   "v11"
+  ],
+  [
+   "float",
+   "v12"
+  ],
+  [
+   "float",
+   "v13"
+  ],
+  [
+   "float",
+   "v14"
+  ],
+  [
+   "float",
+   "v15"
+  ],
+  [
+   "float",
+   "v16"
+  ],
+  [
+   "float",
+   "v17"
+  ],
+  [
+   "float",
+   "v18"
+  ],
+  [
+   "float",
+   "v19"
+  ],
+  [
+   "float",
+   "v20"
+  ],
+  [
+   "float",
+   "v21"
+  ],
+  [
+   "float",
+   "v22"
+  ],
+  [
+   "float",
+   "v23"
+  ],
+  [
+   "float",
+   "v24"
+  ],
+  [
+   "float",
+   "v25"
+  ],
+  [
+   "float",
+   "v26"
+  ],
+  [
+   "float",
+   "a0"
+  ],
+  [
+   "float",
+   "a1"
+  ],
+  [
+   "float",
+   "a2"
+  ],
+  [
+   "float",
+   "a3"
+  ],
+  [
+   "float",
+   "a4"
+  ],
+  [
+   "float",
+   "a5"
+  ],
+  [
+   "float",
+   "a6"
+  ],
+  [
+   "float",
+   "a7"
+  ]
+ ],
+ "actors": [
+  "fargoth"
+ ]
+}

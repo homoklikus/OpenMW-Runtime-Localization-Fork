@@ -1,0 +1,13 @@
+{
+ "name": "audit_respawn",
+ "description": "Audyt 2026-12: odradzanie po powrocie do komórki – zwłoki, NPC i stworzenia z flagą Respawns, listy stworzeń, pojemniki.",
+ "probe": "audit_respawn_global.lua",
+ "probe_custom": "audit_respawn_custom.lua",
+ "builtin": true,
+ "timeout": 800,
+ "log_absent": [
+  "Can't start",
+  "failed. Lua error",
+  "SCRIPT ERROR"
+ ]
+}

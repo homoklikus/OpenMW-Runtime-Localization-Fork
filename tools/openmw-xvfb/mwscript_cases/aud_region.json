@@ -1,0 +1,62 @@
+{
+ "name": "aud_region",
+ "cell": "Seyda Neen",
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects"
+ ],
+ "tol": {
+  "fatigue[1]": 12
+ },
+ "frames": 60,
+ "setup": [
+  "player->Position -12288 -69632 120 0"
+ ],
+ "actors": [],
+ "commands": [
+  "set w0 to GetCurrentWeather",
+  "ModRegion \"Bitter Coast Region\" 0 0 0 0 100 0 0 0 0 0"
+ ],
+ "after": [
+  [
+   30,
+   "set w1 to GetCurrentWeather"
+  ],
+  [
+   31,
+   "ModRegion \"Bitter Coast Region\" 0 0 100"
+  ],
+  [
+   50,
+   "set w2 to GetCurrentWeather"
+  ],
+  [
+   51,
+   "ChangeWeather \"Ascadian Isles Region\" 5"
+  ],
+  [
+   55,
+   "set w3 to GetCurrentWeather"
+  ]
+ ],
+ "seconds": 2,
+ "vars": [
+  [
+   "short",
+   "w0"
+  ],
+  [
+   "short",
+   "w1"
+  ],
+  [
+   "short",
+   "w2"
+  ],
+  [
+   "short",
+   "w3"
+  ]
+ ]
+}

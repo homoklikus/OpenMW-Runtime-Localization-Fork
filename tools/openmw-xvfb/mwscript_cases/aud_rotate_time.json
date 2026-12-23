@@ -1,0 +1,71 @@
+{
+ "name": "aud_rotate_time",
+ "cell": "Seyda Neen",
+ "frames": 10,
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects.player"
+ ],
+ "tol": {
+  "fatigue[1]": 14,
+  ".pos": 3,
+  "r_a": 4,
+  "r_b": 4,
+  "r_c": 3,
+  "rotz": 0.1
+ },
+ "setup": [
+  "player->Position -12288 -69632 90 0"
+ ],
+ "commands": [
+  "PlaceItem \"iron_shield\" -12200 -69500 300 0",
+  "PlaceItem \"iron dagger\" -12300 -69500 300 0",
+  "PlaceItem \"iron mace\" -12350 -69500 300 0"
+ ],
+ "every": [
+  "if ( mwprobe_f > 34 )",
+  "\"iron_shield\"->Rotate Z 30",
+  "\"iron dagger\"->RotateWorld X 20",
+  "\"iron mace\"->Move Z 10",
+  "\"iron mace\"->MoveWorld X 15",
+  "endif"
+ ],
+ "objects": [
+  "iron_shield",
+  "iron dagger",
+  "iron mace"
+ ],
+ "actors": [
+  "player"
+ ],
+ "vars": [
+  [
+   "float",
+   "r_a"
+  ],
+  [
+   "float",
+   "r_b"
+  ],
+  [
+   "float",
+   "r_c"
+  ]
+ ],
+ "seconds": 3.0,
+ "after_s": [
+  [
+   2.8,
+   "set r_a to \"iron_shield\"->GetAngle Z"
+  ],
+  [
+   2.8,
+   "set r_b to \"iron dagger\"->GetAngle X"
+  ],
+  [
+   2.8,
+   "set r_c to \"iron mace\"->GetPos X"
+  ]
+ ]
+}

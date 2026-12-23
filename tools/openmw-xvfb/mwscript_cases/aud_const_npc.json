@@ -1,0 +1,58 @@
+{
+ "name": "aud_const_npc",
+ "cell": "Seyda Neen",
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects"
+ ],
+ "tol": {
+  "fatigue[1]": 12
+ },
+ "frames": 60,
+ "setup": [
+  "player->Position -12288 -69632 90 0"
+ ],
+ "commands": [
+  "fargoth->AddItem \"sheogorath's signet ring\" 1",
+  "fargoth->Equip \"sheogorath's signet ring\"",
+  "fargoth->AddItem \"darksun_shield_unique\" 1",
+  "fargoth->Equip \"darksun_shield_unique\"",
+  "fargoth->AddItem \"ring_denstagmer_unique\" 1",
+  "fargoth->Equip \"ring_denstagmer_unique\"",
+  "fargoth->AddItem \"necromancers_amulet_uniq\" 1",
+  "fargoth->Equip \"necromancers_amulet_uniq\""
+ ],
+ "actors": [
+  "fargoth"
+ ],
+ "seconds": 1.5,
+ "after_s": [
+  [
+   1.2,
+   "set m to fargoth->GetMagicka"
+  ],
+  [
+   1.2,
+   "set h to fargoth->GetHealth"
+  ],
+  [
+   1.2,
+   "set r to fargoth->GetResistFire"
+  ]
+ ],
+ "vars": [
+  [
+   "float",
+   "m"
+  ],
+  [
+   "float",
+   "h"
+  ],
+  [
+   "float",
+   "r"
+  ]
+ ]
+}

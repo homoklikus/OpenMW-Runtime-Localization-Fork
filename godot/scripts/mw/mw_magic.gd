@@ -179,7 +179,9 @@ func spell_store_magnitude(h: Dictionary, sid: String, idx: int, e: Dictionary) 
 ## pule (Wyssanie/Uszkodzenie atrybutu i umiejętności, Wyssanie zdrowia/magii/kondycji) nakładane raz przy dodaniu
 ## czaru; po usunięciu czaru Wyssanie wraca (removeMagicEffect), Uszkodzenie zostaje. Wzmocnienia i odporności –
 ## w mapie efektów (constant_effects). Zdolności (Flag_AffectsBaseValues) – bez zmian (mapa efektów).
-const SPELL_STORE_TYPES := [2, 3, 4]
+## Tak samo stałe zaklęcia założonych przedmiotów (Flag_Equipment, np. Wyssanie osobowości Płaszcza Niedoli) – klucz
+## „item:<miejsce>:<przedmiot>”, zdjęcie przedmiotu cofa Wyssanie.
+const SPELL_STORE_TYPES := [1, 2, 3, 4]
 const SPELL_STORE_POOL := [17, 18, 19, 20, 21, 22, 26]
 
 func _permanent_spells(f: Dictionary) -> Array:
@@ -198,9 +200,46 @@ func has_spell_store(f: Dictionary) -> bool:
 		return false
 	if holder(f).get("spell_store") is Dictionary and not (holder(f).spell_store as Dictionary).is_empty():
 		return true
-	for sid in _permanent_spells(f):
-		var sp: Dictionary = records.record("spell", String(sid).to_lower())
-		if int(sp.get("spell_type", 0)) in SPELL_STORE_TYPES:
+	if f.kind == "player":
+		var h := holder(f)
+		var key := [h.get("spells", []), (h.get("equipment", {}) as Dictionary).values().map(func(x): return x.get("id", ""))]
+		if _pl_store_key != key:
+			_pl_store_key = key.duplicate(true)
+			_pl_store = not _permanent_sources(f).is_empty()
+		return _pl_store
+	# NPC: zależy od tych samych danych co mapa efektów – zapamiętane przy jej wpisie
+	effects(f)
+	var m = _fx_memo.get(String(f.get("sid", "")))
+	if m is Array and m[3] != null:
+		return bool(m[3])
+	var r := not _permanent_sources(f).is_empty()
+	if m is Array:
+		m[3] = r
+	return r
+
+var _pl_store_key := []
+var _pl_store := false
+
+## Trwałe czary i założone przedmioty ze stałym zaklęciem, które zmieniają pule (albo Korpus): [[klucz, efekty, przedmiot]].
+func _permanent_sources(f: Dictionary) -> Array:
+	var out := []
+	if _combat().is_dead(f):
+		return out
+	for sid0 in _permanent_spells(f):
+		var sid := String(sid0).to_lower()
+		var sp: Dictionary = records.record("spell", sid)
+		if int(sp.get("spell_type", 0)) in SPELL_STORE_TYPES and _has_pool_effect(sp.get("effects", [])):
+			out.append([sid, sp.get("effects", []), {}])
+	var eq: Dictionary = _combat().equipment(f)
+	for slot in eq:
+		var en := item_enchantment(eq[slot])
+		if int(en.get("type", -1)) == ENCH_CONSTANT and _has_pool_effect(en.get("effects", [])):
+			out.append(["item:%s:%s" % [slot, String(eq[slot].rec.get("id", "")).to_lower()], en.get("effects", []), eq[slot], slot])
+	return out
+
+static func _has_pool_effect(list: Array) -> bool:
+	for e in list:
+		if int(e.get("effect", -1)) in SPELL_STORE_POOL or int(e.get("effect", -1)) == FX_CORPRUS:
 			return true
 	return false
 
@@ -211,25 +250,27 @@ func _sync_spell_store(f: Dictionary) -> void:
 	var store: Dictionary = h.get("spell_store", {}) if h.get("spell_store") is Dictionary else {}
 	var now := _now_hours()
 	var have := {}
-	for sid0 in _permanent_spells(f):
-		var sid := String(sid0).to_lower()
-		var sp: Dictionary = records.record("spell", sid)
-		if not int(sp.get("spell_type", 0)) in SPELL_STORE_TYPES:
-			continue
+	effects(f)                                       # rejestracja stałych zaklęć świeżo założonych przedmiotów
+	for src in _permanent_sources(f):
+		var sid: String = src[0]
+		var sp := {"effects": src[1]}
 		have[sid] = true
 		if not store.has(sid):
 			var applied := []
 			var corprus := false
 			var ei := -1
+			var imags = _constant_item_magnitudes(h, src[3], src[2], item_enchantment(src[2])) if src.size() > 3 else null
+			if src.size() > 3 and imags == null:
+				continue
 			for e in sp.get("effects", []):
 				ei += 1
 				var id := int(e.get("effect", -1))
 				if id == FX_CORPRUS:
 					corprus = true
-				if id in SPELL_STORE_POOL:
+				if id in SPELL_STORE_POOL and (imags == null or imags[ei] != null):
 					var ae := {"effect": id, "skill": int(e.get("skill", -1)), "attribute": int(e.get("attribute", -1)),
 						"min": float(e.get("min", 0)), "max": float(e.get("max", 0))}
-					var m := spell_store_magnitude(h, sid, ei, e)
+					var m: float = spell_store_magnitude(h, sid, ei, e) if imags == null else float(imags[ei])
 					ae["magnitude"] = m
 					_actor_effect(f, {"caster": ""}, ae, m)
 					applied.append(ae)
@@ -406,33 +447,177 @@ func item_enchantment(it: Dictionary) -> Dictionary:
 func add_extra_effects(st: Dictionary, fx: Dictionary) -> void:
 	if main == null or main.interaction == null:
 		return
-	var eq: Dictionary = st.get("equipment", {})
+	var eq := {}
+	for s in st.get("equipment", {}):
+		eq[s] = main.interaction.inventory.item(String(st.equipment[s].id))
+	_register_items({"kind": "player"} if is_same(st, main.player_stats()) else {}, st, eq)
 	for s in eq:
-		var it: Dictionary = main.interaction.inventory.item(String(eq[s].id))
-		_add_constant_item(fx, it)
+		_add_constant_item(fx, s, eq[s], st)
 	_add_active(fx, st.get("active_spells", []))
 	_add_effect_base(fx, st)
 
 ## Zmiany podstawy efektów ze skryptów (SetResistFire, ModWaterWalking… – MagicEffects::modifyBase).
 static func _add_effect_base(fx: Dictionary, h: Dictionary) -> void:
-	var eb: Dictionary = h.get("effect_base", {})
-	for k in eb:
-		fx[str(k)] = float(fx.get(str(k), 0.0)) + float(eb[k])
+	for nm in ["effect_base", "effect_left"]:
+		var eb: Dictionary = h.get(nm, {})
+		for k in eb:
+			fx[str(k)] = float(fx.get(str(k), 0.0)) + float(eb[k])
 
-func _add_constant_item(fx: Dictionary, it: Dictionary) -> void:
+func _add_constant_item(fx: Dictionary, slot, it: Dictionary, h: Dictionary) -> void:
 	var en := item_enchantment(it)
 	if en.is_empty() or int(en.get("type", -1)) != ENCH_CONSTANT:
 		return
+	var mags = _constant_item_magnitudes(h, slot, it, en)
+	if mags == null:
+		return
+	var i := 0
 	for e in en.get("effects", []):
-		var mg := effect(int(e.get("effect", -1)))
-		main.character.add_effect(fx, e, 1.0 if _flag(mg, "no_magnitude") else float(e.get("min", 0)))
+		if mags[i] != null:
+			main.character.add_effect(fx, e, float(mags[i]))
+		i += 1
+
+## Stałe zaklęcia przedmiotów (ActiveSpellParams z Flag_Equipment) powstają przy założeniu i przechodzą przez
+## odporność noszącego (applyProtections – np. Boots of Blinding Speed założone przy 100% odporności na magię nie
+## oślepiają); wielkość z zakresu też losowana wtedy. Zdjęcie i ponowne założenie – od nowa. Stan aktora (zapis gry):
+## „item_fx” {„miejsce:przedmiot”: [wielkość efektu albo null – odparty]}; efekt bez odporności i bez zakresu nie
+## wymaga zapisu.
+static func _item_fx_key(slot, it: Dictionary) -> String:
+	return "%s:%s" % [slot, String(it.rec.get("id", "")).to_lower()]
+
+func _needs_item_fx(en: Dictionary) -> bool:
+	for e in en.get("effects", []):
+		if has_resistance(int(e.get("effect", -1))) or float(e.get("min", 0)) != float(e.get("max", 0)) \
+				and not _flag(effect(int(e.get("effect", -1))), "no_magnitude"):
+			return true
+	return false
+
+var _registering := false
+
+func _register_items(f: Dictionary, h: Dictionary, eq: Dictionary) -> void:
+	if _registering:
+		return
+	var store = h.get("item_fx")
+	var have := {}
+	for slot in eq:
+		var it: Dictionary = eq[slot]
+		var en := item_enchantment(it)
+		if en.is_empty() or int(en.get("type", -1)) != ENCH_CONSTANT or not _needs_item_fx(en):
+			continue
+		var key := _item_fx_key(slot, it)
+		have[key] = true
+		if store is Dictionary and store.has(key):
+			continue
+		_registering = true
+		# mapa bez jeszcze niezarejestrowanych przedmiotów (jak ActiveSpells::update – kolejno po miejscach)
+		var fx: Dictionary = effects(f).duplicate() if not f.is_empty() else {}
+		var mags := []
+		for e in en.get("effects", []):
+			var id := int(e.get("effect", -1))
+			var nomag := _flag(effect(id), "no_magnitude")
+			var mult := 1.0
+			if has_resistance(id) and not f.is_empty():
+				mult = 1.0 - effect_resistance(id, f, f, {}, -1, fx) / 100.0
+			if mult <= 0.0:
+				mags.append(null)
+				if String(f.get("kind", "")) == "player":
+					main._toast(_text("sMagicPCResisted", "You resisted the spell."), 2.0)
+				continue
+			var m := 1.0 if nomag else _roll_magnitude({"min": float(e.get("min", 0)) * mult, "max": float(e.get("max", 0)) * mult})
+			mags.append(m)
+			main.character.add_effect(fx, e, m)
+		_registering = false
+		if not store is Dictionary:
+			store = {}
+			h["item_fx"] = store
+		store[key] = mags
+	if store is Dictionary:
+		for k in store.keys():
+			if not have.has(k):
+				store.erase(k)
+		if store.is_empty():
+			h.erase("item_fx")
+
+## Wielkości efektów założonego przedmiotu (null – efekt odparty); null – przedmiot jeszcze niezarejestrowany.
+func _constant_item_magnitudes(h: Dictionary, slot, it: Dictionary, en: Dictionary):
+	var store = h.get("item_fx")
+	if store is Dictionary:
+		var m = store.get(_item_fx_key(slot, it))
+		if m is Array and m.size() == (en.get("effects", []) as Array).size():
+			return m
+	if _needs_item_fx(en):
+		return null
+	return (en.get("effects", []) as Array).map(func(e): return 1.0 if _flag(effect(int(e.get("effect", -1))), "no_magnitude") else float(e.get("min", 0)))
+
+## Wszystkie czary działające na aktora (ActiveSpells::mSpells): czasowe oraz stałe – zdolności, choroby, zarazy
+## i klątwy (Flag_SpellStore) i założone przedmioty ze stałym zaklęciem (Flag_Equipment); martwy – bez stałych.
+func all_active(f: Dictionary) -> Array:
+	var out: Array = active(f).duplicate()
+	if f.is_empty() or _combat().is_dead(f):
+		return out
+	var h := holder(f)
+	var who := "player" if f.kind == "player" else String(f.get("sid", ""))
+	var ids: Dictionary = h.get("permanent_ids", {}) if h.get("permanent_ids") is Dictionary else {}
+	var seen := {}
+	for s in _permanent_spells(f):
+		var sid := String(s).to_lower()
+		var sp: Dictionary = records.record("spell", sid)
+		if sp.is_empty() or not int(sp.get("spell_type", 0)) in main.character.CONSTANT_TYPES or seen.has("s:" + sid) \
+				or spell_store_cured(h, sid):
+			continue
+		var mags := []
+		var fl: Array = sp.get("effects", [])
+		for i in fl.size():
+			mags.append(spell_store_magnitude(h, sid, i, fl[i]))
+		out.append(_permanent_entry(ids, seen, "s:" + sid, {"id": sid, "name": String(sp.get("name", "")), "kind": "spell",
+			"caster": who, "base_values": int(sp.get("spell_type", 0)) == SPELL_ABILITY}, fl, mags))
+	effects(f)                                       # rejestracja stałych zaklęć świeżo założonych przedmiotów
+	var eq: Dictionary = _combat().equipment(f)
+	for slot in eq:
+		var it: Dictionary = eq[slot]
+		var en := item_enchantment(it)
+		var iid := String(it.rec.get("id", "")).to_lower()
+		if en.is_empty() or int(en.get("type", -1)) != ENCH_CONSTANT:
+			continue
+		var fl2: Array = en.get("effects", [])
+		var mags2 = _constant_item_magnitudes(h, slot, it, en)
+		if mags2 == null:
+			continue
+		out.append(_permanent_entry(ids, seen, "i:%s:%s" % [slot, iid], {"id": iid, "name": String(it.rec.get("name", "")),
+			"kind": "enchantment", "caster": who, "equipment": true, "item_id": iid}, fl2, mags2))
+	for k in ids.keys():
+		if not seen.has(k):
+			ids.erase(k)
+	if not ids.is_empty():
+		h["permanent_ids"] = ids
+	elif h.has("permanent_ids"):
+		h.erase("permanent_ids")
+	return out
+
+func _permanent_entry(ids: Dictionary, seen: Dictionary, key: String, base: Dictionary, effects_in: Array, mags: Array) -> Dictionary:
+	seen[key] = true
+	var fx := []
+	for i in effects_in.size():
+		var e: Dictionary = effects_in[i]
+		if mags[i] == null:
+			continue
+		fx.append({"effect": int(e.get("effect", -1)), "index": i, "skill": int(e.get("skill", -1)), "attribute": int(e.get("attribute", -1)),
+			"min": float(e.get("min", 0)), "max": float(e.get("max", 0)), "magnitude": float(mags[i]), "duration": -1.0,
+			"time_left": -1.0, "applied": true})
+	if not ids.has(key):
+		ids[key] = "Generated:0x%x" % (int(main.state.created_next) - 1)
+		main.state.created_next = int(main.state.created_next) + 1
+	base["aid"] = ids[key]
+	base["temporary"] = false
+	base["stackable"] = false
+	base["effects"] = fx
+	return base
 
 func _add_active(fx: Dictionary, list) -> void:
 	if not list is Array:
 		return
 	for sp in list:
 		for e in sp.get("effects", []):
-			if not bool(e.get("applied", false)):
+			if not bool(e.get("applied", false)) or bool(e.get("invalid", false)):
 				continue
 			var id := int(e.get("effect", -1))
 			if id in [FX_FORTIFY_HEALTH, FX_FORTIFY_MAGICKA, FX_FORTIFY_FATIGUE]:
@@ -443,8 +628,9 @@ func _add_active(fx: Dictionary, list) -> void:
 			main.character.add_effect(fx, e, float(e.get("magnitude", 0.0)))
 
 ## Spells::add (AddSpell, zarażenie chorobą): gracz – lista zaklęć postaci; NPC/stworzenie – lista w stanie aktora,
-## zdolności i choroby działają od razu. false, gdy aktor już ma zaklęcie albo rekord nie istnieje.
-func add_spell(f: Dictionary, spid: String) -> bool:
+## zdolności i choroby działają od razu. modify_base (domyślnie jak w OpenMW; Lua – false): także rekord bazowy,
+## więc wszyscy aktorzy z tym rekordem. false, gdy aktor już ma zaklęcie albo rekord nie istnieje.
+func add_spell(f: Dictionary, spid: String, modify_base := true) -> bool:
 	spid = spid.to_lower()
 	if records.record("spell", spid).is_empty():
 		return false
@@ -457,13 +643,84 @@ func add_spell(f: Dictionary, spid: String) -> bool:
 		return true
 	var ast: Dictionary = _combat()._actor_state(f)
 	if not ast.get("spells") is Array:
-		ast["spells"] = (f.rec.get("spells", []) as Array).map(func(x): return String(x).to_lower())
-	if spid in ast.spells:
+		ast["spells"] = actor_spells(f).duplicate()
+	var had: bool = spid in ast.spells
+	if not had:
+		ast.spells.append(spid)
+	if modify_base:
+		_modify_base_spells(f, spid, true)
+	if had:
 		return false
-	ast.spells.append(spid)
 	invalidate_effects()
 	sync_dynamic(f)
 	return true
+
+## Spells::remove (RemoveSpell; modify_base – jak w add_spell). false, gdy aktor nie miał zaklęcia.
+func remove_spell(f: Dictionary, spid: String, modify_base := true) -> bool:
+	spid = spid.to_lower()
+	if f.kind == "player":
+		var sp: Array = main.player_stats().get("spells", [])
+		var had_p: bool = spid in sp
+		sp.erase(spid)
+		main.player_stats()["spells"] = sp
+		return had_p
+	var ast: Dictionary = _combat()._actor_state(f)
+	if not ast.get("spells") is Array:
+		ast["spells"] = actor_spells(f).duplicate()
+	var had: bool = spid in ast.spells
+	ast.spells.erase(spid)
+	if modify_base:
+		_modify_base_spells(f, spid, false)
+	invalidate_effects()
+	sync_dynamic(f)
+	return had
+
+## SpellList::add/remove: zmiana listy rekordu bazowego (ESMStore::overrideRecord – GameState.created, zapis gry)
+## i list pozostałych aktorów z tym rekordem.
+func _modify_base_spells(f: Dictionary, spid: String, add: bool) -> void:
+	var file := "npc" if f.kind == "npc" else "creature"
+	var base := String(f.get("base", "")).to_lower()
+	var rec: Dictionary = records.record(file, base)
+	if rec.is_empty() or main == null or main.get("state") == null:
+		return
+	var has := false
+	for s in rec.get("spells", []):
+		if String(s).to_lower() == spid:
+			has = true
+	if has == add:
+		return
+	var copy: Dictionary = rec.duplicate(true)
+	var list: Array = (copy.get("spells", []) as Array).map(func(x): return String(x).to_lower())
+	if add:
+		list.append(spid)
+	else:
+		list.erase(spid)
+	copy["spells"] = list
+	var created: Dictionary = main.state.created
+	if not created.get(file) is Dictionary:
+		created[file] = {}
+	created[file][base] = copy
+	records.dynamic = created
+	for sid in main.state.actors:
+		var st = main.state.actors[sid]
+		if String(sid) == String(f.sid) or not st is Dictionary or not st.get("spells") is Array or _base_of_sid(String(sid)) != base:
+			continue
+		if not add:
+			st.spells.erase(spid)
+		elif not spid in st.spells:
+			st.spells.append(spid)
+	_const_tick_cache.clear()
+	_combat().records_changed()
+	invalidate_effects()
+
+func _base_of_sid(sid: String) -> String:
+	var n = _node_by_sid(sid)
+	if n != null:
+		return String(n.get_meta("mw_base", "")).to_lower()
+	var r: Dictionary = main.base_ref(sid) if main.has_method("base_ref") else {}
+	if r.is_empty() and main.state.dynamic.has(sid):
+		r = main.state.dynamic[sid]
+	return String(r.get("base", "")).to_lower()
 
 ## diseaseContact (mwmechanics/disease.hpp): aktor zetknął się z nosicielem (trafienie wręcz, przeszukanie zwłok).
 ## Każda choroba nosiciela, której aktor nie ma: szansa fDiseaseXferChance × 100 × (1 − 0,01 × (odporność −
@@ -538,7 +795,36 @@ func actor_spells(f: Dictionary) -> Array:
 	var st = main.state.actors.get(String(f.get("sid", ""))) if main != null and main.state.get("actors") is Dictionary else null
 	if st is Dictionary and st.get("spells") is Array:
 		return st.spells
-	return (f.get("rec", {}) as Dictionary).get("spells", []) as Array
+	return default_spells(f)
+
+var _default_spells := {}           # rekord bazowy → [rekord, lista] (lista tylko do odczytu)
+
+## Czary aktora z danych (Npc/Creature::ensureCustomData): lista rekordu, dla NPC ze statystykami autoobliczanymi
+## czary dobrane wg umiejętności (autoCalcNpcSpells), dla każdego NPC moce i zdolności rasy.
+func default_spells(f: Dictionary) -> Array:
+	var rec: Dictionary = f.get("rec", {})
+	var base := String(f.get("base", "")).to_lower()
+	var c = _default_spells.get(base)
+	if c is Array and is_same(c[0], rec):
+		return c[1]
+	var out := []
+	for s in rec.get("spells", []):
+		if not String(s).to_lower() in out:
+			out.append(String(s).to_lower())
+	if f.get("kind", "") == "npc":
+		var race: Dictionary = records.record("race", String(rec.get("race", "")))
+		if bool(rec.get("autocalc", false)) and main != null and main.get("script_host") != null and main.get("character") != null:
+			var ac: Dictionary = main.script_host.npc_autocalc(rec)
+			for s in main.character.auto_npc_spells(ac.get("attributes", []), ac.get("skills", []), race):
+				if not s in out:
+					out.append(s)
+		for s in race.get("powers", []):
+			if not String(s).to_lower() in out:
+				out.append(String(s).to_lower())
+	out.make_read_only()
+	if not base.is_empty():
+		_default_spells[base] = [rec, out]
+	return out
 
 ## Mapa efektów walczącego: gracz – MWCharacter.constant_effects; NPC/stworzenie – zdolności z rekordu, stałe
 ## zaklęcia ekwipunku, działające czary.
@@ -579,7 +865,7 @@ func effects(f: Dictionary) -> Dictionary:
 		if not sid.is_empty():
 			if _fx_memo.size() > 2048:
 				_fx_memo.clear()
-			_fx_memo[sid] = [key.duplicate(true), fx, null]
+			_fx_memo[sid] = [key.duplicate(true), fx, null, null]
 	if not sid.is_empty():
 		_fx_cache[sid] = [fx, vol.duplicate(true)]
 	return fx
@@ -601,7 +887,7 @@ func _fx_key(f: Dictionary) -> Array:
 	if not st is Dictionary:
 		return [f.kind, String(f.get("base", "")), inv]
 	return [f.kind, String(f.get("base", "")), inv, st.get("spells"), st.get("spell_store"), st.get("active_spells"),
-		st.get("effect_base"), st.get("equip_override"), st.get("werewolf"), st.get("dead"), st.get("skills")]
+		f.get("rec", {}).get("spells"), st.get("effect_base"), st.get("effect_left"), st.get("equip_override"), st.get("werewolf"), st.get("dead"), st.get("skills"), st.get("item_fx")]
 
 func _effects_impl(f: Dictionary) -> Dictionary:
 	var fx := {}
@@ -618,10 +904,7 @@ func _effects_impl(f: Dictionary) -> Dictionary:
 		if vamp != 0.0:
 			fx["133"] = float(fx.get("133", 0.0)) + vamp
 		return fx
-	# zdolności rasy (Npc::getCreatureStats: addAllToInstance(race->mPowers)) i własne zaklęcia rekordu
-	var own: Array = actor_spells(f).duplicate()
-	if f.kind == "npc":
-		own.append_array(records.record("race", String(f.rec.get("race", ""))).get("powers", []))
+	var own: Array = actor_spells(f)
 	var hold: Dictionary = _combat()._actor_state(f)
 	for sid in own:
 		var sp: Dictionary = records.record("spell", String(sid))
@@ -632,8 +915,9 @@ func _effects_impl(f: Dictionary) -> Dictionary:
 				main.character.add_effect(fx, e, spell_store_magnitude(hold, String(sid), ei, e))
 				ei += 1
 	var eq: Dictionary = _combat().equipment(f)
+	_register_items(f, hold, eq)
 	for s in eq:
-		_add_constant_item(fx, {"rec": eq[s].rec})
+		_add_constant_item(fx, s, eq[s], hold)
 	_add_active(fx, _combat()._actor_state(f).get("active_spells", []))
 	_add_effect_base(fx, _combat()._actor_state(f))
 	return fx
@@ -645,8 +929,7 @@ func magnitude_of(f: Dictionary, fx: int) -> float:
 func npc_modified(f: Dictionary, base: Array, kind: String) -> Array:
 	var st: Dictionary = _combat()._actor_state(f)
 	var has_fx: bool = st.has("active_spells") or st.has("magic_damage") or st.has("mod_adjust") or st.has("effect_base")
-	if not has_fx and actor_spells(f).is_empty() \
-			and (records.record("race", String(f.rec.get("race", ""))).get("powers", []) as Array).is_empty():
+	if not has_fx and actor_spells(f).is_empty():
 		return base
 	var fx := effects(f)
 	var dmg: Array = (st.get("magic_damage", {}) as Dictionary).get(kind, [])
@@ -690,11 +973,11 @@ func has_resistance(id: int) -> bool:
 	return id in RESIST_MAGICKA_EFFECTS or RESISTANCE_OF.has(id)
 
 ## getEffectResistance: 0..100 (100 = całkowita); spell – rekord czaru (szansa rzucającego), roll 0..99.
-func effect_resistance(id: int, target: Dictionary, caster: Dictionary, spell: Dictionary, roll := -1) -> float:
+func effect_resistance(id: int, target: Dictionary, caster: Dictionary, spell: Dictionary, roll := -1, fx_in = null) -> float:
 	if not has_resistance(id):
 		return 0.0
 	var mg := effect(id)
-	var fx := effects(target)
+	var fx: Dictionary = fx_in if fx_in is Dictionary else effects(target)
 	var resistance := resistance_attribute(id, fx)
 	var at: Array = _combat().attributes(target)
 	var x := (float(at[A_WILLPOWER]) + 0.1 * float(at[A_LUCK])) * float(_combat().fatigue_term(target))
@@ -703,7 +986,8 @@ func effect_resistance(id: int, target: Dictionary, caster: Dictionary, spell: D
 		cast_chance = spell_chance(spell, caster, false, false)
 	if cast_chance > 0.0:
 		x *= 50.0 / cast_chance
-	var r := float(roll if roll >= 0 else roll100())
+	# rollClosedProbability × 100 – liczba rzeczywista z [0, 100]
+	var r := float(roll if roll >= 0 else (test_roll if test_roll >= 0 else rng.randf() * 100.0))
 	if _flag(mg, "no_magnitude"):
 		r -= resistance
 	if x <= r:
@@ -753,6 +1037,8 @@ func spell_chance(sp: Dictionary, f: Dictionary, cap := true, check_magicka := f
 	var typ := int(sp.get("spell_type", 0))
 	if typ == SPELL_POWER:
 		return 100.0 if can_use_power(f, String(sp.get("id", ""))) else 0.0
+	if god(f):
+		return 100.0
 	var fx := effects(f)
 	if float(fx.get(str(FX_SILENCE), 0.0)) > 0.0:
 		return 0.0
@@ -809,6 +1095,8 @@ func set_magicka(f: Dictionary, v: float) -> void:
 ## wzmocnienie czasowe (ponad maksimum).
 func adjust_dynamic(f: Dictionary, stat: int, delta: float, allow_below := false, allow_above := false) -> void:
 	var cb = _combat()
+	if stat == 0 and f.kind != "player" and cb.is_dead(f):
+		return                                   # CreatureStats::setDynamic: martwy – zdrowie zostaje 0
 	var cur := 0.0
 	var mx := 0.0
 	match stat:
@@ -850,6 +1138,12 @@ func inflict(target: Dictionary, caster: Dictionary, source: Dictionary, list: A
 	if target.is_empty() or list.is_empty() or _combat().is_dead(target):
 		return res
 	var self_cast: bool = not caster.is_empty() and caster.sid == target.sid
+	# CastSpell::inflict: czar z samymi efektami NonRecastable (przywołane przedmioty) nie nakłada się, póki działa
+	if temporary and not list.any(func(e): return not _flag(effect(int(e.get("effect", -1))), "non_recastable")) \
+			and active(target).any(func(a): return String(a.get("id", "")).to_lower() == String(source.get("id", "")).to_lower()):
+		if caster.get("kind", "") == "player":
+			main._toast(_text("sMagicCannotRecast", "You cannot re-cast this spell while it is active."), 2.0)
+		return res
 	var entry := {"id": String(source.get("id", "")), "name": String(source.get("name", "")),
 		"kind": String(source.get("kind", "spell")), "caster": String(caster.get("sid", "")) if not caster.is_empty() else "",
 		"effects": []}
@@ -891,6 +1185,9 @@ func inflict(target: Dictionary, caster: Dictionary, source: Dictionary, list: A
 				var en := item_enchantment(main.interaction.inventory.item(String(source.get("id", ""))))
 				cost = float(effective_cast_cost(en, caster)) if not en.is_empty() and not caster.is_empty() else 0.0
 			adjust_dynamic(target, 1, cost)
+			var av = main.get("spell_vfx") if main != null else null
+			if av != null:                           # absorbSpell: VFX_Absorb na celu
+				av.add_effect(av.holder_of(target), av.model_of("VFX_Absorb"), str(FX_SPELL_ABSORPTION), false)
 			res["absorbed"] = true
 			continue
 		var src_list: Array = spell.get("effects", list) if not spell.is_empty() else list
@@ -906,6 +1203,8 @@ func inflict(target: Dictionary, caster: Dictionary, source: Dictionary, list: A
 			ae.time_left = 1.0
 		if _flag(mg, "harmful"):
 			harmful = true
+		if id == FX_SOULTRAP and target.kind == "creature" and int(target.rec.get("soul", 0)) == 0 and caster.get("kind", "") == "player":
+			main._toast(_text("sMagicInvalidTarget", "Invalid target."), 2.0)
 		# odporności – zawsze (także bez rzucającego: szansa rzucenia 100)
 		if has_resistance(id) and not bool(e.get("ignore_resist", false)):
 			var mult := 1.0 - effect_resistance(id, target, caster, spell if temporary else {}) / 100.0
@@ -925,7 +1224,9 @@ func inflict(target: Dictionary, caster: Dictionary, source: Dictionary, list: A
 		var sv = main.get("spell_vfx") if main != null else null
 		if sv != null:                           # ActiveSpells: VFX_Reflect na celu odbijającym czar
 			sv.add_effect(sv.holder_of(target), sv.model_of("VFX_Reflect"), str(FX_REFLECT), false)
-		inflict(caster, target, source, reflected, spell, temporary, true)
+		# [Game] classic reflected absorb spells behavior (domyślnie tak): odbity czar ma rzucającego jako sprawcę i cel –
+		# pochłanianie nie daje nic odbijającemu
+		inflict(caster, caster, source, reflected, spell, temporary, true)
 	if harmful and not caster.is_empty() and not self_cast and caster.kind == "player" and target.kind != "player":
 		_combat()._actor_state(target)["attacked"] = true
 		main.on_actor_attacked(target)
@@ -975,9 +1276,7 @@ func _protection_effects(f: Dictionary) -> Array:
 		for x in sp.effects:
 			if bool(x.get("applied", false)) and int(x.effect) in [FX_REFLECT, FX_SPELL_ABSORPTION]:
 				out.append([int(x.effect), float(x.get("magnitude", 0.0))])
-	var spells: Array = (main.player_stats().get("spells", []) as Array).duplicate() if f.kind == "player" else actor_spells(f).duplicate()
-	if f.kind == "npc":
-		spells.append_array(records.record("race", String(f.rec.get("race", ""))).get("powers", []))
+	var spells: Array = main.player_stats().get("spells", []) if f.kind == "player" else actor_spells(f)
 	for sid in spells:
 		var sp2: Dictionary = records.record("spell", String(sid))
 		if not sp2.is_empty() and int(sp2.get("spell_type", 0)) in main.character.CONSTANT_TYPES:
@@ -1042,6 +1341,13 @@ func _apply_effect(f: Dictionary, entry: Dictionary, e: Dictionary, dt: float) -
 	e.time_left = float(e.time_left) - dt
 	if bool(e.get("invalid", false)):
 		e.time_left = 0.0                         # Flag_Invalid: mTimeLeft = 0 (usunięte w następnej aktualizacji)
+		# applyMagicEffect dodaje wielkość do mapy także dla Flag_Invalid, a onMagicEffectRemoved bez Flag_Applied jej
+		# nie odejmuje – Odstraszenie nieumarłych, Uspokojenie itd. na niewłaściwym celu zostają w mapie efektów
+		if magnitude != 0.0:
+			var hl := holder(f)
+			if not hl.get("effect_left") is Dictionary:
+				hl["effect_left"] = {}
+			hl.effect_left[str(id)] = float(hl.effect_left.get(str(id), 0.0)) + magnitude
 
 ## shouldRemoveEffect: Lewitacja przy wyłączonej lewitacji (DisableLevitation – sLevitateDisabled), Chodzenie po
 ## wodzie nałożone zbyt głęboko pod wodą (isWaterWalkingCastableOnTarget – sMagicInvalidEffect).
@@ -1099,7 +1405,7 @@ func encumbrance(f: Dictionary, fx := {}) -> float:
 			if _wcache.size() > 2048:
 				_wcache.clear()
 			_wcache[sid] = [inv_now.duplicate(true) if inv_now is Array else null, w, base]
-	return maxf(0.0, w - float(fx.get(str(FX_FEATHER), 0.0)) + float(fx.get(str(FX_BURDEN), 0.0)))
+	return maxf(0.0, w - float(fx.get(str(FX_FEATHER), 0.0)) + (float(fx.get(str(FX_BURDEN), 0.0)) if not god(f) else 0.0))
 
 ## getNormalizedEncumbrance: obciążenie / udźwig (NPC: siła × fEncumbranceStrMult, stworzenie: siła × 5).
 func normalized_encumbrance(f: Dictionary, fx := {}) -> float:
@@ -1144,20 +1450,49 @@ func werewolf_running_unarmed(f: Dictionary, n: Node) -> bool:
 		drawn = main.ai != null and main.ai.in_combat(n)
 	return wolf and not drawn
 
+## Waga rasy (RADT, wg płci) NPC i gracza – mnożnik ruchu poziomego i prędkości pocisków czarów; stworzenia oraz
+## [Game] normalise race speed – 1.
+func race_weight(f: Dictionary) -> float:
+	if not String(f.get("kind", "")) in ["npc", "player"] or (main.get("settings") is Dictionary and bool(main.settings.get("normalise_race_speed", false))):
+		return 1.0
+	var src: Dictionary = main.player_stats() if f.kind == "player" else f.get("rec", {})
+	var female: bool = bool(src.get("female", false))
+	var key := "%s:%d" % [String(src.get("race", "")).to_lower(), int(female)]
+	var w = _race_weights.get(key)
+	if w == null:
+		var rw = records.record("race", String(src.get("race", "")).to_lower()).get("weight")
+		w = float((rw as Dictionary).get("female" if female else "male", 1.0)) if rw is Dictionary else 1.0
+		if w <= 0.0:
+			w = 1.0
+		_race_weights[key] = w
+	return w
+
+var _race_weights := {}
+
+## Gracz w trybie boga (TGM – World::getGodModeState).
+func god(f: Dictionary) -> bool:
+	return String(f.get("kind", "")) == "player" and main != null and bool(main.get("god_mode"))
+
+## CreatureStats::isParalyzed: efekt Paraliżu, gracz w trybie boga – nie.
+func paralyzed(f: Dictionary) -> bool:
+	return not god(f) and magnitude_of(f, FX_PARALYZE) > 0.0
+
 ## Co klatkę: skutki efektów w ruchu aktora (World::isFlying, isSlowFalling, PhysicsSystem – chodzenie po wodzie).
 func apply_movement(f: Dictionary, n: Node) -> void:
 	if f.is_empty() or n == null or not "levitate" in n:
 		return
 	var fx := effects(f)
 	var dead: bool = f.kind != "player" and _combat().is_dead(f)
-	var paralyzed := float(fx.get(str(FX_PARALYZE), 0.0)) > 0.0
+	var para := float(fx.get(str(FX_PARALYZE), 0.0)) > 0.0 and not god(f)
 	var lev := float(fx.get(str(FX_LEVITATE), 0.0))
-	n.levitate = lev > 0.0 and levitation_enabled() and not paralyzed and not dead
+	n.levitate = lev > 0.0 and levitation_enabled() and not para and not dead
 	if "can_fly" in n:
 		# World::isFlying: martwy albo sparaliżowany nie leci (spada pod wpływem grawitacji)
-		n.no_gravity = bool(n.can_fly) and not paralyzed and not dead
+		n.no_gravity = bool(n.can_fly) and not para and not dead
 	if "inert" in n:
-		n.inert = dead or paralyzed
+		n.inert = dead or para
+	if "move_scale" in n:
+		n.move_scale = race_weight(f) * (n as Node3D).basis.get_scale().x
 	n.levitate_speed = fly_speed(f, lev, fx) * werewolf_run_mult(f, n) / MWCoords.UNITS_PER_METER if n.levitate else 0.0
 	n.slow_fall = 1.0 - clampf(float(fx.get(str(FX_SLOW_FALL), 0.0)) * 0.005, 0.0, 1.0)
 	n.water_walk = float(fx.get(str(FX_WATER_WALKING), 0.0)) > 0.0 and bool(n.get("collide"))
@@ -1203,13 +1538,19 @@ func update_drowning(f: Dictionary, n: Node, dt: float) -> void:
 	var hold := _gmst("fHoldBreathTime", 20.0)
 	var wl := float(n.water_level)
 	var submerged: bool = wl > -INF and n.global_position.y + float(n.height) / float(n.swim_height_scale) < wl
-	if not submerged or magnitude_of(f, FX_WATER_BREATHING) != 0.0:
+	# nieprzytomny (kondycja < 0) z pozycją pod wodą topi się od razu
+	var ko: bool = float(_combat().fatigue(f)) < 0.0 and _combat().knocked_down(f) and wl > -INF and n.global_position.y < wl
+	if f.kind != "player" and float(h.get("drown_time", hold)) < hold / 2.0 and main.get("ai") != null and main.ai != null:
+		main.ai.stack_breathe(n)
+	if not (submerged or ko) or magnitude_of(f, FX_WATER_BREATHING) != 0.0:
 		h.erase("drown_time")
 		return
-	var left := maxf(0.0, float(h.get("drown_time", hold)) - dt)
+	var left := maxf(0.0, float(h.get("drown_time", hold)) - dt) if not ko else 0.0
 	h["drown_time"] = left
-	if left == 0.0:
+	if left == 0.0 and not god(f):
 		adjust_dynamic(f, 0, -_gmst("fSuffocationDamage", 3.0) * dt, true)
+		if f.kind == "player":
+			main.hit_overlay(false)
 		var who := String(f.get("sid", "player"))
 		if main.audio != null and not main.audio.is_playing_on(who, "drown"):
 			main.audio.play_on(who, "drown", n.global_position if f.kind != "player" else null)
@@ -1342,7 +1683,7 @@ func _actor_effect(f: Dictionary, entry: Dictionary, e: Dictionary, amount: floa
 			else:
 				_ai_mod(f, String(spec[0]), float(spec[1]) * amount)
 				if id in [49, 50] and amount > 0.0 and main.ai != null and f.get("node") != null:
-					main.ai.stop_combat(f.node)         # Calm: getAiSequence().stopCombat()
+					main.ai.clear_combat(f.node)        # Calm: getAiSequence().stopCombat()
 		FX_TURN_UNDEAD:
 			# tylko nieumarli (Creature::Undead = 2): ucieczka + wielkość
 			if f.kind != "creature" or int(f.rec.get("creature_type", -1)) != 2:
@@ -1357,7 +1698,7 @@ func _actor_effect(f: Dictionary, entry: Dictionary, e: Dictionary, amount: floa
 				e["invalid"] = true
 			elif amount >= lvl and main.ai != null and f.get("node") != null:
 				main.ai.stack(f.node, {"type": "follow", "target": "player" if c3.kind == "player" else String(c3.base),
-					"duration": 0, "commanded": true})
+					"duration": 0, "commanded": true}, false)      # AiFollow(…, commanded): bez anulowania innych pakietów
 		FX_CHARM:
 			if f.kind != "npc":
 				e["invalid"] = true
@@ -1372,6 +1713,9 @@ func _actor_effect(f: Dictionary, entry: Dictionary, e: Dictionary, amount: floa
 				_bound_item(f, id, true)
 			elif LATER.has(id):
 				unsupported[LATER[id]] = int(unsupported.get(LATER[id], 0)) + 1
+	if id in [FX_FIRE, FX_SHOCK, FX_FROST, FX_DAMAGE_HEALTH, FX_POISON, FX_DRAIN_HEALTH, FX_ABSORB_HEALTH, FX_SUN_DAMAGE] \
+			and f.kind == "player" and amount > 0.0:
+		main.hit_overlay(false)                       # MagicApplicationResult::mShowHit
 	if id in [FX_FIRE, FX_SHOCK, FX_FROST, FX_DAMAGE_HEALTH, FX_POISON, FX_DRAIN_HEALTH, FX_ABSORB_HEALTH, FX_SUN_DAMAGE]:
 		_check_death(f, entry)
 
@@ -1446,7 +1790,7 @@ func _ai_mod(f: Dictionary, setting: String, delta: float) -> void:
 		h.erase("ai_mod")
 
 ## summonCreature: stworzenie z GMST efektu (dane gry/modów) umieszczone 120 j. przed przywołującym
-## (safePlaceObject – bez wolnego miejsca: w miejscu przywołującego), AiFollow za przywołującym; → sid stworzenia
+## (safePlaceObject – za ścianą: inny kierunek), AiFollow za przywołującym; → sid stworzenia
 ## (referencja dynamiczna: zapis, zmiana komórki z przywołującym przez drzwi) albo "" (nie udało się).
 func summon_creature(id: int, summoner: Dictionary) -> String:
 	var cid := String(records.record("gmst", String(SUMMONS[id]).to_lower()).get("value", "")).to_lower()
@@ -1455,16 +1799,7 @@ func summon_creature(id: int, summoner: Dictionary) -> String:
 		return ""
 	var pos := MWCoords.godot_to_mw(n.global_position)
 	var rz := -float(n.rotation.y)
-	var fwd := Vector3(sin(rz), cos(rz), 0.0)
-	var place := pos + fwd * 120.0
-	var space: PhysicsDirectSpaceState3D = n.get_world_3d().direct_space_state if n.is_inside_tree() else null
-	if space != null:
-		var from: Vector3 = n.global_position + Vector3.UP * 0.9
-		var q := PhysicsRayQueryParameters3D.create(from, MWCoords.mw_to_godot(place) + Vector3.UP * 0.9)
-		q.collision_mask = MWCoords.MASK_WORLD
-		q.exclude = [n.get_rid()]
-		if not space.intersect_ray(q).is_empty():
-			place = pos                          # safePlaceObject: przeszkoda – w miejscu przywołującego
+	var place: Vector3 = main.scripts.game._safe_place(cid, pos, rz, 0, 120.0)
 	var key: String = ("int:" + String(main.interior).to_lower()) if not String(main.interior).is_empty() \
 			else String(main.db.exterior_key(MWCoords.cell_of(MWCoords.mw_to_godot(place))))
 	var sid: String = main.state.add_dynamic(cid, key, place, Vector3(0, 0, rz), 1)
@@ -1654,7 +1989,7 @@ func break_invisibility(f: Dictionary) -> void:
 
 func _check_death(f: Dictionary, entry: Dictionary) -> void:
 	var cb = _combat()
-	if float(cb.health(f)) <= 0.0 and not cb.is_dead(f):
+	if float(cb.health(f)) < 1.0 and not cb.is_dead(f):
 		var c := _caster_of(entry) if not entry.is_empty() else {}
 		main.on_actor_died(f, c)
 
@@ -1693,6 +2028,9 @@ func _purge_permanent(f: Dictionary, spell_type: int) -> void:
 		if own.size() != actor_spells(f).size():
 			var ast: Dictionary = _combat()._actor_state(f)
 			ast["spells"] = own
+			for x in actor_spells({"kind": f.kind, "sid": "", "base": f.base, "rec": f.rec}):
+				if int(records.record("spell", String(x)).get("spell_type", 0)) == spell_type:
+					_modify_base_spells(f, String(x), false)      # Spells::purge → SpellList::removeAll
 		return
 	var st: Dictionary = main.player_stats()
 	st["spells"] = (st.get("spells", []) as Array).filter(func(s):
@@ -1805,6 +2143,10 @@ func tick(f: Dictionary, dt: float) -> void:
 	_update_summons(f)
 	_cleanup(f)
 	sync_dynamic(f)
+	# [Game] classic calm spells behavior (domyślnie tak): póki Uspokojenie działa, walka przerywana co klatkę
+	if f.kind != "player" and f.get("node") != null and main.ai != null and main.ai.in_combat(f.node) \
+			and float(effects(f).get("49" if f.kind == "npc" else "50", 0.0)) > 0.0:
+		main.ai.clear_combat(f.node)
 
 ## Zmiana maksimum magii/kondycji (atrybuty, wzmocnienie maks. magii, ekwipunek) zachowuje stosunek wartości
 ## bieżącej do maksymalnej – CreatureStats::setAttribute / recalculateMagicka.
@@ -1936,16 +2278,20 @@ func cast_spell(caster: Dictionary, spell_id: String, touch := {}, roll := -1) -
 	var cost := spell_cost(sp) if typ == SPELL_SPELL else 0
 	var base := spell_base_chance(sp, caster)
 	var school := int(base.school)
-	if typ == SPELL_SPELL and magicka(caster) < float(cost):
+	if typ == SPELL_SPELL and magicka(caster) < float(cost) and not god(caster):
 		return {"success": false, "cost": cost, "message": _text("sMagicInsufficientSP", "You do not have enough magicka.")}
 	if typ == SPELL_POWER and not can_use_power(caster, spell_id):
 		return {"success": false, "message": _text("sPowerAlreadyUsed", "You have already used this power today.")}
 	break_invisibility(caster)               # CharacterController: rzucanie (także nieudane) zdejmuje niewidzialność
-	if cost > 0:
+	if cost > 0 and not god(caster):
 		set_magicka(caster, magicka(caster) - float(cost))
+		# World::startSpellCast: kondycja (w Morrowindzie oba GMST = 0)
+		var fl := float(cost) * (_gmst("fFatigueSpellBase", 0.0) + normalized_encumbrance(caster) * _gmst("fFatigueSpellMult", 0.0))
+		if fl != 0.0:
+			adjust_dynamic(caster, 2, -fl)
 	var chance := spell_chance(sp, caster, true, false)
 	var r := roll if roll >= 0 else roll100()
-	if float(r) >= chance:
+	if float(r) >= chance and not god(caster):
 		_fail_sound(school)
 		return {"success": false, "chance": chance, "cost": cost, "school": school,
 			"message": _text("sMagicSkillFail", "You failed to cast the spell.")}
@@ -1959,10 +2305,35 @@ func cast_spell(caster: Dictionary, spell_id: String, touch := {}, roll := -1) -
 	var src := {"id": spell_id.to_lower(), "name": String(sp.get("name", spell_id)), "kind": "spell"}
 	var list: Array = sp.get("effects", [])
 	inflict(caster, caster, src, by_range(list, RT_SELF), sp)
+	explode(list, RT_SELF, cast_hit_pos(caster, touch), caster, caster, src, sp)
 	if not touch.is_empty():
 		inflict(touch, caster, src, by_range(list, RT_TOUCH), sp)
+		explode(list, RT_TOUCH, cast_hit_pos(caster, touch), caster, touch, src, sp)
 	return {"success": true, "chance": chance, "cost": cost, "school": school, "bolt": by_range(list, RT_TARGET),
 		"source": src, "spell": sp, "message": ""}
+
+## World::castSpell – miejsce wybuchu czarów „na siebie” i „dotyk” (mHitPosition): 0,7 wysokości celu dotyku albo
+## stopy rzucającego (pozycja w Godocie; null – brak węzła).
+func cast_hit_pos(caster: Dictionary, target: Dictionary) -> Variant:
+	var t = _fighter_node(target) if not target.is_empty() else null
+	if t != null:
+		return t.global_position + Vector3(0, main._half_extents(t).z * 2.0 * 0.7 / MWCoords.UNITS_PER_METER, 0) \
+				if main.has_method("_half_extents") else t.global_position
+	var c = _fighter_node(caster)
+	return c.global_position if c != null else null
+
+func _fighter_node(f: Dictionary) -> Node3D:
+	var n = main.get("player") if f.get("kind", "") == "player" else f.get("node")
+	return n if n is Node3D and is_instance_valid(n) and n.is_inside_tree() else null
+
+## CastSpell::explodeSpell po inflict: efekty obszarowe danego zasięgu (main.explode_spell) – bez obszarów nic.
+func explode(list: Array, rng_type: int, at, caster: Dictionary, ignore: Dictionary, src: Dictionary, sp := {}, projectile := false, obj: Node = null) -> void:
+	if at == null or not main.has_method("explode_spell"):
+		return
+	for e in list:
+		if int(e.get("range", 0)) == rng_type and int(e.get("area", 0)) > 0:
+			main.explode_spell(by_range(list, rng_type), rng_type, at, caster, ignore, src, sp, projectile, obj)
+			return
 
 ## Trafienie pociskiem czaru (efekty „cel”) – walczący trafiony; obszar obsługuje main (explode).
 func bolt_hit(caster: Dictionary, target: Dictionary, source: Dictionary, list: Array, spell := {}) -> Dictionary:
@@ -2037,6 +2408,8 @@ func eat(f: Dictionary, id: String, roll := -1) -> Dictionary:
 		return {"success": false}
 	if f.kind == "player":
 		main.skill_used(SK_ALCHEMY, "alchemy_use")
+		if main.audio != null:
+			main.audio.play("Swallow")                 # ActionEat
 	var e := ingredient_effect(f, it.rec, roll)
 	if e.is_empty():
 		var msg := _text("sNotifyMessage50", "%s has no effect on you.").replace("%s", String(it.rec.get("name", it.id)))
@@ -2193,12 +2566,11 @@ func known_effect(f: Dictionary, index: int) -> bool:
 ## (klucze „efekt:argument” do opisu i filtra okna alchemii).
 func ingredient_known_effects(rec: Dictionary, skill: float) -> Array:
 	var out := []
-	var effs: Array = rec.get("effects", [])
 	var w := _gmst("fWortChanceValue", 15.0)
-	for i in mini(4, effs.size()):
+	for i in 4:
 		if skill < w * float(i + 1):
 			break
-		var e: Dictionary = effs[i]
+		var e := ingredient_slot(rec, i)
 		if int(e.get("effect", -1)) >= 0:
 			out.append(e)
 	return out
@@ -2341,42 +2713,55 @@ func use_item(caster: Dictionary, id: String, touch := {}) -> Dictionary:
 	if typ == ENCH_WHEN_USED:
 		var cost := effective_cast_cost(en, caster)
 		var ch := item_charge(caster, it.id, en)
-		if ch < float(cost):
+		if ch < float(cost) and not god(caster):
 			_fail_sound(school_skill(int((en.get("effects", [{}]) as Array)[0].get("effect", -1))) if not (en.get("effects", []) as Array).is_empty() else 11)
 			return {"success": false, "message": _text("sMagicInsufficientCharge", "The item does not have enough charge.")}
-		_set_item_charge(caster, it.id, ch - float(cost))
+		if not god(caster):
+			_set_item_charge(caster, it.id, ch - float(cost))
 		if caster.kind == "player":
 			main.skill_used(SK_ENCHANT, "enchant_use")
-	else:
+	elif not god(caster):
 		main.interaction.inventory.remove(sid, caster.rec, it.id, 1)
 	var src := {"id": it.id, "name": String(it.rec.get("name", it.id)), "kind": "enchantment"}
 	var list: Array = en.get("effects", [])
 	inflict(caster, caster, src, by_range(list, RT_SELF))
+	explode(list, RT_SELF, cast_hit_pos(caster, touch), caster, caster, src)
 	if not touch.is_empty():
 		inflict(touch, caster, src, by_range(list, RT_TOUCH))
+		explode(list, RT_TOUCH, cast_hit_pos(caster, touch), caster, touch, src)
 	return {"success": true, "bolt": by_range(list, RT_TARGET), "source": src, "spell": {}, "message": ""}
 
 ## Zaklęcie „przy uderzeniu” po trafieniu bronią (CastSpell::cast(item) z celem): broń biała – ładunek
 ## i postęp zaklinania; amunicja/broń rzucana – bez ładunku, efekty „na siebie” też na cel.
-func on_strike(att: Dictionary, vic: Dictionary, w: Dictionary, projectile := false) -> bool:
+## at – miejsce trafienia (Godot) dla efektów obszarowych; vic {} – pocisk trafił świat (tylko obszar).
+func on_strike(att: Dictionary, vic: Dictionary, w: Dictionary, projectile := false, at = null) -> bool:
 	var en := item_enchantment(w)
-	if en.is_empty() or int(en.get("type", -1)) != ENCH_WHEN_STRIKES or vic.is_empty():
+	if en.is_empty() or int(en.get("type", -1)) != ENCH_WHEN_STRIKES or (vic.is_empty() and not projectile):
 		return false
+	if at == null and not vic.is_empty():
+		at = cast_hit_pos(att, vic)
 	if not projectile:
 		var cost := effective_cast_cost(en, att)
 		var ch := item_charge(att, w.id, en)
-		if ch < float(cost):
+		if ch < float(cost) and not god(att):
 			if att.kind == "player":
 				main._toast(_text("sMagicInsufficientCharge", "The item does not have enough charge."), 2.0)
-			return false
-		_set_item_charge(att, w.id, ch - float(cost))
-		if att.kind == "player":
-			main.skill_used(SK_ENCHANT, "enchant_strike")
+				_fail_sound(school_skill(int((en.get("effects", [{}]) as Array)[0].get("effect", -1))) if not (en.get("effects", []) as Array).is_empty() else 11)
+			return true                          # applyOnStrikeEnchantment: przedmiot ma zaklęcie, choć bez ładunku
+		if not god(att):
+			_set_item_charge(att, w.id, ch - float(cost))
+	if att.get("kind", "") == "player":
+		main.skill_used(SK_ENCHANT, "enchant_strike")
 	var src := {"id": w.id, "name": String(w.rec.get("name", w.id)), "kind": "enchantment"}
 	var list: Array = en.get("effects", [])
-	inflict(vic if projectile else att, att, src, by_range(list, RT_SELF))
-	inflict(vic, att, src, by_range(list, RT_TOUCH))
-	inflict(vic, att, src, by_range(list, RT_TARGET))
+	var self_target := vic if projectile else att
+	if not self_target.is_empty():
+		inflict(self_target, att, src, by_range(list, RT_SELF))
+	explode(list, RT_SELF, at, att, self_target, src, {}, projectile)
+	for rt in [RT_TOUCH, RT_TARGET]:
+		if not vic.is_empty():
+			inflict(vic, att, src, by_range(list, rt))
+		explode(list, rt, at, att, vic, src, {}, projectile)
 	return true
 
 # --- kamienie dusz i pułapka dusz -------------------------------------------------------------------------

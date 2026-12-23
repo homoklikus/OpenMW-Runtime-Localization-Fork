@@ -1,0 +1,128 @@
+{
+ "name": "aud_cast_object",
+ "cell": "Seyda Neen",
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects",
+  ".ai"
+ ],
+ "tol": {
+  "fatigue[1]": 12
+ },
+ "frames": 20,
+ "setup": [
+  "player->Position -12288 -69632 120 0",
+  "fargoth->Position -12288 -69432 120 180",
+  "DisablePlayerControls",
+  "PlaceItem \"crate_01_falanaamo\" -12188 -69532 90 0"
+ ],
+ "custom_spells": {
+  "mwp_fort": {
+   "effects": [
+    {
+     "effect": 80,
+     "min": 50,
+     "max": 50,
+     "duration": 60,
+     "range": 0,
+     "area": 0
+    }
+   ]
+  },
+  "mwp_dmg": {
+   "effects": [
+    {
+     "effect": 25,
+     "min": 30,
+     "max": 30,
+     "duration": 1,
+     "range": 2,
+     "area": 0
+    }
+   ]
+  },
+  "mwp_mix": {
+   "effects": [
+    {
+     "effect": 3,
+     "min": 20,
+     "max": 20,
+     "duration": 60,
+     "range": 0,
+     "area": 0
+    },
+    {
+     "effect": 45,
+     "min": 1,
+     "max": 1,
+     "duration": 40,
+     "range": 1,
+     "area": 0
+    },
+    {
+     "effect": 25,
+     "min": 10,
+     "max": 10,
+     "duration": 1,
+     "range": 2,
+     "area": 0
+    }
+   ]
+  },
+  "mwp_area": {
+   "effects": [
+    {
+     "effect": 25,
+     "min": 15,
+     "max": 15,
+     "duration": 1,
+     "range": 2,
+     "area": 20
+    }
+   ]
+  }
+ },
+ "seconds": 5,
+ "actors": [
+  "fargoth"
+ ],
+ "after": [
+  [
+   4,
+   "\"crate_01_falanaamo\"->Cast \"mwp_dmg\" fargoth"
+  ],
+  [
+   4,
+   "\"crate_01_falanaamo\"->Cast \"mwp_fort\" player"
+  ],
+  [
+   40,
+   "\"crate_01_falanaamo\"->ExplodeSpell \"mwp_area\""
+  ]
+ ],
+ "after_s": [
+  [
+   4.0,
+   "set h1 to fargoth->GetHealth"
+  ],
+  [
+   4.0,
+   "set h2 to player->GetHealth"
+  ]
+ ],
+ "vars": [
+  [
+   "float",
+   "h1"
+  ],
+  [
+   "float",
+   "h2"
+  ],
+  [
+   "float",
+   "h3"
+  ]
+ ]
+}

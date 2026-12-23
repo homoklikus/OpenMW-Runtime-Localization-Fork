@@ -53,6 +53,10 @@ static func world_path(root: String, rel: String) -> String:
 			return q
 	return p
 
+## Plik zasobu (rel względem katalogu danych) – z profilu albo z konwersji bazowej.
+func resolve_path(rel: String) -> String:
+	return MWModelCache.resolve_root(data_root, rel).path_join(rel)
+
 func wpath(rel: String) -> String:
 	return world_path(data_root, rel)
 
@@ -92,6 +96,23 @@ func find_cell(key: String) -> Dictionary:
 var _index_by_key := {}
 var _index_by_key_src = null
 var _index_by_key_size := -1
+
+var _ext_names = null
+
+## WorldModel::findCell dla świata zewnętrznego: klucz pierwszej komórki o nazwie (albo nazwie regionu) name; „” – brak.
+func find_exterior_by_name(name: String) -> String:
+	if _ext_names == null:
+		_ext_names = {}
+		for c in _index:
+			var k := String(c["key"])
+			if not k.begins_with("ext:"):
+				continue
+			var nm = c.get("name")
+			var rg = c.get("region")
+			for x in ([nm] if nm is String and not (nm as String).is_empty() else ([rg] if rg is String else [])):
+				if not _ext_names.has(String(x).to_lower()):
+					_ext_names[String(x).to_lower()] = k
+	return String(_ext_names.get(name.to_lower(), ""))
 
 func exterior_key(g: Vector2i) -> String:
 	return "ext:%d,%d" % [g.x, g.y]
@@ -135,7 +156,7 @@ func _created_object(id: String) -> Dictionary:
 				if glb.ends_with(".nif"):
 					glb = glb.substr(0, glb.length() - 4) + ".glb"
 				o["glb"] = glb
-				o["glb_ok"] = FileAccess.file_exists(data_root.path_join(glb))
+				o["glb_ok"] = FileAccess.file_exists(resolve_path(glb))
 		if file == "npc":
 			# obiekt NPC – wygląd z rekordu (rasa, głowa, włosy; części ciała buduje MWActorVisual)
 			o.erase("glb")
@@ -146,7 +167,7 @@ func _created_object(id: String) -> Dictionary:
 		elif file == "creature" and o.has("glb"):
 			# animacje stworzenia: x<model>.anim.json obok modelu (jak eksport obiektów konwertera)
 			var an := String(o.glb).get_base_dir().path_join("x" + String(o.glb).get_file().get_basename() + ".anim.json")
-			if FileAccess.file_exists(data_root.path_join(an)):
+			if FileAccess.file_exists(resolve_path(an)):
 				o["anim"] = an
 		o["type"] = CREATED_TYPES.get(file, String(o.get("type", "MISC")))
 		o["id"] = id
@@ -157,14 +178,59 @@ func _created_object(id: String) -> Dictionary:
 		return o
 	return {}
 
+var record_lookup := Callable()        # (plik rekordów, id) → rekord – ustawia main (MWActorVisual.record)
+var _record_objects := {}
+
+## Obiekt z rekordu, którego nie ma w objects.json (eksport < 32 zawiera tylko obiekty umieszczone w komórkach):
+## przedmioty z ekwipunków i list poziomowanych, stworzenia i NPC stawiani skryptem – model z konwersji.
+func _record_object(id: String) -> Dictionary:
+	if _record_objects.has(id):
+		return _record_objects[id]
+	var o := {}
+	if record_lookup.is_valid() and not id.is_empty():
+		for file in RECORD_TYPES:
+			var rec: Dictionary = record_lookup.call(file, id)
+			if rec.is_empty():
+				continue
+			o = {"type": RECORD_TYPES[file], "id": String(rec.get("id", id)), "name": String(rec.get("name", id)), "source": String(rec.get("source", ""))}
+			for k in ["model", "script", "race", "head", "hair", "open_sound", "close_sound"]:
+				if rec.get(k) != null and String(rec[k]) != "":
+					o[k] = rec[k]
+			if o.has("model") and file != "npc":
+				var glb := String(o.model).replace("\\", "/").to_lower().strip_edges()
+				if not glb.begins_with("meshes/"):
+					glb = "meshes/" + glb
+				glb = glb.get_basename() + ".glb"
+				o["glb"] = glb
+				o["glb_ok"] = FileAccess.file_exists(resolve_path(glb))
+				var an := glb.get_base_dir().path_join("x" + glb.get_file().get_basename() + ".anim.json")
+				if FileAccess.file_exists(resolve_path(an)):
+					o["anim"] = an
+			if file == "light":
+				var fl := int(rec.get("flags", 0))
+				o["light"] = {"radius": rec.get("radius", 0), "color": (rec.get("color", [255, 255, 255]) as Array).slice(0, 3), "flags": fl,
+					"time": rec.get("time", -1), "negative": fl & 4 != 0, "flicker": fl & 8 != 0, "pulse": fl & 0x80 != 0,
+					"off_default": fl & 0x20 != 0, "carry": fl & 2 != 0}
+			break
+	_record_objects[id] = o
+	return o
+
+const RECORD_TYPES := {"weapon": "WEAP", "armor": "ARMO", "clothing": "CLOT", "book": "BOOK", "misc": "MISC", "ingredient": "INGR",
+	"potion": "ALCH", "apparatus": "APPA", "lockpick": "LOCK", "probe": "PROB", "repair": "REPA", "light": "LIGH", "creature": "CREA",
+	"npc": "NPC_", "container": "CONT", "activator": "ACTI", "door": "DOOR"}
+
 ## Identyfikatory wszystkich obiektów (Console::listNames – ESMStore::listIdentifier).
 func object_ids() -> Array:
 	return _objects.keys()
 
 func get_object(base_id: String) -> Dictionary:
 	var o: Dictionary = _objects.get(base_id.to_lower(), {})
-	if o.is_empty() and (not created.is_empty() or base_id.contains("@")):
-		return _created_object(base_id.to_lower())
+	if o.is_empty():
+		if not created.is_empty() or base_id.contains("@"):
+			var c := _created_object(base_id.to_lower())
+			if not c.is_empty():
+				return c
+		return _record_object(base_id.to_lower())
 	var ov: Dictionary = object_overrides().get(base_id.to_lower(), {})
 	if ov.is_empty():
 		return o

@@ -15,7 +15,7 @@ extends RefCounted
 const TYPE_OF := {"NPC_": "NPC", "CREA": "Creature", "ARMO": "Armor", "BOOK": "Book", "CLOT": "Clothing",
 	"INGR": "Ingredient", "LIGH": "Light", "MISC": "Miscellaneous", "ALCH": "Potion", "WEAP": "Weapon",
 	"APPA": "Apparatus", "LOCK": "Lockpick", "PROB": "Probe", "REPA": "Repair", "CONT": "Container", "DOOR": "Door",
-	"ACTI": "Activator", "STAT": "Static"}
+	"ACTI": "Activator", "STAT": "Static", "LEVC": "LevelledCreature"}
 const KIND_TYPE := {"weapon": "Weapon", "armor": "Armor", "clothing": "Clothing", "book": "Book",
 	"misc": "Miscellaneous", "apparatus": "Apparatus", "lockpick": "Lockpick", "probe": "Probe", "repair": "Repair",
 	"light": "Light", "potion": "Potion", "ingredient": "Ingredient"}
@@ -295,7 +295,7 @@ func jail_time_served(actor: String, days: int) -> void:
 ## LuaManager::actorDied: zdarzenie lokalne „Died”
 func actor_died(sid: String) -> void:
 	if enabled:
-		runtime.actor_died(sid)
+		runtime.actor_died(_alias(sid))
 
 ## LuaManager::savePermanentStorage (OMW::Engine przy wyjściu)
 func save_permanent_storage() -> void:
@@ -375,12 +375,12 @@ func sync_scene() -> void:
 	for sid in _active.keys():
 		if not now.has(sid):
 			_active.erase(sid)
-			runtime.object_removed(sid)
+			runtime.object_removed(_alias(sid))
 	for sid in now:
 		if not _active.has(sid):
 			_active[sid] = _type_of(sid)
 			var base := String(_nodes[sid].get_meta("mw_base", "")).to_lower()
-			runtime.object_added(sid, _type_of_base(base), base)
+			runtime.object_added(_alias(sid), _type_of_base(base), base)
 
 var _nodes_version := 0
 var _scene_version := -1
@@ -464,7 +464,7 @@ func game_time() -> float:
 
 func on_activated(sid: String, actor: String) -> void:
 	if enabled and not sid.is_empty():
-		runtime.object_activated(sid, actor)
+		runtime.object_activated(_alias(sid), _alias(actor))
 
 func save_state() -> Dictionary:
 	if not enabled:
@@ -482,6 +482,11 @@ func load_state(d: Dictionary) -> void:
 	loose = (d.get("loose", {}) as Dictionary).duplicate(true)
 	_next_lua = int(d.get("next_lua", 1))
 	_rebuild_inv_alias()
+	placed_alias.clear()
+	for lid in loose:                                      # obiekty z createObject stojące w świecie zachowują tożsamość
+		var pl = (loose[lid] as Dictionary).get("placed")
+		if pl is String and main.state.dynamic.has(pl):
+			placed_alias[pl] = lid
 	# LuaManager::readRecord przed World::setupPlayer: kontener gracza z zapisu, potem setupPlayer (bez autostartu)
 	runtime.load(_b64_to_bytes(d.get("scripts", {})))
 	_ensure_player()
@@ -536,7 +541,7 @@ func _owner_rec(owner: String) -> Dictionary:
 	var t := _type_of_base(base)
 	if t == "":
 		return {}
-	return _record(TYPE_RECORD_FILE[t], base)
+	return _record(TYPE_RECORD_FILE[t], base) if TYPE_RECORD_FILE.has(t) else {}
 
 func _base_of(sid: String) -> String:
 	if sid == "player":
@@ -545,6 +550,8 @@ func _base_of(sid: String) -> String:
 		return MWInventory.base_id(String(loose.get(sid, {}).get("base", "")))
 	if sid.begins_with("inv|"):
 		return main.interaction.inventory.base_id(sid.get_slice("|", 2))
+	if sid.begins_with("lev|"):
+		return String(main.base_ref(sid.substr(4)).get("base", "")).to_lower()
 	if sid.begins_with("dyn#"):
 		return MWInventory.base_id(_stack_base(sid))     # bez stanu egzemplarza („id#c:N”, „id@dusza”)
 	return _stack_base(sid)
@@ -579,6 +586,8 @@ func _stack_id(sid: String) -> String:
 ## Pola dodatkowe referencji (zamek, pułapka, klucz, liczba, cel drzwi) – z węzła albo z danych komórki, której port
 ## nie ma we wczytanych (world.getCellByName(...):getAll – CellStore wczytany bez sceny).
 func _ref_extra(sid: String) -> Dictionary:
+	if sid.begins_with("inv|") or sid.begins_with("lua#"):
+		return main.state.owned_extra(sid, {})
 	_rebuild_nodes()
 	var n = _nodes.get(sid)
 	if n != null and is_instance_valid(n):
@@ -586,11 +595,13 @@ func _ref_extra(sid: String) -> Dictionary:
 	var r: Dictionary = main.base_ref(sid) if main.has_method("base_ref") else {}
 	if r.is_empty():
 		r = main.state.refs.get(sid, {}).get("ref", {})
-	return r.get("extra", {})
+	return main.state.owned_extra(sid, r.get("extra", {}))
 
 func _type_of(sid: String) -> String:
 	if sid == "player":
 		return "Player"
+	if sid.begins_with("lev|"):                          # lista, z której powstało stworzenie w tej samej referencji
+		return "LevelledCreature" if not main.base_ref(sid.substr(4)).is_empty() else ""
 	if sid.begins_with("inv|") or sid.begins_with("lua#"):
 		var it: Dictionary = _inv().item(sid.get_slice("|", 2) if sid.begins_with("inv|") else _base_of(sid))
 		if not it.is_empty():
@@ -610,7 +621,17 @@ func _fighter(sid: String) -> Dictionary:
 		return {}
 	if sid == "player":
 		return main.combat.player_fighter()
-	return main.fighter_by_sid(sid)
+	var f: Dictionary = main.fighter_by_sid(sid)
+	if not f.is_empty() or main.interaction == null:
+		return f
+	# aktor spoza wczytanych komórek (cell:getAll): statystyki, czary i ekwipunek z rekordu i stanu gry, bez węzła –
+	# w OpenMW obiekty każdego CellStore mają te same właściwości, co w scenie
+	var t := _type_of(sid)
+	if t != "NPC" and t != "Creature":
+		return {}
+	var base := _base_of(sid)
+	return {"kind": "npc" if t == "NPC" else "creature", "sid": sid, "base": base, "node": null,
+		"rec": _record(TYPE_RECORD_FILE[t], base)}
 
 func _inv_items(owner: String) -> Array:
 	var inv = _inv()
@@ -618,6 +639,9 @@ func _inv_items(owner: String) -> Array:
 		return []
 	if owner == "player":
 		return main.state.inventory("player")
+	# pojemnik jeszcze nieotwierany (isResolved = false): Lua widzi tylko przedmioty stałe (fillNonRandom)
+	if not main.state.has_inventory(owner) and _type_of(owner) == "Container":
+		return inv.unresolved_contents(_owner_rec(owner))
 	return inv.contents(owner, _owner_rec(owner))
 
 func _cell_id(key: String) -> String:
@@ -815,7 +839,7 @@ func lua_call(op: String, args: Array) -> Variant:
 			if String(args[0]) == "player":
 				return bool(main.player_stats().get("has_died", false)) and String(main.game_state) == "ended"
 			var fd2 := _fighter(String(args[0]))
-			return not fd2.is_empty() and bool(main.combat._actor_state(fd2).get("has_died", false))
+			return not fd2.is_empty() and main.combat.is_dead(fd2) and not bool((main.state.actors.get(String(args[0]), {}) as Dictionary).get("death_pending", false))
 		"actor.canMove":
 			# Class::getMaxSpeed > 0: martwy, sparaliżowany albo powalony – 0
 			var fc := _fighter(String(args[0]))
@@ -825,9 +849,27 @@ func lua_call(op: String, args: Array) -> Variant:
 				return false
 			return main.magic == null or float(main.magic.magnitude_of(fc, 45)) <= 0.0      # Paralyze
 		"door.isTeleport":
+			return _ref_extra(String(args[0])).get("door_dest") is Dictionary
+		"obj.owner":
+			# CellRef::getOwner/getFaction (brak – nil), getFactionRank < 0 – nil, inaczej od 1
+			var oex := _ref_extra(String(args[0]))
+			var ov = oex.get(String(args[1]))
+			if String(args[1]) == "faction_rank":
+				return int(ov) + 1 if ov != null and int(ov) >= 0 else null
+			return String(ov).to_lower() if ov != null and not String(ov).is_empty() else null
+		"obj.setOwner":
+			var ok_: String = String(args[1])
+			var val = args[2] if args.size() > 2 else null
+			if ok_ != "faction_rank" and val != null:
+				val = String(val).to_lower()
+				if _record("npc" if ok_ == "owner" else "faction", val).is_empty():
+					return _err("Invalid owner record id" if ok_ == "owner" else "Invalid owner faction id")
+			main.state.set_ref_owner(String(args[0]), ok_, val if val != null else "")
 			_rebuild_nodes()
-			var dn = _nodes.get(String(args[0]))
-			return dn != null and not (MWTravel.door_destination(dn) as Dictionary).is_empty()
+			var on = _nodes.get(String(args[0]))
+			if on != null and is_instance_valid(on):
+				on.set_meta("mw_extra", main.state.owned_extra(String(args[0]), main.interaction.extra_of(on)))
+			return null
 		"lockable.isLocked":
 			return main.state.is_locked(String(args[0]), int(_ref_extra(String(args[0])).get("lock_level", 0)))
 		"lockable.key", "lockable.trap":
@@ -1084,6 +1126,16 @@ func _obj_info(sid: String):
 		if l.has("cell"):                                 # split: kopia w bieżącej komórce (wyłączona)
 			i["cell"] = l.cell
 		return i
+	if sid.begins_with("lev|"):
+		var lr: Dictionary = main.base_ref(sid.substr(4))
+		i.position = lr.mw.pos
+		i.rotation = lr.mw.rot
+		i.scale = float(lr.mw.get("scale", 1.0))
+		i["startingPosition"] = lr.mw.pos
+		i["startingRotation"] = lr.mw.rot
+		i["cell"] = _cell_id(String(main.base_ref_cell(sid.substr(4))))
+		i["deleted"] = false
+		return i
 	if sid.begins_with("inv|"):
 		var owner := sid.get_slice("|", 1)
 		var c := _stack_count(owner, sid.get_slice("|", 2))
@@ -1109,6 +1161,8 @@ func _obj_info(sid: String):
 		var mw: Dictionary = main.state.refs.get(sid, {}).get("mw", r.get("mw", {}))
 		if mw.has("rot"):
 			i.rotation = mw.rot
+		if i.actor and n is CharacterBody3D:              # AI obraca węzeł aktora (RefData::getPosition)
+			i.rotation = [float(i.rotation[0]), 0.0, -(n as Node3D).rotation.y]
 		i.scale = float(mw.get("scale", 1.0))
 		i["cell"] = _cell_id(String(_node_cell.get(sid, "")))
 	elif se.has("cell"):
@@ -1215,7 +1269,7 @@ func _activate_by(sid: String, actor: String) -> void:
 	if n != null and actor == "player":
 		main.activate(n)
 	elif sid != "":
-		runtime.object_activated(sid, actor)
+		runtime.object_activated(_alias(sid), _alias(actor))
 
 ## GameObject:split – nowy obiekt (poza komórkami, jak „draft cell”) z liczbą count tego samego rekordu.
 func _split(sid: String, count: int) -> Variant:
@@ -1238,13 +1292,14 @@ func _teleport(sid: String, cell_id: String, p: Array, rot, on_ground: bool) -> 
 	if sid == "player":
 		var key := _cell_key(cell_id)
 		if key != _player_cell_key():
+			var t := Transform3D(Basis(Vector3.UP, -deg_to_rad(0.0 if is_nan(rz) else rz)), MWCoords.mw_to_godot(pos))
 			if key.begins_with("int:"):
-				main.travel_to_cell(key.substr(4), pos, 0.0 if is_nan(rz) else rz)
+				var nm := String(main.db.find_cell(key).get("name", ""))
+				main.travel({"cell_key": key, "cell_name": nm if not nm.is_empty() else key.substr(4), "transform": t, "no_snap": not on_ground})
 			else:
-				var t := Transform3D(Basis(Vector3.UP, -deg_to_rad(0.0 if is_nan(rz) else rz)), MWCoords.mw_to_godot(pos))
-				main.travel({"cell_key": "", "cell_name": "", "transform": t})
+				main.travel({"cell_key": "", "cell_name": "", "transform": t, "no_snap": not on_ground})
 		else:
-			main.script_host._move({"sid": "player", "node": main.player}, pos, rz)
+			main.script_host._move({"sid": "player", "node": main.player}, pos, rz, "", on_ground)
 		runtime.object_teleported(sid)
 		return null
 	if sid.begins_with("lua#"):
@@ -1254,6 +1309,10 @@ func _teleport(sid: String, cell_id: String, p: Array, rot, on_ground: bool) -> 
 		var key2 := _cell_key(cell_id)
 		var r3: Vector3 = Vector3(float(rot[0]), float(rot[1]), float(rot[2])) if rot is Array else Vector3.ZERO
 		var dsid: String = main.state.add_dynamic(String(l.base), key2, pos, r3, int(l.get("count", 1)))
+		if main.state.refs.get(sid, {}).has("own"):      # własność ustawiona przed położeniem
+			main.state._entry(dsid)["own"] = main.state.refs[sid].own
+			main.state.refs.erase(sid)
+			main.state.ref_changed.emit(dsid)
 		l["deleted"] = true
 		l["placed"] = dsid
 		placed_alias[dsid] = sid
@@ -1276,12 +1335,14 @@ func _teleport(sid: String, cell_id: String, p: Array, rot, on_ground: bool) -> 
 		# World::moveObject do innej komórki – ten sam obiekt (sid), węzeł w komórce docelowej (gdy wczytana)
 		main.move_ref_to_cell(sid, dest, pos, r0, main.script_host.ref_scale({"sid": sid, "node": n}))
 		_dirty = true
-		runtime.object_teleported(sid)
+		runtime.object_teleported(_alias(sid))
 		return null
 	main.state.set_ref_mw(sid, pos, r0, main.script_host.ref_scale({"sid": sid, "node": n}))
 	if n != null and is_instance_valid(n):
 		(n as Node3D).global_position = MWCoords.mw_to_godot(pos)
-	runtime.object_teleported(sid)
+		if n.has_meta("mw_actor"):
+			main.script_host._place_node({"sid": sid, "node": n}, pos, r0, on_ground)   # adjustPosition(newPtr, true)
+	runtime.object_teleported(_alias(sid))
 	return null
 
 ## teleport przedmiotu z inwentarza: nowy obiekt w komórce (World::placeObject), stos w kontenerze zmniejszony
@@ -1306,7 +1367,7 @@ func _active_actors() -> Array:
 	var out := ["player"]
 	for sid in _active:
 		if _active[sid] in ["NPC", "Creature"]:
-			out.append(sid)
+			out.append(_alias(sid))
 	return out
 
 func _inv_list(owner: String, tname) -> Array:
@@ -1431,7 +1492,7 @@ func _try_equip(slot: int, v: Dictionary, have: Dictionary, used: Dictionary, re
 
 func _npc_factions(sid: String) -> Array:
 	if sid == "player":
-		return main.dialogue.player_factions().keys() if main.dialogue != null else []
+		return main.dialogue.member_factions().keys() if main.dialogue != null else []
 	var rec := _owner_rec(sid)
 	var fac := String(rec.get("faction", "")).to_lower()
 	return [fac] if fac != "" else []
@@ -1781,9 +1842,18 @@ func _cell_objects(id: String, tname) -> Array:
 	for sid in _node_cell:
 		if _node_cell[sid] != key or int(pending_counts.get(sid, 1)) == 0:   # LiveCellRef::isDeleted – liczba 0
 			continue
+		if MWCellBuilder.is_hidden_marker(_base_of(sid)):    # getLiveCellRefType: znacznik – inny typ niż rekord
+			continue
 		if tname != null and _type_of(sid) != String(tname) and not (String(tname) == "NPC" and _type_of(sid) == "Player"):
 			continue
 		out.append(_alias(sid))
+	if main.loaded.has(key) and (tname == null or String(tname) == "LevelledCreature"):
+		# CreatureLevList zostaje w komórce obok stworzenia, które z niej powstało (w porcie – jedna referencja)
+		for r in main.db.get_cell(key).get("refs", []):
+			var ls := String(r.get("sid", ""))
+			if _node_cell.has(ls) and String(main.db.get_object(String(r.get("base", ""))).get("type", "")) == "LEVC" \
+					and _type_of(ls) != "LevelledCreature":
+				out.append("lev|" + ls)
 	if not main.loaded.has(key):
 		for sid in _far_objects(key):
 			if tname == null or _type_of(sid) == String(tname):
@@ -1799,10 +1869,12 @@ func _far_objects(key: String) -> Array:
 	main.far_cells[key] = true
 	var refs: Dictionary = main.state.refs
 	if not main.db.find_cell(key).is_empty():
-		for r in main.db.get_cell(key).get("refs", []):
+		var list: Array = main.db.get_cell(key).get("refs", [])
+		for r in list:
 			var sid := String(r.get("sid", ""))
+			main._base_ref_cache[sid] = [r, key, list]      # odczyty właściwości bez szukania po wszystkich komórkach
 			var e: Dictionary = refs.get(sid, {})
-			if sid != "" and not bool(e.get("deleted", false)) and (not e.has("cell") or String(e.cell) == key):
+			if sid != "" and not MWCellBuilder.is_hidden_marker(String(r.get("base", ""))) and not bool(e.get("deleted", false)) and (not e.has("cell") or String(e.cell) == key):
 				out.append(sid)
 	for sid in refs:
 		var e: Dictionary = refs[sid]

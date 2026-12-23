@@ -235,10 +235,8 @@ func tick(dt: float, local_refs: Array) -> void:
 			stop(id)                        # GlobalScripts::run: błąd → mRunning = false
 	activated.clear()
 	cell_changed = false
-	# World::update: „podróż” trwa jedną klatkę skryptów; „więzienie” – do zamknięcia okna więzienia (tu: klatka)
+	# World::update: „podróż” trwa jedną klatkę skryptów; „więzienie” kończy mw_jail_screen.gd (koniec trybu GM_Jail)
 	state.player.erase("traveling")
-	state.player.erase("in_jail")
-	state.player.erase("go_to_jail")
 
 ## Przedmiot przeszedł ze świata do gracza: zmienne lokalne skryptu idą z nim (RefData przenoszone z obiektem).
 func item_to_player(from_sid: String, item_id: String) -> void:
@@ -316,7 +314,36 @@ func run(c: Ctx) -> void:
 			compile_failed[c.scr.to_lower()] = true
 			_err("script compiling failed: %s (%s)" % [c.scr, String(sc.errors[0])])
 		return
+	if not _refs_known(c.scr, sc):
+		return
 	_exec(sc.get("body", []), c)
+
+## Compiler::LineParser/ExprParser: „obiekt->…” z identyfikatorem spoza danych gry (CompilerContext::isId) – błąd
+## kompilacji całego skryptu („Unexpected name”), skrypt się nie wykonuje. Sprawdzane raz na skrypt (zależy od
+## zestawu modów, więc nie w konwerterze).
+func _refs_known(scr: String, rec: Dictionary) -> bool:
+	var k := scr.to_lower()
+	if not _ref_check.has(k):
+		var bad := _unknown_ref(rec.get("body", []))
+		_ref_check[k] = bad
+		if not bad.is_empty():
+			compile_failed[k] = true
+			_err("script compiling failed: %s (Unexpected name \"%s\")" % [scr, bad])
+	return String(_ref_check[k]).is_empty()
+
+var _ref_check := {}
+
+func _unknown_ref(n) -> String:
+	if not n is Array:
+		return ""
+	if n.size() == 4 and n[0] is String and String(n[0]) == "call" and n[1] is String and not String(n[1]).is_empty() \
+			and String(n[1]).to_lower() != "player" and not known_id(String(n[1])) and records.record("script", String(n[1])).is_empty():
+		return String(n[1])
+	for x in n:
+		var r := _unknown_ref(x)
+		if not r.is_empty():
+			return r
+	return ""
 
 func _exec(body: Array, c: Ctx) -> void:
 	for st in body:
@@ -661,17 +688,27 @@ func _magic_function(fname: String, t: Dictionary, args: Array, c: Ctx):
 	var mg = m.magic
 	match fname:
 		"geteffect":
-			return 1.0 if mg.magnitude_of(f, _effect_index(_str(args, 0))) > 0.0 else 0.0
+			# OpGetEffect: działające czary (także stałe – choroby, zdolności, ekwipunek), nie wielkość z mapy efektów
+			# (SetWaterBreathing itd. nie liczą się)
+			var ex := _effect_index(_str(args, 0))
+			for sp in mg.all_active(f):
+				for e in sp.get("effects", []):
+					if int(e.get("effect", -1)) == ex and bool(e.get("applied", false)):
+						return 1.0
+			return 0.0
 		"getspelleffects":
 			var spid := _str(args, 0).to_lower()
-			for sp in mg.active(f):
-				if String(sp.get("id", "")) == spid:
+			var en: bool = not records.record("enchantment", spid).is_empty()       # isEnchantmentActive
+			for sp in mg.all_active(f):
+				var aid := String(sp.get("id", "")).to_lower()
+				if aid == spid or (en and String(mg.item_enchantment(game.interaction.inventory.item(aid)).get("id", "")).to_lower() == spid):
 					return 1.0
 			return 0.0
 		"cast", "explodespell":
 			var spid2 := _str(args, 0).to_lower()
 			var sp2: Dictionary = records.record("spell", spid2)
 			if sp2.is_empty():
+				_err("%s: %s – spellcasting failed: cannot find spell \"%s\"" % [c.scr, fname, spid2])
 				return null
 			if f.get("kind", "") == "player":
 				# OpCast/OpExplodeSpell dla gracza: tylko wybór czaru (Player::setSelectedSpell)
@@ -1020,13 +1057,8 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 				sp.erase(spid)
 				game.main.player_stats()["spells"] = sp
 			else:
-				# NPC/stworzenie: lista zaklęć w stanie aktora (Spells::remove)
-				var ast: Dictionary = game.main.combat._actor_state(fs)
-				if not ast.get("spells") is Array:
-					ast["spells"] = (fs.rec.get("spells", []) as Array).map(func(x): return String(x).to_lower())
-				ast.spells.erase(spid)
 				if game.main.magic != null:
-					game.main.magic.sync_dynamic(fs)
+					game.main.magic.remove_spell(fs, spid)
 			if fs.kind == "npc":
 				game.main.update_vampire_visual(fs)
 			return null
@@ -1138,6 +1170,9 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 			var who := String(t8.sid)
 			var rec := _inv_record(t8)
 			var item := _str(args, 0).to_lower()
+			# OpAddItem, OpRemoveItem, OpGetItemCount: złoto o większym nominale to gold_001, bez przeliczania liczby
+			if item in ["gold_005", "gold_010", "gold_025", "gold_100"]:
+				item = "gold_001"
 			var inv = game.interaction.inventory
 			# ContainerStore::count/remove po RefId: kamień dusz z duszą („id@stworzenie” w Godocie) to ten sam
 			# przedmiot co pusty – liczony i usuwany razem z nim
@@ -1149,13 +1184,31 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 				for vid in variants:
 					total += inv.count_of(who, rec, vid)
 				return float(total)
+			# OpAddItem / OpRemoveItem: nieznany identyfikator – komunikat w konsoli, bez błędu; ujemna liczba jako uint16
+			if not known_id(item):
+				_console_report("Failed to %s item '%s': unknown ID" % ["add" if fname == "additem" else "remove", item])
+				return null
 			var n := int(_num(args, 1, c, 1))
-			var g: Array = game.interaction.normalize_gold(item, n)
+			if n < 0:
+				n = n & 0xFFFF
+			if n == 0:
+				return null
+			var lev: Dictionary = records.record("leveleditem", item)
+			if fname == "additem" and lev.is_empty() and inv.item(item).is_empty():
+				_fail(c, "%s: AddItem – obiektu %s nie można włożyć do pojemnika" % [c.scr, item])
+				return null
+			if _base_inventory_call(fname, t8, ref != null, rec, item, n, not lev.is_empty()):
+				return null
 			if fname == "additem":
-				inv.add(who, rec, g[0], g[1])
+				if not lev.is_empty():
+					_add_random(who, rec, item, n)
+				else:
+					inv.add(who, rec, item, n)
+				if who == "player":
+					_dialogue_note("sNotifyMessage60" if n == 1 else "sNotifyMessage61", item, n)
 			else:
-				var left: int = g[1]
-				for vid in ([g[0]] + variants.slice(1)):
+				var left: int = n
+				for vid in ([item] + variants.slice(1)):
 					var have: int = inv.count_of(who, rec, vid)
 					var k := mini(have, left)
 					if k > 0:
@@ -1163,8 +1216,13 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 						left -= k
 					if left <= 0:
 						break
+				if who == "player" and n - left > 0:
+					_dialogue_note("sNotifyMessage63" if n - left > 1 else "sNotifyMessage62", item, n - left)
 			return null
 		"placeatpc", "placeatme", "placeitem":
+			if not known_id(_str(args, 0)):
+				_fail(c, "%s: %s – failed to create manual cell ref for %s (unknown ID)" % [c.scr, fname, _str(args, 0)])
+				return null
 			game.script_place(fname, _str(args, 0), int(_num(args, 1, c, 1)), _target(ref, c), args, c, self)
 			return null
 		# --- pozycja i obrót (jednostki i stopnie Morrowinda)
@@ -1177,7 +1235,7 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 			game.script_set_transform(_target(ref, c), fname, args, c, self)
 			return null
 		"rotate", "rotateworld":
-			game.script_rotate(_target(ref, c), _str(args, 0).to_lower(), _num(args, 1, c) * delta)
+			game.script_rotate(_target(ref, c), _str(args, 0).to_lower(), _num(args, 1, c) * delta, fname == "rotateworld")
 			return null
 		"getdistance":
 			var a := _target(ref, c)
@@ -1281,8 +1339,8 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 				race = String(records.record("npc", String(tr.get("base", ""))).get("race", ""))
 			return 1.0 if race.to_lower() == _str(args, 0).to_lower() else 0.0
 		"getcurrentweather":
-			var wi: int = game.WEATHER_NAMES.find(String(game.envr.weather).to_lower())
-			return float(maxi(wi, 0))
+			# getWeather(): pogoda bieżąca – w trakcie przejścia jeszcze poprzednia
+			return float(game.envr.wm.current) if game.envr != null and game.envr.get("wm") != null else 0.0
 		"playgroup", "loopgroup":
 			# PlayGroup grupa [tryb] (pętle: UINT_MAX); LoopGroup grupa pętle [tryb] (animationextensions.cpp)
 			if fname == "playgroup":
@@ -1326,21 +1384,31 @@ func _actor_holder(t: Dictionary) -> Dictionary:
 ## OpCast/OpExplodeSpell dla obiektu (nie aktora): CastSpell z mAlwaysSucceed – efekty „na siebie” na obiekt,
 ## „dotyk” na cel (Cast: obiekt o podanym ID, ExplodeSpell: on sam); na obiekcie działa tylko Zamknięcie/Otwarcie
 ## (applyMagicEffect), aktor dostaje efekty bez rzucającego. Pocisk (zasięg „cel”) z obiektu – nie (brak w Godocie).
+## Cast/ExplodeSpell z obiektu (OpCast/OpExplodeSpell nie-aktora): CastSpell::cast(spell) od razu – efekty „na siebie”
+## na obiekt, „dotyk” na cel (ExplodeSpell: sam obiekt), „cel” – pocisk od obiektu do celu; obszary wybuchają
+## w miejscu celu.
 func _object_cast(fname: String, t: Dictionary, args: Array, c: Ctx):
 	var m = game.main
 	var spid := _str(args, 0).to_lower()
 	var sp: Dictionary = records.record("spell", spid)
 	if sp.is_empty():
+		_err("%s: %s – spellcasting failed: cannot find spell \"%s\"" % [c.scr, fname, spid])
 		return null
 	var tgt := t
 	if fname == "cast":
 		tgt = resolve(_str(args, 1))
 		if tgt.is_empty():
 			return null
+	var me := _node_of(t)
+	var node := _node_of(tgt)
 	var src := {"id": spid, "name": String(sp.get("name", spid)), "kind": "spell"}
-	for pair in [[t, 0], [tgt, 1]]:
+	var all: Array = sp.get("effects", [])
+	if m.get("spell_vfx") != null and me != null:
+		m.spell_vfx.play_casting(me, all, false)
+	var at = node.global_position if node != null else null
+	for pair in [[t, m.magic.RT_SELF], [tgt, m.magic.RT_TOUCH]]:
 		var who: Dictionary = pair[0]
-		var list: Array = m.magic.by_range(sp.get("effects", []), int(pair[1]))
+		var list: Array = m.magic.by_range(all, int(pair[1]))
 		if list.is_empty():
 			continue
 		var wf := _fighter(who)
@@ -1349,6 +1417,10 @@ func _object_cast(fname: String, t: Dictionary, args: Array, c: Ctx):
 		elif _node_of(who) != null and m.has_method("_lock_effect"):
 			for e in list:
 				m._lock_effect(_node_of(who), e, false)
+		m.magic.explode(list, int(pair[1]), at, {}, wf, src, sp, false, _node_of(who) if wf.is_empty() else null)
+	var bolt: Array = m.magic.by_range(all, m.magic.RT_TARGET)
+	if not bolt.is_empty() and me != null and node != null and node != me and m.has_method("launch_bolt_from"):
+		m.launch_bolt_from(me, node, {}, bolt, src, sp)
 	return null
 
 func _node_of(t: Dictionary) -> Node3D:
@@ -1566,6 +1638,9 @@ func _world_function(fname: String, ref, args: Array, c: Ctx):
 					_err("%s: PlaceItemCell – nieznana komórka (%s)" % [c.scr, cell])
 					return null
 				key2 = m.db.exterior_key(MWCoords.cell_of(MWCoords.mw_to_godot(pos)))
+			if not known_id(_str(args, 0)):
+				_fail(c, "%s: PlaceItemCell – failed to create manual cell ref for %s (unknown ID)" % [c.scr, _str(args, 0)])
+				return null
 			state.add_dynamic(_str(args, 0).to_lower(), key2, pos, Vector3(0, 0, deg_to_rad(_num(args, 5, c))), 1)
 			game.dirty = true
 			return null
@@ -1811,6 +1886,11 @@ func _equip(t: Dictionary, item: String):
 	if not st.get("equip_override") is Dictionary:
 		st["equip_override"] = {}
 	st.equip_override[str(slots[0])] = pick
+	if m.magic != null:
+		m.magic.invalidate_effects(String(f.sid))
+	# widoczny ekwipunek NPC (NpcAnimation::equipmentChanged)
+	if f.kind == "npc" and f.get("node") is Node3D and not m.combat.is_dead(f) and m.builder != null and m.builder.has_method("rebuild_npc"):
+		m.builder.rebuild_npc(f.node)
 	return null
 
 ## OpRaiseRank/OpLowerRank: ranga NPC w jego głównej frakcji (stan rozmów, zapis); gracz – bez działania.
@@ -1838,7 +1918,7 @@ func _resurrect(t: Dictionary):
 		return null
 	if f.kind == "player":
 		var st: Dictionary = m.player_stats()
-		if float(st.get("health", 1.0)) <= 0.0:
+		if float(st.get("health", 1.0)) < 1.0:
 			st["health"] = float(m.combat.max_health(f))           # CreatureStats::resurrect: zdrowie = maksimum
 			st.erase("has_died")
 			if m.has_method("resume_after_death"):
@@ -2007,37 +2087,31 @@ func _faction_call(fname: String, ref, args: Array, c: Ctx):
 	if fid.is_empty():
 		var w := _who(ref, c)
 		fid = d.faction_of(w) if not w.is_empty() else ""
-	var get := fname in ["pcexpelled", "getpcrank", "getpcfacrep"]
-	if fid.is_empty() or records.record("faction", fid).is_empty():
-		if fname == "getpcrank":
-			return -1.0
-		if not get:
-			_err("%s: brak frakcji %s" % [fname, fid])
-		return 0.0 if get else null
-	var pf: Dictionary = d.player_factions()
-	var e: Dictionary = pf.get(fid, {})
+	# getDialogueActorFaction / Store<Faction>::find: brak frakcji – wyjątek (skrypt przerwany); PCExpell, PCExpelled
+	# i PCClearExpelled bez frakcji nic nie robią
+	var known: bool = not fid.is_empty() and not records.record("faction", fid).is_empty()
+	if not known and (fname in ["pcjoinfaction", "pcraiserank", "pclowerrank", "getpcrank"] or (rep_fn or fname == "getpcfacrep") and fid.is_empty()):
+		_fail(c, "%s: %s – %s" % [c.scr, fname, "failed to determine faction" if fid.is_empty() else "nieznana frakcja " + fid])
+		return -1.0 if fname == "getpcrank" else (0.0 if fname == "getpcfacrep" else null)
 	match fname:
 		"pcjoinfaction":
-			if e.is_empty():
-				pf[fid] = {"rank": 0, "expelled": false}
+			d.join_faction(fid)
 		"pcraiserank":
-			if e.is_empty():
-				pf[fid] = {"rank": 0, "expelled": false}
+			if d.in_faction(fid):
+				d.set_player_rank(fid, d.player_rank(fid) + 1)
 			else:
-				e["rank"] = mini(int(e.get("rank", 0)) + 1, 9)
+				d.join_faction(fid)
 		"pclowerrank":
-			if not e.is_empty():
-				e["rank"] = maxi(int(e.get("rank", 0)) - 1, 0)
+			d.set_player_rank(fid, d.player_rank(fid) - 1)
 		"pcexpell":
-			if not e.is_empty():
-				e["expelled"] = true
+			if known:
+				d.expel(fid, true)
 		"pcclearexpelled":
-			if not e.is_empty():
-				e["expelled"] = false
+			d.clear_expelled(fid)
 		"pcexpelled":
-			return 1.0 if bool(e.get("expelled", false)) else 0.0
+			return 1.0 if d.expelled(fid) else 0.0
 		"getpcrank":
-			return float(int(e.get("rank", -1))) if not e.is_empty() else -1.0
+			return float(d.player_rank(fid))
 		"getpcfacrep":
 			return float(d.faction_reputation(fid))
 		"modpcfacrep", "setpcfacrep":
@@ -2054,6 +2128,114 @@ func _inv_record(t: Dictionary) -> Dictionary:
 	var o: Dictionary = db.get_object(base)
 	var f: String = {"CONT": "container", "NPC_": "npc", "CREA": "creature"}.get(String(o.get("type", "")), "")
 	return records.record(f, base) if f != "" else {}
+
+## ESMStore::find: identyfikator dowolnego obiektu (przedmiot, aktor, lista, obiekt świata).
+func known_id(id: String) -> bool:
+	var k := id.to_lower()
+	if k.is_empty():
+		return false
+	if not game.interaction.inventory.item(k).is_empty() or not db.get_object(k).is_empty():
+		return true
+	for f in ["npc", "creature", "container", "leveleditem", "leveledcreature", "activator", "door", "static", "bodypart"]:
+		if not records.record(f, k).is_empty():
+			return true
+	return false
+
+## Liczba referencji obiektu w danych (ESMStore::getRefCount): refindex.json „n” (konwersja ≥ 32), dla starszej
+## konwersji – referencje we wczytanych komórkach.
+func ref_count(base: String) -> int:
+	var e: Dictionary = refindex().get(base, {})
+	if e.has("n"):
+		return int(e.n)
+	var n := 0
+	for key in game.main.loaded:
+		for r in db.get_cell(String(key)).get("refs", []):
+			if String(r.get("base", "")).to_lower() == base:
+				n += 1
+	return n
+
+## AddItem/RemoveItem na rekordzie bazowym (modifyBaseInventory + ESMStore::overrideRecord): jawnie wskazany aktor
+## z więcej niż jedną referencją w danych oraz pojemnik jeszcze nieotwarty. Zmieniony rekord – w GameState.created
+## (zapis gry). Aktorzy wczytani zachowują dotychczasowy ekwipunek; pojemniki już otwarte dostają dodany przedmiot.
+func _base_inventory_call(fname: String, t: Dictionary, explicit: bool, rec: Dictionary, item: String, n: int, lev: bool) -> bool:
+	var sid := String(t.sid)
+	if sid == "player":
+		return false
+	var base := String(t.get("base", ""))
+	if base.is_empty() and t.get("node") != null:
+		base = String(t.node.get_meta("mw_base", ""))
+	base = base.to_lower()
+	var typ := String(db.get_object(base).get("type", ""))
+	var inv = game.interaction.inventory
+	var file := ""
+	if typ == "CONT":
+		if state.has_inventory(sid):
+			return false
+		file = "container"
+	elif typ in ["NPC_", "CREA"]:
+		if not explicit or ref_count(base) <= 1:
+			return false
+		file = "npc" if typ == "NPC_" else "creature"
+	else:
+		return false
+	var m = game.main
+	for key in m.loaded:
+		for r in (db.get_cell(String(key)).get("refs", []) as Array) + state.dynamic_refs(String(key)):
+			if String(r.get("base", "")).to_lower() != base:
+				continue
+			var rs := String(r.get("sid", ""))
+			if file == "container":
+				if fname == "additem" and state.has_inventory(rs):
+					if lev:
+						_add_random(rs, rec, item, n)
+					else:
+						inv.add(rs, rec, item, n)
+			elif not state.has_inventory(rs):
+				state.set_inventory(rs, inv.contents(rs, rec))
+	var copy: Dictionary = records.record(file, base).duplicate(true)
+	var amount := n if fname == "additem" else -n
+	var list: Array = copy.get("inventory", [])
+	var done := false
+	for e in list:
+		if String(e.get("item", "")).to_lower() == item:
+			var cnt := int(e.get("count", 0))
+			var sgn := -1 if cnt < 1 else 1
+			e["count"] = sgn * maxi(cnt * sgn + amount, 0)
+			done = true
+			break
+	if not done:
+		if amount <= 0:
+			return true
+		list.append({"item": item, "count": amount})
+	copy["inventory"] = list
+	var created: Dictionary = m.state.created
+	if not created.get(file) is Dictionary:
+		created[file] = {}
+	created[file][base] = copy
+	m.builder.actors.dynamic = created
+	m.combat.records_changed()
+	return true
+
+## addRandomToStore: przedmioty wylosowane z listy (getLevelledItem dla poziomu gracza; „each” – każda sztuka osobno).
+func _add_random(sid: String, rec: Dictionary, id: String, n: int) -> void:
+	var inv = game.interaction.inventory
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var out := []
+	inv._add_initial(out, id, n, rng, true)
+	for e in out:
+		inv.add(sid, rec, String(e.id), int(e.count))
+
+## AddItem/RemoveItem gracza w rozmowie: wpis w oknie dialogowym (messageBox z ShowInDialogueMode_Only).
+func _dialogue_note(gmst: String, item: String, n: int) -> void:
+	var dl = game.main.dialogue if game.get("main") != null else null
+	if dl == null or dl.actor.is_empty():
+		return
+	var nm := String(game.interaction.inventory.item(item).get("rec", {}).get("name", item))
+	var txt: String = dl.gmst_text(gmst, "")
+	if txt.is_empty():
+		return
+	dl.message(txt.replace("%i", str(n)).replace("%d", str(n)).replace("%s", nm))
 
 ## MessageBox: tekst z formatowaniem printf (%g %f %.Nf %d %s %G) z kolejnych zmiennych, potem przyciski.
 func _format(args: Array, c: Ctx) -> Array:

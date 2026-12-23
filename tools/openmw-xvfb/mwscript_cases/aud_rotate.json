@@ -1,0 +1,147 @@
+{
+ "name": "aud_rotate",
+ "cell": "Seyda Neen",
+ "frames": 16,
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects.player"
+ ],
+ "tol": {
+  "fatigue[1]": 12,
+  ".pos[2]": 3,
+  "r_dist": 3
+ },
+ "setup": [
+  "player->Position -12288 -69632 90 0"
+ ],
+ "commands": [
+  "PlaceItem \"iron_shield\" -12200 -69500 140 45",
+  "PlaceItem \"iron dagger\" -12300 -69500 140 10",
+  "PlaceItem \"iron mace\" -12350 -69500 140 0"
+ ],
+ "after": [
+  [
+   3,
+   "\"iron_shield\"->SetAngle X 30"
+  ],
+  [
+   3,
+   "\"iron_shield\"->SetAngle Y 20"
+  ],
+  [
+   3,
+   "\"iron_shield\"->SetAngle Z 100"
+  ],
+  [
+   3,
+   "\"iron dagger\"->SetPos Z 300"
+  ],
+  [
+   3,
+   "\"iron dagger\"->SetPos X -12310"
+  ],
+  [
+   4,
+   "\"iron mace\"->SetScale 2"
+  ],
+  [
+   4,
+   "\"iron mace\"->ModScale 0.5"
+  ],
+  [
+   6,
+   "set r_ax to \"iron_shield\"->GetAngle X"
+  ],
+  [
+   6,
+   "set r_ay to \"iron_shield\"->GetAngle Y"
+  ],
+  [
+   6,
+   "set r_az to \"iron_shield\"->GetAngle Z"
+  ],
+  [
+   6,
+   "set r_pz to \"iron dagger\"->GetPos Z"
+  ],
+  [
+   6,
+   "set r_px to \"iron dagger\"->GetPos X"
+  ],
+  [
+   6,
+   "set r_sc to \"iron mace\"->GetScale"
+  ],
+  [
+   6,
+   "set r_sx to \"iron_shield\"->GetStartingPos X"
+  ],
+  [
+   6,
+   "set r_sa to \"iron_shield\"->GetStartingAngle Z"
+  ],
+  [
+   7,
+   "\"iron dagger\"->SetAtStart"
+  ],
+  [
+   9,
+   "set r_pz2 to \"iron dagger\"->GetPos Z"
+  ],
+  [
+   9,
+   "set r_dist to \"iron mace\"->GetDistance player"
+  ]
+ ],
+ "vars": [
+  [
+   "float",
+   "r_ax"
+  ],
+  [
+   "float",
+   "r_ay"
+  ],
+  [
+   "float",
+   "r_az"
+  ],
+  [
+   "float",
+   "r_pz"
+  ],
+  [
+   "float",
+   "r_px"
+  ],
+  [
+   "float",
+   "r_sc"
+  ],
+  [
+   "float",
+   "r_sx"
+  ],
+  [
+   "float",
+   "r_sa"
+  ],
+  [
+   "float",
+   "r_pz2"
+  ],
+  [
+   "float",
+   "r_dist"
+  ]
+ ],
+ "actors": [
+  "player"
+ ],
+ "objects": [
+  "iron_shield",
+  "iron dagger",
+  "iron mace"
+ ]
+}

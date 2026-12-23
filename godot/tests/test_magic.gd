@@ -311,5 +311,33 @@ func _run() -> void:
 	check(mg.disease_contact(pl, carrier).is_empty(), "choroba: odporność 100 i słabość 3900 – rzut 9750 bez zarażenia")
 	mg.test_disease_roll = -1
 	_drop.call()
+	# stałe zaklęcie przedmiotu przechodzi przez odporność w chwili założenia (ActiveSpellParams bez
+	# Flag_Ignore_Resistances – trik z Boots of Blinding Speed); ponowne założenie – losowanie od nowa
+	st["active_spells"] = []
+	mg.records._records["enchantment"]["t_blind_en"] = {"id": "t_blind_en", "type": 3, "cost": 0, "charge": 0, "effects": [
+		{"effect": 47, "skill": -1, "attribute": -1, "range": 0, "area": 0, "duration": 1, "min": 100, "max": 100},
+		{"effect": 79, "skill": -1, "attribute": 4, "range": 0, "area": 0, "duration": 1, "min": 200, "max": 200}]}
+	var amu: Dictionary = main.interaction.inventory.item("synth_amulet")
+	var old_en = amu.rec.get("enchant", "")
+	amu.rec["enchant"] = "t_blind_en"
+	var slots: Dictionary = st.equipment.duplicate(true)
+	st.equipment = {}
+	mg.effects(pl)
+	st["effect_base"] = {"93": 100.0}
+	main.interaction.inventory.add("player", {}, "synth_amulet", 1)
+	main.equip_item("synth_amulet")
+	var bm: Dictionary = mg.effects(pl)
+	check(float(bm.get("47", 0.0)) == 0.0 and float(bm.get("79:4", 0.0)) == 200.0, "stałe zaklęcie przy odporności 100 – ślepota odparta, szybkość zostaje (%s)" % [st.get("item_fx")])
+	st["effect_base"] = {}
+	check(float(mg.effects(pl).get("47", 0.0)) == 0.0, "odporność zniknęła – ślepota dalej odparta (rozstrzygnięte przy założeniu)")
+	st.equipment = {}
+	mg.effects(pl)
+	check(not st.has("item_fx"), "zdjęty przedmiot – wpis usunięty")
+	mg.test_roll = 99
+	main.equip_item("synth_amulet")
+	check(float(mg.effects(pl).get("47", 0.0)) == 100.0, "ponowne założenie bez odporności – ślepota 100")
+	mg.test_roll = -1
+	st.equipment = slots
+	amu.rec["enchant"] = old_en
 	print("RESULT ", JSON.stringify({"checks": checks, "failures": failures, "unsupported": mg.unsupported}))
 	quit(1 if failures.size() > 0 else 0)

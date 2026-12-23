@@ -1,0 +1,42 @@
+{
+ "name": "aud_flee",
+ "cell": "Seyda Neen",
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects",
+  ".ai"
+ ],
+ "tol": {
+  "fatigue[1]": 12
+ },
+ "seconds": 12,
+ "frames": 10,
+ "setup": [
+  "player->Position -12288 -69632 90 0",
+  "\"vodunius nuccius\"->Position -12288 -69400 90 180"
+ ],
+ "commands": [
+  "\"vodunius nuccius\"->SetFlee 100",
+  "\"vodunius nuccius\"->StartCombat player"
+ ],
+ "track": [
+  "vodunius nuccius"
+ ],
+ "samples": [
+  1,
+  3,
+  5,
+  8,
+  11
+ ],
+ "after_s": [
+  [
+   4,
+   "player->Position -12288 -69480 90 0"
+  ]
+ ],
+ "actors": [
+  "vodunius nuccius"
+ ]
+}

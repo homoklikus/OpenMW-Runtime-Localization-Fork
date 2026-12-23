@@ -17,7 +17,7 @@ const AnimLayers := preload("res://scripts/mw/mw_anim_layers.gd")
 const PathgridScript := preload("res://scripts/mw/mw_pathgrid.gd")
 const NavmeshScript := preload("res://scripts/mw/mw_navmesh.gd")
 const TYPE_ID := {"wander": 0, "travel": 1, "escort": 2, "follow": 3, "activate": 4, "combat": 5, "pursue": 6,
-	"avoiddoor": 7, "face": 8, "cast": 9}
+	"avoiddoor": 7, "face": 8, "breathe": 9, "internaltravel": 10, "cast": 11}
 const REACTION := 0.25                  # AiReactionTimer (s)
 const WANDER_REACTION_DEVIATION := 0.1   # AiReactionTimer::sDeviation
 const DESTINATION_TOLERANCE := 64.0     # AiWander
@@ -36,8 +36,11 @@ var graphs := {}                        # klucz komórki → MWPathgrid
 var rt := {}                            # sid → stan chwilowy (węzeł, ścieżka, liczniki)
 var enabled := true
 
+var combat_ai = null                      # AiCombat (mw_ai_combat.gd)
+
 func _init(game_main) -> void:
 	main = game_main
+	combat_ai = preload("res://scripts/mw/mw_ai_combat.gd").new(self)
 
 func _gmst(id: String, def) -> Variant:
 	# GMST stałe w trakcie gry (OpenMW: ESMStore) – wartości zapamiętane, póki ten sam magazyn rekordów
@@ -177,17 +180,30 @@ func current_package(n: Node) -> Dictionary:
 
 ## GetCurrentAIPackage (bez walki/pościgu – jak OpenMW dla skryptów): −1 brak.
 func current_type(n: Node) -> int:
-	var st := ai_state(n)
-	for p in st.packages:
-		var t := int(TYPE_ID.get(String(p.get("type", "")), -1))
-		if t >= 0 and t <= 4:
-			return t
-	return int(st.get("last", -1))
+	return int(ai_state(n).get("last", -1))         # getLastRunTypeId: ostatni wykonywany (execute), nie nałożony
 
 ## AiSequence::stack z poziomu skryptu (AiWander, AiTravel, …): pakiety „właściwe” są zastępowane.
 func stack(n: Node, pkg: Dictionary, cancel_other := true) -> void:
 	var st := ai_state(n)
 	var p := _package_from_record(pkg)
+	# pakiet „właściwy” przerywa walkę; towarzyszenie – także walkę między obiema stronami
+	if int(TYPE_ID.get(String(p.get("type", "")), 9)) <= 4:
+		if String(p.get("type", "")) in ["follow", "escort"]:
+			var tn := _target_node(String(p.get("target", "")))
+			if tn != null and combat_ai != null:
+				var news: Dictionary = combat_ai.siding(tn)
+				var olds: Dictionary = combat_ai.siding(n as Node3D)
+				for s in olds:
+					if olds[s] != main.player:
+						_stop_combat_with(olds[s], news.keys())
+				for s in news:
+					if news[s] != main.player:
+						_stop_combat_with(news[s], olds.keys())
+		clear_combat(n)
+	if combat_ai != null:
+		combat_ai._siding_frame = -1
+	if String(p.get("type", "")) == "pursue":
+		_stack_return(n, st)
 	if cancel_other:
 		st.packages = (st.packages as Array).filter(func(x): return int(TYPE_ID.get(String(x.get("type", "")), 9)) > 4)
 	var pri := int(p.get("priority", 0))
@@ -310,10 +326,14 @@ func nav_layers(n: Node, r: Dictionary) -> int:
 	var wander := p is Dictionary and String((p as Dictionary).get("type", "")) == "wander"
 	var is_npc := String(main.db.get_object(String(n.get_meta("mw_base", ""))).get("type", "")) == "NPC_"
 	var rec: Dictionary = {} if is_npc else main.builder.actors.record("creature", String(n.get_meta("mw_base", "")).to_lower())
-	var can_swim := is_npc or bool(rec.get("swims", false))
+	var can_swim := is_npc or bool(rec.get("swims", false)) or bool(rec.get("bipedal", false))
 	var can_walk := is_npc or bool(rec.get("walks", false)) or bool(rec.get("bipedal", false))
 	var layers := 0
-	if is_pure_water_creature(n) or (not wander and can_swim):
+	# mAllowActorsToFollowOverWaterSurface (domyślnie tak): AiFollow przez wodę także bez umiejętności pływania; hasWaterWalking
+	var follow := p is Dictionary and String((p as Dictionary).get("type", "")) == "follow"
+	var ww: bool = not can_swim and not wander and not follow and main.magic != null and main.magic.main != null \
+		and main.magic.magnitude_of(main.combat.fighter_of(n), main.magic.FX_WATER_WALKING) > 0.0
+	if is_pure_water_creature(n) or (not wander and (can_swim or follow or ww)):
 		layers |= NavmeshScript.LAYER_WATER
 	if can_walk:
 		layers |= NavmeshScript.LAYER_GROUND
@@ -609,7 +629,7 @@ func _update_lua_controls(n: CharacterBody3D, sid: String, lrt) -> void:
 	var st := {"side": mi.x, "move": -mi.y, "jump": bool(n.want_jump), "rotX": 0.0, "rotZ": 0.0,
 		"run": bool(n.want_run), "sneak": bool(n.want_sneak), "attacking": bool(r.get("attacking", false)) or bool(r.get("lua_attacking", false)),
 		"speedFactor": 1.0}
-	var res: Dictionary = lrt.update_lua_controls(sid, false, st)
+	var res: Dictionary = lrt.update_lua_controls(main.lua_host._alias(sid), false, st)
 	if res.is_empty() or not bool(res.get("changed", false)):
 		return
 	lua_controls_applied += 1
@@ -788,7 +808,7 @@ func update_actor(n: CharacterBody3D, dt: float) -> void:
 	_out_of_range = not in_range
 	var lrt = _lua_rt()
 	var sid := String(n.get_meta("mw_sid", ""))
-	if lrt != null and lrt.actor_ai_disabled(sid):
+	if lrt != null and lrt.actor_ai_disabled(main.lua_host._alias(sid)):
 		_update_awareness(n, dt)             # self:enableAI(false): bez AiSequence::execute
 		lua_ai_skipped += 1
 	else:
@@ -869,21 +889,40 @@ func _update_actor_ai(n: CharacterBody3D, dt: float) -> void:
 	var r := _rt(n)
 	var st := ai_state(n)
 	ta = _sec("alive", ta)
-	if main.magic != null and main.magic.magnitude_of(f, main.magic.FX_PARALYZE) > 0.0:
-		_stop(n)
+	if main.combat.knocked_down(f) or (main.magic != null and main.magic.magnitude_of(f, main.magic.FX_PARALYZE) > 0.0):
+		_stop(n)                               # isConscious – AiSequence::execute tylko dla przytomnych
 		return
 	ta = _sec("paralyze", ta)
 	var pk: Array = st.packages
+	if pk.is_empty():
+		st.last = -1
 	var p: Dictionary = pk[0] if not pk.is_empty() else {}
-	if _out_of_range and (p.is_empty() or String(p.get("type", "")) != "travel"):
+	if _out_of_range and (p.is_empty() or not String(p.get("type", "")) in ["travel", "internaltravel"]):
 		_stop(n)                               # AiSequence::execute(outOfRange): tylko pakiet alwaysActive
 		return
 	r.reaction = float(r.reaction) - dt
 	var react: bool = float(r.reaction) <= 0.0
 	if react:
 		r.reaction = REACTION
-	if react and not in_combat(n) and not _out_of_range:
-		_engage(n)
+	if not in_combat(n) or _out_of_range:
+		combat_ai.forget_hits(n)
+	# Actor::updateEngageCombatTimer: DeviatingPeriodicTimer – pierwszy raz do 0,25 s, potem co 1 ± 0,25 s
+	var engage_t := float(r.get("engage_t", rng.randf_range(-0.25, 0.25)))
+	r.engage_t = engage_t - dt if engage_t > 0.0 else 1.0 + rng.randf_range(-0.25, 0.25)
+	if engage_t <= 0.0 and not _out_of_range:
+		combat_ai.engage(n)
+	# AiSequence::execute wybiera cel co klatkę; tu co reakcję AI i od razu po zmianie listy przeciwników
+	var foes_n := 0
+	for q in st.packages:
+		if String(q.get("type", "")) != "combat":
+			break
+		foes_n += 1
+	if (react or foes_n != int(r.get("foes_n", 0))) and not _out_of_range:
+		r.foes_n = foes_n
+		pk = st.packages
+		if not pk.is_empty() and String(pk[0].get("type", "")) == "combat":
+			combat_ai.pick_target(n, pk)
+		p = pk[0] if not pk.is_empty() else {}
 	ta = _sec("engage", ta)
 	if not _out_of_range:
 		_update_greeting(n, r, p, dt, react)
@@ -913,13 +952,14 @@ func _update_actor_ai(n: CharacterBody3D, dt: float) -> void:
 			set_draw_state(n, 0)
 		match t:
 			"wander": finished = _wander(n, r, st, p, dt, react)
-			"travel": finished = _travel(n, r, p, dt)
+			"travel", "internaltravel": finished = _travel(n, r, p, dt)
 			"escort": finished = _escort(n, r, p, dt)
 			"follow": finished = _follow(n, r, p, dt, react)
 			"activate": finished = _activate(n, r, p, dt)
 			"combat": finished = _combat(n, r, p, dt, react)
 			"avoiddoor": finished = _avoid_door(n, r, p, dt)
 			"cast": finished = _cast(n, r, p, dt)
+			"breathe": finished = _breathe(n, r, dt)
 			"face":
 				# AiFace (Face x y): obrót do punktu, koniec przy różnicy < 3° (zTurn); priorytet 2, bez anulowania
 				_stop(n)
@@ -1627,7 +1667,8 @@ func _animate_impl(n: CharacterBody3D, r: Dictionary) -> void:
 	var moving := bool(r.moving) and hv > 0.05
 	if moving:
 		# CharacterController: w wodzie swimwalk/swimrun (bez grupy – nazwa bez „swim”), bieg → chód bez grupy
-		want = ("swimrunforward" if n.want_run else "swimwalkforward") if swim else ("runforward" if n.want_run else "walkforward")
+		want = ("swimrun" if n.want_run else "swimwalk") if swim else ("run" if n.want_run else "walk")
+		want += move_dir(n.move_input)
 		for alt in [want.replace("swim", ""), want.replace("run", "walk"), "walkforward"]:
 			if ap.has_animation(want):
 				break
@@ -1635,7 +1676,7 @@ func _animate_impl(n: CharacterBody3D, r: Dictionary) -> void:
 		var a := ap.get_animation(want) if ap.has_animation(want) else null
 		var anim_speed := float(a.get_meta("mw_speed", 0.0)) if a != null else 0.0
 		if anim_speed > 0.01:
-			speed = clampf(hv / anim_speed, 0.3, 3.0)
+			speed = clampf(hv / anim_speed, 0.05, 10.0)    # CharacterController::update: najwyżej 10×
 	elif swim and ap.has_animation("idleswim"):
 		want = "idleswim"                                 # CharState_IdleSwim zastępuje bezczynność w wodzie
 	elif not String(r.idle_anim).is_empty():
@@ -1656,6 +1697,41 @@ func _animate_impl(n: CharacterBody3D, r: Dictionary) -> void:
 		var playing := String(ap.current_animation)
 		n.anim_move_factor = MWActorVisual.root_motion_factor(ap.get_animation(playing), ap.current_animation_position) \
 				if moving and ap.has_animation(playing) else 1.0
+		if moving and String(n.get_meta("mw_actor", "")) == "creature" and not bool(n.get("can_fly")):
+			_creature_motion(n, ap, want, swim, move_dir(n.move_input))
+		if not moving:                                   # bezczynność z przesunięciem korzenia (wilki) – aktor idzie za nią
+			var pos := ap.current_animation_position if not playing.is_empty() else 0.0
+			if playing == String(r.get("acc_anim", "")) and ap.has_animation(playing) and AnimLayers.of(ap).active[0] == "":
+				n.anim_shift += AnimLayers.root_shift(ap.get_animation(playing), float(r.get("acc_pos", 0.0)), pos)
+			r.acc_anim = playing
+			r.acc_pos = pos
+		else:
+			r.acc_anim = ""
+
+## refreshMovementAnims dla stworzeń nielatających: tempo animacji liczone z grupy CHODU, także w biegu – bieg jest
+## więc szybszy od wzoru getWalkSpeed o stosunek prędkości obu animacji (szczur 7,6×, skamp 11,8×). Bez grupy chodu
+## w tym stanie (w wodzie: brak swimwalkforward) – animacja z tempem 1 i ruch wprost z niej, niezależnie od szybkości.
+## CharacterController::update: krok w bok, gdy |x| / 2 > |y|, inaczej przód albo tył (move_input: y do tyłu).
+static func move_dir(mv: Vector2) -> String:
+	if absf(mv.x) * 0.5 > absf(mv.y):
+		return "right" if mv.x > 0.0 else "left"
+	return "back" if mv.y > 0.0 else "forward"
+
+func _creature_motion(n: CharacterBody3D, ap: AnimationPlayer, want: String, swim: bool, dir := "forward") -> void:
+	var pv := float(ap.get_animation(want).get_meta("mw_speed", 0.0)) if ap.has_animation(want) else 0.0
+	if pv <= 0.01:
+		return
+	var sp := float(n.swim_speed) if swim else float(n.run_speed if n.want_run else n.walk_speed)
+	if dir in ["left", "right"]:
+		sp *= 0.75                               # Actor::getCurrentSpeed – krok w bok
+	var wg := ("swimwalk" if swim else "walk") + dir
+	var wv := float(ap.get_animation(wg).get_meta("mw_speed", 0.0)) if ap.has_animation(wg) else 0.0
+	if wv * UNITS <= 1.0:
+		ap.speed_scale = 1.0
+		n.anim_move_factor *= pv / maxf(sp, 0.01)
+	else:
+		ap.speed_scale = minf(sp / wv, 10.0)
+		n.anim_move_factor *= pv / wv
 
 ## updateIdleStormState dla NPC/stworzenia (po refreshCurrentAnims).
 func _idle_storm(n: CharacterBody3D, ap: AnimationPlayer, inwater: bool) -> void:
@@ -1665,7 +1741,7 @@ func _idle_storm(n: CharacterBody3D, ap: AnimationPlayer, inwater: bool) -> void
 	var g := -n.global_basis.z                               # +Y MW węzła = −Z Godota
 	var wa = n.get_meta("mw_weapon_anim") if n.has_meta("mw_weapon_anim") else null
 	var busy: bool = wa != null and int(wa.state) != 0
-	AnimLayers.update_idle_storm(AnimLayers.of(ap), ap, Vector3(g.x, -g.z, g.y), inwater, busy, bool(envr.in_storm), envr.storm_dir)
+	AnimLayers.update_idle_storm(AnimLayers.of(ap), ap, Vector3(g.x, -g.z, g.y), inwater, busy, envr.is_in_storm(), envr.storm_dir)
 
 # --- zapis -------------------------------------------------------------------------------------------------
 
@@ -1880,24 +1956,128 @@ func sides_with_player(n: Node) -> bool:
 			return true
 	return false
 
-## MechanicsManager::startCombat: pakiet walki przed pozostałymi (priorytet 1).
-func start_combat(n: Node, target: Node) -> void:
-	if in_combat(n) or not _alive(n):
+## MechanicsManager::startCombat: kolejny pakiet walki (po jednym na wroga) przed pozostałymi (priorytet 1); okrzyk,
+## gdy aktor nie walczył jeszcze z wrogiem ani jego stroną. target_allies – strona celu {sid: węzeł} albo null.
+func start_combat(n: Node, target: Node, target_allies = null) -> void:
+	if not _alive(n):
 		return
 	var tid := "player" if target == main.player else String(target.get_meta("mw_sid", ""))
-	stack(n, {"type": "combat", "target": tid, "priority": 1}, false)
-	_rt(n).action = {}
-	_rt(n).cooldown = 0.0
-	_rt(n).flee = false
+	if in_combat_with(n, tid):
+		return
+	if target == n:
+		if main.dialogue != null:
+			main.dialogue.say_voice(n, "attack")
+		return
+	var shout := true
+	var fighting := in_combat(n)
+	if fighting:
+		for s in (target_allies if target_allies is Dictionary else combat_ai.siding(target)):
+			if in_combat_with(n, String(s)):
+				shout = false
+				break
+	add_combat(n, tid)
+	if target == main.player and combat_ai._is_guard(n):
+		# strażnicy ścigający gracza też przechodzą do walki
+		combat_ai.hit_attempt[combat_ai.sid_of(n)] = "player"
+		for g in actor_nodes():
+			if g != n and is_instance_valid(g) and combat_ai._is_guard(g) and String(current_package(g).get("type", "")) == "pursue":
+				var gs := ai_state(g)
+				gs.packages = (gs.packages as Array).filter(func(x): return String(x.get("type", "")) != "pursue")
+				add_combat(g, "player")
+				combat_ai.hit_attempt[combat_ai.sid_of(g)] = "player"
 	if main.has_method("on_combat_started"):
 		main.on_combat_started(n, target)
-	if main.dialogue != null:
-		main.dialogue.say_voice(n, "attack")    # startCombat: shout, gdy jeszcze nie walczył
+	if shout and main.dialogue != null:
+		main.dialogue.say_voice(n, "attack")
 
-func stop_combat(n: Node) -> void:
+## AiSequence::stack(AiCombat): przed walką aktora bez pakietów albo wędrującego – powrót na miejsce po walce
+## (AiInternalTravel).
+func add_combat(n: Node, tid: String) -> void:
 	var st := ai_state(n)
-	st.packages = (st.packages as Array).filter(func(x): return String(x.get("type", "")) != "combat")
-	_stop(n)
+	var fighting := in_combat(n)
+	_stack_return(n, st)
+	stack(n, {"type": "combat", "target": tid, "priority": 1}, false)
+	if not fighting:
+		_reset_combat(_rt(n))
+	combat_ai._siding_frame = -1
+
+func _stack_return(n: Node, st: Dictionary) -> void:
+	var pk: Array = st.packages
+	if not pk.is_empty() and String(pk[0].get("type", "")) != "wander":
+		return
+	for x in pk:
+		if String(x.get("type", "")) == "internaltravel":
+			return
+	var dest := mw_pos(n as Node3D)
+	if not pk.is_empty():
+		var r := _rt(n)
+		if String(r.get("wstate", "")) == "walk" and (r.get("dest", Vector3.INF) as Vector3).is_finite():
+			dest = r.dest
+	stack(n, {"type": "internaltravel", "pos": [dest.x, dest.y, dest.z]}, false)
+
+## Aktor zaatakowany przez aktora (MechanicsManager::actorAttacked): odpowiada walką razem ze swoją stroną, jeśli
+## napastnik z nim walczy (gracz – zawsze). Ścigający strażnik nie przerywa pościgu.
+func actor_attacked(n: Node3D, attacker: Node3D) -> void:
+	var a: String = combat_ai.sid_of(attacker)
+	if in_combat_with(n, a) or (attacker != main.player and not in_combat_with(attacker, combat_ai.sid_of(n))):
+		return
+	for p in ai_state(n).packages:
+		if String(p.get("type", "")) == "pursue":
+			return
+	var foes: Dictionary = combat_ai.siding(attacker)
+	var mine: Dictionary = combat_ai.siding(n)
+	start_combat(n, attacker, foes)
+	for s in mine:
+		if mine[s] != attacker and mine[s] != main.player and mine[s] != n:
+			start_combat(mine[s], attacker, foes)
+
+## Actors::stopCombat: koniec walki aktora i jego strony z jego wrogami – po obu stronach.
+func stop_combat(n: Node) -> void:
+	var targets: Array = combat_ai._combat_targets(n)
+	if targets.is_empty():
+		return
+	var allies: Dictionary = combat_ai.siding(n as Node3D)
+	for s in allies:
+		if allies[s] != main.player:
+			_stop_combat_with(allies[s], targets)
+	for t in targets:
+		var tn := _target_of({"target": t})
+		if tn != null and tn != main.player:
+			_stop_combat_with(tn, allies.keys())
+
+func _stop_combat_with(n: Node, targets: Array) -> void:
+	var st := ai_state(n)
+	var was := in_combat(n)
+	st.packages = (st.packages as Array).filter(func(x): return String(x.get("type", "")) != "combat" or not targets.has(String(x.get("target", ""))))
+	combat_ai._siding_frame = -1
+	if was and not in_combat(n):
+		_reset_combat(_rt(n))
+		_stop(n)
+
+## AiSequence::stopCombat(): tylko pakiety tego aktora.
+func clear_combat(n: Node) -> void:
+	var st := ai_state(n)
+	if in_combat(n):
+		st.packages = (st.packages as Array).filter(func(x): return String(x.get("type", "")) != "combat")
+		combat_ai._siding_frame = -1
+		_reset_combat(_rt(n))
+		_stop(n)
+
+## Nowy pakiet AiCombat (AiCombatStorage): bez akcji, ruchu, odstępów i ucieczki.
+static func _reset_combat(r: Dictionary) -> void:
+	r.action = {}
+	r.cooldown = 0.0
+	r.atk_cd = 0.0
+	r.busy = 0.0
+	r.flee = false
+	r.flee_state = 0
+	r.ready = false
+	r.los = false
+	r.los_t = 0.0
+	r.mv = Vector2.ZERO
+	r.cmove = false
+	r.erase("aim")
+	r.erase("last_target")
 
 ## getFightTerm: walka + (iFightDistanceBase − fFightDistanceMultiplier × odległość) + (50 − postawa) ×
 ## fFightDispMult (stworzenia: postawa 50).
@@ -1920,81 +2100,9 @@ func fight_term(n: Node3D, target: Node3D) -> float:
 		fight += float(_gmst("iWerewolfFightMod", 100))
 	return fight + bias + (50.0 - disp) * float(_gmst("fFightDispMult", 0.2))
 
-## engageCombat (względem gracza): agresywny (getFightTerm ≥ 100), w linii wzroku, zauważa gracza.
-func _engage(n: CharacterBody3D) -> void:
-	if in_combat(n) or main.player == null or main.combat.is_dead(main.combat.player_fighter()):
-		return
-	# Uspokojenie działa przez modyfikator walki (modifyAiSetting – fight_term); towarzysze gracza (AiFollow /
-	# AiEscort, w tym przywołane stworzenia) z wysoką walką nie atakują gracza (Actors::engageCombat)
-	if sides_with_player(n):
-		return
-	if mw_pos(n).distance_to(mw_pos(main.player)) > MAX_TRAVEL:
-		return
-	if fight_term(n, main.player) < 100.0:
-		return
-	if _los(n, main.player) and awareness(main.player, n):
-		start_combat(n, main.player)
-
-## vanillaRateWeaponAndAmmo (broń biała; bez broni 0), vanillaRateSpell (szansa × fAIMagicSpellMult /
-## fAIRangeMagicSpellMult), vanillaRateFlee – wybór akcji jak prepareNextAction (uproszczony: broń, czar, ucieczka).
+## prepareNextAction – patrz mw_ai_combat.gd.
 func _choose_action(n: Node3D, target: Node3D) -> Dictionary:
-	var cb = main.combat
-	var f: Dictionary = cb.fighter_of(n)
-	var w: Dictionary = cb.weapon(f)
-	var best := {"kind": "melee", "rating": 0.0}
-	var anti := 0.0
-	if not w.is_empty():
-		var sk := float(cb.skill(f, cb.weapon_skill(w))) * 0.01
-		var wt := int(w.rec.get("weapon_type", 0))
-		var chop_mult := float(_gmst("fAIMeleeWeaponMult", 1.0))
-		var bonus := 0.0
-		if wt in [9, 10, 11]:
-			var ammo: Dictionary = cb.equipment(f).get(cb.EQ.SLOT_AMMUNITION, {})
-			if wt == 11 or not ammo.is_empty():
-				bonus = float((ammo.rec.get("chop", [0, 0]) as Array)[1]) if not ammo.is_empty() and wt != 11 else 0.0
-				chop_mult = float(_gmst("fAIRangeMeleeWeaponMult", 5.0))
-				best.kind = "ranged"
-			else:
-				chop_mult = 0.0
-		var ch: Array = w.rec.get("chop", [0, 0])
-		var sl: Array = w.rec.get("slash", [0, 0])
-		var th: Array = w.rec.get("thrust", [0, 0])
-		var rating := float(cb.armor_rating(f)) * float(_gmst("fAIMeleeArmorMult", 1.0)) + maxf((float(ch[1]) + bonus) * sk * chop_mult,
-			maxf(float(sl[1]) * sk * float(_gmst("fAIMeleeWeaponMult", 1.0)), float(th[1]) * sk * float(_gmst("fAIMeleeWeaponMult", 1.0))))
-		best.rating = rating
-		anti = rating
-	var spells: Array = main.magic.actor_spells(f) if main.magic != null else f.rec.get("spells", [])
-	for sid in spells:
-		var sp: Dictionary = main.builder.actors.record("spell", String(sid).to_lower())
-		if sp.is_empty() or int(sp.get("spell_type", -1)) != 0:
-			continue
-		var harmful := false
-		var ranged := false
-		for e in sp.get("effects", []):
-			var mg: Dictionary = main.magic.effect(int(e.get("effect", -1)))
-			if bool(mg.get("harmful", false)) and int(e.get("range", 0)) != 0:
-				harmful = true
-				ranged = ranged or int(e.get("range", 0)) == 2
-		if not harmful or main.magic.magicka(f) < float(main.magic.spell_cost(sp)):
-			continue
-		var mult := float(_gmst("fAIRangeMagicSpellMult" if ranged else "fAIMagicSpellMult", 5.0 if ranged else 1.0))
-		var rate := float(main.magic.spell_chance(sp, f)) * mult
-		if rate > float(best.rating):
-			best = {"kind": "spell", "spell": String(sid).to_lower(), "ranged": ranged, "rating": rate}
-			anti = rate
-	# vanillaRateFlee
-	var flee := float(main.dialogue.ai_setting(main.dialogue.make_actor(n), "flee")) if main.dialogue != null else 30.0
-	var fr := flee
-	if flee < 100.0:
-		var ratio: float = float(cb.health(f)) / maxf(1.0, float(cb.max_health(f)))
-		fr = (1.0 - ratio) * float(_gmst("fAIFleeHealthMult", 7.0)) + flee * float(_gmst("fAIFleeFleeMult", 0.3))
-		if fr != 0.0:
-			fr += float(_gmst("iFightDistanceBase", 20)) - float(_gmst("fFightDistanceMultiplier", 0.005)) * mw_pos(n).distance_to(mw_pos(target))
-	if fr < 100.0:
-		fr = 0.0
-	if fr > anti:
-		return {"kind": "flee"}
-	return best
+	return combat_ai.choose(n, target)
 
 func _target_of(p: Dictionary) -> Node3D:
 	var tid := String(p.get("target", "player"))
@@ -2004,6 +2112,28 @@ func _target_of(p: Dictionary) -> Node3D:
 		if String(x.get_meta("mw_sid", "")) == tid:
 			return x
 	return null
+
+## AiBreathe::execute: bieg w przód z pochyleniem w górę, dopóki powietrza jest mniej niż połowa.
+func _breathe(n: CharacterBody3D, r: Dictionary, dt: float) -> bool:
+	var h: Dictionary = _actor(n)
+	var hold := float(_gmst("fHoldBreathTime", 20.0))
+	if float(h.get("drown_time", hold)) >= hold / 2.0:
+		return true
+	var sp := speeds(n)
+	n.walk_speed = sp.x / UNITS
+	n.run_speed = sp.y / UNITS
+	n.want_run = true
+	n.move_input = Vector2(0.0, -1.0)
+	r.moving = true
+	if "ai_pitch" in n:
+		n.ai_pitch = move_toward(float(n.ai_pitch), PI / 2.0, 8.0 * dt)      # smoothTurn(−π/2, X): w górę
+	return false
+
+## Actors::updateDrowning: AiBreathe (priorytet 2) nakładany raz, gdy zostało mniej niż pół zapasu powietrza.
+func stack_breathe(n: Node) -> void:
+	var pk: Array = ai_state(n).packages
+	if pk.is_empty() or String(pk[0].get("type", "")) != "breathe":
+		stack(n, {"type": "breathe", "priority": 2}, false)
 
 ## AiCast::execute (Cast/ExplodeSpell ze skryptu): obrót do celu (Z i X, 3°; cel = sam rzucający – bez obrotu),
 ## czekanie na koniec innego czaru, castSpell(scripted): przygotowanie czaru i animacja spellcast, rzut na kluczu
@@ -2045,168 +2175,8 @@ func _cast(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float) -> bool:
 		return false
 	return swa.state != swa.CASTING
 
-## AiCombat: wybór akcji co odstęp, podejście (bieg) na zasięg broni/czaru, atak w odstępach wg szybkości broni,
-## rzucanie czarów (dotyk/cel), strzał, ucieczka. Koniec: cel martwy/nieobecny albo poza zasięgiem 7168.
 func _combat(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react: bool) -> bool:
-	var cb = main.combat
-	var target := _target_of(p)
-	if target == null:
-		return true
-	var tf: Dictionary = cb.fighter_of(target)
-	if tf.is_empty() or cb.is_dead(tf):
-		return true
-	var f: Dictionary = cb.fighter_of(n)
-	# AiCombat: broń dobyta przez cały czas walki (DrawState_Weapon)
-	if main.has_method("npc_weapon_anim"):
-		var w0: Dictionary = cb.weapon(f)
-		var act0: Dictionary = r.get("action", {}) if r.get("action") is Dictionary else {}
-		if String(act0.get("kind", "")) == "spell" or (n.has_meta("mw_weapon_anim") and int(n.get_meta("mw_weapon_anim").state) == 7):
-			main.npc_weapon_anim(n, -2)                       # DrawState_Spell (czar w toku albo wybrany)
-		else:
-			main.npc_weapon_anim(n, int(w0.rec.get("weapon_type", -3)) if not w0.is_empty() else -3)
-	if bool(_actor(n).get("knocked_down", false)):       # czas powalenia – main._update_knockdown
-		_stop(n)
-		return false
-	var here := mw_pos(n)
-	var there := mw_pos(target)
-	if here.distance_to(there) > MAX_TRAVEL:
-		return true
-	r.cooldown = float(r.get("cooldown", 0.0)) - dt
-	if react and (not r.has("action") or (r.action as Dictionary).is_empty() or float(r.cooldown) <= 0.0 and not bool(r.get("attacking", false))):
-		r.action = _choose_action(n, target)
-		# ActionWeapon/ActionSpell::prepare → setDrawState(Weapon / Spell)
-		match String((r.action as Dictionary).get("kind", "")):
-			"spell", "enchant": set_draw_state(n, 2)
-			"melee", "ranged", "weapon": set_draw_state(n, 1)
-		var fleeing: bool = r.action.kind == "flee"
-		if fleeing and not bool(r.get("flee", false)) and main.dialogue != null:
-			main.dialogue.say_voice(n, "flee")
-		r.flee = fleeing
-	if bool(r.get("flee", false)):
-		var away: Vector3 = here + (here - there).normalized() * 512.0
-		path_to(n, away, dt, 32.0, true)
-		if float(r.cooldown) <= 0.0:
-			r.cooldown = 2.0
-		return false
-	var act: Dictionary = r.get("action", {})
-	var w: Dictionary = cb.weapon(f)
-	var reach: float = cb.reach(f, w) if act.get("kind", "melee") == "melee" else (1000.0 if act.get("kind", "") == "ranged" or bool(act.get("ranged", false)) else cb.reach(f, {}))
-	# getDistanceToBounds: odległość 3D minus połowy szerokości (pływak pod celem nie sięga go z dna)
-	var dist := here.distance_to(there) - 29.0 - 29.0
-	if dist > reach or not _los(n, target):
-		path_to(n, there, dt, maxf(1.0, reach * 0.8), true)
-		return false
-	_stop(n)
-	# AiCombat: mRotation[0] = getXAngleToDir(kierunek celowania) – dla pływających/latających
-	_pitch_to(n, there + Vector3(0, 0, float(target.get("capsule_height") if target.get("capsule_height") != null else 1.8) * UNITS * 0.5), dt)
-	if not _turn_to(n, there, dt, 0.2):
-		return false
-	if float(r.cooldown) > 0.0:
-		return false
-	match String(act.get("kind", "melee")):
-		"spell":
-			# NPC z animacją spellcast: przygotowanie czaru (equip), rzut na kluczu „<zasięg> release”
-			var swa = main.npc_weapon_anim(n, -2) if main.has_method("npc_weapon_anim") else null
-			if swa != null:
-				if swa.state != swa.EQUIPPED or swa.weapon_type != -2:
-					return false                                 # dobycie czaru / zmiana z broni
-				var sp: Dictionary = main.builder.actors.record("spell", String(act.spell).to_lower())
-				var effs: Array = sp.get("effects", [])
-				var rt := int((effs[0] as Dictionary).get("range", 0)) if not effs.is_empty() else 0
-				n.set_meta("mw_cast_action", {"spell": String(act.spell), "ranged": bool(act.get("ranged", false)), "target": target})
-				var cst: int = main.spell_cast_state(f, String(act.spell)) if main.has_method("spell_cast_state") else 0
-				if cst == 2:
-					r.cooldown = 2.0 + rng.randf()                   # moc już użyta (startSpellCast) – bez animacji
-					r.action = {}
-					return false
-				if swa.cast(rt, cst == 0):
-					if main.get("spell_vfx") != null:
-						main.spell_vfx.play_casting(n, effs, cst == 0)
-					if bool(act.get("ranged", false)) and rng.randi() % 100 < int(_gmst("iVoiceAttackOdds", 10)) and main.dialogue != null:
-						main.dialogue.say_voice(n, "attack")
-					r.cooldown = 2.0 + rng.randf()
-					r.action = {}
-				return false
-			if bool(act.get("ranged", false)) and rng.randi() % 100 < int(_gmst("iVoiceAttackOdds", 10)) and main.dialogue != null:
-				main.dialogue.say_voice(n, "attack")     # canShout tylko dla czarów na cel
-			var touch: Dictionary = tf if not bool(act.get("ranged", false)) else {}
-			if main.get("spell_vfx") != null and main.has_method("spell_cast_state"):
-				# bez animacji spellcast: efekty rzucania w chwili rzutu
-				var cst2: int = main.spell_cast_state(f, String(act.spell))
-				if cst2 != 2:
-					var sp2: Dictionary = main.builder.actors.record("spell", String(act.spell).to_lower())
-					main.spell_vfx.play_casting(n, sp2.get("effects", []), cst2 == 0)
-			var res: Dictionary = main.magic.cast_spell(f, String(act.spell), touch)
-			if bool(res.get("success", false)) and not (res.get("bolt", []) as Array).is_empty() and main.has_method("launch_bolt_from"):
-				main.launch_bolt_from(n, target, f, res.bolt, res.source, res.get("spell", {}))
-			r.cooldown = 2.0 + rng.randf()
-		"ranged":
-			# NPC z animacjami łuku/kuszy/rzutu: naciąganie do siły docelowej, strzał na kluczu „shoot release”
-			# (main._npc_weapon_release); bez animacji – strzał od razu
-			var rwt := int(w.rec.get("weapon_type", -3)) if not w.is_empty() else -3
-			var rwa = main.npc_weapon_anim(n, rwt) if main.has_method("npc_weapon_anim") else null
-			if rwa != null:
-				if rwa.state != rwa.EQUIPPED or bool(n.get_meta("mw_attack", false)):
-					return false
-				n.set_meta("mw_attack", true)
-				n.set_meta("mw_attack_strength", rng.randf())
-				n.set_meta("mw_attack_target", target)
-				n.set_meta("mw_attack_type", "chop")
-				if rng.randi() % 100 < int(_gmst("iVoiceAttackOdds", 10)) and main.dialogue != null:
-					main.dialogue.say_voice(n, "attack")
-				var rd0 := float(_gmst("fCombatDelayNPC", 0.1))
-				r.cooldown = minf(rd0 + 0.01 * float(rng.randi() % 100), rd0 + 0.9)
-				r.action = {}
-				return false
-			if main.has_method("npc_shoot"):
-				main.npc_shoot(n, target, f)
-			r.cooldown = 1.5 + rng.randf()
-		_:
-			# NPC z animacjami broni: AiCombatStorage::startAttackIfReady – atak, gdy broń w gotowości
-			# (readyToStartAttack), siła docelowa los 0..1, trafienie na kluczu animacji (main._update_npc_weapon)
-			var wt := int(w.rec.get("weapon_type", -3)) if not w.is_empty() else -3
-			var wa = main.npc_weapon_anim(n, wt) if main.has_method("npc_weapon_anim") else null
-			if wa != null:
-				if wa.state != wa.EQUIPPED or bool(n.get_meta("mw_attack", false)):
-					return false
-				n.set_meta("mw_attack", true)
-				n.set_meta("mw_attack_strength", rng.randf())
-				n.set_meta("mw_attack_target", target)
-				n.set_meta("mw_attack_type", ["chop", "slash", "thrust"][choose_best_attack(w)])
-				if rng.randi() % 100 < int(_gmst("iVoiceAttackOdds", 10)) and main.dialogue != null:
-					main.dialogue.say_voice(n, "attack")
-				var d0 := float(_gmst("fCombatDelayNPC", 0.1))
-				r.cooldown = minf(d0 + 0.01 * float(rng.randi() % 100), d0 + 0.9)
-				r.action = {}
-				return false
-			# stworzenie z grupami attack1…N: losowy atak (chooseRandomAttackAnimation), trafienie na kluczu „hit”
-			# albo „start” (main._creature_key); odstęp liczony od końca animacji (readyToStartAttack)
-			if f.get("kind", "") == "creature" and main.has_method("creature_attack"):
-				var cst: int = main.creature_attack(n, target)
-				if cst != 0:
-					if cst == 1:
-						if rng.randi() % 100 < int(_gmst("iVoiceAttackOdds", 10)) and main.dialogue != null:
-							main.dialogue.say_voice(n, "attack")
-						var cd0 := float(_gmst("fCombatDelayCreature", 0.1))
-						r.cooldown = minf(cd0 + 0.01 * float(rng.randi() % 100), cd0 + 0.9)
-						r.action = {}
-					return false
-			# siła: stworzenia bez broni – min(1, 0,1 + los) (prepareHit), z bronią – czas trzymania ataku (los 0..1)
-			var strength := minf(1.0, 0.1 + rng.randf()) if w.is_empty() else rng.randf()
-			cb.melee(f, tf, choose_best_attack(w), strength)
-			if rng.randi() % 100 < int(_gmst("iVoiceAttackOdds", 10)) and main.dialogue != null:
-				main.dialogue.say_voice(n, "attack")     # prowokujący okrzyk przy ataku (canShout)
-			# odstęp: animacja ataku (readyToStartAttack) + fCombatDelayCreature/NPC + 0,01 × los(0..99), maks. +0,9
-			var spd := float(w.rec.get("speed", 1.0)) if not w.is_empty() else 1.0
-			var anim := 1.0
-			var ap := _player_of(n)
-			if f.get("kind", "") == "creature" and ap != null and ap.has_animation("attack1"):
-				anim = clampf(ap.get_animation("attack1").length, 0.3, 3.0)
-			anim /= maxf(0.25, spd)
-			var delay := float(_gmst("fCombatDelayCreature" if f.get("kind", "") == "creature" else "fCombatDelayNPC", 0.1))
-			r.cooldown = anim + minf(delay + 0.01 * float(rng.randi() % 100), delay + 0.9)
-	r.action = {}
-	return false
+	return combat_ai.execute(n, r, p, dt, react)
 
 func _actor(n: Node) -> Dictionary:
 	return main.combat._actor_state({"sid": String(n.get_meta("mw_sid", ""))})

@@ -130,6 +130,13 @@ func _run() -> void:
 	inv.add("player", {}, "gold_001", 500)
 	var gold0: int = inv.count_of("player", {}, "gold_001")
 	var b2: int = cr.bounty()
+	# więzienie z danych: znacznik prowadzi do wnętrza ze skrzynią dowodów (World::confiscateStolenItems)
+	for r in main.db.get_cell("ext:0,0").refs:
+		if String(r.base) == "prisonmarker":
+			r["extra"] = {"door_dest_cell": "Synthville, Test House"}
+	main.db.get_cell("int:synthville, test house").refs.append({"sid": "t_chest#1", "base": "stolen_goods", "mw": {"pos": [0, 0, 0], "rot": [0, 0, 0], "scale": 1.0}})
+	main.builder.actors.record("container", "x")
+	main.builder.actors._records["container"]["stolen_goods"] = {"id": "stolen_goods", "capacity": 1000.0, "inventory": []}
 	cr.pay_fine()
 	check(cr.bounty() == 0 and inv.count_of("player", {}, "gold_001") == gold0 - b2, "zapłacono grzywnę %d" % b2)
 	check(inv.count_of("player", {}, "misc_synth_spoon") == 0, "skradzione łyżki zabrane")

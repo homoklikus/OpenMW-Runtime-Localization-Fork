@@ -235,7 +235,7 @@ func _interrupted() -> void:
 	_stop_rest()
 
 ## World::spawnRandomCreature: 1 + rollDice(iNumberCreatures) stworzeń z listy (getLevelledItem dla poziomu
-## gracza), każde 220 j. przed graczem (safePlaceObject; przeszkoda – w miejscu gracza). → sid stworzeń
+## gracza), każde 220 j. przed graczem (safePlaceObject: obrót gracza, za ścianą – inny kierunek). → sid stworzeń
 func spawn_random_creatures(list_id: String) -> Array:
 	var out := []
 	var list: Dictionary = main.builder.actors.record("leveledcreature", list_id) if main.get("builder") != null else {}
@@ -250,16 +250,9 @@ func spawn_random_creatures(list_id: String) -> Array:
 		var n: Node3D = main.player
 		var pos := MWCoords.godot_to_mw(n.global_position)
 		var rz := -float(n.rotation.y)
-		var place := pos + Vector3(sin(rz), cos(rz), 0.0) * 220.0
-		var space: PhysicsDirectSpaceState3D = n.get_world_3d().direct_space_state if n.is_inside_tree() else null
-		if space != null:
-			var q := PhysicsRayQueryParameters3D.create(n.global_position + Vector3.UP * 0.9, MWCoords.mw_to_godot(place) + Vector3.UP * 0.9)
-			q.collision_mask = MWCoords.MASK_WORLD
-			q.exclude = [n.get_rid()]
-			if not space.intersect_ray(q).is_empty():
-				place = pos
+		var place: Vector3 = main.scripts.game._safe_place(cid, pos, rz, 0, 220.0)
 		var key: String = String(main.db.exterior_key(MWCoords.cell_of(MWCoords.mw_to_godot(place))))
-		out.append(main.state.add_dynamic(cid, key, place, Vector3(0, 0, rz + PI), 1))
+		out.append(main.state.add_dynamic(cid, key, place, Vector3(0, 0, rz), 1))
 	return out
 
 ## Player::enemiesNearby → Actors::getEnemiesNearby: żywi aktorzy w zasięgu przetwarzania (bez stworzeń tylko

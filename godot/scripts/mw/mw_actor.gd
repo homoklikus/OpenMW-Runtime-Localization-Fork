@@ -43,6 +43,13 @@ var _air_time := 0.0
 ## Ruch z animacji (CharacterController: movementFromAnimation): chwilowe tempo przesunięcia korzenia grupy
 ## ruchu względem średniego (calcAnimVelocity) – np. pływak przyspiesza przy wyrzucie rąk, zwalnia w ślizgu.
 var anim_move_factor := 1.0
+## Ruch z animacji poza chodem (atak, trafienie, powalenie, bezczynność): przesunięcie do wykonania (m, układ aktora)
+## i czy animacja całego ciała zastępuje zamierzony ruch (isMovementAnimationControlled).
+var anim_shift := Vector3.ZERO
+var anim_root := false
+## CharacterController::update: ruch poziomy × skala referencji × waga rasy (NPC i gracz, [Game] normalise race speed
+## wyłączone) – np. ork chodzi o 35% szybciej niż wynika z getSpeed. Ustawia MWMagic.apply_movement.
+var move_scale := 1.0
 var swim_speed := 2.2
 var swimming := false
 var aquatic := false                 # stworzenie tylko wodne (isPureWaterCreature – mIsAquatic)
@@ -142,6 +149,8 @@ func set_collision_box(half: Vector3, center: Vector3) -> void:
 ## × 0,75; ruch z animacji (anim_move_factor).
 ## Movement::mSpeedFactor = min(|ruch|, 1) (CharacterController::update) – analogowy ruch z pada.
 func move_mult() -> float:
+	if anim_root:
+		return 0.0
 	var m := anim_move_factor
 	if absf(move_input.x) > absf(move_input.y) * 2.0:
 		m *= 0.75
@@ -197,6 +206,22 @@ func _adjust_position() -> void:
 
 ## Ruch z bieżących intencji (wspólny dla wszystkich aktorów).
 func step(delta: float) -> void:
+	_step(delta)
+
+## MovementSolver::move: w burzy (isInStorm, na zewnątrz) prędkość × (1 + fStromWalkMult × cos kąta do kierunku wiatru).
+static var storm := Vector3.ZERO             # kierunek wiatru × fStromWalkMult (Godot); zero – bez burzy
+
+func _slide() -> void:
+	var l := velocity.length()
+	if storm == Vector3.ZERO or l <= 0.0:
+		move_and_slide()
+		return
+	var k := 1.0 + storm.dot(velocity / l)
+	velocity *= k
+	move_and_slide()
+	velocity /= k
+
+func _step(delta: float) -> void:
 	if not position_adjusted and collide and has_meta("mw_actor"):
 		_adjust_wait -= 1
 		if _adjust_wait <= 0:
@@ -230,8 +255,9 @@ func step(delta: float) -> void:
 		_fall_start = NAN
 		var dl := look_basis() * Vector3(move_input.x, 0, move_input.y)
 		velocity = dl.normalized() * levitate_speed * move_mult() if dl.length() > 0.01 else Vector3.ZERO
+		velocity *= Vector3(move_scale, 1.0, move_scale)
 		want_jump = false
-		move_and_slide()
+		_slide()
 		return
 	if water_walk and water_level > -INF and global_position.y < water_level:
 		# PhysicsTaskScheduler: chodzący po wodzie pod powierzchnią → na powierzchnię (canMoveToWaterSurface)
@@ -257,6 +283,7 @@ func step(delta: float) -> void:
 			d = Vector3.ZERO                         # MovementSolver: bezwładny pod wodą tylko wypływa
 		# getSwimSpeedImpl: swim_speed już uwzględnia bieg (getRunSpeed przy biegu) – bez dodatkowego mnożnika
 		velocity = d.normalized() * swim_speed * (move_mult() if move_input != Vector2.ZERO else 1.0) if d.length() > 0.01 else Vector3.ZERO
+		velocity *= Vector3(move_scale, 1.0, move_scale)
 		if inert:
 			velocity = Vector3.UP * 25.0 / MWCoords.UNITS_PER_METER
 		var max_y := water_level - height * swim_height_scale - 0.01     # przy powierzchni nadal pływa
@@ -268,7 +295,7 @@ func step(delta: float) -> void:
 		var y0 := global_position.y
 		var start_sw := global_position
 		var hmove := Vector3(velocity.x, 0.0, velocity.z) * delta
-		move_and_slide()
+		_slide()
 		# MovementSolver: „If not able to fly, don't allow to swim up into the air” – składowa w górę odrzucana
 		# także po poślizgu po zboczu dna/brzegu (bez tego pływak wjeżdżał po stoku ponad wodę)
 		if not no_gravity and global_position.y > maxf(y0, max_y):
@@ -280,18 +307,22 @@ func step(delta: float) -> void:
 			_try_step(start_sw, hmove)
 		return
 	var speed := (run_speed if want_run else walk_speed) * move_mult()
-	var wish := (transform.basis * Vector3(move_input.x, 0, move_input.y)).normalized() * speed
+	var wish := (transform.basis * Vector3(move_input.x, 0, move_input.y)).normalized() * speed * move_scale
 	on_water = water_walk and water_level > -INF and global_position.y <= water_level + 0.005 and velocity.y <= 0.0
 	var grounded := is_on_floor() or on_water
 	if not grounded:
 		wish *= air_factor
+	if anim_shift != Vector3.ZERO:
+		if not jumping:
+			wish += (transform.basis.orthonormalized() * anim_shift) / maxf(delta, 1e-4) * move_scale
+		anim_shift = Vector3.ZERO
 	velocity.x = wish.x
 	velocity.z = wish.z
 	if no_gravity:
 		# MovementSolver (mFlying): prędkość wg obrotu z pochyleniem (rot x/z), bez grawitacji i bez spowolnienia
 		# w powietrzu
 		var d3 := look_basis() * Vector3(move_input.x, 0, move_input.y)
-		velocity = d3.normalized() * speed if d3.length() > 0.01 else Vector3.ZERO
+		velocity = d3.normalized() * speed * Vector3(move_scale, 1.0, move_scale) if d3.length() > 0.01 else Vector3.ZERO
 		wish = Vector3(velocity.x, 0.0, velocity.z)
 	elif not grounded:
 		velocity.y = maxf(velocity.y - gravity * delta, -max_fall_speed)
@@ -307,7 +338,7 @@ func step(delta: float) -> void:
 	want_jump = false
 	var was_floor := grounded
 	var start := global_position
-	move_and_slide()
+	_slide()
 	if water_walk and water_level > -INF and global_position.y < water_level and velocity.y <= 0.0:
 		global_position.y = water_level         # powierzchnia wody jak podłoże (kolizja z wodą)
 		velocity.y = 0.0

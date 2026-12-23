@@ -1,0 +1,57 @@
+{
+ "name": "aud_knock",
+ "cell": "Seyda Neen",
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects"
+ ],
+ "tol": {
+  "fatigue[1]": 40
+ },
+ "frames": 20,
+ "setup": [
+  "player->Position -12288 -69632 120 0",
+  "fargoth->Position -12288 -69432 120 180",
+  "DisablePlayerControls"
+ ],
+ "seconds": 10,
+ "actors": [
+  "fargoth"
+ ],
+ "commands": [
+  "fargoth->SetFatigue -20"
+ ],
+ "every": [
+  "if ( fargoth->OnKnockout )",
+  "  set ko to ko + 1",
+  "endif",
+  "if ( fargoth->GetFatigue < 0 )",
+  "  set tm to tm + GetSecondsPassed",
+  "endif"
+ ],
+ "after_s": [
+  [
+   9,
+   "set fa to fargoth->GetFatigue"
+  ]
+ ],
+ "vars": [
+  [
+   "short",
+   "ko"
+  ],
+  [
+   "float",
+   "tm"
+  ],
+  [
+   "short",
+   "act"
+  ],
+  [
+   "float",
+   "fa"
+  ]
+ ]
+}

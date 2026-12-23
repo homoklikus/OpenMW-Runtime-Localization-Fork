@@ -1,0 +1,13 @@
+{
+ "name": "audit_paths",
+ "description": "Audyt 2026-12: trasy nawigacji (findPath, najbliższy punkt siatki) w 14 miejscach danych gry (--real-cfg).",
+ "probe": "audit_paths_global.lua",
+ "probe_player": "audit_paths_player.lua",
+ "builtin": true,
+ "timeout": 900,
+ "log_absent": [
+  "Can't start",
+  "failed. Lua error",
+  "SCRIPT ERROR"
+ ]
+}

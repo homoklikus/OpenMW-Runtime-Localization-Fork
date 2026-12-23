@@ -1,4 +1,4 @@
-# Roadmapa portu OpenMWGodot (stan: 2026-12-18, etap 10 – zamknięty; etap 11 (mody) – w toku)
+# Roadmapa portu OpenMWGodot (stan: 2026-12-23, etap 10 – zamknięty; etap 11: 11A i 11B – zamknięte, 11C – czeka na duże mody; audyt 2026-12 – zrobiony)
 
 Podstawa: `AUDYT-ETAP10.md`, `INWENTARYZACJA-OPENMW.md`. Zasada każdego kroku: przeniesienie z kodu OpenMW 0.51,
 test w `tools/run_tests.sh`, weryfikacja przez moduł MCP (OpenMW RLF) tam, gdzie da się porównać z OpenMW,
@@ -221,6 +221,12 @@ z `openmw.menu`, własne efekty magiczne z `openmw.content`, komórki poza scen�
 2. Duże mody (Patch for Purists, Tamriel Data, Tamriel Rebuilt) – czeka na folder z archiwami użytkownika.
 3. ~~Wydajność~~ – skrypty i interfejs Lua, animacje NPC, nawigacja, przejścia między komórkami (83–168 ms) i shadery
    przy pierwszym uruchomieniu (§ 20.5). Otwarta: pojedyncza klatka 544 ms przy pustej pamięci shaderów.
+
+## 1d. Audyt portu względem OpenMW 0.51 (2026-12-23, `AUDYT-2026-12.md`) – **zrobiony**
+
+Walka AI z kodu OpenMW, ruch stworzeń z animacji, odradzanie, stałe zaklęcia, śledzenie wzrokiem, skrzynia dowodów,
+kolizje usuniętych aktorów i zmienionej broni; 47 nowych przypadków porównań. Do decyzji użytkownika: ponowny eksport
+bazy do wersji 32. Otwarte różnice: `AUDYT-2026-12.md` § 4.
 
 ## 5. Optymalizacja (na końcu – rozpoczęta)
 

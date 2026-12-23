@@ -55,6 +55,11 @@ local EFFECT_FIELDS = { 'id', 'affectedSkill', 'affectedAttribute', 'range', 'ar
 local function val(rec, f)
   local ok, v = pcall(function() return rec[f] end)
   if not ok then return '<error>' end
+  if f == 'text' and type(v) == 'string' then     -- skrót zamiast treści: na danych gry teksty nie trafiają do wyników
+    local h = 5381
+    for i = 1, #v do h = (h * 33 + v:byte(i)) % 4294967296 end
+    return string.format('%d:%08x', #v, h)
+  end
   if f == 'effects' and v ~= nil then
     local l = {}
     for i, e in ipairs(v) do
@@ -88,7 +93,10 @@ return {
         local ids = {}
         for i, rec in ipairs(store) do ids[i] = rec.id end
         table.sort(ids)
-        print('RLF_LUA r_' .. tname .. '_ids ' .. enc({ n = #store, str = tostring(store), ids = table.concat(ids, ',') }))
+        -- długi wiersz dziennika OpenMW bywa dzielony znacznikiem czasu: skrót listy, a braki widać po rekordach
+        local h, l = 5381, table.concat(ids, ',')
+        for ci = 1, #l do h = (h * 33 + l:byte(ci)) % 4294967296 end
+        print('RLF_LUA r_' .. tname .. '_ids ' .. enc({ n = #store, str = tostring(store), ids = #l < 800 and l or string.format('%08x', h) }))
         for _, id in ipairs(ids) do
           if string.sub(id, 1, 7) ~= 'mwg_gen' then
             local rec = types[tname].record(id)

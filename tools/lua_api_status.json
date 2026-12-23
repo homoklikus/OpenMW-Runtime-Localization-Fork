@@ -83,7 +83,8 @@
  },
  "core.Inventory.getAll": {
   "status": "zgodne",
-  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
+  "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json",
+  "note": "pojemnik nieotwierany (isResolved = false): tylko przedmioty stałe, jak fillNonRandom (audit_respawn)"
  },
  "core.ObjectList": {
   "status": "zgodne",

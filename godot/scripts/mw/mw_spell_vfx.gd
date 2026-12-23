@@ -192,6 +192,14 @@ func remove_effect(target, idx: int) -> void:
 	Vfx.remove(holder_of(target), str(idx))
 
 ## explodeSpell (pocisk): efekty z obszarem – model obszaru w punkcie trafienia, dźwięk obszaru.
+## Efekt „cel” bez obszaru, który trafił świat: model obszaru w skali 1, bez dźwięku.
+func explode_point(e: Dictionary, at: Vector3) -> void:
+	var mg := _effect(int(e.get("effect", -1)))
+	if mg.is_empty():
+		return
+	var glb := model_of(String(mg.get("area_vfx", "")))
+	spawn_effect(glb if not glb.is_empty() else model_of("VFX_DefaultArea"), String(mg.get("particle", "")), at, 1.0)
+
 func explode(list: Array, at: Vector3) -> void:
 	for e in list:
 		var area := int((e as Dictionary).get("area", 0))

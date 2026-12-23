@@ -1,0 +1,77 @@
+{
+ "cell": "Seyda Neen",
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects",
+  ".ai"
+ ],
+ "tol": {
+  "fatigue[1]": 12,
+  "b3": 1.1,
+  "fx.47": 1.1,
+  "blindness": 1.1
+ },
+ "frames": 20,
+ "actors": [
+  "player"
+ ],
+ "name": "aud_const_resist",
+ "seconds": 3,
+ "setup": [
+  "player->Position -12288 -69632 900 0"
+ ],
+ "commands": [
+  "player->SetResistMagicka 100",
+  "player->AddItem \"boots of blinding speed[unique]\" 1",
+  "player->Equip \"boots of blinding speed[unique]\""
+ ],
+ "after_s": [
+  [
+   0.5,
+   "set b1 to player->GetBlindness"
+  ],
+  [
+   0.7,
+   "player->SetResistMagicka 0"
+  ],
+  [
+   1.0,
+   "set b2 to player->GetBlindness"
+  ],
+  [
+   1.0,
+   "set s2 to player->GetSpeed"
+  ],
+  [
+   1.2,
+   "player->Equip \"common_shoes_01\""
+  ],
+  [
+   1.8,
+   "player->Equip \"boots of blinding speed[unique]\""
+  ],
+  [
+   2.4,
+   "set b3 to player->GetBlindness"
+  ]
+ ],
+ "vars": [
+  [
+   "float",
+   "b1"
+  ],
+  [
+   "float",
+   "b2"
+  ],
+  [
+   "float",
+   "b3"
+  ],
+  [
+   "float",
+   "s2"
+  ]
+ ]
+}

@@ -1,0 +1,89 @@
+{
+ "name": "aud_standing",
+ "cell": "Seyda Neen",
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects"
+ ],
+ "tol": {
+  "fatigue[1]": 12,
+  "health[1]": 1.5
+ },
+ "frames": 20,
+ "setup": [
+  "player->Position -12288 -69632 200 0",
+  "PlaceItem \"crate_01_falanaamo\" -12288 -69632 120 0",
+  "fargoth->Position -12088 -69632 200 0",
+  "DisablePlayerControls"
+ ],
+ "seconds": 6,
+ "actors": [],
+ "after_s": [
+  [
+   2.0,
+   "set s1 to \"crate_01_falanaamo\"->GetStandingPC"
+  ],
+  [
+   2.0,
+   "set s2 to \"crate_01_falanaamo\"->GetStandingActor"
+  ],
+  [
+   2.0,
+   "set c1 to \"crate_01_falanaamo\"->GetCollidingPC"
+  ],
+  [
+   2.0,
+   "set n1 to fargoth->GetStandingPC"
+  ],
+  [
+   5.5,
+   "set h1 to player->GetHealth"
+  ],
+  [
+   5.6,
+   "player->Position -12288 -69332 120 0"
+  ],
+  [
+   5.9,
+   "set s3 to \"crate_01_falanaamo\"->GetStandingPC"
+  ]
+ ],
+ "every": [
+  "if ( mwprobe_t > 2.5 )",
+  "if ( mwprobe_t < 4.5 )",
+  "\"crate_01_falanaamo\"->HurtStandingActor 5",
+  "endif",
+  "endif"
+ ],
+ "vars": [
+  [
+   "short",
+   "s1"
+  ],
+  [
+   "short",
+   "s2"
+  ],
+  [
+   "short",
+   "s3"
+  ],
+  [
+   "short",
+   "c1"
+  ],
+  [
+   "short",
+   "n1"
+  ],
+  [
+   "float",
+   "h1"
+  ],
+  [
+   "float",
+   "h2"
+  ]
+ ]
+}

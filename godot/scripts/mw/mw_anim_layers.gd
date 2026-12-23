@@ -478,6 +478,8 @@ func update(dt: float) -> void:
 		skip_frame = false                  # CharacterController::update: mSkipAnim – bez kroku animacji
 		_compose(0.0)
 		return
+	var root_group: String = active[0]      # runAnimation: ruch daje stan aktywny w grupie kości korzenia
+	var shift := Vector3.ZERO
 	for g in states.keys():
 		var st: Dictionary = states[g]
 		var keys: Array = ap.get_animation(g).get_meta("mw_text_keys", []) if ap.has_animation(g) else []
@@ -491,6 +493,8 @@ func update(dt: float) -> void:
 				var t := minf(target, float(st.stop)) if nk < 0 or float(keys[nk][0]) > target else float(keys[nk][0])
 				var prev := float(st.time)
 				st.time = t
+				if g == root_group:
+					shift += root_shift(ap.get_animation(g), prev, t)
 				st.playing = float(st.time) < float(st.stop)
 				passed = target - float(st.time)
 				for k in keys:
@@ -511,7 +515,45 @@ func update(dt: float) -> void:
 		if not bool(st.playing) and bool(st.autodisable):
 			states.erase(g)
 	_reset_active()
+	_move_actor(root_group, shift)
 	_compose(dt)
+
+## Przesunięcie korzenia akumulacji (m, w poziomie, układ aktora) między chwilami t0 i t1 grupy (runAnimation →
+## movementFromAnimation); t1 < t0 – przejście przez koniec pętli.
+static func root_shift(a: Animation, t0: float, t1: float) -> Vector3:
+	if a == null or not a.has_meta("mw_acc"):
+		return Vector3.ZERO
+	var tt: PackedFloat32Array = a.get_meta("mw_acc_t")
+	var pp: PackedVector2Array = a.get_meta("mw_acc")
+	var d := _acc_at(tt, pp, t1) - _acc_at(tt, pp, t0)
+	if t1 < t0:
+		d += pp[pp.size() - 1]
+	return Vector3(d.x, 0.0, d.y)
+
+static func _acc_at(tt: PackedFloat32Array, pp: PackedVector2Array, t: float) -> Vector2:
+	if t <= tt[0]:
+		return pp[0]
+	if t >= tt[tt.size() - 1]:
+		return pp[pp.size() - 1]
+	var i := clampi(tt.bsearch(t, true) - 1, 0, tt.size() - 2)
+	return pp[i].lerp(pp[i + 1], clampf((t - tt[i]) / maxf(tt[i + 1] - tt[i], 1e-6), 0.0, 1.0))
+
+## CharacterController::update: przesunięcie korzenia animacji całego ciała przesuwa aktora i zastępuje zamierzony
+## ruch. Gracz – tylko powalenie i trafienie (jego kamerę i ręce prowadzi mw_player_body).
+var _actor = null
+func _move_actor(group: String, shift: Vector3) -> void:
+	if _actor == null or not is_instance_valid(_actor):
+		var p: Node = ap
+		while p != null and not (p is CharacterBody3D):
+			p = p.get_parent()
+		if p == null or not ("anim_shift" in p):
+			return
+		_actor = p
+	var hit := group.trim_prefix("swim").begins_with("knock") or group.trim_prefix("swim").begins_with("hit")
+	var own: bool = active[0] != "" and (hit or _actor.has_meta("mw_actor"))
+	_actor.anim_root = own and ap.has_animation(group) and int(states.get(group, {}).get("mask", 0)) & 1 != 0
+	if group != "" and (hit or _actor.has_meta("mw_actor")):
+		_actor.anim_shift += shift
 
 ## Animation::animationEnded → LuaManager::animationEnded (grupa, czas, ukończenie, klucze start/stop).
 func _animation_ended(g: String, st: Dictionary) -> void:

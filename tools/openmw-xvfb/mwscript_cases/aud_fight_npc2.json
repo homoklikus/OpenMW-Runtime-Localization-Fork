@@ -1,0 +1,269 @@
+{
+ "name": "aud_fight_npc2",
+ "cell": "Seyda Neen",
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects"
+ ],
+ "tol": {
+  "y": 60,
+  "z": 30
+ },
+ "frames": 20,
+ "setup": [
+  "player->Position -12288 -69632 120 0",
+  "fargoth->Position -12288 -69432 120 180",
+  "DisablePlayerControls",
+  "PlaceAtPC \"scamp\" 1 300 1"
+ ],
+ "seconds": 8,
+ "actors": [],
+ "commands": [
+  "scamp->StartCombat fargoth"
+ ],
+ "after_s": [
+  [
+   0.1,
+   "set l0 to scamp->GetLOS player"
+  ],
+  [
+   0.1,
+   "set p0 to scamp->GetTarget player"
+  ],
+  [
+   0.1,
+   "set f0 to scamp->GetTarget fargoth"
+  ],
+  [
+   0.1,
+   "set y0 to scamp->GetPos y"
+  ],
+  [
+   0.1,
+   "set z0 to scamp->GetPos z"
+  ],
+  [
+   0.3,
+   "set l1 to scamp->GetLOS player"
+  ],
+  [
+   0.3,
+   "set p1 to scamp->GetTarget player"
+  ],
+  [
+   0.3,
+   "set f1 to scamp->GetTarget fargoth"
+  ],
+  [
+   0.3,
+   "set y1 to scamp->GetPos y"
+  ],
+  [
+   0.3,
+   "set z1 to scamp->GetPos z"
+  ],
+  [
+   0.6,
+   "set l2 to scamp->GetLOS player"
+  ],
+  [
+   0.6,
+   "set p2 to scamp->GetTarget player"
+  ],
+  [
+   0.6,
+   "set f2 to scamp->GetTarget fargoth"
+  ],
+  [
+   0.6,
+   "set y2 to scamp->GetPos y"
+  ],
+  [
+   0.6,
+   "set z2 to scamp->GetPos z"
+  ],
+  [
+   1.0,
+   "set l3 to scamp->GetLOS player"
+  ],
+  [
+   1.0,
+   "set p3 to scamp->GetTarget player"
+  ],
+  [
+   1.0,
+   "set f3 to scamp->GetTarget fargoth"
+  ],
+  [
+   1.0,
+   "set y3 to scamp->GetPos y"
+  ],
+  [
+   1.0,
+   "set z3 to scamp->GetPos z"
+  ],
+  [
+   2.0,
+   "set l4 to scamp->GetLOS player"
+  ],
+  [
+   2.0,
+   "set p4 to scamp->GetTarget player"
+  ],
+  [
+   2.0,
+   "set f4 to scamp->GetTarget fargoth"
+  ],
+  [
+   2.0,
+   "set y4 to scamp->GetPos y"
+  ],
+  [
+   2.0,
+   "set z4 to scamp->GetPos z"
+  ],
+  [
+   3.0,
+   "set l5 to scamp->GetLOS player"
+  ],
+  [
+   3.0,
+   "set p5 to scamp->GetTarget player"
+  ],
+  [
+   3.0,
+   "set f5 to scamp->GetTarget fargoth"
+  ],
+  [
+   3.0,
+   "set y5 to scamp->GetPos y"
+  ],
+  [
+   3.0,
+   "set z5 to scamp->GetPos z"
+  ]
+ ],
+ "vars": [
+  [
+   "float",
+   "l0"
+  ],
+  [
+   "float",
+   "p0"
+  ],
+  [
+   "float",
+   "f0"
+  ],
+  [
+   "float",
+   "y0"
+  ],
+  [
+   "float",
+   "z0"
+  ],
+  [
+   "float",
+   "l1"
+  ],
+  [
+   "float",
+   "p1"
+  ],
+  [
+   "float",
+   "f1"
+  ],
+  [
+   "float",
+   "y1"
+  ],
+  [
+   "float",
+   "z1"
+  ],
+  [
+   "float",
+   "l2"
+  ],
+  [
+   "float",
+   "p2"
+  ],
+  [
+   "float",
+   "f2"
+  ],
+  [
+   "float",
+   "y2"
+  ],
+  [
+   "float",
+   "z2"
+  ],
+  [
+   "float",
+   "l3"
+  ],
+  [
+   "float",
+   "p3"
+  ],
+  [
+   "float",
+   "f3"
+  ],
+  [
+   "float",
+   "y3"
+  ],
+  [
+   "float",
+   "z3"
+  ],
+  [
+   "float",
+   "l4"
+  ],
+  [
+   "float",
+   "p4"
+  ],
+  [
+   "float",
+   "f4"
+  ],
+  [
+   "float",
+   "y4"
+  ],
+  [
+   "float",
+   "z4"
+  ],
+  [
+   "float",
+   "l5"
+  ],
+  [
+   "float",
+   "p5"
+  ],
+  [
+   "float",
+   "f5"
+  ],
+  [
+   "float",
+   "y5"
+  ],
+  [
+   "float",
+   "z5"
+  ]
+ ]
+}

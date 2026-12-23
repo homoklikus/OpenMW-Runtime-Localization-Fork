@@ -50,6 +50,15 @@ func _run() -> void:
 				for q in g.points:
 					if Vector2((q as Vector3).x - p1.x, (q as Vector3).y - p1.y).length() < 20.0 and absf(p1.z - (q as Vector3).z - 60.0) < 1.0:
 						allowed_hit = true
+				# punkt zajęty przez innego aktora (60 j.): 5, 15 albo 30% drogi do sąsiedniego węzła
+				for qi in g.points.size():
+					var q0: Vector3 = g.points[qi]
+					if not ai._any_actor_in_range(q0, 60.0, walker):
+						continue
+					for e in g.edges[qi]:
+						for k in [0.05, 0.15, 0.3]:
+							if (q0.lerp(g.points[int(e[0])], k) + Vector3(0, 0, 60)).distance_to(p1) < 1.0:
+								allowed_hit = true
 				break
 		check(moved, "wędrowiec przeniesiony (%s)" % [ai.mw_pos(walker)])
 		check(allowed_hit, "do punktu siatki ścieżek, 60 jednostek nad nim (przed adjustPosition)")

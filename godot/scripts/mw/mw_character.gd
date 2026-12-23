@@ -88,7 +88,12 @@ func _spell_cost(sp: Dictionary) -> int:
 ## calcWeakestSchool (autocalcspell.cpp): szkoła efektu o najmniejszej szansie (2 × umiejętność − koszt wg wzoru
 ## Morrowinda) → [skillTerm].
 func _weakest_school_term(sp: Dictionary, skills: Array) -> float:
+	return float(_weakest_school(sp, skills)[1])
+
+## → [umiejętność szkoły (−1: brak), skillTerm].
+func _weakest_school(sp: Dictionary, skills: Array) -> Array:
 	var min_chance := INF
+	var weakest := -1
 	var term := 0.0
 	var mult := _gmst("feffectcostmult", 0.5)
 	for e in sp.get("effects", []):
@@ -118,7 +123,8 @@ func _weakest_school_term(sp: Dictionary, skills: Array) -> float:
 		if s - x < min_chance:
 			min_chance = s - x
 			term = s
-	return term
+			weakest = school
+	return [weakest, term]
 
 ## calcAutoCastChance (bez wskazanej szkoły).
 func _auto_cast_chance(sp: Dictionary, skills: Array, attrs: Array) -> float:
@@ -184,6 +190,70 @@ func auto_player_spells(attrs: Array, skills: Array, race: Dictionary) -> Array:
 				min_cost = cost
 			if out.size() == max_count:
 				reached = true
+	return out
+
+# umiejętność szkoły → GMST limitu czarów autoobliczanych (MagicSchool::mAutoCalcMax)
+const AUTO_SCHOOL_MAX := {11: "iautospellalterationmax", 13: "iautospellconjurationmax", 10: "iautospelldestructionmax",
+	12: "iautospellillusionmax", 14: "iautospellmysticismmax", 15: "iautospellrestorationmax"}
+var _npc_spell_list = null           # [[id, koszt, rekord]] – zaklęcia z flagą autoobliczania w kolejności rekordów
+
+## autoCalcNpcSpells (autocalcspell.cpp): czary NPC ze statystykami autoobliczanymi – zaklęcia „autocalc”, na które
+## starcza magii (iAutoSpellTimesCanCast razy), bez mocy rasy, attrSkillCheck, szansa ≥ fAutoSpellChance; limit
+## na szkołę (iAutoSpell…Max) – po jego osiągnięciu droższy czar wypiera najtańszy z wybranych (z błędem OpenMW:
+## najtańszy szukany we wszystkich szkołach).
+func auto_npc_spells(attrs: Array, skills: Array, race: Dictionary) -> Array:
+	if attrs.size() < 8 or skills.size() < 27:
+		return []
+	if _npc_spell_list == null:
+		_npc_spell_list = []
+		var all: Dictionary = records._all("spell")
+		for id in all:
+			var sp0: Dictionary = all[id]
+			if int(sp0.get("spell_type", 0)) == 0 and bool(sp0.get("autocalc", false)):
+				_npc_spell_list.append([String(id).to_lower(), _spell_cost(sp0), sp0])
+	var base_magicka := _gmst("fnpcbasemagickamult", 2.0) * float(attrs[ATTR_INTELLIGENCE])
+	var times := int(_gmst("iautospelltimescancast", 3.0))
+	var chance_min := _gmst("fautospellchance", 80.0)
+	var powers: Array = (race.get("powers", []) as Array).map(func(x): return String(x).to_lower())
+	var caps := {}
+	for sk in AUTO_SCHOOL_MAX:
+		var lim := int(_gmst(AUTO_SCHOOL_MAX[sk], 5.0))
+		caps[sk] = {"count": 0, "limit": lim, "reached": lim <= 0, "min_cost": 1 << 30, "weakest": ""}
+	var bonus := 0.2 * float(attrs[ATTR_WILLPOWER]) + 0.1 * float(attrs[ATTR_LUCK])
+	var out := []
+	var costs := {}
+	for row in _npc_spell_list:
+		var cost: int = row[1]
+		if base_magicka < times * cost or row[0] in powers:
+			continue
+		var sp: Dictionary = row[2]
+		if not _attr_skill_check(sp, skills, attrs):
+			continue
+		var ws := _weakest_school(sp, skills)
+		if not caps.has(ws[0]):
+			continue
+		var cap: Dictionary = caps[ws[0]]
+		if cap.reached and cost <= int(cap.min_cost):
+			continue
+		var chance := 100.0 if bool(sp.get("always_succeeds", false)) else 2.0 * float(skills[ws[0]]) - cost + bonus
+		if chance < chance_min:
+			continue
+		out.append(row[0])
+		costs[row[0]] = cost
+		if cap.reached:
+			out.erase(cap.weakest)
+			cap.min_cost = 1 << 30
+			for t in out:
+				if int(costs[t]) < int(cap.min_cost):
+					cap.min_cost = costs[t]
+					cap.weakest = t
+		else:
+			cap.count += 1
+			if cap.count == cap.limit:
+				cap.reached = true
+			if cost < int(cap.min_cost):
+				cap.weakest = row[0]
+				cap.min_cost = cost
 	return out
 
 ## buildPlayer: rasa (atrybuty wg płci, umiejętności 5 + premia, moce), znak (czary), klasa (+10 ulubionym atrybutom,

@@ -1,0 +1,519 @@
+{
+ "name": "aud_attrs",
+ "cell": "Seyda Neen",
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects"
+ ],
+ "tol": {
+  "fatigue[1]": 12
+ },
+ "frames": 30,
+ "setup": [
+  "player->Position -12288 -69632 120 0"
+ ],
+ "commands": [
+  "player->SetAgility 7",
+  "fargoth->ModAgility 11",
+  "player->ModAgility -0",
+  "player->ModEndurance 8",
+  "fargoth->SetEndurance 12",
+  "player->ModEndurance -1",
+  "player->SetIntelligence 9",
+  "fargoth->ModIntelligence 13",
+  "player->ModIntelligence -2",
+  "player->ModLuck 10",
+  "fargoth->SetLuck 14",
+  "player->ModLuck -3",
+  "player->SetPersonality 11",
+  "fargoth->ModPersonality 15",
+  "player->ModPersonality -4",
+  "player->ModSpeed 12",
+  "fargoth->SetSpeed 16",
+  "player->ModSpeed -0",
+  "player->SetWillpower 13",
+  "fargoth->ModWillpower 17",
+  "player->ModWillpower -1",
+  "player->ModStrength 14",
+  "fargoth->SetStrength 18",
+  "player->ModStrength -2",
+  "player->SetMarksman 15",
+  "fargoth->ModMarksman 19",
+  "player->ModMarksman -3",
+  "player->ModSecurity 16",
+  "fargoth->SetSecurity 20",
+  "player->ModSecurity -4",
+  "player->SetSneak 17",
+  "fargoth->ModSneak 21",
+  "player->ModSneak -0",
+  "player->ModAthletics 18",
+  "fargoth->SetAthletics 22",
+  "player->ModAthletics -1",
+  "player->SetArmorer 19",
+  "fargoth->ModArmorer 23",
+  "player->ModArmorer -2",
+  "player->ModAxe 20",
+  "fargoth->SetAxe 24",
+  "player->ModAxe -3",
+  "player->SetBluntWeapon 21",
+  "fargoth->ModBluntWeapon 25",
+  "player->ModBluntWeapon -4",
+  "player->ModHeavyArmor 22",
+  "fargoth->SetHeavyArmor 26",
+  "player->ModHeavyArmor -0",
+  "player->SetMediumArmor 23",
+  "fargoth->ModMediumArmor 27",
+  "player->ModMediumArmor -1",
+  "player->ModMercantile 24",
+  "fargoth->SetMercantile 28",
+  "player->ModMercantile -2",
+  "player->SetShortBlade 25",
+  "fargoth->ModShortBlade 29",
+  "player->ModShortBlade -3",
+  "player->ModSpear 26",
+  "fargoth->SetSpear 30",
+  "player->ModSpear -4",
+  "player->SetBlock 27",
+  "fargoth->ModBlock 31",
+  "player->ModBlock -0",
+  "player->ModRestoration 28",
+  "fargoth->SetRestoration 32",
+  "player->ModRestoration -1",
+  "player->SetConjuration 29",
+  "fargoth->ModConjuration 33",
+  "player->ModConjuration -2",
+  "player->ModDestruction 30",
+  "fargoth->SetDestruction 34",
+  "player->ModDestruction -3",
+  "player->SetIllusion 31",
+  "fargoth->ModIllusion 35",
+  "player->ModIllusion -4",
+  "player->ModMysticism 32",
+  "fargoth->SetMysticism 36",
+  "player->ModMysticism -0"
+ ],
+ "after": [
+  [
+   8,
+   "set p0 to player->GetAgility"
+  ],
+  [
+   8,
+   "set f0 to fargoth->GetAgility"
+  ],
+  [
+   8,
+   "set p1 to player->GetEndurance"
+  ],
+  [
+   8,
+   "set f1 to fargoth->GetEndurance"
+  ],
+  [
+   8,
+   "set p2 to player->GetIntelligence"
+  ],
+  [
+   8,
+   "set f2 to fargoth->GetIntelligence"
+  ],
+  [
+   8,
+   "set p3 to player->GetLuck"
+  ],
+  [
+   8,
+   "set f3 to fargoth->GetLuck"
+  ],
+  [
+   8,
+   "set p4 to player->GetPersonality"
+  ],
+  [
+   8,
+   "set f4 to fargoth->GetPersonality"
+  ],
+  [
+   8,
+   "set p5 to player->GetSpeed"
+  ],
+  [
+   8,
+   "set f5 to fargoth->GetSpeed"
+  ],
+  [
+   8,
+   "set p6 to player->GetWillpower"
+  ],
+  [
+   8,
+   "set f6 to fargoth->GetWillpower"
+  ],
+  [
+   8,
+   "set p7 to player->GetStrength"
+  ],
+  [
+   8,
+   "set f7 to fargoth->GetStrength"
+  ],
+  [
+   8,
+   "set p8 to player->GetMarksman"
+  ],
+  [
+   8,
+   "set f8 to fargoth->GetMarksman"
+  ],
+  [
+   8,
+   "set p9 to player->GetSecurity"
+  ],
+  [
+   8,
+   "set f9 to fargoth->GetSecurity"
+  ],
+  [
+   8,
+   "set p10 to player->GetSneak"
+  ],
+  [
+   8,
+   "set f10 to fargoth->GetSneak"
+  ],
+  [
+   8,
+   "set p11 to player->GetAthletics"
+  ],
+  [
+   8,
+   "set f11 to fargoth->GetAthletics"
+  ],
+  [
+   8,
+   "set p12 to player->GetArmorer"
+  ],
+  [
+   8,
+   "set f12 to fargoth->GetArmorer"
+  ],
+  [
+   8,
+   "set p13 to player->GetAxe"
+  ],
+  [
+   8,
+   "set f13 to fargoth->GetAxe"
+  ],
+  [
+   8,
+   "set p14 to player->GetBluntWeapon"
+  ],
+  [
+   8,
+   "set f14 to fargoth->GetBluntWeapon"
+  ],
+  [
+   8,
+   "set p15 to player->GetHeavyArmor"
+  ],
+  [
+   8,
+   "set f15 to fargoth->GetHeavyArmor"
+  ],
+  [
+   8,
+   "set p16 to player->GetMediumArmor"
+  ],
+  [
+   8,
+   "set f16 to fargoth->GetMediumArmor"
+  ],
+  [
+   8,
+   "set p17 to player->GetMercantile"
+  ],
+  [
+   8,
+   "set f17 to fargoth->GetMercantile"
+  ],
+  [
+   8,
+   "set p18 to player->GetShortBlade"
+  ],
+  [
+   8,
+   "set f18 to fargoth->GetShortBlade"
+  ],
+  [
+   8,
+   "set p19 to player->GetSpear"
+  ],
+  [
+   8,
+   "set f19 to fargoth->GetSpear"
+  ],
+  [
+   8,
+   "set p20 to player->GetBlock"
+  ],
+  [
+   8,
+   "set f20 to fargoth->GetBlock"
+  ],
+  [
+   8,
+   "set p21 to player->GetRestoration"
+  ],
+  [
+   8,
+   "set f21 to fargoth->GetRestoration"
+  ],
+  [
+   8,
+   "set p22 to player->GetConjuration"
+  ],
+  [
+   8,
+   "set f22 to fargoth->GetConjuration"
+  ],
+  [
+   8,
+   "set p23 to player->GetDestruction"
+  ],
+  [
+   8,
+   "set f23 to fargoth->GetDestruction"
+  ],
+  [
+   8,
+   "set p24 to player->GetIllusion"
+  ],
+  [
+   8,
+   "set f24 to fargoth->GetIllusion"
+  ],
+  [
+   8,
+   "set p25 to player->GetMysticism"
+  ],
+  [
+   8,
+   "set f25 to fargoth->GetMysticism"
+  ]
+ ],
+ "actors": [
+  "fargoth"
+ ],
+ "vars": [
+  [
+   "float",
+   "p0"
+  ],
+  [
+   "float",
+   "f0"
+  ],
+  [
+   "float",
+   "p1"
+  ],
+  [
+   "float",
+   "f1"
+  ],
+  [
+   "float",
+   "p2"
+  ],
+  [
+   "float",
+   "f2"
+  ],
+  [
+   "float",
+   "p3"
+  ],
+  [
+   "float",
+   "f3"
+  ],
+  [
+   "float",
+   "p4"
+  ],
+  [
+   "float",
+   "f4"
+  ],
+  [
+   "float",
+   "p5"
+  ],
+  [
+   "float",
+   "f5"
+  ],
+  [
+   "float",
+   "p6"
+  ],
+  [
+   "float",
+   "f6"
+  ],
+  [
+   "float",
+   "p7"
+  ],
+  [
+   "float",
+   "f7"
+  ],
+  [
+   "float",
+   "p8"
+  ],
+  [
+   "float",
+   "f8"
+  ],
+  [
+   "float",
+   "p9"
+  ],
+  [
+   "float",
+   "f9"
+  ],
+  [
+   "float",
+   "p10"
+  ],
+  [
+   "float",
+   "f10"
+  ],
+  [
+   "float",
+   "p11"
+  ],
+  [
+   "float",
+   "f11"
+  ],
+  [
+   "float",
+   "p12"
+  ],
+  [
+   "float",
+   "f12"
+  ],
+  [
+   "float",
+   "p13"
+  ],
+  [
+   "float",
+   "f13"
+  ],
+  [
+   "float",
+   "p14"
+  ],
+  [
+   "float",
+   "f14"
+  ],
+  [
+   "float",
+   "p15"
+  ],
+  [
+   "float",
+   "f15"
+  ],
+  [
+   "float",
+   "p16"
+  ],
+  [
+   "float",
+   "f16"
+  ],
+  [
+   "float",
+   "p17"
+  ],
+  [
+   "float",
+   "f17"
+  ],
+  [
+   "float",
+   "p18"
+  ],
+  [
+   "float",
+   "f18"
+  ],
+  [
+   "float",
+   "p19"
+  ],
+  [
+   "float",
+   "f19"
+  ],
+  [
+   "float",
+   "p20"
+  ],
+  [
+   "float",
+   "f20"
+  ],
+  [
+   "float",
+   "p21"
+  ],
+  [
+   "float",
+   "f21"
+  ],
+  [
+   "float",
+   "p22"
+  ],
+  [
+   "float",
+   "f22"
+  ],
+  [
+   "float",
+   "p23"
+  ],
+  [
+   "float",
+   "f23"
+  ],
+  [
+   "float",
+   "p24"
+  ],
+  [
+   "float",
+   "f24"
+  ],
+  [
+   "float",
+   "p25"
+  ],
+  [
+   "float",
+   "f25"
+  ]
+ ]
+}

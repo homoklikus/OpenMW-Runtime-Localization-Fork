@@ -473,7 +473,9 @@ func spells_for_sale(a: Dictionary) -> Array:
 	var race: Dictionary = records.record("race", String(a.rec.get("race", "")))
 	var powers: Array = (race.get("powers", []) as Array).map(func(x): return String(x).to_lower())
 	var out := []
-	for sid in a.rec.get("spells", []):
+	var known_by: Array = main.magic.actor_spells({"kind": "npc" if bool(a.get("npc", true)) else "creature", "sid": String(a.get("sid", "")),
+		"base": String(a.get("base", "")), "rec": a.rec}) if main.magic != null else a.rec.get("spells", [])
+	for sid in known_by:
 		var k := String(sid).to_lower()
 		var sp: Dictionary = records.record("spell", k)
 		if sp.is_empty() or int(sp.get("spell_type", -1)) != 0 or k in powers or k in known:
@@ -551,8 +553,11 @@ func travel_offers(a: Dictionary) -> Array:
 			var m := float(_gmst("fTravelMult", 4000.0))
 			price = int(d / m) if m != 0.0 else int(d)
 			hours = int(Vector2(pos.x - pmw.x, pos.y - pmw.y).length() / float(_gmst("fTravelTimeMult", 16000.0)))
-		price = barter_offer(a, maxi(1, price), true)
 		var cell := String(t.get("cell", ""))
+		# TravelWindow::addDestination: każdy towarzysz w zasięgu płaci tyle samo co gracz
+		if main.has_method("followers"):
+			price *= 1 + (main.followers(cell.is_empty() or main.db.find_cell("int:" + cell.to_lower()).is_empty(), false) as Array).size()
+		price = barter_offer(a, maxi(1, price), true)
 		var name := cell
 		if cell.is_empty():
 			var c: Dictionary = main.db.get_cell(main.db.exterior_key(MWCoords.cell_of(MWCoords.mw_to_godot(pos))))
@@ -577,6 +582,10 @@ func travel(a: Dictionary, index: int) -> bool:
 		if not main.interior.is_empty() and main.audio != null:
 			main.audio.play("mysticism cast")
 		var rot: Array = o.rot
+		if main.has_method("teleport_followers"):
+			var interior_dest: bool = not String(o.cell).is_empty() and not main.db.find_cell("int:" + String(o.cell).to_lower()).is_empty()
+			main.teleport_followers(main.followers(not interior_dest), "int:" + String(o.cell).to_lower() if interior_dest
+					else String(main.db.exterior_key(MWCoords.cell_of(MWCoords.mw_to_godot(o.pos)))), o.pos)
 		main.travel_to_cell(String(o.cell), o.pos, rad_to_deg(float(rot[2])) if rot.size() > 2 else 0.0)
 		main.state.player["traveling"] = true        # World::setPlayerTraveling – GetPCTraveling przez klatkę
 		return true

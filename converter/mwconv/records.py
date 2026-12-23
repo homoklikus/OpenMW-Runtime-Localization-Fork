@@ -426,6 +426,10 @@ def decode_potion(rec, rid: str) -> dict:
     return o
 
 
+ATTRIBUTE_EFFECTS = (85, 22, 17, 79, 74)     # Absorb/Damage/Drain/Fortify/RestoreAttribute
+SKILL_EFFECTS = (89, 26, 21, 83, 78)         # Absorb/Damage/Drain/Fortify/RestoreSkill
+
+
 def decode_ingredient(rec, rid: str) -> dict:
     o = _common(rec, {"id": rid})
     d = rec.get("IRDT")
@@ -437,7 +441,10 @@ def decode_ingredient(rec, rid: str) -> dict:
         fx = []
         for i in range(4):
             if eff[i] >= 0:
-                e = {"effect": eff[i], "skill": sk[i], "attribute": at[i]}
+                # loadingr.cpp „horrible hack to fix broken data”: umiejętność i atrybut tylko przy efektach celujących
+                # w umiejętność/atrybut (w danych gry reszta ma wartości przypadkowe, zwykle 0)
+                e = {"effect": eff[i], "skill": sk[i] if eff[i] in SKILL_EFFECTS else -1,
+                     "attribute": at[i] if eff[i] in ATTRIBUTE_EFFECTS else -1}
                 if i != len(fx):
                     e["slot"] = i                    # miejsce w IRDT (indeks efektu w Lua/rollIngredientEffect)
                 fx.append(e)

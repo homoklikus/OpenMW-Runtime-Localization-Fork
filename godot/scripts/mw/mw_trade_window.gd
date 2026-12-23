@@ -360,6 +360,12 @@ func click_item(id: String, source: String, mods := {}) -> void:
 	var from_worn := source == "player" and bool(pressed_stack.get("worn", false))
 	if avail <= 0:
 		return
+	if source == "player" and trade.is_bound_item(id):
+		if main != null and main.get("audio") != null and main.get("interaction") != null:
+			main.audio.play(main.interaction.item_sound(id, false))
+		if main != null and main.has_method("_toast"):
+			main._toast(_t("sBarterDialog9", "You cannot sell conjured items."))
+		return
 	if source == "player" and not trade.can_sell(id, trade.services(actor)):
 		# InventoryWindow::onItemSelectedFromSourceModel: kupiec tego nie przyjmuje – dźwięk odłożenia i komunikat
 		if main != null and main.get("audio") != null and main.get("interaction") != null:
@@ -465,6 +471,8 @@ func make_offer(roll := -1) -> Dictionary:
 		main._toast(String(r.message))
 	if bool(r.ok):
 		close()
+		# DialogueWindow::onTradeComplete
+		main.dialogue.history.append({"kind": "response", "title": "", "text": _t("sBarterDialog5", "Your offer has been accepted.")})
 	else:
 		refresh()
 	main.dialogue_window.refresh()

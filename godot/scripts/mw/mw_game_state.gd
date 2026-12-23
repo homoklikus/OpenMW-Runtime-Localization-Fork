@@ -31,7 +31,7 @@ signal ref_changed(sid: String)
 const FORMAT := "mwgodot-save"
 const VERSION := 5
 const KNOWN := ["format", "version", "header", "refs", "globals", "time", "player", "dyn_next", "inventories",
-	"dynamic", "seed", "scripts", "journal", "dialogue", "actors", "created", "created_next", "lua"]
+	"dynamic", "seed", "scripts", "journal", "dialogue", "actors", "created", "created_next", "lua", "respawn"]
 
 var refs := {}
 var globals := {}
@@ -48,6 +48,7 @@ var actors := {}                  # etap 7: stan aktorów (zdrowie, śmierć…)
 var created := {}                 # etap 7d: rekordy utworzone w grze (mw_magic.gd)
 var created_next := 1
 var extra := {}
+var respawn := {}                 # odradzanie: odnowienie komórek, stworzenia z list, losowania (mw_respawn.gd)
 var lua := {}                     # etap 11B: stan skryptów Lua (mw_lua_host.gd: kontenery, zdarzenia, obiekty Lua)
 
 signal inventory_changed(sid: String)
@@ -91,8 +92,23 @@ func set_ref_mw(sid: String, pos: Vector3, rot: Vector3, scale := 1.0) -> void:
 
 ## World::moveObject do innej komórki (teleport z Lua, PositionCell): referencja z danych (ten sam sid) należy odtąd
 ## do komórki cell_key; „ref” – kopia referencji z danych (baza, extra) do zbudowania w komórce docelowej.
-func move_ref(sid: String, cell_key: String, base_ref: Dictionary, pos: Vector3, rot: Vector3, scale := 1.0, from_key := "") -> void:
+func move_ref(sid: String, cell_key: String, base_ref: Dictionary, pos: Vector3, rot: Vector3, scale := 1.0, from_key := "", notify := true) -> void:
+	if dynamic.has(sid):                               # obiekt utworzony w grze: komórka we wpisie dynamicznym
+		dynamic[sid]["cell"] = cell_key
+		_entry(sid)["mw"] = {"pos": [pos.x, pos.y, pos.z], "rot": [rot.x, rot.y, rot.z], "scale": scale}
+		if notify:
+			ref_changed.emit(sid)
+		return
+	var home := cell_key == String(refs.get(sid, {}).get("from", ""))
 	var e := _entry(sid)
+	if home:                                           # powrót do komórki z danych: zwykła referencja tej komórki
+		e.erase("from")
+		e.erase("ref")
+		e.erase("cell")
+		e["mw"] = {"pos": [pos.x, pos.y, pos.z], "rot": [rot.x, rot.y, rot.z], "scale": scale}
+		if notify:
+			ref_moved.emit(sid)
+		return
 	if not e.has("from") and from_key != "":
 		e["from"] = from_key                           # komórka z danych (startingCell)
 	if not e.has("ref") and not base_ref.is_empty():
@@ -101,8 +117,8 @@ func move_ref(sid: String, cell_key: String, base_ref: Dictionary, pos: Vector3,
 		e["ref"] = r
 	e["cell"] = cell_key
 	e["mw"] = {"pos": [pos.x, pos.y, pos.z], "rot": [rot.x, rot.y, rot.z], "scale": scale}
-	ref_moved.emit(sid)
-	ref_changed.emit(sid)
+	if notify:
+		ref_moved.emit(sid)                            # main przenosi węzeł (nowa budowa w komórce docelowej)
 
 ## Komórka, do której przeniesiono referencję („” – bez przeniesienia).
 func moved_cell(sid: String) -> String:
@@ -125,7 +141,7 @@ func moved_refs(cell_key: String) -> Array:
 ## Pozycja aktora przesuniętego przez AI (etap 8) – bez sygnału (węzeł już stoi w tym miejscu).
 func store_ref_mw(sid: String, pos: Vector3, rot: Vector3) -> void:
 	var e := _entry(sid)
-	var sc := float((e.get("mw", {}) as Dictionary).get("scale", 1.0))
+	var sc := float((e.get("mw", dynamic.get(sid, {}).get("mw", {})) as Dictionary).get("scale", 1.0))
 	e["mw"] = {"pos": [pos.x, pos.y, pos.z], "rot": [rot.x, rot.y, rot.z], "scale": sc}
 
 ## Zamek i pułapka referencji (etap 3): stan gry nadpisuje wartości z danych (FLTV, TNAM).
@@ -181,6 +197,23 @@ func set_key(sid: String, key: String) -> void:
 	_entry(sid)["key"] = key
 	ref_changed.emit(sid)
 
+## Własność referencji ustawiona w grze (CellRef::setOwner/setFaction/setFactionRank – Lua owner): key – "owner",
+## "faction" ("" – brak), "faction_rank".
+func set_ref_owner(sid: String, key: String, value) -> void:
+	var e := _entry(sid)
+	if not e.get("own") is Dictionary:
+		e["own"] = {}
+	e.own[key] = value
+
+## Pola dodatkowe referencji z nałożoną własnością z gry.
+func owned_extra(sid: String, extra: Dictionary) -> Dictionary:
+	var own = refs.get(sid, {}).get("own")
+	if not own is Dictionary:
+		return extra
+	var out := extra.duplicate()
+	out.merge(own, true)
+	return out
+
 func has_override(sid: String) -> bool:
 	return refs.has(sid)
 
@@ -204,6 +237,8 @@ func apply_to_ref(r: Dictionary) -> Dictionary:
 		var ex: Dictionary = (r.get("extra", {}) as Dictionary).duplicate()
 		ex["count"] = int(e["count"])
 		out["extra"] = ex
+	if e.has("own"):
+		out["extra"] = owned_extra(String(r.get("sid", "")), out.get("extra", {}))
 	if not is_enabled(String(r.get("sid", ""))):
 		out["disabled"] = true
 	return out
@@ -244,40 +279,50 @@ static func _inv_entry(it: Dictionary) -> Dictionary:
 	return e
 
 ## Przedmiot położony w świecie (gracz wyrzucił/odłożył): nowy sid dyn#N.
-func add_dynamic(base: String, cell_key: String, pos: Vector3, rot: Vector3, count := 1) -> String:
+func add_dynamic(base: String, cell_key: String, pos: Vector3, rot: Vector3, count := 1, scale := 1.0) -> String:
 	var sid := new_dynamic_sid()
 	dynamic[sid] = {"base": base.to_lower(), "cell": cell_key, "count": count,
-			"mw": {"pos": [pos.x, pos.y, pos.z], "rot": [rot.x, rot.y, rot.z], "scale": 1.0}}
+			"mw": {"pos": [pos.x, pos.y, pos.z], "rot": [rot.x, rot.y, rot.z], "scale": scale}}
 	dynamic_changed.emit(sid)
 	return sid
 
 func remove_dynamic(sid: String) -> void:
 	if dynamic.erase(sid):
+		refs.erase(sid)                                   # stan obiektu razem z obiektem
 		dynamic_changed.emit(sid)
 
-## Referencje dynamiczne komórki – w formacie referencji z konwertera (dla MWCellBuilder).
+## Referencje dynamiczne komórki – w formacie referencji z konwertera (dla MWCellBuilder), z nałożonym stanem gry
+## (położenie, obrót, skala, liczba, wyłączenie, usunięcie – jak referencje z danych).
 func dynamic_refs(cell_key: String) -> Array:
 	var out := []
 	for sid in dynamic:
-		var d: Dictionary = dynamic[sid]
-		if String(d.get("cell", "")) != cell_key:
-			continue
-		var m: Dictionary = d["mw"]
-		var p: Array = m["pos"]
-		var ro: Array = m["rot"]
-		var t := Transform3D(MWCoords.mw_rot_to_basis(Vector3(ro[0], ro[1], ro[2])), MWCoords.mw_to_godot(Vector3(p[0], p[1], p[2])))
-		var r := {"sid": sid, "base": d["base"], "mw": m.duplicate(true), "source": "dynamic"}
-		r.merge(MWCoords.transform_to_ref_fields(t), true)
-		if int(d.get("count", 1)) > 1:
-			r["extra"] = {"count": int(d["count"])}
-		out.append(r)
+		if String((dynamic[sid] as Dictionary).get("cell", "")) == cell_key:
+			out.append(apply_to_ref(dynamic_ref(sid)))
 	return out
+
+## Referencja obiektu utworzonego w grze w formacie konwertera, w położeniu z chwili utworzenia (CellRef::getPosition –
+## GetStartingPos/Angle, SetAtStart); {} – nie ma takiego obiektu.
+func dynamic_ref(sid: String) -> Dictionary:
+	var d: Dictionary = dynamic.get(sid, {})
+	if d.is_empty():
+		return {}
+	var m: Dictionary = d["mw"]
+	var p: Array = m["pos"]
+	var ro: Array = m["rot"]
+	var s := float(m.get("scale", 1.0))
+	var t := Transform3D(MWCoords.mw_rot_to_basis(Vector3(ro[0], ro[1], ro[2])).scaled(Vector3(s, s, s)),
+			MWCoords.mw_to_godot(Vector3(p[0], p[1], p[2])))
+	var r := {"sid": sid, "base": d["base"], "mw": m.duplicate(true), "source": "dynamic"}
+	r.merge(MWCoords.transform_to_ref_fields(t), true)
+	if int(d.get("count", 1)) > 1:
+		r["extra"] = {"count": int(d["count"])}
+	return r
 
 func _compact(sid: String) -> void:
 	var e: Dictionary = refs.get(sid, {})
 	if bool(e.get("enabled", true)) and not e.has("mw") and not bool(e.get("deleted", false)) \
 			and not e.has("lock") and not e.has("locked") and not e.has("trap") and not e.has("key") and not e.has("count") \
-			and not e.has("cell") and not e.has("from"):
+			and not e.has("cell") and not e.has("from") and not e.has("own"):
 		refs.erase(sid)
 
 # --- zapis/odczyt -----------------------------------------------------------------------------------
@@ -291,6 +336,8 @@ func to_dict(header: Dictionary) -> Dictionary:
 			"created": created, "created_next": created_next}, true)
 	if not lua.is_empty():
 		d["lua"] = lua
+	if not respawn.is_empty():
+		d["respawn"] = respawn
 	return d
 
 ## Wczytuje słownik zapisu (po migracji). Zwraca listę ostrzeżeń (pusta = zgodny).
@@ -315,6 +362,7 @@ func from_dict(d: Dictionary) -> Array:
 	created = (d.get("created", {}) as Dictionary).duplicate(true)
 	created_next = int(d.get("created_next", 1))
 	lua = (d.get("lua", {}) as Dictionary).duplicate(true)
+	respawn = (d.get("respawn", {}) as Dictionary).duplicate(true)
 	extra = {}
 	for k in d:
 		if not k in KNOWN:

@@ -1,0 +1,151 @@
+{
+ "name": "aud_command",
+ "cell": "Seyda Neen",
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects",
+  ".ai"
+ ],
+ "tol": {
+  "fatigue[1]": 12
+ },
+ "frames": 20,
+ "setup": [
+  "player->Position -12288 -69632 120 0",
+  "fargoth->Position -12288 -69432 120 180",
+  "DisablePlayerControls",
+  "PlaceAtPC \"scamp\" 1 300 1"
+ ],
+ "custom_spells": {
+  "mwp_cmd": {
+   "effects": [
+    {
+     "effect": 118,
+     "min": 60,
+     "max": 60,
+     "duration": 3,
+     "range": 1,
+     "area": 0
+    }
+   ]
+  },
+  "mwp_cmdh": {
+   "effects": [
+    {
+     "effect": 119,
+     "min": 60,
+     "max": 60,
+     "duration": 3,
+     "range": 1,
+     "area": 0
+    }
+   ]
+  },
+  "mwp_frenzy": {
+   "effects": [
+    {
+     "effect": 52,
+     "min": 100,
+     "max": 100,
+     "duration": 3,
+     "range": 1,
+     "area": 0
+    }
+   ]
+  },
+  "mwp_flee": {
+   "effects": [
+    {
+     "effect": 54,
+     "min": 100,
+     "max": 100,
+     "duration": 3,
+     "range": 1,
+     "area": 0
+    }
+   ]
+  }
+ },
+ "seconds": 7,
+ "actors": [
+  "scamp"
+ ],
+ "commands": [
+  "scamp->SetFight 0"
+ ],
+ "spells": [
+  [
+   20,
+   "scamp",
+   "mwp_cmd",
+   "player"
+  ],
+  [
+   20,
+   "fargoth",
+   "mwp_cmdh",
+   "player"
+  ]
+ ],
+ "after_s": [
+  [
+   0.2,
+   "set p0 to scamp->GetCurrentAIPackage"
+  ],
+  [
+   0.2,
+   "set q0 to fargoth->GetCurrentAIPackage"
+  ],
+  [
+   2.0,
+   "set p1 to scamp->GetCurrentAIPackage"
+  ],
+  [
+   2.0,
+   "set q1 to fargoth->GetCurrentAIPackage"
+  ],
+  [
+   6.0,
+   "set p2 to scamp->GetCurrentAIPackage"
+  ],
+  [
+   6.0,
+   "set q2 to fargoth->GetCurrentAIPackage"
+  ]
+ ],
+ "vars": [
+  [
+   "short",
+   "p0"
+  ],
+  [
+   "short",
+   "p1"
+  ],
+  [
+   "short",
+   "p2"
+  ],
+  [
+   "short",
+   "p3"
+  ],
+  [
+   "short",
+   "q0"
+  ],
+  [
+   "short",
+   "q1"
+  ],
+  [
+   "short",
+   "q2"
+  ],
+  [
+   "short",
+   "t1"
+  ]
+ ]
+}

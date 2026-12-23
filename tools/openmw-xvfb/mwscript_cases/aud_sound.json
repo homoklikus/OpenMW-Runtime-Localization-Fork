@@ -1,0 +1,81 @@
+{
+ "name": "aud_sound",
+ "cell": "Seyda Neen",
+ "frames": 16,
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects"
+ ],
+ "tol": {
+  "fatigue[1]": 12
+ },
+ "setup": [
+  "player->Position -12288 -69632 120 0"
+ ],
+ "commands": [
+  "fargoth->PlaySound3D \"Fire 50\"",
+  "eldafire->PlayLoopSound3D \"Fire\"",
+  "PlaySound \"Door Heavy Open\"",
+  "fargoth->PlayLoopSound3DVP \"Fire\" 0.5 1.0"
+ ],
+ "after": [
+  [
+   3,
+   "set r_a to fargoth->GetSoundPlaying \"Fire 50\""
+  ],
+  [
+   3,
+   "set r_b to eldafire->GetSoundPlaying \"Fire\""
+  ],
+  [
+   3,
+   "set r_c to fargoth->GetSoundPlaying \"Fire\""
+  ],
+  [
+   3,
+   "set r_d to eldafire->GetSoundPlaying \"Fire 50\""
+  ],
+  [
+   6,
+   "eldafire->StopSound \"Fire\""
+  ],
+  [
+   9,
+   "set r_b2 to eldafire->GetSoundPlaying \"Fire\""
+  ],
+  [
+   9,
+   "set r_c2 to fargoth->GetSoundPlaying \"Fire\""
+  ]
+ ],
+ "vars": [
+  [
+   "short",
+   "r_a"
+  ],
+  [
+   "short",
+   "r_b"
+  ],
+  [
+   "short",
+   "r_c"
+  ],
+  [
+   "short",
+   "r_d"
+  ],
+  [
+   "short",
+   "r_b2"
+  ],
+  [
+   "short",
+   "r_c2"
+  ]
+ ],
+ "actors": [
+  "player"
+ ]
+}

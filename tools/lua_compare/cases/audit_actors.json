@@ -1,0 +1,8 @@
+{
+ "name": "audit_actors",
+ "description": "Audyt 2026-12: pełne dane gry (--real-cfg) – actors.",
+ "probe": "audit_actors_global.lua",
+ "builtin": true,
+ "timeout": 900,
+ "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+}

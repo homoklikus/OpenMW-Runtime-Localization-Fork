@@ -269,11 +269,30 @@ objGetters.parentContainer = function(o)
     return p and wrap(p, objectKind(o)) or nil
 end
 objGetters.type = function(o) return typePackages[sinfo(o).type] end
-objGetters.owner = function(o)
-    local i = info(o)
-    return readOnly({ recordId = i.ownerRecordId, factionId = i.ownerFactionId,
-        factionRank = i.ownerFactionId and ((i.ownerFactionRank or 0) + 1) or nil })
-end
+-- objectbindings.cpp addOwnerbindings: własność referencji (CellRef::getOwner/getFaction/getFactionRank)
+local OWNER_FIELDS = { recordId = 'owner', factionId = 'faction', factionRank = 'faction_rank' }
+local OWNER_ERR = { recordId = 'an owner', factionId = 'an owner faction', factionRank = 'an owner faction rank' }
+local ownerMeta = {
+    __index = function(self, k)
+        local f = OWNER_FIELDS[k]
+        if not f then return nil end
+        return host('obj.owner', objectId(rawget(self, 1)), f)
+    end,
+    __newindex = function(self, k, v)
+        local f = OWNER_FIELDS[k]
+        if not f then error("sol: cannot set (new_index) into this object: no defined new_index operation on usertype", 0) end
+        local o = rawget(self, 1)
+        if not (objectKind(o) == K_GLOBAL or objectKind(o) == K_SELF) then
+            error('Local scripts can set ' .. OWNER_ERR[k] .. ' only on self', 0)
+        end
+        if k ~= 'factionRank' and v ~= nil and type(v) ~= 'string' then argError('owner.' .. k, 2, 'string', type(v)) end
+        if k == 'factionRank' then v = math.max(0, (tonumber(v) or 0) - 1) end
+        host('obj.setOwner', objectId(o), f, v)
+    end,
+    __tostring = function(self) return 'Owner[' .. tostring(rawget(self, 1)) .. ']' end,
+    __metatable = false,
+}
+objGetters.owner = function(o) return setmetatable({ o }, ownerMeta) end
 
 objMethods.isValid = function(o) return host('obj.exists', objectId(o)) end
 -- objectbindings.cpp getBoundingBox: RenderingManager::getCullSafeBoundingBox – AABB świata węzła obiektu
@@ -1184,8 +1203,8 @@ local function makeActorFunctions(T)
     local function activeSpell(o, e)
         local fx = {}
         for i, x in ipairs(e.effects or {}) do fx[i] = activeEffect(x) end
-        local f = { name = e.name, id = e.id, fromEquipment = false, temporary = e.temporary,
-            affectsBaseValues = false, stackable = e.stackable, activeSpellId = e.aid, effects = fx }
+        local f = { name = e.name, id = e.id, fromEquipment = e.equipment, temporary = e.temporary,
+            affectsBaseValues = e.base_values, stackable = e.stackable, activeSpellId = e.aid, effects = fx }
         if e.caster ~= nil and e.caster ~= '' then f.caster = wrap(e.caster, objectKind(o) == K_GLOBAL and K_GLOBAL or K_LOCAL) end
         if e.item ~= nil and e.item ~= '' then f.item = wrap(e.item, objectKind(o) == K_GLOBAL and K_GLOBAL or K_LOCAL) end
         return setmetatable({}, { __index = readOnly(f), __newindex = function() error('Read-only', 2) end,

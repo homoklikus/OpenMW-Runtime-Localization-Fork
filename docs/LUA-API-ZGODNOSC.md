@@ -328,7 +328,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `core.Enchantment.effects` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/coreapi.json | records.lua (magictypebindings.cpp) |
 | `core.Inventory` | typ | zgodne | godot/tests/test_lua_api.gd, tools/lua_compare/cases/coreapi.json |  |
 | `core.Inventory.countOf` | funkcja | zgodne | godot/tests/test_lua_api.gd, tools/lua_compare/cases/coreapi.json |  |
-| `core.Inventory.getAll` | funkcja | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
+| `core.Inventory.getAll` | funkcja | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json | pojemnik nieotwierany (isResolved = false): tylko przedmioty stałe, jak fillNonRandom (audit_respawn) |
 | `core.Inventory.find` | funkcja | zgodne | godot/tests/test_lua_api.gd, tools/lua_compare/cases/coreapi.json |  |
 | `core.Inventory.resolve` | funkcja | zgodne | tools/lua_compare/cases/partials.json | porównanie z OpenMW (przypadek partials) |
 | `core.Inventory.isResolved` | funkcja | zgodne | tools/lua_compare/cases/partials.json | porównanie z OpenMW (przypadek partials) |

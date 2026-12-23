@@ -139,6 +139,9 @@ func leveled_item(list: Dictionary, rng: RandomNumberGenerator, level: int, dept
 func _rng_for(sid: String) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%d|%s" % [int(state.seed) if state != null else 0, sid])
+	var gen := int((state.respawn.get("gen", {}) as Dictionary).get(sid, 0)) if state != null and state.get("respawn") is Dictionary else 0
+	if gen > 0:                                    # odrodzony aktor albo pojemnik (mw_respawn.gd) – nowe losowanie
+		rng.seed = hash("%d|%s|%d" % [int(state.seed), sid, gen])
 	return rng
 
 ## ContainerStore::stacks: przedmioty ze skryptem nigdy nie łączą się w stos – każda dodana porcja (wpis NPCO
@@ -449,6 +452,15 @@ func base_contents(rec: Dictionary, sid: String) -> Array:
 	stats.resolved += 1
 	return out
 
+## ContainerStore::fillNonRandom: pojemnik nierozwiązany (nieotwierany) – tylko przedmioty stałe, bez list poziomowanych.
+func unresolved_contents(rec: Dictionary) -> Array:
+	var out := []
+	var rng := RandomNumberGenerator.new()
+	for e in rec.get("inventory", []):
+		if records.record("leveleditem", String(e.get("item", "")).to_lower()).is_empty():
+			_add_initial(out, String(e.get("item", "")), int(e.get("count", 1)), rng)
+	return out
+
 ## Bieżąca zawartość: stan gry albo rekord.
 func contents(sid: String, rec: Dictionary) -> Array:
 	if state != null and state.has_inventory(sid):
@@ -489,6 +501,39 @@ func transfer(from_sid: String, from_rec: Dictionary, to_sid: String, to_rec: Di
 	sync_stacks(from_sid)
 	sync_stacks(to_sid)
 	return moved
+
+## Ekwipunek aktora ustawiony w grze zamiast doboru automatycznego: equip_set (Lua setEquipment albo zmiana
+## inwentarza bez autoEquip – InventoryStore::mSlots trwa, dopóki autoEquip nie przeliczy go od nowa) i equip_override
+## (Equip ze skryptu, broń wybrana przez AI; pusty identyfikator – slot zdjęty). Tylko przedmioty, które aktor ma.
+func equip_state(sid: String, slots: Dictionary, items: Array) -> Dictionary:
+	var st = state.actors.get(sid) if state != null and state.get("actors") is Dictionary else null
+	if not st is Dictionary or not (st.has("equip_set") or st.has("equip_override")):
+		return slots
+	var have := {}
+	for e in items:
+		have[String(e.id).to_lower()] = int(e.count)
+	var out := slots
+	var eset = st.get("equip_set")
+	if eset is Dictionary:
+		out = {}
+		for sk in eset:
+			_put_slot(out, int(sk), String(eset[sk]), have)
+	var ov = st.get("equip_override")
+	if ov is Dictionary:
+		out = out.duplicate()
+		for sk in ov:
+			if String(ov[sk]).is_empty():
+				out.erase(int(sk))
+			else:
+				_put_slot(out, int(sk), String(ov[sk]), have)
+	return out
+
+func _put_slot(out: Dictionary, slot: int, id: String, have: Dictionary) -> void:
+	if int(have.get(id, 0)) <= 0:
+		return
+	var it := item(id)
+	if not it.is_empty():
+		out[slot] = {"id": id, "kind": it.kind, "rec": it.rec}
 
 ## auto_equip: InventoryStore::add(…, allowAutoEquip) – dodanie zbroi/ubrania NPC przelicza ekwipunek od nowa
 ## (autoEquip), więc jawnie ustawiony ekwipunek (state.actors[sid].equip_set) przestaje obowiązywać.

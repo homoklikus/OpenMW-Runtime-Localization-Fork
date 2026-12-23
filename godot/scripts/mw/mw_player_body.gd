@@ -379,7 +379,7 @@ func _animate() -> void:
 		var g := -actor.global_basis.z
 		var busy: bool = wa != null and int(wa.state) != 0
 		preload("res://scripts/mw/mw_anim_layers.gd").update_idle_storm(preload("res://scripts/mw/mw_anim_layers.gd").of(ap), ap,
-			Vector3(g.x, -g.z, g.y), swim, busy, bool(envr.in_storm), envr.storm_dir)
+			Vector3(g.x, -g.z, g.y), swim, busy, envr.is_in_storm(), envr.storm_dir)
 	# ruch z animacji (movementFromAnimation): w pierwszej osobie grupy bez ruchu korzenia – stała prędkość
 	var playing := String(ap.current_animation)
 	var cur := ap.get_animation(playing) if ap.has_animation(playing) else null

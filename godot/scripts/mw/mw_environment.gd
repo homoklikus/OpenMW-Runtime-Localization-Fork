@@ -708,6 +708,13 @@ func _apply_sunglare(to_sun: Vector3, glare_view: float) -> void:
 ## do gracza, inaczej Weather::defaultDirection (0, 1, 0). Porównanie ścieżek dokładne (jak std::string w OpenMW).
 var storm_dir := Vector3(0, 1, 0)      # WeatherManager::mStormDirection (ostatnie obliczenie, MW)
 var in_storm := false                  # WeatherManager::isInStorm
+
+## World::isInStorm: na zewnątrz i we wnętrzu „jak na zewnątrz”.
+func is_in_storm() -> bool:
+	if not in_storm or main == null:
+		return false
+	var inter := String(main.interior)
+	return inter.is_empty() or bool(main.db.get_cell("int:" + inter.to_lower()).get("behave_like_exterior", false))
 func storm_direction(effect_path: String) -> Vector3:
 	var sd := Vector3(0, 1, 0)
 	if effect_path in wm.ASH_EFFECTS and main != null and main.get("player") != null and main.player != null:

@@ -1,0 +1,101 @@
+{
+ "name": "aud_spells_base",
+ "cell": "Seyda Neen",
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects"
+ ],
+ "tol": {
+  "fatigue[1]": 12
+ },
+ "frames": 20,
+ "setup": [
+  "player->Position -12288 -69632 90 0"
+ ],
+ "commands": [
+  "\"imperial guard\"->AddSpell \"ash woe blight\"",
+  "fargoth->AddSpell \"ataxia\"",
+  "fargoth->RemoveSpell \"beast tongue\"",
+  "eldafire->RemoveSpell \"eye of fear\""
+ ],
+ "after": [
+  [
+   5,
+   "set a to \"imperial guard\"->GetSpell \"ash woe blight\""
+  ],
+  [
+   5,
+   "set b to fargoth->GetSpell \"ataxia\""
+  ],
+  [
+   5,
+   "set c to fargoth->GetCommonDisease"
+  ],
+  [
+   5,
+   "set d to fargoth->GetEffect sEffectDrainAttribute"
+  ],
+  [
+   5,
+   "set e to fargoth->GetSpellEffects \"ataxia\""
+  ],
+  [
+   5,
+   "set f1 to eldafire->GetSpell \"eye of fear\""
+  ],
+  [
+   5,
+   "set g to eldafire->GetSpell \"highborn\""
+  ],
+  [
+   5,
+   "set h to \"darvame hleran\"->GetSpell \"ancestor guardian\""
+  ],
+  [
+   5,
+   "set i to \"vodunius nuccius\"->GetSpell \"voice of the emperor\""
+  ]
+ ],
+ "vars": [
+  [
+   "float",
+   "a"
+  ],
+  [
+   "float",
+   "b"
+  ],
+  [
+   "float",
+   "c"
+  ],
+  [
+   "float",
+   "d"
+  ],
+  [
+   "float",
+   "e"
+  ],
+  [
+   "float",
+   "f1"
+  ],
+  [
+   "float",
+   "g"
+  ],
+  [
+   "float",
+   "h"
+  ],
+  [
+   "float",
+   "i"
+  ]
+ ],
+ "actors": [
+  "fargoth"
+ ]
+}

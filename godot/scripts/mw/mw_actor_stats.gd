@@ -200,8 +200,8 @@ func _set_dyn_base(f: Dictionary, k: int, v: float) -> void:
 
 func _write_current(f: Dictionary, k: int, v: float) -> void:
 	var h := holder(f)
-	h[DYNAMICS[k]] = v
-	if k == 0 and v <= 0.0:
+	h[DYNAMICS[k]] = 0.0 if k == 0 and v < 1.0 else v           # CreatureStats::setDynamic: zdrowie < 1 – śmierć, bieżące 0
+	if k == 0 and v < 1.0:
 		_queue_death(f)
 
 ## DynamicStat::setCurrent(value, allowDecreaseBelowZero, allowIncreaseAboveModified).

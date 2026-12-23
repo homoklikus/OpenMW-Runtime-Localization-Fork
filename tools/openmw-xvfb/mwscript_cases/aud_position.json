@@ -1,0 +1,83 @@
+{
+ "name": "aud_position",
+ "cell": "Seyda Neen",
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects",
+  ".ai"
+ ],
+ "tol": {
+  "fatigue[1]": 12,
+  "zz": 8,
+  "x1": 40
+ },
+ "frames": 20,
+ "setup": [
+  "player->Position -12288 -69632 90 0",
+  "DisablePlayerControls"
+ ],
+ "actors": [],
+ "seconds": 3,
+ "commands": [
+  "fargoth->Position -12288 -69432 200 5400"
+ ],
+ "after": [
+  [
+   2,
+   "set z1 to fargoth->GetAngle z"
+  ],
+  [
+   3,
+   "eldafire->Position -12188 -69432 200 90"
+  ],
+  [
+   5,
+   "set z2 to eldafire->GetAngle z"
+  ],
+  [
+   6,
+   "eldafire->SetPos z -500"
+  ]
+ ],
+ "after_s": [
+  [
+   2.0,
+   "set zz to eldafire->GetPos z"
+  ],
+  [
+   2.0,
+   "set x1 to eldafire->GetPos x"
+  ],
+  [
+   2.2,
+   "fargoth->PositionCell 0 0 0 5400 \"Seyda Neen, Arrille's Tradehouse\""
+  ],
+  [
+   2.6,
+   "set d to fargoth->GetDistance player"
+  ]
+ ],
+ "vars": [
+  [
+   "float",
+   "z1"
+  ],
+  [
+   "float",
+   "z2"
+  ],
+  [
+   "float",
+   "x1"
+  ],
+  [
+   "float",
+   "zz"
+  ],
+  [
+   "float",
+   "d"
+  ]
+ ]
+}

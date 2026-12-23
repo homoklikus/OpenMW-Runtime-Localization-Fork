@@ -538,7 +538,14 @@ class KeySender:
         from Xlib import X, XK, display as xdisplay
         from Xlib.ext import xtest
         self.X, self.XK, self.xtest = X, XK, xtest
-        self.d = xdisplay.Display(f":{display}")
+        for i in range(40):                      # ekran (gamescope) może wstawać dłużej niż Xvfb
+            try:
+                self.d = xdisplay.Display(f":{display}")
+                break
+            except Exception:
+                if i == 39:
+                    raise
+                time.sleep(0.5)
 
     def click(self, x, y):
         """Kliknięcie lewym przyciskiem myszy w punkcie ekranu (XTest: ruch, naciśnięcie, zwolnienie)."""
@@ -558,6 +565,16 @@ class KeySender:
         time.sleep(0.25)                 # kilka klatek OpenMW (2–7 kl./s)
         self.xtest.fake_input(self.d, self.X.KeyRelease, kc)
         self.d.sync()
+
+
+def shot_window(display: int) -> str:
+    """Okno zrzutu: ekran główny Xvfb; pod gamescope (OMW_NATIVE, okna przekierowane) – okno OpenMW."""
+    if os.environ.get("OMW_NATIVE"):
+        r = subprocess.run(["xdotool", "search", "--name", "OpenMW"], capture_output=True, text=True,
+                           env=dict(os.environ, DISPLAY=f":{display}"))
+        if r.stdout.split():
+            return r.stdout.split()[0]
+    return "root"
 
 
 def lua_table(v):
@@ -712,7 +729,7 @@ def run_openmw(case: dict, omw_dir: Path, cfg_src: Path, work: Path, display: in
                 for name in shots[shots_done:]:      # zrzut okna OpenMW (obraz gry – tylko lokalnie)
                     shot_dir.mkdir(exist_ok=True)
                     geo = f"{int(res[0])}x{int(res[1])}+0+0" if res else None
-                    cmd = ["import", "-display", f":{display}", "-window", "root"] + (["-crop", geo, "+repage"] if geo else []) \
+                    cmd = ["import", "-display", f":{display}", "-window", shot_window(display)] + (["-crop", geo, "+repage"] if geo else []) \
                         + [str(shot_dir / f"{name}.png")]
                     subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
                 shots_done = len(shots)
@@ -725,7 +742,7 @@ def run_openmw(case: dict, omw_dir: Path, cfg_src: Path, work: Path, display: in
                     names = re.findall(r"MWKEY (\S+)", text)
                     for name in names[sent:]:
                         if case.get("key_shots"):    # zrzut przed klawiszem – tylko lokalnie (obraz gry)
-                            subprocess.run(["import", "-display", f":{display}", "-window", "root",
+                            subprocess.run(["import", "-display", f":{display}", "-window", shot_window(display),
                                             str(work / f"key{sent}.png")], stdout=subprocess.DEVNULL,
                                            stderr=subprocess.DEVNULL, timeout=20)
                         keys.press(name)

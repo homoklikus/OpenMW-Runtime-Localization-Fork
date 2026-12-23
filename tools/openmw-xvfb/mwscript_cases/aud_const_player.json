@@ -1,0 +1,76 @@
+{
+ "name": "aud_const_player",
+ "cell": "Seyda Neen",
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects"
+ ],
+ "tol": {
+  "fatigue[1]": 12
+ },
+ "frames": 20,
+ "setup": [
+  "player->Position -12288 -69632 90 0",
+  "player->SetStrength 60",
+  "player->SetIntelligence 60",
+  "player->SetWillpower 60",
+  "player->SetAgility 60",
+  "player->SetSpeed 60",
+  "player->SetEndurance 60",
+  "player->SetPersonality 60",
+  "player->SetLuck 60"
+ ],
+ "commands": [
+  "player->AddItem \"sheogorath's signet ring\" 1",
+  "player->Equip \"sheogorath's signet ring\"",
+  "player->AddItem \"fork_horripilation_unique\" 1",
+  "player->Equip \"fork_horripilation_unique\"",
+  "player->AddItem \"ring_denstagmer_unique\" 1",
+  "player->Equip \"ring_denstagmer_unique\"",
+  "player->AddItem \"boots of blinding speed[unique]\" 1",
+  "player->Equip \"boots of blinding speed[unique]\"",
+  "player->AddItem \"ring_marara_unique\" 1",
+  "player->Equip \"ring_marara_unique\""
+ ],
+ "actors": [
+  "player"
+ ],
+ "seconds": 1.5,
+ "after_s": [
+  [
+   1.2,
+   "set e1 to player->GetSpellEffects \"ring_denstagmer_unique\""
+  ],
+  [
+   1.2,
+   "set b to player->GetBlindness"
+  ],
+  [
+   1.2,
+   "set m to player->GetMagicka"
+  ],
+  [
+   1.2,
+   "set h to player->GetHealth"
+  ]
+ ],
+ "vars": [
+  [
+   "short",
+   "e1"
+  ],
+  [
+   "float",
+   "b"
+  ],
+  [
+   "float",
+   "m"
+  ],
+  [
+   "float",
+   "h"
+  ]
+ ]
+}

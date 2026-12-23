@@ -143,7 +143,63 @@ func player_rank(fid: String) -> int:
 	return int(f.get("rank", -1)) if not f.is_empty() else -1
 
 func in_faction(fid: String) -> bool:
-	return not fid.is_empty() and player_factions().has(fid.to_lower())
+	return not fid.is_empty() and player_rank(fid) >= 0
+
+## NpcStats::getFactionRanks: tylko frakcje, do których gracz należy (wpis z rangą −1 = wydalenie bez członkostwa).
+func member_factions() -> Dictionary:
+	var out := {}
+	var pf := player_factions()
+	for f in pf:
+		if int((pf[f] as Dictionary).get("rank", -1)) >= 0:
+			out[f] = pf[f]
+	return out
+
+func join_faction(fid: String) -> void:
+	var k := fid.to_lower()
+	if player_rank(k) < 0:
+		player_factions()[k] = {"rank": 0, "expelled": expelled(k)}
+
+## NpcStats::setFactionRank: ranga < 0 – opuszczenie frakcji (także koniec wydalenia); ranga bez nazwy w rekordzie –
+## najbliższa niższa z nazwą; ranga spoza rekordu (10 rang) – bez zmian.
+func set_player_rank(fid: String, new_rank: int) -> void:
+	var k := fid.to_lower()
+	if player_rank(k) < 0:
+		return
+	if new_rank < 0:
+		player_factions().erase(k)
+		return
+	if new_rank >= 10:
+		return
+	var names: Array = records.record("faction", k).get("ranks", [])
+	var r := new_rank
+	while true:
+		player_factions()[k]["rank"] = r
+		var again := false
+		if new_rank > 0:
+			again = new_rank >= names.size() or String(names[new_rank]).is_empty()
+			new_rank -= 1
+			r = new_rank
+		if not again:
+			break
+
+## NpcStats::expell / clearExpelled – także frakcji, do której gracz nie należy.
+func expel(fid: String, print_message: bool) -> void:
+	var k := fid.to_lower()
+	if expelled(k):
+		return
+	if not player_factions().has(k):
+		player_factions()[k] = {"rank": -1, "expelled": false}
+	player_factions()[k]["expelled"] = true
+	if print_message:
+		main._toast(gmst_text("sExpelledMessage", "You have been expelled from ") + String(records.record("faction", k).get("name", fid)))
+
+func clear_expelled(fid: String) -> void:
+	var k := fid.to_lower()
+	if player_factions().has(k):
+		if int(player_factions()[k].get("rank", -1)) < 0:
+			player_factions().erase(k)
+		else:
+			player_factions()[k]["expelled"] = false
 
 func faction_reputation(fid: String) -> int:
 	var st := _pst()
@@ -267,7 +323,7 @@ func derived_disposition(a: Dictionary, clamp := true) -> int:
 	var reaction := 0.0
 	var rank := 0
 	var nf := faction_of(a)
-	var pf := player_factions()
+	var pf := member_factions()
 	if pf.has(nf):
 		if not expelled(nf):
 			reaction = float(faction_reaction(nf, nf))
@@ -363,13 +419,13 @@ func _test_player(info: Dictionary, a: Dictionary) -> bool:
 	var pcf := String(info.get("pcfaction", "")).to_lower()
 	var pcrank := int(info.get("pcrank", -1))
 	if not pcf.is_empty():
-		if not player_factions().has(pcf):
+		if not in_faction(pcf):
 			return false
 		if player_rank(pcf) < pcrank:
 			return false
 	elif pcrank != -1:
 		var nf := faction_of(a)
-		if not player_factions().has(nf):
+		if not in_faction(nf):
 			return false
 		if player_rank(nf) < pcrank:
 			return false
@@ -486,7 +542,7 @@ func _select_int(c: Dictionary, a: Dictionary) -> int:
 				return 0
 			var low := f == "facreactionlowest"
 			var value := 0
-			for pf in _sorted_keys(player_factions()):
+			for pf in _sorted_keys(member_factions()):
 				var r := faction_reaction(nf2, pf)
 				if (r < value) if low else (r > value):
 					value = r

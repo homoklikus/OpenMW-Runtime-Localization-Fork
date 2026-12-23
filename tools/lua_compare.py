@@ -23,6 +23,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -163,7 +164,17 @@ def _wait(proc, log: Path, timeout: float, done_marker: str, display: int = 0, s
     end = time.time() + timeout
     taken: set = set()
     keys: dict = {}
+    # MWGODOT_STALL_DUMP=s: dziennik Godota bez zmian przez s sekund – SIGSEGV, żeby obsługa awarii wypisała stos GDScript
+    stall = float(os.environ.get("MWGODOT_STALL_DUMP", 0)) if log.name.endswith(".godot.log") else 0.0
+    size, grew = -1, time.time()
     while time.time() < end:
+        if stall:
+            n = log.stat().st_size if log.exists() else 0
+            if n != size:
+                size, grew = n, time.time()
+            elif time.time() - grew > stall and proc.poll() is None:
+                proc.send_signal(signal.SIGSEGV)
+                stall = 0.0
         if display:
             _input(log, display, keys)
         if shot_prefix is not None:
@@ -318,11 +329,14 @@ def run_omw(work: Path, case: dict, omw: Path, display: int, timeout: float) -> 
     cfg = work / f"omw_{case['name']}"
     shutil.rmtree(cfg, ignore_errors=True)
     (cfg / "openmw").mkdir(parents=True)
-    lines = [f'data="{work / "data"}"']
+    real = case.get("real")                # pełne dane gry: konfiguracja (kopia, tylko odczyt „Data Files”) zamiast wtyczki
+    lines = [f'data="{work / "data"}"'] if not real else \
+        [x for x in (Path(real["cfg"]) / "openmw.cfg").read_text(encoding="utf-8").splitlines() if x.strip()]
     for m in case.get("mods", []):
         lines.append(f'data="{m["dir"]}"')
     lines.append(f'data="{probe}"')
-    lines.append(f"content={CONTENT}")
+    if not real:
+        lines.append(f"content={CONTENT}")
     if case.get("gmst_plugin"):
         lines.append(f"content={case['gmst_plugin']['name']}")
     for m in case.get("mods", []):
@@ -343,7 +357,7 @@ def run_omw(work: Path, case: dict, omw: Path, display: int, timeout: float) -> 
     else:
         env["LD_LIBRARY_PATH"] = str(rel / "lib")
         cmd = [str(rel / "openmw.x86_64")]
-    cmd += ["--skip-menu", "--start", CELL]
+    cmd += ["--skip-menu", "--start", real["cell"] if real else CELL]
     wav = work / f"{case['name']}.omw.wav"
     if case.get("audio"):
         # OpenAL Soft (z wydania OpenMW): wyjście „wave” do pliku zamiast urządzenia – bez głośników użytkownika
@@ -392,7 +406,7 @@ def run_godot(work: Path, case: dict, godot: str, display: int, timeout: float, 
     wav = work / f"{case['name']}.godot.wav"
     cmd = [godot, "--path", str(ROOT / "godot"), "--resolution", "800x600", "--position", "0,0", *pre, "--",
            f"--data={port}", f"--project={proj}",
-           f"--cell={CELL}", f"--lua-data={';'.join(dirs)}", f"--lua-scripts={';'.join(files)}", "--seed=1"]
+           f"--start={case['real']['cell']}" if case.get("real") else f"--cell={CELL}", f"--lua-data={';'.join(dirs)}", f"--lua-scripts={';'.join(files)}", "--seed=1"]
     if case.get("audio"):
         wav.unlink(missing_ok=True)
         cmd.append(f"--audio-record={wav}")
@@ -520,11 +534,27 @@ def main() -> int:
     ap.add_argument("--openmw-src", default=str(ROOT / "gdextension_lua/third_party/openmw"))
     ap.add_argument("--omw", default=os.environ.get("OMW", "/tmp/omwx"))
     ap.add_argument("--godot", default=os.environ.get("GODOT", str(ROOT / "Godot_v4.8-stable_linux.x86_64")))
+    ap.add_argument("--real-cfg", help="katalog z openmw.cfg gracza (kopia): porównanie na pełnych danych gry")
+    ap.add_argument("--port-data", help="--real-cfg: katalog konwersji portu z tych samych danych")
+    ap.add_argument("--start", default="Seyda Neen", help="--real-cfg: komórka startowa")
     ap.add_argument("--display", type=int, default=81)
     ap.add_argument("--timeout", type=float, default=150.0)
     a = ap.parse_args()
     work = Path(a.work)
     work.mkdir(parents=True, exist_ok=True)
+    if a.real_cfg:                         # porównanie na danych gry: bez wtyczki syntetycznej, wyniki zostają lokalnie
+        case = _case(a.case)
+        case["real"] = {"cfg": a.real_cfg, "cell": a.start}
+        timeout = max(a.timeout, float(case.get("timeout", 0)))
+        if a.cmd in ("omw", "all"):
+            print("openmw:", run_omw(work, case, Path(a.omw), a.display, timeout)["status"])
+        if a.cmd in ("godot", "all"):
+            print("openmwgodot:", run_godot(work, case, a.godot, a.display + 1, timeout, Path(a.port_data))["status"])
+        if a.cmd in ("diff", "all"):
+            rep = diff(work, case)
+            print(f"rekordy różne: {len(rep['differences'])}, zgodność: {rep['match']}")
+            return 0 if rep["match"] else 1
+        return 0
     if a.cmd in ("prepare", "all"):
         prepare(work, Path(a.openmw_src))
         if a.cmd == "prepare":

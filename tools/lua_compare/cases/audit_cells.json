@@ -1,0 +1,8 @@
+{
+ "name": "audit_cells",
+ "description": "Audyt 2026-12: pełne dane gry (--real-cfg) – cells.",
+ "probe": "audit_cells_global.lua",
+ "builtin": true,
+ "timeout": 900,
+ "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+}

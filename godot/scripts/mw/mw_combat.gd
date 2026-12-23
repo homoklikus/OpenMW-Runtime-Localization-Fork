@@ -76,6 +76,10 @@ func fighter_of(node: Node) -> Dictionary:
 
 var _fighter_cache := {}
 
+## Rekord bazowy zmieniony w grze (GameState.created): opisy walczących od nowa.
+func records_changed() -> void:
+	_fighter_cache.clear()
+
 func _fighter_of_impl(node: Node) -> Dictionary:
 	var base := String(node.get_meta("mw_base", "")).to_lower()
 	var t := String(main.db.get_object(base).get("type", ""))
@@ -251,8 +255,15 @@ func set_fatigue(f: Dictionary, v: float) -> void:
 
 func is_dead(f: Dictionary) -> bool:
 	if f.kind == "player":
-		return float(main.player_stats().get("health", 1.0)) <= 0.0
-	return bool(main.state.get("actors").get(f.sid, {}).get("dead", false)) if main.state.get("actors") is Dictionary else false
+		return float(main.player_stats().get("health", 1.0)) < 1.0        # setDynamic: poniżej 1 – śmierć
+	var st = main.state.get("actors").get(f.sid) if main.state.get("actors") is Dictionary else null
+	if st is Dictionary and (st.has("dead") or st.has("health")):
+		return bool(st.get("dead", false))
+	# aktor spoza wczytanych komórek: zwłoki z danych (zdrowie 0 w rekordzie) – we wczytanej komórce oznacza je main
+	if f.get("node") == null and f.has("node"):
+		var rec: Dictionary = f.get("rec", {})
+		return rec.has("health") and not bool(rec.get("autocalc", false)) and float(rec.health) <= 0.0
+	return false
 
 ## getFatigueTerm: fFatigueBase − fFatigueMult × (1 − bieżąca/maksymalna).
 func fatigue_term(f: Dictionary) -> float:
@@ -296,31 +307,7 @@ func equipment(f: Dictionary) -> Dictionary:
 				only[11] = {"id": "werewolfrobe", "kind": robe.kind, "rec": robe.rec, "health": -1.0}
 		return only
 	var slots: Dictionary = av.equipment.auto_equip(f.rec, items)
-	# Ekwipunek ustawiony jawnie (Lua: setEquipment albo zmiana inwentarza bez autoEquip – InventoryStore::mSlots
-	# trwa, dopóki autoEquip nie przeliczy go od nowa): sloty z przedmiotami, które aktor nadal ma
-	var eset = _actor_state(f).get("equip_set") if main.state.actors.has(f.sid) else null
-	if eset is Dictionary:
-		slots = {}
-		var have := {}
-		for e in items:
-			have[String(e.id).to_lower()] = int(e.count)
-		for sk in eset:
-			var sid_item := String(eset[sk])
-			if int(have.get(sid_item, 0)) <= 0:
-				continue
-			var sit: Dictionary = main.interaction.inventory.item(sid_item)
-			if not sit.is_empty():
-				slots[int(sk)] = {"id": sid_item, "kind": sit.kind, "rec": sit.rec}
-	# Equip ze skryptu (InventoryStore::equip): wybrany przedmiot w slocie, jeśli aktor nadal go ma
-	var ov: Dictionary = _actor_state(f).get("equip_override", {}) if main.state.actors.has(f.sid) else {}
-	for sk in ov:
-		var oid := String(ov[sk])
-		for e in items:
-			if String(e.id).to_lower() == oid:
-				var oit: Dictionary = main.interaction.inventory.item(oid)
-				if not oit.is_empty():
-					slots[int(sk)] = {"id": oid, "kind": oit.kind, "rec": oit.rec}
-				break
+	slots = main.interaction.inventory.equip_state(String(f.sid), slots, items)
 	var cond: Dictionary = _actor_state(f).get("condition", {})
 	# ExtraSpell (applyActorMagicEffect): NPC zdejmuje wszystko poza bronią, amunicją, spodniami i nie-pancerzem
 	# w lewej ręce (pochodnia); po wygaśnięciu – autoEquip
@@ -454,7 +441,7 @@ func hit_chance(att: Dictionary, vic: Dictionary, skill_value: float, victim_hel
 	if fatigue(vic) >= 0.0:
 		var helpless := victim_helpless
 		if not helpless and vic.has("sid"):
-			helpless = knocked_down(vic) or magic_effect(vic, FX_PARALYZE) > 0.0
+			helpless = knocked_down(vic) or _paralyzed(vic)
 		if not helpless and att.get("kind", "") == "player" and vic.get("kind", "") != "player" \
 				and main.get("ai") != null and main.ai != null and vic.get("node") != null \
 				and is_instance_valid(vic.node) and not main.ai.in_combat(vic.node):
@@ -507,6 +494,8 @@ func attack_fatigue(att: Dictionary, w: Dictionary, strength: float) -> float:
 	var enc := 0.0
 	if att.kind == "player":
 		enc = main.character.normalized_encumbrance(main.player_stats(), main.player_weight())
+	elif main.magic != null:
+		enc = main.magic.normalized_encumbrance(att)
 	var loss := float(_gmst("fFatigueAttackBase", 2.0)) + enc * float(_gmst("fFatigueAttackMult", 0.0))
 	if not w.is_empty():
 		loss += float(w.rec.get("weight", 0.0)) * strength * float(_gmst("fWeaponFatigueMult", 0.25))
@@ -517,6 +506,8 @@ func reduce_weapon_condition(att: Dictionary, damage: float, hit: bool) -> void:
 	# hasItemHealth: broń rzucana i amunicja bez wytrzymałości (WeaponType bez HasHealth) – stan się nie zmienia
 	if w.is_empty() or float(w.rec.get("health", 0)) <= 0.0 or not main.interaction.inventory.has_item_health("weapon", w.rec):
 		return
+	if att.get("kind", "") == "player" and bool(main.get("god_mode")):
+		return                                   # TGM: broń się nie zużywa
 	var x := maxf(1.0, float(_gmst("fWeaponDamageMult", 0.1)) * (damage if hit else 0.0))
 	var h := item_health(w)
 	h -= minf(float(int(x)), h)
@@ -524,12 +515,14 @@ func reduce_weapon_condition(att: Dictionary, damage: float, hit: bool) -> void:
 	if h <= 0.0 and att.kind == "player":
 		main.unequip_slot(EQ.SLOT_CARRIED_RIGHT)         # broń zniszczona – zdjęta
 
-func resist_normal(vic: Dictionary, w: Dictionary, damage: float) -> float:
+func resist_normal(vic: Dictionary, w: Dictionary, damage: float, att := {}) -> float:
 	if w.is_empty() or bool(w.rec.get("silver", false)) or bool(w.rec.get("magical", false)) \
 			or not String(w.rec.get("enchant", "")).is_empty():
 		return damage
 	var res := magic_effect(vic, FX_RESIST_NORMAL) / 100.0
 	var weak := magic_effect(vic, FX_WEAK_NORMAL) / 100.0
+	if res - weak >= 1.0 and att.get("kind", "") == "player":
+		main._toast(main.dialogue.gmst_text("sMagicTargetResistsWeapons", "Your weapon has no effect."))
 	return damage * (1.0 - minf(1.0, res - weak))
 
 # --- trafienie ------------------------------------------------------------------------------------------
@@ -558,7 +551,7 @@ func melee(att: Dictionary, vic: Dictionary, attack_type: int, strength: float, 
 	if not w.is_empty():
 		damage = weapon_damage(att, w, attack_type, strength)
 		reduce_weapon_condition(att, damage, true)
-		damage = resist_normal(vic, w, damage)
+		damage = resist_normal(vic, w, damage, att)
 		damage = werewolf_damage_mult(vic, w, damage)
 	elif att.kind == "creature":                 # Creature::hit: obrażenia ataku z rekordu (zdrowie)
 		var atk: Array = att.rec.get("attack", [[0, 0], [0, 0], [0, 0]])
@@ -568,6 +561,15 @@ func melee(att: Dictionary, vic: Dictionary, attack_type: int, strength: float, 
 		var hd := hand_damage(att, helpless, strength)
 		damage = float(hd.damage)
 		health_dmg = bool(hd.health)
+		# getHandToHandDamage: wilkołak – losowy „WolfHit…”, cios w kondycję – „Hand To Hand Hit” albo „… Hit 2”
+		if main.audio != null:
+			var hs := ""
+			if bool((main.player_stats() if att.kind == "player" else _actor_state(att)).get("werewolf", false)):
+				hs = main.random_sound("WolfHit") if main.has_method("random_sound") else ""
+			elif not health_dmg:
+				hs = ["Hand To Hand Hit", "Hand To Hand Hit 2"][randi() % 2]
+			if not hs.is_empty():
+				main.audio.play(hs, vic.node.global_position if vic.get("node") is Node3D and vic.kind != "player" else null)
 	if att.kind == "player":
 		main.skill_used(weapon_skill(w), "weapon_hit")
 		# Npc::hit: cios gracza w nieświadomy cel (poza walką, awarenessCheck nieudany) – trafienie krytyczne
@@ -634,7 +636,7 @@ func block(att: Dictionary, vic: Dictionary, w: Dictionary, damage: float, stren
 	# nie sparaliżowany, gotowy do bloku (isReadyToBlock: bieżący typ broni bez flagi dwuręcznej), tarcza w lewej ręce
 	if vic.kind == "creature" and not bool(vic.rec.get("weapon_and_shield", false)):
 		return false
-	if knocked_down(vic) or magic_effect(vic, FX_PARALYZE) > 0.0:
+	if knocked_down(vic) or _paralyzed(vic):
 		return false
 	var vst: Dictionary = main.player_stats() if vic.kind == "player" else _actor_state(vic)
 	if bool(vst.get("hit_recovery", false)):
@@ -751,8 +753,18 @@ func _hit_reaction(vic: Dictionary, att: Dictionary) -> void:
 						main.dialogue.say_voice(node, "hit")
 		if set_hit and att.kind == "player":
 			main.on_actor_attacked(vic)
+		elif set_hit and live and att.get("node") is Node3D and is_instance_valid(att.node):
+			ai.actor_attacked(node, att.node)
 	if set_hit and att.kind == "player" and main.get("scripts") != null and main.scripts != null:
 		main.scripts.actor_hit_by_player(String(vic.sid), String(vic.base))   # OnPCHitMe = 1
+
+## setHitAttemptActor: napastnik (gracz albo aktor walczący z ofiarą) i ofiara zapamiętują się nawzajem.
+func _note_hit(vic: Dictionary, att: Dictionary) -> void:
+	if att.is_empty() or main.get("ai") == null or main.ai == null:
+		return
+	if att.kind == "player" or (att.get("node") is Node and is_instance_valid(att.node)
+			and main.ai.in_combat_with(att.node, "player" if vic.kind == "player" else String(vic.sid))):
+		main.ai.combat_ai.note_hit(vic, att)
 
 ## onHit (Lua: pancerz, trudność, powalenie) + Npc::onHit (zdrowie, kondycja, śmierć).
 ## damages: {"health": x} albo {"fatigue": x}. → {"success", "damage", "health", "victim_dead"}
@@ -763,6 +775,7 @@ func on_hit(vic: Dictionary, att: Dictionary, damages: Dictionary, successful: b
 		main.mechanic_ran("combat_hit", "gdscript")
 	if vic.kind != "player" and not att.is_empty():
 		_hit_reaction(vic, att)
+	_note_hit(vic, att)
 	# setLastHitAttemptObject / setLastHitObject (HitAttemptOnMe / HitOnMe): id broni (pocisku, czaru) ataku
 	var obj := String(damages.get("object", ""))
 	if obj.is_empty() and not att.is_empty():
@@ -805,6 +818,8 @@ func on_hit(vic: Dictionary, att: Dictionary, damages: Dictionary, successful: b
 	var dead := false
 	if hd >= 0.001:
 		set_health(vic, health(vic) - hd)
+		if vic.kind == "player":
+			main.hit_overlay()
 		if main.audio != null:
 			main.audio.play("Health Damage", vic.node.global_position if vic.node != null and vic.kind != "player" else null)
 		# Npc::onHit: kwestia „Hit” z szansą iVoiceHitOdds, gdy zadał ją ktoś (nie gracz-ofiara)
@@ -815,7 +830,7 @@ func on_hit(vic: Dictionary, att: Dictionary, damages: Dictionary, successful: b
 		set_fatigue(vic, fatigue(vic) - fd)
 	if not att.is_empty():
 		_stagger(vic, raw, hd + fd > 0.001)
-	if health(vic) <= 0.0 and not is_dead(vic):
+	if health(vic) < 1.0 and not is_dead(vic):
 		dead = true
 		main.on_actor_died(vic, att)
 	return {"success": true, "damage": hd if hd > 0.0 else fd, "health": hd > 0.0, "victim_dead": dead}
@@ -831,7 +846,7 @@ func _lua_combat(vic: Dictionary) -> bool:
 	if main == null or not main.has_method("lua_owns") or not main.lua_owns("combat_hit"):
 		return false
 	var sid := "player" if vic.get("kind", "") == "player" else String(vic.get("sid", ""))
-	return not sid.is_empty() and main.lua_host.runtime.has_local_scripts(sid)
+	return not sid.is_empty() and main.lua_host.runtime.has_local_scripts(main.lua_host._alias(sid))
 
 ## Npc::hit / Creature::hit / projectileHit → LuaManager::onHit: zdarzenie „Hit” ofiary (obrażenia przed pancerzem).
 func _lua_hit(vic: Dictionary, att: Dictionary, damages: Dictionary, successful: bool, info: Dictionary) -> Dictionary:
@@ -859,7 +874,8 @@ func _lua_hit(vic: Dictionary, att: Dictionary, damages: Dictionary, successful:
 		"isHealth": health_dmg, "hitPos": hp, "successful": successful, "sourceType": String(info.get("source", "unspecified")),
 		"object": String(damages.get("object", ""))}
 	_pending_objects[vsid] = String(damages.get("object", ""))
-	main.lua_host.runtime.actor_hit(vsid, d)
+	d["attacker"] = main.lua_host._alias(asid)
+	main.lua_host.runtime.actor_hit(main.lua_host._alias(vsid), d)
 	return {"success": successful, "lua": true, "damage": float(d.damage), "health": health_dmg, "victim_dead": false}
 
 var _pending_objects := {}             # ofiara → id obiektu trafienia (pocisk/łuk) do Actor._onHit
@@ -870,6 +886,7 @@ func apply_hit(vic: Dictionary, att: Dictionary, damages: Dictionary, weapon_id:
 	lua_hit_applied += 1
 	if vic.kind != "player" and not att.is_empty():
 		_hit_reaction(vic, att)
+	_note_hit(vic, att)
 	var vsid := "player" if vic.kind == "player" else String(vic.get("sid", ""))
 	var obj := String(_pending_objects.get(vsid, ""))
 	_pending_objects.erase(vsid)
@@ -892,6 +909,8 @@ func apply_hit(vic: Dictionary, att: Dictionary, damages: Dictionary, weapon_id:
 	if hd >= 0.001:
 		has_damage = true
 		set_health(vic, health(vic) - hd)
+		if vic.kind == "player":
+			main.hit_overlay()
 	if fd >= 0.001:
 		has_damage = true
 		set_fatigue(vic, fatigue(vic) - fd)
@@ -903,7 +922,7 @@ func apply_hit(vic: Dictionary, att: Dictionary, damages: Dictionary, weapon_id:
 				and roll100() < int(_gmst("iVoiceHitOdds", 30)) and health(vic) > 0.0:
 			main.dialogue.say_voice(vic.node, "hit")
 		_stagger(vic, hd, true)
-	if health(vic) <= 0.0 and not is_dead(vic):
+	if health(vic) < 1.0 and not is_dead(vic):
 		main.on_actor_died(vic, att)
 
 func _difficulty(d: float, att: Dictionary, vic: Dictionary) -> float:
@@ -943,7 +962,11 @@ func _set_enemy(vic: Dictionary) -> void:
 	if hud != null and hud.has_method("set_enemy") and vic.get("kind", "") != "player":
 		hud.set_enemy(vic)
 
-func projectile_hit(att: Dictionary, vic: Dictionary, launcher: Dictionary, ammo: Dictionary, strength: float, roll := -1) -> Dictionary:
+## CreatureStats::isParalyzed (gracz w trybie boga – nie).
+func _paralyzed(f: Dictionary) -> bool:
+	return magic_effect(f, FX_PARALYZE) > 0.0 and not (f.get("kind", "") == "player" and bool(main.get("god_mode")))
+
+func projectile_hit(att: Dictionary, vic: Dictionary, launcher: Dictionary, ammo: Dictionary, strength: float, roll := -1, at = null) -> Dictionary:
 	if att.kind == "player" and not vic.is_empty():
 		_set_enemy(vic)                          # projectileHit: cel – aktor, setEnemy przed rzutem
 	if vic.is_empty() or is_dead(vic):
@@ -965,7 +988,7 @@ func projectile_hit(att: Dictionary, vic: Dictionary, launcher: Dictionary, ammo
 	reduce_weapon_condition(att, dmg, true)
 	# resistNormalWeapon tylko dla broni rzucanej (weapon == projectile) albo zwykłego łuku/kuszy (isNormalWeapon)
 	if launcher.is_empty() or String(launcher.get("id", "")) == String(ammo.get("id", "")) or is_normal_weapon(launcher):
-		dmg = resist_normal(vic, ammo, dmg)
+		dmg = resist_normal(vic, ammo, dmg, att)
 	dmg = werewolf_damage_mult(vic, ammo, dmg)
 	if att.kind == "player":
 		main.skill_used(skid, "weapon_hit")
@@ -979,7 +1002,7 @@ func projectile_hit(att: Dictionary, vic: Dictionary, launcher: Dictionary, ammo
 	# trafiający NPC/stworzenie – z szansą fProjectileThrownStoreChance w jego ekwipunku
 	var ench := false
 	if main.magic != null and main.magic.main != null:
-		ench = main.magic.on_strike(att, vic, ammo, true)       # 0.51: bez tarcz żywiołów dla pocisków
+		ench = main.magic.on_strike(att, vic, ammo, true, at)       # 0.51: bez tarcz żywiołów dla pocisków
 	var stored := false
 	if vic.kind != "player" and not ench and not String(ammo.get("id", "")).is_empty() \
 			and rng.randf() < float(_gmst("fProjectileThrownStoreChance", 25.0)) / 100.0:
@@ -993,7 +1016,9 @@ func projectile_hit(att: Dictionary, vic: Dictionary, launcher: Dictionary, ammo
 
 ## projectileHit bez celu (pocisk trafił świat albo wodę): reduceWeaponCondition(0, false, łuk) – łuk/kusza traci
 ## 1 punkt stanu, jeśli nadal jest w prawej ręce strzelającego (ProjectileManager: mBowId); broń rzucana – bez zmian.
-func projectile_miss(att: Dictionary, launcher: Dictionary) -> void:
+func projectile_miss(att: Dictionary, launcher: Dictionary, ammo := {}, at = null) -> void:
+	if not ammo.is_empty() and main.magic != null and main.magic.main != null:
+		main.magic.on_strike(att, {}, ammo, true, at)      # zaczarowana strzała: obszar wybucha także o świat
 	if launcher.is_empty() or att.is_empty():
 		return
 	var w := weapon(att)

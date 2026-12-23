@@ -1,0 +1,69 @@
+{
+ "name": "aud_fight_npc",
+ "cell": "Seyda Neen",
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects"
+ ],
+ "tol": {
+  "h1": 41,
+  "h2": 60
+ },
+ "frames": 20,
+ "setup": [
+  "player->Position -12288 -69632 120 0",
+  "fargoth->Position -12288 -69432 120 180",
+  "DisablePlayerControls",
+  "PlaceAtPC \"scamp\" 1 300 1"
+ ],
+ "seconds": 8,
+ "actors": [],
+ "commands": [
+  "scamp->StartCombat fargoth"
+ ],
+ "after_s": [
+  [
+   1.0,
+   "set t1 to scamp->GetTarget fargoth"
+  ],
+  [
+   7.0,
+   "set t2 to fargoth->GetTarget scamp"
+  ],
+  [
+   7.0,
+   "set p1 to scamp->GetCurrentAIPackage"
+  ],
+  [
+   7.0,
+   "set h1 to fargoth->GetHealth"
+  ],
+  [
+   7.0,
+   "set h2 to scamp->GetHealth"
+  ]
+ ],
+ "vars": [
+  [
+   "short",
+   "t1"
+  ],
+  [
+   "short",
+   "t2"
+  ],
+  [
+   "short",
+   "p1"
+  ],
+  [
+   "float",
+   "h1"
+  ],
+  [
+   "float",
+   "h2"
+  ]
+ ]
+}

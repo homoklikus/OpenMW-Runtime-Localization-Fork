@@ -1,0 +1,123 @@
+{
+ "name": "aud_area",
+ "cell": "Seyda Neen",
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects"
+ ],
+ "tol": {
+  "a1": 8,
+  "a2": 8,
+  "a3": 8,
+  "b1": 14,
+  "b2": 14,
+  "b3": 14
+ },
+ "frames": 20,
+ "setup": [
+  "player->Position -12288 -69632 120 0",
+  "fargoth->Position -12288 -69532 120 10800",
+  "eldafire->Position -12208 -69532 120 10800",
+  "fargoth->SetParalysis 1",
+  "eldafire->SetParalysis 1",
+  "DisablePlayerControls"
+ ],
+ "custom_spells": {
+  "mwp_atouch": {
+   "effects": [
+    {
+     "effect": 25,
+     "min": 15,
+     "max": 15,
+     "duration": 1,
+     "range": 1,
+     "area": 20
+    }
+   ]
+  },
+  "mwp_aself": {
+   "effects": [
+    {
+     "effect": 25,
+     "min": 12,
+     "max": 12,
+     "duration": 1,
+     "range": 0,
+     "area": 20
+    }
+   ]
+  }
+ },
+ "seconds": 9,
+ "actors": [],
+ "commands": [
+  "fargoth->SetFatigue 200",
+  "eldafire->SetFatigue 200",
+  "player->SetFatigue 200"
+ ],
+ "after_s": [
+  [
+   0.5,
+   "fargoth->SetParalysis 0"
+  ],
+  [
+   0.6,
+   "fargoth->Cast mwp_atouch player"
+  ],
+  [
+   4.4,
+   "set a1 to player->GetFatigue"
+  ],
+  [
+   4.4,
+   "set a2 to fargoth->GetFatigue"
+  ],
+  [
+   4.4,
+   "set a3 to eldafire->GetFatigue"
+  ],
+  [
+   4.6,
+   "fargoth->Cast mwp_aself fargoth"
+  ],
+  [
+   8.4,
+   "set b1 to player->GetFatigue"
+  ],
+  [
+   8.4,
+   "set b2 to fargoth->GetFatigue"
+  ],
+  [
+   8.4,
+   "set b3 to eldafire->GetFatigue"
+  ]
+ ],
+ "vars": [
+  [
+   "float",
+   "a1"
+  ],
+  [
+   "float",
+   "a2"
+  ],
+  [
+   "float",
+   "a3"
+  ],
+  [
+   "float",
+   "b1"
+  ],
+  [
+   "float",
+   "b2"
+  ],
+  [
+   "float",
+   "b3"
+  ]
+ ]
+}

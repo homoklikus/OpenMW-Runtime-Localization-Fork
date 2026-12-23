@@ -28,3 +28,13 @@ sprawdzamy liczbowo (np. `openmw_remiros_compare`, porównania rekordów).
   `openmw_capture_start` – np. ujęcia wyliczone skryptem, bez restartu serwera MCP; po użyciu plik trafia do
   katalogu przebiegu.
 * Zrzuty Godota są robione bez vsync: przy zablokowanym ekranie kompozytor dławi klatki okna z vsync.
+
+## Porównania audytu 2026-12
+
+* `tools/openmw-xvfb/mwscript_cases/aud_*.json` (40) – MWScript na danych gry: walka, magia, obiekty, teleporty, więzienie.
+* `tools/lua_compare/cases/audit_*.json` (7) – Lua z `--real-cfg` (konfiguracja OpenMW tylko do odczytu, wyniki lokalnie):
+  `cells`, `actors`, `combat`, `paths`, `objects`, `respawn`, `creature_speed`. W zestawie testów na danych syntetycznych
+  działają `objects` i `respawn`.
+* Diagnostyka portu: `MWGODOT_TRACE=id,id` – co 0,5 s położenie, pakiety AI i zderzenia aktorów o tych rekordach;
+  `MWGODOT_STALL_DUMP=s` – utrata zdrowia gracza, przyczyna długiej pauzy i zrzut stosu przy zawieszeniu.
+* Przypadki losowe (walka, ucieczka, efekty z losową wielkością) porównuje się rozkładem, nie wartość po wartości.

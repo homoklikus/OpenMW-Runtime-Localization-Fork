@@ -87,7 +87,22 @@ func _take_records(f: String) -> void:
 	WorkerThreadPool.wait_for_task_completion(int(t[0]))
 	var d = t[1][0]
 	if not _records.has(f):
-		_records[f] = d if d is Dictionary else {}
+		_records[f] = _fix_records(f, d if d is Dictionary else {})
+
+const ATTRIBUTE_EFFECTS := [85, 22, 17, 79, 74]      # Absorb/Damage/Drain/Fortify/RestoreAttribute
+const SKILL_EFFECTS := [89, 26, 21, 83, 78]          # Absorb/Damage/Drain/Fortify/RestoreSkill
+
+## Ingredient::load (loadingr.cpp, „horrible hack to fix broken data”): umiejętność i atrybut efektu składnika tylko
+## przy efektach, które w nie celują. Konwerter robi to sam; tu także dla danych przekonwertowanych wcześniej.
+static func _fix_records(file: String, d: Dictionary) -> Dictionary:
+	if file == "ingredient":
+		for id in d:
+			for e in d[id].get("effects", []):
+				if not int(e.get("effect", -1)) in SKILL_EFFECTS:
+					e["skill"] = -1
+				if not int(e.get("effect", -1)) in ATTRIBUTE_EFFECTS:
+					e["attribute"] = -1
+	return d
 
 func record(file: String, id: String) -> Dictionary:
 	if not dynamic.is_empty() and dynamic.has(file):
@@ -98,7 +113,7 @@ func record(file: String, id: String) -> Dictionary:
 		_take_records(file)
 	if not _records.has(file):
 		var d = db._read_json(db.wpath("records/%s.json" % file))
-		_records[file] = d if d is Dictionary else {}
+		_records[file] = _fix_records(file, d if d is Dictionary else {})
 	return _records[file].get(id.to_lower(), {})
 
 func _all(file: String) -> Dictionary:
@@ -272,6 +287,7 @@ func _attach_part(sk: Skeleton3D, prt: int, glb: String, glow = null) -> void:
 	if inst == null:
 		stats.missing_parts += 1
 		return
+	MWCellBuilder._strip_collision(inst)   # części z modeli przedmiotów (tarcza, hełm) mają własną kolizję
 	if glow is Color:                       # insertBoundedPart(enchantedGlow): poświata zaklętej części
 		Glow.apply(inst, glow, models.data_root)
 	var bone: String = PART_BONES[prt]
@@ -436,10 +452,60 @@ func _take_warm(key: String) -> void:
 			anim_cache_hits += 1
 	else:
 		WorkerThreadPool.wait_for_task_completion(int(t[0]))
-		(t[2] as Node).free()
+		if t[2] != null:
+			(t[2] as Node).free()
 		lib = t[1][0]
 	if lib is AnimationLibrary and not _libs.has(key):
 		_libs[key] = lib
+
+## Biblioteka animacji stworzenia przygotowana w tle (komórki wczytywane z wyprzedzeniem): odczyt z dysku ok. 15 ms na
+## rodzaj, pierwsza budowa 40–170 ms (dwunożne ok. 2 s). Model musi być już wczytany (MWModelCache.prefetch).
+func warm_creature(id: String) -> void:
+	var o: Dictionary = db.get_object(id)
+	var glb := String(o.get("glb", ""))
+	var anim_json := String(o.get("anim", ""))
+	var biped := bool(record("creature", id.to_lower()).get("bipedal", false))
+	var base := String((records_index().get("actor", {}) as Dictionary).get("anims", {}).get("base", "")) if biped else ""
+	if glb.is_empty() or (anim_json.is_empty() and base.is_empty()) or (not biped and _libs.has("crea_add|" + glb)):
+		return
+	var inst: Node3D = models.instantiate(glb)
+	if inst == null:
+		return
+	var setup := _creature_setup(inst, glb, anim_json, base)
+	var key: String = setup[0]
+	var paths: Array = setup[1]
+	var targets: Dictionary = setup[2]
+	inst.free()
+	if key.is_empty() or _libs.has(key) or _warm.has(key):
+		return
+	var files: Array = paths + [glb]
+	var cpath := _anim_cache_path(key, files) if anim_cache else ""
+	if not cpath.is_empty() and FileAccess.file_exists(cpath):
+		if ResourceLoader.load_threaded_request(cpath, "AnimationLibrary", false, ResourceLoader.CACHE_MODE_IGNORE) == OK:
+			_warm[key] = [cpath, null, null]
+		return
+	var w = get_script().new(db, models)
+	var holder := [null]
+	var tid := WorkerThreadPool.add_task(func():
+		holder[0] = w.cached_library(key, files, func():
+			return w.anim_library(key, paths.map(func(dp): return w._anim_doc(dp)), null, "", targets)), false, "creature anim")
+	_warm[key] = [tid, holder, null]
+
+## [klucz biblioteki, dokumenty .anim.json, cele ścieżek] stworzenia; base – xbase_anim dla flagi Bipedal.
+func _creature_setup(model: Node, glb: String, anim_json: String, base: String) -> Array:
+	var ap := model.get_node_or_null("MWAnimations") as AnimationPlayer
+	var root: Node = ap.get_node_or_null(ap.root_node) if ap != null else null
+	if root == null:
+		root = model
+	if base.is_empty():
+		return ["crea_add|" + glb, with_additional([anim_json]), MWControllers._anim_targets(root)]
+	var sks := model.find_children("*", "Skeleton3D", true, false)
+	if sks.is_empty():
+		return ["", [], {}]
+	var paths := [base] + ([anim_json] if not anim_json.is_empty() else [])
+	var all_paths := with_additional(paths)
+	return ["crea|" + glb + "|" + String(root.get_path_to(sks[0])) + ("|add" if all_paths.size() != paths.size() else ""),
+		all_paths, MWControllers._anim_targets(root)]
 
 func finish_warm() -> void:
 	_warm_todo = []
@@ -486,9 +552,12 @@ func anim_library(key: String, docs: Array, sk: Skeleton3D, prefix := "Skeleton"
 	if _libs.has(key):
 		return _libs[key]
 	var lib := AnimationLibrary.new()
+	var accum := ""                        # ścieżka korzenia akumulacji ruchu (mAccumRoot) – z pierwszego źródła
 	for doc in docs:                       # późniejszy dokument nadpisuje grupy (np. żeńskie nad bazowymi)
 		if doc.is_empty():
 			continue
+		if accum.is_empty():
+			accum = _accum_root(doc, sk, prefix, targets)
 		var full := MWControllers.doc_full_animation(doc, targets) if not targets.is_empty() else _doc_animation(doc, sk, prefix)
 		var clips: Dictionary = doc.get("clips", {})
 		for name in clips:
@@ -505,6 +574,11 @@ func anim_library(key: String, docs: Array, sk: Skeleton3D, prefix := "Skeleton"
 					and float(c["loop_stop"]) > float(c["loop_start"]):
 				t0 = float(c["loop_start"])
 				t1 = float(c["loop_stop"])
+				if t1 > float(c["stop"]) + 1e-4:         # drugi „loop stop” za „stop” (xashvampire): odtwarzany pierwszy
+					for k in MWControllers.group_text_keys(doc, nm, t0, float(c["stop"]), true):
+						if String(k[1]) == "loop stop":
+							t1 = float(k[0])
+							break
 				# Animation::play od klucza „start”: odcinek „start” → „loop start” raz przed pętlą (np. pierwsze
 				# pół sekundy pływania – powolne wyjście z bezczynności); tylko grupy ruchu (bezczynność – play_idle)
 				var ts := float(c["start"])
@@ -523,22 +597,26 @@ func anim_library(key: String, docs: Array, sk: Skeleton3D, prefix := "Skeleton"
 			if c.get("loop_start") != null or nm.begins_with("idle"):
 				a.loop_mode = Animation.LOOP_LINEAR
 			if nm.begins_with("walk") or nm.begins_with("run") or nm.begins_with("swim") or nm.begins_with("sneak"):
-				strip_root_motion(a)
+				strip_root_motion(a, accum)
+				var vel := anim_velocity(doc, full, accum, nm)
+				if vel > 0.0 and a.has_meta("mw_speed"):
+					a.set_meta("mw_speed", vel)
 				a.loop_mode = Animation.LOOP_LINEAR
 				if intro != null:
-					strip_root_motion(intro)
+					strip_root_motion(intro, accum)
 					# tempo ruchu z animacji względem prędkości pętli (calcAnimVelocity: loop start → loop stop)
 					if a.has_meta("mw_speed"):
 						intro.set_meta("mw_speed", a.get_meta("mw_speed"))
 			# ResetAccumRootCallback (OpenMW: akumulacja ruchu aktorów (1, 1, 0)): położenie poziome korzenia Bip01
 			# zerowane we wszystkich grupach – także w bezczynności i rzucaniu (inaczej oko 1. osoby i model przesunięte
 			# o poziome położenie Bip01 z animacji: kamera 3,1 j. przed korzeniem zamiast 1,3 j. jak w OpenMW)
-			# śmierć i powalenie: przesunięcie korzenia zostaje w animacji (OpenMW przenosi je na położenie aktora –
-			# ciało przesuwa się; port aktora wtedy nie przesuwa, więc widoczny wynik ten sam)
-			if not (nm.begins_with("death") or nm.begins_with("knock") or nm.begins_with("swimknock") or nm.begins_with("swimdeath")):
-				reset_accum_root(a)
+			# śmierć: przesunięcie korzenia zostaje w animacji (OpenMW przenosi je na położenie aktora – ciało przesuwa
+			# się; port aktora wtedy nie przesuwa, więc widoczny wynik ten sam); pozostałe grupy (atak, trafienie,
+			# powalenie, bezczynność): przebieg przesunięcia w meta „mw_acc” – o tyle przesuwa się aktor (root_shift)
+			if not (nm.begins_with("death") or nm.begins_with("swimdeath")):
+				reset_accum_root(a, accum)
 				if intro != null:
-					reset_accum_root(intro)
+					reset_accum_root(intro, accum)
 			if intro != null:
 				if lib.has_animation(nm + INTRO):
 					lib.remove_animation(nm + INTRO)
@@ -554,10 +632,9 @@ func anim_library(key: String, docs: Array, sk: Skeleton3D, prefix := "Skeleton"
 
 ## Ruch korzenia (kość Bip01) w grupach chodu/biegu: przesunięcie poziome usunięte (aktor porusza się sam –
 ## jak akumulacja ruchu w OpenMW), prędkość grupy (m/s) w meta „mw_speed” – do dopasowania tempa animacji.
-static func strip_root_motion(a: Animation) -> void:
+static func strip_root_motion(a: Animation, accum := "") -> void:
 	for ti in a.get_track_count():
-		var tp := String(a.track_get_path(ti))
-		if a.track_get_type(ti) != Animation.TYPE_POSITION_3D or not (tp.ends_with(":Bip01") or tp.ends_with("/Bip01") or tp == "Bip01"):
+		if not _is_accum(a, ti, accum):
 			continue
 		var n := a.track_get_key_count(ti)
 		if n < 2:
@@ -589,19 +666,31 @@ static func strip_root_motion(a: Animation) -> void:
 
 ## ResetAccumRootCallback: składowe poziome położenia kości Bip01 (osie inne niż pionowa – największa składowa
 ## położenia, wysokość miednicy) = 0 we wszystkich kluczach; pionowa zostaje (akumulacja (1, 1, 0)).
-static func reset_accum_root(a: Animation) -> void:
+static func reset_accum_root(a: Animation, accum := "") -> void:
 	for ti in a.get_track_count():
-		var tp := String(a.track_get_path(ti))
-		if a.track_get_type(ti) != Animation.TYPE_POSITION_3D or not (tp.ends_with(":Bip01") or tp.ends_with("/Bip01") or tp == "Bip01"):
+		if not _is_accum(a, ti, accum):
 			continue
 		var n := a.track_get_key_count(ti)
 		if n == 0:
 			continue
 		var v0: Vector3 = a.track_get_key_value(ti, 0)
-		var up := 0
-		for i in 3:
-			if absf(v0[i]) > absf(v0[up]):
-				up = i
+		var up := 1
+		if accum.is_empty():                # bez pliku animacji (układ kości nieznany): oś wysokości miednicy
+			for i in 3:
+				if absf(v0[i]) > absf(v0[up]):
+					up = i
+		if up == 1 and n > 1 and not a.has_meta("mw_root_t"):
+			var tt := PackedFloat32Array()
+			var pp := PackedVector2Array()
+			var far := 0.0
+			for k in n:
+				var v: Vector3 = a.track_get_key_value(ti, k)
+				tt.append(a.track_get_key_time(ti, k))
+				pp.append(Vector2(v.x - v0.x, v.z - v0.z))
+				far = maxf(far, pp[k].length())
+			if far > 0.01:
+				a.set_meta("mw_acc_t", tt)
+				a.set_meta("mw_acc", pp)
 		for k in n:
 			var v: Vector3 = a.track_get_key_value(ti, k)
 			var r := Vector3.ZERO
@@ -682,6 +771,54 @@ static func apply_collision_box(actor: Node, model: Node3D) -> bool:
 	actor.set_collision_box(he, c)
 	return true
 
+## Animation::addSingleAnimSource: korzeń akumulacji – „bip01”, a gdy go nie ma, „root bone” (kontroler i węzeł).
+static func _accum_root(doc: Dictionary, sk: Skeleton3D, prefix: String, targets: Dictionary) -> String:
+	for want in ["bip01", "root bone"]:
+		for tr in doc.get("tracks", []):
+			var nd := String(tr["node"])
+			if nd.to_lower() != want or not tr.has("translation"):
+				continue
+			if targets.has(nd):
+				return String(targets[nd][0])
+			if targets.is_empty() and sk != null and sk.find_bone(nd) >= 0:
+				return prefix + ":" + nd
+	return ""
+
+static func _is_accum(a: Animation, ti: int, accum: String) -> bool:
+	if a.track_get_type(ti) != Animation.TYPE_POSITION_3D:
+		return false
+	var tp := String(a.track_get_path(ti))
+	return tp == accum if not accum.is_empty() else (tp.ends_with(":Bip01") or tp.ends_with("/Bip01") or tp == "Bip01")
+
+## calcAnimVelocity (m/s): od ostatniego „loop start” (albo „start”) do ostatniego „loop stop” (albo „stop”) w całym
+## pliku – także gdy klucze są błędne (xashvampire: drugi „loop stop”; prędkość z niego jest częścią zachowania gry).
+static func anim_velocity(doc: Dictionary, full: Animation, accum: String, group: String) -> float:
+	var ti := -1
+	for i in full.get_track_count():
+		if _is_accum(full, i, accum):
+			ti = i
+			break
+	if ti < 0 or full.track_get_key_count(ti) < 2:
+		return 0.0
+	var keys: Array = MWControllers.group_text_keys(doc, group, -INF, INF, true)
+	var t0 := INF
+	var t1 := 0.0
+	for i in range(keys.size() - 1, -1, -1):
+		if String(keys[i][1]) in ["start", "loop start"]:
+			t0 = float(keys[i][0])
+			break
+	for i in range(keys.size() - 1, -1, -1):
+		if String(keys[i][1]) == "stop":
+			t1 = float(keys[i][0])
+		elif String(keys[i][1]) == "loop stop":
+			t1 = float(keys[i][0])
+			break
+	if t1 <= t0:
+		return 0.0
+	var d := full.position_track_interpolate(ti, t1) - full.position_track_interpolate(ti, t0)
+	d.y = 0.0
+	return d.length() / (t1 - t0)
+
 ## Chwilowe tempo przesunięcia korzenia w chwili `pos` grupy względem średniego (mw_speed): 1 – bez danych.
 ## CharacterController bierze ruch z animacji (movementFromAnimation), więc aktor przyspiesza i zwalnia z rytmem
 ## kroku albo wyrzutu rąk; port porusza fizyką ze stałą prędkością × ten mnożnik.
@@ -695,7 +832,7 @@ static func root_motion_factor(a: Animation, pos: float) -> float:
 		return 1.0
 	var h := 1.0 / 30.0
 	var r := (_root_at(tt, dd, pos + h) - _root_at(tt, dd, pos - h)) / (2.0 * h)
-	return clampf(r / sp, 0.2, 3.0)
+	return clampf(r / sp, 0.2, 12.0)
 
 ## Przesunięcie korzenia w chwili t (pętla: poza zakresem – kolejny cykl z przesunięciem o całość).
 static func _root_at(tt: PackedFloat32Array, dd: PackedFloat32Array, t: float) -> float:
@@ -1034,6 +1171,8 @@ func npc_parts(npc: Dictionary, female: bool, sid := "", items_override = null) 
 	else:
 		var items = items_override if items_override != null else (inventory.contents(sid, npc) if inventory != null and not sid.is_empty() else null)
 		slots = equipment.auto_equip(npc, items, torches)
+		if inventory != null and items is Array:
+			slots = inventory.equip_state(sid, slots, items)
 	last_slots = slots
 	var prio := {}
 	var chosen := {}
@@ -1199,6 +1338,7 @@ func _attach_weapon(sk: Skeleton3D, rec: Dictionary, model: Node = null) -> void
 		return
 	inst.name = "MWWeapon"
 	inst.visible = false
+	MWCellBuilder._strip_collision(inst)   # broń zmieniona w grze: jej kolizja wypychała postać (NPC wylatywał z areny)
 	var gc = Glow.enchantment_color(rec, record)
 	if gc is Color:                         # ActorAnimation::updateHolsteredWeapon / showWeapon: zaklęta broń
 		Glow.apply(inst, gc, models.data_root)
@@ -1206,6 +1346,15 @@ func _attach_weapon(sk: Skeleton3D, rec: Dictionary, model: Node = null) -> void
 		inst.free()
 		return
 	stats["weapons"] = int(stats.get("weapons", 0)) + 1
+
+## Zmiana broni postaci w grze (AI, Equip): stary model „MWWeapon” usunięty, nowy na kości; rec pusty – bez broni.
+func swap_weapon(model: Node, rec: Dictionary) -> void:
+	for old in model.find_children("MWWeapon", "Node3D", true, false):
+		old.name = "MWWeapon_old"
+		old.queue_free()
+	var sks := model.find_children("*", "Skeleton3D", true, false)
+	if not rec.is_empty() and not sks.is_empty():
+		_attach_weapon(sks[0] as Skeleton3D, rec, model)
 
 ## WeaponAnimation::attachArrow (NpcAnimation::getArrowBone): model amunicji na kości z typu amunicji
 ## (strzała – „Bip01 Arrow”, bełt – „ArrowBone”) w szkielecie postaci, inaczej na węźle „ArrowBone” modelu broni.
@@ -1328,7 +1477,7 @@ func animate_creature(model: Node, seed: int = 0, anim_json := "", rec := {}, gl
 				break
 	if bool(rec.get("bipedal", false)):
 		ap = _bipedal_anims(model, ap, anim_json, glb)
-	elif ap != null and not anim_json.is_empty() and with_additional([anim_json]).size() > 1:
+	elif ap != null and not anim_json.is_empty():
 		_additional_creature_anims(model, ap, anim_json, glb)
 	if ap == null:
 		return false
@@ -1364,8 +1513,8 @@ func _ensure_text_keys(ap: AnimationPlayer, anim_json: String) -> void:
 		if not a.has_meta("mw_clip_start"):
 			a.set_meta("mw_clip_start", float(c["start"]))
 
-## Stworzenie bez flagi Bipedal z dodatkowymi źródłami animacji: biblioteka z własnego .kf + animations/<kf>/
-## (zamiast wypieczonej w modelu – ta zawiera tylko własny .kf).
+## Stworzenie bez flagi Bipedal: biblioteka z własnego .kf i animations/<kf>/ zamiast wypieczonej w modelu – tamta ma
+## surowe klipy (korzeń z przesunięciem: model odjeżdżał i wracał co cykl, pętla od „start” do „stop”).
 func _additional_creature_anims(model: Node, ap: AnimationPlayer, anim_json: String, glb: String) -> void:
 	var root: Node = ap.get_node(ap.root_node) if ap.get_parent() != null else model
 	if root == null:
@@ -1421,6 +1570,8 @@ func attach_creature_items(model: Node, rec: Dictionary, sid: String) -> void:
 		equipment = Equipment.new(self)
 	var items = inventory.contents(sid, rec) if inventory != null and not sid.is_empty() else null
 	var slots: Dictionary = equipment.auto_equip(rec, items, false)
+	if inventory != null and items is Array:
+		slots = inventory.equip_state(sid, slots, items)
 	if slots.has(16) and String(slots[16].kind) == "weapon":
 		_attach_weapon(sk, slots[16].rec, model)
 	if slots.has(17) and String(slots[17].kind) == "armor":
@@ -1428,6 +1579,7 @@ func attach_creature_items(model: Node, rec: Dictionary, sid: String) -> void:
 		var inst: Node3D = models.instantiate(g) if not g.is_empty() else null
 		if inst != null:
 			inst.name = "MWShield"
+			MWCellBuilder._strip_collision(inst)
 			var gc = Glow.enchantment_color(slots[17].rec, record)
 			if gc is Color:
 				Glow.apply(inst, gc, models.data_root)

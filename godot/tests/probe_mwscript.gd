@@ -40,7 +40,7 @@ func _actor(id: String) -> Dictionary:
 	var f: Dictionary = vm._fighter(vm._target(id, _ctx()))
 	if not S.is_actor(f):
 		return {}
-	var s := {"level": S.get_level(f), "dead": main.combat.is_dead(f) if f.kind != "player" else false}
+	var s := {"level": S.get_level(f), "dead": main.combat.is_dead(f)}
 	s["attributes"] = {}
 	for i in ATTRS.size():
 		s.attributes[ATTRS[i]] = [S.base_value(f, "attributes", i), S.modified_value(f, "attributes", i)]
@@ -89,6 +89,12 @@ func _object(id: String) -> Dictionary:
 		"rotz": deg_to_rad(ax.call("getangle", "z")), "scale": _q(id, "getscale"),
 		"enabled": _q(id, "getdisabled") == 0.0}
 	var n = vm.resolve(id).get("node")
+	var ck: String = main.script_host._cell_key_of(n) if n != null and is_instance_valid(n) and n != main.player else ""
+	if not ck.is_empty():
+		var cn = main.db.get_cell(ck).get("name", "")
+		o["cell"] = String(cn) if cn is String else ""       # Lua o.cell.name
+	elif id == "player":
+		o["cell"] = String(vm.game.player_cell_name())
 	if n != null and is_instance_valid(n) and String(main.interaction.kind_of(n)) in ["door", "container"]:
 		o["lock"] = main.interaction.lock_level(n) if main.interaction.is_locked(n) else 0   # Lockable: poziom zamka, gdy zamknięty, inaczej 0
 	return o
@@ -546,5 +552,10 @@ func _run() -> void:
 	var f := FileAccess.open(_arg("out"), FileAccess.WRITE)
 	f.store_string(JSON.stringify(snap, " ", true))
 	f.close()
+	if not OS.get_environment("MWPROBE_DBG").is_empty():
+		var ids := OS.get_environment("MWPROBE_DBG").split(",")
+		for q in main.ai.actor_nodes():
+			if String(q.get_meta("mw_base", "")).to_lower() in ids:
+				print("MWDBG %s %s %s %s" % [q.get_meta("mw_sid"), q.get_meta("mw_base"), main.ai.mw_pos(q), main.ai.ai_state(q).get("packages")])
 	print("RESULT ", JSON.stringify({"actors": snap.actors.size(), "unsupported": vm.unsupported, "errors": vm.report().errors.keys().slice(0, 5)}))
 	quit(0)

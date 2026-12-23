@@ -1,0 +1,55 @@
+{
+ "name": "aud_cellchanged",
+ "cell": "Seyda Neen",
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects"
+ ],
+ "tol": {
+  "fatigue[1]": 12
+ },
+ "frames": 200,
+ "setup": [
+  "player->Position -12288 -69632 120 0"
+ ],
+ "seconds": 8,
+ "actors": [],
+ "every": [
+  "if ( CellChanged )",
+  "  set cc to cc + 1",
+  "endif"
+ ],
+ "after_s": [
+  [
+   1,
+   "player->Position -20480 -69632 300 0"
+  ],
+  [
+   2.5,
+   "player->PositionCell 0 0 0 0 \"Seyda Neen, Arrille's Tradehouse\""
+  ],
+  [
+   4.5,
+   "player->PositionCell -12288 -69632 120 0 \"Seyda Neen\""
+  ]
+ ],
+ "vars": [
+  [
+   "short",
+   "cc"
+  ],
+  [
+   "float",
+   "px"
+  ],
+  [
+   "float",
+   "gx"
+  ],
+  [
+   "short",
+   "lk"
+  ]
+ ]
+}

@@ -265,11 +265,15 @@ run_gd test_block.gd --data="$WORK/actors_out" --project="$WORK/project_block" -
 run_gd test_ai.gd --data="$WORK/actors_out" --project="$WORK/project_ai" --pos=2300,2400,900 --scripts=0
 run_gd test_wander_start.gd --data="$WORK/actors_out" --project="$WORK/project_wander_start" --pos=2300,2400,900 --scripts=0
 run_gd test_set_angle.gd --data="$WORK/actors_out" --project="$WORK/project_set_angle" --pos=2300,2400,900 --scripts=0
+run_gd test_ref_moves.gd --data="$WORK/actors_out" --project="$WORK/project_ref_moves" --pos=2300,2400,900 --scripts=0
+run_gd test_respawn.gd --data="$WORK/actors_out" --project="$WORK/project_respawn" --pos=2300,2400,900 --scripts=0
+run_gd test_audit_mechanics.gd --data="$WORK/actors_out" --project="$WORK/project_audit_mech" --pos=2300,2400,900 --scripts=0
 run_gd test_los.gd --data="$WORK/actors_out" --project="$WORK/project_los" --pos=2300,2400,900 --scripts=0
 run_gd test_script_settings.gd --data="$WORK/actors_out" --project="$WORK/project_script_settings" --pos=2300,2400,900 --scripts=0
 run_gd test_controller_menus.gd --data="$WORK/actors_out" --project="$WORK/project_controller_menus" --pos=2300,2400,900 --scripts=0
 run_gd test_controller_craft.gd --data="$WORK/actors_out" --project="$WORK/project_controller_craft" --pos=2300,2400,900 --scripts=0
 run_gd test_combat_ai.gd --data="$WORK/actors_out" --project="$WORK/project_cai" --pos=2300,2400,900 --scripts=0
+run_gd test_ai_engage.gd --data="$WORK/actors_out" --project="$WORK/project_engage" --pos=2300,2400,900 --scripts=0
 run_gd test_water_game.gd --data="$WORK/actors_out" --project="$WORK/project_water" --pos=2300,2400,900 --scripts=0
 run_gd test_transition.gd --data="$WORK/actors_out" --project="$WORK/project_transition" --pos=2300,2400,900 --scripts=0
 run_gd test_physics_time.gd --data="$WORK/actors_out" --project="$WORK/project_physics_time" --pos=2300,2400,900 --scripts=0
@@ -450,6 +454,8 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
       [[ -d "$M11/Qlonever_pcp-openmw" && -d "$M11/wgrodzicki_dynamic-morag-tong-armor" ]] && \
         lua_cmp modset 121 "osiem modów Lua naraz"; }
     lua_cmp types_d 101 "Door.dest*, Lockable klucz/pułapka, Container, dusza, gracz: przestępstwa, teleportacja, znak, tematy (blok D)"
+    lua_cmp audit_objects 103 "tożsamość obiektów utworzonych z Lua, owner (audyt 2026-12)"
+    lua_cmp audit_respawn 105 "odradzanie: zwłoki, NPC, listy stworzeń, pojemniki (audyt 2026-12)"
     # openmw.ambient z nagraniem dźwięku obu silników (OpenAL „wave” / AudioEffectRecord) i music.lua
     if GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_amb" --case ambient --omw "$OMW" --display 89 \
          --openmw-src "$ROOT/gdextension_lua/third_party/openmw" > "$WORK/lua_compare_amb.log" 2>&1; then

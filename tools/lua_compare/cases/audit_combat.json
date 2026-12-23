@@ -1,0 +1,9 @@
+{
+ "name": "audit_combat",
+ "description": "Audyt 2026-12: walka AI 12 postaci na danych gry (--real-cfg) – wybór akcji, odległość, czary na graczu (losowe: porównanie rozkładów).",
+ "probe": "audit_combat_global.lua",
+ "probe_player": "audit_combat_player.lua",
+ "builtin": true,
+ "timeout": 900,
+ "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+}

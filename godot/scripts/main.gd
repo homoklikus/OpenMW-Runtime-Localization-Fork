@@ -175,6 +175,7 @@ func _ready() -> void:
 	models = MWModelCache.new(data)
 	builder = MWCellBuilder.new(db, models)
 	builder.state = state
+	db.record_lookup = builder.actors.record
 	# natywne mody OpenMWGodot (eksperyment first-fish): mods/ obok projektu, --mods=KATALOG, --mods= wyłącza
 	var mods_dir := arg("mods", String(settings.get("native_mods_dir",
 			ProjectSettings.globalize_path("res://").path_join("../mods").simplify_path())))
@@ -837,9 +838,10 @@ func _on_player_landed(height: float) -> void:
 	if lost0 > 0.0 and lost0 <= float(dd.skills[character.SK_ACROBATICS]) * character.fatigue_term(st, dd):
 		skill_used(character.SK_ACROBATICS, "acrobatics_fall")      # bez powalenia – postęp akrobatyki
 	if lost > 0.0:
+		hit_overlay()
 		if audio != null:
 			audio.play("Health Damage")
-		if float(st.health) <= 0.0:
+		if float(st.health) < 1.0:
 			st["health"] = 0.0
 			_player_died()
 
@@ -944,7 +946,7 @@ func _update_player_rpg(dt: float) -> void:
 		var wm: float = magic.werewolf_run_mult(combat.player_fighter(), player)
 		player.run_speed *= wm
 		player.swim_speed *= wm
-	if (magic != null and magic.magnitude_of(combat.player_fighter(), magic.FX_PARALYZE) > 0.0) \
+	if (magic != null and magic.paralyzed(combat.player_fighter())) \
 			or bool(st.get("knocked_down", false)):
 		player.walk_speed = 0.0                    # paraliż / powalenie: bez ruchu i skoku (animacja – etap 10)
 		player.run_speed = 0.0
@@ -1103,10 +1105,8 @@ func _npc_weapon_hit(n: Node, strength: float, at: int) -> void:
 	var tf: Dictionary = combat.fighter_of(target)
 	if tf.is_empty():
 		return
-	# trafienie tylko w zasięgu broni (Class::hit: getHitContact)
-	var w: Dictionary = combat.weapon(f)
-	var d := MWCoords.godot_to_mw((target as Node3D).global_position).distance_to(MWCoords.godot_to_mw((n as Node3D).global_position)) - 58.0
-	if d > float(combat.reach(f, w)):
+	# trafienie tylko, gdy cel jest w zasięgu i przed aktorem (Class::hit: getHitContact)
+	if not npc_hit_contact(n, target, float(combat.reach(f, combat.weapon(f)))):
 		return
 	var mr: Dictionary = combat.melee(f, tf, at if at >= 0 else 0, strength)
 	_cdiag({"ev": "weapon_hit", "actor": String(n.get_meta("mw_base", "")), "kind": String(n.get_meta("mw_actor", "")),
@@ -1126,11 +1126,55 @@ func _npc_cast(n: Node) -> void:
 		return
 	var target = act.get("target")
 	var tf: Dictionary = combat.fighter_of(target) if target != null and is_instance_valid(target) else {}
-	var touch: Dictionary = tf if not bool(act.get("ranged", false)) else {}
+	var touch: Dictionary = ai.combat_ai._touched(n, target, tf, builder.actors.record("spell", String(act.spell).to_lower()).get("effects", [])) \
+			if ai != null and not tf.is_empty() else {}
 	var res: Dictionary = magic.cast_spell(f, String(act.spell), touch)
-	if bool(res.get("success", false)) and not (res.get("bolt", []) as Array).is_empty() and target != null \
+	if bool(res.get("success", false)) and not (res.get("bolt", []) as Array).is_empty() and target != null and not _underwater(_torso(n)) \
 			and is_instance_valid(target) and has_method("launch_bolt_from"):
 		launch_bolt_from(n, target, f, res.bolt, res.source, res.get("spell", {}))
+
+## getHitContact dla aktora AI (cel – tylko wróg z AiCombat): zasięg i różnica wysokości < zasięg broni, kąt poziomy
+## (fCombatAngleXY) i pionowy (fCombatAngleZ – bez pływających i latających), linia wzroku.
+func npc_hit_contact(n: Node3D, target: Node3D, reach_units: float) -> bool:
+	if ai == null:
+		return true
+	var a := MWCoords.godot_to_mw(n.global_position)
+	var b := MWCoords.godot_to_mw(target.global_position)
+	if absf(a.z - b.z) >= reach_units or float(ai.combat_ai._distance(n, target)) >= reach_units:
+		return false
+	var z: float = ai.rot_z(n)
+	var dir := Vector2(sin(z), cos(z))
+	var to := Vector2(b.x - a.x, b.y - a.y).normalized()
+	if to.dot(dir) <= 0.0 or absf(to.x * dir.y - to.y * dir.x) > float(combat._gmst("fCombatAngleXY", 60.0)) / 90.0:
+		return false
+	if not (n.has_method("can_move_by_z") and n.can_move_by_z()):
+		var az := float(combat._gmst("fCombatAngleZ", 60.0)) / 90.0
+		var eye := a + Vector3(0, 0, _half_extents(n).z * 2.0 * 0.85)
+		var feet := (b - eye).normalized()
+		var head := (b + Vector3(0, 0, _half_extents(target).z * 2.0) - eye).normalized()
+		if -head.z > az or -feet.z < -az:
+			return false
+	return ai._los(n, target)
+
+## Atak stworzenia w toku (grupa attackN jeszcze gra).
+func creature_attacking(n: Node) -> bool:
+	var cur: Dictionary = n.get_meta("mw_creature_attack", {})
+	var ap := _death_player(n)
+	return not cur.is_empty() and ap != null and AnimLayers.of(ap).has_state(String(cur.group))
+
+## Wygląd po zmianie broni przez AI (ActionWeapon::prepare → NpcAnimation::updateParts): model broni w ręce, tarcza
+## zdjęta przy broni dwuręcznej.
+func refresh_actor_equipment(n: Node) -> void:
+	var m: Node = n.get_node_or_null("Model")
+	if m == null or builder == null or builder.actors == null:
+		return
+	var eq: Dictionary = combat.equipment(combat.fighter_of(n))
+	builder.actors.swap_weapon(m, eq.get(EQ.SLOT_CARRIED_RIGHT, {}).get("rec", {}))
+	if n.has_meta("mw_weapon_anim"):
+		var wa = n.get_meta("mw_weapon_anim")
+		ActorVisual.set_weapon_visible(m, wa.state != wa.NONE)
+	if not eq.has(EQ.SLOT_CARRIED_LEFT):
+		ActorVisual.set_carried_left_visible(m, false)
 
 ## Atak stworzenia bez grup broni (updateWeaponState: chooseRandomAttackAnimation – attackN / swimattackN):
 ## grupa od „start” do „stop”, priorytet Weapon, całe ciało, bez zamachu (siła prepareHit: min(1, 0,1 + los)),
@@ -1222,10 +1266,9 @@ func _creature_key(n: Node, group: String, key: String) -> void:
 	var tf: Dictionary = combat.fighter_of(target)
 	if tf.is_empty():
 		return
-	var w: Dictionary = combat.weapon(f)
-	var d := MWCoords.godot_to_mw((target as Node3D).global_position).distance_to(MWCoords.godot_to_mw((n as Node3D).global_position)) - 58.0
-	if d > float(combat.reach(f, w)):
-		return                                   # getHitContact: poza zasięgiem – chybienie
+	var d: float = ai.combat_ai._distance(n, target) if ai != null else 0.0
+	if not npc_hit_contact(n, target, float(combat.reach(f, combat.weapon(f)))):
+		return                                   # getHitContact: poza zasięgiem albo z boku – chybienie
 	var num := group.trim_prefix("swim").trim_prefix("attack")
 	var at: int = {"1": 0, "2": 1, "3": 2}.get(num, 0)
 	var mr: Dictionary = combat.melee(f, tf, at, minf(1.0, 0.1 + randf()))
@@ -1245,16 +1288,24 @@ func scripted_cast(n: Node3D, target: Node3D, spell_id: String) -> void:
 	var self_list: Array = magic.by_range(sp.get("effects", []), magic.RT_SELF)
 	var touch: Array = magic.by_range(sp.get("effects", []), magic.RT_TOUCH)
 	var tgt: Array = magic.by_range(sp.get("effects", []), 2)
+	var at = magic.cast_hit_pos(f, tf)
 	if not self_list.is_empty():
 		magic.inflict(f, f, src, self_list, sp)
+		magic.explode(self_list, magic.RT_SELF, at, f, f, src, sp)
 	if not touch.is_empty() and not tf.is_empty():
 		magic.inflict(tf, f, src, touch, sp)
-	if tgt.is_empty():
+		magic.explode(touch, magic.RT_TOUCH, at, f, tf, src, sp)
+	if tgt.is_empty() or _underwater(_torso(n)):       # pod wodą aktor nie wystrzeli pocisku
 		return
 	if target != null and target != n and is_instance_valid(target):
 		launch_bolt_from(n, target, f, tgt, src, sp)
 	else:
-		explode_bolt({"bolt": tgt, "att": f, "source": src, "spell": sp}, n.global_position + Vector3(0, 1.0, 0), f)
+		# cel = rzucający: pocisk leci pod nogi i wybucha o podłoże (rzucający poza trafieniem i obszarem)
+		explode_bolt({"bolt": tgt, "att": f, "source": src, "spell": sp}, n.global_position, {})
+
+## World::isUnderwater: punkt (Godot) poniżej poziomu wody komórki gracza.
+func _underwater(p: Vector3) -> bool:
+	return player != null and float(player.water_level) > -1e20 and p.y < float(player.water_level)
 
 func _npc_weapon_release(n: Node, strength: float) -> void:
 	_cdiag({"ev": "npc_shoot", "strength": snappedf(strength, 0.01), "actor": String(n.get_meta("mw_base", ""))})
@@ -1297,7 +1348,7 @@ func spell_cast_state(f: Dictionary, spell_id: String) -> int:
 		return CAST_OK
 	var typ := int(sp.get("spell_type", 0))
 	var cost: int = magic.spell_cost(sp) if typ == 0 else 0
-	if cost > 0 and magic.magicka(f) < float(cost):
+	if cost > 0 and magic.magicka(f) < float(cost) and not magic.god(f):
 		return CAST_NO_MAGICKA
 	if typ == 1 and not magic.can_use_power(f, spell_id):
 		return CAST_POWER_USED
@@ -1381,15 +1432,29 @@ func equip_item(id: String, resolve := true, force := false) -> String:
 	# ActionEquip (bez force) → Armor/Clothing::canBeEquipped: rasa zwierzęca nie założy pełnego hełmu
 	# (sNotifyMessage13) ani butów (sNotifyMessage14 – pancerz, sNotifyMessage15 – odzież); komunikat i bez zmian
 	if not force:
-		var deny := _beast_equip_message(interaction.inventory.item(k))
+		var deny := _equip_denied(k)
 		if not deny.is_empty():
 			if dialogue != null:
 				_toast(dialogue.gmst_text(deny, deny))
 			return deny
 	var eq := _equipment()
+	# ActionEquip: pierwsze wolne miejsce; wszystkie zajęte (pierścienie) – przesunięcie o jedno ku początkowi i nowy
+	# przedmiot na ostatnim
+	for s0 in slots:
+		if eq.has(str(s0)) and String(eq[str(s0)].id) == k:
+			return ""                            # już założony
 	var slot: int = slots[0]
-	if slots.size() > 1 and eq.has(str(slots[0])) and not eq.has(str(slots[1])):
-		slot = slots[1]
+	if slots.size() > 1:
+		slot = -1
+		for s0 in slots:
+			if not eq.has(str(s0)):
+				slot = int(s0)
+				break
+		if slot < 0:
+			for i in slots.size() - 1:
+				eq[str(slots[i])] = eq[str(slots[i + 1])]
+			slot = int(slots[-1])
+			eq.erase(str(slot))
 	var it: Dictionary = interaction.inventory.item(k)
 	if resolve and slot == EQ.SLOT_CARRIED_RIGHT and int(it.rec.get("weapon_type", 0)) in EQ.WEAPON_TWO_HANDED:
 		eq.erase(str(EQ.SLOT_CARRIED_LEFT))
@@ -1407,6 +1472,32 @@ func equip_item(id: String, resolve := true, force := false) -> String:
 	if scripts != null:
 		scripts.item_equipped(k)             # OnPCEquip
 	return ""
+
+## canBeEquipped: broń, wytrych i sonda w trakcie ciosu lub rzucania przy otwartym oknie (sCantEquipWeapWarning; amunicja
+## do dobytego łuku – można), zniszczona broń i pancerz (sInventoryMessage1), rasa zwierzęca.
+func _equip_denied(k: String) -> String:
+	var it: Dictionary = interaction.inventory.item(k)
+	if it.is_empty():
+		return ""
+	var kind := String(it.kind)
+	var busy: bool = weapon_anim != null and weapon_anim.state in [WeaponAnim.WINDUP, WeaponAnim.RELEASE, WeaponAnim.ATTACK_END, WeaponAnim.CASTING]
+	if kind in ["weapon", "lockpick", "probe"] and busy and gui != null and gui.is_gui_mode():
+		var casting: bool = weapon_anim.state == WeaponAnim.CASTING
+		if kind != "weapon":
+			if not casting:
+				return "sCantEquipWeapWarning"
+		elif weapon_drawn:
+			var w: Dictionary = combat.weapon(combat.player_fighter())
+			var aw := int(w.rec.get("weapon_type", -1)) if not w.is_empty() else -1
+			var t := int(it.rec.get("weapon_type", 0))
+			var ranged := aw in [9, 10]
+			var same := aw == 9 and t == 12 or aw == 10 and t == 13
+			if ranged and not same or not t in [12, 13]:
+				return "sCantEquipWeapWarning"
+	if kind in ["weapon", "armor"] and not int(it.rec.get("weapon_type", 0)) in [11, 12, 13] \
+			and interaction.inventory.max_charge(it.rec) > 0.0 and interaction.inventory.charge_of(k) == 0.0:
+		return "sInventoryMessage1"
+	return _beast_equip_message(it)
 
 func _beast_equip_message(it: Dictionary) -> String:
 	if it.is_empty() or not String(it.get("kind", "")) in ["armor", "clothing"]:
@@ -1483,6 +1574,11 @@ func melee_target(reach_units: float) -> Dictionary:
 
 ## Połowa wymiarów aktora w jednostkach MW (OpenMW: kształt kolizji; tu: NPC – stałe, stworzenie – z modelu).
 func _half_extents(n: Node) -> Vector3:
+	# pudełko kolizji aktora (PhysicsSystem::getHalfExtents) – z Bounding Box modelu, ze skalą rasy
+	var col := n.get_node_or_null("Capsule") as CollisionShape3D
+	if col != null and col.shape is BoxShape3D:
+		var sz := (col.shape as BoxShape3D).size * col.global_basis.get_scale() * MWCoords.UNITS_PER_METER * 0.5
+		return Vector3(sz.x, sz.z, sz.y)
 	if String(n.get_meta("mw_actor", "")) == "npc":
 		return Vector3(29.0, 29.0, 64.0)
 	var aabb := AABB()
@@ -1565,7 +1661,6 @@ func _shoot(att: Dictionary, w: Dictionary, wt: int, strength: float) -> Diction
 	if wt != 11:
 		var a: Dictionary = combat.equipment(att).get(EQ.SLOT_AMMUNITION, {})
 		if a.is_empty() or int(a.rec.get("weapon_type", -1)) != (12 if wt == 9 else 13):
-			_toast(dialogue.gmst_text("sNotifyMessage60", "You have no ammunition."))
 			return {"success": false, "no_ammo": true}
 		ammo = a
 	interaction.inventory.remove("player", {}, String(ammo.id), 1)
@@ -1594,18 +1689,38 @@ func _update_combat(dt: float) -> void:
 		return
 	var g := 9.8 * 64.0 * 0.1 / MWCoords.UNITS_PER_METER
 	for p in projectiles.duplicate():
+		if not is_instance_valid(p.node):        # usunięty podczas tej pętli (trafienie → skrypt, zmiana komórki)
+			projectiles.erase(p)
+			continue
 		var nd: Node3D = p.node
 		var from := nd.global_position
 		if not p.has("bolt"):
 			p.vel.y -= g * dt
 		var to: Vector3 = from + p.vel * dt
 		p.life -= dt
-		var shooter: Node = p.get("shooter", player)
-		var hit_actor := _projectile_actor(from, to, shooter)
+		var shooter = p.get("shooter", player)
+		if p.has("bolt") and not (shooter != null and is_instance_valid(shooter)) \
+				or p.has("bolt") and not p.att.is_empty() and combat.is_dead(p.att):
+			_end_projectile(p)                    # moveMagicBolts: rzucający zniknął albo nie żyje
+			continue
+		if not is_instance_valid(shooter):
+			shooter = null
+		var valid := _valid_targets(shooter)
+		var hit_actor := _projectile_actor(from, to, shooter, valid)
 		var q := PhysicsRayQueryParameters3D.create(from, to)
 		q.collision_mask = MWCoords.MASK_WORLD
-		q.exclude = [player.get_rid()] if shooter == player else ([(shooter as CollisionObject3D).get_rid()] if shooter is CollisionObject3D else [])
+		var ex: Array[RID] = _collision_rids(shooter) if shooter != null else ([] as Array[RID])
+		q.exclude = ex
 		var wall := player.get_world_3d().direct_space_state.intersect_ray(q)
+		for k in 8:                              # ProjectileConvexCallback: aktor spoza celów strzelca – pocisk przelatuje
+			if wall.is_empty() or valid.is_empty():
+				break
+			var wr: Node = player if wall.collider == player else MWTravel.ref_of(wall.collider as Node)
+			if wr == null or not (wr == player or wr.has_meta("mw_actor")) or wr in valid:
+				break
+			ex.append(wall.rid)
+			q.exclude = ex
+			wall = player.get_world_3d().direct_space_state.intersect_ray(q)
 		# ProjectileConvexCallback: pocisk trafia aktora, w którego obiekt kolizji (prostopadłościan z Bounding Box)
 		# uderzył – nie tylko gdy przecina wymiary modelu; bez tego strzała zatrzymana na kształcie aktora
 		# znikała bez trafienia (sprawdzone na danych: szczur, 2 z 3 strzał)
@@ -1622,18 +1737,21 @@ func _update_combat(dt: float) -> void:
 		if bool(wall.get("water", false)) and envr != null:
 			envr.emit_water_ripple(wall.position)          # Water::emitRipple (shader albo cząsteczki)
 		if p.has("bolt"):
-			if not hit_actor.is_empty() or not wall.is_empty() or p.life <= 0.0:
+			if p.life <= 0.0 and hit_actor.is_empty() and wall.is_empty():
+				_end_projectile(p)                 # poza wczytanym światem: bez wybuchu
+			elif not hit_actor.is_empty() or not wall.is_empty():
+				p["hit_object"] = MWTravel.ref_of(wall.collider as Node) if hit_actor.is_empty() and wall.get("collider") is Node else null
 				explode_bolt(p, wall.get("position", to) if hit_actor.is_empty() else to, hit_actor)
 				_end_projectile(p)
 			else:
 				nd.global_position = to
 			continue
 		if not hit_actor.is_empty():
-			combat.projectile_hit(p.att, hit_actor, p.launcher, p.ammo, float(p.strength))
+			combat.projectile_hit(p.att, hit_actor, p.launcher, p.ammo, float(p.strength), -1, to)
 			_end_projectile(p)
 		elif not wall.is_empty() or p.life <= 0.0:
 			if not wall.is_empty():
-				combat.projectile_miss(p.att, p.launcher)   # projectileHit bez celu: zużycie łuku/kuszy
+				combat.projectile_miss(p.att, p.launcher, p.ammo, wall.position)   # projectileHit bez celu: zużycie łuku/kuszy
 			_end_projectile(p)
 		else:
 			nd.global_position = to
@@ -1668,8 +1786,8 @@ func _orient_projectile(nd: Node3D, v: Vector3) -> void:
 	nd.look_at(nd.global_position + d, Vector3.UP)
 
 ## Aktor na odcinku lotu pocisku (odległość od osi aktora < połowa szerokości, na wysokości aktora).
-func _projectile_actor(a: Vector3, b: Vector3, shooter: Node = null) -> Dictionary:
-	if shooter != null and shooter != player and player != null:
+func _projectile_actor(a: Vector3, b: Vector3, shooter: Node = null, valid := []) -> Dictionary:
+	if shooter != player and player != null and (valid.is_empty() or player in valid):
 		var pc := player.global_position + Vector3(0, 0.9, 0)
 		var pp := Geometry3D.get_closest_point_to_segment(pc, a, b)
 		if Vector2(pp.x - pc.x, pp.z - pc.z).length() <= 0.4 and absf(pp.y - pc.y) <= 0.95:
@@ -1679,7 +1797,7 @@ func _projectile_actor(a: Vector3, b: Vector3, shooter: Node = null) -> Dictiona
 		if refs == null:
 			continue
 		for n in refs.get_children():
-			if not n.has_meta("mw_actor") or n.get_meta("mw_disabled", false) or n == shooter:
+			if not n.has_meta("mw_actor") or n.get_meta("mw_disabled", false) or n == shooter or not (valid.is_empty() or n in valid):
 				continue
 			var he := _half_extents(n) / MWCoords.UNITS_PER_METER
 			var c := (n as Node3D).global_position + Vector3(0, he.z, 0)
@@ -1689,6 +1807,27 @@ func _projectile_actor(a: Vector3, b: Vector3, shooter: Node = null) -> Dictiona
 				if not f.is_empty() and not combat.is_dead(f):
 					return f
 	return {}
+
+## Projectile::setValidTargets: pociski aktora AI trafiają tylko cele jego walki (getCombatTargets); gracz, obiekt
+## albo aktor poza walką – każdego (pusta lista).
+func _valid_targets(shooter) -> Array:
+	var out := []
+	if shooter == null or shooter == player or ai == null or not shooter.has_meta("mw_actor"):
+		return out
+	for sid in ai.combat_ai._combat_targets(shooter):
+		var n: Node = player if String(sid) == "player" else ref_node(String(sid))
+		if n != null:
+			out.append(n)
+	return out
+
+func _collision_rids(n: Node) -> Array[RID]:
+	var out: Array[RID] = []
+	if n is CollisionObject3D:
+		out.append((n as CollisionObject3D).get_rid())
+	if n != player and not n.has_meta("mw_actor"):
+		for c in n.find_children("*", "CollisionObject3D", true, false):
+			out.append((c as CollisionObject3D).get_rid())
+	return out
 
 ## Aktor, do którego należy obiekt kolizji trafiony przez pocisk (CollisionType_Actor); nie strzelający
 ## (ProjectileConvexCallback: „don't hit the caster”), nie martwy ani wyłączony.
@@ -1713,7 +1852,7 @@ func _end_projectile(p: Dictionary) -> void:
 func on_actor_attacked(f: Dictionary) -> void:
 	if ai == null or f.get("node") == null or not is_instance_valid(f.node) or combat.is_dead(f):
 		return
-	if not ai.in_combat(f.node):
+	if not ai.in_combat_with(f.node, "player"):
 		if has_method("on_assault"):
 			call("on_assault", f)
 		# actorAttacked: aktor z OnPCHitMe w skrypcie i Fight 0 nie oddaje graczowi (chyba że StartCombat)
@@ -1721,7 +1860,7 @@ func on_actor_attacked(f: Dictionary) -> void:
 		if not sc.is_empty() and scripts != null and scripts._var_type(sc, "onpchitme") != "" \
 				and dialogue != null and int(dialogue.ai_setting(dialogue.make_actor(f.node), "fight")) == 0:
 			return
-		ai.start_combat(f.node, player)
+		ai.actor_attacked(f.node, player)
 
 func on_assault(f: Dictionary) -> void:
 	if crime != null:
@@ -1742,16 +1881,87 @@ func _trap_spell(id: String, victim: Dictionary = {}) -> void:
 	magic.inflict(me, {}, {"id": id, "name": String(sp.get("name", id)), "kind": "spell"},
 		sp.get("effects", []), sp)
 
+const MWActorScript := preload("res://scripts/mw/mw_actor.gd")
+var _last_bounty := -1
+
+## WindowManager::update: sCrimeMessage raz na klatkę, gdy grzywna wzrosła; sNotifyMessage59 przy próbie ruchu
+## z nadmiernym obciążeniem (widoczny komunikat – tylko licznik od nowa).
+func _update_notices() -> void:
+	var st := player_stats()
+	if st.is_empty() or dialogue == null:
+		return
+	var b := int(st.get("bounty", 0))
+	if b != _last_bounty:
+		if _last_bounty >= 0 and b > _last_bounty:
+			_toast(dialogue.gmst_text("sCrimeMessage", "Your crime has been reported."))
+		_last_bounty = b
+	if player != null and (player.move_input != Vector2.ZERO or player.want_jump) and player_weight() > character.capacity(st):
+		var t: String = dialogue.gmst_text("sNotifyMessage59", "You are carrying too much to be able to move.")
+		if message_boxes == null or not message_boxes.refresh_time(t):
+			_toast(t)
+
+var head_track = null                 # mw_head_track.gd – śledzenie wzrokiem
+var sneak_visible := false            # HUD: ikona skradania (WindowManager::setSneakVisibility) – skradanie niezauważone
+var _sneak_t := 0.0
+var _sneak_skill_t := 0.0
+
+## Actors::updateSneaking co fSneakUseDelay: obserwatorzy w min(fSneakUseDist, zasięg AI) – żywi, nie po stronie gracza,
+## z linią wzroku. Ktoś zauważa – ikona znika; ktoś widzi, a nie zauważa – postęp Skradania (Sneak_AvoidNotice).
+func _update_sneaking(dt: float) -> void:
+	if ai == null or player == null or not (bool(player.get("want_sneak")) and not bool(player.swimming) and not bool(player.fly)):
+		sneak_visible = false
+		return
+	var delay := float(combat._gmst("fSneakUseDelay", 1.0))
+	if _sneak_t >= delay:
+		_sneak_t = 0.0
+	if _sneak_t == 0.0:
+		var avoided := false
+		var detected := false
+		var radius := minf(float(combat._gmst("fSneakUseDist", 500.0)), float(settings.get("actors_processing_range", 7168.0)))
+		var pp: Vector3 = ai.mw_pos(player)
+		var siding: Dictionary = ai.combat_ai.siding(player)
+		for n in ai.actor_nodes():
+			if n == player or ai.mw_pos(n).distance_to(pp) > radius or combat.is_dead(combat.fighter_of(n)) \
+					or siding.has(String(n.get_meta("mw_sid", ""))):
+				continue
+			if ai._los(player, n):
+				if ai.awareness(player, n):
+					detected = true
+					avoided = false
+					sneak_visible = false
+					break
+				avoided = true
+		if _sneak_skill_t >= delay:
+			_sneak_skill_t = 0.0
+		if avoided and _sneak_skill_t == 0.0:
+			skill_used(19, "sneak_avoid")
+		if not detected:
+			sneak_visible = true
+	_sneak_t += dt
+	_sneak_skill_t += dt
+
+## WindowManager::activateHitOverlay: czerwona nakładka po obrażeniach (interrupt = false – tylko gdy poprzednia zgasła).
+func hit_overlay(interrupt := true) -> void:
+	if mw_hud != null:
+		mw_hud.hit_overlay(interrupt)
+
 func player_sneaking() -> bool:
 	return player != null and bool(player.get("want_sneak")) and player.is_on_floor()
 
 ## Pocisk czaru NPC (cel: gracz albo aktor) – jak launch_bolt, z głowy rzucającego w stronę celu.
 func launch_bolt_from(n: Node3D, target: Node3D, caster: Dictionary, list: Array, source: Dictionary, spell := {}) -> void:
-	var from := n.global_position + Vector3(0, 1.5, 0)
-	var to := target.global_position + Vector3(0, 1.0, 0)
+	var from := _torso(n)
+	var to := target.global_position + Vector3(0, _half_extents(target).z / MWCoords.UNITS_PER_METER, 0)
 	var mg: Dictionary = magic.effect(int((list[0] as Dictionary).get("effect", -1)))
 	var speed := float(combat._gmst("fTargetSpellMaxSpeed", 1000.0)) * float(mg.get("speed", 1.0)) / MWCoords.UNITS_PER_METER
-	var dir := (to - from).normalized()
+	speed *= magic.race_weight(caster)
+	var actor: bool = n.has_meta("mw_actor")
+	if not actor:
+		from = n.global_position                # obiekt: od jego początku w kierunku celu
+		if to.distance_to(from) < 1e-4:
+			return
+	var aim: Vector3 = ai.combat_ai.aim_dir(n) if ai != null and actor else Vector3.ZERO
+	var dir := aim if aim != Vector3.ZERO else (to - from).normalized()
 	var nd := _bolt_node(list, source, spell, mg)
 	add_child(nd)
 	nd.global_position = from + dir * 0.6
@@ -1759,7 +1969,12 @@ func launch_bolt_from(n: Node3D, target: Node3D, caster: Dictionary, list: Array
 	projectiles.append({"node": nd, "vel": dir * speed, "att": caster, "bolt": list, "source": source, "spell": spell,
 		"life": 10.0, "shooter": n})
 
-## Strzał NPC z łuku/kuszy/broni rzucanej do celu (bez celowania z wyprzedzeniem; poprawka na grawitację 0,1 ×).
+## Punkt wystrzału aktora: Constants::TorsoHeight (0,75) wysokości.
+func _torso(n: Node3D) -> Vector3:
+	return n.global_position + Vector3(0, _half_extents(n).z * 2.0 * 0.75 / MWCoords.UNITS_PER_METER, 0)
+
+## Strzał NPC z łuku/kuszy/broni rzucanej: w kierunku celowania AiCombat (z wyprzedzeniem ruchu celu), poza walką AI
+## – do środka celu; bez poprawki na opadanie (jak OpenMW).
 func npc_shoot(n: Node3D, target: Node3D, att: Dictionary, strength := 1.0) -> void:
 	if magic != null:
 		magic.break_invisibility(att)
@@ -1773,16 +1988,15 @@ func npc_shoot(n: Node3D, target: Node3D, att: Dictionary, strength := 1.0) -> v
 		if ammo.is_empty():
 			return
 	interaction.inventory.remove(String(att.sid), att.rec, String(ammo.id), 1)
-	var from := n.global_position + Vector3(0, 1.5, 0)
-	var to := target.global_position + Vector3(0, 1.2, 0)
+	var from := _torso(n)
+	var to := target.global_position + Vector3(0, _half_extents(target).z / MWCoords.UNITS_PER_METER, 0)
 	# WeaponAnimation::releaseArrow: prędkość min + (max − min) × siła naciągu (jak u gracza)
 	var smn := float(combat._gmst("fThrownWeaponMinSpeed" if wt == 11 else "fProjectileMinSpeed", 400.0))
 	var smx := float(combat._gmst("fThrownWeaponMaxSpeed" if wt == 11 else "fProjectileMaxSpeed", 3000.0))
 	var speed := (smn + (smx - smn) * clampf(strength, 0.0, 1.0)) / MWCoords.UNITS_PER_METER
-	var dir := (to - from).normalized()
-	var t := from.distance_to(to) / speed
-	var g := 9.8 * 64.0 * 0.1 / MWCoords.UNITS_PER_METER
-	var vel := dir * speed + Vector3(0, 0.5 * g * t, 0)
+	var aim: Vector3 = ai.combat_ai.aim_dir(n) if ai != null else Vector3.ZERO
+	var dir := aim if aim != Vector3.ZERO else (to - from).normalized()
+	var vel := dir * speed
 	var nd := Node3D.new()
 	nd.name = "Projectile"
 	add_child(nd)
@@ -1808,8 +2022,12 @@ func on_actor_died(f: Dictionary, _att: Dictionary) -> void:
 	# Npc::onHit/actorKilled: zabicie NPC przez gracza-wilkołaka – GetWerewolfKills
 	if f.kind == "npc" and not _att.is_empty() and _att.get("kind", "") == "player" and bool(player_stats().get("werewolf", false)):
 		player_stats()["werewolf_kills"] = int(player_stats().get("werewolf_kills", 0)) + 1
+	if bool(f.rec.get("essential", false)) and dialogue != null:
+		_toast(dialogue.gmst_text("sKilledEssential", "With this character's death, the thread of prophecy is severed. Restore a saved game to restore the weave of fate, or persist in the doomed world you have created."))
 	var a: Dictionary = combat._actor_state(f)
 	a["dead"] = true
+	if not a.has("death_time"):
+		a["death_time"] = magic._now_hours() if magic != null else 0.0   # CreatureStats::mTimeOfDeath (zwłoki, odradzanie)
 	a["health"] = 0.0
 	# Actors::killDeadActors: Result_DeathAnimStarted – animacja śmierci; Result_DeathAnimJustFinished (koniec
 	# animacji) – notifyDied (licznik zabitych, OnDeath), ActiveSpells::clear, purgeSpellEffects
@@ -1897,6 +2115,28 @@ func apply_dead_pose(n: Node, instant := true) -> float:
 	(n as Node3D).transform = t.translated_local(Vector3(0, 0.3, 0))
 	return 0.0
 
+## Npc/Creature::ensureCustomData: aktor z danych ze zdrowiem < 1 jest martwy od początku. Trwały (Persistent) – animacja
+## śmierci już skończona (bez zdarzenia śmierci i licznika zabitych); pozostali – killDeadActors: śmierć jak w grze.
+func _data_corpses(refs: Node) -> void:
+	if refs == null or combat == null or builder.editor_mode:
+		return
+	for n in refs.get_children():
+		if not n.has_meta("mw_actor"):
+			continue
+		var st = state.actors.get(String(n.get_meta("mw_sid", "")))
+		if st is Dictionary and (st.has("dead") or st.has("health")):
+			continue
+		var f: Dictionary = combat.fighter_of(n)
+		if f.is_empty() or bool(f.rec.get("autocalc", false)) or float(f.rec.get("health", 1.0)) >= 1.0:
+			continue
+		if bool(f.rec.get("persistent", false)):
+			var a: Dictionary = combat._actor_state(f)
+			a["dead"] = true
+			a["health"] = 0.0
+			a["death_time"] = magic._now_hours() if magic != null else 0.0
+		else:
+			on_actor_died.call_deferred(f, {})
+
 func _apply_dead_poses() -> void:
 	if not state.get("actors") is Dictionary:
 		return
@@ -1933,6 +2173,8 @@ func _update_magic(dt: float) -> void:
 	var _ps := {"fighter": 0, "tick": 0, "move": 0, "drown": 0, "fatigue": 0, "knock": 0, "hit": 0, "block": 0, "weapon": 0, "scan": 0}
 	var _t0 := 0
 	for n in (ai.actor_refs() if ai != null else _actor_refs_scan()):
+		if not is_instance_valid(n):
+			continue                               # przywołane stworzenie zniknęło w tej pętli (koniec czaru, śmierć)
 		var a = state.actors.get(String(n.get_meta("mw_sid", "")))
 		if _pf: _t0 = Time.get_ticks_usec()
 		var fa: Dictionary = combat.fighter_of(n)
@@ -1940,6 +2182,8 @@ func _update_magic(dt: float) -> void:
 		if (a is Dictionary and not (a.get("active_spells", []) as Array).is_empty()) or magic.has_constant_tick(fa) \
 				or magic.has_spell_store(fa):
 			magic.tick(fa, dt)
+			if not is_instance_valid(n):
+				continue
 		if _pf: _ps.tick += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
 		magic.apply_movement(fa, n)
 		if _pf: _ps.move += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
@@ -2249,7 +2493,7 @@ func player_cast(roll := -1, animated := false) -> Dictionary:
 	# dźwięk rzucenia gra playSpellCastingEffects (początek rzucania); przedmioty magiczne bez animacji – bez dźwięku
 	if touch.is_empty():
 		_touch_object(r)
-	if not (r.get("bolt", []) as Array).is_empty():
+	if not (r.get("bolt", []) as Array).is_empty() and not _underwater(_torso(player)):
 		launch_bolt(me, r.bolt, r.source, r.get("spell", {}))
 	return r
 
@@ -2271,6 +2515,9 @@ func _touch_object(r: Dictionary) -> void:
 		return
 	for e in magic.by_range(list, magic.RT_TOUCH):
 		_lock_effect(node, e)
+	var h: float = minf(_half_extents(node).z, _half_extents(player).z) * 2.0 * 0.7 / MWCoords.UNITS_PER_METER
+	magic.explode(list, magic.RT_TOUCH, node.global_position + Vector3(0, h, 0), combat.player_fighter(), {},
+			r.get("source", {}), src, false, node)
 
 ## applyMagicEffect (spelleffects.cpp) dla obiektu: Zamknięcie – gdy poziom < wielkość, zamyka na wielkość;
 ## Otwarcie – unlockAttempted (przestępstwo na rzecz gracza), otwiera przy poziomie ≤ wielkość. Tylko canLock
@@ -2315,7 +2562,8 @@ func _lock_effect(node: Node, e: Dictionary, caster_is_player := true) -> bool:
 func launch_bolt(caster: Dictionary, list: Array, source: Dictionary, spell := {}) -> void:
 	var cam := player.get_node("Camera3D") as Camera3D
 	var mg: Dictionary = magic.effect(int((list[0] as Dictionary).get("effect", -1)))
-	var speed := float(combat._gmst("fTargetSpellMaxSpeed", 1000.0)) * float(mg.get("speed", 1.0)) / MWCoords.UNITS_PER_METER
+	var speed: float = float(combat._gmst("fTargetSpellMaxSpeed", 1000.0)) * float(mg.get("speed", 1.0)) / MWCoords.UNITS_PER_METER \
+			* magic.race_weight(caster)
 	var nd := _bolt_node(list, source, spell, mg)
 	add_child(nd)
 	nd.global_position = cam.global_position - cam.global_transform.basis.z * 0.6
@@ -2377,13 +2625,29 @@ func explode_bolt(p: Dictionary, at: Vector3, hit: Dictionary) -> void:
 	# CastSpell::inflict(cel, RT_Target): trafiony aktor dostaje wszystkie efekty zasięgu „cel”, także obszarowe;
 	# explodeSpell: efekty obszarowe dla aktorów w promieniu obszar × 22 j. od miejsca trafienia (pozycja aktora),
 	# z pominięciem rzucającego i trafionego celu, każdy aktor raz ze wszystkimi efektami, które go objęły
+	var obj: Node = p.get("hit_object")
 	if not hit.is_empty():
 		magic.bolt_hit(p.att, hit, p.source, p.bolt, p.spell)
-	var skip := [String(p.att.get("sid", "")), String(hit.get("sid", ""))]
+	elif obj != null:                          # inflict(obiekt): Otwarcie/Zamknięcie pociskiem na drzwiach i pojemnikach
+		for e in p.bolt:
+			_lock_effect(obj, e, p.att.get("kind", "") == "player")
+	explode_spell(p.bolt, 2, at, p.att, hit, p.source, p.spell, false, obj)
+
+## CastSpell::explodeSpell: list – efekty zasięgu rng_type; at – miejsce (Godot); ignore – cel, który już dostał
+## efekty ({} – brak), obj – trafiony obiekt nie-aktor; projectile – z zaczarowanej strzały (bez efektów bez obszaru).
+## Aktorzy i obiekty z zamkiem w promieniu obszar × 22 j. (położenie obiektu), bez rzucającego i ignore.
+func explode_spell(list: Array, rng_type: int, at: Vector3, caster: Dictionary, ignore: Dictionary, source: Dictionary, spell := {}, projectile := false, obj: Node = null) -> void:
+	if not projectile and rng_type == magic.RT_TOUCH and ignore.is_empty() and obj != null \
+			and interaction != null and String(interaction.kind_of(obj)).is_empty() and String(interaction.base_of(obj).get("name", "")).is_empty() and not caster.is_empty():
+		return                                  # dotyk obiektu bez podpowiedzi – bez wybuchu
+	var skip := [String(caster.get("sid", "")), String(ignore.get("sid", ""))]
 	var per := {}
-	for e in p.bolt:
+	var locks := []
+	for e in list:
 		var area := int(e.get("area", 0))
 		if area <= 0:
+			if rng_type == 2 and ignore.is_empty() and not projectile and spell_vfx != null:
+				spell_vfx.explode_point(e, at)      # „cel” bez obszaru o świat: model obszaru bez dźwięku
 			continue
 		var radius := area * 22.0 / MWCoords.UNITS_PER_METER
 		var targets := []
@@ -2394,8 +2658,12 @@ func explode_bolt(p: Dictionary, at: Vector3, hit: Dictionary) -> void:
 			if refs == null:
 				continue
 			for n in refs.get_children():
-				if n.has_meta("mw_actor") and not n.get_meta("mw_disabled", false) and (n as Node3D).global_position.distance_to(at) <= radius:
+				if n.get_meta("mw_disabled", false) or (n as Node3D).global_position.distance_to(at) > radius:
+					continue
+				if n.has_meta("mw_actor"):
 					targets.append(combat.fighter_of(n))
+				elif n != obj and int(e.get("effect", -1)) in [magic.FX_OPEN, magic.FX_LOCK]:
+					locks.append([n, e])
 		for t in targets:
 			var sid := String(t.get("sid", "")) if not t.is_empty() else ""
 			if sid.is_empty() or sid in skip:
@@ -2404,10 +2672,12 @@ func explode_bolt(p: Dictionary, at: Vector3, hit: Dictionary) -> void:
 				per[sid] = [t, []]
 			(per[sid][1] as Array).append(e)
 	for sid in per:
-		magic.bolt_hit(p.att, per[sid][0], p.source, per[sid][1], p.spell)
+		magic.bolt_hit(caster, per[sid][0], source, per[sid][1], spell)
+	for l in locks:
+		_lock_effect(l[0], l[1], caster.get("kind", "") == "player")
 	# model i dźwięk obszaru (explodeSpell); dźwięk trafienia gra playEffects przy nałożeniu efektu na cel
 	if spell_vfx != null:
-		spell_vfx.explode(p.bolt, at)
+		spell_vfx.explode(list, at)
 
 var death_screen = null                 # zgodność: dawny ekran śmierci (zastąpiony askLoadRecent)
 var _death_handled := false
@@ -3350,6 +3620,14 @@ func _process(_d: float) -> void:
 			ai.tick(_d)
 			if ai.enabled:
 				crime.tick(_d)
+		_update_sneaking(_d)
+		_update_notices()
+		MWActorScript.storm = MWCoords.mw_to_godot(envr.storm_dir).normalized() * float(combat._gmst("fStromWalkMult", 0.25)) \
+			if envr != null and envr.is_in_storm() else Vector3.ZERO
+		if head_track == null:
+			head_track = preload("res://scripts/mw/mw_head_track.gd").new()
+			head_track.main = self
+		head_track.tick(_d)
 		_perf_mark("ai+crime")
 	if scripts != null and player != null and not get_tree().paused and arg("scripts", "1") != "0" and scripts_enabled:
 		scripts.tick(_d, script_host.scripted_refs())
@@ -3373,6 +3651,10 @@ func _process(_d: float) -> void:
 		builder.actors.warm_libraries()
 	if interior.is_empty():
 		_update_streaming(false)
+		_migrate_secs += _d
+		if _migrate_secs >= 0.25:
+			_migrate_secs = 0.0
+			migrate_actors()
 	_prefetch_tick()
 	if navmesh != null:
 		navmesh.tick()
@@ -3924,45 +4206,62 @@ func activation_pick(cam: Camera3D) -> Node3D:
 		return null
 	return r
 
-## ActionTeleport::getFollowers (drzwi): aktorzy z AiFollow/AiEscort za graczem, nie dalej niż 800 j., nie
-## walczący z graczem. Przenoszone są referencje dynamiczne (przywołane stworzenia, PlaceAt…); stałe referencje
-## komórek nie zmieniają dziś komórki (brak mechanizmu przenoszenia referencji między komórkami).
-func _door_followers() -> Array:
+## ActionTeleport::getFollowers: aktorzy podążający za graczem (AiFollow, którego nie poprzedza pakiet inny niż walka
+## i wędrówka) oraz podążający za nimi, nie dalej niż 800 j.; do wnętrza nie idą aktorzy ze zmienną skryptu
+## StayOutside = 1 stojący na zewnątrz; hostile = false (podróż) – bez walczących z graczem.
+func followers(to_exterior: bool, hostile := true) -> Array:
 	var out := []
 	if ai == null or player == null:
 		return out
+	var all := []
+	_collect_following("player", all)
 	var pp := MWCoords.godot_to_mw(player.global_position)
-	for n in ai.actor_nodes():
-		var sid := String(n.get_meta("mw_sid", ""))
-		if not state.dynamic.has(sid) or combat.is_dead(combat.fighter_of(n)):
+	for n in all:
+		if not hostile and ai.in_combat_with(n, "player"):
 			continue
-		var follows := false
-		var fights := false
-		for pk in ai.ai_state(n).packages:
-			var ty := String(pk.get("type", ""))
-			if ty in ["follow", "escort"] and String(pk.get("target", "")).to_lower() == "player":
-				follows = true
-			if ty == "combat" and String(pk.get("target", "player")) == "player":
-				fights = true
-		if follows and not fights and MWCoords.godot_to_mw(n.global_position).distance_to(pp) <= 800.0:
-			out.append(sid)
+		if not to_exterior and interior.is_empty() and scripts != null \
+				and int(scripts.local_value(String(n.get_meta("mw_sid", "")), "stayoutside")) == 1:
+			continue
+		if MWCoords.godot_to_mw(n.global_position).distance_to(pp) <= 800.0:
+			out.append(String(n.get_meta("mw_sid", "")))
 	return out
 
-func _move_followers(sids: Array, dest: Dictionary) -> void:
-	if sids.is_empty():
-		return
-	var t: Transform3D = dest["transform"]
-	var key := String(dest.get("cell_key", ""))
-	if key.is_empty():
-		key = String(db.exterior_key(MWCoords.cell_of(t.origin)))
-	var pos := MWCoords.godot_to_mw(t.origin)
-	for sid in sids:
-		var d: Dictionary = state.dynamic.get(sid, {})
-		if d.is_empty():
+## Actors::getActorsFollowing (rekurencyjnie).
+func _collect_following(sid: String, out: Array) -> void:
+	var tid := sid if sid == "player" else ""
+	var tn := player if sid == "player" else ref_node(sid)
+	if tn != null and tid.is_empty():
+		tid = String(tn.get_meta("mw_base", "")).to_lower()
+	for n in ai.actor_nodes():
+		if n in out or n == tn or combat.is_dead(combat.fighter_of(n)):
 			continue
-		d["cell"] = key
-		d.mw["pos"] = [pos.x, pos.y, pos.z]
-		state.dynamic_changed.emit(sid)
+		for pk in ai.ai_state(n).packages:
+			var ty := String(pk.get("type", ""))
+			if ty == "follow" and String(pk.get("target", "")).to_lower() in [tid, sid]:
+				out.append(n)
+				_collect_following(String(n.get_meta("mw_sid", "")), out)
+				break
+			if not ty in ["combat", "wander"]:
+				break
+
+## ActionTeleport::teleport towarzyszy do miejsca gracza: walczący z graczem tylko przestaje walczyć.
+func teleport_followers(sids: Array, key: String, pos: Vector3, rot_z := NAN) -> void:
+	for sid in sids:
+		var n := ref_node(String(sid))
+		if n != null and ai != null and ai.in_combat_with(n, "player"):
+			ai.stop_combat(n)
+			continue
+		var rot := Vector3(0, 0, -(n as Node3D).rotation.y if n is Node3D else (0.0 if is_nan(rot_z) else rot_z))
+		var sc: float = script_host.ref_scale({"sid": sid, "node": n}) if script_host != null else 1.0
+		if n != null:
+			n.get_parent().remove_child(n)         # węzeł ze starej komórki; nowy powstaje przy budowie celu
+			n.queue_free()
+		if state.dynamic.has(sid):
+			state.move_ref(sid, key, {}, pos, rot, sc, "", false)
+		else:
+			state.move_ref(sid, key, {} if state.refs.get(sid, {}).has("ref") else base_ref(sid), pos, rot, sc, base_ref_cell(sid), false)
+	if script_host != null:
+		script_host.dirty = true
 
 ## Aktywacja referencji (etap 3): drzwi (zamki, pułapki, podróż), przedmioty (podnoszenie), pojemniki (okno).
 ## Aktywacja przez gracza (Player::activate) i obj:activateBy. Z wbudowanym activationhandlers.lua (mechanika
@@ -4086,9 +4385,11 @@ func activate_standard(r: Node, force_default := false) -> bool:
 		audio.play(String(res["sound"]), null if res.get("action") == "take" else at)
 	match String(res.get("action", "")):
 		"travel":
-			var fol := _door_followers()
+			var dt: Transform3D = res["dest"]["transform"]
+			var dk := String(res["dest"].get("cell_key", ""))
+			teleport_followers(followers(dk.is_empty()), dk if not dk.is_empty() else String(db.exterior_key(MWCoords.cell_of(dt.origin))),
+					MWCoords.godot_to_mw(dt.origin))
 			travel(res["dest"])
-			_move_followers(fol, res["dest"])
 		"open_container":
 			menu_mode.open_container(String(res["sid"]), interaction.container_record(String(res["base"])),
 					String(res.get("name", "")))
@@ -4343,7 +4644,9 @@ func travel(dest: Dictionary) -> void:
 	if look_diag != null:
 		look_diag.mark("state")
 	player.velocity = Vector3.ZERO
-	_place_on_ground_frames = 2              # World::adjustPosition: postawienie na podłożu po wczytaniu kolizji
+	# World::adjustPosition: postawienie na podłożu po wczytaniu kolizji (teleport z Lua bez onGround – bez zmiany wysokości)
+	_place_on_ground_frames = 2
+	_place_on_ground_snap = not bool(dest.get("no_snap", false))
 	player.set_physics_process(false)
 	player._fall_start = NAN
 	_begin_reveal(had_cell)
@@ -4453,6 +4756,7 @@ func is_revealing() -> bool:
 	return not _reveal.is_empty()
 
 var _place_on_ground_frames := 0
+var _place_on_ground_snap := true
 
 ## Po teleporcie (drzwi, podróż, skrypt): gracz stawiany na podłożu pod celem (promień z wysokości), bez obrażeń
 ## od upadku – jak World::adjustPosition w OpenMW (cel drzwi bywa w schodach albo tuż pod/nad podłogą).
@@ -4472,13 +4776,19 @@ func _place_on_ground_step() -> void:
 	q.collision_mask = MWCoords.MASK_WORLD
 	q.exclude = [player.get_rid()]
 	var hit := space.intersect_ray(q)
-	if not hit.is_empty() and not player.swimming:
+	# stan pływania w nowym miejscu – flaga gracza pochodzi jeszcze sprzed przeniesienia (fizyka stoi)
+	_update_water_level()
+	var swims: bool = player.global_position.y + player.height * player.swim_height_scale < player.water_level
+	if not _place_on_ground_snap:
+		pass
+	elif not hit.is_empty() and not swims:
 		player.global_position.y = float(hit.position.y) + 0.02
+	elif not swims and script_host != null:
+		script_host._snap_player()           # cel wysoko nad podłożem: traceDown na wysokość komórki (8192 j.)
 	player.velocity = Vector3.ZERO
 	player._fall_start = NAN
 	player.set_physics_process(true)
 	# ActionTeleport: Chodzenie po wodzie usuwane, gdy w miejscu celu nie dałoby się go rzucić (za głęboko)
-	_update_water_level()
 	if magic != null and magic.magnitude_of(combat.player_fighter(), magic.FX_WATER_WALKING) > 0.0 \
 			and not magic.water_walking_castable(combat.player_fighter()):
 		magic._purge_effect(combat.player_fighter(), magic.FX_WATER_WALKING)
@@ -4520,6 +4830,7 @@ func _update_streaming(_force: bool) -> void:
 	if not todo.is_empty() and loading != null:
 		_begin_reveal(false)                  # nowe komórki pokazywane po gotowości pierwszej klatki (potoki shaderów)
 		loading.loading_off()
+	migrate_actors()                              # przed usunięciem komórek: aktorzy, którzy z nich wyszli
 	for key in loaded.keys():
 		if not want.has(key):
 			if ai != null:
@@ -4546,6 +4857,16 @@ var _prefetch_door_frame := 0
 var _prefetch_models = null
 var _prefetch_flora: Array = []      # modele roślinności tych komórek
 var _prefetch_npcs: Array = []       # rekordy NPC komórek zleconych do wczytania z wyprzedzeniem
+var _prefetch_crea: Array = []       # stworzenia tych komórek (biblioteki animacji), także z list poziomowanych
+var _prefetch_crea_done := {}
+func _prefetch_creature(id: String) -> void:
+	id = id.to_lower()
+	if _prefetch_crea_done.has(id):
+		return
+	_prefetch_crea_done[id] = true
+	models.prefetch(String(db.get_object(id).get("glb", "")))
+	_prefetch_crea.append(id)
+
 func _prefetch_tick() -> void:
 	if models == null or arg("preload", "1") == "0" or not bool(settings.get("preload", true)):
 		return
@@ -4562,6 +4883,12 @@ func _prefetch_tick() -> void:
 	if not _prefetch_npcs.is_empty() and builder != null and builder.actors != null and models.pending_count() < PREFETCH_MAX_PENDING:
 		for glb in builder.actors.npc_model_list(String(_prefetch_npcs.pop_front())):      # jeden NPC na klatkę
 			models.prefetch(glb)
+	if not _prefetch_crea.is_empty() and builder != null and builder.actors != null:
+		var cid: String = _prefetch_crea.pop_front()
+		if models.is_pending(String(db.get_object(cid).get("glb", ""))):
+			_prefetch_crea.append(cid)           # model jeszcze w tle
+		else:
+			builder.actors.warm_creature(cid)
 	var g := MWCoords.cell_of(player.global_position)
 	if interior.is_empty() and g != _prefetch_cell:
 		_prefetch_cell = g
@@ -4591,6 +4918,11 @@ func _prefetch_tick() -> void:
 			var glb := String(o.get("glb", ""))
 			if String(o.get("type", "")) == "NPC_":
 				_prefetch_npcs.append(String(r0.get("base", "")))
+			elif String(o.get("type", "")) == "CREA":
+				_prefetch_creature(String(r0.get("base", "")))
+			elif String(o.get("type", "")) == "LEVC" and builder != null and builder.actors != null:
+				for ci in builder.leveled_candidates(String(r0.get("base", "")), int(player_stats().get("level", 1))):
+					_prefetch_creature(ci)
 			elif not glb.is_empty() and o.get("glb_ok") != false:
 				models.prefetch(glb)
 	if not c.get("interior", false) and _prefetch_models and builder != null and builder.flora != null:
@@ -4776,7 +5108,7 @@ func test_cells(interiors: bool) -> int:
 			loading.set_label("%s (%d/%d)..." % [label, i, keys.size()])
 		if loaded.has(key):
 			continue
-		_load(key)
+		_load(key, false)
 		if loaded.has(key):
 			events.cell_unloaded.emit(key)
 			loaded[key].free()
@@ -4791,7 +5123,15 @@ func test_cells(interiors: bool) -> int:
 
 const LoadProf := preload("res://scripts/mw/mw_load_prof.gd")
 
-func _load(key: String) -> void:
+var respawn = null                   # mw_respawn.gd – CellStore::respawn
+var _no_respawn := false             # wczytywanie zapisu: Scene::loadCell z respawn = false (changeEvent)
+
+func _load(key: String, do_respawn := true) -> void:
+	if do_respawn and not _no_respawn:
+		if respawn == null:
+			respawn = preload("res://scripts/mw/mw_respawn.gd").new()
+			respawn.main = self
+		respawn.enter_cell(key)
 	if script_host != null:
 		script_host.dirty = true
 	if builder.actors != null:
@@ -4821,6 +5161,7 @@ func _load(key: String) -> void:
 			for a in n.get_node("Refs").get_children():
 				if a.has_meta("mw_actor"):
 					a.set_physics_process(false)
+		_data_corpses(n.get_node_or_null("Refs"))
 		events.cell_loaded.emit(key)
 		_apply_dead_poses()
 		LoadProf.add("load.scripts_events", Time.get_ticks_usec() - tp)
@@ -4925,6 +5266,58 @@ func set_cell_water(key: String, level_mw: float) -> void:
 					n.water_level = h
 	_update_water_level()
 
+## Actors::updateEquippedLight: światło w lewej ręce gracza wypala się (czas z rekordu; −1 – bez końca), gdy je widać
+## (bez broni dwuręcznej, walki wręcz i magii w gotowości); w wodzie gaśnie – znika (gracz: dźwięk „torch out”), także
+## u NPC. Pozostały czas – stan egzemplarza (CellRef::mChargeFloat, „id#c:s”), zapisywany co sekundę i przy zdjęciu.
+var _light_used := 0.0
+
+func _update_held_lights(dt: float, npcs: bool) -> void:
+	var eq := _equipment()
+	var key := str(EQ.SLOT_CARRIED_LEFT)
+	if eq.has(key) and player != null:
+		var id := String(eq[key].id)
+		var it: Dictionary = interaction.inventory.item(id)
+		if not it.is_empty() and it.kind == "light" and _left_hand_shown():
+			var total := float(it.rec.get("time", -1))
+			var gone := false
+			if total != -1.0:
+				_light_used += dt
+				var c: float = interaction.inventory.charge_of(id)
+				var left := (c if c >= 0.0 else maxf(total, 0.0)) - _light_used
+				if left <= 0.0:
+					gone = true
+				elif _light_used >= 1.0:
+					_light_used = 0.0
+					interaction.inventory.change_state("player", {}, id, interaction.inventory.charged_id(id, snappedf(left, 0.01), total))
+			if not gone and bool(player.swimming):
+				gone = true
+				if audio != null:
+					audio.play("torch out")
+			if gone:
+				_light_used = 0.0
+				unequip_slot(EQ.SLOT_CARRIED_LEFT)
+				interaction.inventory.remove("player", {}, String(interaction.inventory.resolve_id("player", interaction.inventory.contents("player", {}), id)), 1)
+				_weight_cache = -1.0
+	if not npcs or ai == null or not use_torches():
+		return
+	for n in ai.actor_nodes():
+		if n.get_meta("mw_actor", "") != "npc" or not bool(n.get("swimming")):
+			continue
+		var f: Dictionary = combat.fighter_of(n)
+		var h: Dictionary = combat.equipment(f).get(EQ.SLOT_CARRIED_LEFT, {})
+		if not h.is_empty() and h.kind == "light" and not combat.is_dead(f):
+			interaction.inventory.remove(String(f.sid), f.rec, String(h.id), 1)
+			_on_ref_changed(String(f.sid))
+
+## Animation::updateCarriedLeftVisible: typ broni w gotowości bez flagi TwoHanded (walka wręcz i czar też ją mają).
+func _left_hand_shown() -> bool:
+	if magic_ready:
+		return false
+	if not weapon_drawn:
+		return true
+	var w: Dictionary = combat.weapon(combat.player_fighter())
+	return not w.is_empty() and not int(w.rec.get("weapon_type", 0)) in EQ.WEAPON_TWO_HANDED
+
 ## World::useTorches: na zewnątrz po zmroku (przed 6:00 i po 20:00 – wschód 6, zachód 18 + 2 h zmierzchu) i bez
 ## opadów (pogody z „Using Precip”: deszcz, burza, śnieg, zamieć); we wnętrzach – gdy suma składowych światła
 ## otoczenia ≤ 201 i spanie nie jest zabronione.
@@ -4944,6 +5337,8 @@ func use_torches(key := "") -> bool:
 var _torch_timer := 0.0
 func _update_torches(delta: float) -> void:
 	_torch_timer += delta
+	if combat != null and interaction != null and not get_tree().paused and not player_stats().is_empty():
+		_update_held_lights(delta, _torch_timer >= 1.0)
 	if _torch_timer < 1.0 or builder == null or builder.actors == null:
 		return
 	_torch_timer = 0.0
@@ -5059,7 +5454,10 @@ func save_game(path: String, profile := {}) -> String:
 ## Zwraca listę ostrzeżeń (pusta = zgodny); błąd jako jedyny element "BŁĄD: …". Oryginalny plik zostaje.
 func load_game(path: String) -> Array:
 	var t_load := Time.get_ticks_usec()
+	_no_respawn = true
+	_last_bounty = -1                     # WindowManager::clear
 	var r := _load_game_impl(path)
+	_no_respawn = false
 	_clamp_after_long_work(t_load)
 	return r
 
@@ -5162,22 +5560,109 @@ func _apply_state() -> void:
 func _on_ref_changed(sid: String) -> void:
 	if script_host != null:
 		script_host.dirty = true
+	var dyn: bool = state.dynamic.has(sid)
 	for key in loaded:
 		var refs_node: Node = loaded[key].get_node_or_null("Refs")
 		if refs_node == null:
 			continue
 		for n in refs_node.get_children():
 			if String(n.get_meta("mw_sid", "")) == sid:
-				for r in db.get_cell(key).get("refs", []):
-					if String(r.get("sid", "")) == sid:
-						var nn := builder.build_ref(state.apply_to_ref(r))
-						if script_host != null and nn != null:
-							script_host.keep_rotation_order(n, nn, sid)
-						refs_node.add_child(nn)
-						refs_node.move_child(nn, n.get_index())
-						n.free()
-						_apply_dead_poses()
-						return
+				if dyn and String((state.dynamic[sid] as Dictionary).get("cell", "")) != String(key):
+					n.free()                       # obiekt z gry przeniesiony do innej komórki
+					break
+				var r := _data_ref(sid, String(key))
+				if r.is_empty():
+					return
+				var nn := builder.build_ref(state.apply_to_ref(r))
+				if nn == null:
+					return
+				if script_host != null:
+					script_host.keep_rotation_order(n, nn, sid)
+				refs_node.add_child(nn)
+				refs_node.move_child(nn, n.get_index())
+				_cell_levels(nn, n)
+				n.free()
+				_apply_dead_poses()
+				return
+	if dyn:
+		_on_dynamic_changed(sid)
+
+## Referencja z danych komórki key, utworzona w grze albo przeniesiona do niej z innej komórki (bez stanu gry).
+func _data_ref(sid: String, key: String) -> Dictionary:
+	if state.dynamic.has(sid):
+		return state.dynamic_ref(sid)
+	for r in db.get_cell(key).get("refs", []):
+		if String(r.get("sid", "")) == sid:
+			return r
+	var mr = state.refs.get(sid, {}).get("ref")
+	if mr is Dictionary:
+		var out: Dictionary = (mr as Dictionary).duplicate(true)
+		out["sid"] = sid
+		return out
+	return {}
+
+## Poziom wody i terenu komórki dla przebudowanego aktora (ustawia je budowa komórki).
+func _cell_levels(nn: Node, old: Node) -> void:
+	for k in ["water_level", "terrain_height"]:
+		if k in nn and k in old:
+			nn.set(k, old.get(k))
+
+## World::getTerrainHeightAt: wysokość terenu (y w Godocie) pod punktem świata zewnętrznego; wnętrze albo brak danych – −INF.
+func terrain_height_at(p: Vector3) -> float:
+	if not interior.is_empty():
+		return -INF
+	var key: String = db.exterior_key(MWCoords.cell_of(p))
+	var c: Dictionary = db.get_cell(key) if not db.find_cell(key).is_empty() else {}
+	if c.is_empty():
+		return -INF
+	var t: Dictionary = db.get_terrain(c["terrain"]) if c.get("terrain") != null else db.default_terrain(MWCoords.cell_of(p))
+	if t.is_empty():
+		return -INF
+	var o: Array = t["origin_godot"]
+	return MWTerrain.height_at(t, p - Vector3(o[0], o[1], o[2]))
+
+var _migrate_secs := 0.0
+
+## World::moveObject: aktor, który przeszedł granicę komórki zewnętrznej, należy odtąd do nowej komórki (razem z nią
+## się wczytuje i znika); wejście do niewczytanej komórki usuwa go ze sceny, stan zostaje.
+func migrate_actors() -> void:
+	if not interior.is_empty():
+		return
+	for key in loaded.keys():
+		var refs_node: Node = loaded[key].get_node_or_null("Refs")
+		if refs_node == null or not String(key).begins_with("ext:"):
+			continue
+		for n in refs_node.get_children():
+			if not (n is CharacterBody3D) or not n.has_meta("mw_actor") or n.get_meta("mw_disabled", false):
+				continue
+			var nk: String = db.exterior_key(MWCoords.cell_of((n as Node3D).global_position))
+			if nk != String(key):
+				_migrate_actor(n, nk)
+
+func _migrate_actor(n: CharacterBody3D, nk: String) -> void:
+	var sid := String(n.get_meta("mw_sid", ""))
+	if sid.is_empty() or (not loaded.has(nk) and db.find_cell(nk).is_empty()):
+		return
+	var pos := MWCoords.godot_to_mw(n.global_position)
+	var rot := Vector3(0, 0, -n.rotation.y)
+	var sc: float = script_host.ref_scale({"sid": sid, "node": n}) if script_host != null else 1.0
+	var base: Dictionary = {} if state.refs.get(sid, {}).has("ref") else base_ref(sid)
+	state.move_ref(sid, nk, base, pos, rot, sc, base_ref_cell(sid), false)
+	if loaded.has(nk) and loaded[nk].get_node_or_null("Refs") != null:
+		var dest: Node = loaded[nk].get_node("Refs")
+		n.reparent(dest, true)
+		var c: Dictionary = db.get_cell(nk)
+		if "water_level" in n:
+			n.water_level = builder.actor_water_level(nk, c)
+		if "terrain_height" in n:
+			n.terrain_height = terrain_height_at(n.global_position)
+	else:
+		n.get_parent().remove_child(n)
+		n.queue_free()
+	if script_host != null:
+		script_host.dirty = true
+	if lua_host != null:
+		lua_host.set("_dirty", true)
 
 ## Raport skryptów (nieobsługiwane i częściowe funkcje, błędy) – w katalogu zapisów, dla MCP i diagnostyki.
 func write_scripts_report() -> void:
@@ -5205,7 +5690,16 @@ func base_ref_cell(sid: String) -> String:
 
 var far_cells := {}            # komórki spoza sceny, których obiekty czytał Lua (GCell:getAll – CellStore::load)
 
+var _base_ref_cache := {}      # sid → [referencja, klucz komórki, lista refs] – ostatnie trafienie
+
 func _base_ref_hit(sid: String) -> Array:
+	if sid.begins_with("inv|") or sid.begins_with("lua#"):
+		return [{}, ""]                        # przedmioty w ekwipunku i obiekty poza komórkami
+	if state.dynamic.has(sid):
+		return [state.dynamic_ref(sid), String(state.dynamic[sid].get("cell", ""))]      # utworzone w grze
+	var ch = _base_ref_cache.get(sid)
+	if ch is Array and (loaded.has(ch[1]) or far_cells.has(ch[1])) and is_same(db.get_cell(ch[1]).get("refs"), ch[2]):
+		return [ch[0], ch[1]]
 	for key in (loaded if far_cells.is_empty() else loaded.keys() + far_cells.keys()):
 		var refs: Array = db.get_cell(key).get("refs", [])
 		# indeks sid → pierwsza referencja komórki (lista refs komórki nie zmienia się po zbudowaniu w MWWorldDB)
@@ -5220,22 +5714,24 @@ func _base_ref_hit(sid: String) -> Array:
 			_base_ref_index[key] = e
 		var hit = (e[2] as Dictionary).get(sid)
 		if hit != null:
+			_base_ref_cache[sid] = [hit, String(key), refs]
 			return [hit, String(key)]
 	return [{}, ""]
 
 var _base_ref_index := {}
 
 ## PositionCell: przejście do wnętrza (albo świata zewnętrznego) i ustawienie gracza.
-func travel_to_cell(cell: String, mw_pos: Vector3, rot_z_deg: float) -> void:
+## snap = false – bez stawiania na podłożu (SetAtStart; Position/PositionCell stawiają: adjustPosition(gracz, force)).
+func travel_to_cell(cell: String, mw_pos: Vector3, rot_z_deg: float, snap := true) -> void:
 	var key := "int:" + cell.to_lower()
 	var t := Transform3D(Basis(Vector3.UP, -deg_to_rad(rot_z_deg)), MWCoords.mw_to_godot(mw_pos))
 	if db.find_cell(key).is_empty():
-		travel({"cell_key": "", "cell_name": "", "transform": t})
+		travel({"cell_key": "", "cell_name": "", "transform": t, "no_snap": not snap})
 	else:
 		# nazwa z rekordu komórki (kompilator zamienia nazwy w argumentach „c” na małe litery jak OpenMW;
 		# findCell nie rozróżnia wielkości liter)
 		var nm := String(db.find_cell(key).get("name", cell))
-		travel({"cell_key": key, "cell_name": nm if not nm.is_empty() else cell, "transform": t})
+		travel({"cell_key": key, "cell_name": nm if not nm.is_empty() else cell, "transform": t, "no_snap": not snap})
 
 ## MessageBox ze skryptu: bez przycisków – komunikat; z przyciskami – okno (tryb menu), wybór → GetButtonPressed.
 func show_message_box(text: String, buttons: Array, on_button := Callable(), engine := false) -> void:
@@ -5300,11 +5796,18 @@ func _on_ref_moved(sid: String) -> void:
 		for n in refs_node.get_children():
 			if String(n.get_meta("mw_sid", "")) == sid:
 				n.free()
-		for r in state.moved_refs(key):
-			if String(r["sid"]) == sid:
-				var nn := builder.build_ref(r)
-				if nn:
-					refs_node.add_child(nn)
+	var to: String = state.moved_cell(sid)
+	if to.is_empty():
+		to = base_ref_cell(sid)                    # powrót do komórki z danych
+	if not loaded.has(to) or loaded[to].get_node_or_null("Refs") == null:
+		return
+	var r := _data_ref(sid, to)
+	var nn: Node3D = builder.build_ref(state.apply_to_ref(r)) if not r.is_empty() else null
+	if nn != null:
+		loaded[to].get_node("Refs").add_child(nn)
+		if "water_level" in nn and nn.has_meta("mw_actor"):
+			nn.water_level = builder.actor_water_level(to, db.get_cell(to))
+			nn.terrain_height = terrain_height_at(nn.global_position)
 
 ## Przeniesienie referencji świata (nie gracza) do komórki cell_key (MWScript PositionCell, teleport z Lua):
 ## World::moveObject – ten sam obiekt w nowej komórce. Komórka zewnętrzna wg położenia (8192 jednostek).
@@ -5729,9 +6232,9 @@ func _lua_new_exterior(g: Vector2i) -> void:
 func lua_layers(sid: String, la) -> void:
 	if la == null or sid.is_empty():
 		return
-	var on: bool = lua_host != null and lua_host.enabled and lua_host.runtime.has_local_scripts(sid)
-	if on and la.lua_sid != sid:
-		la.lua_sid = sid
+	var on: bool = lua_host != null and lua_host.enabled and lua_host.runtime.has_local_scripts(lua_host._alias(sid))
+	if on and la.lua_sid != lua_host._alias(sid):
+		la.lua_sid = lua_host._alias(sid)
 		la.lua_host = lua_host
 	elif not on and la.lua_sid != "":
 		la.lua_sid = ""
@@ -5746,7 +6249,7 @@ func char_play(sid: String, la, group: String, priority, blend_mask: int, autodi
 		var opts := {"priority": pr, "blendMask": blend_mask, "autoDisable": autodisable, "speed": speed,
 			"startKey": start_key, "stopKey": stop_key, "startPoint": start_point, "loops": loops, "forceLoop": loop_fallback}
 		mechanic_ran("animation", "lua")
-		if lua_host.runtime.play_animation(sid, group, opts):
+		if lua_host.runtime.play_animation(lua_host._alias(sid), group, opts):
 			return la.has_state(group)
 	mechanic_ran("animation", "gdscript")
 	return la.play(group, priority, blend_mask, autodisable, speed, start_key, stop_key, start_point, loops, loop_fallback)
@@ -5875,6 +6378,7 @@ func _setup_lua() -> void:
 	events.cell_unloaded.connect(func(_k): lua_host.mark_dirty())
 	events.activated.connect(func(sid, _b, actor): lua_host.on_activated(sid, "player" if actor == "player" else actor))
 	state.ref_changed.connect(func(_s): lua_host.mark_dirty())
+	state.ref_moved.connect(func(_s): lua_host.mark_dirty())
 	print("MWGODOT_LUA ", JSON.stringify({"scripts": lua_host.runtime.script_count(), "builtin": builtin,
 		"version": lua_host.runtime.lua_version()}))
 

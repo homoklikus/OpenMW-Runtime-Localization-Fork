@@ -1,0 +1,119 @@
+{
+ "name": "aud_faction",
+ "cell": "Seyda Neen",
+ "frames": 14,
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects"
+ ],
+ "tol": {
+  "fatigue[1]": 12
+ },
+ "setup": [
+  "player->Position -12288 -69632 120 0"
+ ],
+ "commands": [
+  "ModFactionReaction \"Mages Guild\" \"Telvanni\" -3",
+  "SetFactionReaction \"Mages Guild\" \"Redoran\" 2",
+  "PCJoinFaction \"Telvanni\"",
+  "PCRaiseRank \"Telvanni\"",
+  "PCRaiseRank \"Telvanni\"",
+  "PCLowerRank \"Telvanni\"",
+  "SetPCFacRep 20 \"Telvanni\"",
+  "ModPCFacRep -5 \"Telvanni\"",
+  "PCJoinFaction \"Redoran\"",
+  "PCExpell \"Redoran\"",
+  "PCJoinFaction \"Hlaalu\"",
+  "PCExpell \"Hlaalu\"",
+  "PCClearExpelled \"Hlaalu\""
+ ],
+ "vars": [
+  [
+   "short",
+   "r_a"
+  ],
+  [
+   "short",
+   "r_b"
+  ],
+  [
+   "short",
+   "r_c"
+  ],
+  [
+   "short",
+   "r_d"
+  ],
+  [
+   "short",
+   "r_e"
+  ],
+  [
+   "short",
+   "r_f"
+  ],
+  [
+   "short",
+   "r_h"
+  ],
+  [
+   "short",
+   "r_i"
+  ],
+  [
+   "short",
+   "r_disp"
+  ],
+  [
+   "short",
+   "r_disp2"
+  ]
+ ],
+ "after": [
+  [
+   2,
+   "set r_a to GetFactionReaction \"Mages Guild\" \"Telvanni\""
+  ],
+  [
+   2,
+   "set r_b to GetFactionReaction \"Telvanni\" \"Mages Guild\""
+  ],
+  [
+   2,
+   "set r_c to GetFactionReaction \"Mages Guild\" \"Redoran\""
+  ],
+  [
+   2,
+   "set r_d to GetPCRank \"Telvanni\""
+  ],
+  [
+   2,
+   "set r_e to GetPCFacRep \"Telvanni\""
+  ],
+  [
+   2,
+   "set r_f to PCExpelled \"Redoran\""
+  ],
+  [
+   2,
+   "set r_h to PCExpelled \"Hlaalu\""
+  ],
+  [
+   2,
+   "set r_i to GetPCRank \"Redoran\""
+  ],
+  [
+   2,
+   "set r_disp to fargoth->GetDisposition"
+  ],
+  [
+   2,
+   "set r_disp2 to eldafire->GetDisposition"
+  ]
+ ],
+ "actors": [
+  "player",
+  "fargoth"
+ ]
+}

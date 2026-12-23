@@ -1,0 +1,42 @@
+{
+ "name": "aud_teleport",
+ "cell": "Seyda Neen",
+ "frames": 14,
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects"
+ ],
+ "tol": {
+  "fatigue[1]": 12
+ },
+ "setup": [
+  "player->Position -12288 -69632 120 0"
+ ],
+ "commands": [
+  "DisableLevitation",
+  "DisableTeleporting",
+  "player->AddSpell \"levitate\""
+ ],
+ "spells": [
+  [
+   2,
+   "player",
+   "levitate",
+   "player"
+  ]
+ ],
+ "after": [
+  [
+   8,
+   "EnableLevitation"
+  ],
+  [
+   8,
+   "EnableTeleporting"
+  ]
+ ],
+ "actors": [
+  "player"
+ ]
+}

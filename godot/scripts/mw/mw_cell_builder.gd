@@ -93,9 +93,7 @@ func build_cell(key: String) -> Node3D:
 	Prof.add("cell.refs", Time.get_ticks_usec() - tp)
 	tp = Time.get_ticks_usec()
 	# poziom wody komórki dla aktorów (pływanie NPC i stworzeń jak gracza; bez tego toną i chodzą po dnie)
-	var wl := water_height_m(c) if c.get("has_water", false) else -INF
-	if wov != null and c.get("has_water", false):
-		wl = float(wov) / MWCoords.UNITS_PER_METER
+	var wl := actor_water_level(key, c)
 	# World::getTerrainHeightAt pod każdym aktorem (adjustPosition przy pierwszej aktualizacji aktora)
 	var tdat: Dictionary = {}
 	if not c.get("interior", false):
@@ -123,15 +121,47 @@ func build_cell(key: String) -> Node3D:
 ## AI i zapis odnoszą się do niego). Losowanie deterministyczne wg ziarna zapisu i sid (jak inwentarze).
 func _spawn_leveled(r: Dictionary) -> Dictionary:
 	var list: Dictionary = actors.record("leveledcreature", String(r.get("base", "")).to_lower())
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash("%d|%s|levc" % [int(state.seed) if state != null else 0, String(r.get("sid", ""))])
-	var level := int((state.player as Dictionary).get("level", 1)) if state != null else 1
-	var pick := _leveled_creature(list, rng, level, 0)
+	var sid := String(r.get("sid", ""))
+	# CreatureLevListCustomData: wylosowane stworzenie zostaje do odrodzenia (mw_respawn.gd), także po awansie gracza
+	var e := {}
+	if state != null and state.get("respawn") is Dictionary:
+		if not state.respawn.get("lists") is Dictionary:
+			state.respawn["lists"] = {}
+		if not state.respawn.lists.has(sid):
+			state.respawn.lists[sid] = {"n": 0}
+		e = state.respawn.lists[sid]
+	var pick := String(e.get("base", ""))
+	if not e.has("base"):
+		var rng := RandomNumberGenerator.new()
+		var n := int(e.get("n", 0))
+		rng.seed = hash("%d|%s|levc" % [int(state.seed) if state != null else 0, sid]) if n == 0 \
+			else hash("%d|%s|levc|%d" % [int(state.seed), sid, n])
+		pick = _leveled_creature(list, rng, int((state.player as Dictionary).get("level", 1)) if state != null else 1, 0)
+		e["base"] = pick
+		e["n"] = n + 1
 	if pick.is_empty():
 		return {}
 	var out := r.duplicate()
 	out["base"] = pick
 	out["leveled_from"] = String(r.get("base", ""))
+	return out
+
+## Stworzenia, które lista może wylosować na danym poziomie (wczytywanie z wyprzedzeniem).
+func leveled_candidates(id: String, level: int, depth := 0) -> Array:
+	var list: Dictionary = actors.record("leveledcreature", id.to_lower())
+	if list.is_empty():
+		return [id.to_lower()] if String(db.get_object(id).get("type", "")) == "CREA" else []
+	var highest := 0
+	for it in list.get("items", []):
+		if int(it.get("level", 0)) <= level:
+			highest = maxi(highest, int(it.get("level", 0)))
+	var out := []
+	for it in list.get("items", []):
+		var lv := int(it.get("level", 0))
+		if depth <= 16 and lv <= level and ((int(list.get("flags", 0)) & 1) != 0 or lv == highest):
+			for c in leveled_candidates(String(it.get("id", "")), level, depth + 1):
+				if not out.has(c):
+					out.append(c)
 	return out
 
 func _leveled_creature(list: Dictionary, rng: RandomNumberGenerator, level: int, depth: int) -> String:
@@ -159,6 +189,13 @@ func _leveled_creature(list: Dictionary, rng: RandomNumberGenerator, level: int,
 
 const Glow := preload("res://scripts/mw/mw_glow.gd")
 const GLOW_FILES := {"WEAP": "weapon", "ARMO": "armor", "CLOT": "clothing", "BOOK": "book"}
+
+## Poziom wody komórki (y w Godocie) dla aktorów – SetWaterLevel albo dane; −INF – bez wody.
+func actor_water_level(key: String, c: Dictionary) -> float:
+	if not c.get("has_water", false):
+		return -INF
+	var wov = (state.player.get("cell_water", {}) as Dictionary).get(key) if state != null and state.player.get("cell_water") is Dictionary else null
+	return float(wov) / MWCoords.UNITS_PER_METER if wov != null else water_height_m(c)
 
 func build_ref(r: Dictionary) -> Node3D:
 	if not Prof.on:
@@ -202,6 +239,9 @@ func _build_ref(r: Dictionary) -> Node3D:
 	if r.get("disabled", false):     # wyłączona w GameState (Disable, usunięta, podniesiona…) – węzeł bez modelu
 		n.set_meta("mw_disabled", true)
 		n.visible = false
+		if is_actor:                    # wyłączony albo usunięty aktor zostawiał niewidzialną kolizję i spadał
+			n.collide = false
+			n.process_mode = Node.PROCESS_MODE_DISABLED
 		return n
 	if is_hidden_marker(String(r.get("base", ""))):
 		n.set_meta("mw_marker", true)

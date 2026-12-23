@@ -114,7 +114,7 @@ func _run() -> void:
 	main.player.global_position += Vector3(30.0, 0, 0)
 	# pakiety ze skryptu: AiTravel i AiFollow
 	main.scripts._ai_function("aitravel", {"node": tr}, [["num", 2200.0], ["num", 2000.0], ["num", 900.0]], null)
-	check(ai.current_type(tr) == 1 and not bool(ai.ai_state(tr).done), "AiTravel ze skryptu")
+	check(String(ai.current_package(tr).get("type", "")) == "travel" and not bool(ai.ai_state(tr).done), "AiTravel ze skryptu")
 	# regresja (strażnik ze statku): nowy pakiet ma własny PathFinder – stan drogi zakończonego pakietu nie
 	# może sprawić, że następny od razu uzna cel za osiągnięty
 	check((ai._rt(tr).path as Array).is_empty() and not bool(ai._rt(tr).get("path_built", false)), "nowy pakiet: wyczyszczona droga")
@@ -140,6 +140,7 @@ func _run() -> void:
 	check((not bool(ai.ai_state(tr).done) and ai.current_type(tr) == 1) or at_dest,
 		"AiTravel ze skryptu nie kończy się przed dotarciem (%s, done=%s)" % [trp, ai.ai_state(tr).done])
 	main.scripts._ai_function("aifollow", {"node": tr}, [["id", "player"], ["num", 0.0], ["num", 0.0], ["num", 0.0], ["num", 0.0]], null)
+	await _frames(3)                         # getLastRunTypeId: pakiet wykonany co najmniej raz
 	check(main.scripts._ai_function("getcurrentaipackage", {"node": tr}, [], null) == 3.0, "AiFollow zastępuje AiTravel (GetCurrentAIPackage = 3)")
 	# znane, otwarte pozycje (nie tam, gdzie podróżny akurat doszedł – pod obciążeniem bywało to w ścianie chaty)
 	tr.global_position = open_spot + Vector3(0, 0.3, 0)

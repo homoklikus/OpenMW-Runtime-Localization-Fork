@@ -117,9 +117,16 @@ func _run() -> void:
 	main.scripts.start("synth_music")
 	await _until(func(): return mu.music_type == "mwscript" and mu.is_playing() and mu.track.contains("battle"), 1500)
 	check(mu.music_type == "mwscript" and mu.track == "music/battle/synth_battle.wav", "StreamMusic ze skryptu (%s)" % mu.track)
+	var music_t0 := Time.get_ticks_msec()
 	main.ai.start_combat(guard, main.player)
-	await _frames(20)
-	check(mu.music_type == "mwscript", "muzyki skryptu nie przerywa playlista bitwy")
+	# utwór testowy trwa 0,5 s – po jego końcu playlista bitwy może wejść (na obciążonej maszynie w trakcie 20 klatek)
+	var cut := false
+	for i in 20:
+		await process_frame
+		if mu.music_type != "mwscript":
+			cut = Time.get_ticks_msec() - music_t0 < 350
+			break
+	check(not cut, "muzyki skryptu nie przerywa playlista bitwy")
 	main.ai.stop_combat(guard)
 
 	report["played"] = au.stats.played

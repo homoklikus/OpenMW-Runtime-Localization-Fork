@@ -35,6 +35,14 @@ func _time_per_char() -> float:
 func count() -> int:
 	return boxes.size()
 
+## Komunikat już widoczny – licznik czasu od nowa (WindowManager: sNotifyMessage59); → czy był.
+func refresh_time(message: String) -> bool:
+	for b in boxes:
+		if String(b.text) == message:
+			b.time = 0.0
+			return true
+	return false
+
 func texts() -> Array:
 	return boxes.map(func(b): return String(b.text))
 

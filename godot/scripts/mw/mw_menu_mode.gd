@@ -772,7 +772,7 @@ func _refresh_stats() -> void:
 			var tip: Variant = tt.skill_tip(i, pct, b2 >= 100.0) if tt != null else ""
 			_row(_stat_right, _t("sSkill" + sid.capitalize().replace(" ", ""), sid.capitalize()), str(int(m2)), tip, _val_color(b2, m2), 10.0, SKILL_RIGHT_PAD)
 		_stat_right.add_child(_hline())
-	var facs: Dictionary = st.get("factions", {})
+	var facs: Dictionary = main.dialogue.member_factions() if main.dialogue != null else st.get("factions", {})
 	if not facs.is_empty():
 		_stat_right.add_child(_group(UI.header(_t("sFaction", "Factions"))))
 		for fid in facs:
@@ -1474,6 +1474,9 @@ func _refresh_companion() -> void:
 
 ## CompanionItemModel: przy dodaniu do towarzysza zysk + wartość × liczba, przy zabraniu −; bez kradzieży.
 func companion_transfer(id: String, count: int, to_companion: bool) -> int:
+	if main.get("trade") != null and main.trade.is_bound_item(id):
+		main._toast(_t("sBarterDialog12", "You cannot give away conjured items."))
+		return 0
 	var inv = main.interaction.inventory
 	var n: int
 	if to_companion:
@@ -1708,6 +1711,9 @@ func take_item(id: String, count := -1) -> void:
 	if not pickpocket.is_empty() and n > 0:
 		if not _pickpocket_take(id, n):
 			return
+	if n > 0 and main.get("trade") != null and main.trade.is_bound_item(id):
+		main._toast(_t("sContentsMessage1", "You cannot take a conjured item."))          # ContainerWindow::onItemSelected
+		return
 	if n > 0 and main.interaction.move(cont_sid, cont_rec, "player", {}, id, n) > 0 and main.get("audio") != null:
 		main.audio.play(main.interaction.item_sound(id, true))
 	refresh()
@@ -1742,8 +1748,14 @@ func put_item(id: String, count := -1) -> void:
 	if not companion.is_empty():
 		companion_transfer(id, n, true)
 		return
+	if main.get("trade") != null and main.trade.is_bound_item(id):
+		main._toast(_t("sBarterDialog12", "You cannot give away conjured items."))      # DragAndDrop::drop, Flag_Bound
+		return
 	var cap := float(cont_rec.get("capacity", 0.0))
-	if cap > 0.0 and cont_rec.has("capacity"):
+	if cont_rec.has("capacity"):                  # ContainerItemModel::onDropItem (tylko pojemniki – ESM::Container)
+		if bool(cont_rec.get("organic", false)):
+			main._toast(_t("sContentsMessage2", "You cannot place items in this container."))
+			return
 		var inv = main.interaction.inventory
 		var it: Dictionary = inv.item(id)
 		var w: float = inv.total_weight(inv.contents(cont_sid, cont_rec)) + float(it.get("rec", {}).get("weight", 0.0)) * n
@@ -1988,6 +2000,9 @@ func use_item(id: String, force := false) -> void:
 func drop_to_world(id: String, source := "inventory", mods := {}, screen = null) -> void:
 	if source != "inventory":
 		return
+	if main.get("trade") != null and main.trade.is_bound_item(id):
+		main._toast(_t("sBarterDialog12", "You cannot give away conjured items."))
+		return
 	pressed_stack = mods.get("stack", {}) if mods.get("stack") is Dictionary else {}
 	ask_count(id, _stack_avail(main.interaction.inventory.count_of("player", {}, id)), "sTake", mods,
 		func(n: int): _drop_count(id, n, screen))
@@ -2096,7 +2111,16 @@ func _on_delete_spell() -> void:
 	if sel.is_empty() or String(sel.get("kind")) != "spell":
 		return
 	var sp: Dictionary = main.magic.records.record("spell", String(sel.id))
-	if int(sp.get("spell_type", -1)) != main.magic.SPELL_SPELL:
+	# askDeleteSpell: mocy, czarów rasy i znaku urodzenia nie da się usunąć
+	var st: Dictionary = main.player_stats()
+	var inherent: bool = int(sp.get("spell_type", -1)) != int(main.magic.SPELL_SPELL)
+	for r in [main.magic.records.record("race", String(st.get("race", ""))), main.magic.records.record("birthsign", String(st.get("birthsign", "")))]:
+		for k in ["powers", "spells"]:
+			for x in r.get(k, []):
+				if String(x).to_lower() == String(sel.id).to_lower():
+					inherent = true
+	if inherent:
+		main._toast(_t("sDeleteSpellError", "You cannot delete this spell."))
 		return
 	var q := _t("sQuestionDeleteSpell", "Delete %s?").replace("%s", String(sp.get("name", sel.id)))
 	main.confirm.ask(q, func(): delete_spell(String(sel.id)))

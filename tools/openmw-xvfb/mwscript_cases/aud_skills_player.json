@@ -1,0 +1,375 @@
+{
+ "name": "aud_skills_player",
+ "cell": "Seyda Neen",
+ "frames": 14,
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects"
+ ],
+ "tol": {
+  "fatigue[1]": 12
+ },
+ "setup": [
+  "player->Position -12288 -69632 120 0"
+ ],
+ "commands": [
+  "player->SetBlock 11",
+  "player->ModBlock 5",
+  "player->SetArmorer 14",
+  "player->ModArmorer -7",
+  "player->SetMediumArmor 17",
+  "player->ModMediumArmor 120",
+  "player->SetHeavyArmor 20",
+  "player->ModHeavyArmor -200",
+  "player->SetBluntWeapon 23",
+  "player->ModBluntWeapon 0",
+  "player->SetLongBlade 26",
+  "player->ModLongBlade 5",
+  "player->SetAxe 29",
+  "player->ModAxe -7",
+  "player->SetSpear 32",
+  "player->ModSpear 120",
+  "player->SetAthletics 35",
+  "player->ModAthletics -200",
+  "player->SetEnchant 38",
+  "player->ModEnchant 0",
+  "player->SetDestruction 41",
+  "player->ModDestruction 5",
+  "player->SetAlteration 44",
+  "player->ModAlteration -7",
+  "player->SetIllusion 47",
+  "player->ModIllusion 120",
+  "player->SetConjuration 50",
+  "player->ModConjuration -200",
+  "player->SetMysticism 53",
+  "player->ModMysticism 0",
+  "player->SetRestoration 56",
+  "player->ModRestoration 5",
+  "player->SetAlchemy 59",
+  "player->ModAlchemy -7",
+  "player->SetUnarmored 62",
+  "player->ModUnarmored 120",
+  "player->SetSecurity 65",
+  "player->ModSecurity -200",
+  "player->SetSneak 68",
+  "player->ModSneak 0",
+  "player->SetAcrobatics 71",
+  "player->ModAcrobatics 5",
+  "player->SetLightArmor 74",
+  "player->ModLightArmor -7",
+  "player->SetShortBlade 77",
+  "player->ModShortBlade 120",
+  "player->SetMarksman 80",
+  "player->ModMarksman -200",
+  "player->SetMercantile 83",
+  "player->ModMercantile 0",
+  "player->SetSpeechcraft 86",
+  "player->ModSpeechcraft 5",
+  "player->SetHandToHand 89",
+  "player->ModHandToHand -7",
+  "player->SetStrength 30",
+  "player->ModStrength 4",
+  "player->SetIntelligence 35",
+  "player->ModIntelligence -9",
+  "player->SetWillpower 40",
+  "player->ModWillpower 100",
+  "player->SetAgility 45",
+  "player->ModAgility -300",
+  "player->SetSpeed 50",
+  "player->ModSpeed 4",
+  "player->SetEndurance 55",
+  "player->ModEndurance -9",
+  "player->SetPersonality 60",
+  "player->ModPersonality 100",
+  "player->SetLuck 65",
+  "player->ModLuck -300"
+ ],
+ "after": [
+  [
+   2,
+   "set v0 to player->GetBlock"
+  ],
+  [
+   2,
+   "set v1 to player->GetArmorer"
+  ],
+  [
+   2,
+   "set v2 to player->GetMediumArmor"
+  ],
+  [
+   2,
+   "set v3 to player->GetHeavyArmor"
+  ],
+  [
+   2,
+   "set v4 to player->GetBluntWeapon"
+  ],
+  [
+   2,
+   "set v5 to player->GetLongBlade"
+  ],
+  [
+   2,
+   "set v6 to player->GetAxe"
+  ],
+  [
+   2,
+   "set v7 to player->GetSpear"
+  ],
+  [
+   2,
+   "set v8 to player->GetAthletics"
+  ],
+  [
+   2,
+   "set v9 to player->GetEnchant"
+  ],
+  [
+   2,
+   "set v10 to player->GetDestruction"
+  ],
+  [
+   2,
+   "set v11 to player->GetAlteration"
+  ],
+  [
+   2,
+   "set v12 to player->GetIllusion"
+  ],
+  [
+   2,
+   "set v13 to player->GetConjuration"
+  ],
+  [
+   2,
+   "set v14 to player->GetMysticism"
+  ],
+  [
+   2,
+   "set v15 to player->GetRestoration"
+  ],
+  [
+   2,
+   "set v16 to player->GetAlchemy"
+  ],
+  [
+   2,
+   "set v17 to player->GetUnarmored"
+  ],
+  [
+   2,
+   "set v18 to player->GetSecurity"
+  ],
+  [
+   2,
+   "set v19 to player->GetSneak"
+  ],
+  [
+   2,
+   "set v20 to player->GetAcrobatics"
+  ],
+  [
+   2,
+   "set v21 to player->GetLightArmor"
+  ],
+  [
+   2,
+   "set v22 to player->GetShortBlade"
+  ],
+  [
+   2,
+   "set v23 to player->GetMarksman"
+  ],
+  [
+   2,
+   "set v24 to player->GetMercantile"
+  ],
+  [
+   2,
+   "set v25 to player->GetSpeechcraft"
+  ],
+  [
+   2,
+   "set v26 to player->GetHandToHand"
+  ],
+  [
+   2,
+   "set a0 to player->GetStrength"
+  ],
+  [
+   2,
+   "set a1 to player->GetIntelligence"
+  ],
+  [
+   2,
+   "set a2 to player->GetWillpower"
+  ],
+  [
+   2,
+   "set a3 to player->GetAgility"
+  ],
+  [
+   2,
+   "set a4 to player->GetSpeed"
+  ],
+  [
+   2,
+   "set a5 to player->GetEndurance"
+  ],
+  [
+   2,
+   "set a6 to player->GetPersonality"
+  ],
+  [
+   2,
+   "set a7 to player->GetLuck"
+  ]
+ ],
+ "vars": [
+  [
+   "float",
+   "v0"
+  ],
+  [
+   "float",
+   "v1"
+  ],
+  [
+   "float",
+   "v2"
+  ],
+  [
+   "float",
+   "v3"
+  ],
+  [
+   "float",
+   "v4"
+  ],
+  [
+   "float",
+   "v5"
+  ],
+  [
+   "float",
+   "v6"
+  ],
+  [
+   "float",
+   "v7"
+  ],
+  [
+   "float",
+   "v8"
+  ],
+  [
+   "float",
+   "v9"
+  ],
+  [
+   "float",
+   "v10"
+  ],
+  [
+   "float",
+   "v11"
+  ],
+  [
+   "float",
+   "v12"
+  ],
+  [
+   "float",
+   "v13"
+  ],
+  [
+   "float",
+   "v14"
+  ],
+  [
+   "float",
+   "v15"
+  ],
+  [
+   "float",
+   "v16"
+  ],
+  [
+   "float",
+   "v17"
+  ],
+  [
+   "float",
+   "v18"
+  ],
+  [
+   "float",
+   "v19"
+  ],
+  [
+   "float",
+   "v20"
+  ],
+  [
+   "float",
+   "v21"
+  ],
+  [
+   "float",
+   "v22"
+  ],
+  [
+   "float",
+   "v23"
+  ],
+  [
+   "float",
+   "v24"
+  ],
+  [
+   "float",
+   "v25"
+  ],
+  [
+   "float",
+   "v26"
+  ],
+  [
+   "float",
+   "a0"
+  ],
+  [
+   "float",
+   "a1"
+  ],
+  [
+   "float",
+   "a2"
+  ],
+  [
+   "float",
+   "a3"
+  ],
+  [
+   "float",
+   "a4"
+  ],
+  [
+   "float",
+   "a5"
+  ],
+  [
+   "float",
+   "a6"
+  ],
+  [
+   "float",
+   "a7"
+  ]
+ ],
+ "actors": [
+  "player"
+ ]
+}

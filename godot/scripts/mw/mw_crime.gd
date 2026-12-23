@@ -88,7 +88,7 @@ func ownership(extra: Dictionary) -> Dictionary:
 	if owner == "player" or (owner.is_empty() and faction.is_empty()):
 		return out
 	var gv := String(extra.get("global", "")).to_lower()
-	if not gv.is_empty() and int(main.state.globals.get(gv, 0)) == 1:
+	if not gv.is_empty() and int(main.scripts.get_global(gv) if main.get("scripts") != null else main.state.globals.get(gv, 0)) == 1:
 		return out
 	if owner.is_empty():
 		var fr: Dictionary = (st().get("factions", {}) as Dictionary).get(faction, {})
@@ -127,7 +127,17 @@ func container_taken(sid: String, item: String, count: int) -> void:
 	var base: Dictionary = main.db.get_object(String(r.get("base", "")))
 	if String(base.get("type", "")) in ["NPC_", "CREA"]:
 		return                                 # ciało (kradzież kieszonkowa – później)
-	item_taken(r.get("extra", {}), item, count)
+	if item_taken(r.get("extra", {}), item, count) or String(r.get("base", "")).to_lower() != "stolen_goods":
+		return
+	# isAllowedToUse: skrzynia dowodów – kradzież, nawet gdy niczyja
+	var gold := item.begins_with("gold_")
+	if not gold:
+		if not st().get("stolen") is Dictionary:
+			st()["stolen"] = {}
+		var m: Dictionary = st().stolen.get(item, {})
+		m["faction:"] = int(m.get("faction:", 0)) + count
+		st().stolen[item] = m
+	commit(null, THEFT, "", count if gold else count * int(main.trade.item_value(item)))
 
 ## itemTaken z ekwipunku żywego NPC (powalony albo okradany po cichu – isAllowedToUse fałsz): rejestr skradzionych
 ## (właściciel = identyfikator NPC), przy alarm – commitCrime(OT_Theft, wartość).
@@ -343,7 +353,7 @@ func report(victim, type: String, faction := "", arg := 0) -> bool:
 			a["alarmed"] = true
 			a["crime_id"] = id
 			if not _in_pursuit(n) and not main.ai.in_combat(n):
-				main.ai.stack(n, {"type": "pursue", "target": "player", "priority": 2}, false)
+				main.ai.stack(n, {"type": "pursue", "target": "player", "priority": 0}, false)
 			continue
 		if type == PICKPOCKET:
 			alarm_term = (1.0 if alarm_term == 0.0 else alarm_term) if is_victim else 0.0
@@ -371,9 +381,8 @@ func report(victim, type: String, faction := "", arg := 0) -> bool:
 			vf = String(main.builder.actors.record("npc", String((victim as Node).get_meta("mw_base", ""))).get("faction", "")).to_lower()
 		if vf.is_empty():
 			vf = faction.to_lower()
-		var facs: Dictionary = st().get("factions", {})
-		if not vf.is_empty() and facs.has(vf):
-			facs[vf]["expelled"] = true
+		if not vf.is_empty() and main.dialogue.in_faction(vf):
+			main.dialogue.expel(vf, true)
 	if type == ASSAULT and victim != null:
 		if not main.ai.in_combat(victim) and not _in_pursuit(victim):
 			main.ai.start_combat(victim, main.player)
@@ -437,7 +446,7 @@ func tick(dt: float) -> void:
 		if b >= cut * int(_gmst("iCrimeThresholdMultiplier", 10)):
 			main.ai.start_combat(n, main.player)
 		else:
-			main.ai.stack(n, {"type": "pursue", "target": "player", "priority": 2}, false)
+			main.ai.stack(n, {"type": "pursue", "target": "player", "priority": 0}, false)
 		main.combat._actor_state(main.combat.fighter_of(n))["alarmed"] = true
 		main.combat._actor_state(main.combat.fighter_of(n))["crime_id"] = new_crime_id()
 
@@ -458,21 +467,56 @@ func pursue(n: CharacterBody3D, p: Dictionary, dt: float) -> bool:
 
 # --- grzywna i więzienie ---------------------------------------------------------------------------------------
 
-## Zabranie skradzionych rzeczy (confiscateStolenItems): do właściciela – tu: usunięte z ekwipunku gracza.
+## Skrzynia dowodów więzienia, do którego prowadzi najbliższy znacznik (World::confiscateStolenItems: getClosestMarker
+## „prisonmarker” → getDestCell → „stolen_goods”): {"sid", "rec"}; {} – brak znacznika, celu albo skrzyni.
+func evidence_chest() -> Dictionary:
+	var m := closest_marker("prisonmarker")
+	if m.is_empty():
+		return {}
+	var dest := ""
+	for r in main.db.get_cell(String(m.cell)).get("refs", []):
+		if String(r.get("base", "")).to_lower() != "prisonmarker" or not r.get("mw") is Dictionary:
+			continue
+		var p: Array = r.mw.pos
+		if Vector3(float(p[0]), float(p[1]), float(p[2])).distance_to(Vector3(float(m.pos[0]), float(m.pos[1]), float(m.pos[2]))) < 2.0:
+			dest = String((r.get("extra", {}) as Dictionary).get("door_dest_cell", "")).to_lower()
+	if dest.is_empty():
+		return {}
+	for r in main.db.get_cell("int:" + dest).get("refs", []):
+		if String(r.get("base", "")).to_lower() == "stolen_goods":
+			return {"sid": String(r.sid), "rec": main.builder.actors.record("container", "stolen_goods")}
+	return {}
+
+## MechanicsManager::confiscateStolenItems: skradzione sztuki z ekwipunku gracza do skrzyni dowodów (zamek 50), licznik
+## skradzionych pomniejszony; bez skrzyni – ostrzeżenie i bez zmian. → liczba zabranych.
 func confiscate() -> int:
+	var chest := evidence_chest()
+	if chest.is_empty():
+		push_warning("Failed to confiscate items: no stolen_goods container found")
+		return 0
 	var inv = main.interaction.inventory
 	var n := 0
-	for item in (st().get("stolen", {}) as Dictionary).keys():
-		var owners: Dictionary = st().stolen[item]
-		var total := 0
-		for k in owners:
-			total += int(owners[k])
-		var have: int = inv.count_of("player", {}, String(item))
-		var take := mini(total, have)
-		if take > 0:
-			inv.remove("player", {}, String(item), take)
-			n += take
-	st()["stolen"] = {}
+	var stolen: Dictionary = st().get("stolen", {}) if st().get("stolen") is Dictionary else {}
+	for e in inv.contents("player", {}):
+		var base: String = inv.base_id(String(e.id))
+		if not stolen.has(base):
+			continue
+		var owners: Dictionary = stolen[base]
+		var left := int(e.count)
+		for k in owners.keys():
+			var take := mini(left, int(owners[k]))
+			left -= take
+			owners[k] = int(owners[k]) - take
+			if int(owners[k]) <= 0:
+				owners.erase(k)
+		if owners.is_empty():
+			stolen.erase(base)
+		var moved := int(e.count) - left
+		if moved > 0:
+			n += inv.transfer("player", {}, String(chest.sid), chest.rec, String(e.id), moved)
+	if main.has_method("_check_equipment"):
+		main._check_equipment()
+	main.state.lock(String(chest.sid), 50)
 	return n
 
 ## PayFine: złoto za grzywnę, skradzione przedmioty zabrane; PayFineThief – bez zabierania (OpenMW: oba zerują).

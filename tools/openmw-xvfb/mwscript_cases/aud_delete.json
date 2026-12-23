@@ -1,0 +1,73 @@
+{
+ "name": "aud_delete",
+ "cell": "Seyda Neen",
+ "frames": 16,
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".pos",
+  ".rotz"
+ ],
+ "tol": {
+  "fatigue[1]": 12
+ },
+ "setup": [
+  "player->Position -12288 -69632 90 0"
+ ],
+ "commands": [
+  "PlaceItem \"iron_shield\" -12200 -69500 140 0",
+  "PlaceItem \"iron mace\" -12250 -69500 140 0",
+  "fargoth->Disable"
+ ],
+ "after": [
+  [
+   2,
+   "\"iron_shield\"->SetDelete 1"
+  ],
+  [
+   2,
+   "\"iron mace\"->Disable"
+  ],
+  [
+   5,
+   "set r_dis to \"iron mace\"->GetDisabled"
+  ],
+  [
+   5,
+   "set r_fd to fargoth->GetDisabled"
+  ],
+  [
+   6,
+   "fargoth->Enable"
+  ],
+  [
+   8,
+   "set r_fe to fargoth->GetDisabled"
+  ],
+  [
+   8,
+   "\"iron mace\"->Enable"
+  ]
+ ],
+ "vars": [
+  [
+   "short",
+   "r_dis"
+  ],
+  [
+   "short",
+   "r_fd"
+  ],
+  [
+   "short",
+   "r_fe"
+  ]
+ ],
+ "objects": [
+  "iron_shield",
+  "iron mace"
+ ],
+ "actors": [
+  "player"
+ ]
+}

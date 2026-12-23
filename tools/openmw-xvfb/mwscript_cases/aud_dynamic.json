@@ -1,0 +1,145 @@
+{
+ "name": "aud_dynamic",
+ "cell": "Seyda Neen",
+ "frames": 10,
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects"
+ ],
+ "tol": {
+  "fatigue[1]": 12,
+  "r_pf": 12,
+  "r_ff": 12,
+  "r_m": 2,
+  "magicka[1]": 2
+ },
+ "setup": [
+  "player->Position -12288 -69632 120 0"
+ ],
+ "commands": [
+  "player->SetHealth 80",
+  "player->ModCurrentHealth -30",
+  "player->SetMagicka 90",
+  "player->ModMagicka -20",
+  "player->ModCurrentMagicka 500",
+  "player->SetFatigue 150",
+  "player->ModFatigue 30",
+  "player->ModCurrentFatigue -60",
+  "fargoth->SetHealth 200",
+  "fargoth->ModHealth -50",
+  "fargoth->ModCurrentHealth -100",
+  "fargoth->SetMagicka 40",
+  "fargoth->ModCurrentMagicka -100",
+  "fargoth->ModFatigue 20",
+  "player->SetLevel 7",
+  "fargoth->SetLevel 12",
+  "player->SetReputation 9",
+  "player->ModReputation -4",
+  "fargoth->SetReputation 6"
+ ],
+ "vars": [
+  [
+   "float",
+   "r_h"
+  ],
+  [
+   "float",
+   "r_hr"
+  ],
+  [
+   "float",
+   "r_m"
+  ],
+  [
+   "float",
+   "r_fh"
+  ],
+  [
+   "float",
+   "r_fhr"
+  ],
+  [
+   "float",
+   "r_fm"
+  ],
+  [
+   "float",
+   "r_pl"
+  ],
+  [
+   "float",
+   "r_fl"
+  ],
+  [
+   "float",
+   "r_rp"
+  ],
+  [
+   "float",
+   "r_frp"
+  ],
+  [
+   "float",
+   "r_pf"
+  ],
+  [
+   "float",
+   "r_ff"
+  ]
+ ],
+ "after": [
+  [
+   1,
+   "set r_h to player->GetHealth"
+  ],
+  [
+   1,
+   "set r_hr to player->GetHealthGetRatio"
+  ],
+  [
+   1,
+   "set r_m to player->GetMagicka"
+  ],
+  [
+   1,
+   "set r_fh to fargoth->GetHealth"
+  ],
+  [
+   1,
+   "set r_fhr to fargoth->GetHealthGetRatio"
+  ],
+  [
+   1,
+   "set r_fm to fargoth->GetMagicka"
+  ],
+  [
+   1,
+   "set r_pl to player->GetLevel"
+  ],
+  [
+   1,
+   "set r_fl to fargoth->GetLevel"
+  ],
+  [
+   1,
+   "set r_rp to GetReputation"
+  ],
+  [
+   1,
+   "set r_frp to fargoth->GetReputation"
+  ],
+  [
+   1,
+   "set r_pf to player->GetFatigue"
+  ],
+  [
+   1,
+   "set r_ff to fargoth->GetFatigue"
+  ]
+ ],
+ "actors": [
+  "player",
+  "fargoth"
+ ]
+}
