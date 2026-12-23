@@ -225,8 +225,8 @@ z `openmw.menu`, własne efekty magiczne z `openmw.content`, komórki poza scen�
 ## 1d. Audyt portu względem OpenMW 0.51 (2026-12-23, `AUDYT-2026-12.md`) – **zrobiony**
 
 Walka AI z kodu OpenMW, ruch stworzeń z animacji, odradzanie, stałe zaklęcia, śledzenie wzrokiem, skrzynia dowodów,
-kolizje usuniętych aktorów i zmienionej broni; 47 nowych przypadków porównań. Do decyzji użytkownika: ponowny eksport
-bazy do wersji 32. Otwarte różnice: `AUDYT-2026-12.md` § 4.
+kolizje usuniętych aktorów i zmienionej broni; 47 nowych przypadków porównań. Baza użytkownika w wersji 32
+(ponowny eksport 2026-12-23). Otwarte różnice: `AUDYT-2026-12.md` § 4.
 
 ## 5. Optymalizacja (na końcu – rozpoczęta)
 
