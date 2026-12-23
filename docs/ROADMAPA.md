@@ -219,9 +219,8 @@ z `openmw.menu`, własne efekty magiczne z `openmw.content`, komórki poza scen�
 1. ~~Mody z GitHuba na danych gry~~ – Wayfinder, Off the Clock ×3, Custom Skill Caps, Skill Multiplier ×2: zgodne
    z OpenMW 0.51 i odblokowane.
 2. Duże mody (Patch for Purists, Tamriel Data, Tamriel Rebuilt) – czeka na folder z archiwami użytkownika.
-3. Wydajność – skrypty Lua, interfejs Lua, animacje NPC i nawigacja przy zmianie komórek zrobione; otwarte: budowa
-   komórek przy przejściu granicy (135–220 ms) i długie klatki pierwszego przejścia
-   z oknem na RTX 5090 (do 1,4 s).
+3. ~~Wydajność~~ – skrypty i interfejs Lua, animacje NPC, nawigacja, przejścia między komórkami (83–168 ms) i shadery
+   przy pierwszym uruchomieniu (§ 20.5). Otwarta: pojedyncza klatka 544 ms przy pustej pamięci shaderów.
 
 ## 5. Optymalizacja (na końcu – rozpoczęta)
 

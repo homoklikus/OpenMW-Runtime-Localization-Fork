@@ -76,6 +76,14 @@ func decode_cell(key: String) -> Dictionary:
 	return by_model
 
 ## Węzeł „Flora” komórki (null, gdy brak roślin).
+## Modele roślinności komórki do wczytania z wyprzedzeniem; prepare_model tworzy ich siatki i materiały groundcover.
+func cell_models(key: String) -> Array:
+	var mlist: Array = index.get("models", [])
+	return decode_cell(key).keys().filter(func(mi): return mi < mlist.size()).map(func(mi): return String(mlist[mi]["glb"]))
+
+func prepare_model(glb: String) -> void:
+	_model_parts(glb)
+
 func build_cell(key: String) -> Node3D:
 	var t0 := Time.get_ticks_usec()
 	var by_model := decode_cell(key)

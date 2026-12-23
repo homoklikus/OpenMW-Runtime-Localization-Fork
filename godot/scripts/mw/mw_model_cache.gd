@@ -90,6 +90,21 @@ func drain_prefetch() -> void:
 		ResourceLoader.load_threaded_get(String(_pending[g]))
 	_pending.clear()
 
+## Jeden model wczytany w tle, doprowadzony do postaci gotowej do użycia (get_scene: materiały i ich shadery) – przed
+## wejściem do komórki, po jednym na klatkę. Bez tego pierwsze użycie nowej odmiany materiału (pusta pamięć
+## shaderów Godota: pierwsza gra, aktualizacja) tworzyło shadery w klatce wczytania komórek, do 0,5 s naraz.
+func finish_one_prefetch() -> bool:
+	for g in _pending:
+		if ResourceLoader.load_threaded_get_status(String(_pending[g])) != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			var tp := Time.get_ticks_usec()
+			get_scene(g)
+			Prof.add("prefetch.finish", Time.get_ticks_usec() - tp)
+			return true
+	return false
+
+func is_pending(glb_rel: String) -> bool:
+	return _pending.has(glb_rel) or _waiting.has(glb_rel)
+
 func pending_count() -> int:
 	return _pending.size() + _waiting.size()
 
@@ -111,6 +126,8 @@ func get_scene(glb_rel: String) -> PackedScene:
 			stats.prefetched = stats.get("prefetched", 0) + 1
 		else:
 			ps = ResourceLoader.load(baked, "PackedScene", ResourceLoader.CACHE_MODE_REUSE) as PackedScene
+			if Prof.on:
+				Prof.add("sync:" + glb_rel, Time.get_ticks_usec() - tp)
 		Prof.add("model.scn_load", Time.get_ticks_usec() - tp)
 		tp = Time.get_ticks_usec()
 		if ps:

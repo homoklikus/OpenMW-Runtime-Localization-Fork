@@ -251,6 +251,27 @@ static func variant_of(bm: BaseMaterial3D, unshaded: bool) -> Dictionary:
 		o.fog_off = true
 	return {"alpha": alpha, "cull": cull, "opts": o}
 
+## Odmiany używane przez modele gry (przegląd 7369 modeli danych gry, 2026-12-23): [alfa, strona, opcje].
+const WARM_VARIANTS := [
+	["opaque", "back", {}], ["opaque", "back", {"repeat": false}], ["opaque", "back", {"filter": "filter_linear"}],
+	["opaque", "back", {"filter": "filter_nearest"}],
+	["test", "back", {}], ["test", "back", {"repeat": false}], ["test", "disabled", {}],
+	["blend", "back", {}], ["blend", "back", {"repeat": false}], ["blend", "back", {"filter": "filter_linear"}],
+	["blend", "back", {"billboard": 1}], ["blend", "back", {"billboard": 3, "unshaded": true}],
+	["add", "back", {}], ["add", "back", {"repeat": false}], ["add", "back", {"filter": "filter_linear"}],
+	["add", "back", {"billboard": 1}], ["add", "back", {"billboard": 3, "unshaded": true}]]
+
+## Po jednym materiale na odmianę – do narysowania pod ekranem wczytywania (main._warm_shaders). Godot kompiluje
+## shader dopiero przy pierwszym rysowaniu; przy pustej pamięci shaderów każda nowa odmiana spotkana w trakcie gry
+## (np. pierwsza kolcza zbroja, głowa Argonianina) zatrzymywała ją na ok. 0,6 s (RTX 5090).
+static func warm_materials(fog_effect: bool) -> Array:
+	var out := []
+	for v in WARM_VARIANTS:
+		var sm := ShaderMaterial.new()
+		sm.shader = shader(v[0], v[1], fog_effect, v[2])
+		out.append(sm)
+	return out
+
 static func _finish(sm: ShaderMaterial, bm: BaseMaterial3D, v: Dictionary) -> void:
 	if bm.albedo_texture != null:
 		sm.set_shader_parameter("tex_albedo", bm.albedo_texture)

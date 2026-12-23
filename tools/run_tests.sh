@@ -149,6 +149,7 @@ step "6b. Wypiekanie GLB → .scn (tekstury VRAM) i porównanie"
    --content mwg_synthtown.esm --content mwg_synthtown_patch.esp --content mwg_synthtown_patch2.esp \
    --cell Synthville --out "$OUT" --bake-godot "$GODOT" --bake-project "$ROOT/godot" | grep -E "Wypiekanie|Gotowe")
 run_gd test_bake.gd --data="$OUT"
+run_gd test_terrain_preload.gd --data="$OUT"
 # przyrostowo: bez zmian → nic do wypiekania; po zmianie tekstury → ponownie tylko modele, które jej używają
 BAKE=(--data "$DATA" --archive "$DATA/synth.bsa" --content mwg_synthtown.esm --content mwg_synthtown_patch.esp
       --content mwg_synthtown_patch2.esp --cell Synthville --out "$OUT" --bake-godot "$GODOT" --bake-project "$ROOT/godot")

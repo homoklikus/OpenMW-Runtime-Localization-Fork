@@ -784,6 +784,7 @@ func _exit_tree() -> void:
 	audio_record_save()
 	if models != null:
 		models.drain_prefetch()
+	MWTerrain.finish_jobs()
 	if builder != null and builder.actors != null:
 		builder.actors.finish_warm()
 	if lua_host != null:
@@ -4367,9 +4368,39 @@ func _pipeline_compilations() -> int:
 		n += RenderingServer.get_rendering_info(k)
 	return n
 
+## Odmiany shaderów modeli narysowane raz pod pierwszym ekranem wczytywania (MWLit.warm_materials, poświata zaklęć).
+var _warm_node: Node3D = null
+var _warm_done := false
+func _warm_shaders() -> void:
+	if _warm_done or arg("warm-shaders", "1") == "0" or not MWGamma.active() or DisplayServer.get_name() == "headless":
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	_warm_done = true
+	var glow := preload("res://scripts/mw/mw_glow.gd")
+	var mats: Array = preload("res://scripts/mw/mw_lit.gd").warm_materials(preload("res://scripts/mw/mw_fog_effect.gd").in_use)
+	for cull_off in [false, true]:
+		var gm := ShaderMaterial.new()
+		gm.shader = glow._shader(cull_off)
+		mats.append(gm)
+	_warm_node = Node3D.new()
+	_warm_node.name = "ShaderWarmup"
+	for i in mats.size():
+		var mi := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(0.002, 0.002)
+		mi.mesh = q
+		mi.material_override = mats[i]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mi.position = Vector3(0.004 * (i - mats.size() / 2), 0, -0.5)
+		_warm_node.add_child(mi)
+	cam.add_child(_warm_node)
+
 func _begin_reveal(fade: bool) -> void:
 	if loading == null:
 		return
+	_warm_shaders()
 	if _reveal.is_empty():
 		loading.loading_on()
 		loading.hold()                       # zamrożona klatka zasłania scenę, także przy szybkim ładowaniu
@@ -4402,6 +4433,9 @@ func _update_reveal() -> void:
 		push_warning("Odsłonięcie świata po %d klatkach bez pełnej gotowości (potoki: %d)" % [_reveal.frames, _reveal.pipelines])
 	var fade := bool(_reveal.fade)
 	reveal_frames_last = int(_reveal.frames)
+	if is_instance_valid(_warm_node):
+		_warm_node.queue_free()
+		_warm_node = null
 	_reveal = {}
 	if loading != null:
 		loading.loading_off()
@@ -4472,7 +4506,9 @@ func _update_streaming(_force: bool) -> void:
 	for key in todo:
 		_load(key)
 		if loading != null:
+			var tdr := Time.get_ticks_usec()
 			loading.increase_progress()
+			LoadProf.add("load.progress_draw", Time.get_ticks_usec() - tdr)
 	if navmesh != null and todo.size() > 1:
 		var tn := Time.get_ticks_usec()
 		navmesh.end_batch(loaded.size() > todo.size())     # pierwsze wczytanie (ekran wczytywania) – od razu
@@ -4508,12 +4544,24 @@ var _prefetch_doors := {}            # klucz komórki → [węzły drzwi z celem
 var _prefetch_door_done := {}        # klucze celów już zleconych
 var _prefetch_door_frame := 0
 var _prefetch_models = null
+var _prefetch_flora: Array = []      # modele roślinności tych komórek
+var _prefetch_npcs: Array = []       # rekordy NPC komórek zleconych do wczytania z wyprzedzeniem
 func _prefetch_tick() -> void:
 	if models == null or arg("preload", "1") == "0" or not bool(settings.get("preload", true)):
 		return
 	if _prefetch_models == null:
 		_prefetch_models = arg("preload-models", str(settings.get("preload_models", true))).to_lower() in ["1", "true"]
 	models.pump_prefetch()
+	if not models.finish_one_prefetch() and not _prefetch_flora.is_empty() and builder != null and builder.flora != null:
+		var fg: String = _prefetch_flora.pop_front()
+		models.prefetch(fg)
+		if models.is_pending(fg):
+			_prefetch_flora.append(fg)           # jeszcze w tle – następna próba w kolejnej klatce
+		else:
+			builder.flora.prepare_model(fg)
+	if not _prefetch_npcs.is_empty() and builder != null and builder.actors != null and models.pending_count() < PREFETCH_MAX_PENDING:
+		for glb in builder.actors.npc_model_list(String(_prefetch_npcs.pop_front())):      # jeden NPC na klatkę
+			models.prefetch(glb)
 	var g := MWCoords.cell_of(player.global_position)
 	if interior.is_empty() and g != _prefetch_cell:
 		_prefetch_cell = g
@@ -4541,8 +4589,16 @@ func _prefetch_tick() -> void:
 		for r0 in c.get("refs", []):
 			var o: Dictionary = db.get_object(String(r0.get("base", "")))
 			var glb := String(o.get("glb", ""))
-			if not glb.is_empty() and o.get("glb_ok") != false:
+			if String(o.get("type", "")) == "NPC_":
+				_prefetch_npcs.append(String(r0.get("base", "")))
+			elif not glb.is_empty() and o.get("glb_ok") != false:
 				models.prefetch(glb)
+	if not c.get("interior", false) and _prefetch_models and builder != null and builder.flora != null:
+		for fm in builder.flora.cell_models(pk):
+			if not _prefetch_flora.has(fm):
+				_prefetch_flora.append(fm)
+	if not c.get("interior", false) and c.get("terrain") != null:
+		MWTerrain.preload_async(db.get_terrain(c["terrain"]), db.data_root)
 	LoadProf.add("prefetch.cell", Time.get_ticks_usec() - tp)
 
 func _prefetch_door_scan() -> void:

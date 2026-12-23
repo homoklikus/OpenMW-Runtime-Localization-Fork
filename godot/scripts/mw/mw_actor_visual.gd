@@ -458,6 +458,30 @@ func npc_library_setup(kind: String, skel_glb: String, anims: Dictionary, fp: bo
 		lib_key += "|add"
 	return [lib_key, doc_paths]
 
+## Modele NPC (szkielet i części ciała z ekwipunkiem z rekordu) do wczytania w tle przed wejściem do komórki. Bez
+## identyfikatora obiektu: nie tworzy inwentarza w stanie gry; zmieniony ekwipunek doczytuje się jak dotąd.
+func npc_model_list(npc_id: String) -> Array:
+	var npc := record("npc", npc_id)
+	if npc.is_empty() or not available():
+		return []
+	var race := record("race", String(npc.get("race", "")))
+	var female := bool(npc.get("female", false))
+	var kind := "beast" if bool(race.get("beast", false)) else ("female" if female else "male")
+	var skels: Dictionary = (records_index().get("actor", {}) as Dictionary).get("skeletons", {})
+	var keep := [last_slots, last_glow, stats.equipped]
+	var out := [String(skels.get(kind, skels.get("male", "")))]
+	var parts := npc_parts(npc, female)
+	for prt in parts:
+		out.append(String(parts[prt]))
+	if last_slots.has(16) and String(last_slots[16].kind) == "weapon" and db != null:
+		var wo: Dictionary = db.get_object(String(last_slots[16].rec.get("id", "")))
+		if bool(wo.get("glb_ok", true)):
+			out.append(String(wo.get("glb", "")))
+	last_slots = keep[0]
+	last_glow = keep[1]
+	stats.equipped = keep[2]
+	return out.filter(func(g): return not String(g).is_empty())
+
 func anim_library(key: String, docs: Array, sk: Skeleton3D, prefix := "Skeleton", targets := {}) -> AnimationLibrary:
 	if _libs.has(key):
 		return _libs[key]

@@ -29,9 +29,8 @@ local function snapshot(n)
   local d = {}
   for _, id in ipairs({ 'health', 'magicka', 'fatigue' }) do
     local st = S.dynamic[id](n)
-    -- bieżąca kondycja regeneruje się co klatkę (czas zależny od tempa klatek) – z dokładnością do 10
-    local cur = id == 'fatigue' and math.floor(st.current / 10 + 0.5) * 10 or st.current
-    d[id] = { st.base, cur, st.modifier }
+    -- bieżąca kondycja regeneruje się co klatkę (czas zależny od tempa klatek) – tolerancja w npcstats.json
+    d[id] = { st.base, st.current, st.modifier }
   end
   return { a = a, sk = sk, d = d, level = S.level(n).current, progress = S.level(n).progress,
     fight = { S.ai.fight(n).base, S.ai.fight(n).modifier, S.ai.fight(n).modified },

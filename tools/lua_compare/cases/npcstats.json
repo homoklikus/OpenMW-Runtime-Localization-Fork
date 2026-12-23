@@ -5,5 +5,14 @@
  "probe_custom": "npcstats_custom.lua",
  "builtin": true,
  "timeout": 90,
- "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+ "log_absent": [
+  "Can't start",
+  "failed. Lua error",
+  "SCRIPT ERROR"
+ ],
+ "tolerance": {
+  "s_before.d.fatigue.2": 3,
+  "s_after1.d.fatigue.2": 3,
+  "s_after2.d.fatigue.2": 3
+ }
 }

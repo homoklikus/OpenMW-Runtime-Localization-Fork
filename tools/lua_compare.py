@@ -438,6 +438,17 @@ def diff(work: Path, case: dict) -> dict:
     # rekordy sond: porównanie po rodzaju (kolejność wierszy sond GLOBAL/PLAYER może się przeplatać inaczej)
     ra = {r["kind"]: r["data"] for r in a.get("records", [])}
     rb = {r["kind"]: r["data"] for r in b.get("records", [])}
+    for path, tol in (case.get("tolerance") or {}).items():
+        # wartości zmieniające się z czasem (np. regeneracja): "rodzaj.pole.pole" → dopuszczalna różnica; w granicach
+        # tolerancji wartość portu zastępowana wartością OpenMW, poza nimi zostaje i jest zgłaszana jako różnica
+        kind, *keys = path.split(".")
+        x, y = ra.get(kind), rb.get(kind)
+        for key in keys[:-1]:
+            x, y = ((v.get(key) if isinstance(v, dict) else None) for v in (x, y))
+        if isinstance(x, dict) and isinstance(y, dict):
+            u, v = x.get(keys[-1]), y.get(keys[-1])
+            if all(isinstance(q, (int, float)) for q in (u, v)) and abs(u - v) <= tol:
+                y[keys[-1]] = u
     for k in sorted(set(ra) | set(rb)):
         if ra.get(k) != rb.get(k):
             diffs.append({"record": k, "openmw": ra.get(k), "openmwgodot": rb.get(k)})

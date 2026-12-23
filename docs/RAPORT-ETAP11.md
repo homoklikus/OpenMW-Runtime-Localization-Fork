@@ -1425,8 +1425,41 @@ Marsz 40 s od Seyda Neen, ta sama trasa, okno Wayland na RTX 5090:
 Długich klatek pierwszego przebiegu (1375, 907, 517 ms) nie rozłożono na części; w drugim nie wystąpiły, co pasuje
 do jednorazowej kompilacji potoków shaderów, ale nie jest to potwierdzone.
 
-### 20.5 Co zostaje w 11C
+### 20.5 Przejścia między komórkami i pierwsze uruchomienie (2026-12-23)
 
-- Patch for Purists, Tamriel Data, Tamriel Rebuilt: na komputerze nie znaleziono archiwów; potrzebny folder z nimi.
-- Długie klatki pierwszego przejścia z oknem na RTX 5090 (do 1,4 s): ustalenie przyczyny.
-- Budowa trzech komórek przy przejściu granicy.
+Przyczynę długich klatek pierwszego marszu z oknem (§ 20.4) ustalono przebiegami z pustą i rozgrzaną pamięcią
+shaderów w osobnym katalogu tymczasowym. Pamięć sterownika nie miała znaczenia (przebieg z pustą był jak ciepły), a
+kompilacje potoków były pojedyncze. Czas zajmowały shadery materiałów: Godot kompiluje odmianę przy pierwszym
+rysowaniu, ok. 0,6 s na RTX 5090, więc grę zatrzymywała np. pierwsza kolcza zbroja albo głowa Argonianina.
+
+- W 7369 modelach danych gry jest 17 odmian shadera `MWLit`. Rysowane są raz pod pierwszym ekranem wczytywania,
+  razem z poświatą zaklęć (`main._warm_shaders`, wyłącznik `--warm-shaders=0`).
+- Wczytywanie z wyprzedzeniem obejmuje teraz szkielety i części ciała NPC, ich broń oraz roślinność. Materiały
+  gotowe są przed wejściem do komórki, po jednym modelu na klatkę.
+- Teren: siatka, kolizja i obrazy warstw liczone w wątku (`MWTerrain.preload_async`); wynik jak przy budowie na
+  miejscu (`test_terrain_preload.gd`, kolizja z tolerancją 0,1 mm).
+
+Czas wczytania trzech komórek przy przejściu granicy, okno Wayland na RTX 5090, ta sama trasa, 5 przejść:
+
+| | Przed | Po |
+|---|---|---|
+| Pusta pamięć shaderów | 169–1264 ms | 98–164 ms |
+| Rozgrzana | 174–339 ms | 83–168 ms |
+
+Pomiary „po” wykonano, gdy na komputerze działały też inne zadania (obciążenie ok. 7 na 16 wątków). Przygotowanie
+shaderów nie zmienia mediany klatki: na przemian z nim i bez niego 14,5 / 20,0 / 14,6 / 14,2 ms.
+
+Zostaje: przy pustej pamięci shaderów jedna klatka 544 ms w trakcie marszu, bez ustalonej przyczyny. Dłuższe
+(1,4 i 0,6 s) wypadają na samym starcie.
+
+Weryfikacja: regresja w chmurze G2 211/212 (przygotowanie shaderów dołączone w trakcie, przed testami z oknem –
+tylko one go używają). Niezaliczony `lua_compare npcstats`: sonda zaokrąglała regenerującą się kondycję do dziesiątek,
+a wartość wynosi ok. 106 (OpenMW 106,0, port 106,1), więc o wyniku decydowała jedna klatka. Sonda podaje teraz dokładną wartość z
+tolerancją 3 (nowy klucz `tolerance` w `tools/lua_compare.py`); po poprawce 5/5. Całej regresji potem nie
+powtarzano – zmieniono tylko sondę i narzędzie porównania. Dane gry: teren 6/6 komórek, zestaw modów 7/7 i 7/7,
+Wayfinder w oknie na RTX 5090 46/46, 27/27, 13/13, 0 wycieków.
+
+### 20.6 Co zostaje w 11C
+
+- Patch for Purists, Tamriel Data, Tamriel Rebuilt: potrzebny folder z archiwami (użytkownik poza domem).
+- Klatka 544 ms przy pustej pamięci shaderów.
