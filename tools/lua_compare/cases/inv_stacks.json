@@ -1,0 +1,10 @@
+{
+ "name": "inv_stacks",
+ "description": "Audyt 2026-12 (2): założona sztuka jako osobny obiekt (unstack/restack) u gracza i NPC – getAll, count, getEquipment, hasEquipped, usuwanie sztuki założonej i reszty; remove/moveInto/teleport/split na pojemniku bez resolve().",
+ "probe": "inv_stacks_global.lua",
+ "probe_player": "inv_stacks_actor.lua",
+ "probe_custom": "inv_stacks_actor.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+}

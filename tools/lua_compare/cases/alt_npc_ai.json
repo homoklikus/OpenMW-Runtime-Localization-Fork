@@ -1,0 +1,14 @@
+{
+ "name": "alt_npc_ai",
+ "description": "Audyt 2026-12 (7): alternatywa dla fx_npc_ai – czary postawy i AI nałożone na Fargotha przez Lua (Uspokojenie, Demoralizacja, Szał, Zebranie, Urok, wariant stworzeń na NPC): Fight/Flee/Alarm/Hello i postawa w trakcie i po końcu (--real-cfg).",
+ "probe": "alt_npc_ai_global.lua",
+ "probe_custom": "alt_npc_ai_custom.lua",
+ "probe_player": "alt_npc_ai_player.lua",
+ "builtin": true,
+ "timeout": 240,
+ "log_absent": [
+  "Can't start",
+  "failed. Lua error",
+  "SCRIPT ERROR"
+ ]
+}

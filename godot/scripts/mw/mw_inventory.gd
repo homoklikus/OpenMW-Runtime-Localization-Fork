@@ -256,6 +256,30 @@ func resolve_id(sid: String, items: Array, id: String) -> String:
 				any = String(e.id)
 	return any
 
+## Sloty, w których setEquipment (po recordId albo tym samym obiekcie) powtórzył sztukę z wcześniejszego slotu: w OpenMW
+## findInInventory zwraca wtedy już założony obiekt i oba sloty wskazują jedną sztukę.
+func same_slots(sid: String) -> Array:
+	var ws := _worn_slots(sid)
+	var marked := []
+	if sid == "player":
+		for s in ws:
+			if ws[s] is Dictionary and bool((ws[s] as Dictionary).get("same", false)):
+				marked.append(str(s))
+	elif state != null and state.get("actors") is Dictionary and state.actors.get(sid) is Dictionary:
+		for s in (state.actors[sid] as Dictionary).get("equip_same", []):
+			if ws.has(str(s)):
+				marked.append(str(s))
+	if marked.is_empty():
+		return marked
+	var main_ids := {}                          # pierwszy slot zdjęty – drugi trzyma już zwykłą sztukę
+	for s in ws:
+		if not str(s) in marked:
+			main_ids[_worn_id(ws[s])] = true
+	return marked.filter(func(s): return main_ids.has(_worn_id(ws[s])))
+
+static func _worn_id(v) -> String:
+	return String(v.get("id", "")) if v is Dictionary else String(v)
+
 ## Stosy po zmianie ekwipunku albo zawartości: InventoryStore::equip (unstack – założona sztuka osobno, reszta
 ## w nowym stosie) i unequipSlot (restack – zdjęty przedmiot wraca do pasującego stosu, jego obiekt znika).
 func sync_stacks(sid: String) -> void:
@@ -264,7 +288,10 @@ func sync_stacks(sid: String) -> void:
 	var items := (state.inventory(sid) as Array).duplicate(true)
 	var changed := false
 	var ws := _worn_slots(sid)
+	var same := same_slots(sid)
 	for sl in ws.keys():
+		if str(sl) in same:
+			continue
 		var wid := String(ws[sl].get("id", "")) if ws[sl] is Dictionary else String(ws[sl])
 		for e in items:
 			if e.id == wid and int(e.count) > 1 and not is_scripted(wid) and not _stays_stacked(wid):
@@ -277,6 +304,9 @@ func sync_stacks(sid: String) -> void:
 				_rename(e, nid)
 				_move_charge(sid, wid, nid)
 				_set_worn(sid, sl, nid)
+				for sl2 in same:                    # drugi slot z tą samą sztuką
+					if ws.has(sl2) and _worn_id(ws[sl2]) == wid:
+						_set_worn(sid, sl2, nid)
 				var ne := _new_entry(items, wid, rest)
 				if bool(e.get("restock", false)):
 					ne["restock"] = true
@@ -466,6 +496,17 @@ func contents(sid: String, rec: Dictionary) -> Array:
 	if state != null and state.has_inventory(sid):
 		return (state.inventory(sid) as Array).duplicate(true)
 	return base_contents(rec, sid)
+
+## Class::showsInInventory: światła bez flagi Carry i szata wilkołaka nie są przedmiotami ekwipunku.
+func shows_in_inventory(id: String) -> bool:
+	var it := item(id)
+	if it.is_empty() or String(it.id) == "werewolfrobe":
+		return false
+	return String(it.kind) != "light" or bool((it.rec as Dictionary).get("carry", false))
+
+## ContainerStore::hasVisibleItems
+func has_visible_items(sid: String, rec: Dictionary) -> bool:
+	return contents(sid, rec).any(func(e): return int(e.count) > 0 and shows_in_inventory(String(e.id)))
 
 ## Przedmioty posortowane jak w ContainerStore (wg typu, w obrębie typu – kolejność w inwentarzu).
 func ordered(items: Array) -> Array:

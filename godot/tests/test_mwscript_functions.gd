@@ -231,5 +231,14 @@ func _run() -> void:
 	await _frames(3)
 	check(call_("synth_villager", "getforcerun") == 1.0 and call_(null, "getwerewolfkills") == 2.0, "odczyt: ForceRun, GetWerewolfKills")
 	var rep: Dictionary = vm.report()
+	# funkcje wykryte porównaniem statystycznym audytu 2026-12 jako nieobsługiwane albo bez gracza
+	var ai_rec: Dictionary = main.builder.actors.record("npc", "player").get("ai", {})
+	for k in ["fight", "hello", "flee", "alarm"]:
+		check(call_("player", "get" + k) == float(ai_rec.get(k, 0)), "Get%s gracza z rekordu" % k)
+	check(call_("player", "getarmortype", [["num", 8.0]]) == -1.0, "GetArmorType: pusty slot −1")
+	check(call_("player", "repairedonme", [s_("synth_sword")]) == 0.0, "RepairedOnMe 0")
+	for k in ["getarmortype", "dropsoulgem", "repairedonme", "skipanim", "reloadlua"]:
+		check(not vm.unsupported.has(k), "%s obsługiwane" % k)
+
 	print("RESULT ", JSON.stringify({"checks": checks, "failures": failures, "unsupported": rep.unsupported}))
 	quit(1 if failures.size() > 0 else 0)

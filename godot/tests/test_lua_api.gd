@@ -194,6 +194,18 @@ func _run() -> void:
 	check(hs is Array and hs[0] == true and hs[1] == true and hs[2] == false, "addScript/hasScript; skrypt bez CUSTOM – błąd (%s)" % [hs])
 	await _frames(3)
 	check(_logged("custom") == ["x@synth_guard"], "onInit(initData) skryptu CUSTOM (%s)" % [_logged("custom")])
+	# nowy, jeszcze nieumieszczony aktor: kontener powstaje w addScript, interfejsy wbudowane już są
+	var nid := String(G("local w = require('openmw.world'); MWG_P = w.createObject('synth_guard', 1); MWG_P:addScript('scripts/mwgtest/custom.lua', {value = 'p'}); return MWG_P.id"))
+	var ltypes: Dictionary = main.lua_host.runtime.save().get("local_types", {})
+	check(ltypes.values().any(func(t): return String(t[1]) == "synth_guard" and String(t[0]) == "NPC") and ltypes.size() == (main.lua_host.runtime.save().get("locals", {}) as Dictionary).size(),
+		"zapis: typ każdego obiektu ze skryptami, także nieumieszczonego (%s, %s)" % [nid, ltypes])
+	G("MWG_P:remove(); MWG_P = nil")
+	await _frames(2)
+	logbuf = PackedStringArray(Array(logbuf).filter(func(l): return not String(l).contains("p@synth_guard")))
+	G("local w = require('openmw.world'); MWG_N = w.createObject('synth_guard', 1); MWG_N:addScript('scripts/mwgtest/custom.lua', {value = 'n'}); MWG_N:teleport(w.players[1].cell, w.players[1].position + require('openmw.util').vector3(0, 200, 0))")
+	await _frames(5)
+	check(_logged("custom") == ["x@synth_guard", "n@synth_guard"], "addScript przed teleport: interfaces.AI (%s)" % [_logged("custom")])
+	G("MWG_N:remove()")
 	G(code_obj + "o:removeScript('scripts/mwgtest/custom.lua')")
 	check(G(code_obj + "return o:hasScript('scripts/mwgtest/custom.lua')") == false, "removeScript")
 	# --- enabled: wyłączenie → nieaktywny (onInactive) ----------------------------------------------------------

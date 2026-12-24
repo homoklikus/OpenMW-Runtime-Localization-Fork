@@ -184,6 +184,11 @@ step "6d. Aktorzy (NPC z części ciała, skinning, lustro lewej strony, animacj
 run_gd test_actors.gd --data="$WORK/actors_out"
 # etap 11: dodatkowe źródła animacji; profil z modami bez zasobów (tylko świat) – zasoby z katalogu bazy
 rm -rf "$WORK/actors_profile" && mkdir -p "$WORK/actors_profile" && cp -r "$WORK/actors_out/world" "$WORK/actors_profile/"
+run_gd test_equipped_light.gd --data="$WORK/actors_out"
+run_gd test_root_travel.gd --data="$WORK/actors_out"
+run_gd test_head_anim.gd --data="$WORK/actors_out" --project="$WORK/project_head" --pos=2300,2400,900 --scripts=0
+run_gd test_cell_ahead.gd --data="$WORK/actors_out" --project="$WORK/project_ahead" --pos=2300,2400,900 --scripts=0
+run_gd test_seed.gd --data="$WORK/actors_out" --project="$WORK/project_seed" --pos=2300,2400,900 --scripts=0 --seed=7
 run_gd test_additional_anims.gd --data="$WORK/actors_out" --profile="$WORK/actors_profile"
 # start gry: syntetyczne filmy Theora (zamiast Binka z gry) – 1 s, logo Morrowinda bez dźwięku jak mw_logo.bik
 if command -v ffmpeg >/dev/null 2>&1; then
@@ -355,6 +360,8 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
   # mysz, pad, tryb Static, przejścia, perspektywa, strony ustawień Lua; jednokrotne wykonanie mechanik
   run_gd test_lua_controls.gd --data="$WORK/lua_out" --project="$WORK/project_lua_ctl" --saves="$WORK/lua_ctl_saves" \
     --pos=2300,2400,900 --lua-data="$LT" --lua-scripts="$LT/mwgtest.omwscripts"
+  run_gd test_lua_creature_controls.gd --data="$WORK/lua_out" --project="$WORK/project_lua_crea" --saves="$WORK/lua_crea_saves" \
+    --pos=2300,2400,900 --lua-data="$LT" --lua-scripts="$LT/mwgtest.omwscripts"
   # blok B: walka (combat/local.lua – I.Combat, zdarzenie Hit, Actor._onHit), animacje (kolejka, VFX, _onPlayAnimation),
   # zdarzenia actorcontroller/globalcontroller, MWScript PlayGroup na kolejce animacji
   LC="$ROOT/godot/tests/data/lua_combat"
@@ -455,6 +462,8 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
         lua_cmp modset 121 "osiem modów Lua naraz"; }
     lua_cmp types_d 101 "Door.dest*, Lockable klucz/pułapka, Container, dusza, gracz: przestępstwa, teleportacja, znak, tematy (blok D)"
     lua_cmp audit_objects 103 "tożsamość obiektów utworzonych z Lua, owner (audyt 2026-12)"
+    lua_cmp inv_stacks 122 "ekwipunek aktora i stosy: założone sztuki jako osobne obiekty, remove/moveInto, pojemniki (audyt 2026-12)"
+    lua_cmp switches 124 "NightDaySwitch, HerbalismSwitch: węzły, zbieranie roślin (audyt 2026-12)"
     lua_cmp audit_respawn 105 "odradzanie: zwłoki, NPC, listy stworzeń, pojemniki (audyt 2026-12)"
     # openmw.ambient z nagraniem dźwięku obu silników (OpenAL „wave” / AudioEffectRecord) i music.lua
     if GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_amb" --case ambient --omw "$OMW" --display 89 \

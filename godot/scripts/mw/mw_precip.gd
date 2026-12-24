@@ -96,7 +96,6 @@ func set_weather(r: Dictionary, light: Color) -> void:
 			Color(light.r, light.g, light.b, alpha * 0.6))
 	_set_effect(String(r.get("particle_effect_path", "")))
 	is_storm = bool(r.get("is_storm", false))
-	_light_effect(light, alpha)
 	storm_dir = r.get("storm_dir", Vector3(0, 1, 0))
 	if not rain:
 		pos.clear()
@@ -158,12 +157,20 @@ func _set_effect(path: String) -> void:
 ## Oświetlenie cząsteczek pogody jak w OpenMW 0.51: system cząsteczek ma kolory wierzchołków, więc materiał NIF
 ## dostaje colorMode = AMBIENT_AND_DIFFUSE (nifloader.cpp, applyDrawableProperties(…, true)) – kolor cząsteczki
 ## zastępuje ambient i diffuse materiału (także diffuse = (0, 0, 0, alfa) z AlphaFadera); SkyManager zostawia
-## tylko słońce (simpleLighting: endLight = 0). Kolor ≈ kolor cząsteczki × (otoczenie + słońce) + emissive NIF,
-## przybliżony bez oświetlenia Godota (liniowe światło portu przyciemniało płatki ~3×): ten sam mnożnik światła co
-## deszcz (`light` = otoczenie + słońce / 2 z mw_environment), alfa × alfa opadów (WeatherAlphaOperator).
-## Materiał z konwertera (mw_material); starsze dane – emissive 0. Wcześniej (do etapu 10) pełna jasność
-## niezależnie od pory dnia i pogody.
-func _light_effect(light: Color, a: float) -> void:
+## tylko słońce (simpleLighting: endLight = 0): kolor = kolor cząsteczki × (otoczenie + słońce × N·L) + emissive NIF.
+## NifOsg::ParticleSystem::drawImplementation: jedna normalna (0,3; 0,3; 0,3) dla całego systemu, w układzie jego
+## węzła – N·L zależy więc od obrotu węzła w NIF i obrotu efektu w kierunek burzy, nie od kamery ani cząsteczki.
+## Liczone tu, bez oświetlenia Godota; alfa × alfa opadów (WeatherAlphaOperator). Materiał z konwertera (mw_material).
+var sun_color := Color.BLACK
+var ambient_color := Color.WHITE
+var sun_dir_mw := Vector3(0, 0, 1)            # kierunek DO światła (układ MW)
+const PARTICLE_NORMAL := Vector3(0.57735, 0.57735, -0.57735)      # (1, 1, 1) / √3 układu węzła MW → (x, z, −y) Godota
+
+func particle_lambert(b: Basis) -> float:
+	var l := Vector3(sun_dir_mw.x, sun_dir_mw.z, -sun_dir_mw.y)
+	return clampf((b.orthonormalized() * PARTICLE_NORMAL).dot(l), 0.0, 1.0)
+
+func _light_effect(a: float) -> void:
 	if effect_node == null:
 		return
 	for cp in effect_node.find_children("*", "CPUParticles3D", true, false):
@@ -173,6 +180,8 @@ func _light_effect(light: Color, a: float) -> void:
 			continue
 		var m: Dictionary = cp.get_meta("mw_material", {})
 		var me: Array = m.get("emissive", [0.0, 0.0, 0.0])
+		var k := particle_lambert((cp as Node3D).global_basis)
+		var light := ambient_color + sun_color * k
 		preload("res://scripts/mw/mw_lit.gd").set_color(mat,
 			Color(minf(light.r + me[0], 1.0), minf(light.g + me[1], 1.0), minf(light.b + me[2], 1.0), a))
 
@@ -202,6 +211,7 @@ func _process(dt: float) -> void:
 		var from := Vector3(-1, 0, 0) if effect_path == "meshes/blizzard.nif" else Vector3(0, 1, 0)
 		var a := atan2(from.x, from.y) - atan2(storm_dir.x, storm_dir.y)
 		effect_node.basis = Basis(Vector3.UP, a)
+	_light_effect(alpha)                      # po obrocie efektu
 	if not rain:
 		_prev_cam = cam_mw
 		_mm.multimesh.visible_instance_count = 0

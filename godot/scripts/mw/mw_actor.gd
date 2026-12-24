@@ -43,6 +43,7 @@ var _air_time := 0.0
 ## Ruch z animacji (CharacterController: movementFromAnimation): chwilowe tempo przesunięcia korzenia grupy
 ## ruchu względem średniego (calcAnimVelocity) – np. pływak przyspiesza przy wyrzucie rąk, zwalnia w ślizgu.
 var anim_move_factor := 1.0
+var anim_owed := NAN              # droga korzenia animacji do przebycia (m); NAN – nieużywana (MWAi._root_travel)
 ## Ruch z animacji poza chodem (atak, trafienie, powalenie, bezczynność): przesunięcie do wykonania (m, układ aktora)
 ## i czy animacja całego ciała zastępuje zamierzony ruch (isMovementAnimationControlled).
 var anim_shift := Vector3.ZERO
@@ -206,6 +207,15 @@ func _adjust_position() -> void:
 
 ## Ruch z bieżących intencji (wspólny dla wszystkich aktorów).
 func step(delta: float) -> void:
+	if not is_nan(anim_owed) and move_input != Vector2.ZERO:
+		# spłata drogi z animacji: najwyżej tyle, ile zostało (kilka kroków fizyki na klatkę obrazu)
+		var v := (levitate_speed if levitate else (swim_speed if swimming else (run_speed if want_run else walk_speed))) \
+				* minf(move_input.length(), 1.0) * (0.75 if absf(move_input.x) > absf(move_input.y) * 2.0 else 1.0)
+		var way := v * anim_move_factor * delta
+		if absf(way) > absf(anim_owed) and v * delta > 1e-6:
+			anim_move_factor = anim_owed / (v * delta)
+			way = anim_owed
+		anim_owed -= way
 	_step(delta)
 
 ## MovementSolver::move: w burzy (isInStorm, na zewnątrz) prędkość × (1 + fStromWalkMult × cos kąta do kierunku wiatru).

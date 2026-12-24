@@ -1012,10 +1012,10 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 				"modpcfacrep", "getpcfacrep", "setpcfacrep":
 			return _faction_call(fname, ref, args, c)
 		"getfight", "gethello", "getflee", "getalarm":
-			var wa := _who(ref, c)
+			var wa := _who_or_player(ref, c)
 			return float(_dlg().ai_setting(wa, fname.substr(3), true, false)) if not wa.is_empty() else 0.0
 		"setfight", "sethello", "setflee", "setalarm", "modfight", "modhello", "modflee", "modalarm":
-			var wm := _who(ref, c)
+			var wm := _who_or_player(ref, c)
 			if not wm.is_empty():
 				var key := fname.substr(3)
 				var nv := int(_num(args, 0, c))
@@ -1672,6 +1672,43 @@ func _world_function(fname: String, ref, args: Array, c: Ctx):
 					inv.remove(String(fr.sid), fr.get("rec", {}), String(e.id), 1)
 					break
 			return null
+		"dropsoulgem":
+			# OpDropSoulGem: pierwszy przedmiot z tą duszą – jedna sztuka na ziemię
+			var td := _target(ref, c)
+			var fd := _fighter(td)
+			if fd.is_empty():
+				return null
+			var ds := _str(args, 0).to_lower()
+			for e in m.interaction.inventory.contents(String(fd.sid), fd.get("rec", {})):
+				if String(e.id).contains("@") and String(e.id).to_lower().get_slice("@", 1) == ds:
+					return _drop(td, String(e.id), 1, c)
+			return null
+		"getarmortype":
+			# OpGetArmorType: 0 lekka, 1 średnia, 2 ciężka; pusty slot albo nie zbroja −1
+			var ga := _fighter(_target(ref, c))
+			var loc := int(_num(args, 0, c))
+			if loc < 0 or loc > 10:
+				_fail(c, "%s: GetArmorType – armor index out of range" % c.scr)
+				return null
+			var piece: Dictionary = m.combat.equipment(ga).get([0, 1, 3, 4, 2, 7, 5, 6, 17, 5, 6][loc], {}) if not ga.is_empty() else {}
+			if String(piece.get("kind", "")) != "armor":
+				return -1.0
+			return float({21: 0, 2: 1, 3: 2}.get(int(m.combat.armor_skill(piece.rec)), -1))
+		"repairedonme":
+			return 0.0                                   # celowo bez działania, jak w oryginale
+		"skipanim":
+			var sk := _target(ref, c)
+			if m.get("lua_host") != null and not sk.is_empty():
+				var sap: AnimationPlayer = m.lua_host.ext._anim_player(String(sk.sid))
+				if sap != null:
+					var sla = preload("res://scripts/mw/mw_anim_layers.gd").of(sap)
+					sla.skip_frame = true
+					sla._register()
+			return null
+		"reloadlua":
+			if m.get("lua_host") != null and m.lua_host.enabled:
+				m.lua_host.reload_requested = true
+			return null
 		"hasitemequipped":
 			var fe := _fighter(_target(ref, c))
 			if fe.is_empty():
@@ -2076,6 +2113,13 @@ func _who(ref, c: Ctx) -> Dictionary:
 		return {}
 	return {"sid": String(t.sid), "base": base, "node": null, "npc": npc, "rec": rec,
 		"script": String(rec.get("script", "")).to_lower()}
+
+## Jak _who, ale także gracz: Npc::ensureCustomData bierze jego ustawienia AI z rekordu „player” (Fight, Hello, Flee, Alarm).
+func _who_or_player(ref, c: Ctx) -> Dictionary:
+	var w := _who(ref, c)
+	if w.is_empty() and String(_target(ref, c).get("sid", "")) == "player":
+		return {"sid": "player", "base": "player", "node": game.main.player, "npc": true, "rec": records.record("npc", "player"), "script": ""}
+	return w
 
 ## Frakcje gracza (statsextensions.cpp): bez argumentu frakcji – frakcja rozmówcy/obiektu skryptu.
 ## ModPCFacRep/SetPCFacRep: najpierw wartość, potem opcjonalnie frakcja; reputacja we frakcji niezależna od członkostwa.

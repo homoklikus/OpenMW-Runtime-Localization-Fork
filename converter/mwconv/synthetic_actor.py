@@ -162,6 +162,26 @@ def make_rigid(name: str, size, center) -> bytes:
     return nb.to_bytes()
 
 
+def make_head(name: str, size, center) -> bytes:
+    """Głowa z morfami mówienia i mrugania jak głowy gry: Talk 0–1,333 s, Blink 1,4–2,0 s na jednej osi czasu."""
+    nb = NifBuilder()
+    root = nb.add("NiNode", name=name)
+    tk = nb.add("NiTextKeyExtraData", keys=[(0.0, "Talk: Start"), (1.3333334, "Talk: Stop"), (1.4, "Blink: Start"), (2.0, "Blink: Stop")])
+    nb.set(root, extra=tk)
+    sh = _shape(nb, "Tri " + name, size, center)
+    V, _N, _UV, _T = box(size, center)
+    jaw, lid = np.zeros_like(V), np.zeros_like(V)
+    jaw[:, 2] = np.where(V[:, 2] < center[2], -4.0, 0.0)          # żuchwa w dół
+    lid[:, 1] = np.where(V[:, 2] > center[2], 1.0, 0.0)
+    md = nb.add("NiMorphData", morphs=[
+        {"keys": {"interp": 1, "times": [0.0], "values": [[1.0]]}, "vertices": V},
+        {"keys": {"interp": 1, "times": [0.0, 1.3333334, 1.4, 2.0], "values": [[0.0], [1.0], [0.0], [0.0]]}, "vertices": jaw},
+        {"keys": {"interp": 1, "times": [0.0, 1.4, 1.7, 2.0], "values": [[0.0], [0.0], [1.0], [0.0]]}, "vertices": lid}])
+    nb.set(sh, controller=nb.add("NiGeomMorpherController", target=sh, data=md, stop=2.0))
+    nb.set(root, children=[sh])
+    return nb.to_bytes()
+
+
 def make_wolf_skin(first_person: bool = False) -> bytes:
     """Skóra wilkołaka (jak meshes/wolf/skin.nif): szkielet Bip01 z kształtami – tułów ze skinningiem i sztywny
     pysk na węźle „Head” (3. osoba) albo pazury ze skinningiem na dłoniach (1. osoba)."""
@@ -224,9 +244,9 @@ MODELS = {
     "meshes/b/b_n_synth_m_skins.nif": lambda: make_skins(False),
     "meshes/b/b_n_synth_f_chest.nif": lambda: make_skins(True),
     "meshes/b/b_n_synth_m_forearm.nif": lambda: make_rigid("B_N_Synth_M_Forearm", (25, 8, 8), (12.5, 0, 0)),
-    "meshes/b/b_n_synth_m_head_01.nif": lambda: make_rigid("B_N_Synth_M_Head_01", (18, 18, 22), (0, 0, 11)),
+    "meshes/b/b_n_synth_m_head_01.nif": lambda: make_head("B_N_Synth_M_Head_01", (18, 18, 22), (0, 0, 11)),
     "meshes/b/b_n_synth_m_hair_01.nif": lambda: make_rigid("B_N_Synth_M_Hair_01", (20, 20, 6), (0, 0, 24)),
-    "meshes/b/b_n_synth_m_head_02.nif": lambda: make_rigid("B_N_Synth_M_Head_02", (16, 20, 24), (0, 0, 12)),
+    "meshes/b/b_n_synth_m_head_02.nif": lambda: make_head("B_N_Synth_M_Head_02", (16, 20, 24), (0, 0, 12)),
     # ekwipunek (etap 2c)
     "meshes/a/a_synth_helm.nif": lambda: make_rigid("A_Synth_Helm", (26, 26, 14), (0, 0, 22)),
     "meshes/a/a_synth_cuirass.nif": lambda: make_rigid("A_Synth_Cuirass", (46, 30, 50), (0, 0, 0)),

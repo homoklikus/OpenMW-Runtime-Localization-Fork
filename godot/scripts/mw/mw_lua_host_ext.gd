@@ -4,6 +4,7 @@ extends RefCounted
 ## Każda operacja odpowiada funkcji silnika OpenMW 0.51, z której korzysta powiązanie (komentarze), i działa na
 ## stanie gry portu – bez wartości zastępczych: nieobsługiwany przypadek zwraca błąd albo nil jak OpenMW.
 
+const MWActorVisual := preload("res://scripts/mw/mw_actor_visual.gd")
 const NOPE := {"__nope": true}
 
 # --- tryby GUI ↔ nazwy OpenMW (uibindings.cpp modeToName) ------------------------------------------------
@@ -2512,14 +2513,11 @@ func _lock_op(op: String, args: Array) -> Variant:
 		main.state.ref_changed.emit(sid)
 	return null
 
-## Animation::hasAnimation: grupa istnieje, gdy źródło animacji ma klucz „<grupa>: start” (TextKeyMap::hasGroupStart).
+## Animation::hasAnimation (TextKeyMap::hasGroupStart): czy źródło animacji zna grupę.
 static func has_group_start(ap: AnimationPlayer, g: String) -> bool:
-	if ap == null or not ap.has_animation(g):
-		return false
-	for k in ap.get_animation(g).get_meta("mw_text_keys", []):
-		if String(k[1]) == "start":
-			return true
-	return false
+	# TextKeyMap::mGroups: grupa istnieje, gdy ma jakikolwiek klucz „grupa: …”. Grupy broni i czarów mają tylko „chop start”,
+	# „equip start”, „self start” – wymóg samego „start” blokował ich odtwarzanie przez Lua (NPC zastygał w zamachu)
+	return ap != null and ap.has_animation(g) and not (ap.get_animation(g).get_meta("mw_text_keys", []) as Array).is_empty()
 
 ## Animation::isLoopingAnimation bez kluczy „loop start”: grupa bazowa (bez skrótu broni) na liście pętli.
 func _group_loops(g: String) -> bool:
@@ -2531,7 +2529,7 @@ func _group_loops(g: String) -> bool:
 
 ## Grupa grana jako podstawa (AnimationPlayer – bezczynność, ruch, skok), czyli stan kontrolera postaci OpenMW.
 static func _base_anim(ap: AnimationPlayer, g: String) -> bool:
-	return g != "" and String(ap.current_animation).to_lower() == g
+	return g != "" and MWActorVisual.movement_group_of(String(ap.current_animation)).to_lower() == g
 
 func _anim_op(op: String, args: Array) -> Variant:
 	var sid := String(args[0])
@@ -2599,6 +2597,8 @@ func _anim_op(op: String, args: Array) -> Variant:
 					if not la.states.has(g):
 						if not _base_anim(ap, g):
 							return null
+						if String(ap.current_animation).to_lower() != g:     # wstęp („start” → „loop start”) przed pętlą
+							return clampf(ap.current_animation_position / maxf(ap.current_animation_length + ap.get_animation(g).length, 0.001), 0.0, 1.0)
 						var bs: Dictionary = la._reset_state(g, ap.get_animation(g).get_meta("mw_text_keys", []), "start", "stop", 0.0, true)
 						var b0 := float(bs.get("start", 0.0))
 						var b1 := float(bs.get("stop", ap.current_animation_length))
@@ -2618,7 +2618,7 @@ func _anim_op(op: String, args: Array) -> Variant:
 					return float(st.speed) if st != null else null
 				"activeGroup":
 					var ag: String = la.get_active_group(int(args[2]))
-					return ag if ag != "" else String(ap.current_animation).to_lower()   # podstawa: bezczynność, ruch
+					return ag if ag != "" else MWActorVisual.movement_group_of(String(ap.current_animation)).to_lower()   # podstawa: bezczynność, ruch
 		"anim.cancel":
 			if la.states.has(String(args[1])):
 				la.disable(String(args[1]))
@@ -2822,7 +2822,7 @@ func _dialogue_get(key: String) -> Variant:
 	var r = d.get(key.to_lower())
 	if not (r is Dictionary):
 		return null
-	return {"key": key.to_lower(), "name": String(r.get("id", key)), "type": String(r.get("type", "")),
+	return {"key": key.to_lower(), "name": String(r.get("id", key)), "type": String(r.get("type", "")), "shown": r.get("shown"),
 		"infos": r.get("infos", [])}
 
 

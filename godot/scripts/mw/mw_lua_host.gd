@@ -706,6 +706,61 @@ func inv_sid(owner: String, id: String) -> String:
 			return t if inv_alias.has(t) else "inv|%s|%s" % [owner, t]
 	return "inv|%s|%s" % [owner, id]
 
+## Założona sztuka to w OpenMW osobny obiekt (InventoryStore::equip/autoEquip → unstack); port trzyma jeden stos, więc
+## dla Lua jest dzielony: identyfikator stosu – sztuka założona (liczba 1), „…|e2” – druga założona (dwa takie same
+## pierścienie), „…|r” – reszta stosu. Amunicja i broń miotana zostają całym stosem (getEquipmentSlots: stack).
+func _worn_single(owner: String, id: String) -> int:
+	var f := _fighter(owner)
+	if f.is_empty() or main.combat == null:
+		return 0
+	var k := 0
+	var eq: Dictionary = main.combat.equipment(f)
+	var same: Array = _inv().same_slots(owner)
+	for s in eq:
+		if String(eq[s].id) == id and not _stays_stacked(eq[s]) and not same.has(str(s)):
+			k += 1
+	return k
+
+static func _stays_stacked(it: Dictionary) -> bool:
+	return String(it.get("kind", "")) == "weapon" and int((it.get("rec", {}) as Dictionary).get("weapon_type", -1)) >= 11
+
+static func inv_part(sid: String) -> String:
+	return sid.get_slice("|", 3) if sid.get_slice_count("|") > 3 else ""
+
+## Liczba sztuk obiektu Lua w ekwipunku (z podziałem stosu na sztukę założoną i resztę).
+func _inv_obj_count(sid: String) -> int:
+	var owner := sid.get_slice("|", 1)
+	var id := sid.get_slice("|", 2)
+	var part := inv_part(sid)
+	var n := _stack_count(owner, id)
+	if n <= 1:
+		return n if part == "" else 0
+	var k := mini(_worn_single(owner, id), n)
+	if k == 0:
+		return n if part == "" else 0
+	if part == "r":
+		return n - k
+	return 1 if part == "" or int(part.substr(1)) <= k else 0
+
+## Usunięcie albo przeniesienie założonej sztuki ze stosu: slot pusty, reszta stosu zostaje niezałożona.
+func _release_worn(sid: String) -> void:
+	var owner := sid.get_slice("|", 1)
+	var id := sid.get_slice("|", 2)
+	if inv_part(sid) == "r" or _stack_count(owner, id) <= 1 or _worn_single(owner, id) == 0:
+		return
+	var eq = main.player_stats().get("equipment") if owner == "player" else \
+			main.combat._actor_state(_fighter(owner)).get("equip_set")
+	if eq is Dictionary:
+		for s in (eq as Dictionary).keys():
+			var v = eq[s]
+			if String(v.get("id", "") if v is Dictionary else v) == id:
+				eq.erase(s)
+				for s2 in _inv().same_slots(owner):              # drugi slot wskazywał tę samą sztukę
+					var v2 = eq.get(s2)
+					if v2 != null and String(v2.get("id", "") if v2 is Dictionary else v2) == id:
+						eq.erase(s2)
+				return
+
 func _alias_owner(sid: String) -> String:
 	var o := String(inv_alias[sid])
 	for e in _inv_items(o):
@@ -736,7 +791,7 @@ func _resolve_arg(a: Variant) -> Variant:
 			var t := x.get_slice("|", 2)
 			for e in _inv_items(o):
 				if MWInventory.token_of(e) == t:
-					return "inv|%s|%s" % [o, e.id]
+					return "inv|%s|%s" % [o, e.id] + ("|" + inv_part(x) if inv_part(x) != "" else "")
 			return x
 		if not inv_alias.is_empty() and inv_alias.has(x):
 			var ow := _alias_owner(x)
@@ -940,8 +995,9 @@ func lua_call(op: String, args: Array) -> Variant:
 		"inv.findAll":
 			var fo := String(args[0])
 			var fr := String(args[1])
-			return _inv_items(fo).filter(func(e): return String(e.id) == fr or MWInventory.base_id(String(e.id)) == fr) \
-					.map(func(e): return inv_sid(fo, String(e.id)))
+			return _inv_list(fo, null).filter(func(x):
+				var fid := String(_resolve_arg(x)).get_slice("|", 2)
+				return fid == fr or MWInventory.base_id(fid) == fr)
 		"inv.isResolved":
 			# ContainerStore::isResolved: aktorzy – fill() przy tworzeniu (rozwiązane); pojemniki – fillNonRandom do
 			# pierwszego otwarcia/resolve (port: zawartość w stanie gry = rozwiązana)
@@ -1095,7 +1151,7 @@ func _is_deleted(sid: String) -> bool:
 	if sid.begins_with("lua#"):
 		return bool(loose.get(sid, {}).get("deleted", true))
 	if sid.begins_with("inv|"):
-		return _stack_count(sid.get_slice("|", 1), sid.get_slice("|", 2)) <= 0
+		return _inv_obj_count(sid) <= 0
 	if sid == "player":
 		return false
 	return bool(main.state.refs.get(sid, {}).get("deleted", false))
@@ -1138,7 +1194,7 @@ func _obj_info(sid: String):
 		return i
 	if sid.begins_with("inv|"):
 		var owner := sid.get_slice("|", 1)
-		var c := _stack_count(owner, sid.get_slice("|", 2))
+		var c := _inv_obj_count(sid)
 		i.count = int(pending_counts.get(sid, c))
 		i["parent"] = owner
 		i["deleted"] = c <= 0
@@ -1199,14 +1255,23 @@ func _set_count(sid: String, count: int) -> void:
 
 ## Opóźniona część removeFn: przywrócenie liczby i usunięcie (ContainerStore::remove(…, false) albo
 ## World::disable + deleteObject). Usunięcie założonego przedmiotu zdejmuje go (InventoryStore::remove).
+## ContainerStore::remove(…, resolve = true) na pojemniku jeszcze nieotwieranym: resolve() zeruje dotychczasowe obiekty
+## i wypełnia pojemnik od nowa, więc usunięcie dotyczy już nieistniejącego obiektu – zawartość jest pełna.
+func _resolve_container(owner: String) -> bool:
+	if owner == "player" or main.state.has_inventory(owner) or _type_of(owner) != "Container" or _inv() == null:
+		return false
+	main.state.set_inventory(owner, _inv().contents(owner, _owner_rec(owner)))
+	return true
+
 func _remove_apply(sid: String, n: int) -> void:
 	pending_counts.erase(sid)
 	if sid.begins_with("inv|"):
 		var owner := sid.get_slice("|", 1)
 		var id := sid.get_slice("|", 2)
-		if _stack_count(owner, id) <= 0:
+		if _inv_obj_count(sid) <= 0 or _resolve_container(owner):
 			return
 		_freeze_equipment(owner)
+		_release_worn(sid)
 		if owner == "player":
 			main.interaction.inventory.remove("player", {}, id, n)
 		else:
@@ -1253,8 +1318,10 @@ func _move_into(sid: String, dest: String, count: int, orig := "") -> void:
 		loose[sid]["deleted"] = true
 	elif sid.begins_with("inv|"):
 		var owner := sid.get_slice("|", 1)
-		_freeze_equipment(owner)
-		main.interaction.inventory.remove(owner, _owner_rec(owner) if owner != "player" else {}, id, count)
+		if not _resolve_container(owner):
+			_freeze_equipment(owner)
+			_release_worn(sid)
+			main.interaction.inventory.remove(owner, _owner_rec(owner) if owner != "player" else {}, id, count)
 	else:
 		main.state.delete_ref(sid)
 		_dirty = true
@@ -1337,11 +1404,11 @@ func _teleport(sid: String, cell_id: String, p: Array, rot, on_ground: bool) -> 
 		_dirty = true
 		runtime.object_teleported(_alias(sid))
 		return null
-	main.state.set_ref_mw(sid, pos, r0, main.script_host.ref_scale({"sid": sid, "node": n}))
-	if n != null and is_instance_valid(n):
-		(n as Node3D).global_position = MWCoords.mw_to_godot(pos)
-		if n.has_meta("mw_actor"):
-			main.script_host._place_node({"sid": sid, "node": n}, pos, r0, on_ground)   # adjustPosition(newPtr, true)
+	if n != null and is_instance_valid(n) and n.has_meta("mw_actor") and not n.get_meta("mw_disabled", false):
+		# ten sam obiekt zostaje w scenie (AI, animacja, walka trwają): zmiana pozycji węzła, bez budowania od nowa
+		main.script_host._place_node({"sid": sid, "node": n}, pos, r0, on_ground)   # adjustPosition(newPtr, true)
+	else:
+		main.state.set_ref_mw(sid, pos, r0, main.script_host.ref_scale({"sid": sid, "node": n}))
 	runtime.object_teleported(_alias(sid))
 	return null
 
@@ -1371,16 +1438,32 @@ func _active_actors() -> Array:
 	return out
 
 func _inv_list(owner: String, tname) -> Array:
-	var out := []
+	# kolejność ContainerStore: typami (mLists), w typie – kolejność dodania; reszta rozdzielonego stosu na końcu typu
+	var by_kind := {}
+	var rest := {}
 	for e in _inv_items(owner):
 		var id := String(e.id)
-		if tname != null:
-			var it: Dictionary = _inv().item(id)
-			if it.is_empty() or KIND_TYPE.get(String(it.kind), "") != String(tname):
-				continue
+		var it: Dictionary = _inv().item(id)
+		var kind := String(it.get("kind", ""))
+		if tname != null and (it.is_empty() or KIND_TYPE.get(kind, "") != String(tname)):
+			continue
 		var tok := MWInventory.token_of(e)
-		out.append(tok if inv_alias.has(tok) else "inv|%s|%s" % [owner, tok])
-	return out
+		if not by_kind.has(kind):
+			by_kind[kind] = []
+			rest[kind] = []
+		by_kind[kind].append(tok if inv_alias.has(tok) else "inv|%s|%s" % [owner, tok])
+		var n := int(e.count)
+		var k := mini(_worn_single(owner, id), n) if n > 1 else 0
+		for j in range(2, k + 1):
+			rest[kind].append("inv|%s|%s|e%d" % [owner, tok, j])
+		if k > 0 and n > k:
+			rest[kind].append("inv|%s|%s|r" % [owner, tok])
+	var out := []
+	for kind in MWInventory.TYPE_ORDER + [""]:
+		out.append_array(by_kind.get(kind, []))
+		out.append_array(rest.get(kind, []))
+	# ContainerStoreIterator pomija obiekty z liczbą 0 (remove przed wykonaniem opóźnionej akcji)
+	return out.filter(func(x): return int(pending_counts.get(_resolve_arg(x), 1)) != 0) if not pending_counts.is_empty() else out
 
 func _inv_count(owner: String, rec_id: String) -> int:
 	var n := 0
@@ -1407,8 +1490,19 @@ func _equipment(sid: String) -> Dictionary:
 		return {}
 	var eq: Dictionary = main.combat.equipment(f)
 	var out := {}
+	var seen := {}
+	var same: Array = _inv().same_slots(sid)
 	for s in eq:
-		out[int(s)] = inv_sid(sid, String(eq[s].id))
+		var id := String(eq[s].id)
+		if same.has(str(s)):
+			out[int(s)] = inv_sid(sid, id)
+			continue
+		seen[id] = int(seen.get(id, 0)) + 1
+		out[int(s)] = inv_sid(sid, id)
+		if int(seen[id]) > 1 and not _stays_stacked(eq[s]):
+			for e in _inv_items(sid):
+				if String(e.id) == id:
+					out[int(s)] = "inv|%s|%s|e%d" % [sid, MWInventory.token_of(e), int(seen[id])]
 	return out
 
 ## actor.cpp setEquipment: każdy slot – przedmiot z inwentarza (obiekt albo recordId), sloty bez wpisu zdjęte;
@@ -1426,6 +1520,7 @@ func _set_equipment(sid: String, eqp_list: Array) -> void:
 		have[String(e.id)] = int(e.count)
 	var used := {}
 	var result := {}
+	var same := []
 	var keys := eqp.keys()
 	keys.sort()
 	var any_slot := []
@@ -1435,6 +1530,7 @@ func _set_equipment(sid: String, eqp_list: Array) -> void:
 			any_slot.append(eqp[k])
 	for slot in SLOTS:
 		if not eqp.has(slot) and not eqp.has(str(slot)):
+			result.erase(slot)        # unequipSlot także przedmiotu przełożonego tu z wcześniejszego, niepasującego slotu
 			continue
 		var v: Dictionary = eqp.get(slot, eqp.get(str(slot)))
 		var res := _try_equip(slot, v, have, used, result, sid)
@@ -1442,11 +1538,23 @@ func _set_equipment(sid: String, eqp_list: Array) -> void:
 			used[slot] = true
 	for v in any_slot:
 		_try_equip(-1, v, have, used, result, sid)
+	var refs := {}                             # obiekt Lua → pierwszy slot
+	var rs := result.keys()
+	rs.sort()
+	for s in rs:
+		var v: Dictionary = eqp.get(s, eqp.get(str(s), {}))
+		var o := String(v.get("obj", ""))
+		var key := String(result[s]) + ("|" + inv_part(o) if inv_part(o) != "" else "")
+		if refs.has(key) and not _stays_stacked(_inv().item(String(result[s]))):
+			same.append(str(s))
+		refs[key] = s
 	if sid == "player":
 		var ps: Dictionary = main.player_stats()
 		var eq := {}
 		for s in result:
 			eq[str(s)] = {"id": result[s]}
+			if str(s) in same:
+				eq[str(s)]["same"] = true
 		ps["equipment"] = eq
 		_inv().sync_stacks("player")
 		return
@@ -1455,6 +1563,10 @@ func _set_equipment(sid: String, eqp_list: Array) -> void:
 	for s in result:
 		set[str(s)] = result[s]
 	st["equip_set"] = set
+	if same.is_empty():
+		st.erase("equip_same")
+	else:
+		st["equip_same"] = same
 	st.erase("equip_override")
 	_inv().sync_stacks(sid)
 
@@ -1847,6 +1959,11 @@ func _cell_objects(id: String, tname) -> Array:
 		if tname != null and _type_of(sid) != String(tname) and not (String(tname) == "NPC" and _type_of(sid) == "Player"):
 			continue
 		out.append(_alias(sid))
+	for ls in loose:                      # split: kopia w bieżącej komórce, wyłączona – CellStore::forEach też ją obejmuje
+		var lo: Dictionary = loose[ls]
+		if String(lo.get("cell", "")) == id and not bool(lo.get("deleted", false)) and int(lo.get("count", 1)) != 0 \
+				and (tname == null or _type_of(ls) == String(tname)):
+			out.append(ls)
 	if main.loaded.has(key) and (tname == null or String(tname) == "LevelledCreature"):
 		# CreatureLevList zostaje w komórce obok stworzenia, które z niej powstało (w porcie – jedna referencja)
 		for r in main.db.get_cell(key).get("refs", []):

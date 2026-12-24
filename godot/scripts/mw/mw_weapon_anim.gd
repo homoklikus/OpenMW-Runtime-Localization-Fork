@@ -112,6 +112,8 @@ static func is_ranged_launcher(t: int) -> bool:
 
 ## Czy szkielet ma grupę broni z kluczami (dane po konwerterze kf2anim-0.2.0).
 func supported(t: int) -> bool:
+	if la == null or not is_instance_valid(la.ap):
+		return false
 	var g := long_group(t)
 	return not g.is_empty() and la.ap.has_animation(g) and la.key_time(g, "equip start") >= 0.0
 

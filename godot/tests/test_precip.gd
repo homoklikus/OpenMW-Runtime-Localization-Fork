@@ -98,11 +98,20 @@ func _run() -> void:
 	fx.add_child(cp2)
 	var old_fx = pr.effect_node
 	pr.effect_node = fx
-	pr._light_effect(Color(0.4, 0.3, 0.2), 0.7)
+	# NifOsg::ParticleSystem: stała normalna (1, 1, 1)/√3 w układzie węzła – światło 0,2 + 0,3 · N·L, zależne od obrotu
+	pr.ambient_color = Color(0.2, 0.1, 0.0)
+	pr.sun_color = Color(0.3, 0.3, 0.3)
+	pr.sun_dir_mw = Vector3(1, 1, 1).normalized()
+	root.add_child(fx)
+	pr._light_effect(0.7)
 	var c1: Color = (qm.material as StandardMaterial3D).albedo_color
 	var c2: Color = (qm2.material as StandardMaterial3D).albedo_color
-	check(c1.is_equal_approx(Color(0.7, 0.6, 0.5, 0.7)) and c2.is_equal_approx(Color(0.4, 0.3, 0.2, 0.7)),
+	check(c1.is_equal_approx(Color(0.8, 0.7, 0.6, 0.7)) and c2.is_equal_approx(Color(0.5, 0.4, 0.3, 0.7)),
 		"cząsteczki pogody: światło × kolor + emissive materiału NIF, alfa opadów (%s, %s)" % [c1, c2])
+	fx.basis = Basis(Vector3.UP, PI)                    # burza z przeciwnej strony: N·L = −1/3 → tylko otoczenie
+	pr._light_effect(0.7)
+	c2 = (qm2.material as StandardMaterial3D).albedo_color
+	check(c2.is_equal_approx(Color(0.2, 0.1, 0.0, 0.7)), "cząsteczki pogody: N·L po obrocie efektu (%s)" % c2)
 	pr.effect_node = old_fx
 	fx.free()
 	# śnieg: WrapAroundOperator – ruch kamery odejmowany, położenia zawijane do 1024 × 1024 × 800 j. wokół kamery
@@ -110,6 +119,16 @@ func _run() -> void:
 	var src := CPUParticles3D.new()
 	src.amount = 200
 	src.lifetime = 30.0
+	src.set_meta("mw_initial", {"count": 120})
+	var w0 := WP.new()
+	w0.setup(src, Vector3.ZERO, Basis.IDENTITY)
+	var waiting := func(): return Array(w0.delay).filter(func(d): return d > 0.0).size()
+	var at0: int = waiting.call()
+	for i in 60:
+		w0.step(0.1, Vector3.ZERO)
+	check(at0 == 80 and absi(waiting.call() - 40) <= 1, "śnieg: 120 z 200 na starcie, potem 200 / 30 s na sekundę (%d → %d)" % [at0, waiting.call()])
+	w0.free()
+	src.remove_meta("mw_initial")
 	src.direction = Vector3.DOWN
 	src.initial_velocity_min = 0.8
 	src.initial_velocity_max = 0.9

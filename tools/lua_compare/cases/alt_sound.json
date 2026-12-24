@@ -1,0 +1,14 @@
+{
+ "name": "alt_sound",
+ "description": "Audyt 2026-12 (7): alternatywa dla aud_sound – odtwarzanie i zatrzymywanie dźwięków na obiektach (core.sound): isSoundPlaying, pętla, StopSound, dźwięk innego obiektu, koniec dźwięku krótkiego; dźwięk włączony bez urządzenia (OpenAL null) (--real-cfg).",
+ "probe": "alt_sound_global.lua",
+ "probe_player": "alt_sound_player.lua",
+ "sound": true,
+ "builtin": true,
+ "timeout": 120,
+ "log_absent": [
+  "Can't start",
+  "failed. Lua error",
+  "SCRIPT ERROR"
+ ]
+}

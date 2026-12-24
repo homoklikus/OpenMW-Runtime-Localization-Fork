@@ -7,6 +7,7 @@ const MWLit := preload("res://scripts/mw/mw_lit.gd")
 
 const AnimLayers := preload("res://scripts/mw/mw_anim_layers.gd")
 const ActorVisual := preload("res://scripts/mw/mw_actor_visual.gd")
+const SwitchNodes := preload("res://scripts/mw/mw_switch_nodes.gd")     # NightDaySwitch, HerbalismSwitch
 var db: MWWorldDB
 var models: MWModelCache
 var builder: MWCellBuilder
@@ -188,6 +189,9 @@ func _ready() -> void:
 	state.inventory_changed.connect(_on_inventory_changed)
 	# etap 3: ziarno list poziomowanych tej rozgrywki (tryb zrzutu/testów: stałe), inwentarze, interakcje
 	state.seed = int(arg("seed", "0" if not arg("screenshot").is_empty() else str(randi())))
+	if not arg("seed").is_empty():
+		_seed_ticks = 120
+		seed(int(arg("seed")))                 # powtarzalność porównań (OpenMW --random-seed); generatory: _seed_rngs
 	builder.actors.inventory = InventoryScript.new(builder.actors, state)
 	interaction = InteractionScript.new(db, state, builder.actors, builder.actors.inventory)
 	if bool(settings.get("grass", true)):
@@ -202,6 +206,10 @@ func _ready() -> void:
 	if loc.is_active():
 		print("MWGODOT_LOCALIZATION ", ",".join(loc.languages), " (dostępne: ", ",".join(loc.available), ")")
 	builder.with_water = bool(settings.get("water", true))
+	SwitchNodes.day_night_enabled = bool(settings.get("day_night_switches", true))     # [Game] day night switches
+	SwitchNodes.herbalism_enabled = bool(settings.get("graphic_herbalism", true))      # [Game] graphic herbalism
+	SwitchNodes.mode = 0
+	SwitchNodes.clear()
 	interaction.loc = loc
 	character = CharacterScript.new(builder.actors)
 	chargen = ChargenScript.new()
@@ -242,6 +250,12 @@ func _ready() -> void:
 	combat = CombatScript.new(self)
 	ai = preload("res://scripts/mw/mw_ai.gd").new(self)
 	navmesh = preload("res://scripts/mw/mw_navmesh.gd").new(self)
+	cell_ahead = preload("res://scripts/mw/mw_cell_ahead.gd").new(self)
+	cell_ahead.enabled = arg("cell-ahead", "1") != "0" and arg("preload", "1") != "0" and bool(settings.get("preload", true))
+	if arg("nav-cache", "1") == "0" or not arg("screenshot").is_empty():
+		navmesh.disk_cache = ""
+	else:
+		WorkerThreadPool.add_task(navmesh._cache_measure.bind(navmesh.disk_cache, navmesh._cache_full), false, "mw navmesh: cache size")
 	navmesh.max_running = clampi(int(arg("nav-threads", str(settings.get("nav_threads", 1)))), 1, 8)
 	doors = preload("res://scripts/mw/mw_doors.gd").new(self)
 	ai.enabled = arg("ai", "1") != "0"
@@ -786,6 +800,8 @@ func _exit_tree() -> void:
 	if models != null:
 		models.drain_prefetch()
 	MWTerrain.finish_jobs()
+	if cell_ahead != null:
+		cell_ahead.clear()
 	if builder != null and builder.actors != null:
 		builder.actors.finish_warm()
 	if lua_host != null:
@@ -1005,16 +1021,25 @@ func player_weapon_type() -> int:
 
 ## Animacje broni postaci gracza działają (szkielet ma grupy broni z kluczami – dane po kf2anim-0.2.0).
 func weapon_anim_active() -> bool:
+	_rebind_weapon_anim()
 	return weapon_anim != null and weapon_anim.supported(player_weapon_type() if weapon_drawn else WeaponAnim.W_HAND_TO_HAND)
 
-func _update_weapon_anim() -> void:
+## Przebudowa postaci (ekwipunek, widok) zwalnia AnimationPlayer, a atak albo czar może przyjść przed następną klatką
+## _update_weapon_anim – warstwy przepinane od razu (odwołanie do zwolnionego odtwarzacza kończyło grę błędem segmentacji).
+func _rebind_weapon_anim() -> AnimationPlayer:
 	var ap: AnimationPlayer = player_body.active_player() if player_body != null else null
 	if ap == null:
 		weapon_anim = null
+		return null
+	if weapon_anim != null and (not is_instance_valid(weapon_anim.la.ap) or weapon_anim.la.ap != ap):
+		weapon_anim.rebind(AnimLayers.of(ap))          # stan broni zostaje
+	return ap
+
+func _update_weapon_anim() -> void:
+	var ap := _rebind_weapon_anim()
+	if ap == null:
 		return
 	lua_layers("player", AnimLayers.of(ap))
-	if weapon_anim != null and weapon_anim.la.ap != ap:
-		weapon_anim.rebind(AnimLayers.of(ap))          # przebudowa postaci – stan broni zostaje
 	if weapon_anim == null:
 		weapon_anim = WeaponAnim.new(AnimLayers.of(ap))
 		weapon_anim.choose_attack = func(): return ["chop", "slash", "thrust"][_player_attack_type()]
@@ -1059,7 +1084,7 @@ func npc_weapon_anim(n: Node, wtype: int):
 		return null
 	var wa = n.get_meta("mw_weapon_anim") if n.has_meta("mw_weapon_anim") else null
 	lua_layers(String(n.get_meta("mw_sid", "")), AnimLayers.of(ap))
-	if wa != null and wa.la.ap != ap:
+	if wa != null and (not is_instance_valid(wa.la.ap) or wa.la.ap != ap):
 		wa.rebind(AnimLayers.of(ap))
 	if wa == null:
 		wa = WeaponAnim.new(AnimLayers.of(ap), kind == "npc" or bool(combat.fighter_of(n).get("rec", {}).get("bipedal", false)))
@@ -1083,19 +1108,26 @@ func _update_npc_weapon(n: Node) -> void:
 	if not n.has_meta("mw_weapon_anim"):
 		return
 	var wa = n.get_meta("mw_weapon_anim")
+	if not is_instance_valid(wa.la.ap):                       # model przebudowany (ekwipunek, śmierć) od ostatniej klatki
+		var nap := _death_player(n)
+		if nap == null:
+			return
+		wa.rebind(AnimLayers.of(nap))
 	var want := int(n.get_meta("mw_want_weapon", -1))
 	if Engine.get_process_frames() - int(n.get_meta("mw_want_frame", 0)) > 30:
 		want = WeaponAnim.W_NONE
 		n.set_meta("mw_attack", false)
 	var attacking := bool(n.get_meta("mw_attack", false))
 	var w: Dictionary = combat.weapon(combat.fighter_of(n))
+	if attacking and wa.state != wa.EQUIPPED:
+		# updateAttack przed updateWeaponState tej samej klatki: siła = pierwszy zamach ≥ docelowy (sprawdzane po kroku
+		# dawało puszczenie o klatkę później, czyli przy małej liczbie klatek zauważalnie mocniejsze ciosy)
+		var wu: float = wa._wind_up()
+		if wa.state <= wa.EQUIPPED or wu >= float(n.get_meta("mw_attack_strength", 1.0)) or wu == -1.0:
+			attacking = false
+			n.set_meta("mw_attack", false)
 	wa.update(want, attacking, maxf(0.25, float(w.rec.get("speed", 1.0))) if not w.is_empty() else 1.0)
 	ActorVisual.drive_weapon_controllers(n.get_node_or_null("Model"), wa.controller_time())
-	if attacking:
-		var wu: float = wa._wind_up()
-		var keep: bool = wa.state > wa.EQUIPPED and wu < float(n.get_meta("mw_attack_strength", 1.0)) and wu != -1.0
-		if not keep and wa.state != wa.EQUIPPED:
-			n.set_meta("mw_attack", false)
 
 func _npc_weapon_hit(n: Node, strength: float, at: int) -> void:
 	var target = n.get_meta("mw_attack_target", null)
@@ -1316,6 +1348,7 @@ func _npc_weapon_release(n: Node, strength: float) -> void:
 ## Czar gracza z animacją spellcast (zaklęcia; przedmioty magiczne – bez animacji, [Game] use magic item
 ## animations wyłączone): rzut na kluczu „<zasięg> release”. Fałsz – brak animacji (rzut od razu, jak dotąd).
 func _player_cast_animated() -> bool:
+	_rebind_weapon_anim()
 	if weapon_anim == null or not weapon_anim.supported(WeaponAnim.W_SPELL):
 		return false
 	var sel := selected_magic()
@@ -1900,6 +1933,7 @@ func _update_notices() -> void:
 		if message_boxes == null or not message_boxes.refresh_time(t):
 			_toast(t)
 
+var head_anim = null                  # mw_head_anim.gd – usta podczas mówienia, mruganie
 var head_track = null                 # mw_head_track.gd – śledzenie wzrokiem
 var sneak_visible := false            # HUD: ikona skradania (WindowManager::setSneakVisibility) – skradanie niezauważone
 var _sneak_t := 0.0
@@ -3409,10 +3443,13 @@ func _shot_perf_line() -> String:
 		"draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)})
 
 var _shot_delay := 0
+var _shot_win := 0
 var _seq_k := 0
 
 func _capture_tick() -> void:
 	var shot := arg("screenshot")
+	if not shot.is_empty() and is_revealing():
+		_shot_delay += 1                     # ekran wczytywania (nawigacja, potoki) – klatki liczone od odsłonięcia świata
 	if shot.is_empty() or _frames != int(arg("shot-frames", "120")) + _shot_delay:
 		return
 	# --shot-sequence=N[,obrót_rad]: N kolejnych klatek (co 2 klatki, kamera obracana o zadany kąt w poziomie) –
@@ -3421,9 +3458,10 @@ func _capture_tick() -> void:
 	if _seq_k > 0:
 		shot = shot.get_basename() + "-seq%d.png" % _seq_k
 	# okno o innym rozmiarze niż żądany (menedżer okien): przywrócenie i do 60 klatek odroczenia zrzutu
-	if _want_window != Vector2i.ZERO and Vector2i(get_viewport().get_visible_rect().size) != _want_window and _shot_delay < 60:
+	if _want_window != Vector2i.ZERO and Vector2i(get_viewport().get_visible_rect().size) != _want_window and _shot_win < 60:
 		_window_checks = maxi(_window_checks, 1)
 		_check_window_size()
+		_shot_win += 1
 		_shot_delay += 1
 		return
 	if player and player.fly:
@@ -3628,6 +3666,14 @@ func _process(_d: float) -> void:
 			head_track = preload("res://scripts/mw/mw_head_track.gd").new()
 			head_track.main = self
 		head_track.tick(_d)
+		if head_anim == null:
+			head_anim = preload("res://scripts/mw/mw_head_anim.gd").new()
+			head_anim.main = self
+			head_anim.rng.randomize()
+		if _seed_ticks > 0:
+			_seed_ticks -= 1
+			_seed_rngs()
+		head_anim.tick(_d)
 		_perf_mark("ai+crime")
 	if scripts != null and player != null and not get_tree().paused and arg("scripts", "1") != "0" and scripts_enabled:
 		scripts.tick(_d, script_host.scripted_refs())
@@ -3656,6 +3702,9 @@ func _process(_d: float) -> void:
 			_migrate_secs = 0.0
 			migrate_actors()
 	_prefetch_tick()
+	if cell_ahead != null:
+		var pmw := MWCoords.godot_to_mw(player.global_position)
+		cell_ahead.tick(Vector2(pmw.x, pmw.y), radius, interior.is_empty() and not is_revealing())
 	if navmesh != null:
 		navmesh.tick()
 	if interior.is_empty():
@@ -3669,6 +3718,7 @@ func _process(_d: float) -> void:
 			if wo.has(reg.to_lower()):                  # ChangeWeather ze skryptu ma pierwszeństwo przed losowaniem
 				envr.weather = String(wo[reg.to_lower()])
 				envr.apply()
+	SwitchNodes.update(get_tree(), SwitchNodes.night_day_mode(envr.wm, envr.game_hour, interior.is_empty()))
 	_perf_mark("streaming")
 	var hint := ""
 	var cam := player.get_node_or_null("Camera3D") as Camera3D
@@ -4382,7 +4432,7 @@ func activate_standard(r: Node, force_default := false) -> bool:
 	if not String(res.get("message", "")).is_empty():
 		_toast(String(res["message"]))
 	if audio != null and not String(res.get("sound", "")).is_empty():
-		audio.play(String(res["sound"]), null if res.get("action") == "take" else at)
+		audio.play(String(res["sound"]), null if res.get("action") in ["take", "harvest"] else at)
 	match String(res.get("action", "")):
 		"travel":
 			var dt: Transform3D = res["dest"]["transform"]
@@ -4390,13 +4440,16 @@ func activate_standard(r: Node, force_default := false) -> bool:
 			teleport_followers(followers(dk.is_empty()), dk if not dk.is_empty() else String(db.exterior_key(MWCoords.cell_of(dt.origin))),
 					MWCoords.godot_to_mw(dt.origin))
 			travel(res["dest"])
+		"harvest":
+			if bool((state.player.get("menus", {}) as Dictionary).get("inventory", true)):
+				_toast(interaction.harvest(r))
 		"open_container":
 			menu_mode.open_container(String(res["sid"]), interaction.container_record(String(res["base"])),
 					String(res.get("name", "")))
 		"door":
 			if doors != null:
 				doors.activate(r)              # dźwięk otwarcia/zamknięcia wybiera Door::activate
-		"take", "locked", "trap":
+		"take", "locked", "trap", "failed":
 			pass
 		_:
 			return false
@@ -4710,7 +4763,8 @@ func _begin_reveal(fade: bool) -> void:
 		if not RenderingServer.frame_post_draw.is_connected(_on_reveal_frame_drawn):
 			RenderingServer.frame_post_draw.connect(_on_reveal_frame_drawn)
 	_reveal = {"fade": fade or bool(_reveal.get("fade", false)), "frames": 0, "pipelines": _pipeline_compilations(),
-		"drawn": 0}
+		"drawn": 0, "t0": Time.get_ticks_msec()}
+const NAV_WAIT_MS := 8000
 
 ## Po każdej narysowanej klatce: czy po postawieniu gracza powstała klatka bez nowych kompilacji potoków.
 func _on_reveal_frame_drawn() -> void:
@@ -4730,6 +4784,14 @@ func _update_reveal() -> void:
 		_place_on_ground_step()              # przejście w trybie GUI (np. podróż z rozmowy)
 	var headless := DisplayServer.get_name() == "headless"
 	var ready := _place_on_ground_frames <= 0 and (int(_reveal.drawn) >= 1 or headless)
+	# Scene::changeCellGrid → Navigator::wait: ekran wczytywania do gotowej siatki nawigacji wokół gracza (najwyżej
+	# NAV_WAIT_MS – pierwszy raz bez pamięci podręcznej); bez tego AI przez kilka–kilkanaście sekund chodziło bez niej
+	if ready and not headless and navmesh != null and navmesh.enabled and player != null:
+		if get_tree().paused:
+			navmesh.tick()
+		var nk := ("int:" + interior.to_lower()) if not interior.is_empty() else db.exterior_key(MWCoords.cell_of(player.global_position))
+		if not navmesh.settled(nk) and Time.get_ticks_msec() - int(_reveal.get("t0", 0)) < NAV_WAIT_MS:
+			return
 	if not ready and int(_reveal.frames) < REVEAL_MAX_FRAMES:
 		return
 	if not ready:
@@ -4793,8 +4855,14 @@ func _place_on_ground_step() -> void:
 			and not magic.water_walking_castable(combat.player_fighter()):
 		magic._purge_effect(combat.player_fighter(), magic.FX_WATER_WALKING)
 
+var _stream_done := []        # [komórka gracza, promień, liczba wczytanych] – siatka komórek bez zmian od ostatniej klatki
+
 func _update_streaming(_force: bool) -> void:
 	var g := MWCoords.cell_of(player.global_position)
+	if not _force and _stream_done == [g, radius, loaded.size()]:
+		_update_distant(g, false)
+		return
+	_stream_done = []
 	var want := {}
 	for dx in range(-radius, radius + 1):
 		for dy in range(-radius, radius + 1):
@@ -4806,6 +4874,37 @@ func _update_streaming(_force: bool) -> void:
 				if db.created_exteriors.has(key):
 					want[key] = true             # pusta komórka utworzona w grze – obiekty z Lua (ryby) w niej
 	var todo := want.keys().filter(func(k): return not loaded.has(k))
+	if not _force and cell_ahead != null and not todo.is_empty() and _can_stream_ahead(g, todo):
+		# nowe komórki po jednej na klatkę, bez ekranu wczytywania (niegotowe – daleko od gracza – kończą budowę w tle);
+		# stare zwalniane po ostatniej
+		if navmesh != null and not _stream_batch:
+			navmesh.begin_batch()
+		_stream_batch = true
+		var ta := Time.get_ticks_usec()
+		var ready := todo.filter(func(k): return cell_ahead.is_ready(k))
+		cell_ahead.urgent = todo.filter(func(k): return not cell_ahead.is_ready(k))
+		if ready.is_empty():
+			return
+		_load(ready[0])
+		if LoadProf.on:
+			_prof_report("ahead", ready.slice(0, 1), Time.get_ticks_usec() - ta)
+		return
+	if _stream_batch and todo.is_empty():
+		# po ostatniej nowej komórce, w kolejnych klatkach: aktorzy na granicy, stare komórki po jednej, daleki teren
+		if not _force and cell_ahead != null and cell_ahead.enabled:
+			var old := loaded.keys().filter(func(k): return not want.has(k))
+			if not old.is_empty():
+				if not _stream_migrated:
+					_stream_migrated = true
+					migrate_actors()
+					return
+				_unload_cell(old[0])
+				return
+			_stream_migrated = false
+			navmesh_end_batch()
+			_update_distant(g, true)
+			return
+		navmesh_end_batch()
 	if not todo.is_empty() and loading != null:   # Scene::changeCellGrid: „Wczytywanie obszaru zewnętrznego”
 		loading.loading_on()
 		loading.set_label(L10n.text("LoadingExterior", "Loading Area"))
@@ -4831,16 +4930,52 @@ func _update_streaming(_force: bool) -> void:
 		_begin_reveal(false)                  # nowe komórki pokazywane po gotowości pierwszej klatki (potoki shaderów)
 		loading.loading_off()
 	migrate_actors()                              # przed usunięciem komórek: aktorzy, którzy z nich wyszli
+	_unload_unwanted(want)
+	_stream_migrated = false
+	_update_distant(g, _force or not todo.is_empty())
+	_stream_done = [g, radius, loaded.size()]
+
+## Wszystkie nowe komórki gotowe albo niegotowe leżą dalej niż STREAM_FAR od gracza (którego komórka jest wczytana).
+const STREAM_FAR := 4096.0
+func _can_stream_ahead(g: Vector2i, todo: Array) -> bool:
+	if not cell_ahead.enabled or not loaded.has(db.exterior_key(g)):
+		return false
+	var p := MWCoords.godot_to_mw(player.global_position)
+	for k in todo:
+		if cell_ahead.is_ready(k):
+			continue
+		var c := String(k).substr(4).split(",")
+		if c.size() != 2:
+			return false
+		var r := Rect2(float(c[0]) * 8192.0, float(c[1]) * 8192.0, 8192.0, 8192.0)
+		if Vector2(p.x, p.y).clamp(r.position, r.end).distance_to(Vector2(p.x, p.y)) < STREAM_FAR:
+			return false
+	return true
+
+func navmesh_end_batch() -> void:
+	_stream_batch = false
+	if navmesh != null:
+		navmesh.end_batch(true)
+
+## Komórki poza siatką: stan aktorów zapisany, zdarzenie, węzły zwalniane po trochu (mw_cell_ahead.gd).
+func _unload_unwanted(want: Dictionary) -> void:
 	for key in loaded.keys():
 		if not want.has(key):
-			if ai != null:
-				ai.store_positions(key)
-			events.cell_unloaded.emit(key)
-			loaded[key].queue_free()
-			loaded.erase(key)
-			if navmesh != null:
-				navmesh.clear_cell(key)
-	_update_distant(g, _force or not todo.is_empty())
+			_unload_cell(key)
+
+var _stream_migrated := false
+
+func _unload_cell(key: String) -> void:
+	if ai != null:
+		ai.store_positions(key)
+	events.cell_unloaded.emit(key)
+	if cell_ahead != null and cell_ahead.enabled:
+		cell_ahead.trash(loaded[key])
+	else:
+		loaded[key].queue_free()
+	loaded.erase(key)
+	if navmesh != null:
+		navmesh.clear_cell(key)
 
 ## [Cells] preload enabled (OpenMW CellPreloader): modele komórek pierścienia za siatką wczytanych komórek
 ## wczytywane w tle (sceny wypieczone w wątkach ResourceLoader), dane komórek odczytywane po jednej na klatkę –
@@ -5126,18 +5261,31 @@ const LoadProf := preload("res://scripts/mw/mw_load_prof.gd")
 var respawn = null                   # mw_respawn.gd – CellStore::respawn
 var _no_respawn := false             # wczytywanie zapisu: Scene::loadCell z respawn = false (changeEvent)
 
+var cell_ahead = null                  # mw_cell_ahead.gd – sąsiednie komórki budowane przed przekroczeniem granicy
+var _stream_batch := false             # przejście z gotowymi komórkami rozłożone na klatki
+
+## Znaczniki wyświetlania jednej referencji (jak dla całej komórki w _load).
+func mark_ref(n: Node, key: String) -> void:
+	SmallFeatureCull.tag(n, _sfc_factor())
+	preload("res://scripts/mw/mw_water_reflection.gd").mark_submerged(n, cell_water_m(key))
+
 func _load(key: String, do_respawn := true) -> void:
 	if do_respawn and not _no_respawn:
 		if respawn == null:
 			respawn = preload("res://scripts/mw/mw_respawn.gd").new()
 			respawn.main = self
 		respawn.enter_cell(key)
+	var from_ahead: bool = cell_ahead != null and cell_ahead.is_ready(key)
 	if script_host != null:
 		script_host.dirty = true
 	if builder.actors != null:
 		builder.actors.torches = use_torches(key)
 	var tp := Time.get_ticks_usec()
-	var n := builder.build_cell(key)
+	var n: Node3D = cell_ahead.take(key) if from_ahead else null
+	if n == null:
+		if cell_ahead != null:
+			cell_ahead.drop(key)
+		n = builder.build_cell(key)
 	LoadProf.add("load.build_cell", Time.get_ticks_usec() - tp)
 	if n:
 		tp = Time.get_ticks_usec()
@@ -5145,9 +5293,13 @@ func _load(key: String, do_respawn := true) -> void:
 		loaded[key] = n
 		LoadProf.add("load.enter_tree", Time.get_ticks_usec() - tp)
 		tp = Time.get_ticks_usec()
-		SmallFeatureCull.tag(n.get_node_or_null("Refs"), _sfc_factor())   # [Camera] small feature culling
+		if from_ahead:
+			cell_ahead.queue_marks(key, n)     # te same znaczniki rozłożone na kilka klatek
+		else:
+			SmallFeatureCull.tag(n.get_node_or_null("Refs"), _sfc_factor())   # [Camera] small feature culling
 		# ClipCullNode: statyczne całkiem pod wodą poza kamerą odbicia
-		preload("res://scripts/mw/mw_water_reflection.gd").mark_submerged(n.get_node_or_null("Refs"), cell_water_m(key))
+		if not from_ahead:
+			preload("res://scripts/mw/mw_water_reflection.gd").mark_submerged(n.get_node_or_null("Refs"), cell_water_m(key))
 		LoadProf.add("load.cull_marks", Time.get_ticks_usec() - tp)
 		tp = Time.get_ticks_usec()
 		if navmesh != null:
@@ -5215,6 +5367,7 @@ func _update_sound_world(delta: float) -> void:
 	_perf_mark("sound.anim_sounds")
 	var exterior: bool = interior.is_empty() or bool(db.get_cell("int:" + interior.to_lower()).get("behave_like_exterior", false))
 	audio.region_tick(delta, envr.regions.get(current_region.to_lower(), {}) if envr != null else {}, exterior)
+	audio.cull_tick(delta, audio.listener(self))
 	_perf_mark("sound.region")
 	var cam := view_camera() as Node3D             # RenderingManager: pod wodą wg pozycji kamery
 	var head_y: float = cam.global_position.y if cam != null else player.global_position.y + 1.6
@@ -5336,6 +5489,7 @@ func use_torches(key := "") -> bool:
 ## Co sekundę (jak Actors::update): zmiana pory/pogody → NPC biorą albo odkładają pochodnie.
 var _torch_timer := 0.0
 func _update_torches(delta: float) -> void:
+	_left_queue_step()
 	_torch_timer += delta
 	if combat != null and interaction != null and not get_tree().paused and not player_stats().is_empty():
 		_update_held_lights(delta, _torch_timer >= 1.0)
@@ -5344,17 +5498,38 @@ func _update_torches(delta: float) -> void:
 	_torch_timer = 0.0
 	if envr == null:                    # bez danych świata (_ready kończy się przed utworzeniem środowiska)
 		return
-	var t := use_torches()
-	if t == builder.actors.torches:
+	builder.actors.torches = use_torches()
+	if ai == null or combat == null:
 		return
-	builder.actors.torches = t
-	for key in loaded:
-		var refs_node: Node = loaded[key].get_node_or_null("Refs")
-		if refs_node == null:
+	# przebudowa wyglądu tylko NPC, któremu zmienia się lewa ręka (wcześniej o świcie i zmierzchu wszyscy naraz, jako nowe
+	# węzły – długa klatka i utrata AI), po jednym na klatkę
+	var fighting := {}
+	for n in ai.actor_nodes():
+		var sid := String(n.get_meta("mw_sid", ""))
+		if ai.in_combat(n):
+			fighting[sid] = true
+	builder.actors.fighting = fighting
+	for n in ai.actor_nodes():
+		if n.get_meta("mw_actor", "") != "npc" or not n.has_meta("mw_left_shown") or _left_queue.has(n):
 			continue
-		for n in refs_node.get_children():
-			if n.get_meta("mw_actor", "") == "npc":
-				_on_ref_changed(String(n.get_meta("mw_sid", "")))
+		var f: Dictionary = combat.fighter_of(n)
+		if combat.is_dead(f):
+			continue
+		if String(combat.equipment(f).get(EQ.SLOT_CARRIED_LEFT, {}).get("id", "")) != String(n.get_meta("mw_left_shown")):
+			_left_queue.append(n)
+
+var _left_queue: Array = []            # NPC do przebudowy wyglądu po zmianie lewej ręki
+
+func _left_queue_step() -> void:
+	while not _left_queue.is_empty():
+		var n = _left_queue.pop_front()
+		if not is_instance_valid(n) or not n.is_inside_tree():
+			continue
+		builder.rebuild_npc(n)
+		if n.has_meta("mw_weapon_anim"):
+			var wa = n.get_meta("mw_weapon_anim")
+			ActorVisual.set_weapon_visible(n.get_node_or_null("Model"), wa.state != wa.NONE)
+		return
 
 ## WindowManager::messageBox (MessageBoxManager::createMessageBox) – komunikat u dołu ekranu.
 func _toast(text: String, _seconds := 3.0, static_box := false) -> void:
@@ -5501,6 +5676,8 @@ func _load_game_impl(path: String) -> Array:
 	return warnings
 
 func _apply_state() -> void:
+	if cell_ahead != null:
+		cell_ahead.clear()
 	builder.actors.dynamic = state.created         # rekordy utworzone w grze (etap 7d) – nowy słownik po wczytaniu
 	db.created = state.created
 	if character != null and (state.player.get("character", {}) as Dictionary).is_empty():
@@ -5560,6 +5737,10 @@ func _apply_state() -> void:
 func _on_ref_changed(sid: String) -> void:
 	if script_host != null:
 		script_host.dirty = true
+	if cell_ahead != null:
+		cell_ahead.ref_changed(sid)
+	if ai != null:
+		ai.invalidate_actors()               # przebudowany węzeł ma to samo miejsce i liczbę dzieci – podpis listy by go nie zauważył
 	var dyn: bool = state.dynamic.has(sid)
 	for key in loaded:
 		var refs_node: Node = loaded[key].get_node_or_null("Refs")
@@ -5567,6 +5748,8 @@ func _on_ref_changed(sid: String) -> void:
 			continue
 		for n in refs_node.get_children():
 			if String(n.get_meta("mw_sid", "")) == sid:
+				if navmesh != null:
+					navmesh.invalidate(String(key))
 				if dyn and String((state.dynamic[sid] as Dictionary).get("cell", "")) != String(key):
 					n.free()                       # obiekt z gry przeniesiony do innej komórki
 					break
@@ -5770,6 +5953,10 @@ func press_message_button(i: int) -> bool:
 
 ## Przedmiot położony/podniesiony w świecie (dyn#N) → dodanie albo usunięcie węzła we wczytanej komórce.
 func _on_dynamic_changed(sid: String) -> void:
+	if ai != null:
+		ai.invalidate_actors()
+	if cell_ahead != null:
+		cell_ahead.ref_changed(sid)
 	if script_host != null:
 		script_host.dirty = true
 	for key in loaded:
@@ -6379,8 +6566,27 @@ func _setup_lua() -> void:
 	events.activated.connect(func(sid, _b, actor): lua_host.on_activated(sid, "player" if actor == "player" else actor))
 	state.ref_changed.connect(func(_s): lua_host.mark_dirty())
 	state.ref_moved.connect(func(_s): lua_host.mark_dirty())
+	state.dynamic_changed.connect(func(_s): lua_host.mark_dirty())     # przywołańcy, PlaceAtPC, upuszczone przedmioty
 	print("MWGODOT_LUA ", JSON.stringify({"scripts": lua_host.runtime.script_count(), "builtin": builtin,
 		"version": lua_host.runtime.lua_version()}))
+
+## --seed=N (narzędzia porównawcze, jak --random-seed OpenMW): generatory wszystkich podsystemów z ziarna i nazwy
+## podsystemu. Bez argumentu – ziarna losowe. Wywoływane, dopóki podsystemy powstają (nowe obiekty dostają ziarno raz).
+var _seeded := {}
+var _seed_ticks := 0
+func _seed_rngs() -> void:
+	var n := arg("seed")
+	for p in get_property_list():
+		if not (int(p.usage) & PROPERTY_USAGE_SCRIPT_VARIABLE) or int(p.type) != TYPE_OBJECT and int(p.type) != TYPE_NIL:
+			continue
+		var o = get(p.name)
+		if not is_instance_valid(o) or not o is Object or o is Node and o == self or _seeded.has(o.get_instance_id()):
+			continue
+		_seeded[o.get_instance_id()] = true
+		for k in ["rng", "wind_rng", "prng"]:
+			var r = o.get(k)
+			if r is RandomNumberGenerator:
+				r.seed = hash("%s|%s|%s" % [n, p.name, k])
 
 func new_game() -> void:
 	custom_markers.version += 1

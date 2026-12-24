@@ -29,7 +29,7 @@ from typing import Callable, Optional
 from . import __version__
 from .cache import Cache
 from .install import InstallConfig
-from .nif.reader import NifError, parse
+from .nif.reader import PARTICLE_TYPES, NifError, parse
 from .nif2gltf import NifToGltf, TextureRef
 from .textures import convert_texture, dedupe_textures, texture_out_rel
 from .vfs import Vfs, norm
@@ -38,7 +38,7 @@ from .world import (ContentError, cell_file_rel, cell_to_json, content_fingerpri
 
 # Wersje konwerterów zasobów – zmiana wymusza ponowną konwersję modeli/tekstur, więc są niezależne od wersji
 # pakietu. Eksport świata ma własną wersję (WORLD_EXPORT_VERSION): nowe dane świata bez ponownej konwersji zasobów.
-MODEL_CONVERTER = "nif2gltf-0.1.3"     # 0.1.3: extras.mw_bounding_box (węzeł „Bounding Box” – kolizja aktora)
+MODEL_CONVERTER = "nif2gltf-0.1.8"     # 0.1.8: materiał cząstek we wszystkich modelach (_compat_016); 0.1.6: krzywe kwadratowe/TBC i kąty Eulera próbkowane jak OpenMW, stany NiSwitchNode; 0.1.3: extras.mw_bounding_box (węzeł „Bounding Box” – kolizja aktora)
 # Starsze wersje, których wynik jest identyczny dla danego modelu (bez ponownej konwersji całej instalacji):
 # 0.1.0 zerowało transformację każdego korzenia (poza Bip01) – identyczne, gdy korzeń jest jednostkowy albo silnik
 # też go zeruje (NiNode o numerze 0); 0.1.1 stosowało transformację każdego korzenia – identyczne, gdy korzeń jest
@@ -67,21 +67,60 @@ def _compat_011(vfs, key: str) -> bool:
     return ident or disc is False
 
 
-COMPAT_CONVERTERS = {"nif2gltf-0.1.0": _compat_010, "nif2gltf-0.1.1": _compat_011}
+def _compat_016(vfs, key: str, nif=None) -> bool:
+    """0.1.8 dokłada pewność składowej świecenia cząstek (mw_particles.material): starsze modele z cząstkami bywały
+    przenoszone bez niej, bo pole doszło bez zmiany wersji (śnieg, popiół, dym, para – 166 modeli gry)."""
+    if nif is None:
+        try:
+            nif = parse(vfs.read(key), key)
+        except Exception:
+            return False
+    return not any(b.type in PARTICLE_TYPES for b in nif.blocks)
+
+
+def _compat_013(vfs, key: str) -> bool:
+    """0.1.6 daje ten sam wynik, gdy model nie ma krzywych kwadratowych/TBC, obrotów Eulera ani węzłów przełączanych."""
+    try:
+        nif = parse(vfs.read(key), key)
+    except Exception:
+        return False
+
+    def curved(v) -> bool:
+        if isinstance(v, dict):
+            if v.get("interp") in (2, 3, 4) and (v.get("xyz") or v.get("times") is not None):
+                return True
+            return any(curved(x) for x in v.values())
+        return isinstance(v, (list, tuple)) and any(curved(x) for x in v if isinstance(x, (dict, list, tuple)))
+    if not _compat_016(vfs, key, nif):
+        return False
+    for b in nif.blocks:
+        if b.type in ("NiSwitchNode", "NiFltAnimationNode"):
+            return False
+        if b.type.endswith("Data") and "Shape" not in b.type and "Strips" not in b.type and any(curved(v) for v in b.f.values()):
+            return False
+    return True
+
+
+COMPAT_CONVERTERS = {"nif2gltf-0.1.0": lambda v, k: _compat_010(v, k) and _compat_013(v, k),
+                     "nif2gltf-0.1.1": lambda v, k: _compat_011(v, k) and _compat_013(v, k),
+                     "nif2gltf-0.1.3": _compat_013,
+                     "nif2gltf-0.1.6": _compat_016}
 
 
 def _converter_ok(prev_conv: str, converter: str, vfs, key: str) -> bool:
     if prev_conv == converter:
         return True
+    if converter == VFX_CONVERTER:
+        return (prev_conv == "nif2gltf-0.1.5" and _compat_013(vfs, key)) or (prev_conv == "nif2gltf-0.1.7" and _compat_016(vfs, key))
     chk = COMPAT_CONVERTERS.get(prev_conv)
     return converter == MODEL_CONVERTER and chk is not None and chk(vfs, key)
 TEXTURE_CONVERTER = "tex2png-0.1.0"
 # Animacje .kf (rodzaj „model”) mają własną wersję – zmiana nie wymusza konwersji wszystkich modeli.
-KF_CONVERTER = "kf2anim-0.2.0"          # 0.2.0: grupy bez kluczy „start”/„stop” (broń, czary: Equip Start, Chop Start…)
+KF_CONVERTER = "kf2anim-0.3.0"          # 0.3.0: krzywe kwadratowe/TBC próbkowane co 1/30 s (np. prędkość lotu skrzekacza); 0.2.0: grupy bez kluczy „start”/„stop” (broń, czary: Equip Start, Chop Start…)
 
 
 # Modele efektów magii (meshes/e/) mają własną wersję – zmiana nie wymusza konwersji wszystkich modeli.
-VFX_CONVERTER = "nif2gltf-0.1.5"        # 0.1.5: mw_particles.initial (cząsteczki zapisane w NIF – handleParticleInitialState); 0.1.4: extras.mw_override_fx (tekstura cząsteczek efektu – overrideFirstRootTexture)
+VFX_CONVERTER = "nif2gltf-0.1.9"        # 0.1.9: jak model 0.1.8; 0.1.7: jak model 0.1.6; 0.1.5: mw_particles.initial (cząsteczki zapisane w NIF – handleParticleInitialState); 0.1.4: extras.mw_override_fx (tekstura cząsteczek efektu – overrideFirstRootTexture)
 
 
 # Modele efektów spoza meshes/e/ (pociski WEAP VFX_*Bolt w meshes/w/) – ustawiane przy planowaniu konwersji świata.
@@ -94,7 +133,7 @@ def converter_for(key: str, converter: str) -> str:
     if key.endswith(".kf"):
         return KF_CONVERTER
     return VFX_CONVERTER if key.startswith("meshes/e/") or key in VFX_MODELS else converter
-WORLD_EXPORT_VERSION = 32         # 32: objects.json i modele wszystkich obiektów danych (także nieumieszczonych w żadnej komórce), liczba referencji w refindex.json („n”), składniki bez atrybutu/umiejętności efektów, które ich nie mają (audyt 2026-12); 31: rekordy w kolejności wczytania zamiast alfabetycznej (magazyny ESMStore, etap 11B); 30: regions.json – wszystkie regiony, tekst źródłowy skryptów (core.regions, core.mwscripts – etap 11B, blok D); 29: pathgrid „auto” (PathGridPoint.autoGenerated), modele 1. osoby (xbase_anim.1st), listy LEVC wbudowanych skryptów Lua (etap 11B, blok C); 28: index.json „exteriors” – siatka wszystkich komórek zewnętrznych danych (onNewExterior, etap 11B); 27: modele i tekstury krwi (GMST Blood_Model_*, Blood_Texture_*) do combat/local.lua (etap 11B); 26: dodatkowe źródła animacji (records/index.json „additional_anims”, etap 11); 25: walidacja rekordów jak ESMStore::validate, klucze MISC z referencji (etap 11); 24: daleki teren world/distant/land.{json,bin}, skóry wilkołaka w modelach; 23: VFX_Reflect (activespells.cpp) w objects.json; 22: modele pocisków efektów spoza meshes/e/ z wersją VFX (export_state vfx_models); 21: modele efektów magii (STAT/WEAP z MGEF: Casting/Bolt/Hit/Area Visual, VFX_Default*, VFX_Multiple*, VFX_Hands) w objects.json, tekstury cząsteczek PTEX; 20: obiekty stawiane przez skrypty (PlaceAtPC/PlaceAtMe/PlaceItem/PlaceItemCell) w objects.json; 19: stworzenia przywołań (GMST sMagic…ID) w objects.json; 18: części ciała wszystkich grywalnych ras (okno rasy tworzenia postaci);
+WORLD_EXPORT_VERSION = 33         # 33: pisownia identyfikatorów jak w globalnej puli RefId OpenMW (refids.py); 32: objects.json i modele wszystkich obiektów danych (także nieumieszczonych w żadnej komórce), liczba referencji w refindex.json („n”), składniki bez atrybutu/umiejętności efektów, które ich nie mają (audyt 2026-12); 31: rekordy w kolejności wczytania zamiast alfabetycznej (magazyny ESMStore, etap 11B); 30: regions.json – wszystkie regiony, tekst źródłowy skryptów (core.regions, core.mwscripts – etap 11B, blok D); 29: pathgrid „auto” (PathGridPoint.autoGenerated), modele 1. osoby (xbase_anim.1st), listy LEVC wbudowanych skryptów Lua (etap 11B, blok C); 28: index.json „exteriors” – siatka wszystkich komórek zewnętrznych danych (onNewExterior, etap 11B); 27: modele i tekstury krwi (GMST Blood_Model_*, Blood_Texture_*) do combat/local.lua (etap 11B); 26: dodatkowe źródła animacji (records/index.json „additional_anims”, etap 11); 25: walidacja rekordów jak ESMStore::validate, klucze MISC z referencji (etap 11); 24: daleki teren world/distant/land.{json,bin}, skóry wilkołaka w modelach; 23: VFX_Reflect (activespells.cpp) w objects.json; 22: modele pocisków efektów spoza meshes/e/ z wersją VFX (export_state vfx_models); 21: modele efektów magii (STAT/WEAP z MGEF: Casting/Bolt/Hit/Area Visual, VFX_Default*, VFX_Multiple*, VFX_Hands) w objects.json, tekstury cząsteczek PTEX; 20: obiekty stawiane przez skrypty (PlaceAtPC/PlaceAtMe/PlaceItem/PlaceItemCell) w objects.json; 19: stworzenia przywołań (GMST sMagic…ID) w objects.json; 18: części ciała wszystkich grywalnych ras (okno rasy tworzenia postaci);
                                   # 17: filmy (video/*.ogv – lokalnie przez ffmpeg), ekrany ładowania (splash/), fallback Movies_*;
 # 16: tekstury interfejsu i ikony (icons/), FontColor; 15: tekstury wody (textures/water); 14: fallbacki pogody/wody/księżyców, tekstury nieba i słońca; 13: SNDG (generatory dźwięków stworzeń); 12: world/fallbacks.json (pytania o klasę, awans); 11: mapa świata (world/map/); 10: głosy (sound/vo), muzyka (music/), szanse dźwięków regionów (etap 10); 9: stworzenia z punktów LEVC i znaczniki (etap 8); 8: siatki ścieżek PGRD w komórkach (etap 8); 2: world/records/ (etap 1); 3: rekordy etapu 3, dźwięki (sound/); 4: SPEL (etap 4); 5: skrypty; 6: dialogi (etap 6); 7: MGEF, ENCH (etap 7)
 
@@ -755,11 +794,11 @@ def _gmst_str(world, name: str) -> str:
     return str((g or {}).get("value") or "") if g else ""
 
 
-def _blood_models(world, vfs) -> set:
-    """Modele krwi trafień (GMST Blood_Model_0..2 – ścieżka względem meshes/)."""
+def _blood_models(world, vfs, fb) -> set:
+    """Modele krwi trafień (Blood_Model_0..2 z GMST albo [Blood] Morrowind.ini – ścieżka względem meshes/)."""
     out = set()
     for i in range(3):
-        v = _gmst_str(world, "Blood_Model_%d" % i)
+        v = _gmst_str(world, "Blood_Model_%d" % i) or fb.get("Blood_Model_%d" % i, "")
         if v:
             mk = vfs.resolve_mesh(v)
             if mk:
@@ -767,11 +806,11 @@ def _blood_models(world, vfs) -> set:
     return out
 
 
-def _blood_textures(world, vfs) -> set:
-    """Tekstury krwi (GMST Blood_Texture_0..7) – podmiana tekstury cząsteczek modelu krwi."""
+def _blood_textures(world, vfs, fb) -> set:
+    """Tekstury krwi (Blood_Texture_0..7 z GMST albo [Blood] Morrowind.ini) – podmiana tekstury cząsteczek modelu krwi."""
     out = set()
     for i in range(8):
-        v = _gmst_str(world, "Blood_Texture_%d" % i)
+        v = _gmst_str(world, "Blood_Texture_%d" % i) or fb.get("Blood_Texture_%d" % i, "")
         if v:
             k = vfs.resolve_texture(v)
             if k:
@@ -1199,7 +1238,7 @@ def _run(cfg: InstallConfig, opts: Options, log: Callable[[str], None] = print) 
         if mk:
             VFX_MODELS.add(mk)
     # krew trafień (combat/local.lua spawnBloodEffect: GMST Blood_Model_0..2, tekstura cząsteczek Blood_Texture_N)
-    for mk in _blood_models(world, vfs):
+    for mk in _blood_models(world, vfs, fallbacks_mod.find_values(cfg)):
         VFX_MODELS.add(mk)
         needed_models.add(mk)
     for cid in sorted(spawn_creatures):
@@ -1263,7 +1302,7 @@ def _run(cfg: InstallConfig, opts: Options, log: Callable[[str], None] = print) 
     tex_needed |= ui_textures(vfs)
     stats["vfs_images"] = write_image_index(vfs, opts.out)
     tex_needed |= _magic_particle_textures(world, vfs)
-    tex_needed |= _blood_textures(world, vfs)
+    tex_needed |= _blood_textures(world, vfs, fallbacks_mod.find_values(cfg))
     tex_needed = dedupe_textures(tex_needed)
     ttodo, tskip, tbase = _plan(cache, "texture", tex_needed, vfs, TEXTURE_CONVERTER, opts)
     log(f"Tekstury: {len(tex_needed)} potrzebnych, {len(ttodo)} do konwersji, {tskip} bez zmian, {tbase} z bazy")

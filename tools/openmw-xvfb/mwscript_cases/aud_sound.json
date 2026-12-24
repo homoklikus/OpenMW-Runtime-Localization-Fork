@@ -1,6 +1,7 @@
 {
  "name": "aud_sound",
  "cell": "Seyda Neen",
+ "sound": true,
  "frames": 16,
  "ignore": [
   ".player.cell",

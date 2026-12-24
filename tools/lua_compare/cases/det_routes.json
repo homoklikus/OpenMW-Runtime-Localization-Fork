@@ -1,0 +1,10 @@
+{
+ "name": "det_routes",
+ "description": "Audyt 2026-12 (2): osiągalność i trasy na węzłach PGRD komórki (nearby.findPath: status, długość, odległość końca od celu) oraz przejazdy NPC (Travel) między węzłami – dotarcie, czas, droga; wnętrza, ulice, granice komórek (--real-cfg).",
+ "probe": "det_routes_global.lua",
+ "probe_player": "det_routes_player.lua",
+ "probe_custom": "det_routes_custom.lua",
+ "builtin": true,
+ "timeout": 3600,
+ "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+}

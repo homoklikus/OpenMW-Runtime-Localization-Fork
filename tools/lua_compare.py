@@ -23,6 +23,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import signal
 import subprocess
 import sys
@@ -106,10 +107,22 @@ def prepare(work: Path, openmw_src: Path) -> None:
 
 def _xvfb(display: int):
     Path(f"/tmp/.X{display}-lock").unlink(missing_ok=True)
+    sock = Path(f"/tmp/.X11-unix/X{display}")
+    if sock.is_symlink():                     # pozostałość poprzedniego przebiegu (zamiennik Xvfb) – gasnący serwer
+        sock.unlink()
     p = subprocess.Popen(["Xvfb", f":{display}", "-screen", "0", "1024x768x24", "+extension", "GLX", "-nolisten", "tcp"],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(2)
-    return p
+    # czekaj, aż ekran przyjmuje połączenia: bez ekranu Godot przełącza się po cichu na inny sterownik i inne tempo klatek
+    end = time.time() + 60
+    while time.time() < end and p.poll() is None:
+        with socket.socket(socket.AF_UNIX) as c:
+            try:
+                c.connect(f"/tmp/.X11-unix/X{display}")
+                return p
+            except OSError:
+                time.sleep(0.2)
+    p.terminate()
+    raise SystemExit(f"Xvfb :{display} nie wystartował")
 
 
 def _shots(log: Path, display: int, prefix: Path, taken: set) -> None:
@@ -358,6 +371,8 @@ def run_omw(work: Path, case: dict, omw: Path, display: int, timeout: float) -> 
         env["LD_LIBRARY_PATH"] = str(rel / "lib")
         cmd = [str(rel / "openmw.x86_64")]
     cmd += ["--skip-menu", "--start", real["cell"] if real else CELL]
+    if case.get("seed") is not None:
+        cmd += ["--random-seed", str(case["seed"])]
     wav = work / f"{case['name']}.omw.wav"
     if case.get("audio"):
         # OpenAL Soft (z wydania OpenMW): wyjście „wave” do pliku zamiast urządzenia – bez głośników użytkownika
@@ -388,7 +403,11 @@ def run_omw(work: Path, case: dict, omw: Path, display: int, timeout: float) -> 
                 except subprocess.TimeoutExpired:
                     p.kill()
     finally:
-        x.kill()
+        x.terminate()                           # nie SIGKILL: zamiennik Xvfb musi zamknąć swój serwer
+        try:
+            x.wait(20)
+        except subprocess.TimeoutExpired:
+            x.kill()
     text = log.read_text(errors="replace")
     res = {"engine": "openmw-0.51.0", "status": status, **parse(text)}
     (work / f"{case['name']}.omw.json").write_text(json.dumps(res, indent=1, ensure_ascii=False), encoding="utf-8")
@@ -406,7 +425,7 @@ def run_godot(work: Path, case: dict, godot: str, display: int, timeout: float, 
     wav = work / f"{case['name']}.godot.wav"
     cmd = [godot, "--path", str(ROOT / "godot"), "--resolution", "800x600", "--position", "0,0", *pre, "--",
            f"--data={port}", f"--project={proj}",
-           f"--start={case['real']['cell']}" if case.get("real") else f"--cell={CELL}", f"--lua-data={';'.join(dirs)}", f"--lua-scripts={';'.join(files)}", "--seed=1"]
+           f"--start={case['real']['cell']}" if case.get("real") else f"--cell={CELL}", f"--lua-data={';'.join(dirs)}", f"--lua-scripts={';'.join(files)}", f"--seed={case.get('seed') or 1}"]
     if case.get("audio"):
         wav.unlink(missing_ok=True)
         cmd.append(f"--audio-record={wav}")
@@ -427,7 +446,11 @@ def run_godot(work: Path, case: dict, godot: str, display: int, timeout: float, 
                 except subprocess.TimeoutExpired:
                     p.kill()
     finally:
-        x.kill()
+        x.terminate()                           # nie SIGKILL: zamiennik Xvfb musi zamknąć swój serwer
+        try:
+            x.wait(20)
+        except subprocess.TimeoutExpired:
+            x.kill()
     text = log.read_text(errors="replace")
     res = {"engine": "openmwgodot", "status": status, **parse(text)}
     (work / f"{case['name']}.godot.json").write_text(json.dumps(res, indent=1, ensure_ascii=False), encoding="utf-8")
@@ -526,6 +549,30 @@ def diff(work: Path, case: dict) -> dict:
     return rep
 
 
+def run_stats(work: Path, case: dict, a, port: Path | None, timeout: float) -> dict:
+    """--runs N: przypadek powtórzony N razy w każdym silniku z ziarnami 1…N (plus jedno powtórzenie ziarna 1), rekordy
+    porównane statystycznie (tools/compare_stats.py)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import compare_stats
+    runs = {"omw": [], "godot": []}
+    out = work / f"{case['name']}_runs"
+    out.mkdir(exist_ok=True)
+    for i in list(range(1, a.runs + 1)) + [1]:
+        c = dict(case, seed=i)
+        for e in ("omw", "godot"):
+            r = run_omw(work, c, Path(a.omw), a.display, timeout) if e == "omw" else run_godot(work, c, a.godot, a.display + 1, timeout, port)
+            if r["status"] != "done":
+                raise SystemExit(f"przebieg {i} ({e}): {r['status']}")
+            d = {x["kind"]: x["data"] for x in r["records"]} | {f"actor {k}": v for k, v in r["actors"].items()}
+            runs[e].append(d)
+            (out / f"{e}_{len(runs[e])}.json").write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    st = case.get("stats", {})
+    rep = compare_stats.analyse(runs["omw"][:-1], runs["godot"][:-1], st.get("tol", 0.01), st.get("alpha", 0.05), st.get("ignore", []))
+    rep["niepowtarzalne_przy_tym_samym_ziarnie"] = {e: compare_stats.repeatability(v[0], v[-1], st.get("tol", 0.01)) for e, v in runs.items()}
+    (work / f"{case['name']}.stats.json").write_text(json.dumps(rep, indent=1, ensure_ascii=False), encoding="utf-8")
+    return rep
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["prepare", "omw", "godot", "diff", "all"])
@@ -539,13 +586,20 @@ def main() -> int:
     ap.add_argument("--start", default="Seyda Neen", help="--real-cfg: komórka startowa")
     ap.add_argument("--display", type=int, default=81)
     ap.add_argument("--timeout", type=float, default=150.0)
+    ap.add_argument("--seed", type=int, help="ziarno losowania obu silników (OpenMW --random-seed, port --seed)")
+    ap.add_argument("--runs", type=int, default=1, help="> 1: powtórzenia z ziarnami 1…N i porównanie statystyczne")
     a = ap.parse_args()
     work = Path(a.work)
     work.mkdir(parents=True, exist_ok=True)
     if a.real_cfg:                         # porównanie na danych gry: bez wtyczki syntetycznej, wyniki zostają lokalnie
         case = _case(a.case)
         case["real"] = {"cfg": a.real_cfg, "cell": a.start}
+        case["seed"] = a.seed
         timeout = max(a.timeout, float(case.get("timeout", 0)))
+        if a.runs > 1:
+            rep = run_stats(work, case, a, Path(a.port_data), timeout)
+            print(json.dumps(rep, indent=1, ensure_ascii=False)[:6000])
+            return 0 if rep["zgodność"] else 1
         if a.cmd in ("omw", "all"):
             print("openmw:", run_omw(work, case, Path(a.omw), a.display, timeout)["status"])
         if a.cmd in ("godot", "all"):
@@ -560,10 +614,15 @@ def main() -> int:
         if a.cmd == "prepare":
             return 0
     case = _case(a.case)
+    case["seed"] = a.seed
     timeout = max(a.timeout, float(case.get("timeout", 0)))
     port = work / "port"
     if a.cmd in ("omw", "godot", "all"):
         port = prepare_case(work, case, Path(a.openmw_src))
+    if a.runs > 1:
+        rep = run_stats(work, case, a, port, timeout)
+        print(json.dumps(rep, indent=1, ensure_ascii=False)[:6000])
+        return 0 if rep["zgodność"] else 1
     if a.cmd in ("omw", "all"):
         r = run_omw(work, case, Path(a.omw), a.display, timeout)
         print("openmw:", r["status"], len(r["actors"]), "aktorów")

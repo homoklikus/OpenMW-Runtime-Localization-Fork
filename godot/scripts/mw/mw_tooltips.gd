@@ -701,6 +701,8 @@ func _focus_info(node: Node) -> Dictionary:
 	var it = main.interaction
 	if it == null or node == null:
 		return {}
+	if it.harvested(node):                       # Container::hasToolTip: zebrana roślina bez dymka
+		return {}
 	var b: Dictionary = it.base_of(node)
 	var t := String(b.get("type", ""))
 	var name: String = it.display_name(node)

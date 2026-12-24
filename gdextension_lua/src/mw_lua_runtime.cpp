@@ -792,6 +792,26 @@ namespace mwlua
 
     static LocalScripts* createLocal(Core& c, const std::string& id, bool player);
 
+    // [typ, recordId] obiektu – aktywnego (lista runtime) albo spoza aktywnych komórek (host „obj.info”)
+    static std::pair<std::string, std::string> objectTypeOf(Core& c, const std::string& id)
+    {
+        if (auto it = c.objects.find(id); it != c.objects.end())
+            return { it->second.type, it->second.recordId };
+        if (c.host != nullptr)
+        {
+            Array args;
+            args.push_back(gstr(id));
+            Variant r = c.host->call("lua_call", gstr(std::string("obj.info")), args);
+            if (r.get_type() == Variant::DICTIONARY)
+            {
+                Dictionary d = r;
+                if (!d.has("__error"))
+                    return { utf8(String(d.get("type", ""))), utf8(String(d.get("recordId", ""))) };
+            }
+        }
+        return {};
+    }
+
     static sol::table makeNative(Core& c, sol::state_view s)
     {
         Core* cp = &c;
@@ -969,6 +989,14 @@ namespace mwlua
             if (!ls)
             {
                 ls = createLocal(*cp, id, id == cp->player);
+                // createLocalScripts: lista skryptów wbudowanych i autostartu wg typu i rekordu – także dla obiektu,
+                // którego jeszcze nie ma w aktywnej komórce (createObject → addScript → teleport)
+                auto [type, rec] = objectTypeOf(*cp, id);
+                uint32_t esmType = esmTypeOf(type);
+                if (id == cp->player)
+                    ls->setAutoStartConf(cp->conf.getPlayerConf());
+                else if (esmType != 0 && esmType != ESM::REC_STAT)
+                    ls->setAutoStartConf(cp->conf.getLocalConf(esmType, ESM::RefId::stringRefId(rec), ESM::RefNum{}));
                 ls->addAutoStartedScripts();
                 if (cp->objects.count(id))
                 {
@@ -1848,12 +1876,11 @@ namespace mwlua
                 if (s.mScripts.empty())
                     continue;
                 locals[gstr(id)] = fromLuaScripts(c, s);
-                auto it = c.objects.find(id);
-                if (it != c.objects.end())
+                if (auto [type, rec] = objectTypeOf(c, id); !type.empty())
                 {
                     Array t;
-                    t.push_back(gstr(it->second.type));
-                    t.push_back(gstr(it->second.recordId));
+                    t.push_back(gstr(type));
+                    t.push_back(gstr(rec));
                     types[gstr(id)] = t;
                 }
             }

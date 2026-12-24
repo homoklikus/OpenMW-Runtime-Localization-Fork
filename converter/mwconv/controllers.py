@@ -25,14 +25,26 @@ def timing(c) -> dict:
 
 
 def keys_json(g: dict, conv=None) -> dict | None:
-    """KeyGroup → {interp, times, values}. Interpolacja kwadratowa/TBC uproszczona do liniowej."""
+    """KeyGroup → {interp, times, values}. Krzywe kwadratowe i TBC próbkowane co 1/30 s (klucze liniowe)."""
     if g is None or g.get("times") is None or len(g["times"]) == 0:
         return None
     vals = np.asarray(g["values"], dtype=np.float64)
     if conv is not None:
         vals = conv(vals)
     interp = "step" if g.get("interp") == 5 else "linear"
-    return {"interp": interp, "times": [round(float(t), 6) for t in g["times"]],
+    times = g["times"]
+    if g.get("interp") in (2, 3) and len(times) >= 2:
+        from .nif2gltf import _tbc_tangents, sample_hermite
+        if g["interp"] == 2:
+            tin, tout = (np.asarray(g[k], dtype=np.float64) for k in ("in", "out"))
+            if conv is not None:
+                tin, tout = conv(tin), conv(tout)
+        else:
+            tin, tout = _tbc_tangents(times, vals, g["tbc"])
+        shape = vals.shape[1:]
+        times, vals = sample_hermite(times, vals, tin, tout)
+        vals = vals.reshape((len(times), *shape))
+    return {"interp": interp, "times": [round(float(t), 6) for t in times],
             "values": [[round(float(x), 6) for x in np.atleast_1d(v)] for v in vals]}
 
 

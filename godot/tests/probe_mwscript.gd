@@ -452,6 +452,17 @@ func _run() -> void:
 	for i in 2:
 		await process_frame
 	vm = main.scripts
+	# jak OpenMW (Navigator::wait w ekranie wczytywania): świat rusza z gotową siatką nawigacji komórki gracza
+	if main.navmesh != null and main.navmesh.enabled and main.player != null:
+		var nk: String = ("int:" + String(main.interior).to_lower()) if not String(main.interior).is_empty() \
+				else main.db.exterior_key(MWCoords.cell_of(main.player.global_position))
+		var was: bool = paused
+		paused = true
+		var t_nav := Time.get_ticks_msec()
+		while not main.navmesh.settled(nk) and Time.get_ticks_msec() - t_nav < 60000:
+			main.navmesh.tick()
+			await process_frame
+		paused = was
 	# czary testowe przypadku (para do rekordów SPEL w mwprobe.esp po stronie OpenMW)
 	var cs: Dictionary = case.get("custom_spells", {})
 	if not cs.is_empty():

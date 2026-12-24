@@ -127,9 +127,47 @@ func _gmst_s(id: String, def: String) -> String:
 	return loc.plain(Loc.key("GMST", id, "STRV"), v) if loc != null and loc.has_method("plain") else v
 
 ## Podpowiedź pod celownikiem (nazwa, liczba, zamek) – tylko dla tego, co aktywacja faktycznie obsługuje.
+const SwitchNodes := preload("res://scripts/mw/mw_switch_nodes.gd")
+
+## Container::hasToolTip → fałsz: roślina z HerbalismSwitch już zebrana (zawartość ustalona, brak widocznych
+## przedmiotów) – bez podpowiedzi i bez okna pojemnika.
+func harvested(node: Node) -> bool:
+	var sid := sid_of(node)
+	return SwitchNodes.can_harvest(node) and state.has_inventory(sid) \
+			and not inventory.has_visible_items(sid, container_record(String(node.get_meta("mw_base", ""))))
+
+## ActionHarvest::executeImp: wszystkie widoczne przedmioty do gracza (z kontrolą kradzieży), komunikaty
+## sNotifyMessage60/61 według nazw (najwyżej 9 i „...”), model po zebraniu. Zwraca tekst komunikatu.
+func harvest(node: Node) -> String:
+	var sid := sid_of(node)
+	var rec := container_record(String(node.get_meta("mw_base", "")))
+	var taken := {}
+	for e in inventory.contents(sid, rec):
+		var id := String(e.id)
+		if int(e.count) <= 0 or not inventory.shows_in_inventory(id):
+			continue
+		var it: Dictionary = inventory.item(id)
+		var n := move(sid, rec, PLAYER, {}, id, int(e.count))
+		if n > 0:
+			var nm := item_name(String(it.kind), id, it.rec)
+			taken[nm] = int(taken.get(nm, 0)) + n
+	if not state.has_inventory(sid):
+		state.set_inventory(sid, inventory.contents(sid, rec))       # store.resolve()
+	SwitchNodes.harvest(node)
+	var names := taken.keys()
+	names.sort()
+	var lines := []
+	for nm in names:
+		if lines.size() == 9:
+			lines.append("...")
+			break
+		lines.append(_gmst_s("sNotifyMessage60", "%s has been added to your inventory.").replace("%s", nm) if int(taken[nm]) == 1 else
+				_gmst_s("sNotifyMessage61", "%d %s have been added to your inventory.").replace("%d", str(taken[nm])).replace("%s", nm))
+	return "\n".join(lines)
+
 func hint(node: Node) -> String:
 	var k := kind_of(node)
-	if k == "":
+	if k == "" or (k == "container" and harvested(node)):
 		return ""
 	if k == "door" and MWTravel.door_destination(node).is_empty() and not is_locked(node):
 		return ""                 # drzwi bez celu i bez zamka – nic do zrobienia (animacja otwierania – etap 10)
@@ -203,6 +241,11 @@ func activate(node: Node) -> Dictionary:
 			if trapped:
 				trigger_trap(c)
 				return {"action": "trap", "trap": c.trap, "sound": "Disarm Trap Fail", "message": key_msg}
+			if not door and SwitchNodes.can_harvest(node):
+				# Container::activate → ActionHarvest; zebrana – FailedAction bez komunikatu
+				if harvested(node):
+					return {"action": "failed", "message": key_msg, "disarmed": disarmed}
+				return {"action": "harvest", "sound": "Item Ingredient Up", "message": key_msg, "disarmed": disarmed}
 			if not door:
 				return {"action": "open_container", "sid": c.sid, "base": c.base, "name": c.name,
 						"message": key_msg, "disarmed": disarmed}

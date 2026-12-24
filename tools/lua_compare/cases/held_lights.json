@@ -1,0 +1,8 @@
+{
+ "name": "held_lights",
+ "description": "Audyt 2026-12 (3): światła w rękach aktorów we wnętrzach i na zewnątrz nocą i w dzień (Actors::updateEquippedLight, World::useTorches) – kto trzyma pochodnię, tarczę albo nic (--real-cfg).",
+ "probe": "held_lights_global.lua",
+ "builtin": true,
+ "timeout": 200,
+ "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+}

@@ -432,6 +432,8 @@ static func growfade_curve(grow: float, fade: float, life: float) -> Curve:
 
 static func configure_particles(cp: CPUParticles3D, p: Dictionary) -> void:
 	cp.amount = maxi(1, int(p.get("amount", 8)))
+	if p.has("initial"):
+		cp.set_meta("mw_initial", p["initial"])
 	if p.has("material"):
 		cp.set_meta("mw_material", p["material"])   # NiMaterialProperty (konwerter ≥ etap 10) – oświetlenie pogody
 	# ParticleShooter::shoot: czas życia = lifetime + lifetime_random × los[0, 1] (nie krótszy niż lifetime);

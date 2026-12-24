@@ -129,6 +129,28 @@ func _run() -> void:
 	check(not cut, "muzyki skryptu nie przerywa playlista bitwy")
 	main.ai.stop_combat(guard)
 
+	# --- PlayLoopSound3D (RemoveAtDistance): powyżej 2000 j. nie zaczyna, a po oddaleniu słuchacza wycisza się i znika
+	var far_n := Node3D.new()
+	main.add_child(far_n)
+	var ear: Vector3 = au.listener(main)
+	far_n.global_position = ear + Vector3(2100.0 / 70.0, 0, 0)
+	var tgt := {"sid": "test_petla", "node": far_n}
+	main.script_host.script_sound("LockedChest", tgt, {}, 1.0, 1.0, true)
+	check(not main.script_host.sound_playing(tgt, "LockedChest"), "pętla dalej niż 2000 j. nie gra")
+	main.script_host.script_sound("LockedChest", tgt, {}, 1.0, 1.0, false)
+	check(main.script_host.sound_playing(tgt, "LockedChest"), "zwykły PlaySound3D gra z każdej odległości")
+	main.script_host.stop_sound(tgt, "LockedChest")
+	far_n.global_position = ear + Vector3(1000.0 / 70.0, 0, 0)
+	main.script_host.script_sound("LockedChest", tgt, {}, 1.0, 1.0, true)
+	au.cull_tick(0.5, ear)
+	check(main.script_host.sound_playing(tgt, "LockedChest"), "pętla w zasięgu gra")
+	var away := ear - Vector3(3000.0 / 70.0, 0, 0)
+	au.cull_tick(0.6, away)
+	check(main.script_host.sound_playing(tgt, "LockedChest"), "wyciszanie trwa 1 s")
+	au.cull_tick(0.6, away)
+	check(not main.script_host.sound_playing(tgt, "LockedChest"), "po wyciszeniu pętla usunięta")
+	far_n.queue_free()
+
 	report["played"] = au.stats.played
 	print("RESULT ", JSON.stringify({"checks": checks, "failures": failures, "report": report}))
 	quit(1 if failures.size() > 0 else 0)

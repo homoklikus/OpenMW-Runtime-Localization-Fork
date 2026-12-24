@@ -24,7 +24,8 @@ local function enc(v, depth)
     end)
     if ok then return it end
     return '"<' .. tv .. '>"'
-  elseif tv == 'string' then return string.format('%q', v)
+  elseif tv == 'string' then   -- %q rozbija wiersz na znakach nowej linii (opis klasy Mabrigash) – ucieczki JSON
+    return '"' .. v:gsub('[%c"\\]', function(c) return string.format('\\u%04x', c:byte()) end) .. '"'
   elseif tv == 'number' then return string.format('%.4f', v)
   elseif tv == 'boolean' then return tostring(v)
   elseif v == nil then return 'null' end

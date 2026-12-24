@@ -1,0 +1,9 @@
+{
+ "name": "det_creature_motion",
+ "description": "Audyt 2026-12 (2): ruch 45 rodzajów stworzeń bez AI i losowości – osiem trybów sterowania wprost, prędkość po pełnych pętlach animacji, grupa i tempo animacji (--real-cfg).",
+ "probe": "det_creature_motion_global.lua",
+ "probe_custom": "det_creature_motion_custom.lua",
+ "builtin": true,
+ "timeout": 1500,
+ "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+}

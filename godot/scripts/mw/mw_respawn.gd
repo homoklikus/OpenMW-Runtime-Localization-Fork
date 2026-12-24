@@ -137,6 +137,8 @@ func _reset(sid: String, all: bool) -> void:
 
 ## Zawartość od nowa: następne losowanie z innym ziarnem (nowy ContainerStore).
 func _renew(sid: String) -> void:
+	if main.get("cell_ahead") != null:
+		main.cell_ahead.ref_changed(sid)          # komórka zbudowana wcześniej ma jeszcze stary stan
 	main.state.inventories.erase(sid)
 	var g := _st("gen")
 	g[sid] = int(g.get(sid, 0)) + 1

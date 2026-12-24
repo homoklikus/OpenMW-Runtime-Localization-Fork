@@ -221,3 +221,73 @@ def test_vertex_color_modes_like_openmw(vc_mode, light_mode, colors, mode, emiss
     assert ex["mw_color_mode"] == mode
     assert ex.get("mw_light_emissive", False) == emissive
     assert ex.get("mw_vc_missing") == missing
+
+
+def test_switch_nodes_exported_hidden_and_without_collision():
+    """NightDaySwitch/HerbalismSwitch: wszystkie stany w pliku, dalsze ukryte i bez kolizji (BulletNifLoader)."""
+    from mwconv.nif.writer import NifBuilder
+    from mwconv.synthetic_actor import _shape
+    nb = NifBuilder()
+    root = nb.add("NiNode", name="switch")
+    bars = [_shape(nb, f"Tri bar{i}", (40, 40, 40), (0, 0, 20)) for i in range(3)]
+    nb.set(root, children=[nb.add("NiSwitchNode", name="NightDaySwitch", children=bars, initial_index=0)])
+    _nif, doc, _bin, _rep = conv(nb.to_bytes(), "switch.nif")
+    _i, sw = node_by_name(doc, "NightDaySwitch")
+    kids = [doc["nodes"][c].get("extras", {}) for c in sw["children"]]
+    assert len(kids) == 3
+    assert not kids[0].get("mw_hidden") and not kids[0].get("mw_no_collision")
+    assert all(k.get("mw_hidden") and k.get("mw_no_collision") and not k.get("mw_flag_hidden") for k in kids[1:])
+
+
+def test_curve_sampling_matches_openmw_hermite_and_tcb():
+    """Klucze kwadratowe i TBC: przebieg jak controller.hpp interpolate i nifkey.hpp generateTCBTangents (skrzekacz –
+    trzy klucze przesunięcia korzenia, prędkość lotu wynika z krzywej, nie z cięciw)."""
+    from mwconv.nif2gltf import _tbc_tangents, sample_hermite
+    ts, v = sample_hermite([0.0, 1.0], [[0.0], [10.0]], [[0.0], [0.0]], [[20.0], [0.0]])
+    assert len(ts) == 31 and v[0, 0] == 0 and v[-1, 0] == 10
+    t = ts[10]
+    assert v[10, 0] == pytest.approx(10 * (-2 * t**3 + 3 * t**2) + 20 * (t**3 - 2 * t**2 + t))
+    ts, v = sample_hermite([0.0, 1.0, 3.0], [[0.0], [1.0], [3.0]], [[1.0], [1.0], [2.0]], [[1.0], [2.0], [2.0]])
+    assert len(ts) == 3                                   # odcinek prosty – bez dodatkowych kluczy
+    tin, tout = _tbc_tangents([0.0, 1.0, 3.0], [[0.0], [2.0], [3.0]], [[0, 0, 0]] * 3)
+    assert tin[:, 0].tolist() == pytest.approx([2.0, 1.0, 1.0]) and tout[:, 0].tolist() == pytest.approx([2.0, 2.0, 1.0])
+
+
+def test_model_cache_013_reused_only_without_curves_and_switches():
+    from mwconv import pipeline as P
+    from mwconv.nif.writer import NifBuilder
+
+    class V:
+        def __init__(self, d): self.d = d
+        def read(self, k): return self.d
+
+    assert P._converter_ok("nif2gltf-0.1.3", P.MODEL_CONVERTER, V(make_hut()), "meshes/a.nif")
+    assert not P._converter_ok("nif2gltf-0.1.3", P.MODEL_CONVERTER, V(make_windmill()), "meshes/b.nif")   # Hermite
+    nb = NifBuilder()
+    root = nb.add("NiNode", name="r")
+    nb.set(root, children=[nb.add("NiSwitchNode", name="NightDaySwitch", children=[], initial_index=0)])
+    assert not P._converter_ok("nif2gltf-0.1.3", P.MODEL_CONVERTER, V(nb.to_bytes()), "meshes/c.nif")
+
+
+def test_particle_models_are_reconverted_for_material():
+    """Modele z cząstkami sprzed 0.1.8 mogły nie mieć mw_particles.material – nie wolno ich przenosić bez konwersji."""
+    from mwconv import pipeline as pl
+    from mwconv.nif.reader import Block, NifFile
+
+    class V:
+        def read(self, key):
+            return key.encode()
+
+    def fake(data, key):
+        t = "NiRotatingParticles" if "snow" in key else "NiTriShape"
+        return NifFile(version=0x04000002, header="", blocks=[Block(index=0, type=t, f={})], roots=[0])
+    old, pl.parse = pl.parse, fake
+    try:
+        for prev in ("nif2gltf-0.1.3", "nif2gltf-0.1.6"):
+            assert not pl._converter_ok(prev, pl.MODEL_CONVERTER, V(), "meshes/snow.nif")
+            assert pl._converter_ok(prev, pl.MODEL_CONVERTER, V(), "meshes/rock.nif")
+        for prev in ("nif2gltf-0.1.5", "nif2gltf-0.1.7"):
+            assert not pl._converter_ok(prev, pl.VFX_CONVERTER, V(), "meshes/e/snow.nif")
+            assert pl._converter_ok(prev, pl.VFX_CONVERTER, V(), "meshes/e/rock.nif")
+    finally:
+        pl.parse = old

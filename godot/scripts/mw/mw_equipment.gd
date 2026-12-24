@@ -249,6 +249,33 @@ func _auto_key(npc: Dictionary, items, torches: bool) -> Array:
 		inv = ["<rec>"]
 	return [String(npc.get("id", "")), torches, npc.get("skills", null), inv]
 
+## Actors::updateEquippedLight (co 1 s, bez gracza): po zmroku (useTorches) aktor z pochodnią poza walką trzyma ją zamiast
+## czegokolwiek w lewej ręce; w walce najpierw tarcza (getPreferredShield), pochodnia tylko bez tarczy; w dzień światło
+## z ręki znika na rzecz tarczy albo pustej ręki.
+func with_light(slots: Dictionary, npc: Dictionary, items, may_equip: bool, fighting: bool) -> Dictionary:
+	var held = slots.get(SLOT_CARRIED_LEFT)
+	var holds_light: bool = held != null and String(held.kind) == "light"
+	if not may_equip and not holds_light:
+		return slots
+	if may_equip:
+		var t = auto_equip(npc, items, true).get(SLOT_CARRIED_LEFT)
+		if t == null or String(t.kind) != "light":
+			return slots                                 # bez pochodni
+		if not fighting:
+			slots[SLOT_CARRIED_LEFT] = t
+			return slots
+		if held != null and not holds_light:
+			return slots
+		var sh = auto_equip(npc, items).get(SLOT_CARRIED_LEFT)
+		slots[SLOT_CARRIED_LEFT] = sh if sh != null else t
+		return slots
+	var shield = auto_equip(npc, items).get(SLOT_CARRIED_LEFT)
+	if shield != null:
+		slots[SLOT_CARRIED_LEFT] = shield
+	else:
+		slots.erase(SLOT_CARRIED_LEFT)
+	return slots
+
 func _auto_equip_impl(npc: Dictionary, items = null, torches := false) -> Dictionary:
 	var slots := {}
 	var inv := inventory(npc, items)

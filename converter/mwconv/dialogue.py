@@ -243,6 +243,9 @@ class DialogueStore:
             t = d["type"]
             out[key] = {"id": d["id"], "type": DIAL_TYPES[t] if 0 <= t < len(DIAL_TYPES) else "unknown",
                         "source": d["source"], "sources": d["sources"], "infos": infos}
+            pool = getattr(self, "refids", None)          # RefId tematu w pisowni pierwszego wystąpienia (refids.py)
+            if pool is not None and pool.shown(d["id"]) != d["id"]:
+                out[key]["shown"] = pool.shown(d["id"])
         return {"dialogues": out, "order": sorted(out)}
 
 

@@ -1,0 +1,13 @@
+{
+ "name": "det_creature_fly",
+ "description": "Audyt 2026-12 (2): stworzenia latające sterowane wprost – prędkość i składowa pionowa (--real-cfg).",
+ "probe": "det_creature_fly_global.lua",
+ "probe_custom": "det_creature_motion_custom.lua",
+ "builtin": true,
+ "timeout": 300,
+ "log_absent": [
+  "Can't start",
+  "failed. Lua error",
+  "SCRIPT ERROR"
+ ]
+}

@@ -116,6 +116,36 @@ func play_on(owner_key: String, sound_id: String, at = null, volume := 1.0, pitc
 			_tracked.erase(k))
 	return p
 
+## SoundManager::cull3DSound dla pętli ze skryptów (RemoveAtDistance): dalej niż 2000 j. od słuchacza dźwięk wycisza się
+## przez 1 s i znika; powrót w zasięg przed końcem przywraca głośność.
+const CULL_DISTANCE := 2000.0 / MWCoords.UNITS_PER_METER
+const CULL_FADE := 1.0
+
+func listener(main) -> Vector3:
+	var cam := main.view_camera() as Node3D
+	return cam.global_position if cam != null else main.player.global_position
+
+func cull_tick(delta: float, at: Vector3) -> void:
+	for k in _tracked.keys():
+		var p = _tracked[k]
+		if not is_instance_valid(p) or not p.has_meta("mw_cull"):
+			continue
+		var far: bool = (p as Node3D).global_position.distance_to(at) > CULL_DISTANCE
+		if not far and not p.has_meta("mw_cull_t"):
+			continue
+		if not p.has_meta("mw_cull_t"):
+			p.set_meta("mw_cull_db", p.volume_db)
+		var t: float = float(p.get_meta("mw_cull_t", 1.0)) + (-delta if far else delta) / CULL_FADE
+		if t <= 0.0:
+			_tracked.erase(k)
+			p.queue_free()
+		elif t >= 1.0:
+			p.volume_db = float(p.get_meta("mw_cull_db"))
+			p.remove_meta("mw_cull_t")
+		else:
+			p.set_meta("mw_cull_t", t)
+			p.volume_db = float(p.get_meta("mw_cull_db")) + linear_to_db(t * t)
+
 func is_playing_on(owner_key: String, sound_id: String) -> bool:
 	var p = _tracked.get(owner_key + "|" + sound_id.to_lower())
 	return p != null and is_instance_valid(p) and not p.is_queued_for_deletion()
@@ -253,6 +283,7 @@ func say(owner_key: String, file: String, node: Node3D = null, head_height := 1.
 		p = AudioStreamPlayer.new()
 		add_child(p)
 	p.stream = s
+	HeadAnim.prepare_loudness(s)
 	p.volume_db = linear_to_db(maxf(voice_volume, 0.0001))
 	p.process_mode = Node.PROCESS_MODE_ALWAYS
 	p.finished.connect(p.queue_free)
@@ -261,6 +292,12 @@ func say(owner_key: String, file: String, node: Node3D = null, head_height := 1.
 	stats.played += 1
 	last_played = file
 	return s.get_length()
+
+const HeadAnim := preload("res://scripts/mw/mw_head_anim.gd")
+
+## Odtwarzacz trwającej kwestii aktora (ruch ust) albo null.
+func say_player(owner_key: String):
+	return _voices.get(owner_key) if say_active(owner_key) else null
 
 func say_active(owner_key: String) -> bool:
 	var p = _voices.get(owner_key)

@@ -29,6 +29,7 @@ var stats := {"npcs": 0, "creatures": 0, "parts": 0, "skinned": 0, "rigid": 0, "
 var equipment = null        # MWEquipment (etap 2c)
 var inventory = null        # MWInventory (etap 3) – zawartość z listami poziomowanymi i zmianami z gry
 var torches := false
+var fighting := {}           # sid → true: aktorzy w walce (main._update_torches, co 1 s) – tarcza zamiast pochodni
 var first_person := false   # NpcAnimation::VM_FirstPerson – części .1st, tylko ręce (npc_parts)
 var last_slots := {}         # sloty ostatnio złożonego NPC (diagnostyka, światło pochodni)        # pora/pogoda/wnętrze, w których NPC zapalają pochodnie (World::useTorches)
 
@@ -308,6 +309,8 @@ func _attach_part(sk: Skeleton3D, prt: int, glb: String, glow = null) -> void:
 	elif attach_rigid(sk, inst, bone):
 		stats.rigid += 1
 		stats.parts += 1
+		if prt == 0:                         # PRT_Head: HeadAnimationTime
+			preload("res://scripts/mw/mw_head_anim.gd").register(sk, inst, MWModelCache.resolve_root(db.data_root, glb).path_join(glb))
 	else:
 		inst.free()
 
@@ -822,7 +825,7 @@ static func anim_velocity(doc: Dictionary, full: Animation, accum: String, group
 ## Chwilowe tempo przesunięcia korzenia w chwili `pos` grupy względem średniego (mw_speed): 1 – bez danych.
 ## CharacterController bierze ruch z animacji (movementFromAnimation), więc aktor przyspiesza i zwalnia z rytmem
 ## kroku albo wyrzutu rąk; port porusza fizyką ze stałą prędkością × ten mnożnik.
-static func root_motion_factor(a: Animation, pos: float) -> float:
+static func root_motion_factor(a: Animation, pos: float, lo := 0.2) -> float:
 	if a == null or not a.has_meta("mw_root_t"):
 		return 1.0
 	var sp := float(a.get_meta("mw_speed", 0.0))
@@ -832,7 +835,15 @@ static func root_motion_factor(a: Animation, pos: float) -> float:
 		return 1.0
 	var h := 1.0 / 30.0
 	var r := (_root_at(tt, dd, pos + h) - _root_at(tt, dd, pos - h)) / (2.0 * h)
-	return clampf(r / sp, 0.2, 12.0)
+	return clampf(r / sp, lo, 12.0)
+
+## Droga korzenia między chwilami p0 → p1 grupy (p0 < 0 – koniec poprzedniego obiegu pętli).
+static func root_travel(a: Animation, p0: float, p1: float) -> float:
+	var tt: PackedFloat32Array = a.get_meta("mw_root_t")
+	var dd: PackedFloat32Array = a.get_meta("mw_root_d")
+	if tt.size() < 2:
+		return 0.0
+	return _root_at(tt, dd, minf(p1, tt[tt.size() - 1] - 1e-5)) - _root_at(tt, dd, minf(p0, tt[tt.size() - 1] - 1e-5))
 
 ## Przesunięcie korzenia w chwili t (pętla: poza zakresem – kolejny cykl z przesunięciem o całość).
 static func _root_at(tt: PackedFloat32Array, dd: PackedFloat32Array, t: float) -> float:
@@ -1170,9 +1181,10 @@ func npc_parts(npc: Dictionary, female: bool, sid := "", items_override = null) 
 		slots = items_override                  # gotowe miejsca {slot: {"kind","rec"}} (założone rzeczy gracza)
 	else:
 		var items = items_override if items_override != null else (inventory.contents(sid, npc) if inventory != null and not sid.is_empty() else null)
-		slots = equipment.auto_equip(npc, items, torches)
+		slots = equipment.auto_equip(npc, items)
 		if inventory != null and items is Array:
 			slots = inventory.equip_state(sid, slots, items)
+		slots = equipment.with_light(slots, npc, items, torches, bool(fighting.get(sid, false)))
 	last_slots = slots
 	var prio := {}
 	var chosen := {}

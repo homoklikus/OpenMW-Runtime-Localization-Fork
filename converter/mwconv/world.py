@@ -147,6 +147,9 @@ def load_world(paths: Iterable, log: Callable[[str], None] = lambda s: None) -> 
     world = World([])
     from .dialogue import DialogueStore
     world.dialogue = DialogueStore()
+    from .refids import RefIdPool
+    pool = RefIdPool()
+    world.dialogue.refids = pool
     names_lower = [Path(p).name.lower() for p in paths]
     for fi, path in enumerate(paths):
         f, records = open_esm_stream(path)  # rekordy strumieniowo – bez listy wszystkich rekordów
@@ -170,6 +173,7 @@ def load_world(paths: Iterable, log: Callable[[str], None] = lambda s: None) -> 
                 world.record_counts["ignored"] = world.record_counts.get("ignored", 0) + 1
                 continue
             world.record_counts[rec.type] = world.record_counts.get(rec.type, 0) + 1
+            pool.see(rec)
             if rec.type not in KNOWN_RECORDS:
                 world.unknown_records.setdefault(f.name, {}).setdefault(rec.type, 0)
                 world.unknown_records[f.name][rec.type] += 1
@@ -232,6 +236,7 @@ def load_world(paths: Iterable, log: Callable[[str], None] = lambda s: None) -> 
         world.lands[g] = (ld, world.ltex_resolver(src), src)
     resolve_pathgrid_keys(world)
     validate(world)
+    pool.apply(world.records)
     return world
 
 

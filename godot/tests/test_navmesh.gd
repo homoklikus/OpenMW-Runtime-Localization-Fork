@@ -44,6 +44,8 @@ func _cell(key: String) -> Node3D:
 func _wait_baked(keys: Array, frames := 600) -> bool:
 	for i in frames:
 		await physics_frame
+		if nav != null:
+			nav.tick()                     # w grze: main._update co klatkę
 		var all := true
 		for k in keys:
 			if not nav.has_cell(k):
@@ -64,6 +66,7 @@ func _run() -> void:
 	main.set_script(s)
 	root.add_child(main)
 	nav = NavMesh.new(main)
+	nav.disk_cache = ""                            # wypieki bez pamięci podręcznej; sama pamięć niżej
 	await process_frame
 
 	# 1. wnętrze (przy początku układu, jak w Godocie) i komórka zewnętrzna 0,0
@@ -136,9 +139,13 @@ func _run() -> void:
 	_check(nav.pending.has("ext:0,0"), "sąsiad 0,0 nie wypiekany ponownie po wczytaniu 1,0")
 	_check(nav.has_cell("ext:0,0"), "stara siatka 0,0 usunięta przed końcem ponownego wypieku")
 	await physics_frame
+	if nav != null:
+		nav.tick()                     # w grze: main._update co klatkę
 	var ok_n: bool = false
 	for i in 600:
 		await physics_frame
+		if nav != null:
+			nav.tick()                     # w grze: main._update co klatkę
 		if not nav.pending.has("ext:0,0") and not nav.pending.has("ext:1,0") and nav.has_cell("ext:0,0") and nav.has_cell("ext:1,0"):
 			ok_n = true
 			break
@@ -174,6 +181,8 @@ func _run() -> void:
 	_check(nav.bakes - b0 == 2, "seria: każda komórka wypieczona raz (%d)" % (nav.bakes - b0))
 	for i in 30:
 		await physics_frame
+		if nav != null:
+			nav.tick()                     # w grze: main._update co klatkę
 	var r_x: Dictionary = nav.find_path("ext:2,0", Vector3(2 * 8192 + 4000, 4000, 0), Vector3(3 * 8192 + 4000, 4000, 0))
 	_check(ok_x and String(r_x.status) == "ok", "droga przez granicę komórek: %s %s" % [String(r_x.status), str((r_x.path as Array).slice(-1))])
 	var edge_pt := Vector3(3 * 8192 - 5, 4000, 0)
@@ -252,6 +261,8 @@ func _run() -> void:
 	_check((nav.door_links.get("int:drzwi", []) as Array).size() == 1, "brak połączenia drzwi")
 	for i in 3:
 		await physics_frame
+		if nav != null:
+			nav.tick()                     # w grze: main._update co klatkę
 	var da := Vector3(-400, 0, 0)
 	var db := Vector3(400, 0, 0)
 	var rw: Dictionary = nav.find_path("int:drzwi", da, db, NavMesh.LAYER_GROUND)
@@ -269,6 +280,24 @@ func _run() -> void:
 	_check(near_a and near_b, "droga bez końców połączenia ±96 j.: %s" % str(rt.path))
 	main.db = null
 
+	# pamięć podręczna na dysku: drugi wypiek tej samej geometrii z pliku, inna geometria – nowy wypiek
+	nav.disk_cache = "user://test_navmesh_cache_%d" % OS.get_process_id()
+	var hits: Array = []
+	for w in [800.0, 800.0, 900.0]:
+		var cc := _cell("int:cache")
+		_slab(cc, Vector3(0, 0, -8), Vector3(w, 800, 16))
+		nav.bake_cell("int:cache", cc)
+		await _wait_baked(["int:cache"])
+		nav.finish_merges()
+		hits.append([nav.cache_hits, nav.regions["int:cache"] != RID(), nav._region_info[nav.regions["int:cache"]][0].get_polygon_count() > 0])
+		nav.clear_cell("int:cache")
+		cc.free()
+	_check(hits.map(func(h): return h[0]) == [0, 1, 1] and hits.all(func(h): return h[1] and h[2]), "pamięć podręczna siatek %s" % [hits])
+	for f in DirAccess.get_files_at(nav.disk_cache):
+		DirAccess.remove_absolute(nav.disk_cache.path_join(f))
+	DirAccess.remove_absolute(nav.disk_cache)
+	nav.disk_cache = ""
+
 	# wypieki ograniczone do max_running naraz (wolny wątek puli dla zadań Jolt), reszta w kolejce w kolejności;
 	# komórka zwolniona przed startem wypieku nie jest wypiekana
 	_check(nav.max_running == 1, "domyślnie jeden wypiek naraz (OpenMW: async nav mesh updater threads = 1)")
@@ -278,12 +307,20 @@ func _run() -> void:
 		var c := _cell(k)
 		_slab(c, Vector3(0, 0, -8), Vector3(800, 800, 16))
 		nav.bake_cell(k, c)
+	for i in 200:                                  # skróty wejścia (pamięć podręczna) liczone w wątku, potem kolejka
+		if nav._merges.is_empty():
+			break
+		if nav._merges.all(func(x): return WorkerThreadPool.is_task_completed(int(x[0]))):
+			nav.tick()
+		OS.delay_msec(5)
 	_check(nav.running == 1 and nav._queue.size() == 2, "jeden wypiek w toku, dwa w kolejce (%d, %d)" % [nav.running, nav._queue.size()])
 	nav.clear_cell("int:q3")
 	var max_seen := 0
 	var done := false
 	for i in 900:
 		await physics_frame
+		if nav != null:
+			nav.tick()                     # w grze: main._update co klatkę
 		max_seen = maxi(max_seen, nav.running)
 		if nav.has_cell("int:q1") and nav.has_cell("int:q2") and nav.running == 0:
 			done = true

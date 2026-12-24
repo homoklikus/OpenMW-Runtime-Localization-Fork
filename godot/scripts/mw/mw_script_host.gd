@@ -523,8 +523,12 @@ func script_sound(id: String, t: Dictionary, owner := {}, vol := 1.0, pitch := 1
 	if main.audio == null:
 		return
 	var n := _node(t)
-	main.audio.play_on(_sound_owner(owner if not owner.is_empty() else t), id,
-			n.global_position if n != null and n != main.player else null, vol, pitch, loop)
+	var at = n.global_position if n != null and n != main.player else null
+	if loop and at is Vector3 and (at as Vector3).distance_to(main.audio.listener(main)) > main.audio.CULL_DISTANCE:
+		return                                       # PlayMode::RemoveAtDistance (rodzina PlayLoopSound3D)
+	var p: Node = main.audio.play_on(_sound_owner(owner if not owner.is_empty() else t), id, at, vol, pitch, loop)
+	if p != null and loop and at is Vector3:
+		p.set_meta("mw_cull", true)
 
 func sound_playing(t: Dictionary, id: String) -> bool:
 	return main.audio != null and main.audio.is_playing_on(_sound_owner(t), id)

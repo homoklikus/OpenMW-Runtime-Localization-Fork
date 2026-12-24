@@ -1,0 +1,15 @@
+{
+ "name": "alt_save_load",
+ "description": "Audyt 2026-12 (7): alternatywa dla fx_save_load – zapis i odczyt gry z działającymi czarami, trwałym uszkodzeniem atrybutu, chorobą i przywołańcem; stan przed zapisem, po odczycie i po wygaśnięciu (--real-cfg).",
+ "probe": "alt_save_load_global.lua",
+ "probe_player": "alt_save_load_player.lua",
+ "probe_menu": "alt_save_load_menu.lua",
+ "builtin": true,
+ "timeout": 240,
+ "log_absent": [
+  "Can't start",
+  "failed. Lua error",
+  "SCRIPT ERROR"
+ ],
+ "tolerance": {}
+}

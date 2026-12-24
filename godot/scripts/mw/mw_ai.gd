@@ -107,6 +107,11 @@ var _an_sig := []
 var _an_all := []                      # aktorzy (CharacterBody3D), także wyłączeni
 var _an_refs := []                     # wszystkie odniesienia z mw_actor (kolejność komórek i dzieci)
 
+## Węzeł aktora wymieniony w miejscu (main._on_ref_changed): lista do ponownego przeglądu – bez tego nowy węzeł zostawał
+## bez AI do zmiany komórek.
+func invalidate_actors() -> void:
+	_an_sig = []
+
 func _refresh_actor_lists() -> void:
 	var sig := []
 	for key in main.loaded:
@@ -617,13 +622,13 @@ func _lua_rt():
 
 ## Przytomny aktor ze skryptami lokalnymi: stan ruchu → self.controls; zmienione przez skrypt sterowanie zastępuje
 ## ruch (kierunek × mSpeedFactor), bieg, skradanie, skok, obrót i atak (setAttackingOrSpell).
-func _update_lua_controls(n: CharacterBody3D, sid: String, lrt) -> void:
+func _update_lua_controls(n: CharacterBody3D, sid: String, lrt) -> bool:
 	if sid.is_empty():
-		return
+		return false
 	var f: Dictionary = main.combat.fighter_of(n)
 	if f.is_empty() or main.combat.is_dead(f) or main.combat.knocked_down(f) \
 			or (main.magic != null and main.magic.magnitude_of(f, main.magic.FX_PARALYZE) > 0.0):
-		return                               # isConscious
+		return false                         # isConscious
 	var mi: Vector2 = n.move_input
 	var r := _rt(n)
 	var st := {"side": mi.x, "move": -mi.y, "jump": bool(n.want_jump), "rotX": 0.0, "rotZ": 0.0,
@@ -631,7 +636,7 @@ func _update_lua_controls(n: CharacterBody3D, sid: String, lrt) -> void:
 		"speedFactor": 1.0}
 	var res: Dictionary = lrt.update_lua_controls(main.lua_host._alias(sid), false, st)
 	if res.is_empty() or not bool(res.get("changed", false)):
-		return
+		return false
 	lua_controls_applied += 1
 	var mv := Vector2(float(res.side), float(res.move))
 	var sf := float(res.speedFactor)
@@ -651,6 +656,22 @@ func _update_lua_controls(n: CharacterBody3D, sid: String, lrt) -> void:
 		r.lua_attacking = att
 		if main.has_method("npc_lua_use"):
 			main.npc_lua_use(n, att, String(res.attackType))
+	return true
+
+## Ruch i animacja aktora sterowanego z Lua (CharacterController::update działa bez względu na AI): prędkość ze
+## statystyk, grupa ruchu z wektora ruchu, a bez ruchu – bezczynność (pakiet AI jej wtedy nie wybiera).
+func _lua_movement(n: CharacterBody3D) -> void:
+	var f: Dictionary = main.combat.fighter_of(n)
+	if f.is_empty() or main.combat.is_dead(f):
+		return
+	var r := _rt(n)
+	var sp := speeds(n)
+	n.walk_speed = sp.x / UNITS
+	n.run_speed = sp.y / UNITS
+	r.moving = (n.move_input as Vector2) != Vector2.ZERO
+	if r.moving or main.lua_host.runtime.actor_ai_disabled(main.lua_host._alias(String(n.get_meta("mw_sid", "")))):
+		r.idle_anim = ""
+	_animate(n, r)
 
 ## Kąt Z w układzie MW (0 = +Y, zgodnie z ruchem wskazówek) z obrotu węzła Godota.
 static func rot_z(n: Node3D) -> float:
@@ -815,7 +836,9 @@ func update_actor(n: CharacterBody3D, dt: float) -> void:
 		_update_actor_ai(n, dt)
 	_out_of_range = false
 	if lrt != null and in_range:
-		_update_lua_controls(n, sid, lrt)
+		var ai_off: bool = lrt.actor_ai_disabled(main.lua_host._alias(sid))
+		if _update_lua_controls(n, sid, lrt) or ai_off:
+			_lua_movement(n)
 		_lua_stance_weapon(n)
 	var active := in_range
 	if not active and _alive(n) and not main.combat.knocked_down(main.combat.fighter_of(n)) \
@@ -1653,6 +1676,15 @@ func _animate(n: CharacterBody3D, r: Dictionary) -> void:
 	_animate_impl(n, r)
 	_anim_us += Time.get_ticks_usec() - ta
 
+## Czy model ma jakiekolwiek grupy ruchu (dane syntetyczne testów mają samo Idle – tam ruch bez animacji jak dotąd).
+static func _has_movement_groups(ap: AnimationPlayer) -> bool:
+	if not ap.has_meta("mw_move_groups"):
+		var any := false
+		for g in ap.get_animation_list():
+			any = any or g.contains("walk") or g.contains("run")
+		ap.set_meta("mw_move_groups", any)
+	return bool(ap.get_meta("mw_move_groups"))
+
 func _animate_impl(n: CharacterBody3D, r: Dictionary) -> void:
 	var ap := _player_of(n)
 	if ap == null or n.has_meta("mw_hit_anim"):            # powalenie (main._update_knockdown) ma pierwszeństwo
@@ -1662,17 +1694,29 @@ func _animate_impl(n: CharacterBody3D, r: Dictionary) -> void:
 	var swim_now := bool(n.get("swimming")) if n.get("swimming") != null else false
 	var hv := n.velocity.length() if swim_now else Vector2(n.velocity.x, n.velocity.z).length()
 	if n.get("anim_move_factor") != null:
-		hv /= maxf(float(n.anim_move_factor), 0.2)         # prędkość zamierzona (bez rytmu ruchu z animacji)
+		if r.moving and n.move_input != Vector2.ZERO:
+			hv = _intended_speed(n)                        # getCurrentSpeed – nie chwilowa z rytmu kroku
+		else:
+			hv /= maxf(float(n.anim_move_factor), 0.2)     # prędkość zamierzona (bez rytmu ruchu z animacji)
 	var swim := bool(n.get("swimming")) if n.get("swimming") != null else false
-	var moving := bool(r.moving) and hv > 0.05
+	var moving := bool(r.moving) and (hv > 0.05 or float(n.get("anim_move_factor") if n.get("anim_move_factor") != null else 1.0) <= 0.0)
+	var no_group := false
 	if moving:
 		# CharacterController: w wodzie swimwalk/swimrun (bez grupy – nazwa bez „swim”), bieg → chód bez grupy
-		want = ("swimrun" if n.want_run else "swimwalk") if swim else ("run" if n.want_run else "walk")
+		var flies: bool = bool(n.get("can_fly")) or bool(n.get("no_gravity"))
+		var runs: bool = n.want_run and not (flies and not swim)      # CharacterController: w locie bez biegu (isrunning && !flying)
+		want = ("swimrun" if n.want_run else "swimwalk") if swim else ("run" if runs else "walk")
 		want += move_dir(n.move_input)
-		for alt in [want.replace("swim", ""), want.replace("run", "walk"), "walkforward"]:
+		for alt in [want.replace("swim", ""), want.replace("swim", "").replace("run", "walk")]:
 			if ap.has_animation(want):
 				break
 			want = alt
+		if not ap.has_animation(want) and _has_movement_groups(ap):
+			# refreshMovementAnims: brak grupy – resetCurrentMovementState; ruch przejmuje animacja bezczynności
+			# (isMovementAnimationControlled), więc aktor stoi (większość stworzeń nie umie cofać się ani chodzić bokiem)
+			moving = false
+			no_group = true
+	if moving:
 		var a := ap.get_animation(want) if ap.has_animation(want) else null
 		var anim_speed := float(a.get_meta("mw_speed", 0.0)) if a != null else 0.0
 		if anim_speed > 0.01:
@@ -1695,10 +1739,15 @@ func _animate_impl(n: CharacterBody3D, r: Dictionary) -> void:
 	_idle_storm(n, ap, swim)
 	if n.get("anim_move_factor") != null:                # ruch z animacji (movementFromAnimation)
 		var playing := String(ap.current_animation)
-		n.anim_move_factor = MWActorVisual.root_motion_factor(ap.get_animation(playing), ap.current_animation_position) \
-				if moving and ap.has_animation(playing) else 1.0
+		n.anim_move_factor = MWActorVisual.root_motion_factor(ap.get_animation(playing), ap.current_animation_position, -12.0) \
+				if moving and ap.has_animation(playing) else (0.0 if no_group else 1.0)
 		if moving and String(n.get_meta("mw_actor", "")) == "creature" and not bool(n.get("can_fly")):
 			_creature_motion(n, ap, want, swim, move_dir(n.move_input))
+		if moving:
+			_root_travel(n, ap, r, playing)
+		else:
+			r.mv_anim = ""
+			n.anim_owed = NAN
 		if not moving:                                   # bezczynność z przesunięciem korzenia (wilki) – aktor idzie za nią
 			var pos := ap.current_animation_position if not playing.is_empty() else 0.0
 			if playing == String(r.get("acc_anim", "")) and ap.has_animation(playing) and AnimLayers.of(ap).active[0] == "":
@@ -1712,6 +1761,40 @@ func _animate_impl(n: CharacterBody3D, r: Dictionary) -> void:
 ## więc szybszy od wzoru getWalkSpeed o stosunek prędkości obu animacji (szczur 7,6×, skamp 11,8×). Bez grupy chodu
 ## w tym stanie (w wodzie: brak swimwalkforward) – animacja z tempem 1 i ruch wprost z niej, niezależnie od szybkości.
 ## CharacterController::update: krok w bok, gdy |x| / 2 > |y|, inaczej przód albo tył (move_input: y do tyłu).
+func _intended_speed(n: Node) -> float:
+	var v := float(n.levitate_speed) if bool(n.get("levitate")) else (float(n.swim_speed) if bool(n.get("swimming")) \
+			else float(n.run_speed if n.want_run else n.walk_speed))
+	return v * minf(n.move_input.length(), 1.0) * (0.75 if absf(n.move_input.x) > absf(n.move_input.y) * 2.0 else 1.0)
+
+## Droga aktora = droga korzenia w animacji (movementFromAnimation), niezależnie od liczby klatek: przesunięcie korzenia od
+## poprzedniej klatki trafia do długu anim_owed, a kroki fizyki go spłacają (MWActor._step). Samo próbkowanie prędkości
+## przy skokowym rytmie kroku (kwama_worker, nix_hound) dawało przy małej liczbie klatek błąd do 5 %.
+func _root_travel(n: CharacterBody3D, ap: AnimationPlayer, r: Dictionary, playing: String) -> void:
+	var a := ap.get_animation(playing) if ap.has_animation(playing) else null
+	var pos := ap.current_animation_position
+	if a != null and a.has_meta("mw_root_t") and String(r.get("mv_anim", "")) == playing:
+		var base := _intended_speed(n)
+		# postęp animacji od poprzedniej klatki; skok położenia (grupa zaczęta od nowa) to nie droga pętli
+		var expect := ap.speed_scale * n.get_process_delta_time()
+		var adv := pos - float(r.mv_pos)
+		if adv < 0.0:
+			adv += ap.current_animation_length
+		if absf(adv - expect) > expect * 0.5 + 0.03:
+			adv = expect
+		var d := MWActorVisual.root_travel(a, pos - adv, pos)
+		if is_nan(n.anim_owed):
+			n.anim_owed = 0.0
+		n.anim_owed += d
+		if absf(n.anim_owed) > 10.0:                          # przerwa w krokach fizyki (wczytywanie) – bez skoku
+			n.anim_owed = d
+		var span := maxf(n.get_process_delta_time(), n.get_physics_process_delta_time())
+		if base > 0.01:
+			n.anim_move_factor = n.anim_owed / span / base
+	else:
+		n.anim_owed = NAN                                    # początek grupy – tempo chwilowe (root_motion_factor)
+	r.mv_anim = playing
+	r.mv_pos = pos
+
 static func move_dir(mv: Vector2) -> String:
 	if absf(mv.x) * 0.5 > absf(mv.y):
 		return "right" if mv.x > 0.0 else "left"

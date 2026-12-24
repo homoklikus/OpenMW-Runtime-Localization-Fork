@@ -77,7 +77,10 @@ def write_lua_test(data_dir: Path) -> Path:
     # (apps/opencs/model/world/defaultgmsts.cpp)
     recs += [_gmst(n, "f", v) for n, v in BUILTIN_GMST_F.items()]
     recs += [_gmst(n, "i", v) for n, v in BUILTIN_GMST_I.items()]
-    # krew trafień (combat/local.lua spawnBloodEffect): modele i tekstura cząsteczek z danych syntetycznych
+    # krew trafień (combat/local.lua spawnBloodEffect): modele i tekstura cząsteczek z danych syntetycznych – jak w grze
+    # w [Blood] Morrowind.ini (fallback OpenMW nadpisuje GMST o tej samej nazwie)
+    (data_dir / "Morrowind.ini").write_text("[Blood]\n" + "".join(f"Model {i}=synth\\hard_particles.nif\n" for i in range(3))
+                                            + f"Texture 0={BLOOD_TEXTURE}\n", encoding="cp1252")
     recs += [_gmst("Blood_Model_%d" % i, "s", "synth\\hard_particles.nif") for i in range(3)]
     recs += [_gmst("Blood_Texture_0", "s", BLOOD_TEXTURE)]
     # pozostałe rekordy SKIL (gra ma wszystkie 27; mwg_actors.esp definiuje część) – atrybut i specjalizacja gry
@@ -205,6 +208,7 @@ def write_luacmp(data_dir: Path, default_gmsts: Path) -> Path:
                                W.sub("MODL", W.zs("a\\a_synth_cuirass.nif")), W.sub("LKDT", struct.pack("<fifi", 0.25, 10, 1.0, 25))])]
     recs += [_clothing(k, t, 5, "c\\c_synth_shirt_cheap.nif", []) for k, t in LUA_CLOTHES.items()]
     recs += [_clothing("synth_shirt_cheap", 2, 2, "c\\c_synth_shirt_cheap.nif", [])]
+    recs += [_clothing("synth_cmp_ring", 8, 5, "c\\c_synth_shirt_cheap.nif", [])]          # przypadek inv_stacks: dwa sloty
     for rn, (nid, rank, *_rest) in LUA_REFS.items():
         recs.append(_npc(nid, False, START_INVENTORY, faction="Morag Tong" if rank >= 0 else "", rank=max(rank, 0)))
     refs = [W.ref_subs(rn, nid, (x - 2350.0, y - 2550.0 + 300.0, 0.0), (0, 0, math.radians(rz)))
@@ -217,6 +221,26 @@ def write_luacmp(data_dir: Path, default_gmsts: Path) -> Path:
     recs.append(W.record("DOOR", [W.sub("NAME", W.zs("mwg_cmp_door")), W.sub("MODL", W.zs("mwg\\cmp_door.nif")),
                                   W.sub("FNAM", W.zs("Test Door"))]))
     refs.append(W.ref_subs(len(LUA_REFS) + 1, "mwg_cmp_door", (0.0, -500.0, 0.0), (0, 0, 0)))   # za graczem – poza zrzutami okien
+    # przypadek switches: model z przełącznikami NIF (mody oświetlenia okien i zbierania roślin) – trzy bryły o różnej
+    # wysokości; roślina to pojemnik organiczny
+    from .synthetic_actor import _shape as _bar
+    from .nif.writer import NifBuilder
+    for fn, label, n in (("switch_lamp", "NightDaySwitch", 3), ("switch_plant", "HerbalismSwitch", 2)):
+        nb = NifBuilder()
+        root = nb.add("NiNode", name=fn)
+        bars = [_bar(nb, f"Tri bar{i}", (40, 40, 40 + 40 * i), (0, 0, 20 + 20 * i)) for i in range(n)]
+        if label == "HerbalismSwitch":
+            bars.reverse()                       # przed zebraniem wyższa, po zebraniu niższa
+        nb.set(root, children=[nb.add("NiSwitchNode", name=label, children=bars, initial_index=0)])
+        (data_dir / "meshes" / "mwg" / f"{fn}.nif").write_bytes(nb.to_bytes())
+    recs.append(W.record("ACTI", [W.sub("NAME", W.zs("mwg_cmp_lamp")), W.sub("MODL", W.zs("mwg\\switch_lamp.nif")),
+                                  W.sub("FNAM", W.zs("Switch Lamp"))]))
+    for rid, flags in (("mwg_cmp_plant", 0x08 | 1), ("mwg_cmp_plantbox", 0x08)):
+        recs.append(W.record("CONT", [W.sub("NAME", W.zs(rid)), W.sub("MODL", W.zs("mwg\\switch_plant.nif")),
+                                      W.sub("FNAM", W.zs("Test Plant")), W.sub("CNDT", struct.pack("<f", 50.0)),
+                                      W.sub("FLAG", struct.pack("<i", flags)),
+                                      W.sub("NPCO", struct.pack("<i", 3) + W.zs("misc_synth_spoon").ljust(32, b"\0")),
+                                      W.sub("NPCO", struct.pack("<i", 1) + W.zs("synth_cuirass").ljust(32, b"\0"))]))
     # blok C (przypadek world): płyta – cel castRenderingRay, daleko od gracza i NPC (bez wpływu na inne przypadki)
     from .synthetic_actor import make_rigid
     (data_dir / "meshes" / "mwg").mkdir(parents=True, exist_ok=True)
@@ -296,6 +320,9 @@ def write_luacmp(data_dir: Path, default_gmsts: Path) -> Path:
     far = [W.ref_subs(len(LUA_REFS) + 5, "synth_chest", (10.0, 20.0, 30.0), (0, 0, 0.5), extra={"lock_level": 33}),
            W.ref_subs(len(LUA_REFS) + 6, "synth_sword", (40.0, 50.0, 60.0), (0, 0, 0), extra={"health": 7}),
            W.ref_subs(len(LUA_REFS) + 7, "misc_synth_spoon", (70.0, 80.0, 90.0), (0, 0, 0))]
+    # konwersja wybranych komórek eksportuje tylko umieszczone obiekty – modele przypadku switches
+    far += [W.ref_subs(len(LUA_REFS) + 9 + i, rid, (500.0 + 100.0 * i, 0.0, 0.0), (0, 0, 0))
+            for i, rid in enumerate(("mwg_cmp_lamp", "mwg_cmp_plant", "mwg_cmp_plantbox"))]
     recs.append(W.cell(LUACMP_FIELD, LUACMP_FIELD_GRID, False,
                        [W.ref_subs(len(LUA_REFS) + 8, "misc_synth_spoon",
                                    (LUACMP_FIELD_GRID[0] * 8192.0 + 100.0, LUACMP_FIELD_GRID[1] * 8192.0 + 200.0, 5.0), (0, 0, 0))]))

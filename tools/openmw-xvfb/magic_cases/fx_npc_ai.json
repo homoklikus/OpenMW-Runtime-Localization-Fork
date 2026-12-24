@@ -47,6 +47,7 @@
   ]
  ],
  "every": [
+  "player->SetPCCrimeLevel 0",
   "set r_d to fargoth->GetDisposition"
  ],
  "vars": [
@@ -55,5 +56,6 @@
    "r_d"
   ]
  ],
- "seconds": 2
+ "seconds": 2,
+ "note": "Grzywna zerowana co klatkę: bez tego strażnik podchodził do gracza, a okno rozmowy zatrzymywało OpenMW przed migawką"
 }

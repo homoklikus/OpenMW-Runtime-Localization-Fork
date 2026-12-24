@@ -167,6 +167,7 @@ class NifToGltf:
         self._embedded: dict[int, int] = {}
         self.pending_channels: list[tuple] = []  # (gltf node, path, times, values, interp)
         self.aabb = [np.full(3, np.inf), np.full(3, -np.inf)]
+        self._no_coll = 0            # > 0: poddrzewo dalszych dzieci przełącznika (bez kolizji)
         self.root_texturing = None   # pierwszy NiTexturingProperty korzenia (nifloader: mFirstRootTextureIndex)
 
     # ------------------------------------------------------------------------------------------
@@ -247,6 +248,8 @@ class NifToGltf:
                 self.root_texturing = pr
             elif pr == self.root_texturing:
                 extras["mw_override_fx"] = True
+        if self._no_coll and t in TRI_TYPES:
+            extras["mw_no_collision"] = True
         flags = b.get("flags", 0)
         if flags & 1:
             extras["mw_hidden"] = True
@@ -310,10 +313,18 @@ class NifToGltf:
                 child_hidden = hidden
                 if t == "NiSwitchNode" and ci != b.get("initial_index", 0):
                     child_hidden = True
+                # BulletNifLoader: kolizja z siatek przełącznika i NiFltAnimationNode – tylko pierwsze dziecko
+                skip = int(ci > 0 and t in ("NiSwitchNode", "NiFltAnimationNode"))
+                self._no_coll += skip
                 cg = self._visit(c, world, props, False, collision, child_hidden)
+                self._no_coll -= skip
                 if cg is not None:
-                    if t == "NiSwitchNode" and ci != b.get("initial_index", 0):
-                        self.g.doc["nodes"][cg].setdefault("extras", {})["mw_hidden"] = True
+                    if t == "NiSwitchNode":
+                        cex = self.g.doc["nodes"][cg].setdefault("extras", {})
+                        if cex.get("mw_hidden"):
+                            cex["mw_flag_hidden"] = True       # ukryte flagą – przełącznik go nie pokaże
+                        if ci != b.get("initial_index", 0):
+                            cex["mw_hidden"] = True
                     children.append(cg)
             if children:
                 self.g.doc["nodes"][gi]["children"] = children
@@ -865,6 +876,15 @@ class NifToGltf:
             # XYZ: próbkowanie na wspólnej osi czasu → kwaterniony (LINEAR)
             groups = rot["xyz"]
             ts = sorted({float(t) for g in groups if g["times"] is not None for t in g["times"]})
+            # między kluczami OpenMW interpoluje kąty, nie kwaterniony: przedziały z dużym obrotem albo krzywą – co 1/30 s
+            dense = ts[:1]
+            for t0, t1 in zip(ts, ts[1:]):
+                n = max(1, int(np.ceil((t1 - t0) * 30 - 1e-6)))
+                turn = max(abs(_sample_scalar(g, t1) - _sample_scalar(g, t0)) for g in groups)
+                if n > 1 and (turn > 0.1 or any(g["interp"] in (2, 3) for g in groups if g["times"] is not None)):
+                    dense += [t0 + (t1 - t0) * k / n for k in range(1, n)]
+                dense.append(t1)
+            ts = dense
             if ts:
                 q = []
                 for t in ts:
@@ -921,9 +941,13 @@ def _sample_scalar(g: dict, t: float) -> float:
     x = (t - t0) / (t1 - t0) if t1 > t0 else 0
     if g["interp"] == 5:
         return float(vals[i])
-    if g["interp"] == 2:
+    if g["interp"] in (2, 3):
         a, b = vals[i], vals[i + 1]
-        m0, m1 = g["out"].reshape(-1)[i], g["in"].reshape(-1)[i + 1]
+        if g["interp"] == 2:
+            m0, m1 = g["out"].reshape(-1)[i], g["in"].reshape(-1)[i + 1]
+        else:
+            ti, to = _tbc_tangents(times, vals.reshape(-1, 1), g["tbc"])
+            m0, m1 = to[i, 0], ti[i + 1, 0]
         x2, x3 = x * x, x * x * x
         return float((2 * x3 - 3 * x2 + 1) * a + (x3 - 2 * x2 + x) * m0 + (-2 * x3 + 3 * x2) * b + (x3 - x2) * m1)
     return float(vals[i] + (vals[i + 1] - vals[i]) * x)
@@ -955,20 +979,51 @@ def _hermite_track(path: str, g: dict, vals: np.ndarray, conv, rep: Report):
 
 
 def _tbc_tangents(times, vals, tbc):
-    """Styczne Kochanka–Bartelsa (w jednostkach znormalizowanego przedziału)."""
+    """Styczne Kochanka–Bartelsa jak nifkey.hpp generateTCBTangents (w jednostkach znormalizowanego przedziału):
+    klucze skrajne z jedyną różnicą, środkowe z wagą długości sąsiednich przedziałów."""
+    vals = np.asarray(vals, np.float64)
     n = len(times)
     tin = np.zeros_like(vals)
     tout = np.zeros_like(vals)
+    if n < 2:
+        return tin, tout
     for i in range(n):
         T, C, B = (float(x) for x in tbc[i])
-        p = vals[i]
-        pm = vals[i - 1] if i > 0 else p
-        pp = vals[i + 1] if i < n - 1 else p
-        d0 = p - pm
-        d1 = pp - p
-        tout[i] = 0.5 * ((1 - T) * (1 + B) * (1 + C) * d0 + (1 - T) * (1 - B) * (1 - C) * d1)
-        tin[i] = 0.5 * ((1 - T) * (1 + B) * (1 - C) * d0 + (1 - T) * (1 - B) * (1 + C) * d1)
+        a, b = (1 - T) * (1 - C) * (1 + B), (1 - T) * (1 + C) * (1 - B)
+        c, d = (1 - T) * (1 + C) * (1 + B), (1 - T) * (1 - C) * (1 - B)
+        if i in (0, n - 1):
+            delta = vals[1] - vals[0] if i == 0 else vals[-1] - vals[-2]
+            tin[i], tout[i] = delta * ((a + b) * 0.5), delta * ((c + d) * 0.5)
+            continue
+        span = float(times[i + 1] - times[i - 1])
+        if span == 0.0:
+            continue
+        d0, d1 = vals[i] - vals[i - 1], vals[i + 1] - vals[i]
+        tin[i] = (d0 * a + d1 * b) * (float(times[i] - times[i - 1]) / span)
+        tout[i] = (d0 * c + d1 * d) * (float(times[i + 1] - times[i]) / span)
     return tin, tout
+
+
+def sample_hermite(times, vals, tin, tout, step=1 / 30.0, rel=1e-3):
+    """Krzywa Hermite'a (styczne znormalizowanego przedziału – controller.hpp interpolate) → klucze liniowe: każdy
+    przedział dzielony co najwyżej co `step` s, a przedziały, których łuk leży na cięciwie (rel zakresu wartości), bez podziału."""
+    times = np.asarray(times, np.float64)
+    vals, tin, tout = (np.asarray(x, np.float64).reshape(len(times), -1) for x in (vals, tin, tout))
+    eps = max(float(np.ptp(vals, axis=0).max()) if len(vals) else 0.0, 1e-9) * rel
+    ot, ov = [times[0]], [vals[0]]
+    for i in range(len(times) - 1):
+        dt = times[i + 1] - times[i]
+        n = max(1, int(np.ceil(dt / step - 1e-6)))
+        t = np.arange(1, n + 1)[:, None] / n
+        t2, t3 = t * t, t * t * t
+        v = vals[i] * (2 * t3 - 3 * t2 + 1) + vals[i + 1] * (-2 * t3 + 3 * t2) + tout[i] * (t3 - 2 * t2 + t) + tin[i + 1] * (t3 - t2)
+        v[-1] = vals[i + 1]
+        if n == 1 or np.abs(v - (vals[i] + (vals[i + 1] - vals[i]) * t)).max() <= eps:
+            t, v = t[-1:], v[-1:]
+        for a, b in zip(t[:, 0], v):
+            ot.append(times[i] + dt * a)
+            ov.append(b)
+    return np.array(ot), np.array(ov)
 
 
 def convert_nif_bytes(data: bytes, name: str, resolve_texture: Optional[TextureResolver] = None):

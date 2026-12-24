@@ -739,6 +739,9 @@ func _apply_precip(r: Dictionary) -> void:
 	var rr := r.duplicate()
 	rr["storm_dir"] = sd
 	var light: Color = (r.ambient as Color) + (r.sun as Color) * 0.5
+	precip.sun_color = r.sun
+	precip.ambient_color = r.ambient
+	precip.sun_dir_mw = wm.sun_direction_mw(game_hour)
 	precip.set_weather(rr, Color(minf(light.r, 1.0), minf(light.g, 1.0), minf(light.b, 1.0)))
 	precip.frozen = underwater
 

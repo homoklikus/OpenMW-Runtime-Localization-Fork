@@ -719,12 +719,16 @@ func execute(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react:
 	var act: Dictionary = r.get("action", {}) if r.get("action") is Dictionary else {}
 	if int(r.get("flee_state", FLEE_NONE)) == FLEE_NONE:
 		var rotating := false
+		var yaw := n.rotation.y
 		if not act.is_empty():
 			_update_los(n, target, r, dt)
 			if ai.path_to(n, _pos(target), dt, float(r.get("range", 0.0)) if bool(r.get("los", false)) else 0.0, true):
 				r.ready = true
 		_update_combat_move(r, dt)
 		if bool(r.get("ready", false)) and not act.is_empty():
+			# rotateActorOnAxis zeruje mRotation ustawione przez pathTo: w gotowości liczy się tylko obrót bojowy.
+			# Oba naraz ciągnęły aktora w dwie strony (ścieżka i cel) – strażnik stał przy wrogu i nie atakował
+			n.rotation.y = yaw
 			rotating = _movement(n, r, dt, act)
 		if rotating:
 			return false
@@ -760,7 +764,9 @@ func _update_combat_move(r: Dictionary, dt: float) -> void:
 			r.cmove = false
 			r.mv = Vector2(0.0, float((r.get("mv", Vector2.ZERO) as Vector2).y))
 
-## updateActorsMovement: ruch bojowy (krok w bok, cofanie) względem kierunku celowania i obrót; → czy jeszcze się obraca.
+## updateActorsMovement: ruch bojowy (krok w bok, cofanie) względem kierunku celowania i obrót; → mRotateMove. OpenMW
+## obraca oś Z, potem X, a drugie wywołanie rotateActorOnAxis nadpisuje mRotateMove – atak czeka więc tylko na
+## pochylenie (oś X), nie na dokładne ustawienie się przodem do celu.
 func _movement(n: CharacterBody3D, r: Dictionary, dt: float, act: Dictionary) -> bool:
 	var aim: Vector3 = r.get("aim", Vector3.ZERO)
 	var mv: Vector2 = r.get("mv", Vector2.ZERO)
@@ -776,8 +782,14 @@ func _movement(n: CharacterBody3D, r: Dictionary, dt: float, act: Dictionary) ->
 		n.walk_speed = sp.x / UNITS
 		n.run_speed = sp.y / UNITS
 	var at := _pos(n) + aim
+	var eps := deg_to_rad(0.5 if bool(act.get("ranged", false)) else 3.0)
 	ai._pitch_to(n, at, dt)
-	return not ai._turn_to(n, at, dt, deg_to_rad(0.5 if bool(act.get("ranged", false)) else 3.0))
+	ai._turn_to(n, at, dt, eps)
+	var diff := asin(clampf(aim.normalized().z, -1.0, 1.0)) - float(r.get("aim_pitch", 0.0))
+	if absf(diff) < eps:
+		return false
+	r.aim_pitch = float(r.get("aim_pitch", 0.0)) + clampf(diff, -8.0 * dt, 8.0 * dt)
+	return true
 
 func _ready_to_prepare(n: Node, r: Dictionary) -> bool:
 	if bool(main.combat._actor_state({"sid": String(n.get_meta("mw_sid", ""))}).get("hit_recovery", false)) or float(r.get("busy", 0.0)) > 0.0:

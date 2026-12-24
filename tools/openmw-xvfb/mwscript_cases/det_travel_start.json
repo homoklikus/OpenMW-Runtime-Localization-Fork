@@ -1,0 +1,51 @@
+{
+ "name": "det_travel_start",
+ "cell": "Seyda Neen",
+ "ignore": [
+  ".player.cell",
+  ".player.water",
+  ".objects",
+  ".ai"
+ ],
+ "tol": {},
+ "frames": 20,
+ "setup": [
+  "player->Position -11200 -71600 600 0",
+  "DisablePlayerControls"
+ ],
+ "actors": [],
+ "seconds": 5.5,
+ "commands": [
+  "eldafire->Position -11700 -72000 300 0",
+  "\"vodunius nuccius\"->Position -11640 -72000 300 0",
+  "fargoth->Position -11760 -72000 300 0",
+  "\"erene llenim\"->Position -11580 -72000 300 0",
+  "eldafire->AITravel -10700 -71000 225",
+  "\"vodunius nuccius\"->AITravel -10700 -71000 225",
+  "fargoth->AITravel -10700 -71000 225",
+  "\"erene llenim\"->AITravel -10700 -71000 225"
+ ],
+ "after_s": [],
+ "vars": [],
+ "note": "Start marszu AITravel po Position: próbki położenia czterech NPC od chwili polecenia (upadek, obrót, rozruch)",
+ "track": [
+  "eldafire",
+  "vodunius nuccius",
+  "fargoth",
+  "erene llenim"
+ ],
+ "samples": [
+  0.1,
+  0.25,
+  0.5,
+  0.75,
+  1.0,
+  1.25,
+  1.5,
+  2,
+  2.5,
+  3,
+  4,
+  5
+ ]
+}

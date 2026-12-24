@@ -171,12 +171,18 @@ fi
 # LUAJIT_ENABLE_CHECKHOOK: kod skompilowany przez JIT sprawdza haki, więc limit instrukcji na wywołanie
 # ([Lua] instruction limit per call – hak licznika LuaState) przerywa też pętle skompilowane (bez tego
 # zawieszony skrypt, np. „while true do end”, zatrzymuje grę na zawsze – tak zachowuje się OpenMW 0.51)
+# lj_strfmt_num.c sprzed zmian z 2025-12 i 2026-11: wydanie OpenMW 0.51 ma LuaJIT ze stycznia 2025, który przy
+# string.format("%.Nf") zaokrągla połówki od zera (0.25 → „0.3”); nowsze jak printf w C (0.25 → „0.2”) – napisy modów
+# różniłyby się od OpenMW
+LJ_STRFMT_COMMIT="8358eb0c"
+git -C "$TP/luajit" checkout -q "$LJ_STRFMT_COMMIT" -- src/lj_strfmt_num.c
 LJ_FLAGS="-fPIC -DLUAJIT_ENABLE_CHECKHOOK"
-if [[ ! -f "$TP/luajit/src/libluajit.a" || "$(cat "$TP/luajit/src/.mwgodot_flags" 2>/dev/null)" != "$LJ_FLAGS" ]]; then
+LJ_STAMP="$LJ_FLAGS strfmt:$LJ_STRFMT_COMMIT"
+if [[ ! -f "$TP/luajit/src/libluajit.a" || "$(cat "$TP/luajit/src/.mwgodot_flags" 2>/dev/null)" != "$LJ_STAMP" ]]; then
   log "budowanie LuaJIT ($LJ_FLAGS)"
   make -C "$TP/luajit" clean >/dev/null
   make -C "$TP/luajit" -j"$JOBS" BUILDMODE=static CFLAGS="-fPIC -O2" XCFLAGS="$LJ_FLAGS" >/dev/null
-  echo "$LJ_FLAGS" > "$TP/luajit/src/.mwgodot_flags"
+  echo "$LJ_STAMP" > "$TP/luajit/src/.mwgodot_flags"
 fi
 
 # ICU statycznie (-fPIC), dane z filtrem OpenMW (tylko potrzebne lokalizacje i usługi) – jak extern/CMakeLists.txt

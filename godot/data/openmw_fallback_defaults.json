@@ -386,6 +386,15 @@
   "Weather_Thunderstorm_Transition_Delta": ".030",
   "Weather_Thunderstorm_Using_Precip": "1",
   "Weather_Thunderstorm_Wind_Speed": ".5",
-  "Weather_Timescale_Clouds": "0"
+  "Weather_Timescale_Clouds": "0",
+  "Blood_Model_0": "BloodSplat.nif",
+  "Blood_Model_1": "BloodSplat2.nif",
+  "Blood_Model_2": "BloodSplat3.nif",
+  "Blood_Texture_0": "Tx_Blood.dds",
+  "Blood_Texture_1": "Tx_Blood_White.dds",
+  "Blood_Texture_2": "Tx_Blood_Gold.dds",
+  "Blood_Texture_Name_0": "Default (Red)",
+  "Blood_Texture_Name_1": "Skeleton (White)",
+  "Blood_Texture_Name_2": "Metal Sparks (Gold)"
  }
 }

@@ -42,79 +42,119 @@ func _init(world_db: MWWorldDB, model_cache: MWModelCache) -> void:
 const Prof := preload("res://scripts/mw/mw_load_prof.gd")
 
 func build_cell(key: String) -> Node3D:
-	var t0 := Time.get_ticks_usec()
+	var job := begin_cell(key)
+	if job.is_empty():
+		return null
+	step_cell(job, -1)
+	return job.root
+
+## Budowa komórki w częściach (mw_cell_ahead.gd): begin_cell przygotowuje opis, step_cell pracuje najwyżej budget_us
+## mikrosekund (< 0 – do końca) i zwraca true, gdy korzeń jest gotowy. Kolejność i wynik jak budowa naraz.
+func begin_cell(key: String) -> Dictionary:
 	var c := db.get_cell(key)
 	if c.is_empty():
-		return null
+		return {}
 	var root := Node3D.new()
 	root.name = "Cell_" + key.replace(":", "_").replace(",", "_").replace(" ", "_")
 	root.set_meta("mw_cell_key", key)
 	root.set_meta("mw_cell_name", c.get("name", ""))
+	return {"key": key, "c": c, "root": root, "refs": null, "i": 0, "stage": 0, "us": 0, "done": false}
+
+func step_cell(job: Dictionary, budget_us: int) -> bool:
+	var t0 := Time.get_ticks_usec()
+	while not job.done:
+		_step_cell(job, t0, budget_us)
+		if budget_us >= 0 and Time.get_ticks_usec() - t0 >= budget_us:
+			break
+	job.us += Time.get_ticks_usec() - t0
+	if job.done:
+		stats.cells += 1
+		stats.build_ms += job.us / 1000.0
+	return job.done
+
+func _step_cell(job: Dictionary, t0: int, budget_us: int) -> void:
+	var key: String = job.key
+	var c: Dictionary = job.c
+	var root: Node3D = job.root
 	var tp := Time.get_ticks_usec()
-	if not c.get("interior", false) and (c.get("terrain") != null or c.get("grid") is Array):
-		var t := db.get_terrain(c["terrain"]) if c.get("terrain") != null \
-			else db.default_terrain(Vector2i(int(c.grid[0]), int(c.grid[1])))
-		var tn := MWTerrain.build(t, db.data_root, not editor_mode)
-		if tn:
-			preload("res://scripts/mw/mw_water_reflection.gd").set_layers(tn, 1 << 13)     # Mask_Terrain
-			root.add_child(tn)
-	var wov = (state.player.get("cell_water", {}) as Dictionary).get(key) if state != null and state.player.get("cell_water") is Dictionary else null
-	if with_water and c.get("has_water", false):
-		if c.get("interior", false):
-			root.add_child(MWEnvironment.water_plane(600.0, float(wov) / MWCoords.UNITS_PER_METER if wov != null else float(c.get("water_height_m", 0.0))))
-		elif c.has("origin_godot"):
-			var o: Array = c["origin_godot"]
-			var size := MWCoords.CELL_SIZE / MWCoords.UNITS_PER_METER
-			var w := MWEnvironment.water_plane(size, water_height_m(c))
-			w.position = Vector3(o[0] + size / 2.0, w.position.y, o[2] - size / 2.0)
-			root.add_child(w)
-	Prof.add("cell.terrain_water", Time.get_ticks_usec() - tp)
-	tp = Time.get_ticks_usec()
-	var refs_node := Node3D.new()
-	refs_node.name = "Refs"
-	root.add_child(refs_node)
-	for r in c.get("refs", []):
-		if state != null:
-			var mc: String = state.moved_cell(String(r.get("sid", "")))
-			if mc != "" and mc != key:
-				continue                                   # przeniesiona do innej komórki (World::moveObject)
-		var n := build_ref(state.apply_to_ref(r) if state != null else r)
-		if n:
-			refs_node.add_child(n)
-	if state != null and state.has_method("dynamic_refs"):     # przedmioty położone w grze (dyn#N)
-		for r in state.dynamic_refs(key):
-			var dn := build_ref(r)
-			if dn:
-				refs_node.add_child(dn)
-		for r in state.moved_refs(key):                    # referencje przeniesione z innych komórek
-			var mn := build_ref(r)
-			if mn:
-				refs_node.add_child(mn)
-	Prof.add("cell.refs", Time.get_ticks_usec() - tp)
-	tp = Time.get_ticks_usec()
-	# poziom wody komórki dla aktorów (pływanie NPC i stworzeń jak gracza; bez tego toną i chodzą po dnie)
-	var wl := actor_water_level(key, c)
-	# World::getTerrainHeightAt pod każdym aktorem (adjustPosition przy pierwszej aktualizacji aktora)
-	var tdat: Dictionary = {}
-	if not c.get("interior", false):
-		tdat = db.get_terrain(c["terrain"]) if c.get("terrain") != null \
-			else (db.default_terrain(Vector2i(int(c.grid[0]), int(c.grid[1]))) if c.get("grid") is Array else {})
-	for n in refs_node.get_children():
-		if n.has_meta("mw_actor") and "water_level" in n:
-			n.water_level = wl
-			if "terrain_height" in n and not tdat.is_empty():
-				var o: Array = tdat["origin_godot"]
-				n.terrain_height = MWTerrain.height_at(tdat, (n as Node3D).position - Vector3(o[0], o[1], o[2]))
-	Prof.add("cell.actor_levels", Time.get_ticks_usec() - tp)
-	tp = Time.get_ticks_usec()
-	if flora != null and not editor_mode and not c.get("interior", false):
-		var fl: Node3D = flora.build_cell(key)
-		if fl:
-			root.add_child(fl)
-	Prof.add("cell.flora", Time.get_ticks_usec() - tp)
-	stats.cells += 1
-	stats.build_ms += (Time.get_ticks_usec() - t0) / 1000.0
-	return root
+	match int(job.stage):
+		0:
+			if not c.get("interior", false) and (c.get("terrain") != null or c.get("grid") is Array):
+				var t := db.get_terrain(c["terrain"]) if c.get("terrain") != null \
+					else db.default_terrain(Vector2i(int(c.grid[0]), int(c.grid[1])))
+				var tn := MWTerrain.build(t, db.data_root, not editor_mode)
+				if tn:
+					preload("res://scripts/mw/mw_water_reflection.gd").set_layers(tn, 1 << 13)     # Mask_Terrain
+					root.add_child(tn)
+			var wov = (state.player.get("cell_water", {}) as Dictionary).get(key) if state != null and state.player.get("cell_water") is Dictionary else null
+			if with_water and c.get("has_water", false):
+				if c.get("interior", false):
+					root.add_child(MWEnvironment.water_plane(600.0, float(wov) / MWCoords.UNITS_PER_METER if wov != null else float(c.get("water_height_m", 0.0))))
+				elif c.has("origin_godot"):
+					var o: Array = c["origin_godot"]
+					var size := MWCoords.CELL_SIZE / MWCoords.UNITS_PER_METER
+					var w := MWEnvironment.water_plane(size, water_height_m(c))
+					w.position = Vector3(o[0] + size / 2.0, w.position.y, o[2] - size / 2.0)
+					root.add_child(w)
+			var refs_node := Node3D.new()
+			refs_node.name = "Refs"
+			root.add_child(refs_node)
+			job.refs = refs_node
+			job.stage = 1
+			Prof.add("cell.terrain_water", Time.get_ticks_usec() - tp)
+		1:
+			var list: Array = c.get("refs", [])
+			var i: int = job.i
+			while i < list.size():
+				var r: Dictionary = list[i]
+				i += 1
+				if state != null:
+					var mc: String = state.moved_cell(String(r.get("sid", "")))
+					if mc != "" and mc != key:
+						continue                                   # przeniesiona do innej komórki (World::moveObject)
+				var n := build_ref(state.apply_to_ref(r) if state != null else r)
+				if n:
+					job.refs.add_child(n)
+				if budget_us >= 0 and Time.get_ticks_usec() - t0 >= budget_us:
+					break
+			job.i = i
+			if i >= list.size():
+				job.stage = 2
+			Prof.add("cell.refs", Time.get_ticks_usec() - tp)
+		2:
+			if state != null and state.has_method("dynamic_refs"):     # przedmioty położone w grze (dyn#N)
+				for r in state.dynamic_refs(key):
+					var dn := build_ref(r)
+					if dn:
+						job.refs.add_child(dn)
+				for r in state.moved_refs(key):                    # referencje przeniesione z innych komórek
+					var mn := build_ref(r)
+					if mn:
+						job.refs.add_child(mn)
+			Prof.add("cell.refs", Time.get_ticks_usec() - tp)
+			tp = Time.get_ticks_usec()
+			# poziom wody komórki dla aktorów (pływanie NPC i stworzeń jak gracza; bez tego toną i chodzą po dnie)
+			var wl := actor_water_level(key, c)
+			# World::getTerrainHeightAt pod każdym aktorem (adjustPosition przy pierwszej aktualizacji aktora)
+			var tdat: Dictionary = {}
+			if not c.get("interior", false):
+				tdat = db.get_terrain(c["terrain"]) if c.get("terrain") != null \
+					else (db.default_terrain(Vector2i(int(c.grid[0]), int(c.grid[1]))) if c.get("grid") is Array else {})
+			for n in (job.refs as Node).get_children():
+				if n.has_meta("mw_actor") and "water_level" in n:
+					n.water_level = wl
+					if "terrain_height" in n and not tdat.is_empty():
+						var o: Array = tdat["origin_godot"]
+						n.terrain_height = MWTerrain.height_at(tdat, (n as Node3D).position - Vector3(o[0], o[1], o[2]))
+			Prof.add("cell.actor_levels", Time.get_ticks_usec() - tp)
+			job.stage = 3
+		3:
+			if flora != null and not editor_mode and not c.get("interior", false):
+				var fl: Node3D = flora.build_cell(key)
+				if fl:
+					root.add_child(fl)
+			Prof.add("cell.flora", Time.get_ticks_usec() - tp)
+			job.done = true
 
 ## Punkt pojawiania się stworzenia (CreatureLevList w komórce, OpenMW: CreatureLevList::insertObjectRendering →
 ## getLevelledItem po poziomie gracza): wylosowane stworzenie zastępuje bazę referencji (ten sam sid – stan gry,
@@ -188,6 +228,7 @@ func _leveled_creature(list: Dictionary, rng: RandomNumberGenerator, level: int,
 	return pick if String(db.get_object(pick).get("type", "")) == "CREA" else ""
 
 const Glow := preload("res://scripts/mw/mw_glow.gd")
+const SwitchNodes := preload("res://scripts/mw/mw_switch_nodes.gd")
 const GLOW_FILES := {"WEAP": "weapon", "ARMO": "armor", "CLOT": "clothing", "BOOK": "book"}
 
 ## Poziom wody komórki (y w Godocie) dla aktorów – SetWaterLevel albo dane; −INF – bez wody.
@@ -282,6 +323,10 @@ func _build_ref(r: Dictionary) -> Node3D:
 				if gc is Color:
 					Glow.apply(m, gc, models.data_root)
 					n.set_meta("mw_glow", true)
+			if not is_actor and not editor_mode:
+				var sk: Array = SwitchNodes.kinds(models.get_scene(glb))
+				if sk[0] or sk[1]:
+					_setup_switches(n, m, sk, btype, r)
 		else:
 			stats.missing_model += 1
 			n.add_child(_placeholder())
@@ -305,6 +350,21 @@ func _build_ref(r: Dictionary) -> Node3D:
 		n.add_child(ol)
 	return n
 
+## ObjectAnimation: przełączniki NightDaySwitch / HerbalismSwitch. Roślina zebrana wcześniej (zawartość ustalona
+## i bez widocznych przedmiotów) od razu pokazuje stan po zebraniu.
+func _setup_switches(n: Node3D, m: Node, sk: Array, btype: String, r: Dictionary) -> void:
+	var organic := false
+	var harvested := false
+	if btype == "CONT" and actors != null:
+		var rec: Dictionary = actors.record("container", String(r.get("base", "")).to_lower())
+		organic = bool(rec.get("organic", false))
+		var sid := String(r.get("sid", ""))
+		if organic and state != null and state.has_inventory(sid):
+			if actors.inventory == null:
+				actors.inventory = InventoryScript.new(actors, state)
+			harvested = not actors.inventory.has_visible_items(sid, rec)
+	SwitchNodes.setup(n, m, sk, organic, harvested)
+
 ## Wygląd NPC pod węzłem aktora (NpcAnimation): składanie z części, warstwa Mask_Actor, kolizja i skala rasy.
 func _npc_model(n: Node3D, base_id: String, sid: String) -> bool:
 	var tp := Time.get_ticks_usec()
@@ -316,6 +376,7 @@ func _npc_model(n: Node3D, base_id: String, sid: String) -> bool:
 	preload("res://scripts/mw/mw_water_reflection.gd").set_layers(am, 1 << 11)     # Mask_Actor
 	n.add_child(am)
 	n.set_meta("mw_actor", "npc")
+	n.set_meta("mw_left_shown", String((actors.last_slots.get(17, {}) as Dictionary).get("id", "")))      # Slot_CarriedLeft
 	n.set_meta("mw_vampire", actors.is_vampire(actors.record("npc", base_id.to_lower()), sid))    # NpcType przy złożeniu
 	actors.apply_collision_box(n, am)                   # kształt kolizji z Bounding Box szkieletu
 	var hz: float = actors.apply_race_scale(am)          # Npc::adjustScale – wzrost i waga rasy

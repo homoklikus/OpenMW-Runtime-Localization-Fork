@@ -286,7 +286,7 @@ static func postprocess(root: Node) -> void:
 		if ex.get("mw_hidden", false):
 			mi.visible = false
 		_fix_materials(mi, ex)
-		if not has_collision and mi.visible and mi.skin == null:
+		if not has_collision and mi.visible and mi.skin == null and not ex.get("mw_no_collision", false):
 			# brak RootCollisionNode ⇒ kolizja z całej widocznej geometrii (jak w grze)
 			_add_static_collision(mi, layer)
 	_walk(root, func(n: Node):

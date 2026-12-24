@@ -1,0 +1,10 @@
+{
+ "name": "npc_brawl",
+ "description": "Audyt 2026-12 (6): walka skampa z Fargothem w Seyda Neen, 12 s – cele, pakiety i zdrowie aktorów w pobliżu; przebieg losowy, porównanie statystyczne (--runs N, --real-cfg).",
+ "probe": "npc_brawl_global.lua",
+ "probe_custom": "npc_brawl_custom.lua",
+ "builtin": true,
+ "timeout": 120,
+ "stats": { "tol": 0.01 },
+ "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+}

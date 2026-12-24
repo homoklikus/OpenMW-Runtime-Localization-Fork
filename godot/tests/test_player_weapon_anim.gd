@@ -119,5 +119,16 @@ func _run() -> void:
 		await process_frame
 	check(main.weapon_anim.state == main.WeaponAnim.EQUIPPED and casts[0] == 1, "po czarze – gotowość, jeden rzut")
 	main.magic_ready = false
+	# przebudowa modelu i atak przed następną klatką: zwolniony AnimationPlayer nie może zostać użyty (dawniej SIGSEGV)
+	var old_ap = main.weapon_anim.la.ap
+	main.player_body.rebuild()
+	if is_instance_valid(old_ap):
+		old_ap.get_parent().free()
+	check(not is_instance_valid(old_ap) or main.player_body.active_player() != old_ap, "przebudowa: nowy AnimationPlayer")
+	main.weapon_drawn = true
+	main.lua_player_use(true)
+	main.lua_player_use(false)
+	check(main.weapon_anim == null or main.weapon_anim.la.ap == main.player_body.active_player(), "atak tuż po przebudowie: warstwy nowego modelu")
+	await _frames(3)
 	print("RESULT ", JSON.stringify({"test": "player_weapon_anim", "checks": checks, "failures": failures}))
 	quit(0 if failures.is_empty() else 1)

@@ -23,6 +23,7 @@ var speed_min := 0.0
 var speed_max := 0.0
 var life_max := 1.0
 var life_rand := 0.0
+var delay := PackedFloat32Array()
 var quad := 1.0
 
 func setup(cp: CPUParticles3D, origin: Vector3, basis_to_holder: Basis) -> void:
@@ -59,6 +60,11 @@ func setup(cp: CPUParticles3D, origin: Vector3, basis_to_holder: Basis) -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	extra_cull_margin = 16384.0
 	rng.randomize()
+	# handleParticleInitialState: na starcie tylko cząsteczki zapisane w NIF (śnieg 1172 z 2000), reszta dochodzi w tempie
+	# emitera – liczba / (życie + los / 2) na sekundę
+	var init: Dictionary = cp.get_meta("mw_initial", {})
+	var active := mini(int(init.get("count", cp.amount)), cp.amount)
+	var rate := cp.amount / maxf(life_max * (1.0 - life_rand * 0.5), 0.001)
 	# stan ustalony: cząsteczki rozłożone w całym zakresie zawijania, w różnym wieku (OpenMW: stan z NIF zawinięty)
 	for i in cp.amount:
 		pos.append(Vector3(rng.randf_range(-half.x, half.x), rng.randf_range(-half.y, half.y), rng.randf_range(-half.z, half.z)))
@@ -66,6 +72,7 @@ func setup(cp: CPUParticles3D, origin: Vector3, basis_to_holder: Basis) -> void:
 		var l := life_max * (1.0 - life_rand * rng.randf())
 		life.append(l)
 		age.append(rng.randf() * l)
+		delay.append(0.0 if i < active else (i - active + 1) / rate)
 
 func _wrap(p: Vector3) -> Vector3:
 	# WrapAroundOperator::operateParticles – osobno w każdej osi
@@ -88,6 +95,11 @@ func _spawn(i: int) -> void:
 ## dt – czas symulacji, cam_delta – ruch kamery od poprzedniej klatki (m, osie Godota).
 func step(dt: float, cam_delta: Vector3) -> void:
 	for i in pos.size():
+		if delay[i] > 0.0:                   # jeszcze niewyemitowana
+			delay[i] -= dt
+			if delay[i] <= 0.0:
+				_spawn(i)
+			continue
 		age[i] += dt
 		if age[i] >= life[i]:
 			_spawn(i)
@@ -95,5 +107,6 @@ func step(dt: float, cam_delta: Vector3) -> void:
 		pos[i] = _wrap(pos[i] + vel[i] * dt - cam_delta)
 	var mm := multimesh
 	var b := Basis.IDENTITY.scaled(Vector3(quad, quad, quad))
+	var none := Basis.from_scale(Vector3.ZERO)
 	for i in pos.size():
-		mm.set_instance_transform(i, Transform3D(b, pos[i]))
+		mm.set_instance_transform(i, Transform3D(none if delay[i] > 0.0 else b, pos[i]))

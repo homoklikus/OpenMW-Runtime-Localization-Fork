@@ -146,7 +146,7 @@ static func priority_all(p: int) -> Array:
 ## forward_mw – kierunek postaci (+Y węzła) w układzie MW.
 static func update_idle_storm(layers, ap: AnimationPlayer, forward_mw: Vector3, inwater: bool, upper_busy: bool,
 		in_storm: bool, storm_dir_mw: Vector3) -> void:
-	if layers == null or ap == null or not ap.has_animation("idlestorm"):
+	if layers == null or not is_instance_valid(ap) or not ap.has_animation("idlestorm"):
 		return
 	var playing: bool = layers.is_playing("idlestorm")
 	if upper_busy or inwater:
@@ -177,7 +177,7 @@ func play(group: String, priority, blend_mask := MASK_ALL, autodisable := true, 
 	if states.has(group):
 		_reset_active()
 		return true
-	if ap == null or not ap.has_animation(group):
+	if not is_instance_valid(ap) or not ap.has_animation(group):
 		return false
 	var keys: Array = ap.get_animation(group).get_meta("mw_text_keys", [])
 	var st := _reset_state(group, keys, start_key, stop_key, start_point, loop_fallback)
@@ -253,7 +253,7 @@ func _text_key(st: Dictionary, group: String, k: Array) -> void:
 func adopt(other, group: String) -> bool:
 	group = group.to_lower()
 	var st = other.states.get(group) if other != null else null
-	if st == null or ap == null or not ap.has_animation(group):
+	if st == null or not is_instance_valid(ap) or not ap.has_animation(group):
 		return false
 	for g in states.keys():
 		if g != group and states[g].priority == st.priority:
@@ -292,7 +292,7 @@ func get_info(group: String) -> Dictionary:
 ## Animation::getTextKeyTime: czas klucza „grupa: klucz” (−1 – brak); getCurrentTime: czas stanu (−1 – brak).
 func key_time(group: String, key: String) -> float:
 	group = group.to_lower()
-	if ap == null or not ap.has_animation(group):
+	if not is_instance_valid(ap) or not ap.has_animation(group):
 		return -1.0
 	for k in ap.get_animation(group).get_meta("mw_text_keys", []):
 		if String(k[1]) == key:
@@ -302,7 +302,7 @@ func key_time(group: String, key: String) -> float:
 ## Animation::getTextKeyTime: czas klucza „grupa: klucz” w pliku KF (klipy bez metadanych – względem klipu).
 func key_time_abs(group: String, key: String) -> float:
 	group = group.to_lower()
-	if ap == null or not ap.has_animation(group):
+	if not is_instance_valid(ap) or not ap.has_animation(group):
 		return -1.0
 	var a := ap.get_animation(group)
 	if a.has_meta("mw_text_keys_abs"):
@@ -318,13 +318,13 @@ func current_time_abs(group: String) -> float:
 	if st == null:
 		return -1.0
 	var off := 0.0
-	if ap != null and ap.has_animation(group.to_lower()):
+	if is_instance_valid(ap) and ap.has_animation(group.to_lower()):
 		off = float(ap.get_animation(group.to_lower()).get_meta("mw_clip_start", 0.0))
 	return off + float(st.time)
 
 ## Czas klipu grupy przeliczony na czas w pliku KF (podstawa grana przez AnimationPlayer).
 func clip_time_abs(group: String, t: float) -> float:
-	return t + (float(ap.get_animation(group).get_meta("mw_clip_start", 0.0)) if ap != null and ap.has_animation(group) else 0.0)
+	return t + (float(ap.get_animation(group).get_meta("mw_clip_start", 0.0)) if is_instance_valid(ap) and ap.has_animation(group) else 0.0)
 
 func current_time(group: String) -> float:
 	var st = states.get(group.to_lower())

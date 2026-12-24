@@ -705,6 +705,11 @@ def run_openmw(case: dict, omw_dir: Path, cfg_src: Path, work: Path, display: in
     cmds.write_text("startscript mwprobe_run\n", encoding="utf-8")
     log = work / "openmw.out"
     env = dict(os.environ, DISPLAY=f":{display}")
+    if case.get("sound"):                    # dźwięk włączony bez urządzenia (OpenAL „null”) – GetSoundPlaying itd.
+        env["ALSOFT_DRIVERS"] = "null"
+        oc = cfg_dir / "openmw" / "openmw.cfg"
+        oc.write_text("\n".join(x for x in oc.read_text(encoding="utf-8").splitlines()
+                                if x.replace(" ", "").lower() not in ("no-sound=1", "no-sound=true", "nosound=1")) + "\n", encoding="utf-8")
     # ekran dokładnie w rozdzielczości przypadku – na większym SDL wyśrodkowuje okno i zrzut od (0, 0) byłby przesunięty
     scr = f"{int(res[0])}x{int(res[1])}x24" if res else "1024x768x24"
     xvfb = subprocess.Popen(["Xvfb", f":{display}", "-screen", "0", scr, "+extension", "GLX", "-nolisten", "tcp"],
@@ -713,6 +718,8 @@ def run_openmw(case: dict, omw_dir: Path, cfg_src: Path, work: Path, display: in
     try:
         args = [str(HERE / "run.sh"), str(omw_dir), str(cfg_dir), "--skip-menu", "--start", case.get("cell", "Seyda Neen"),
                 "--script-run", str(cmds)]
+        if case.get("seed") is not None:     # kontrola losowości: to samo ziarno w obu silnikach (ciągi są różne)
+            args += ["--random-seed", str(int(case["seed"]))]
         with open(log, "w") as out:
             p = subprocess.Popen(args, stdout=out, stderr=subprocess.STDOUT, env=env)
             t0 = time.time()
@@ -753,7 +760,11 @@ def run_openmw(case: dict, omw_dir: Path, cfg_src: Path, work: Path, display: in
             if p.poll() is None:
                 p.kill()
     finally:
-        xvfb.kill()
+        xvfb.terminate()                        # nie SIGKILL: zamiennik Xvfb musi zamknąć swój serwer
+        try:
+            xvfb.wait(20)
+        except subprocess.TimeoutExpired:
+            xvfb.kill()
     text = log.read_text(errors="replace")
     parts = {}
     total = 0
@@ -876,6 +887,7 @@ def main(argv):
     o.add_argument("--timeout", type=float, default=120)
     o.add_argument("--out", required=True)
     o.add_argument("--baseline", action="store_true", help="tylko polecenia setup")
+    o.add_argument("--seed", type=int, help="ziarno losowania OpenMW (--random-seed)")
     c = sub.add_parser("compile")
     c.add_argument("--case", required=True)
     c.add_argument("--converter", default=str(HERE.parents[1] / "converter"))
@@ -894,6 +906,8 @@ def main(argv):
         case = json.loads(Path(a.case).read_text(encoding="utf-8"))
         if a.baseline:
             case = baseline(case)
+        if a.seed is not None:
+            case["seed"] = a.seed
         snap = run_openmw(case, Path(a.omw), Path(a.cfg), Path(a.work), a.display, a.timeout)
         Path(a.out).write_text(json.dumps(snap, indent=1, sort_keys=True), encoding="utf-8")
         print("migawka OpenMW:", a.out)

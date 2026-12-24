@@ -842,9 +842,24 @@ func invalidate_effects(sid := "") -> void:
 		_fx_cache.erase(sid)
 		_fx_memo.erase(sid)
 
+## ActiveSpells::update działa tylko dla aktorów w aktywnych komórkach: zdolności, choroby i ekwipunek aktora, który
+## nigdy nie był aktywny, nie dają jeszcze efektów (mana i udźwig z cell:getAll, MWScript na dalekim obiekcie). Po
+## pierwszym uaktywnieniu efekty zostają w statystykach (stan AI powstaje w pierwszej klatce aktora – mw_ai.ai_state).
+func _ever_active(f: Dictionary) -> bool:
+	if not f.has("node") or f.node != null:
+		return true
+	var st = main.state.actors.get(String(f.get("sid", ""))) if main.state.get("actors") is Dictionary else null
+	return st is Dictionary and (st.has("ai") or not (st.get("active_spells", []) as Array).is_empty())
+
 func effects(f: Dictionary) -> Dictionary:
 	if f.kind == "player":
 		return main.character.constant_effects(main.player_stats())
+	if not _ever_active(f):
+		var none := {}
+		var ist = main.state.actors.get(String(f.get("sid", "")))
+		if ist is Dictionary:
+			_add_effect_base(none, ist)
+		return none
 	var fr := Engine.get_process_frames()
 	if fr != _fx_frame:
 		_fx_cache.clear()

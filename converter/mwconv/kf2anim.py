@@ -64,8 +64,13 @@ def parse_text_keys(keys: list) -> tuple[dict, list]:
     return out, flat
 
 
-def _resample_cubic(times: np.ndarray, out: np.ndarray, ncomp: int) -> np.ndarray:
-    return out.reshape(len(times), 3, ncomp)[:, 1, :]
+def _resample_cubic(times: np.ndarray, out: np.ndarray, ncomp: int) -> tuple[np.ndarray, np.ndarray]:
+    """[styczna wejściowa, wartość, styczna wyjściowa] na sekundę (glTF CUBICSPLINE) → gęste klucze liniowe."""
+    from .nif2gltf import sample_hermite
+    k = np.asarray(out, np.float64).reshape(len(times), 3, ncomp)
+    d = np.diff(np.asarray(times, np.float64))
+    prev, nxt = np.r_[0.0, d][:, None], np.r_[d, 0.0][:, None]
+    return sample_hermite(times, k[:, 1, :], k[:, 0, :] * prev, k[:, 2, :] * nxt)
 
 
 def convert_kf(nif: NifFile, name: str) -> tuple[dict, Report]:
@@ -98,8 +103,8 @@ def convert_kf(nif: NifFile, name: str) -> tuple[dict, Report]:
             ncomp = 4 if path == "rotation" else 3
             v = np.asarray(vals, np.float64)
             if interp == "CUBICSPLINE":
-                v = _resample_cubic(ts, v, ncomp)
-                rep.note("lossy", "krzywe Hermite/TBC w .kf uproszczone do liniowych")
+                ts, v = _resample_cubic(ts, v, ncomp)
+                rep.note("lossy", "krzywe Hermite/TBC w .kf próbkowane co 1/30 s")
             ts2 = scene_time(np.asarray(ts, np.float64), c)
             tmax = max(tmax, float(ts2.max()))
             tr[path] = {"interp": "step" if interp == "STEP" else "linear",

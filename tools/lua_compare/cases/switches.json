@@ -1,0 +1,9 @@
+{
+ "name": "switches",
+ "description": "Audyt 2026-12 (2): przełączniki NIF – NightDaySwitch (wnętrze w dzień i w nocy, na zewnątrz w dzień i w nocy) i HerbalismSwitch (zbieranie rośliny, ponowna aktywacja, pojemnik nieorganiczny z tym samym modelem); wysokość widocznej geometrii i kolizji z promieni.",
+ "probe": "switches_global.lua",
+ "probe_player": "switches_player.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+}

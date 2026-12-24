@@ -196,6 +196,12 @@ func end_batch(spread := false) -> void:
 var _todo := {}               # klucz → true: komórki czekające na odczyt geometrii (end_batch(true))
 
 func tick() -> void:
+	if not _saves.is_empty() and WorkerThreadPool.is_task_completed(int(_saves[0])):
+		WorkerThreadPool.wait_for_task_completion(int(_saves.pop_front()))
+	if not _merges.is_empty():
+		_merges_tick()
+	if not _finishing.is_empty():
+		_finish_tick()
 	if _todo.is_empty():
 		return
 	var key: String = _todo.keys()[0]
@@ -208,6 +214,11 @@ func tick() -> void:
 			if d < best:
 				best = d
 				key = k
+	if main.loaded.has(key) and is_instance_valid(main.loaded[key]) and not key.begins_with("int:"):
+		var t0 := Time.get_ticks_usec()                # odczyt kształtów komórki i sąsiadów po trochu
+		for k in [key] + _neighbors(key):
+			if not _geo_step(k, main.loaded[k], maxi((GEO_US if not _under_reveal() else 30000) - (Time.get_ticks_usec() - t0), 0)):
+				return
 	_todo.erase(key)
 	if main.loaded.has(key) and is_instance_valid(main.loaded[key]):
 		bake_cell(key, main.loaded[key], false)
@@ -223,38 +234,244 @@ func bake_cell(key: String, root: Node3D, rebake_neighbors := true) -> void:
 			if regions.has(k) or pending.has(k):
 				_batch[k] = true
 		return
+	if not key.begins_with("int:"):
+		_bake_exterior(key, root)
+		if rebake_neighbors:
+			for k in _neighbors(key):
+				if regions.has(k) or pending.has(k):
+					_bake_exterior(k, main.loaded[k])
+		return
 	var roots: Array = [root]
-	for k in _neighbors(key):
-		roots.append(main.loaded[k])
 	if _tag(key, roots) == 0:
 		return
 	var nm := _navmesh()
 	nm.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_GROUPS_EXPLICIT
 	nm.geometry_source_group_name = _group(key)
-	if not key.begins_with("int:"):
-		# komórka zewnętrzna: tylko jej kwadrat (z marginesem na łączenie krawędzi sąsiednich siatek)
-		var g := key.substr(4).split(",")
-		if g.size() == 2:
-			var x0 := float(g[0]) * 8192.0
-			var y0 := float(g[1]) * 8192.0
-			var a := MWCoords.mw_to_godot(Vector3(x0, y0 + 8192.0, -20000.0))
-			var b := MWCoords.mw_to_godot(Vector3(x0 + 8192.0, y0, 20000.0))
-			nm.border_size = 16.0 * nm.cell_size
-			# obszar wypieku = kwadrat komórki + ramka border_size z geometrią sąsiadów; recast odcina ramkę, więc
-			# siatka kończy się na krawędzi komórki bez erozji o promień agenta i styka się z siatką sąsiada
-			var bb := AABB(Vector3(minf(a.x, b.x), minf(a.y, b.y), minf(a.z, b.z)), (b - a).abs())
-			nm.filter_baking_aabb = bb.grow(nm.border_size)
 	var src := NavigationMeshSourceGeometryData3D.new()
-	NavigationServer3D.parse_source_geometry_data(nm, src, main if roots.size() > 1 else root)
+	NavigationServer3D.parse_source_geometry_data(nm, src, root)
 	var swim_y := _add_water(key, nm, src, root)
 	var links := _door_link_points(root)
 	pending[key] = [nm, src]                  # zasoby muszą żyć do końca wypieku w tle
-	_queue.append([key, nm, src, swim_y, links])
-	_start_queued()
-	if rebake_neighbors:
+	_queue_or_cache(key, nm, src, swim_y, links)
+
+## Wypiek z gotowym źródłem: skrót i ewentualny odczyt z dysku w wątku, potem kolejka.
+func _queue_or_cache(key: String, nm: NavigationMesh, src: NavigationMeshSourceGeometryData3D, swim_y: float, links: Array) -> void:
+	var cached := {}
+	var id := WorkerThreadPool.add_task(_merge_geometry.bind([], AABB(), src, NavigationMeshSourceGeometryData3D.new(), nm, cached, disk_cache),
+		false, "mw navmesh: hash " + key)
+	_merges.append([id, key, nm, src, swim_y, links, cached])
+
+# --- komórki zewnętrzne: geometria kolizji komórki spisana raz, składanie źródła wypieku w wątku ----------------
+# Odczyt przez parse_source_geometry_data obejmował przy każdym wypieku komórkę i ośmiu sąsiadów (9–20 ms na wątku
+# głównym, po przekroczeniu granicy 6 razy z rzędu). Kształty stoją w miejscu, więc lista (ściany, położenie) komórki
+# powstaje raz i służy też sąsiadom; unieważnia ją zmiana referencji (invalidate) i ruch drzwi.
+
+var _geo := {}                # klucz komórki → {"root": id, "list": [[ściany, Transform3D, punkt odniesienia, teren]]}
+var _merges: Array = []       # [id zadania, klucz, nm, src, swim_y, łącza]
+
+func invalidate(key: String) -> void:
+	_geo.erase(key)
+
+const GEO_US := 2000            # odczyt kształtów na klatkę
+
+## Kształty kolizji świata komórki (bez aktorów); null – kształt inny niż siatka trójkątów (zwykły odczyt Godota).
+func _geometry(key: String, root: Node) -> Variant:
+	_geo_step(key, root, -1)
+	return _geo[key].list
+
+## Dalszy odczyt kształtów i punktów drzwi komórki przez co najwyżej budget µs (−1 – do końca); true – gotowe.
+func _geo_step(key: String, root: Node, budget: int) -> bool:
+	var e = _geo.get(key)
+	if not e is Dictionary or int(e.root) != root.get_instance_id():
+		var parts := []
+		for c in root.get_children():
+			if String(c.name) == "Refs":
+				parts.append_array(c.get_children())
+			else:
+				parts.append(c)
+		e = {"root": root.get_instance_id(), "list": [], "links": [], "parts": parts, "i": 0}
+		_geo[key] = e
+	var parts: Array = e.parts
+	var t0 := Time.get_ticks_usec()
+	while int(e.i) < parts.size():
+		if budget >= 0 and Time.get_ticks_usec() - t0 >= budget:
+			return false
+		var part = parts[e.i]
+		e.i += 1
+		if not is_instance_valid(part) or not part.is_inside_tree():
+			continue
+		if e.list != null:
+			if not _part_geometry(part, e.list):
+				e.list = null
+		_part_door(part, e.links)
+	e.parts = []
+	e.i = 0
+	return true
+
+func _part_geometry(part: Node, out: Array) -> bool:
+	var bodies := part.find_children("*", "StaticBody3D", true, false)
+	if part is StaticBody3D:
+		bodies.push_front(part)
+	for b in bodies:
+		var body := b as StaticBody3D
+		if (body.collision_layer & MWCoords.MASK_WORLD) == 0:
+			continue
+		var ref := MWTravel.ref_of(body)
+		if ref != null and ref.has_meta("mw_actor"):
+			continue
+		var terrain := String(body.get_parent().name).begins_with("Terrain_")
+		for c in body.get_children():
+			var cs := c as CollisionShape3D
+			if cs == null or cs.shape == null or cs.disabled:
+				continue
+			if not cs.shape is ConcavePolygonShape3D:
+				return false
+			out.append([(cs.shape as ConcavePolygonShape3D).get_faces(), cs.global_transform, body.global_position, terrain])
+	return true
+
+func _bake_exterior(key: String, root: Node3D) -> void:
+	var nm := _navmesh()
+	var g := key.substr(4).split(",")
+	# komórka zewnętrzna: tylko jej kwadrat (z marginesem na łączenie krawędzi sąsiednich siatek)
+	var x0 := float(g[0]) * 8192.0
+	var y0 := float(g[1]) * 8192.0
+	var a := MWCoords.mw_to_godot(Vector3(x0, y0 + 8192.0, -20000.0))
+	var b := MWCoords.mw_to_godot(Vector3(x0 + 8192.0, y0, 20000.0))
+	nm.border_size = 16.0 * nm.cell_size
+	# obszar wypieku = kwadrat komórki + ramka border_size z geometrią sąsiadów; recast odcina ramkę, więc
+	# siatka kończy się na krawędzi komórki bez erozji o promień agenta i styka się z siatką sąsiada
+	var bb := AABB(Vector3(minf(a.x, b.x), minf(a.y, b.y), minf(a.z, b.z)), (b - a).abs())
+	nm.filter_baking_aabb = bb.grow(nm.border_size)
+	var lists := []
+	var plain := false
+	for k in [key] + _neighbors(key):
+		var l = _geometry(k, main.loaded[k] if k != key else root)
+		if l == null:
+			plain = true
+			break
+		lists.append(l)
+	var src := NavigationMeshSourceGeometryData3D.new()
+	var links: Array = _geo[key].links
+	if plain:                                  # kształty spoza siatek trójkątów (mody natywne) – odczyt Godota
+		nm.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_GROUPS_EXPLICIT
+		nm.geometry_source_group_name = _group(key)
+		var roots: Array = [root]
 		for k in _neighbors(key):
-			if regions.has(k) or pending.has(k):
-				bake_cell(k, main.loaded[k], false)
+			roots.append(main.loaded[k])
+		if _tag(key, roots) == 0:
+			return
+		NavigationServer3D.parse_source_geometry_data(nm, src, main)
+		var sw := _add_water(key, nm, src, root)
+		pending[key] = [nm, src]
+		_queue_or_cache(key, nm, src, sw, links)
+		return
+	if (lists[0] as Array).is_empty() and lists.size() == 1:
+		return
+	var water := NavigationMeshSourceGeometryData3D.new()
+	var swim_y := _add_water(key, nm, water, root)
+	pending[key] = [nm, src]
+	var area := _ext_area(key)
+	var cached := {}
+	var id := WorkerThreadPool.add_task(_merge_geometry.bind(lists, area, src, water, nm, cached, disk_cache), false, "mw navmesh: geometry " + key)
+	_merges.append([id, key, nm, src, swim_y, links, cached])
+
+# --- pamięć podręczna na dysku ([Navigator] enable nav mesh disk cache, navmeshdb OpenMW) --------------------------
+# Wypiek komórki trwa 0,5–3 s wątku, a wynik zależy tylko od trójkątów i parametrów: plik o nazwie ze skrótu wejścia
+# zawiera wierzchołki i wielokąty. Zmieniony świat (drzwi, przedmioty, mody) daje inny skrót.
+const CACHE_DIR := "user://navmesh_cache"
+const CACHE_VERSION := "1"
+const CACHE_LIMIT := 512 * 1024 * 1024        # łączny rozmiar plików
+var disk_cache := CACHE_DIR
+var cache_hits := 0
+
+static func _cache_key(nm: NavigationMesh, src: NavigationMeshSourceGeometryData3D) -> String:
+	var h := HashingContext.new()
+	h.start(HashingContext.HASH_MD5)
+	h.update(("%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [CACHE_VERSION, Engine.get_version_info().hash, nm.cell_size, nm.cell_height, nm.agent_radius,
+		nm.agent_height, nm.agent_max_climb, nm.agent_max_slope, nm.border_size, nm.filter_baking_aabb]).to_utf8_buffer())
+	var v := src.get_vertices().to_byte_array()
+	if not v.is_empty():
+		h.update(v)
+	return h.finish().hex_encode()
+
+static func _cache_load(path: String, nm: NavigationMesh) -> bool:
+	var f := FileAccess.open_compressed(path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	if f == null:
+		return false
+	var d = f.get_var()
+	if not d is Array or (d as Array).size() != 3 or not d[0] is PackedVector3Array or not d[1] is PackedInt32Array or not d[2] is PackedInt32Array:
+		return false
+	var ends: PackedInt32Array = d[1]
+	var idx: PackedInt32Array = d[2]
+	if ends.size() > 0 and ends[ends.size() - 1] != idx.size():
+		return false
+	nm.set_vertices(d[0])
+	nm.clear_polygons()
+	var a := 0
+	for e in ends:
+		nm.add_polygon(idx.slice(a, e))
+		a = e
+	return true
+
+static func _cache_save(path: String, nm: NavigationMesh) -> void:
+	var ends := PackedInt32Array()
+	var idx := PackedInt32Array()
+	for i in nm.get_polygon_count():
+		idx.append_array(nm.get_polygon(i))
+		ends.append(idx.size())
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var tmp := "%s.%d.tmp" % [path, OS.get_process_id()]      # zapis atomowy
+	var f := FileAccess.open_compressed(tmp, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	if f == null:
+		return
+	f.store_var([nm.get_vertices(), ends, idx])
+	f.close()
+	if DirAccess.rename_absolute(tmp, path) != OK:
+		DirAccess.remove_absolute(tmp)
+
+## Zapis tylko do osiągnięcia limitu (rozmiar katalogu liczony raz, w wątku) – niczego nie usuwamy samoczynnie.
+var _cache_full := {}
+static func _cache_measure(dir: String, out: Dictionary) -> void:
+	var sum := 0
+	for n in DirAccess.get_files_at(dir):
+		var f := FileAccess.open(dir.path_join(n), FileAccess.READ)
+		sum += f.get_length() if f != null else 0
+	out["full"] = sum > CACHE_LIMIT
+
+static func _merge_geometry(lists: Array, area: AABB, src: NavigationMeshSourceGeometryData3D, water: NavigationMeshSourceGeometryData3D,
+		nm: NavigationMesh = null, out := {}, dir := "") -> void:
+	for i in lists.size():
+		for e in lists[i]:
+			# teren sąsiada zawsze (jego początek leży w rogu komórki – od zachodu i południa poza zasięgiem),
+			# inne obiekty – gdy punkt odniesienia blisko kwadratu komórki
+			if i > 0 and not e[3] and not area.has_point(e[2]):
+				continue
+			src.add_faces(e[0], e[1])
+	src.merge(water)
+	if nm != null and not dir.is_empty():
+		out["path"] = dir.path_join(_cache_key(nm, src) + ".nav")
+		out["hit"] = FileAccess.file_exists(out.path) and _cache_load(out.path, nm)
+
+func _merges_tick() -> void:
+	while not _merges.is_empty() and WorkerThreadPool.is_task_completed(int(_merges[0][0])):
+		var m: Array = _merges.pop_front()
+		WorkerThreadPool.wait_for_task_completion(int(m[0]))
+		if bool(m[6].get("hit", false)):
+			cache_hits += 1
+			_finish_begin(m[1], m[2], m[4], m[5])        # wynik z dysku – bez wypieku
+			continue
+		_queue.append([m[1], m[2], m[3], m[4], m[5], String(m[6].get("path", ""))])
+	_start_queued()
+
+var _saves: Array = []
+
+func finish_merges() -> void:
+	for id in _saves:
+		WorkerThreadPool.wait_for_task_completion(id)
+	_saves.clear()
+	for m in _merges:
+		WorkerThreadPool.wait_for_task_completion(int(m[0]))
+	_merges.clear()
 
 ## Płaszczyzna wody do wypieku (Godot y poziomu pływania) albo NAN, gdy komórka bez wody: prostokąt
 ## obejmujący obszar wypieku (komórka zewnętrzna z marginesem; wnętrze – granice geometrii), obie strony.
@@ -283,14 +500,13 @@ func _add_water(key: String, nm: NavigationMesh, src: NavigationMeshSourceGeomet
 	return swim_y
 
 ## Wielokąty siatki na płaszczyźnie wody bez podłoża w zasięgu stopnia pod nimi (Recast łączy przęsła
-## w zasięgu stopnia z obszarem podłoża) – obszar wody. Zwraca [indeksy podłoża, indeksy wody].
-func _split_water(nm: NavigationMesh, swim_y: float) -> Array:
+## w zasięgu stopnia z obszarem podłoża) – obszar wody. Zwraca [indeksy podłoża, [[indeks, środek] do sprawdzenia]].
+static func _water_candidates(nm: NavigationMesh, swim_y: float) -> Array:
+	if is_nan(swim_y):
+		return [range(nm.get_polygon_count()), []]
 	var ground := []
 	var water := []
 	var verts := nm.get_vertices()
-	var space: PhysicsDirectSpaceState3D = null
-	if main != null and main.is_inside_tree():
-		space = main.get_world_3d().direct_space_state
 	var climb := STEP_UP / UNITS
 	for i in nm.get_polygon_count():
 		var poly := nm.get_polygon(i)
@@ -302,14 +518,96 @@ func _split_water(nm: NavigationMesh, swim_y: float) -> Array:
 				on_plane = false
 		cen /= maxf(1.0, poly.size())
 		# wielokąt na płaszczyźnie albo przechodzący z płycizny na płaszczyznę (środek w zasięgu stopnia od niej)
-		var is_water := on_plane or absf(cen.y - swim_y) <= climb
-		if is_water and space != null:
-			var q := PhysicsRayQueryParameters3D.create(cen + Vector3(0, 0.05, 0), cen - Vector3(0, climb, 0))
-			q.collision_mask = MWCoords.MASK_WORLD
-			if not space.intersect_ray(q).is_empty():
-				is_water = false                         # podłoże tuż pod płaszczyzną – Recast: obszar podłoża
-		(water if is_water else ground).append(i)
+		if on_plane or absf(cen.y - swim_y) <= climb:
+			water.append([i, cen])
+		else:
+			ground.append(i)
 	return [ground, water]
+
+func _split_water(nm: NavigationMesh, swim_y: float) -> Array:
+	var cand := _water_candidates(nm, swim_y)
+	var water := []
+	var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state if main != null and main.is_inside_tree() else null
+	for c in cand[1]:
+		(water if _is_open_water(space, c[1]) else cand[0]).append(c[0])
+	return [cand[0], water]
+
+## false – podłoże tuż pod płaszczyzną wody (Recast: obszar podłoża).
+static func _is_open_water(space: PhysicsDirectSpaceState3D, cen: Vector3) -> bool:
+	if space == null:
+		return true
+	var q := PhysicsRayQueryParameters3D.create(cen + Vector3(0, 0.05, 0), cen - Vector3(0, STEP_UP / UNITS, 0))
+	q.collision_mask = MWCoords.MASK_WORLD
+	return space.intersect_ray(q).is_empty()
+
+# --- wynik wypieku: przygotowanie regionów w wątku, promienie wody i podmiana w wątku głównym ---------------------
+# Podział na obszar wody i brzegi oraz kopie siatek trwały 10–20 ms na komórkę w jednej klatce (9 komórek po
+# przekroczeniu granicy). Etapy: 0 – kandydaci wody (wątek), 1 – promienie (wątek główny, WATER_US na klatkę),
+# 2 – podział i siatki regionów (wątek), 3 – podmiana regionów.
+
+const WATER_US := 1500
+var _finishing: Array = []
+
+func _finish_begin(key: String, nm: NavigationMesh, swim_y: float, links: Array) -> void:
+	if not pending.has(key) or pending[key][0] != nm:
+		return
+	var f := {"key": key, "nm": nm, "swim_y": swim_y, "links": links, "stage": 0, "i": 0, "water": [], "out": {}}
+	f["task"] = WorkerThreadPool.add_task(func(): f.out["cand"] = _water_candidates(nm, swim_y), false, "mw navmesh: water " + key)
+	_finishing.append(f)
+
+static func _build_parts(nm: NavigationMesh, ground: Array, water: Array, out: Dictionary) -> void:
+	# Łączenie wolnych krawędzi w promieniu (edge connections) porównuje w Godocie każdą wolną krawędź mapy z każdą
+	# (O(n²)); w mapie świata wolne są też wszystkie krawędzie wokół przeszkód – synchronizacja trwała 25–100 s.
+	# Potrzebne jest tylko na styku komórek: wielokąty przy krawędzi komórki świata trafiają do regionów brzegowych
+	# (z łączeniem), reszta do regionów wewnętrznych (bez); oba z jednego wypieku łączą się wspólnymi krawędziami.
+	var square := _cell_square(nm)
+	var g := _rim_split(nm, ground, square)
+	var w := _rim_split(nm, water, square)
+	var only_rim: bool = (g[0] as Array).is_empty()
+	out["ground"] = _sub_mesh(nm, g[1] if only_rim else g[0])
+	out["ground_edges"] = only_rim and square.size != Vector3.ZERO
+	out["ground_rim"] = _sub_mesh(nm, g[1]) if not only_rim and not (g[1] as Array).is_empty() else null
+	out["water"] = _sub_mesh(nm, w[0]) if not water.is_empty() else null
+	out["water_rim"] = _sub_mesh(nm, w[1]) if not water.is_empty() and not (w[1] as Array).is_empty() else null
+
+func _finish_tick() -> void:
+	var t0 := Time.get_ticks_usec()
+	var applied := false
+	for f in _finishing.duplicate():
+		var alive: bool = pending.has(f.key) and pending[f.key][0] == f.nm
+		if f.stage == 0 or f.stage == 2:
+			if not WorkerThreadPool.is_task_completed(int(f.task)):
+				continue
+			WorkerThreadPool.wait_for_task_completion(int(f.task))
+			f.stage += 1
+		if not alive:
+			_finishing.erase(f)                      # komórka zwolniona albo wypiekana od nowa
+			continue
+		if f.stage == 1:
+			var cand: Array = f.out.cand
+			var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state if main != null and main.is_inside_tree() else null
+			while int(f.i) < (cand[1] as Array).size() and Time.get_ticks_usec() - t0 < WATER_US:
+				var c: Array = cand[1][f.i]
+				f.i += 1
+				(f.water if _is_open_water(space, c[1]) else cand[0]).append(c[0])
+			if int(f.i) < (cand[1] as Array).size():
+				continue
+			var nm: NavigationMesh = f.nm
+			var ground: Array = cand[0]
+			var water: Array = f.water
+			var out: Dictionary = f.out
+			f.stage = 2
+			f.task = WorkerThreadPool.add_task(_build_parts.bind(nm, ground, water, out), false, "mw navmesh: regions " + String(f.key))
+		elif f.stage == 3 and not applied:
+			applied = true                               # jedna komórka na klatkę
+			_finishing.erase(f)
+			_baked(f.key, f.nm, f.out, f.links)
+
+func finish_all() -> void:
+	for f in _finishing:
+		if f.stage == 0 or f.stage == 2:
+			WorkerThreadPool.wait_for_task_completion(int(f.task))
+	_finishing.clear()
 
 func _region(m: RID, layers: int, mesh: NavigationMesh, edge_connections: bool, key := "") -> RID:
 	var r := NavigationServer3D.region_create()
@@ -406,13 +704,19 @@ func _door_link_points(root: Node3D) -> Array:
 	if main == null or main.get("db") == null or main.get("doors") == null or main.doors == null:
 		return out
 	var refs := root.get_node_or_null("Refs")
-	if refs == null:
-		return out
-	var space: PhysicsDirectSpaceState3D = root.get_world_3d().direct_space_state if root.is_inside_tree() else null
+	if refs != null:
+		for n in refs.get_children():
+			_part_door(n, out)
+	return out
+
+func _part_door(n: Node, out: Array) -> void:
+	if not (n is Node3D) or not n.has_meta("mw_base") or main == null or main.get("db") == null or main.get("doors") == null or main.doors == null:
+		return
+	if String(main.db.get_object(String(n.get_meta("mw_base", ""))).get("type", "")) != "DOOR":
+		return
+	var space: PhysicsDirectSpaceState3D = (n as Node3D).get_world_3d().direct_space_state if n.is_inside_tree() else null
 	var half := float(main.ai._gmst("iMaxActivateDist", 192)) * 0.5 if main.get("ai") != null and main.ai != null else 96.0
-	for n in refs.get_children():
-		if not (n is Node3D) or String(main.db.get_object(String(n.get_meta("mw_base", ""))).get("type", "")) != "DOOR":
-			continue
+	for _once in 1:
 		var sid := String(n.get_meta("mw_sid", ""))
 		var br: Dictionary = main.base_ref(sid)
 		var ex = br.get("extra", {})
@@ -451,7 +755,6 @@ func _door_link_points(root: Node3D) -> Array:
 					p = hit.position
 			pts.append(p)
 		out.append(pts)
-	return out
 
 func _free_links(key: String) -> void:
 	for l in door_links.get(key, []) + pathgrid_links.get(key, []):
@@ -467,24 +770,33 @@ func door_moved(n: Node) -> void:
 		return
 	for key in main.loaded:
 		var root: Node = main.loaded[key]
+		if root != null and root.is_ancestor_of(n):
+			invalidate(key)
 		if root != null and root.is_ancestor_of(n) and (regions.has(key) or pending.has(key)):
 			bake_cell(key, root, false)
 			return
 
+func _under_reveal() -> bool:
+	return main != null and main.get("_reveal") is Dictionary and not (main._reveal as Dictionary).is_empty()
+
 func _start_queued() -> void:
-	while running < max_running and not _queue.is_empty():
+	# pod ekranem wczytywania kilka wypieków naraz (fizyka i tak stoi), w grze jeden
+	var limit := maxi(max_running, clampi(OS.get_processor_count() / 4, 1, 4)) if _under_reveal() else max_running
+	while running < limit and not _queue.is_empty():
 		var q: Array = _queue.pop_front()
 		if not pending.has(q[0]) or pending[q[0]][0] != q[1]:
 			continue                                 # zwolniona albo zlecona od nowa przed startem
 		running += 1
-		NavigationServer3D.bake_from_source_geometry_data_async(q[1], q[2], _bake_done.bind(q[0], q[1], q[3], q[4]))
+		NavigationServer3D.bake_from_source_geometry_data_async(q[1], q[2], _bake_done.bind(q[0], q[1], q[3], q[4], q[5] if q.size() > 5 else ""))
 
-func _bake_done(key: String, nm: NavigationMesh, swim_y := NAN, links := []) -> void:
+func _bake_done(key: String, nm: NavigationMesh, swim_y := NAN, links := [], cache_path := "") -> void:
 	running = maxi(0, running - 1)
-	_baked(key, nm, swim_y, links)
+	if not cache_path.is_empty() and nm.get_polygon_count() > 0 and not bool(_cache_full.get("full", false)):
+		_saves.append(WorkerThreadPool.add_task(_cache_save.bind(cache_path, nm), false, "mw navmesh: save"))
+	_finish_begin(key, nm, swim_y, links)
 	_start_queued()
 
-func _baked(key: String, nm: NavigationMesh, swim_y := NAN, links := []) -> void:
+func _baked(key: String, nm: NavigationMesh, parts: Dictionary, links: Array) -> void:
 	if not pending.has(key) or pending[key][0] != nm:
 		return                                   # komórka zwolniona albo wypiekana od nowa
 	pending.erase(key)
@@ -499,29 +811,16 @@ func _baked(key: String, nm: NavigationMesh, swim_y := NAN, links := []) -> void
 	NavigationServer3D.map_set_cell_size(m, nm.cell_size)
 	NavigationServer3D.map_set_cell_height(m, nm.cell_height)
 	_free_rims(key)
-	var ground_idx: Array = range(nm.get_polygon_count())
-	var water_idx: Array = []
-	if not is_nan(swim_y):
-		var parts := _split_water(nm, swim_y)
-		ground_idx = parts[0]
-		water_idx = parts[1]
-	# Łączenie wolnych krawędzi w promieniu (edge connections) porównuje w Godocie każdą wolną krawędź mapy z każdą
-	# (O(n²)); w mapie świata wolne są też wszystkie krawędzie wokół przeszkód – synchronizacja trwała 25–100 s.
-	# Potrzebne jest tylko na styku komórek: wielokąty przy krawędzi komórki świata trafiają do regionów brzegowych
-	# (z łączeniem), reszta do regionów wewnętrznych (bez); oba z jednego wypieku łączą się wspólnymi krawędziami.
-	var square := _cell_square(nm)
-	var ground_parts := _rim_split(nm, ground_idx, square)
-	var water_parts := _rim_split(nm, water_idx, square)
 	var rims := []
-	if not (water_idx as Array).is_empty():
-		var wr := _region(m, LAYER_WATER, _sub_mesh(nm, water_parts[0]), false, key)
+	if parts.water != null:
+		var wr := _region(m, LAYER_WATER, parts.water, false, key)
 		water_regions[key] = wr
-		if not (water_parts[1] as Array).is_empty():
-			rims.append(_region(m, LAYER_WATER, _sub_mesh(nm, water_parts[1]), true, key))
-	var ground_nm := _sub_mesh(nm, ground_parts[0] if not (ground_parts[0] as Array).is_empty() else ground_parts[1])
-	var r := _region(m, LAYER_GROUND, ground_nm, (ground_parts[0] as Array).is_empty() and square.size != Vector3.ZERO, key)
-	if not (ground_parts[0] as Array).is_empty() and not (ground_parts[1] as Array).is_empty():
-		rims.append(_region(m, LAYER_GROUND, _sub_mesh(nm, ground_parts[1]), true, key))
+		if parts.water_rim != null:
+			rims.append(_region(m, LAYER_WATER, parts.water_rim, true, key))
+	var ground_nm: NavigationMesh = parts.ground
+	var r := _region(m, LAYER_GROUND, ground_nm, parts.ground_edges, key)
+	if parts.ground_rim != null:
+		rims.append(_region(m, LAYER_GROUND, parts.ground_rim, true, key))
 	rim_regions[key] = rims
 	regions[key] = r
 	_free_links(key)
@@ -560,6 +859,7 @@ func _baked(key: String, nm: NavigationMesh, swim_y := NAN, links := []) -> void
 
 func clear_cell(key: String) -> void:
 	_todo.erase(key)
+	_geo.erase(key)
 	_free_rims(key)
 	pending.erase(key)
 	ready_iter.erase(key)
@@ -576,6 +876,8 @@ func clear_cell(key: String) -> void:
 	_drop_variants(key)
 
 func clear_all() -> void:
+	finish_merges()
+	finish_all()
 	var keys := {}
 	for d in [regions, water_regions, rim_regions, door_links]:
 		for k in d:
@@ -589,6 +891,10 @@ func clear_all() -> void:
 		NavigationServer3D.free_rid(_maps[ws])
 	_maps.clear()
 	_drop_cost_maps()
+
+## Navigator::wait(requiredTilesPresent): czy komórka ma siatkę albo nie będzie jej miała (brak geometrii).
+func settled(key: String) -> bool:
+	return has_cell(key) or not (_todo.has(key) or pending.has(key) or regions.has(key))
 
 func has_cell(key: String) -> bool:
 	if not regions.has(key):

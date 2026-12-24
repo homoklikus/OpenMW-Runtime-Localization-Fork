@@ -1203,7 +1203,7 @@ local function makeActorFunctions(T)
     local function activeSpell(o, e)
         local fx = {}
         for i, x in ipairs(e.effects or {}) do fx[i] = activeEffect(x) end
-        local f = { name = e.name, id = e.id, fromEquipment = e.equipment, temporary = e.temporary,
+        local f = { name = e.name, id = recordsM.displayId(e.id), fromEquipment = e.equipment, temporary = e.temporary,
             affectsBaseValues = e.base_values, stackable = e.stackable, activeSpellId = e.aid, effects = fx }
         if e.caster ~= nil and e.caster ~= '' then f.caster = wrap(e.caster, objectKind(o) == K_GLOBAL and K_GLOBAL or K_LOCAL) end
         if e.item ~= nil and e.item ~= '' then f.item = wrap(e.item, objectKind(o) == K_GLOBAL and K_GLOBAL or K_LOCAL) end
@@ -2240,7 +2240,7 @@ do
                     if v ~= nil then return n, v end
                 end, infoList, 0
             end,
-            tostring = function() return '{' .. #infos .. ' ESM3_Dialogue[' .. dq(raw.name) .. '] info elements}' end,
+            tostring = function() return '{' .. #infos .. ' ESM3_Dialogue[' .. dq(raw.shown or raw.name) .. '] info elements}' end,
         })
         local questName
         if raw.type == 'journal' then
@@ -2249,7 +2249,7 @@ do
             end
         end
         d = roTable({ id = raw.key, name = raw.name, questName = questName, infos = infoList },
-            'ESM3_Dialogue[' .. dq(raw.name) .. ']')
+            'ESM3_Dialogue[' .. dq(raw.shown or raw.name) .. ']')
         cache[key] = d
         return d
     end

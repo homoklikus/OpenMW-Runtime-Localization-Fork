@@ -308,6 +308,7 @@ func equipment(f: Dictionary) -> Dictionary:
 		return only
 	var slots: Dictionary = av.equipment.auto_equip(f.rec, items)
 	slots = main.interaction.inventory.equip_state(String(f.sid), slots, items)
+	slots = av.equipment.with_light(slots, f.rec, items, bool(av.torches), bool(av.fighting.get(String(f.sid), false)))
 	var cond: Dictionary = _actor_state(f).get("condition", {})
 	# ExtraSpell (applyActorMagicEffect): NPC zdejmuje wszystko poza bronią, amunicją, spodniami i nie-pancerzem
 	# w lewej ręce (pochodnia); po wygaśnięciu – autoEquip

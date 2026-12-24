@@ -303,6 +303,19 @@ func _run() -> void:
 		await _frames(int(ap.get_animation(group).length * 70.0) + 10)
 		check(not _logged("MWGKEY").is_empty() or (ap.get_animation(group).get_meta("mw_text_keys", []) as Array).is_empty(),
 			"klucze tekstowe do Lua (%d)" % _logged("MWGKEY").size())
+	# baza bez sekcji [Blood]: wartości domyślne OpenMW – nil przerywał obsługę Hit przed odjęciem zdrowia
+	check(main.lua_host.runtime.run_global_snippet("return require('openmw.core').getGMST('Blood_Texture_Name_1')") == "Skeleton (White)" and String(main.fallback("Blood_Model_2")) != "",
+		"Blood_* bez danych gracza – domyślne OpenMW")
+	# grupa broni jak w danych gry: klucze „chop start”, bez samego „start” – zamach przez _onPlayAnimation musi ruszyć
+	var wan := Animation.new()
+	wan.length = 2.0
+	wan.set_meta("mw_text_keys", [[0.0, "chop start"], [0.2, "chop min attack"], [0.8, "chop max attack"], [1.2, "chop hit"]])
+	ap.get_animation_library(ap.get_animation_library_list()[0]).add_animation("mwgsword", wan)
+	var wla = preload("res://scripts/mw/mw_anim_layers.gd").of(ap)
+	check(main.lua_host.ext.lua_anim_actors.has(nsid), "animacje aktora prowadzi Lua (animationcontroller.lua)")
+	check(main.char_play(nsid, wla, "mwgsword", 10, 15, false, 1.0, "chop start", "chop max attack", 0.0, 0, false) and wla.has_state("mwgsword"),
+		"grupa broni bez klucza „start” gra przez Lua")
+	wla.disable("mwgsword")
 	# VFX na aktorze
 	LS(nsid, "require('openmw.animation').addVfx(require('openmw.self'), 'meshes/synth/hard_particles.nif', {vfxId = 'mwgfx', loop = true})")
 	await _frames(3)
