@@ -241,6 +241,11 @@ func _on_ground() -> bool:
 ## MovementSolver::move: w burzy (isInStorm, na zewnątrz) prędkość × (1 + fStromWalkMult × cos kąta do kierunku wiatru).
 static var storm := Vector3.ZERO             # kierunek wiatru × fStromWalkMult (Godot); zero – bez burzy
 
+const REST_EVERY := 8
+var _rest_pos := Vector3.INF         # położenie po kroku bez ruchu (INF – aktor się porusza)
+var _rest_vel := Vector3.ZERO
+var _rest_n := randi() % REST_EVERY  # kroki kontrolne różnych aktorów w różnych klatkach
+
 func _slide() -> void:
 	var l := velocity.length()
 	if storm == Vector3.ZERO or l <= 0.0:
@@ -365,10 +370,23 @@ func _step(delta: float) -> void:
 		velocity.y = jump_velocity * (0.707 if move_input.length() > 0.01 else 1.0)
 		jumping = true
 		jumped.emit()
+	# aktor stojący na podłożu: move_and_slide daje to samo położenie (~15 µs × setki aktorów × kroki fizyki) – pełny krok
+	# co REST_EVERY, od razu po każdej zmianie położenia, prędkości albo zderzeń
+	if grounded and not no_gravity and not on_water and controller == null and wish == Vector3.ZERO and velocity == _rest_vel \
+			and global_position == _rest_pos and has_meta("mw_actor"):
+		_rest_n += 1
+		if _rest_n % REST_EVERY != 0:
+			want_jump = false
+			_air_time = 0.0
+			return
 	want_jump = false
 	var was_floor := grounded
 	var start := global_position
 	_slide()
+	_rest_pos = start if grounded and wish == Vector3.ZERO and global_position.distance_squared_to(start) < 1e-10 else Vector3.INF
+	_rest_vel = velocity
+	if _rest_pos != Vector3.INF:
+		_rest_pos = global_position
 	if water_walk and water_level > -INF and global_position.y < water_level and velocity.y <= 0.0:
 		global_position.y = water_level         # powierzchnia wody jak podłoże (kolizja z wodą)
 		velocity.y = 0.0

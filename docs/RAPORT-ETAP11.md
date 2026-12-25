@@ -1540,7 +1540,8 @@ RTX 5090, 1920 × 1080, ukryty ekran, mediana klatki na postoju:
 | Firewatch (17,15) | 66 | 26,7 ms |
 | Narsis (6,-51) | 227 | 67 ms |
 
-Ogranicza procesor (AI, magia, skrypty, animacje), nie karta (0,5–3,5 ms). **Narsis zostaje wolny: ok. 15 klatek/s.**
+Ogranicza procesor (AI, magia, skrypty, animacje), nie karta (0,5–3,5 ms). Te pomiary były **bez działających skryptów
+Lua** (§ 21.5) – pełny obraz i poprawki w § 21.7.
 
 ### 21.5 Launcher
 
@@ -1564,3 +1565,40 @@ Pełna regresja w chmurze (Xvfb/lavapipe, OpenMW 0.51): 228/228. Wcześniejsze p
 `test_gamepad` (klatki o czasie 0 na obciążonej maszynie) i `test_lua_spells` (losowy rzut alchemii dający czas 0 s); oba
 testy mają teraz stałe warunki, a oczekiwane wyniki się nie zmieniły. Nowe: `test_item_solidity.gd`, rozszerzone
 `render_lit.gd`, przypadki `tr_records` i `tr_magic` (tylko z danymi gracza) i testy konwertera.
+
+### 21.7 Płynność z działającymi skryptami modów (2026-12-25)
+
+Po naprawie § 21.5 skrypty Lua modów ruszyły i Narsis zwolnił do ok. 133 ms na klatkę. Przyczyny i poprawki:
+
+- **Ekwipunek liczony od nowa.** Tamriel Data pyta o aktywne czary każdego aktora; port za każdym razem rozwiązywał jego
+  zawartość z rekordu razem z listami poziomowanymi. `MWInventory` pamięta zawartość i przedmioty; ważność wyznacza numer
+  wersji rekordów (`MWActorVisual.rev`), ziarno, odrodzenie i poziom gracza.
+- **Lua:** stan aktorów (zasięg, śmierć, postawa, ucieczka) jednym pytaniem na klatkę (`actors.flags`); lista czarów bez
+  zmian nie jest budowana ponownie (numer listy); obiekty `world.activeActors` zapamiętane; odczyt pola obiektu bez
+  przejścia przez C++; lista węzłów hosta poprawiana w miejscu.
+- **MWScript:** funkcje wołane co klatkę przez szyldy i flagi (MenuMode, GetInterior, GetDistance…) przed długą listą nazw;
+  SetPos, SetAngle, SetAtStart i podobne nie unieważniają mapy efektów wszystkich aktorów.
+- **Aktorzy poza zasięgiem przetwarzania** (w Narsis ok. 160 z 225): bez tonięcia, śledzenia wzrokiem, animacji ciosów
+  i unikania zderzeń – jak `Actors::update`. Wcześniej port liczył im to wszystko. Pakiety AI i trwałe efekty sprawdza co
+  8. klatkę z sumą czasu; aktor z AiTravel albo działającym czarem – co klatkę.
+- Unikanie zderzeń i wybór celu wzroku przeglądają tylko sąsiadów (`mw_near_grid.gd`), w tej samej kolejności co dotąd.
+- Aktor stojący na podłożu: pełny krok fizyki co 8. krok, od razu po każdej zmianie.
+
+RTX 5090, 1920 × 1080, ukryty ekran, bez V-Sync, 52 skrypty Lua, mediana klatki na postoju:
+
+| Miejsce | Aktorzy | Przed | Po |
+|---|---|---|---|
+| Seyda Neen (-2,-9) | 45 | ok. 21 ms (z V-Sync) | 14–16 ms |
+| Firewatch (17,15) | 66 | 32–36 ms | 24–29 ms |
+| Narsis (6,-51) | 225–232 | 133–146 ms | 49–60 ms |
+
+Pomiary „przed” i „po” z różnych chwil; komputer był równolegle używany, więc „po” powtarzano przy niskim obciążeniu.
+
+Otwarte: rysowanie w osobnym wątku (`--render-thread separate`) dało w próbie 10 / 19 / 41 ms, ale gra kończy się awarią
+przy zamykaniu: `mw_fog_effect.gd` i `mw_glare_effect.gd` zwalniają zasoby poza wątkiem rysowania. Niewłączone. Dalsze
+koszty w Narsis: Lua ok. 9 ms, AI ok. 9, MWScript ok. 7, animacje ok. 8, rysowanie ok. 11.
+
+Narzędzia: `--lua=0`, `--perf-fn=1`, podział czasu Lua w `--perf=1` (`lua.update.*`). Test: `test_perf_caches.gd`.
+
+Weryfikacja: pełna regresja w chmurze 229 kroków (dwa porównania powtórzone osobno – zajęty ekran testowy), porównania
+`tr_magic` i `tr_records` z OpenMW 0.51 na modach gracza zgodne, próba profilu i bazy na komputerze gracza bez błędów.

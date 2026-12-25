@@ -360,6 +360,7 @@ namespace mwlua
         double frameDuration = 0.0;
         bool paused = false;
         int gcSteps = 0;
+        double lapMs[5] = {}; // --perf: czas części update_frame (take_perf)
         std::vector<std::string> log;
         // etap 11B: skrypty MENU, magazyn (openmw.storage), l10n, rejestry wejścia (LuaManager)
         std::unique_ptr<MenuScripts> menu;
@@ -710,10 +711,11 @@ namespace mwlua
             [cp, fwd](const PortList& l, sol::stack_object key, sol::this_state ts) { return fwd(ts, cp->listIndex, l, key); },
             sol::meta_function::length, [](const PortList& l) { return l.mIds->size(); },
             // ipairsForArray: (iterator, lista, 0) – iterator z warstwy API
+            // (ta sama lista, nie kopia – warstwa API pamięta obiekty list sceny)
             sol::meta_function::pairs,
-            [cp](const PortList& l) { return std::make_tuple(sol::main_object(cp->listPairs), l, 0); },
+            [cp](const sol::stack_object& l) { return std::make_tuple(sol::main_object(cp->listPairs), sol::main_object(l), 0); },
             sol::meta_function::ipairs,
-            [cp](const PortList& l) { return std::make_tuple(sol::main_object(cp->listPairs), l, 0); },
+            [cp](const sol::stack_object& l) { return std::make_tuple(sol::main_object(cp->listPairs), sol::main_object(l), 0); },
             sol::meta_function::to_string, [](const PortList& l) {
                 return "{" + std::to_string(l.mIds->size()) + " objects}"; });
         // localscripts.cpp initializeSelfPackage: usertype ActorControls – każdy zapis ustawia mChanged
@@ -842,6 +844,12 @@ namespace mwlua
         // Funkcje warstwy API dla metafunkcji obiektów i list (ustawiane raz przy ładowaniu mwport.api)
         n["setObjectMeta"] = [cp](sol::table m) {
             cp->objIndex = sol::main_protected_function(m.get<sol::protected_function>("__index"));
+            // odczyt pola obiektu wprost funkcją warstwy API (bez przejścia Lua → C++ → Lua) – skrypty modów czytają
+            // pola setek aktorów co klatkę
+            sol::state_view lua(m.lua_state());
+            sol::object mt = lua.registry()[sol::usertype_traits<PortObj>::metatable()];
+            if (mt.is<sol::table>())
+                mt.as<sol::table>().raw_set("__index", m.get<sol::object>("__index"));
             cp->objNewIndex = sol::main_protected_function(m.get<sol::protected_function>("__newindex"));
             cp->objToString = sol::main_protected_function(m.get<sol::protected_function>("__tostring"));
         };
@@ -1644,8 +1652,15 @@ namespace mwlua
         Capture cap(c);
         try
         {
+            auto tPrev = std::chrono::steady_clock::now();
+            auto lap = [&](int slot) {
+                const auto now = std::chrono::steady_clock::now();
+                c.lapMs[slot] += std::chrono::duration<double, std::milli>(now - tPrev).count();
+                tPrev = now;
+            };
             if (c.gcSteps > 0)
                 lua_gc(c.lua->unsafeState(), LUA_GCSTEP, c.gcSteps);
+            lap(0);
             c.simTime = simulation_time;
             c.gameTime = game_time;
             c.paused = paused;
@@ -1659,6 +1674,7 @@ namespace mwlua
                 if (LocalScripts* ls = c.local(id))
                     ls->addAutoStartedScripts();
             c.queuedAutoStart.clear();
+            lap(1);
             for (auto it = c.active.begin(); it != c.active.end();)
             {
                 if (!c.local(*it))
@@ -1703,18 +1719,33 @@ namespace mwlua
                         cb.tryCall(arg);
                 }
                 callEngineEvents(c, view);
+                lap(2);
                 float frame = paused ? 0.f : float(dt);
                 std::vector<std::string> act(c.active.begin(), c.active.end());
                 for (const std::string& id : act)
                     if (LocalScripts* ls = c.local(id))
                         ls->update(frame);
+                lap(3);
                 c.globals->update(frame);
+                lap(4);
             });
         }
         catch (const std::exception& e)
         {
             std::cout << "ERROR update: " << e.what() << "\n";
         }
+    }
+
+    Dictionary MWLuaRuntime::take_perf()
+    {
+        static const char* names[5] = { "gc", "start", "events", "local", "global" };
+        Dictionary out;
+        for (int i = 0; i < 5; ++i)
+        {
+            out[names[i]] = mCore->lapMs[i];
+            mCore->lapMs[i] = 0;
+        }
+        return out;
     }
 
     void MWLuaRuntime::synchronized_update()
@@ -2473,6 +2504,7 @@ namespace mwlua
         ClassDB::bind_method(D_METHOD("update_frame", "dt", "paused", "simulation_time", "game_time"),
             &MWLuaRuntime::update_frame);
         ClassDB::bind_method(D_METHOD("synchronized_update"), &MWLuaRuntime::synchronized_update);
+        ClassDB::bind_method(D_METHOD("take_perf"), &MWLuaRuntime::take_perf);
         ClassDB::bind_method(D_METHOD("send_global_event", "name", "data"), &MWLuaRuntime::send_global_event);
         ClassDB::bind_method(D_METHOD("send_local_event", "sid", "name", "data"), &MWLuaRuntime::send_local_event);
         ClassDB::bind_method(D_METHOD("save"), &MWLuaRuntime::save);

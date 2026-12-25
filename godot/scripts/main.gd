@@ -2194,18 +2194,20 @@ func _apply_dead_poses() -> void:
 var _recharge_acc := 0.0
 
 ## Co klatkę: działające czary gracza i aktorów we wczytanych komórkach (śmierć od czarów), ładowanie przedmiotów.
-func _update_magic(dt: float) -> void:
+var _far_magic := {}                   # sid → czas (s) od ostatniego przetworzenia aktora poza zasięgiem
+
+func _update_magic(fdt: float) -> void:
 	if magic == null or combat == null or player_stats().is_empty():
 		return
 	var _pm0 := Time.get_ticks_usec()
-	magic.tick(combat.player_fighter(), dt)
-	_update_knockdown(player_stats(), dt)      # powalenie i nokaut gracza (kondycja < 0) – jak NPC
+	magic.tick(combat.player_fighter(), fdt)
+	_update_knockdown(player_stats(), fdt)      # powalenie i nokaut gracza (kondycja < 0) – jak NPC
 	_update_hit(player_stats(), player_body.active_player() if player_body != null else null, player)
 	_update_block(player_stats(), player_body.active_player() if player_body != null else null)
 	if player != null:
 		player.move_flags = player_stats().get("move_flags", {})
 		magic.apply_movement(combat.player_fighter(), player)
-		magic.update_drowning(combat.player_fighter(), player, dt)
+		magic.update_drowning(combat.player_fighter(), player, fdt)
 	var _pf := perf_enabled()
 	var _pt := Time.get_ticks_usec()
 	var _ps := {"fighter": 0, "tick": 0, "move": 0, "drown": 0, "fatigue": 0, "knock": 0, "hit": 0, "block": 0, "weapon": 0, "scan": 0}
@@ -2213,8 +2215,23 @@ func _update_magic(dt: float) -> void:
 	for n in (ai.actor_refs() if ai != null else _actor_refs_scan()):
 		if not is_instance_valid(n):
 			continue                               # przywołane stworzenie zniknęło w tej pętli (koniec czaru, śmierć)
-		var a = state.actors.get(String(n.get_meta("mw_sid", "")))
+		var asid := String(n.get_meta("mw_sid", ""))
+		var a = state.actors.get(asid)
 		if _pf: _t0 = Time.get_ticks_usec()
+		# Actors::update: poza zasięgiem przetwarzania (nieaktywny – MWAi.set_range_state) działają tylko efekty czarów;
+		# bez tonięcia, ruchu, ciosów i broni. Bez działających czarów wystarczy co 8. klatkę z sumą czasu.
+		var far: bool = n.process_mode == Node.PROCESS_MODE_DISABLED
+		var dt := fdt
+		if far:
+			dt += float(_far_magic.get(asid, 0.0))
+			if not (a is Dictionary and not (a.get("active_spells", []) as Array).is_empty()) \
+					and _far_magic.has(asid) and (Engine.get_process_frames() + n.get_index()) % 8 != 0:
+				_far_magic[asid] = dt
+				continue
+			_far_magic[asid] = 0.0
+		elif _far_magic.has(asid):
+			dt += float(_far_magic[asid])
+			_far_magic.erase(asid)
 		var fa: Dictionary = combat.fighter_of(n)
 		if _pf: _ps.fighter += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
 		if (a is Dictionary and not (a.get("active_spells", []) as Array).is_empty()) or magic.has_constant_tick(fa) \
@@ -2230,14 +2247,15 @@ func _update_magic(dt: float) -> void:
 		magic.apply_movement(fa, n)
 		if _pf: _ps.move += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
 		# Actors::update: updateDrowning tylko dla NPC (isNpc) – stworzenia (np. błotne kraby pod wodą) nie toną
-		if String(n.get_meta("mw_actor", "")) == "npc":
+		if not far and String(n.get_meta("mw_actor", "")) == "npc":
 			magic.update_drowning(fa, n, dt)
 		if _pf: _ps.drown += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
 		if a is Dictionary and a.has("fatigue") and not bool(a.get("dead", false)):
 			_restore_actor_fatigue(combat.fighter_of(n), a, dt)
-		_actor_movement_fatigue(n, fa, dt)
+		if not far:
+			_actor_movement_fatigue(n, fa, dt)
 		if _pf: _ps.fatigue += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
-		if a is Dictionary and not bool(a.get("dead", false)):
+		if not far and a is Dictionary and not bool(a.get("dead", false)):
 			_update_knockdown(a, dt, n)
 			if _pf: _ps.knock += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
 			_update_hit(a, _death_player(n), n)
@@ -2257,7 +2275,7 @@ func _update_magic(dt: float) -> void:
 			perf_add("magic.actors." + k, _ps[k] / 1000.0)
 		perf_add("magic.actors.scan_rest", (tot - sub) / 1000.0)
 		perf_add("magic.player", (_pt - _pm0) / 1000.0)
-	_recharge_acc += dt
+	_recharge_acc += fdt
 	if _recharge_acc >= 1.0:
 		magic.recharge(player_stats(), _recharge_acc)
 		_recharge_acc = 0.0
@@ -3708,6 +3726,7 @@ func _process(_d: float) -> void:
 		_perf_mark("ai+crime")
 	if scripts != null and player != null and not get_tree().paused and arg("scripts", "1") != "0" and scripts_enabled:
 		scripts.tick(_d, script_host.scripted_refs())
+	_perf_mark("scripts.mws")
 	if lua_host != null and player != null:
 		lua_host.frame_end(_d, get_tree().paused)   # LuaManager::update (pauza okien albo world.pause)
 	_perf_mark("scripts")
@@ -3867,6 +3886,15 @@ func _perf_report(delta: float) -> void:
 			top[ks[i]] = snappedf(int(ps[ks[i]]) / 1000.0 / _perf_n, 0.001)
 		print("MWGODOT_PERF_SCR ", JSON.stringify({"count": ks.size(), "top_ms": top}))
 		ps.clear()
+		var pfn: Dictionary = scripts.perf_fn
+		var fk := pfn.keys()
+		fk.sort_custom(func(a, b): return int(pfn[a][0]) > int(pfn[b][0]))
+		var tf := {}
+		for k in fk.slice(0, 25):
+			tf[k] = [snappedf(int(pfn[k][0]) / 1000.0 / _perf_n, 0.001), snappedf(float(pfn[k][1]) / _perf_n, 0.1)]
+		if not tf.is_empty():
+			print("MWGODOT_PERF_FN ", JSON.stringify(tf))      # funkcja: [ms na klatkę, wywołań na klatkę]
+		pfn.clear()
 	_perf_ab_step()
 	_perf_acc.clear()
 	_perf_n = 0
@@ -5768,6 +5796,7 @@ func _apply_state() -> void:
 
 ## Zmiana referencji w GameState → przebudowa tylko jej węzła w wczytanych komórkach.
 func _on_ref_changed(sid: String) -> void:
+	_ref_replaced = []
 	if script_host != null:
 		script_host.dirty = true
 	if cell_ahead != null:
@@ -5799,9 +5828,16 @@ func _on_ref_changed(sid: String) -> void:
 				_cell_levels(nn, n)
 				n.free()
 				_apply_dead_poses()
+				_ref_replaced = [sid, nn, String(key)]
 				return
 	if dyn:
 		_on_dynamic_changed(sid)
+	else:
+		_ref_replaced = [sid, null, ""]          # referencja spoza wczytanych komórek – żaden węzeł się nie zmienił
+
+## Wynik ostatniego _on_ref_changed: [sid, nowy węzeł albo null, komórka] – lista węzłów hosta Lua poprawiana w miejscu
+## zamiast pełnego przeglądu wczytanych komórek po każdej zmianie (setEnabled setek obiektów na raz).
+var _ref_replaced := []
 
 ## Referencja z danych komórki key, utworzona w grze albo przeniesiona do niej z innej komórki (bez stanu gry).
 func _data_ref(sid: String, key: String) -> Dictionary:
@@ -6567,6 +6603,8 @@ func release_gui_pause() -> void:
 	get_tree().paused = lua_pause_active()
 
 func _setup_lua() -> void:
+	if arg("lua") == "0":                    # --lua=0: pomiar i diagnostyka tego samego profilu bez środowiska Lua
+		return
 	var cfg = MWWorldDB._read_json(db.wpath("lua.json"))
 	var dirs := PackedStringArray()
 	var files := PackedStringArray()
@@ -6606,7 +6644,7 @@ func _setup_lua() -> void:
 	events.cell_loaded.connect(func(_k): lua_host.mark_dirty())
 	events.cell_unloaded.connect(func(_k): lua_host.mark_dirty())
 	events.activated.connect(func(sid, _b, actor): lua_host.on_activated(sid, "player" if actor == "player" else actor))
-	state.ref_changed.connect(func(_s): lua_host.mark_dirty())
+	state.ref_changed.connect(func(s): lua_host.ref_changed(s, _ref_replaced))
 	state.ref_moved.connect(func(_s): lua_host.mark_dirty())
 	state.dynamic_changed.connect(func(_s): lua_host.mark_dirty())     # przywołańcy, PlaceAtPC, upuszczone przedmioty
 	print("MWGODOT_LUA ", JSON.stringify({"scripts": lua_host.runtime.script_count(), "builtin": builtin,

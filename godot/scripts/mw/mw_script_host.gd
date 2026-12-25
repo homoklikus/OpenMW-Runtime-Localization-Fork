@@ -504,6 +504,11 @@ func hurt_actors(t: Dictionary, per_second: float, standing: bool, dt: float) ->
 			main.audio.play("health damage", (a as Node3D).global_position)
 
 func script_distance(a: Dictionary, b: Dictionary) -> float:
+	if main.interior.is_empty():
+		var na := _node(a)
+		var nb := _node(b)
+		if na != null and nb != null:                  # oba węzły na scenie zewnętrznej – ta sama przestrzeń
+			return na.global_position.distance_to(nb.global_position) * MWCoords.UNITS_PER_METER
 	var pa = _mw_pos(a)
 	var pb = _mw_pos(b)
 	if pa == null or pb == null or _space(a) != _space(b):

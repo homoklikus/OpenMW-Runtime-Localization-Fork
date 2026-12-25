@@ -72,6 +72,7 @@ namespace mwlua
         void update(double dt, double simulation_time, double game_time);
         void update_frame(double dt, bool paused, double simulation_time, double game_time);
         void synchronized_update();
+        godot::Dictionary take_perf(); // czas części update_frame od ostatniego pytania (ms)
         // Zdarzenie do skryptów globalnych z GDScriptu (np. testy, MWScript) – w kolejce jak core.sendGlobalEvent.
         void send_global_event(const godot::String& name, const godot::Variant& data);
         void send_local_event(const godot::String& sid, const godot::String& name, const godot::Variant& data);

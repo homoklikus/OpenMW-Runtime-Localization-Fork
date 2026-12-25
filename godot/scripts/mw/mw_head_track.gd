@@ -9,6 +9,7 @@ const PERIOD := 0.3
 const X_LIMIT := deg_to_rad(40.0)
 const Z_LIMIT := deg_to_rad(30.0)
 const EPS := 0.001
+const Near := preload("res://scripts/mw/mw_near_grid.gd")
 
 ## RotateController głowy (po animacji i przejściach): obrót względem korzenia modelu – najpierw pochylenie (X), potem
 ## obrót (Z świata Morrowinda = Y Godota).
@@ -70,7 +71,8 @@ func _head_pos(n: Node3D) -> Vector3:
 func tick(dt: float) -> void:
 	if main.ai == null or main.combat == null or main.player == null:
 		return
-	var actors: Array = main.ai.actor_nodes().filter(func(n): return is_instance_valid(n) and n.is_inside_tree())
+	var actors: Array = main.ai.actor_nodes().filter(func(n): return is_instance_valid(n) and n.is_inside_tree() \
+			and n.process_mode != Node.PROCESS_MODE_DISABLED)        # Actors::update: tylko w zasięgu przetwarzania
 	if not main.player in actors:
 		actors.append(main.player)
 	_t += dt
@@ -99,6 +101,10 @@ func _retarget(actors: Array) -> void:
 	var maxd := float(main.combat._gmst("fMaxHeadTrackDistance", 400.0))
 	if not String(main.interior).is_empty() and not bool(main.db.get_cell("int:" + String(main.interior).to_lower()).get("behave_like_exterior", false)):
 		maxd *= float(main.combat._gmst("fInteriorHeadTrackMult", 0.5))
+	var pts := PackedVector2Array()
+	for a in alive:
+		pts.append(Vector2(a[2].x, a[2].y))
+	var grid := Near.new(pts, maxd)
 	for a in alive:
 		var n: Node3D = a[0]
 		var is_player: bool = n == main.player
@@ -114,7 +120,9 @@ func _retarget(actors: Array) -> void:
 				if forced == null or forced == n:
 					continue
 		var best := INF
-		for b in alive:
+		# bez celu z walki liczą się tylko aktorzy w zasięgu maxd – z siatki, w tej samej kolejności co na liście
+		for bi in (range(alive.size()) if forced != null else grid.around(Vector2(a[2].x, a[2].y))):
+			var b: Array = alive[bi]
 			var o: Node3D = b[0]
 			if o == n or b[3] or forced != null and o != forced:
 				continue

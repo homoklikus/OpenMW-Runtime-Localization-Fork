@@ -58,7 +58,12 @@ func records_index() -> Dictionary:
 func available() -> bool:
 	return not records_index().is_empty()
 
-var dynamic: Dictionary = {}   # etap 7d: rekordy utworzone w grze (GameState.created: plik → id → rekord)
+var dynamic: Dictionary = {}:   # etap 7d: rekordy utworzone w grze (GameState.created: plik → id → rekord)
+	set(v):
+		dynamic = v
+		rev += 1                 # każda zmiana rekordów w grze kończy się przypisaniem „dynamic = created”
+## Numer wersji rekordów (zmienione w grze) – ważność wyników zapamiętanych z rekordów (MWInventory).
+var rev := 0
 
 ## Wczytanie dużych plików rekordów w tle (WorkerThreadPool) po starcie gry: skrypty (5,5 MB) i dialogi (24 MB)
 ## czytane przy pierwszym użyciu blokowały klatkę po wczytaniu komórek albo przy pierwszym powitaniu NPC (OpenMW ma

@@ -163,6 +163,8 @@ func _unsupported(fname: String) -> void:
 var clock := 0.0                 # czas gry skryptów (s) – kwestie Say, liczniki niezależne od zegara systemowego
 
 var perf_scr := {}                     # --perf: czas na skrypt (µs, suma) – raport MWGODOT_PERF_SCR
+var perf_fn := {}
+var _perf_fn_on := false
 var _perf_on := false
 
 func _run_timed(c) -> void:
@@ -176,9 +178,16 @@ func _run_timed(c) -> void:
 func tick(dt: float, local_refs: Array) -> void:
 	var pm = game.main if game != null and game.get("main") != null else game
 	_perf_on = pm != null and pm.has_method("perf_enabled") and pm.perf_enabled()
+	_perf_fn_on = _perf_on and pm.arg("perf-fn") == "1"
 	delta = dt
 	clock += dt
 	frame += 1
+	_mm = -1
+	_in_tick = true
+	_tick_impl(local_refs)
+	_in_tick = false
+
+func _tick_impl(local_refs: Array) -> void:
 	# kolejność jak Engine::frame: najpierw skrypty lokalne (obiekty, ekwipunek gracza), potem globalne
 	for n in local_refs:
 		if not is_instance_valid(n):
@@ -803,6 +812,12 @@ func _eval(e, c: Ctx):
 				return 0.0
 			return float(_locals(tc.key).get(String(e[2]).to_lower(), 0.0))
 		"call":
+			if e[1] == null:
+				var q = _QUICK.get(e[2])
+				if q != null:
+					var qr = _quick(q, e, c)
+					if qr != null:
+						return qr
 			var r = _call(e[1], String(e[2]), e[3], c)
 			return r if r != null else 0.0
 		"ref":
@@ -880,6 +895,14 @@ var inactive := {}               # "skrypt|sid" → true (lokalny wyłączony po
 var _fx_writes_cache := {}
 const _FX_WRITES := ["set", "mod", "add", "remove", "equip", "drop", "cast", "explode", "resurrect", "become", "undo"]
 
+## Funkcje pasujące do przedrostków, ale bez wpływu na mapę efektów (położenie, dziennik, AI, blokady, woda, reputacja).
+## Skrypty wołają je co klatkę (obracające się szyldy, SetAngle/SetPos/SetAtStart…), a każde unieważnienie kazało
+## liczyć efekty wszystkich aktorów od nowa.
+const _FX_NEUTRAL := ["setpos", "setangle", "setatstart", "setscale", "modscale", "setjournalindex", "addtopic", "setfight",
+	"modfight", "setflee", "modflee", "setalarm", "modalarm", "sethello", "modhello", "setwaterlevel", "modwaterlevel",
+	"setdisposition", "moddisposition", "setreputation", "modreputation", "setfactionreaction", "modfactionreaction",
+	"setpccrimelevel", "modpccrimelevel", "modregion", "setdelete"]
+
 func _call(ref, fname: String, args: Array, c: Ctx):
 	calls[fname] = int(calls.get(fname, 0)) + 1
 	# zmiany statystyk, czarów i ekwipunku ze skryptu – mapa efektów aktorów liczona od nowa (MWMagic.effects);
@@ -891,12 +914,22 @@ func _call(ref, fname: String, args: Array, c: Ctx):
 			if fname.begins_with(pre):
 				w = true
 				break
+		if fname in _FX_NEUTRAL:
+			w = false
 		_fx_writes_cache[fname] = w
 	var writes: bool = w
 	var mg = _magic_sys() if writes else null
 	if mg != null:
 		mg.invalidate_effects()
-	var res = _call_impl(ref, fname, args, c)
+	var res
+	if _perf_fn_on:                        # --perf-fn=1: czas i liczba wywołań funkcji (MWGODOT_PERF_FN)
+		var t := Time.get_ticks_usec()
+		res = _call_impl(ref, fname, args, c)
+		var pf: Array = perf_fn.get_or_add(fname, [0, 0])
+		pf[0] += Time.get_ticks_usec() - t
+		pf[1] += 1
+	else:
+		res = _call_impl(ref, fname, args, c)
 	if mg != null:
 		mg.invalidate_effects()
 	return res
@@ -910,19 +943,73 @@ func _magic_sys():
 		mg = game.main.get("magic")
 	return mg
 
+## Skrót dla funkcji bez skutków ubocznych, które skrypty obiektów wołają co klatkę (w Narsis ~700 z 780 wywołań):
+## bez ogólnej ścieżki _call (statystyki efektów, rodziny Get/Set). null – ścieżka ogólna.
+const _QUICK := {"menumode": 1, "getinterior": 2, "getsecondspassed": 3, "getcurrentweather": 4, "getdistance": 5}
+
+func _quick(q: int, e: Array, c: Ctx):
+	if _perf_fn_on:                               # --perf-fn liczy każdą funkcję osobno
+		return null
+	var res = null
+	match q:
+		1: res = 1.0 if _menu_mode() else 0.0
+		2: res = 0.0 if game.main.interior.is_empty() else 1.0
+		3: res = delta
+		4: res = float(game.envr.wm.current) if game.envr != null and game.envr.get("wm") != null else 0.0
+		5:
+			# GetDistance, player z obiektu na scenie zewnętrznej (script_distance: ta sama przestrzeń)
+			if (e[3] as Array).size() != 1 or _str(e[3], 0).to_lower() != "player" or c.node == null \
+					or not is_instance_valid(c.node) or game.player == null or not game.main.interior.is_empty():
+				return null
+			res = (c.node as Node3D).global_position.distance_to(game.player.global_position) * MWCoords.UNITS_PER_METER
+	calls[e[2]] = int(calls.get(e[2], 0)) + 1
+	return res
+
+## MenuMode w obrębie jednego przebiegu skryptów: przegląd okien (~20) raz, a nie przy każdym skrypcie. Funkcja spoza
+## listy (okna, rozmowy, wideo, odpoczynek…) unieważnia wynik; poza tick (rozmowa, konsola) zawsze liczony.
+var _mm := -1
+var _in_tick := false
+const _MM_SAFE := {"random": 1, "rotate": 1, "rotateworld": 1, "move": 1, "moveworld": 1, "setangle": 1, "setpos": 1,
+	"setatstart": 1, "playgroup": 1, "loopgroup": 1, "cellchanged": 1, "onactivate": 1, "getdisabled": 1, "getpos": 1,
+	"getangle": 1, "getstartingpos": 1, "getstartingangle": 1, "getjournalindex": 1, "getsoundplaying": 1, "ondeath": 1,
+	"getpccell": 1, "getpcsleep": 1, "getlevel": 1, "getspell": 1, "getcurrentaipackage": 1, "getaipackagedone": 1,
+	"playloopsound3dvp": 1, "playsound3dvp": 1, "playsound3d": 1, "playloopsound3d": 1, "getitemcount": 1,
+	"getdeadcount": 1, "scriptrunning": 1, "getcurrenttime": 1}
+
+func _menu_mode() -> bool:
+	if not _in_tick:
+		return game.menu_mode()
+	if _mm < 0:
+		_mm = 1 if game.menu_mode() else 0
+	return _mm == 1
+
 func _call_impl(ref, fname: String, args: Array, c: Ctx):
 	# InterpreterContext::getReferenceImp: funkcja z odniesieniem bez obiektu (skrypt globalny, brak „obiekt->”)
 	if ref == null and c.sid.is_empty() and not c.key.begins_with("inv:") and String(REFS.REF.get(fname, "")) == "r":
 		_fail(c, "%s: %s – brak obiektu (no implicit reference)" % [c.scr, fname], true)
 		return null
+	# najczęstsze funkcje skryptów wykonywanych co klatkę (szyldy, flagi, dźwięki) – przed listą kilkuset nazw, którą
+	# match porównuje po kolei (GetInterior i DontSaveObject z jej końca kosztowały ~10 µs każde)
+	match fname:
+		"menumode": return 1.0 if _menu_mode() else 0.0
+		"getinterior": return 0.0 if game.main.interior.is_empty() else 1.0
+		"dontsaveobject": return null
+		"getsecondspassed": return delta
+		"getdistance":
+			var a := _target(ref, c)
+			var b := resolve(_str(args, 0))
+			return game.script_distance(a, b)
+		"getcurrentweather":
+			# getWeather(): pogoda bieżąca – w trakcie przejścia jeszcze poprzednia
+			return float(game.envr.wm.current) if game.envr != null and game.envr.get("wm") != null else 0.0
+	if not _MM_SAFE.has(fname):
+		_mm = -1
 	var sf = _stat_family(fname, ref, args, c)
 	if sf != null:
 		return null if (sf is String and sf == NONE) else sf
 	match fname:
 		# --- przepływ, czas, losowość
-		"getsecondspassed": return delta
 		"random": return float(randi() % maxi(1, int(_num(args, 0, c, 1))))
-		"menumode": return 1.0 if game.menu_mode() else 0.0
 		"cellchanged": return 1.0 if cell_changed else 0.0
 		"getcurrenttime": return float(game.envr.game_hour)
 		"getbuttonpressed":
@@ -1237,10 +1324,6 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 		"rotate", "rotateworld":
 			game.script_rotate(_target(ref, c), _str(args, 0).to_lower(), _num(args, 1, c) * delta, fname == "rotateworld")
 			return null
-		"getdistance":
-			var a := _target(ref, c)
-			var b := resolve(_str(args, 0))
-			return game.script_distance(a, b)
 		"getpccell":
 			return 1.0 if game.player_cell_name().to_lower().begins_with(_str(args, 0).to_lower()) else 0.0
 		# --- dźwięk
@@ -1264,7 +1347,6 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 			return null
 		"getsoundplaying":
 			return 1.0 if game.sound_playing(_target(ref, c), _str(args, 0)) else 0.0
-		"dontsaveobject": return null
 		"getspell":
 			var t11 := _target(ref, c)
 			var spell := _str(args, 0).to_lower()
@@ -1338,9 +1420,6 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 			else:
 				race = String(records.record("npc", String(tr.get("base", ""))).get("race", ""))
 			return 1.0 if race.to_lower() == _str(args, 0).to_lower() else 0.0
-		"getcurrentweather":
-			# getWeather(): pogoda bieżąca – w trakcie przejścia jeszcze poprzednia
-			return float(game.envr.wm.current) if game.envr != null and game.envr.get("wm") != null else 0.0
 		"playgroup", "loopgroup":
 			# PlayGroup grupa [tryb] (pętle: UINT_MAX); LoopGroup grupa pętle [tryb] (animationextensions.cpp)
 			if fname == "playgroup":
@@ -1366,8 +1445,6 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 	if fname in IDLE_ZERO:
 		partial[fname] = int(partial.get(fname, 0)) + 1
 		return 0.0
-	if fname == "getinterior":
-		return 0.0 if game.main.interior.is_empty() else 1.0
 	_unsupported(fname)
 	return null
 

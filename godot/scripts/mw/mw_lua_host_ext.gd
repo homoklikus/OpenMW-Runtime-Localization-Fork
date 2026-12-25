@@ -2876,13 +2876,38 @@ func _is_queued(e: Dictionary) -> bool:
 	_queued.erase(e.aid)
 	return false
 
+## Numer listy czarów aktora bez czarów czasowych: nowy, gdy zmieni się cokolwiek, z czego lista powstaje (mapa efektów
+## MWMagic.effects ma pełny klucz: czary, ekwipunek, śmierć…; do tego założone jawnie i światło w ręce). null – aktor
+## ma działające czary (czas, wielkość zmieniają się co klatkę) albo jest graczem.
+var _act_tok := {}
+var _act_next := 0
+
+func _active_token(f: Dictionary, sid: String) -> Variant:
+	if main.magic == null or f.kind == "player":
+		return null
+	var st = main.state.actors.get(sid)
+	if st is Dictionary and not (st.get("active_spells", []) as Array).is_empty():
+		_act_tok.erase(sid)
+		return null
+	var fx: Dictionary = main.magic.effects(f)
+	var av = main.builder.actors
+	var eset = st.get("equip_set") if st is Dictionary else null
+	var c = _act_tok.get(sid)
+	var fight := bool(av.fighting.get(sid, false))
+	if c != null and is_same(c[0], fx) and c[1] == eset and c[2] == av.torches and c[3] == fight:
+		return c[4]
+	_act_next += 1
+	_act_tok[sid] = [fx, eset.duplicate() if eset is Dictionary else eset, av.torches, fight, _act_next]
+	return _act_next
+
 func _spells_op(op: String, args: Array) -> Variant:
 	var f: Dictionary = host._fighter(String(args[0]))
 	if f.is_empty():
 		# aktor usunięty ze świata (przywołanie po czasie, remove): OpenMW ma jeszcze jego Ptr – puste magazyny czarów
 		# (typ sprawdza warstwa Lua: checkType)
 		match op:
-			"spells.list", "active.list": return []
+			"spells.list": return []
+			"active.list": return {"tok": null, "list": []}
 			"active.isActive", "spells.canUsePower": return false
 			"active.remove", "active.add", "spells.selected", "spells.selectedItem": return null
 		return host._err("Actor expected")
@@ -2947,6 +2972,10 @@ func _spells_op(op: String, args: Array) -> Variant:
 					ast2["selected_item"] = rid2
 			return null
 		"active.list":
+			# {tok, list}; true – lista bez zmian od numeru podanego przez Lua
+			var tok = _active_token(f, String(args[0]))
+			if tok != null and args.size() > 1 and int(args[1]) == int(tok):
+				return true
 			var out := []
 			if main.magic != null:
 				for e in main.magic.all_active(f):
@@ -2958,7 +2987,7 @@ func _spells_op(op: String, args: Array) -> Variant:
 						var iref = host._inv_find(String(args[0]), String(e.get("item_id", "")))
 						en.item = String(iref) if iref != null else ""
 					out.append(en)
-			return out
+			return {"tok": tok, "list": out}
 		"active.isActive":
 			var key := String(args[1]).to_lower()
 			if main.magic != null:

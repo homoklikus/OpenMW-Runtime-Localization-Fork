@@ -421,9 +421,25 @@ var op_prof: OpProf = null
 func mark_dirty() -> void:
 	_dirty = true
 
+## Zmiana jednej referencji: gdy main podał nowy węzeł (albo że żaden się nie zmienił), lista jest poprawiana w miejscu.
+func ref_changed(sid: String, replaced: Array) -> void:
+	if main.has_method("perf_add"):
+		main.perf_add("lua.ref_changed(%d)" % replaced.size(), 0.001)
+	if _dirty or replaced.size() != 3 or String(replaced[0]) != sid:
+		_dirty = true
+		return
+	if replaced[1] == null:
+		if _nodes.has(sid):
+			_dirty = true
+		return
+	_nodes[sid] = replaced[1]
+	_node_cell[sid] = replaced[2]
+	_nodes_version += 1
+
 func _rebuild_nodes() -> void:
 	if not _dirty:
 		return
+	var _t0 := Time.get_ticks_usec()
 	_nodes.clear()
 	_node_cell.clear()
 	for key in main.loaded:
@@ -438,6 +454,8 @@ func _rebuild_nodes() -> void:
 			_node_cell[sid] = key
 	_dirty = false
 	_nodes_version += 1
+	if main.has_method("perf_add"):
+		main.perf_add("lua.rebuild_nodes", (Time.get_ticks_usec() - _t0) / 1000.0)
 
 func frame_begin() -> void:
 	if enabled:
@@ -452,13 +470,23 @@ func frame_end(dt: float, paused: bool) -> void:
 	if ext != null:
 		ext.mouse_move = Vector2.ZERO
 	poll_touchpads()
+	var _t0 := Time.get_ticks_usec()
+	var _pf: bool = main.has_method("perf_enabled") and main.perf_enabled()
 	sync_scene()
+	if _pf:
+		main.perf_add("lua.sync_scene", (Time.get_ticks_usec() - _t0) / 1000.0)
 	if main.get("navmesh") != null and main.navmesh != null and main.interior != "":
 		main.navmesh.agents_tick(_player_cell_key())
 	# dt z _process jest już przeskalowane przez Engine.time_scale (skala czasu symulacji)
 	if not paused:
 		sim_time += dt
+	_t0 = Time.get_ticks_usec()
 	runtime.update_frame(dt, paused, sim_time, game_time())
+	if _pf:
+		main.perf_add("lua.update", (Time.get_ticks_usec() - _t0) / 1000.0)
+		var tp: Dictionary = runtime.take_perf() if runtime.has_method("take_perf") else {}
+		for k in tp:
+			main.perf_add("lua.update." + String(k), float(tp[k]))
 	_flush_log()
 	if reload_requested:
 		reload_all_scripts()                          # po akcjach opóźnionych bieżącej klatki
@@ -826,6 +854,8 @@ func lua_call(op: String, args: Array) -> Variant:
 				or (v is Array and op == "actor.setEquipment"):
 			args[i] = _resolve_arg(v)
 	match op:
+		"active.list": return ext._spells_op(op, args)        # najczęstsze – przed resztą listy
+		"actors.flags": return _actor_flags()
 		"obj.info": return _obj_info(String(args[0]))
 		"obj.exists": return not _obj_info(String(args[0])) == null
 		"obj.isDeleted": return _is_deleted(String(args[0]))
@@ -869,13 +899,8 @@ func lua_call(op: String, args: Array) -> Variant:
 			var fs := _fighter(String(args[0]))
 			if fs.is_empty():
 				return _err("Actor expected")
-			# NPC/stworzenie z warstwą broni (MWWeaponAnim – CharacterController): stan dobycia jak getDrawState
 			var nd = _nodes.get(String(args[0]))
-			if nd != null and nd.has_meta("mw_weapon_anim"):
-				var wa = nd.get_meta("mw_weapon_anim")
-				if int(wa.weapon_type) != -1 and int(wa.state) != 0 and int(wa.state) != 6:   # dobyta (nie NONE/UNEQUIPPING)
-					return 2 if int(wa.weapon_type) == -2 else 1
-			return main.ai.draw_state(nd) if nd != null and main.ai != null else 0
+			return _npc_stance(nd) if nd != null else 0
 		"actor.setStance":
 			var st := int(args[1])
 			if st < 0 or st > 2:
@@ -1306,8 +1331,7 @@ func _remove_apply(sid: String, n: int) -> void:
 func _set_enabled(sid: String, on: bool) -> void:
 	if sid.begins_with("lua#") or sid.begins_with("inv|") or sid == "player":
 		return
-	main.state.set_enabled(sid, on)
-	_dirty = true
+	main.state.set_enabled(sid, on)              # sygnał ref_changed poprawia listę węzłów (ref_changed wyżej)
 
 func _move_into(sid: String, dest: String, count: int, orig := "") -> void:
 	pending_counts.erase(sid)
@@ -1436,6 +1460,44 @@ func _create_object(rec_id: String, count: int) -> Variant:
 	_next_lua += 1
 	loose[sid] = {"base": rec_id, "count": count, "deleted": false}
 	return sid
+
+## api.lua flagsOf: stan aktorów sceny (bez gracza) jednym pytaniem na klatkę.
+func _actor_flags() -> Dictionary:
+	var out := {}
+	if main.ai == null or main.player == null:
+		return out
+	_rebuild_nodes()
+	var pp: Vector3 = main.player.global_position
+	var pr: float = main.ai.processing_range() / MWCoords.UNITS_PER_METER
+	var acts: Dictionary = main.state.actors
+	var rt: Dictionary = main.ai.rt
+	for sid in _active:
+		var ty = _active[sid]
+		if ty != "NPC" and ty != "Creature":
+			continue
+		var n = _nodes.get(sid)
+		if not is_instance_valid(n) or not n is CharacterBody3D:
+			continue
+		var b := 1 if (n as Node3D).global_position.distance_to(pp) <= pr else 0
+		var st = acts.get(sid)
+		if st is Dictionary and bool(st.get("dead", false)) and not bool(st.get("death_pending", false)):
+			b |= 2
+		var r = rt.get(sid)
+		if r is Dictionary and bool(r.get("flee", false)):
+			b |= 4
+		# postawa tylko w zasięgu (poza nim skrypty o nią nie pytają); bit 32 – brak, Lua pyta osobno
+		b |= (_npc_stance(n) << 3) if b & 1 else 32
+		out[placed_alias.get(sid, sid)] = b
+	return out
+
+## CreatureStats::getDrawState NPC i stworzeń: 0 Nothing, 1 Weapon, 2 Spell.
+func _npc_stance(nd: Node) -> int:
+	# NPC/stworzenie z warstwą broni (MWWeaponAnim – CharacterController): stan dobycia jak getDrawState
+	if nd.has_meta("mw_weapon_anim"):
+		var wa = nd.get_meta("mw_weapon_anim")
+		if int(wa.weapon_type) != -1 and int(wa.state) != 0 and int(wa.state) != 6:   # dobyta (nie NONE/UNEQUIPPING)
+			return 2 if int(wa.weapon_type) == -2 else 1
+	return main.ai.draw_state(nd) if main.ai != null else 0
 
 func _active_actors() -> Array:
 	var out := ["player"]

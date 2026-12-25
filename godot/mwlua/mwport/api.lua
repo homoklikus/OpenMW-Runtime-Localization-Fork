@@ -192,12 +192,24 @@ local function sinfo(o)
     end
     return s
 end
+local actorFlags = nil                 -- (niżej: flagsOf)
 local refreshLists                     -- (niżej: listy obiektów sceny)
 function api.invalidate()
     infoCache = {}
+    actorFlags = nil
     refreshLists()
 end
 local function invalidateObject(id) infoCache[id] = nil end
+
+-- Stan aktorów sceny, o który wbudowane skrypty pytają co klatkę dla każdego aktora (music/actor.lua: zasięg, koniec
+-- śmierci, postawa, ucieczka): jedno pytanie do gospodarza na klatkę zamiast czterech na aktora. Ważność jak infoCache.
+-- Bity: 1 – w zasięgu przetwarzania, 2 – śmierć zakończona, 4 – ucieka; postawa × 8; 32 – postawa niepodana. Brak wpisu (gracz, aktor spoza
+-- sceny) → zwykłe pytanie.
+local function flagsOf(id)
+    if id == 'player' then return nil end              -- skrypty gracza pytają tylko o niego (nie licz całej listy)
+    if actorFlags == nil then actorFlags = host('actors.flags') or {} end
+    return actorFlags[id]
+end
 
 local typePackages = {} -- nazwa typu → tabela z openmw.types (ten sam obiekt dla wszystkich kontekstów)
 local cellCache = setmetatable({}, { __mode = 'v' })
@@ -228,7 +240,17 @@ local function generatedId(sid)
     end
     return string.format('@0x%x', (h2 + 1) * 4294967296 + h1)
 end
+local luaIds = {}                                    -- sid → id (stałe dla obiektu; skrypty czytają je co klatkę)
+local makeLuaId
 local function luaObjectId(sid)
+    local id = luaIds[sid]
+    if id == nil then
+        id = makeLuaId(sid)
+        luaIds[sid] = id
+    end
+    return id
+end
+makeLuaId = function(sid)
     local file, n = string.match(sid, '^(.+)#(%d+)$')
     if file == nil or file == 'dyn' or file == 'lua' then return generatedId(sid) end
     if contentIndex == nil then
@@ -521,8 +543,22 @@ native.setObjectMeta(objMeta)
 
 -- ObjectList: indeks 1..n, # , pairs/ipairs (ipairsForArray)
 local listMeta = {}
+-- listy sceny (liveList niżej): obiekty zapamiętane do następnej zmiany listy – skrypt przeglądający co klatkę
+-- world.activeActors nie tworzy za każdym razem setek nowych obiektów
+local liveObjs = setmetatable({}, { __mode = 'k' })
 local function listIter(l, i)
     i = i + 1
+    local c = liveObjs[l]
+    if c ~= nil then
+        local o = c[i]
+        if o == nil then
+            local id = native.listId(l, i)
+            if id == nil then return nil end
+            o = wrap(id, native.listKind(l))
+            c[i] = o
+        end
+        return i, o
+    end
     local id = native.listId(l, i)
     if id ~= nil then return i, wrap(id, native.listKind(l)) end
 end
@@ -550,6 +586,7 @@ local function liveList(key, kind, op, arg)
         if liveVersion == nil then liveVersion = host('lists.version') end
         e = { list = objList(host(op, arg), kind), op = op, arg = arg }
         liveLists[key] = e
+        liveObjs[e.list] = {}
     end
     return e.list
 end
@@ -558,7 +595,10 @@ refreshLists = function()
     local v = host('lists.version')
     if v == liveVersion then return end
     liveVersion = v
-    for _, e in pairs(liveLists) do native.fillList(e.list, host(e.op, e.arg) or {}) end
+    for _, e in pairs(liveLists) do
+        native.fillList(e.list, host(e.op, e.arg) or {})
+        liveObjs[e.list] = {}
+    end
 end
 
 -- Inventory<ObjectT>
@@ -874,6 +914,17 @@ local function checkType(tname, o, fn)
     end
     return i
 end
+-- aktor – identyfikator po sprawdzeniu typu; dla openmw.self (jeden obiekt na aktora) sprawdzane raz
+local actorSelf = setmetatable({}, { __mode = 'k' })
+local function actorId(o, fn)
+    local id = o ~= nil and actorSelf[o] or nil
+    if id == nil then
+        checkType('Actor', o, fn)
+        id = objectId(o)
+        if objectKind(o) == K_SELF then actorSelf[o] = id end
+    end
+    return id
+end
 -- Ptr::get<T> (livecellref.cpp): rekord innego typu niż obiektu
 local REC_CODE = { NPC = 'NPC_', Creature = 'CREA', Armor = 'ARMO', Book = 'BOOK', Clothing = 'CLOT', Ingredient = 'INGR',
     Light = 'LIGH', Miscellaneous = 'MISC', Potion = 'ALCH', Weapon = 'WEAP', Apparatus = 'APPA', Lockpick = 'LOCK',
@@ -1181,12 +1232,14 @@ local function makeActorFunctions(T)
         })
         return proxy
     end
+    local PREFIX = { absorbattribute = 'sAbsorb', absorbskill = 'sAbsorb', damageattribute = 'sDamage',
+        damageskill = 'sDamage', drainattribute = 'sDrain', drainskill = 'sDrain', fortifyattribute = 'sFortify',
+        fortifyskill = 'sFortify', restoreattribute = 'sRestore', restoreskill = 'sRestore' }
     local function activeEffect(e)
         local mg = recordsM.magicEffect(MAGIC_EFFECT_NAMES[e.effect + 1] or '')
         local noMag = mg ~= nil and not mg.hasMagnitude
         local noDur = mg ~= nil and not mg.hasDuration
-        local skills = host('stats.skillIds') or {}
-        local attrs = host('stats.attributeIds') or {}
+        local skills, attrs = recordsM.ids('skill'), recordsM.ids('attribute')
         local arg = nil
         local name = string.lower(MAGIC_EFFECT_NAMES[e.effect + 1] or '')
         local f = { id = name, index = e.index }
@@ -1196,9 +1249,6 @@ local function makeActorFunctions(T)
         -- wartość albo nazwa, gdy GMST brak) zamiast nazwy efektu, potem nazwa rekordu umiejętności/atrybutu
         local line = nil
         if arg ~= nil then
-            local PREFIX = { absorbattribute = 'sAbsorb', absorbskill = 'sAbsorb', damageattribute = 'sDamage',
-                damageskill = 'sDamage', drainattribute = 'sDrain', drainskill = 'sDrain', fortifyattribute = 'sFortify',
-                fortifyskill = 'sFortify', restoreattribute = 'sRestore', restoreskill = 'sRestore' }
             local g = PREFIX[name]
             if g ~= nil then
                 local v = host('gmst', g)
@@ -1233,6 +1283,9 @@ local function makeActorFunctions(T)
         return setmetatable({}, { __index = readOnly(f), __newindex = function() error('Read-only', 2) end,
             __tostring = function() return 'ActiveSpellParams[' .. tostring(e.id) .. ']' end })
     end
+    -- czary aktora bez działających czasowo (tylko stałe: zdolności, choroby, zaklęcia przedmiotów) nie zmieniają się
+    -- z klatki na klatkę – gospodarz daje ich numer (tok), a niezmieniona lista nie jest budowana ponownie
+    local activeCache = {}
     T.activeSpells = function(o)
         checkType('Actor', o, 'activeSpells')
         local id = objectId(o)
@@ -1279,13 +1332,22 @@ local function makeActorFunctions(T)
         return setmetatable({}, {
             __index = api,
             __pairs = function()
-                local list = host('active.list', id) or {}
-                local i = 0
+                local ck = objectKind(o) .. '|' .. id
+                local c = activeCache[ck]
+                local r = host('active.list', id, c and c.tok or -1)
+                if type(r) == 'table' then
+                    c = { tok = r.tok, list = r.list or {}, obj = {} }
+                    activeCache[ck] = c.tok ~= nil and c or nil
+                elseif r ~= true then
+                    c = { list = {}, obj = {} }
+                end
+                local list, obj, i = c.list, c.obj, 0
                 return function()
                     i = i + 1
                     local e = list[i]
                     if e == nil then return nil end
-                    return e.id, activeSpell(o, e)
+                    if obj[i] == nil then obj[i] = activeSpell(o, e) end
+                    return e.id, obj[i]
                 end
             end,
             __tostring = function() return 'ActorActiveSpells[' .. tostring(o) .. ']' end,
@@ -1382,7 +1444,8 @@ local function makeActorFunctions(T)
         native.addAction(function() host('actor.setEquipment', id, eqp) end, 'SetEquipmentAction')
     end
     T.getStance = function(o)
-        checkType('Actor', o, 'getStance')
+        local fl = flagsOf(actorId(o, 'getStance'))
+        if fl and fl < 32 then return math.floor(fl / 8) end
         return host('actor.stance', objectId(o))
     end
     T.stance = T.getStance
@@ -1392,6 +1455,7 @@ local function makeActorFunctions(T)
         if not isObject(o) or objectKind(o) ~= K_SELF then argError('setStance', 1, 'SelfObject', type(o)) end
         if type(stance) ~= 'number' then argError('setStance', 2, 'number', type(stance)) end
         host('actor.setStance', objectId(o), stance)
+        actorFlags = nil
     end
     -- types/actor.cpp _onHit(SelfObject, opcje): Class::onHit w akcji (obrażenia po pancerzu z combat/local.lua)
     T._onHit = function(o, options)
@@ -1418,7 +1482,8 @@ local function makeActorFunctions(T)
         return host('actor.isDead', objectId(o))
     end
     T.isDeathFinished = function(o)
-        checkType('Actor', o, 'isDeathFinished')
+        local fl = flagsOf(actorId(o, 'isDeathFinished'))
+        if fl then return math.floor(fl / 2) % 2 == 1 end
         return host('actor.isDeathFinished', objectId(o))
     end
     T.canMove = function(o)
@@ -1434,7 +1499,8 @@ local function makeActorFunctions(T)
         return { shapeType = r[1], halfExtents = vec3(r[2]) }
     end
     T.isInActorsProcessingRange = function(o)
-        checkType('Actor', o, 'isInActorsProcessingRange')
+        local fl = flagsOf(actorId(o, 'isInActorsProcessingRange'))
+        if fl then return fl % 2 == 1 end
         return host('actor.inProcessingRange', objectId(o))
     end
 end
@@ -2965,7 +3031,11 @@ end
 local function selfMethod(f)
     return function(o) return function(self, ...) return f(objectId(self), ...) end end
 end
-api._selfFields._isFleeing = selfMethod(function(id) return host('ai.isFleeing', id) end)
+api._selfFields._isFleeing = selfMethod(function(id)
+    local fl = flagsOf(id)
+    if fl then return math.floor(fl / 4) % 2 == 1 end
+    return host('ai.isFleeing', id)
+end)
 api._selfFields._getActiveAiPackage = selfMethod(function(id)
     local l = host('ai.packages', id)
     if l == nil or l[1] == nil then return nil end

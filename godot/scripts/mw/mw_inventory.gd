@@ -79,6 +79,35 @@ func ref_stack_id(base: String, extra: Dictionary) -> String:
 ## {"kind": plik rekordu, "rec": rekord} albo {} – przedmiot, który może leżeć w inwentarzu.
 ## Kamień dusz z duszą: „id@stworzenie” (OpenMW: dusza w CellRef; tu – w id, osobny stos jak w OpenMW).
 func item(id: String) -> Dictionary:
+	_check_rev()
+	var hit = _item_memo.get(id)
+	if hit != null:
+		return (hit as Dictionary).duplicate()       # płytka kopia – jak dotąd nowy słownik dla wołającego
+	var out := _item_impl(id)
+	if not out.is_empty():                           # brak rekordu nie jest pamiętany (rekord może dopiero powstać)
+		if _item_memo.size() > 8192:
+			_item_memo.clear()
+		_item_memo[id] = out
+		return out.duplicate()
+	return out
+
+## Wyniki zależne tylko od rekordów: przedmiot wg identyfikatora i zawartość z rekordu (z losowaniem list – to samo
+## ziarno daje to samo). Ekwipunek aktora jest odczytywany wiele razy na klatkę (efekty, czary dla Lua, walka), a
+## każde rozwiązanie list i 9 magazynów rekordów na przedmiot kosztowało ~0,2 ms na aktora.
+var _item_memo := {}
+var _base_memo := {}                # sid → [rekord, ziarno, odrodzenie, poziom gracza, zawartość]
+var _memo_rev := -1
+
+func _check_rev() -> void:
+	var r = records.get("rev") if records != null else 0
+	if r == null:
+		r = Engine.get_process_frames()       # źródło bez numeru wersji (testy) – ważne w obrębie klatki
+	if r != _memo_rev:
+		_memo_rev = r
+		_item_memo.clear()
+		_base_memo.clear()
+
+func _item_impl(id: String) -> Dictionary:
 	var k := id.to_lower()
 	var base := base_id(k)
 	for f in ITEM_FILES:
@@ -475,6 +504,23 @@ static func is_restocking(e: Dictionary) -> bool:
 
 ## Zawartość z rekordu (bez zmian z gry) – deterministyczna dla danego sid i ziarna.
 func base_contents(rec: Dictionary, sid: String) -> Array:
+	return _base_ro(rec, sid).duplicate(true)
+
+## Zawartość z rekordu bez kopii – tylko do odczytu.
+func _base_ro(rec: Dictionary, sid: String) -> Array:
+	_check_rev()
+	var seed_ := int(state.seed) if state != null else 0
+	var gen := int((state.respawn.get("gen", {}) as Dictionary).get(sid, 0)) if state != null and state.get("respawn") is Dictionary else 0
+	var m = _base_memo.get(sid)
+	if m != null and is_same(m[0], rec) and m[1] == seed_ and m[2] == gen and m[3] == player_level:
+		return m[4]
+	var out := _base_contents_impl(rec, sid)
+	if _base_memo.size() > 4096:
+		_base_memo.clear()
+	_base_memo[sid] = [rec, seed_, gen, player_level, out]
+	return out
+
+func _base_contents_impl(rec: Dictionary, sid: String) -> Array:
 	var out := []
 	var rng := _rng_for(sid)
 	for e in rec.get("inventory", []):
@@ -496,6 +542,12 @@ func contents(sid: String, rec: Dictionary) -> Array:
 	if state != null and state.has_inventory(sid):
 		return (state.inventory(sid) as Array).duplicate(true)
 	return base_contents(rec, sid)
+
+## Bieżąca zawartość bez kopii – tylko do odczytu (ekwipunek liczony wiele razy na klatkę).
+func contents_ro(sid: String, rec: Dictionary) -> Array:
+	if state != null and state.has_inventory(sid):
+		return state.inventory(sid)
+	return _base_ro(rec, sid)
 
 ## Class::showsInInventory: światła bez flagi Carry i szata wilkołaka nie są przedmiotami ekwipunku.
 func shows_in_inventory(id: String) -> bool:

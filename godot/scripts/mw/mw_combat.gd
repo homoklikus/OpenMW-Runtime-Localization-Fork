@@ -297,7 +297,7 @@ func equipment(f: Dictionary) -> Dictionary:
 	var av = records
 	if av.equipment == null:
 		av.equipment = av.Equipment.new(av)
-	var items: Array = main.interaction.inventory.contents(f.sid, f.rec)
+	var items: Array = main.interaction.inventory.contents_ro(f.sid, f.rec)
 	# wilkołak (setWerewolf: unequipAll + szata) – tylko szata, bez automatycznego doboru
 	if main.state.actors.has(f.sid) and bool(_actor_state(f).get("werewolf", false)):
 		var robe: Dictionary = main.interaction.inventory.item("werewolfrobe")

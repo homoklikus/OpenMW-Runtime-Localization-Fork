@@ -719,6 +719,8 @@ static func update_all(dt: float) -> void:
 		if la.ap == null or not is_instance_valid(la.ap) or not la.ap.is_inside_tree():
 			_all.erase(la)
 			continue
+		if not la.ap.can_process():
+			continue                         # aktor poza zasięgiem przetwarzania: bez CharacterController::update
 		la.update(dt)
 		if la.states.is_empty() and not la._tree_on:
 			_all.erase(la)

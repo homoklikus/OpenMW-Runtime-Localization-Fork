@@ -17,6 +17,7 @@ local function ids(kind)
 end
 
 local M = {}
+M.ids = ids
 
 -- operacje bitowe na nieujemnych liczbach całkowitych (bez modułu bit w środowisku bibliotek portu)
 local function band(a, b)

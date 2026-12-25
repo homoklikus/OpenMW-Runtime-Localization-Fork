@@ -706,6 +706,8 @@ func avoid_collisions(nodes: Array, dt: float) -> void:
 	const PARTIAL := 200.0
 	const STRICT := 100.0
 	const MAX_T := 2.0
+	# nieaktywni (poza zasięgiem przetwarzania) stoją i nie mają fizyki
+	nodes = nodes.filter(func(x): return x.process_mode != Node.PROCESS_MODE_DISABLED)
 	var all: Array = nodes.duplicate()
 	all.append(main.player)
 	var cache := {}
@@ -714,6 +716,10 @@ func avoid_collisions(nodes: Array, dt: float) -> void:
 		var ms := _max_speed(a)
 		cache[a] = {"mv": mv, "ms": ms, "pos": mw_pos(a), "rot": rot_z(a), "half": half_width(a),
 			"hz": 64.0, "world": rotate_vec(mv * (1.0 if a == main.player else ms), -rot_z(a))}
+	var pts := PackedVector2Array()
+	for a in all:
+		pts.append(Vector2(cache[a].pos.x, cache[a].pos.y))
+	var grid := preload("res://scripts/mw/mw_near_grid.gd").new(pts, PARTIAL)
 	for n in nodes:
 		var c: Dictionary = cache[n]
 		var max_speed: float = c.ms
@@ -756,7 +762,8 @@ func avoid_collisions(nodes: Array, dt: float) -> void:
 		var t_col := time_check
 		var corr := Vector2.ZERO
 		var angle_to := 0.0
-		for o in all:
+		for oi in grid.around(Vector2(base_pos.x, base_pos.y)):      # kolejność jak na liście aktorów
+			var o: Node3D = all[oi]
 			if o == n or o == target:
 				continue
 			var oc: Dictionary = cache[o]
@@ -821,16 +828,32 @@ func _sec(name: String, since: int) -> int:
 func processing_range() -> float:
 	return float(main.settings.get("actors_processing_range", 7168.0)) if main.get("settings") != null else 7168.0
 
+const FAR_EVERY := 8
+## Pierwszy pakiet to podróż (alwaysActive) – taki aktor idzie także poza zasięgiem.
+func _travels(sid: String) -> bool:
+	var a = main.state.actors.get(sid)
+	var pk = (a.get("ai", {}) as Dictionary).get("packages") if a is Dictionary else null
+	return pk is Array and not pk.is_empty() and String(pk[0].get("type", "")) in ["travel", "internaltravel"]
+var _far := {}                         # sid → czas (s) od ostatniego przetworzenia aktora poza zasięgiem
 var _out_of_range := false             # bieżący aktor poza zasięgiem przetwarzania (AiSequence::execute outOfRange)
 
 ## Actors::update dla aktora: AI w zasięgu przetwarzania (poza nim – tylko pakiety alwaysActive, czyli AiTravel),
 ## potem część ruchu/animacji: aktywny w zasięgu albo z aktywnym AiTravel (przytomny, niesparaliżowany); poza
 ## zasięgiem niewidoczny (updateVisibility – maska węzła 0), nieaktywny – bez fizyki i animacji (setActorActive).
 func update_actor(n: CharacterBody3D, dt: float) -> void:
-	var in_range := mw_pos(n).distance_to(mw_pos(main.player)) <= processing_range()
+	var in_range := n.global_position.distance_to(main.player.global_position) * UNITS <= processing_range()
+	var sid := String(n.get_meta("mw_sid", ""))
+	var far = _far.get(sid)
+	if far != null:
+		# aktor poza zasięgiem, bez podróży (nieaktywny, niewidoczny): sprawdzany co FAR_EVERY klatek z sumą czasu –
+		# w OpenMW też nic się z nim nie dzieje poza listą pakietów (AiSequence::execute outOfRange)
+		if not in_range and (Engine.get_process_frames() + n.get_index()) % FAR_EVERY != 0 and not _travels(sid):
+			_far[sid] = float(far) + dt
+			return
+		dt += float(far)
+		_far.erase(sid)
 	_out_of_range = not in_range
 	var lrt = _lua_rt()
-	var sid := String(n.get_meta("mw_sid", ""))
 	if lrt != null and lrt.actor_ai_disabled(main.lua_host._alias(sid)):
 		_update_awareness(n, dt)             # self:enableAI(false): bez AiSequence::execute
 		lua_ai_skipped += 1
@@ -848,6 +871,8 @@ func update_actor(n: CharacterBody3D, dt: float) -> void:
 		var pk: Array = ai_state(n).packages
 		active = not pk.is_empty() and String((pk[0] as Dictionary).get("type", "")) == "travel"
 	set_range_state(n, active, in_range)
+	if not in_range and not active:
+		_far[sid] = 0.0
 	if in_range:
 		# updateVisibility: od 90 % zasięgu aktor znika liniowo; CharacterController::setVisibility – Niewidzialność,
 		# Kameleon (min z obu)
