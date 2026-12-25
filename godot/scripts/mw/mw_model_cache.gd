@@ -108,7 +108,28 @@ func is_pending(glb_rel: String) -> bool:
 func pending_count() -> int:
 	return _pending.size() + _waiting.size()
 
+## Pamięć wczytanych modeli: powyżej CACHE_MAX (duże zestawy modów – Tamriel Data ma ponad 28 tys. modeli) zwalniane są
+## najdawniej używane, nieużyte od CACHE_KEEP_MS (OpenMW: Resource::GenericObjectCache, cache expiry delay). Same dane
+## gry mieszczą się w limicie. Wołane po zwolnieniu komórek; modele na scenie trzymają własne zasoby.
+const CACHE_MAX := 4000
+const CACHE_KEEP_MS := 60000
+var _used := {}                # glb_rel → chwila ostatniego użycia (ms)
+
+func trim(limit := CACHE_MAX, keep_ms := CACHE_KEEP_MS) -> int:
+	if _cache.size() <= limit:
+		return 0
+	var now := Time.get_ticks_msec()
+	var old: Array = _cache.keys().filter(func(g): return now - int(_used.get(g, 0)) >= keep_ms)
+	old.sort_custom(func(a, b): return int(_used.get(a, 0)) < int(_used.get(b, 0)))
+	var n := mini(old.size(), _cache.size() - limit * 3 / 4)
+	for i in n:
+		_cache.erase(old[i])
+		_used.erase(old[i])
+	stats["evicted"] = int(stats.get("evicted", 0)) + n
+	return n
+
 func get_scene(glb_rel: String) -> PackedScene:
+	_used[glb_rel] = Time.get_ticks_msec()
 	if _cache.has(glb_rel):
 		return _cache[glb_rel]
 	var t0 := Time.get_ticks_usec()
@@ -133,6 +154,7 @@ func get_scene(glb_rel: String) -> PackedScene:
 		if ps:
 			stats.baked = stats.get("baked", 0) + 1
 			ps = _refresh_baked_particles(ps)
+			_attach_maps_packed(ps, path.get_base_dir())
 			_refresh_baked_materials(ps)
 		Prof.add("model.scn_refresh", Time.get_ticks_usec() - tp)
 		tp = Time.get_ticks_usec()
@@ -157,6 +179,7 @@ func get_scene(glb_rel: String) -> PackedScene:
 					MWControllers.attach_anim_library(root, adoc)
 					stats.anim_libraries = stats.get("anim_libraries", 0) + 1
 				_own(root, root)
+				attach_maps(root, path.get_base_dir())
 				ps = PackedScene.new()
 				if ps.pack(root) != OK:
 					ps = null
@@ -312,11 +335,19 @@ static func nc_flag(root: Node) -> String:
 				return "NCC" if t.length() > 2 and t[2] == "C" else "NC"
 	return ""
 
+## Czy siatka kolizji ma choć jeden trójkąt o niezerowym polu (Jolt nie tworzy kształtu z samych zdegenerowanych).
+static func _has_area(shape: ConcavePolygonShape3D) -> bool:
+	var f := shape.get_faces()
+	for i in range(0, f.size() - 2, 3):
+		if (f[i + 1] - f[i]).cross(f[i + 2] - f[i]).length_squared() > 1e-14:
+			return true
+	return false
+
 static func _add_static_collision(mi: MeshInstance3D, layer := 1) -> void:
 	if mi.mesh == null:
 		return
 	var shape := mi.mesh.create_trimesh_shape()
-	if shape == null:
+	if shape == null or not _has_area(shape):
 		return
 	var body := StaticBody3D.new()
 	body.name = "Collision"
@@ -325,6 +356,73 @@ static func _add_static_collision(mi: MeshInstance3D, layer := 1) -> void:
 	cs.shape = shape
 	body.add_child(cs)
 	mi.add_child(body)
+
+## Dodatkowe tekstury materiału (extras konwertera: mw_extra_textures, mw_env_map) → meta mw_maps dla MWLit.
+## Rekwizyty bez nich (prawie wszystkie) – bez kosztu poza sprawdzeniem słownika.
+static func attach_maps(root: Node, base_dir: String) -> int:
+	var n := 0
+	var meshes: Array = root.find_children("*", "MeshInstance3D", true, false)
+	if root is MeshInstance3D:
+		meshes.push_front(root)
+	for mi in meshes:
+		if mi.mesh == null:
+			continue
+		for s in mi.mesh.get_surface_count():
+			for m in [mi.mesh.surface_get_material(s), mi.get_surface_override_material(s)]:
+				if m is BaseMaterial3D and _attach_material_maps(m, base_dir):
+					n += 1
+	return n
+
+static func _attach_material_maps(bm: BaseMaterial3D, base_dir: String) -> bool:
+	var ex := extras_of(bm)
+	if bm.has_meta("mw_maps") or not (ex.has("mw_extra_textures") or ex.has("mw_env_map")):
+		return false
+	var src: Dictionary = (ex.get("mw_extra_textures", {}) as Dictionary).duplicate()
+	if ex.has("mw_env_map"):
+		src["env"] = ex["mw_env_map"]
+	var maps := {}
+	for slot in src:
+		# OpenMW: shader ma jedną mapę „decalMap” – pierwsza naklejka
+		var name := "decal" if String(slot) == "decal0" else String(slot)
+		if name not in ["dark", "detail", "decal", "env", "bump", "gloss", "glow"]:
+			continue
+		var tex := _map_texture(base_dir.path_join(String(src[slot].get("uri", ""))).simplify_path())
+		if tex == null:
+			continue
+		var e := {"tex": tex, "uv": int(src[slot].get("texCoord", 0)), "clamp": int(src[slot].get("clamp", 3)) == 0}
+		if name == "bump":
+			var bm4: Array = src[slot].get("matrix", [1, 0, 0, 1])
+			var lum: Array = src[slot].get("luma", [0, 1])
+			e["matrix"] = Vector4(bm4[0], bm4[1], bm4[2], bm4[3])
+			e["luma"] = Vector2(lum[0], lum[1])
+		maps[name] = e
+	if maps.is_empty():
+		return false
+	bm.set_meta("mw_maps", maps)
+	return true
+
+static var _map_cache := {}
+static func _map_texture(path: String) -> Texture2D:
+	if not _map_cache.has(path):
+		var img := Image.load_from_file(path) if FileAccess.file_exists(path) else null
+		if img != null:
+			img.generate_mipmaps()
+		_map_cache[path] = ImageTexture.create_from_image(img) if img != null else null
+	return _map_cache[path]
+
+## Scena wypieczona przed dodaniem obsługi tych tekstur: dołączenie przy wczytaniu (materiały są zasobami wspólnymi
+## stanu sceny – bez ponownego pakowania).
+static func _attach_maps_packed(ps: PackedScene, base_dir: String) -> void:
+	var st := ps.get_state()
+	for i in st.get_node_count():
+		for j in st.get_node_property_count(i):
+			var v = st.get_node_property_value(i, j)
+			if v is BaseMaterial3D:
+				_attach_material_maps(v, base_dir)
+			elif v is ArrayMesh:
+				for s in (v as ArrayMesh).get_surface_count():
+					if (v as ArrayMesh).surface_get_material(s) is BaseMaterial3D:
+						_attach_material_maps((v as ArrayMesh).surface_get_material(s), base_dir)
 
 static func _fix_materials(mi: MeshInstance3D, node_extras: Dictionary) -> void:
 	if mi.mesh == null:

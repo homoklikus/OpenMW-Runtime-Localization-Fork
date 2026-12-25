@@ -238,7 +238,7 @@ class KeyInteraction:
 	func snapshot(n: Node) -> Dictionary:
 		var sid := String(n.get_meta("mw_sid", ""))
 		return {"dest": {}, "trap": main.state.trap_of(sid, ""), "lock": main.state.lock_of(sid, 50),
-			"locked": main.state.is_locked(sid, 50), "extra": {"key": "test_key", "lock_level": 50}}
+			"locked": main.state.is_locked(sid, {"lock_level": 50}), "extra": {"key": "test_key", "lock_level": 50}}
 	func unlock_sid(sid: String, extra: Dictionary) -> void:
 		main.state.unlock(sid, int(extra.get("lock_level", 0)))
 	func count_of(_sid: String, _rec: Dictionary, id: String) -> int:
@@ -299,7 +299,7 @@ func _test_key_door() -> void:
 	var r := {"pkg": {"type": "travel"}, "path": [leaf - perp - Vector3(0, 0, 4)]}
 	ai.open_doors(npc, r)
 	var nd: Node3D = fm.doors.node_of("door#1")
-	check(fm.rebuilt == 1 and fm.state.lock_of("door#1", 50) == -50 and not fm.state.is_locked("door#1", 50),
+	check(fm.rebuilt == 1 and fm.state.lock_of("door#1", 50) == -50 and not fm.state.is_locked("door#1", {"lock_level": 50}),
 		"klucz NPC: zamek otwarty (poziom −50), węzeł przebudowany (%d)" % fm.rebuilt)
 	check(nd != null and is_instance_valid(nd) and fm.doors.state_of("door#1") == DOORS.OPENING,
 		"klucz NPC: drzwi otwierane na nowym węźle (stan %d)" % fm.doors.state_of("door#1"))

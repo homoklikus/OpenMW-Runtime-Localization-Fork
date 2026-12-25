@@ -106,7 +106,10 @@ func _run() -> void:
 	# 3. rozglądanie prawą gałką
 	gp.set_meta("test_axes", {JOY_AXIS_RIGHT_X: 1.0})
 	var y0: float = main.player.rotation.y
+	var t_look := Time.get_ticks_msec()
 	await _frames(3)
+	while gp.last_look_dt <= 0.0 and Time.get_ticks_msec() < t_look + 5000:   # klatki bez upływu czasu (obciążony komputer)
+		await _frames(1)
 	check(main.player.rotation.y < y0 and gp.last_look.x > 0.0, "prawa gałka w prawo – obrót w prawo")
 	var sens := float(main.settings.get("mouse_sensitivity", 0.0025)) / 0.0025
 	check(gp.last_look_dt > 0.0 and absf(gp.last_look.x - gp.last_look_dt * 1000.0 * sens / 256.0) < 1e-5, "obrót = dt × 1000 / 256 na klatkę (%.4f, dt %.4f)" % [gp.last_look.x, gp.last_look_dt])

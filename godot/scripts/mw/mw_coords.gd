@@ -9,7 +9,12 @@ const UNITS_PER_METER := 69.99125109
 ## AI, linia wzroku, nawigacja) je pomijają.
 const LAYER_CAMERA_ONLY := 1 << 9
 const LAYER_VISUAL_ONLY := 1 << 10
-const MASK_WORLD := 0xFFFFFFFF & ~(LAYER_CAMERA_ONLY | LAYER_VISUAL_ONLY)
+## Przedmioty (także noszone światła) i części ciała ustawione w świecie: Class::insertObject bez fizyki – nie blokują
+## postaci, kamery, pocisków ani nawigacji; trafia je tylko promień renderera (celownik, kursor, odkładanie).
+const LAYER_ITEM := 1 << 11
+const MASK_WORLD := 0xFFFFFFFF & ~(LAYER_CAMERA_ONLY | LAYER_VISUAL_ONLY | LAYER_ITEM)
+## Promień renderera (RenderingManager::castRay): widoczna geometria, także obiekty NC (rośliny) i przedmioty.
+const MASK_RENDER := 0xFFFFFFFF
 const CELL_SIZE := 8192.0
 
 static func mw_to_godot(p: Vector3) -> Vector3:

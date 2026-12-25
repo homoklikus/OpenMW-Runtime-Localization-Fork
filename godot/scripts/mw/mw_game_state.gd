@@ -154,12 +154,16 @@ func set_lock(sid: String, level: int) -> void:
 	e.erase("locked")                  # zamknięty ⇔ poziom > 0 (jak w danych)
 	ref_changed.emit(sid)
 
-## CellRef::isLocked: jawna flaga (gdy różna od „poziom > 0”), inaczej poziom > 0.
-func is_locked(sid: String, base_level: int) -> bool:
+## CellRef::isLocked: jawna flaga (gdy różna od „poziom > 0”), inaczej poziom > 0. Dopóki stan gry nie zmienił zamka,
+## zamknięta jest też referencja z kluczem i poziomem 0 (ESM::loadIdImpl: mIsLocked = klucz albo poziom > 0 – np. drzwi
+## w Assemanu, skrzynie w grobowcach Dralas i Ravel). base – extra referencji (lock_level, key).
+func is_locked(sid: String, base: Dictionary) -> bool:
 	var e: Dictionary = refs.get(sid, {})
 	if e.has("locked"):
 		return bool(e["locked"])
-	return lock_of(sid, base_level) > 0
+	if e.has("lock"):
+		return int(e["lock"]) > 0
+	return int(base.get("lock_level", 0)) > 0 or not String(base.get("key", "")).is_empty()
 
 ## CellRef::lock: poziom i zamknięcie (także poziom ≤ 0 – Lock bez argumentu po otwarciu, OpLock).
 func lock(sid: String, level: int) -> void:

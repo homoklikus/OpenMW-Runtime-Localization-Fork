@@ -827,6 +827,11 @@ namespace mwlua
                 v->push_back(ids.get<std::string>(i));
             return PortList{ std::move(v), ObjKind(kind) };
         };
+        n["fillList"] = [](const PortList& l, sol::table ids) {       // lista sceny: ta sama tożsamość, nowa zawartość
+            l.mIds->clear();
+            for (size_t i = 1; i <= ids.size(); ++i)
+                l.mIds->push_back(ids.get<std::string>(i));
+        };
         n["listSize"] = [](const PortList& l) { return l.mIds->size(); };
         n["listId"] = [](const PortList& l, size_t i) -> sol::optional<std::string> {
             if (i < 1 || i > l.mIds->size())

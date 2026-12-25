@@ -81,6 +81,8 @@ func _run() -> void:
 	var pst: Dictionary = main.player_stats()
 	var alch0 = pst.skills[16]
 	pst.skills[16] = 300.0                       # x > 100: rzut zawsze się udaje
+	var roll0: int = main.magic.test_roll
+	main.magic.test_roll = 50                    # stały rzut: przy 0–1 czas działania to 0 s i efekt znika przed odczytem
 	G(H + "T.Actor.activeSpells(p):add({id='synth_ing_a', effects={0, 1}})")
 	await _frames(3)
 	var ing = G(H + "for id, sp in pairs(T.Actor.activeSpells(p)) do if id == 'synth_ing_a' then local e=sp.effects; return #e .. '|' .. e[1].id .. '|' .. e[2].id .. '|' .. tostring(e[1].magnitudeThisFrame >= 1) end end return 'none'")
@@ -88,6 +90,7 @@ func _run() -> void:
 	var ixe = G(H + "local ok, e = pcall(function() T.Actor.activeSpells(p):add({id='synth_ing_a', effects={4}}) end); return tostring(ok) .. '|' .. tostring(e)")
 	check(String(ixe).contains("Index out of range"), "składnik: indeks ≥ 4 – błąd (%s)" % [ixe])
 	pst.skills[16] = alch0
+	main.magic.test_roll = roll0
 	# ignoreSpellAbsorption: cel z Pochłonięciem czarów 100 – czar NPC pochłonięty, z flagą – działa
 	var pf: Dictionary = main.combat.fighter_of(main.player)
 	main.magic.active(pf).append({"id": "mwg_test_absorb", "name": "absorb", "kind": "spell", "caster": "",

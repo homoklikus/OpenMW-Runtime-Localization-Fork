@@ -111,6 +111,85 @@ func _run() -> void:
 	var sm := MWLit.from_material(bm, bm.get_meta("extras"), false, false)
 	am.surface_set_material(0, sm)
 	var t := 0.5
+	# 0. dodatkowe tekstury (objects.frag): dark ×, detail × 2, decal alfą, mapa otoczenia + (bez oświetlenia)
+	env.ambient_light_color = Color(1, 1, 1)
+	sun.light_color = Color(0, 0, 0)
+	var solid := func(c: Color) -> Dictionary:
+		var im := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+		im.fill(c)
+		return {"tex": ImageTexture.create_from_image(im)}
+	var g8 := func(v: float) -> float: return roundf(v * 255.0) / 255.0
+	var env_half: Dictionary = solid.call(Color(g8.call(0.2), g8.call(0.1), 0.0, 1.0))
+	var bump: Dictionary = solid.call(Color(0, 0, 1.0, 1.0))
+	bump["matrix"] = Vector4(1, 0, 0, 1)
+	bump["luma"] = Vector2(0.25, 0.25)
+	for mc in [[{}, [0.5, 0.5, 0.5]],
+			[{"dark": solid.call(Color(0.6, 0.4, 1.0, 1.0))}, [0.3, 0.2, 0.5]],
+			[{"detail": solid.call(Color(0.8, 0.5, 0.2, 1.0))}, [0.8, 0.5, 0.2]],
+			[{"decal": solid.call(Color(1.0, 0.0, 0.0, 0.4))}, [0.7, 0.3, 0.3]],
+			[{"env": env_half}, [0.7, 0.6, 0.5]],
+			[{"env": env_half, "gloss": solid.call(Color(0.5, 0.0, 1.0, 1.0))}, [0.6, 0.5, 0.5]],
+			[{"env": env_half, "bump": bump}, [0.6, 0.55, 0.5]],
+			[{"dark": solid.call(Color(0.6, 0.4, 1.0, 1.0)), "detail": solid.call(Color(0.8, 0.5, 0.2, 1.0)), "env": env_half}, [0.68, 0.3, 0.2]]]:
+		var mb := bm.duplicate() as StandardMaterial3D
+		mb.set_meta("extras", bm.get_meta("extras"))
+		if not (mc[0] as Dictionary).is_empty():
+			mb.set_meta("mw_maps", mc[0])
+		am.surface_set_material(0, MWLit.from_material(mb, mb.get_meta("extras"), false, false))
+		await _frames(4)
+		var mp := await _px(64, 64)
+		var we3: Array = mc[1]
+		check(absf(mp.r - we3[0]) < 0.02 and absf(mp.g - we3[1]) < 0.02 and absf(mp.b - we3[2]) < 0.02,
+			"tekstury %s: %s, oczekiwane %s" % [(mc[0] as Dictionary).keys(), mp, we3])
+	# zestaw UV: tekstura detail z UV2 i z trzeciego / czwartego zestawu (CUSTOM0) – połówki tekstury w różnych barwach
+	var halves := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+	for iy in 8:
+		for ix in 8:
+			halves.set_pixel(ix, iy, Color([0.1, 0.2, 0.3, 0.4][(ix / 4) + 2 * (iy / 4)] * 1.0, 0.5, 0.5, 1))
+	var uvarr := q.get_mesh_arrays()
+	var k_nv: int = (uvarr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	var k_uva := PackedVector2Array()
+	var k_uvb := PackedVector2Array()
+	var k_cus := PackedFloat32Array()
+	for k_iv in k_nv:
+		k_uva.append(Vector2(0.25, 0.25))
+		k_uvb.append(Vector2(0.75, 0.25))
+		k_cus.append_array([0.25, 0.75, 0.75, 0.75])
+	uvarr[Mesh.ARRAY_TEX_UV] = k_uva
+	uvarr[Mesh.ARRAY_TEX_UV2] = k_uvb
+	uvarr[Mesh.ARRAY_CUSTOM0] = k_cus
+	var k_am4 := ArrayMesh.new()
+	k_am4.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, uvarr, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	mi.mesh = k_am4
+	for k_us in 4:
+		var k_ub := bm.duplicate() as StandardMaterial3D
+		k_ub.set_meta("extras", bm.get_meta("extras"))
+		k_ub.set_meta("mw_maps", {"detail": {"tex": ImageTexture.create_from_image(halves), "uv": k_us, "clamp": k_us == 1}})
+		k_am4.surface_set_material(0, MWLit.from_material(k_ub, k_ub.get_meta("extras"), false, false))
+		await _frames(4)
+		var k_up := await _px(64, 64)
+		check(absf(k_up.r - [0.1, 0.2, 0.3, 0.4][k_us]) < 0.02, "zestaw UV %d: %s" % [k_us, k_up])
+	mi.mesh = am
+	# mapa sferyczna: ściana prostopadła do kierunku patrzenia – środek mapy (0,5; 0,5), brzeg kadru – poza środkiem
+	var ring := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for iy in 64:
+		for ix in 64:
+			ring.set_pixel(ix, iy, Color(ix / 63.0, iy / 63.0, 0, 1))
+	var ebm := bm.duplicate() as StandardMaterial3D
+	ebm.albedo_texture = solid.call(Color(0, 0, 0, 1)).tex
+	ebm.set_meta("extras", bm.get_meta("extras"))
+	ebm.set_meta("mw_maps", {"env": {"tex": ImageTexture.create_from_image(ring)}})
+	am.surface_set_material(0, MWLit.from_material(ebm, ebm.get_meta("extras"), false, false))
+	await _frames(4)
+	for pt in [[64, 64], [118, 64], [64, 12]]:
+		var pc := await _px(pt[0], pt[1])
+		# r = reflect(wzrok, (0,0,1)); uv = r.xy / (2·sqrt(rx² + ry² + (rz+1)²)) + 0,5
+		var d := Vector3((pt[0] + 0.5 - 64.0) / 64.0 * tan(deg_to_rad(30.0)), -(pt[1] + 0.5 - 64.0) / 64.0 * tan(deg_to_rad(30.0)), -1.0).normalized()
+		var rr := Vector3(d.x, d.y, -d.z)
+		var mm := 2.0 * sqrt(rr.x * rr.x + rr.y * rr.y + (rr.z + 1.0) * (rr.z + 1.0))
+		check(absf(pc.r - (rr.x / mm + 0.5)) < 0.025 and absf(pc.g - (rr.y / mm + 0.5)) < 0.025,
+			"mapa sferyczna w %s: %s, oczekiwane (%.3f, %.3f)" % [pt, pc, rr.x / mm + 0.5, rr.y / mm + 0.5])
+	am.surface_set_material(0, sm)
 	# 1. słońce i otoczenie pod kątami (słabe otoczenie – największe różnice potoku liniowego)
 	for a8 in [40, 137]:
 		for ang: float in [0.0, 60.0, 75.0, 85.0, 95.0]:

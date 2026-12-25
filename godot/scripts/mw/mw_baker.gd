@@ -65,6 +65,13 @@ func _bake_textures(root: Node, out: String, mode: String) -> void:
 				var nt := _compress(t, out, mode)
 				if nt:
 					bm.set(prop, nt)
+		if bm.has_meta("mw_maps"):               # MWModelCache.attach_maps: dark, detail, decal, env, bump, gloss
+			var maps: Dictionary = bm.get_meta("mw_maps")
+			for slot in maps:
+				if not (maps[slot].tex is PortableCompressedTexture2D):
+					var mt := _compress(maps[slot].tex, out, mode)
+					if mt:
+						maps[slot].tex = mt
 
 func _compress(t: Texture2D, out: String, mode: String) -> Texture2D:
 	var img := t.get_image()

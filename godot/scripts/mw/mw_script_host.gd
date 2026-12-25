@@ -603,6 +603,11 @@ func npc_health(rec: Dictionary) -> float:
 		return float(rec["health"])
 	return float(npc_autocalc(rec).health)
 
+## Pojedyncza precyzja jak float w autoCalculateAttributes: na granicy połówki 15 × (1 + 0,5 + 3 × 0,2) + 30 = 61,5 daje
+## w OpenMW 62, a w podwójnej 61 (Khajiitka niewolnica 16. poziomu z Tamriel Rebuilt).
+static func _f32(v: float) -> float:
+	return PackedFloat32Array([v])[0]
+
 ## Zaokrąglenie jak round_ieee_754 w OpenMW (npc.cpp): połówki do parzystej.
 static func round_even(f: float) -> float:
 	var i := floorf(f)
@@ -656,8 +661,8 @@ func _npc_autocalc_impl(rec: Dictionary) -> Dictionary:
 			var sk: Dictionary = av.record("skill", String(names[si]))
 			if int(sk.get("attribute", -1)) != ai:
 				continue
-			mod += 1.0 if si in major else (0.5 if si in minor else 0.2)
-		attrs[ai] = minf(round_even(attrs[ai] + (level - 1) * mod), 100.0)
+			mod = _f32(mod + (1.0 if si in major else (0.5 if si in minor else _f32(0.2))))
+		attrs[ai] = minf(round_even(_f32(attrs[ai] + _f32((level - 1) * mod))), 100.0)
 	var skills := []
 	for si in names.size():
 		var base := 0.0
@@ -670,13 +675,13 @@ func _npc_autocalc_impl(rec: Dictionary) -> Dictionary:
 			if int(b.get("skill", -1)) == si:
 				bonus = int(b.get("bonus", 0))
 		var sk2: Dictionary = av.record("skill", String(names[si]))
-		var mm := 1.0 if (si in major or si in minor) else 0.1
+		var mm := 1.0 if (si in major or si in minor) else _f32(0.1)
 		var sm := 0.0
 		var sb := 0
 		if int(sk2.get("specialization", -2)) == spec:
 			sm = 0.5
 			sb = 5
-		skills.append(minf(round_even(base + 5 + bonus + sb + (level - 1) * (mm + sm)), 100.0))
+		skills.append(minf(round_even(_f32(base + 5 + bonus + sb + _f32((level - 1) * _f32(mm + sm)))), 100.0))
 	var mult := 3
 	match spec:
 		0: mult += 2

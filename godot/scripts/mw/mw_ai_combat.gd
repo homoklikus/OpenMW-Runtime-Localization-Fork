@@ -1088,12 +1088,42 @@ func _combat_targets(n: Node) -> Array:
 			out.append(String(p.get("target", "")))
 	return out
 
+## Aktorzy bieżącej klatki z pakietem Follow/Escort i aktorzy walczący – tylko oni wpływają na strony walki. Przegląd
+## wszystkich raz na klatkę zamiast przy każdym aktorze (miasto Tamriel Rebuilt: 200 aktorów, 9–13 ms na klatkę).
+var _escorts: Array = []
+var _fighting: Array = []
+var _roster_frame := -1
+
+func _update_roster() -> void:
+	var fr := Engine.get_process_frames()
+	if fr == _roster_frame:
+		return
+	_roster_frame = fr
+	_escorts.clear()
+	_fighting.clear()
+	for a in ai.actor_nodes():
+		if not is_instance_valid(a):
+			continue
+		var fights := false
+		var leads := false
+		for p in ai.ai_state(a).packages:
+			match String(p.get("type", "")):
+				"combat":
+					fights = true
+				"follow", "escort":
+					leads = true
+		if fights:
+			_fighting.append(a)
+		if leads:
+			_escorts.append(a)
+
 ## getActorsSidingWith(aktor): on sam, towarzysze (Follow/Escort jako bieżący pakiet albo tylko po Wander) i ten,
 ## komu sam towarzyszy; exclude – bez walczących ze sobą.
 func _direct_siding(n: Node3D, exclude: bool) -> Array:
 	var me := sid_of(n)
 	var out := [n]
-	for a in ai.actor_nodes():
+	_update_roster()
+	for a in _escorts:
 		if not is_instance_valid(a):
 			continue
 		var pk: Array = ai.ai_state(a).packages
@@ -1180,7 +1210,8 @@ func engage(n: CharacterBody3D) -> void:
 		for s in pallies:
 			if s != "player" and not mine.has(s) and not cands.has(s):
 				cands[s] = "player"
-	for a in ai.actor_nodes():
+	_update_roster()
+	for a in _fighting:
 		if a == n or not is_instance_valid(a) or not ai.in_combat(a):
 			continue
 		var s := sid_of(a)

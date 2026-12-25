@@ -230,6 +230,15 @@ static func _meshes(n: Node, out: Array) -> void:
 	for c in n.get_children():
 		_meshes(c, out)
 
+## Kość o tej nazwie bez względu na wielkość liter (OpenMW: mapa kości z nazwami małymi literami – np. części
+## Tamriel Data z „Bip01 L Upperarm”); brak – nazwa bez zmian.
+static func bone_ci(sk: Skeleton3D, bname: String) -> String:
+	var want := bname.to_lower()
+	for b in sk.get_bone_count():
+		if sk.get_bone_name(b).to_lower() == want:
+			return sk.get_bone_name(b)
+	return bname
+
 ## Część ze skinningiem: kształty pasujące do filtra przepięte na kości szkieletu (po nazwach). Zwraca liczbę.
 static func attach_skinned(sk: Skeleton3D, inst: Node, filter: String) -> int:
 	var meshes := []
@@ -252,12 +261,15 @@ static func attach_skinned(sk: Skeleton3D, inst: Node, filter: String) -> int:
 			var bname := String(m.skin.get_bind_name(i))
 			if bname.is_empty() and src_sk:
 				bname = src_sk.get_bone_name(m.skin.get_bind_bone(i))
+			if sk.find_bone(bname) < 0:
+				bname = bone_ci(sk, bname)
 			skin.add_named_bind(bname, m.skin.get_bind_pose(i))
 		var copy := MeshInstance3D.new()
 		copy.name = String(m.name)
 		copy.mesh = m.mesh
 		for s in m.get_surface_override_material_count():
-			copy.set_surface_override_material(s, m.get_surface_override_material(s))
+			if m.get_surface_override_material(s) != null:
+				copy.set_surface_override_material(s, m.get_surface_override_material(s))
 		copy.skin = skin
 		sk.add_child(copy)
 		copy.skeleton = NodePath("..")

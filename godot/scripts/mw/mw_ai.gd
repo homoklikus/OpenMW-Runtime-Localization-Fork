@@ -220,6 +220,8 @@ func stack(n: Node, pkg: Dictionary, cancel_other := true) -> void:
 			break
 	if not inserted:
 		st.packages.append(p)
+	if combat_ai != null:
+		combat_ai._roster_frame = -1            # nowy pakiet walki/podążania – od razu w przeglądzie stron walki
 	st.done = false
 	var r := _rt(n)
 	reset_path(r)

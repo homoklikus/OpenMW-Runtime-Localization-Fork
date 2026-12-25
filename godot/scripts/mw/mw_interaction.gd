@@ -108,7 +108,7 @@ func lock_level(node: Node) -> int:
 
 ## CellRef::isLocked
 func is_locked(node: Node) -> bool:
-	return state.is_locked(sid_of(node), int(extra_of(node).get("lock_level", 0)))
+	return state.is_locked(sid_of(node), extra_of(node))
 
 ## CellRef::unlock (klucz, wytrych, czar Otwarcie, Unlock)
 func unlock_sid(sid: String, extra: Dictionary) -> void:

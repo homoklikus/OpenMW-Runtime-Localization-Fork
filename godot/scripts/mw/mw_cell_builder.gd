@@ -229,6 +229,8 @@ func _leveled_creature(list: Dictionary, rng: RandomNumberGenerator, level: int,
 
 const Glow := preload("res://scripts/mw/mw_glow.gd")
 const SwitchNodes := preload("res://scripts/mw/mw_switch_nodes.gd")
+## Klasy bez Class::insertObject w OpenMW (bez ciała fizycznego); część ciała (BODY) może stać w komórce jako referencja.
+const NON_SOLID := ["WEAP", "ARMO", "CLOT", "BOOK", "MISC", "APPA", "LOCK", "PROB", "REPA", "ALCH", "INGR", "BODY"]
 const GLOW_FILES := {"WEAP": "weapon", "ARMO": "armor", "CLOT": "clothing", "BOOK": "book"}
 
 ## Poziom wody komórki (y w Godocie) dla aktorów – SetWaterLevel albo dane; −INF – bez wody.
@@ -323,6 +325,9 @@ func _build_ref(r: Dictionary) -> Node3D:
 				if gc is Color:
 					Glow.apply(m, gc, models.data_root)
 					n.set_meta("mw_glow", true)
+			if btype in NON_SOLID or (btype == "LIGH" and (int((base.get("light", {}) as Dictionary).get("flags", 0)) & 2) != 0):
+				for b in m.find_children("*", "StaticBody3D", true, false):
+					(b as StaticBody3D).collision_layer = MWCoords.LAYER_ITEM
 			if not is_actor and not editor_mode:
 				var sk: Array = SwitchNodes.kinds(models.get_scene(glb))
 				if sk[0] or sk[1]:

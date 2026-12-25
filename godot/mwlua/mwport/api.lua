@@ -192,8 +192,10 @@ local function sinfo(o)
     end
     return s
 end
+local refreshLists                     -- (niżej: listy obiektów sceny)
 function api.invalidate()
     infoCache = {}
+    refreshLists()
 end
 local function invalidateObject(id) infoCache[id] = nil end
 
@@ -536,6 +538,27 @@ native.setListMeta(listMeta)
 
 local function objList(ids, kind)
     return native.newList(ids or {}, kind == K_SELF and K_LOCAL or kind)
+end
+
+-- Listy obiektów sceny (world.activeActors, nearby.actors/items/…): jeden obiekt listy, którego zawartość odświeża się
+-- na początku klatki (ObjectLists::ObjectGroup::updateList) – skrypt może zapamiętać go raz przy wczytaniu
+-- (np. Tamriel Data: local activeActors = world.activeActors).
+local liveLists, liveVersion = {}, nil
+local function liveList(key, kind, op, arg)
+    local e = liveLists[key]
+    if e == nil then
+        if liveVersion == nil then liveVersion = host('lists.version') end
+        e = { list = objList(host(op, arg), kind), op = op, arg = arg }
+        liveLists[key] = e
+    end
+    return e.list
+end
+refreshLists = function()
+    if next(liveLists) == nil then return end
+    local v = host('lists.version')
+    if v == liveVersion then return end
+    liveVersion = v
+    for _, e in pairs(liveLists) do native.fillList(e.list, host(e.op, e.arg) or {}) end
 end
 
 -- Inventory<ObjectT>
@@ -2548,7 +2571,7 @@ local function makeWorld()
     local world = {}
     local worldMeta = {}
     worldMeta.__index = function(_, key)
-        if key == 'activeActors' then return objList(host('world.activeActors'), K_GLOBAL) end
+        if key == 'activeActors' then return liveList('world.activeActors', K_GLOBAL, 'world.activeActors') end
         if key == 'players' then return objList({ native.playerId() }, K_GLOBAL) end
         if key == 'cells' then return worldCells end
         return nil
@@ -2891,7 +2914,7 @@ local function makeNearby()
     return readOnly(setmetatable(nearby, {
         __index = function(_, key)
             local l = lists[key]
-            if l then return objList(host('nearby.list', l), K_LOCAL) end
+            if l then return liveList('nearby.' .. l, K_LOCAL, 'nearby.list', l) end
             return nil
         end,
     }))

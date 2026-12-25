@@ -208,7 +208,12 @@ func _run() -> void:
 	var took: int = main.crime.confiscate()
 	check(took == 3 and inv.count_of("player", {}, "misc_synth_spoon") == 2 and main.state.inventory("t_chest#1").size() == 1
 		and int(main.state.inventory("t_chest#1")[0].count) == 3, "konfiskata: 3 skradzione w skrzyni dowodów, 2 własne zostają (%d)" % took)
-	check(not (st.stolen as Dictionary).has("misc_synth_spoon") and main.state.is_locked("t_chest#1", 0), "rejestr wyczyszczony, skrzynia zamknięta")
+	check(not (st.stolen as Dictionary).has("misc_synth_spoon") and main.state.is_locked("t_chest#1", {}), "rejestr wyczyszczony, skrzynia zamknięta")
+	# ESM::loadIdImpl: referencja z kluczem jest zamknięta także przy poziomie 0; otwarcie kluczem – na stałe
+	var kx := {"key": "synth_key"}
+	check(main.state.is_locked("t_key#1", kx) and main.state.lock_of("t_key#1", 0) == 0, "klucz bez poziomu – zamknięte")
+	main.state.unlock("t_key#1", 0)
+	check(not main.state.is_locked("t_key#1", kx), "klucz bez poziomu – po otwarciu otwarte")
 	for r in cell.refs:
 		if String(r.base) == "prisonmarker":
 			r["extra"] = {}

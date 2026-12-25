@@ -87,7 +87,7 @@ var move360_active := false
 var _forced_first := false                # first_person_auto_switch forcedFirstPerson
 var _bob_weight := 0.0                    # head_bobbing effectWeight
 var _bob_total := 0.0                     # head_bobbing totalMovement
-var collision_mask := 0xFFFFFFFF & ~LAYER_VISUAL_ONLY   # camera.setCollisionType (Default & ~Actor | Camera)
+var collision_mask := 0xFFFFFFFF & ~(LAYER_VISUAL_ONLY | MWCoords.LAYER_ITEM)   # camera.setCollisionType (Default & ~Actor | Camera)
 var _exclude: Array[RID] = []
 var _exclude_t := 0.0
 var _sphere_cam := SphereShape3D.new()
@@ -446,7 +446,7 @@ func frame(dt: float) -> void:
 ## updateSettings (camera.lua): obrót odroczony, rodzaj kolizji (ignoreNC), move360.
 func _apply_settings() -> void:
 	deferred_allowed = bool(_tp("deferredPreviewRotation"))
-	collision_mask = 0xFFFFFFFF if bool(_tp("ignoreNC")) else (0xFFFFFFFF & ~LAYER_VISUAL_ONLY)
+	collision_mask = (0xFFFFFFFF & ~MWCoords.LAYER_ITEM) if bool(_tp("ignoreNC")) else (0xFFFFFFFF & ~(LAYER_VISUAL_ONLY | MWCoords.LAYER_ITEM))
 
 func _update_smoothed_speed(dt: float) -> void:
 	var sp := _current_speed()
@@ -608,7 +608,7 @@ func _cast_backward() -> float:
 	var best := 66.0
 	for sx in [-30.0, 30.0]:
 		var to := from + b * Vector3(sx, 0, 65.0) / UPM
-		var hit := _cast_ray(from, to, 0xFFFFFFFF & ~(LAYER_CAMERA_ONLY | LAYER_VISUAL_ONLY))
+		var hit := _cast_ray(from, to, MWCoords.MASK_WORLD)
 		if not hit.is_empty():
 			best = minf(best, from.distance_to(hit.position) * UPM)
 	return best

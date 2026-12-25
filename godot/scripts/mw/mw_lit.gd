@@ -35,7 +35,7 @@ varying vec3 v_shaded;
 varying vec3 v_lit;
 varying float v_alpha;
 varying vec3 f_sun;                       // fragment → light(): udział słońca (w wartościach bufora sceny)
-
+%s
 void vertex() {
 %s%s
 	UV = UV * uv1_scale.xy + uv1_offset.xy;
@@ -44,12 +44,12 @@ void vertex() {
 	// instancji w przestrzeni widoku), nie cały MultiMesh komórki
 	if (groundcover && groundcover_fade_end > 0.0 && length((MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz) > groundcover_fade_end)
 		VERTEX = vec3(0.0);
-}
+%s}
 
 void fragment() {
 	vec4 t = has_tex ? texture(tex_albedo, UV) : vec4(1.0);
 	vec3 glow = has_glow ? texture(tex_glow, UV).rgb : vec3(0.0);
-	vec3 shaded = mw_to_scene(t.rgb * v_shaded + glow);
+%s	vec3 shaded = mw_to_scene(t.rgb * v_shaded + glow);
 	vec3 lit = mw_to_scene(t.rgb * v_lit + glow);
 	%s%s
 }
@@ -88,6 +88,66 @@ void light() {
 }
 """
 
+## Dodatkowe tekstury NiTexturingProperty i mapa otoczenia NiTextureEffect (objects.vert / objects.frag OpenMW):
+## dark (× przed testem alfa), detail (× 2), decal (mieszana alfą), env – mapa sferyczna dodawana po oświetleniu
+## (np. szklane i hebanowe zbroje), z odchyleniem i jasnością z bump oraz maską gloss. Tylko w wariantach materiałów,
+## które je mają (opcja „maps”: lista po przecinku; „2”–„4” – zestaw UV: UV2, CUSTOM0.xy, CUSTOM0.zw; „c” – bez powtarzania).
+static func _maps_code(maps: String) -> Array:
+	if maps.is_empty():
+		return ["", "", ""]
+	var uv := {}
+	var decl := ""
+	var vert := ""
+	for m in maps.split(","):
+		var name := m.trim_suffix("c").rstrip("234")
+		uv[name] = "UV"
+		if m.contains("2"):
+			uv[name] = "UV2"
+		elif m.contains("3"):
+			uv[name] = "uv34.xy"
+		elif m.contains("4"):
+			uv[name] = "uv34.zw"
+		if name != "glow":
+			decl += "uniform sampler2D tex_%s : filter_linear_mipmap, %s;\n" % [name, "repeat_disable" if m.ends_with("c") else "repeat_enable"]
+	if "uv34.xy" in uv.values() or "uv34.zw" in uv.values():
+		decl += "varying vec4 uv34;\n"
+		vert = "\tuv34 = CUSTOM0;\n"
+	var frag := ""
+	if uv.has("glow"):
+		frag += "\tglow = texture(tex_glow, %s).rgb;\n" % uv.glow
+	if uv.has("dark"):
+		frag += "\tt *= texture(tex_dark, %s);\n" % uv.dark
+	if uv.has("detail"):
+		frag += "\tt.rgb *= texture(tex_detail, %s).rgb * 2.0;\n" % uv.detail
+	if uv.has("decal"):
+		frag += "\tvec4 dec = texture(tex_decal, %s);\n\tt.rgb = mix(t.rgb, dec.rgb, clamp(dec.a * v_alpha, 0.0, 1.0));\n" % uv.decal
+	if uv.has("env"):
+		decl += "varying vec2 env_uv;\nuniform vec4 bump_matrix = vec4(1.0, 0.0, 0.0, 1.0);\nuniform vec2 env_luma = vec2(0.0, 1.0);\n"
+		vert += "\tvec3 ev = normalize((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);\n" \
+			+ "\tvec3 er = reflect(ev, normalize(MODELVIEW_NORMAL_MATRIX * NORMAL));\n" \
+			+ "\tenv_uv = er.xy / (2.0 * sqrt(er.x * er.x + er.y * er.y + (er.z + 1.0) * (er.z + 1.0))) + vec2(0.5);\n"
+		frag += "\tvec2 euv = env_uv;\n\tvec3 env_k = vec3(1.0);\n"
+		if uv.has("bump"):
+			frag += "\tvec4 bmp = texture(tex_bump, %s);\n" % uv.bump \
+				+ "\teuv += vec2(dot(bmp.rg, bump_matrix.xy), dot(bmp.rg, bump_matrix.zw));\n" \
+				+ "\tenv_k *= clamp(bmp.b * env_luma.x + env_luma.y, 0.0, 1.0);\n"
+		if uv.has("gloss"):
+			frag += "\tenv_k *= texture(tex_gloss, %s).rgb;\n" % uv.gloss
+		frag += "\tglow += texture(tex_env, euv).rgb * env_k;\n"
+	return [decl, vert, frag]
+
+## Opcja „maps” materiału (MWModelCache.attach_maps: meta mw_maps {slot: {tex, uv2, …}}).
+static func maps_key(bm: BaseMaterial3D) -> String:
+	if not bm.has_meta("mw_maps"):
+		return ""
+	var out := PackedStringArray()
+	var maps: Dictionary = bm.get_meta("mw_maps")
+	for slot in ["glow", "dark", "detail", "decal", "env", "bump", "gloss"]:
+		if maps.has(slot) and (slot not in ["bump", "gloss"] or maps.has("env")):
+			var k := int(maps[slot].get("uv", 0))
+			out.append(slot + (str(k + 1) if k > 0 else "") + ("c" if bool(maps[slot].get("clamp", false)) else ""))
+	return ",".join(out)
+
 ## Billboardy jak kod materiału standardowego Godota (BaseMaterial3D::_update_shader): 1 – BILLBOARD_ENABLED,
 ## 2 – BILLBOARD_FIXED_Y, 3 – BILLBOARD_PARTICLES (obrót z INSTANCE_CUSTOM.x); skala węzła zachowana
 ## (billboard_keep_scale – BillboardCallback OpenMW). mw_model / mw_nmat – przekształcenie do świata po obrocie.
@@ -114,7 +174,7 @@ static var _shaders := {}
 
 ## Opcje wariantu (poza trybem alfa, stroną i mgłą) – domyślne jak materiał z konwertera.
 const DEFAULT_OPTS := {"unshaded": false, "billboard": 0, "keep_scale": true, "blend": "", "depth": "",
-	"no_depth_test": false, "filter": "filter_linear_mipmap", "repeat": true, "fog_off": false}
+	"no_depth_test": false, "filter": "filter_linear_mipmap", "repeat": true, "fog_off": false, "maps": ""}
 
 static func _opts(o: Dictionary) -> Dictionary:
 	var r := DEFAULT_OPTS.duplicate()
@@ -175,8 +235,9 @@ static func shader_code(alpha: String, cull: String, fog_effect: bool, opts := {
 	var sampler := "%s, %s" % [String(o.filter), "repeat_enable" if o.repeat else "repeat_disable"]
 	# pierwsza osoba (MWFirstPerson: fp_clip / fp_fov – jak use_z_clip_scale / use_fov_override w BaseMaterial3D)
 	const FP := preload("res://scripts/mw/mw_first_person.gd")
-	return SHADER_TEMPLATE % [", ".join(modes), sampler, FP.SHADER_UNIFORMS, FP.SHADER_VERTEX,
-		_billboard_code(int(o.billboard), bool(o.keep_scale)), VERTEX_UNLIT if unshaded else VERTEX_LIT,
+	var mc := _maps_code(String(o.maps))
+	return SHADER_TEMPLATE % [", ".join(modes), sampler, FP.SHADER_UNIFORMS, mc[0], FP.SHADER_VERTEX,
+		_billboard_code(int(o.billboard), bool(o.keep_scale)), VERTEX_UNLIT if unshaded else VERTEX_LIT, mc[1], mc[2],
 		out, at, "" if unshaded else LIGHT_FUNC]
 
 static func shader(alpha: String, cull: String, fog_effect: bool, opts := {}) -> Shader:
@@ -249,6 +310,7 @@ static func variant_of(bm: BaseMaterial3D, unshaded: bool) -> Dictionary:
 	o.repeat = bm.texture_repeat
 	if bm.disable_fog:
 		o.fog_off = true
+	o.maps = maps_key(bm)
 	return {"alpha": alpha, "cull": cull, "opts": o}
 
 ## Odmiany używane przez modele gry (przegląd 7369 modeli danych gry, 2026-12-23): [alfa, strona, opcje].
@@ -276,6 +338,13 @@ static func _finish(sm: ShaderMaterial, bm: BaseMaterial3D, v: Dictionary) -> vo
 	if bm.albedo_texture != null:
 		sm.set_shader_parameter("tex_albedo", bm.albedo_texture)
 		sm.set_shader_parameter("has_tex", true)
+	if not String((v.opts as Dictionary).get("maps", "")).is_empty():
+		var maps: Dictionary = bm.get_meta("mw_maps")
+		for slot in maps:
+			sm.set_shader_parameter("tex_" + String(slot), maps[slot].tex)
+		if maps.has("bump"):
+			sm.set_shader_parameter("bump_matrix", maps.bump.get("matrix", Vector4(1, 0, 0, 1)))
+			sm.set_shader_parameter("env_luma", maps.bump.get("luma", Vector2(0, 1)))
 	sm.set_shader_parameter("uv1_scale", bm.uv1_scale)
 	sm.set_shader_parameter("uv1_offset", bm.uv1_offset)
 	sm.set_shader_parameter("alpha_ref", bm.alpha_scissor_threshold)

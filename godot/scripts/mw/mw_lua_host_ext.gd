@@ -2251,7 +2251,7 @@ func _camera_op(op: String, args: Array) -> Variant:
 					# aktorzy i teren – klasy ciał portu (_ray_class) wykluczane z zapytań kamery
 					camera_collision_type = int(v)
 					cam.set_collision_classes(camera_collision_type, func(co): return int(_ray_class(co)[0]))
-					var mask := 0xFFFFFFFF
+					var mask := 0xFFFFFFFF & ~MWCoords.LAYER_ITEM
 					if (camera_collision_type & 128) == 0:
 						mask &= ~MWCoords.LAYER_VISUAL_ONLY
 					if (camera_collision_type & 64) == 0:
@@ -2505,7 +2505,7 @@ func _lock_op(op: String, args: Array) -> Variant:
 		e["locked"] = true
 		main.state.ref_changed.emit(sid)
 	else:
-		if not main.state.is_locked(sid, base):
+		if not main.state.is_locked(sid, host._ref_extra(sid)):
 			return null
 		var e2: Dictionary = main.state._entry(sid)
 		e2["lock"] = -cur
@@ -2863,9 +2863,28 @@ func _ensure_aid(e: Dictionary) -> String:
 		main.state.created_next = int(main.state.created_next) + 1
 	return String(e.aid)
 
+## ActiveSpells::addSpell odkłada czar do mQueue – activeSpells pokazuje go dopiero po ActiveSpells::update (następna
+## klatka). Skrypty na tym polegają: Tamriel Data uznaje czary aktora widoczne przy pierwszym spotkaniu za stare, więc
+## czar dodany nowemu stworzeniu w tej samej klatce (Wabbajack) nigdy by się nie skończył. {aid: klatka dodania}
+var _queued := {}
+
+func _is_queued(e: Dictionary) -> bool:
+	if _queued.is_empty() or not _queued.has(e.get("aid", "")):
+		return false
+	if int(_queued[e.aid]) == Engine.get_process_frames():
+		return true
+	_queued.erase(e.aid)
+	return false
+
 func _spells_op(op: String, args: Array) -> Variant:
 	var f: Dictionary = host._fighter(String(args[0]))
 	if f.is_empty():
+		# aktor usunięty ze świata (przywołanie po czasie, remove): OpenMW ma jeszcze jego Ptr – puste magazyny czarów
+		# (typ sprawdza warstwa Lua: checkType)
+		match op:
+			"spells.list", "active.list": return []
+			"active.isActive", "spells.canUsePower": return false
+			"active.remove", "active.add", "spells.selected", "spells.selectedItem": return null
 		return host._err("Actor expected")
 	match op:
 		"spells.list": return _spell_list(f)
@@ -2931,6 +2950,8 @@ func _spells_op(op: String, args: Array) -> Variant:
 			var out := []
 			if main.magic != null:
 				for e in main.magic.all_active(f):
+					if _is_queued(e):
+						continue
 					_ensure_aid(e)
 					var en := _active_entry(e)
 					if en.equipment:
@@ -2942,7 +2963,7 @@ func _spells_op(op: String, args: Array) -> Variant:
 			var key := String(args[1]).to_lower()
 			if main.magic != null:
 				for e in main.magic.all_active(f):
-					if String(e.get("id", "")).to_lower() == key:
+					if String(e.get("id", "")).to_lower() == key and not _is_queued(e):
 						return true
 			return false
 		"active.remove":
@@ -3029,7 +3050,7 @@ func _spells_op(op: String, args: Array) -> Variant:
 				act[i]["temporary"] = true
 				if String(o.get("item", "")) != "":
 					act[i]["item_sid"] = String(o.item)
-				_ensure_aid(act[i])
+				_queued[_ensure_aid(act[i])] = Engine.get_process_frames()
 			return null
 	return NOPE
 

@@ -15,7 +15,8 @@ extends RefCounted
 const TYPE_OF := {"NPC_": "NPC", "CREA": "Creature", "ARMO": "Armor", "BOOK": "Book", "CLOT": "Clothing",
 	"INGR": "Ingredient", "LIGH": "Light", "MISC": "Miscellaneous", "ALCH": "Potion", "WEAP": "Weapon",
 	"APPA": "Apparatus", "LOCK": "Lockpick", "PROB": "Probe", "REPA": "Repair", "CONT": "Container", "DOOR": "Door",
-	"ACTI": "Activator", "STAT": "Static", "LEVC": "LevelledCreature"}
+	"ACTI": "Activator", "STAT": "Static", "LEVC": "LevelledCreature",
+	"BODY": "BodyPart"}      # część ciała jako referencja: obiekt bez typu Lua (o.type == nil)
 const KIND_TYPE := {"weapon": "Weapon", "armor": "Armor", "clothing": "Clothing", "book": "Book",
 	"misc": "Miscellaneous", "apparatus": "Apparatus", "lockpick": "Lockpick", "probe": "Probe", "repair": "Repair",
 	"light": "Light", "potion": "Potion", "ingredient": "Ingredient"}
@@ -35,6 +36,7 @@ var paused_tags := {}
 var _nodes := {}                   # sid → węzeł referencji (wczytane komórki)
 var _node_cell := {}               # sid → klucz komórki
 var _active := {}                  # sid → typ Lua: obiekty zgłoszone jako dodane do sceny
+var _active_version := 0           # zmiana składu sceny → odświeżenie żywych list Lua (api.lua refreshLists)
 var _dirty := true
 var _next_lua := 1
 var loose := {}                    # lua#N → {"base", "count", "deleted"}
@@ -125,6 +127,7 @@ func reload_all_scripts() -> void:
 	setup(_setup_args[0], _setup_args[1], rs, _setup_args[3])
 	_setup_args = keep
 	_active.clear()
+	_active_version += 1
 	_scene_version = -1
 	_dirty = true
 	_scene_version = -1
@@ -343,6 +346,7 @@ func _reset_world_tracking() -> void:
 	sim_time_scale = 1.0
 	Engine.time_scale = 1.0
 	_active.clear()
+	_active_version += 1
 	_dirty = true
 	_scene_version = -1
 	_player_set = false
@@ -375,10 +379,12 @@ func sync_scene() -> void:
 	for sid in _active.keys():
 		if not now.has(sid):
 			_active.erase(sid)
+			_active_version += 1
 			runtime.object_removed(_alias(sid))
 	for sid in now:
 		if not _active.has(sid):
 			_active[sid] = _type_of(sid)
+			_active_version += 1
 			var base := String(_nodes[sid].get_meta("mw_base", "")).to_lower()
 			runtime.object_added(_alias(sid), _type_of_base(base), base)
 
@@ -926,7 +932,7 @@ func lua_call(op: String, args: Array) -> Variant:
 				on.set_meta("mw_extra", main.state.owned_extra(String(args[0]), main.interaction.extra_of(on)))
 			return null
 		"lockable.isLocked":
-			return main.state.is_locked(String(args[0]), int(_ref_extra(String(args[0])).get("lock_level", 0)))
+			return main.state.is_locked(String(args[0]), _ref_extra(String(args[0])))
 		"lockable.key", "lockable.trap":
 			var ex := _ref_extra(String(args[0]))
 			if op == "lockable.trap":
@@ -988,6 +994,7 @@ func lua_call(op: String, args: Array) -> Variant:
 			_activate_by(String(args[0]), String(args[1]))
 			return null
 		"world.createObject": return _create_object(String(args[0]), int(args[1]))
+		"lists.version": return _active_version
 		"world.activeActors": return _active_actors()
 		"inv.items": return _inv_list(String(args[0]), args[1] if args.size() > 1 else null)
 		"inv.countOf": return _inv_count(String(args[0]), String(args[1]))

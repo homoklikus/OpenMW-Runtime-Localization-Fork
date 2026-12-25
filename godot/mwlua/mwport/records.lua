@@ -259,8 +259,12 @@ local function fieldGet(desc, raw, recType)
         local out = {}
         for i, e in ipairs(v or {}) do
             -- składnik: puste pozycje (z openmw.content) są pomijane – luka w tabeli
-            if recType ~= 'Ingredient' or (tonumber(e.effect) or -1) >= 0 then
+            -- (indeks = miejsce w IRDT; „slot” w danych, gdy przed efektem jest puste miejsce)
+            if recType ~= 'Ingredient' then
                 out[i] = setmetatable({ _f = effectToLua(e, i) }, EffectParamsMT)
+            elseif (tonumber(e.effect) or -1) >= 0 then
+                local at = (tonumber(e.slot) or i - 1) + 1
+                out[at] = setmetatable({ _f = effectToLua(e, at) }, EffectParamsMT)
             end
         end
         return out

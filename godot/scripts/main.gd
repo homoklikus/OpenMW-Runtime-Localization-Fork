@@ -2222,7 +2222,11 @@ func _update_magic(dt: float) -> void:
 			magic.tick(fa, dt)
 			if not is_instance_valid(n):
 				continue
-		if _pf: _ps.tick += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
+		if _pf:
+			if Time.get_ticks_usec() - _t0 > 5000:
+				perf_add("magic.slow(%s)" % n.get_meta("mw_base", ""), (Time.get_ticks_usec() - _t0) / 1000.0)
+			_ps.tick += Time.get_ticks_usec() - _t0
+			_t0 = Time.get_ticks_usec()
 		magic.apply_movement(fa, n)
 		if _pf: _ps.move += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
 		# Actors::update: updateDrowning tylko dla NPC (isNpc) – stworzenia (np. błotne kraby pod wodą) nie toną
@@ -4601,7 +4605,7 @@ func drop_item(id: String, count: int, screen = null) -> String:
 	else:
 		var at: Vector3 = player.global_position + Vector3(0, 20.0 / MWCoords.UNITS_PER_METER, 0)
 		var q := PhysicsRayQueryParameters3D.create(at, at - Vector3(0, 1000000.0 / MWCoords.UNITS_PER_METER, 0))
-		q.collision_mask = MWCoords.MASK_WORLD
+		q.collision_mask = MWCoords.MASK_RENDER
 		q.exclude = [player.get_rid()]
 		var down := player.get_world_3d().direct_space_state.intersect_ray(q)
 		if not down.is_empty():
@@ -4627,7 +4631,7 @@ func cursor_place_hit(screen: Vector2) -> Dictionary:
 	var excl: Array[RID] = [player.get_rid()]
 	for i in 8:
 		var q := PhysicsRayQueryParameters3D.create(from, to)
-		q.collision_mask = MWCoords.MASK_WORLD
+		q.collision_mask = MWCoords.MASK_RENDER
 		q.exclude = excl
 		var hit := space.intersect_ray(q)
 		if hit.is_empty():
@@ -4657,7 +4661,7 @@ func gui_focus_object(screen: Vector2) -> Node:
 	var depth := maxf(dir.dot(-cam.global_transform.basis.z), 0.05)
 	var to := from + dir * ((units / MWCoords.UNITS_PER_METER + cam_dist) / depth)
 	var q := PhysicsRayQueryParameters3D.create(from, to)
-	q.collision_mask = MWCoords.MASK_WORLD
+	q.collision_mask = MWCoords.MASK_RENDER
 	q.exclude = [player.get_rid()]
 	var hit := player.get_world_3d().direct_space_state.intersect_ray(q)
 	if hit.is_empty():
@@ -4700,6 +4704,7 @@ func travel(dest: Dictionary) -> void:
 		if navmesh != null:
 			navmesh.clear_cell(key)           # siatka komórki z mapy (wcześniej zostawała po przejściu/teleporcie)
 	loaded.clear()
+	models.trim()
 	var t: Transform3D = dest["transform"]
 	if String(dest.get("cell_key", "")) != "":
 		interior = String(dest["cell_name"])
@@ -5001,6 +5006,7 @@ func _unload_cell(key: String) -> void:
 	else:
 		loaded[key].queue_free()
 	loaded.erase(key)
+	models.trim()
 	if navmesh != null:
 		navmesh.clear_cell(key)
 

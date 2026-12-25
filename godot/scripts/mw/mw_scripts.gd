@@ -1159,7 +1159,7 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 			var t7 := _target(ref, c)
 			if not t7.is_empty():
 				var base7 := int(game.interaction.extra_of(t7.node).get("lock_level", 0)) if t7.get("node") != null else 0
-				if state.is_locked(String(t7.sid), base7):
+				if state.is_locked(String(t7.sid), game.interaction.extra_of(t7.node) if t7.get("node") != null else {}):
 					state.unlock(String(t7.sid), base7)
 			return null
 		# --- przedmioty

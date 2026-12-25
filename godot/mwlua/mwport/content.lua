@@ -144,13 +144,23 @@ local function ingRaw(key)
     local raw = getRaw('Ingredient', key)
     if raw == nil then error('Record no longer exists', 0) end
     local list = {}
-    for i = 1, 4 do list[i] = (raw.effects or {})[i] or ING_BLANK end
+    for i = 1, 4 do list[i] = ING_BLANK end
+    for i, e in ipairs(raw.effects or {}) do
+        local at = (tonumber(e.slot) or i - 1) + 1
+        if at >= 1 and at <= 4 and (tonumber(e.effect) or -1) >= 0 then list[at] = e end
+    end
     return raw, list
 end
 local function ingPut(key, raw, list)
-    -- port trzyma listę bez pustych pozycji na końcu
-    while #list > 0 and (tonumber(list[#list].effect) or -1) < 0 do list[#list] = nil end
-    raw.effects = list
+    -- port trzyma listę bez pustych pozycji, z miejscem w IRDT w polu slot (jak konwerter)
+    local out = {}
+    for i = 1, 4 do
+        local e = list[i]
+        if (tonumber(e.effect) or -1) >= 0 then
+            out[#out + 1] = { effect = e.effect, skill = e.skill, attribute = e.attribute, slot = #out ~= i - 1 and i - 1 or nil }
+        end
+    end
+    raw.effects = out
     putRaw('Ingredient', key, raw)
 end
 -- setFromTable: tylko podane pola; nieznany efekt/atrybut/umiejętność – puste
