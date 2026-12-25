@@ -119,7 +119,7 @@ Przeniesione pliki OpenMW (dane, nie kod):
 
 ## Domyślne wartości pogody (dołączone)
 
-* `godot/data/openmw_fallback_defaults.json` – wartości `fallback=Weather_*`, `Water_*`, `Moons_*` z pliku
+* `godot/data/openmw_fallback_defaults.json` – wartości `fallback=Weather_*`, `Water_*`, `Moons_*`, `Blood_*` z pliku
   `files/openmw.cfg` OpenMW (liczby, kolory i nazwy tekstur, bez tekstów gry); GPL-3.0 jak OpenMW i ten projekt.
   Używane tylko, gdy w Morrowind.ini / openmw.cfg gracza brakuje klucza. Tekstur nieba nie dołączamy – konwerter
   bierze je z instalacji gracza (`textures/tx_sky_*`, `tx_sun_*`).

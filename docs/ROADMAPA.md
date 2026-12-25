@@ -1,4 +1,4 @@
-# Roadmapa portu OpenMWGodot (stan: 2026-12-23, etap 10 – zamknięty; etap 11: 11A i 11B – zamknięte, 11C – czeka na duże mody; audyt 2026-12 – zrobiony)
+# Roadmapa portu OpenMWGodot (stan: 2026-12-24, etap 10 – zamknięty; etap 11: 11A i 11B – zamknięte, 11C – czeka na duże mody; audyt 2026-12 – części 1 i 2 zrobione)
 
 Podstawa: `AUDYT-ETAP10.md`, `INWENTARYZACJA-OPENMW.md`. Zasada każdego kroku: przeniesienie z kodu OpenMW 0.51,
 test w `tools/run_tests.sh`, weryfikacja przez moduł MCP (OpenMW RLF) tam, gdzie da się porównać z OpenMW,
@@ -226,7 +226,20 @@ z `openmw.menu`, własne efekty magiczne z `openmw.content`, komórki poza scen�
 
 Walka AI z kodu OpenMW, ruch stworzeń z animacji, odradzanie, stałe zaklęcia, śledzenie wzrokiem, skrzynia dowodów,
 kolizje usuniętych aktorów i zmienionej broni; 47 nowych przypadków porównań. Baza użytkownika w wersji 32
-(ponowny eksport 2026-12-23). Otwarte różnice: `AUDYT-2026-12.md` § 4.
+(ponowny eksport 2026-12-23).
+
+Część 2 (2026-12-24, `AUDYT-2026-12.md` § 6–12): ruch 45 stworzeń z dokładnością do 3,6 %, trasy AI i osiągalność (96 %
+zgodnych), obrażenia wręcz i zamach NPC przy włączonym Lua, nawigacja gotowa przed odsłonięciem świata (pamięć na
+dysku), `NightDaySwitch` / `HerbalismSwitch`, usta i mruganie, oświetlenie cząstek pogody, porównania z ziarnem i
+testami statystycznymi, spis 483 ustawień (`USTAWIENIA-OPENMW.md`). Eksport świata 33.
+
+Część 3 (2026-12-25, § 6 pkt 8–14): szansa trafienia i obrażenia stworzeń, kondycja NPC w ruchu, stworzenia stojące
+w miejscu przy ataku, gracz i aktorzy na głowach innych. Pełny przebieg regresji: 227 kroków zaliczonych.
+
+Zostaje:
+1. Ponowny eksport bazy użytkownika do wersji 33.
+2. Śnieg: duże płatki tuż przed kamerą (w OpenMW ich nie ma).
+3. Ustawienia OpenMW bez odpowiednika – według potrzeb, z listy C i D spisu.
 
 ## 5. Optymalizacja (na końcu – rozpoczęta)
 

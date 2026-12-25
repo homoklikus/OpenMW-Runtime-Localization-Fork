@@ -1022,3 +1022,23 @@ na VM biblioteka GDExtension nie wczytuje się (glibc 2.38), sonda działa na ś
 7. Tribunal/Bloodmoon (wilkołactwo i pozostałe).
 
 Każdy krok kończy się porównaniem z OpenMW (sondy MCP, gdy będzie ekran X) i aktualizacją tej listy.
+
+## Uzupełnienie po audycie 2026-12, część 2 (2026-12-24)
+
+| Funkcja OpenMW | Status | Szczegóły |
+|---|---|---|
+| Ruch z animacji (`Animation::runAnimation`) | Zweryfikowane | droga liczona dokładnie, niezależnie od fps; `det_creature_motion`: 45 stworzeń, mediana 0,3 %, najwięcej 3,6 % |
+| Krzywe kwadratowe, TBC i kąty Eulera (`nifkey.hpp`) | Zaimplementowane | konwerter próbkuje co 1/30 s; test_nif |
+| `NiSwitchNode`: NightDaySwitch, HerbalismSwitch | Zweryfikowane | `mw_switch_nodes.gd`; `switches` |
+| Ruch ust i mruganie (`HeadAnimationTime`) | Zaimplementowane | `mw_head_anim.gd`; test_head_anim, sprawdzone na danych gry |
+| Oczekiwanie na nawigację przy wczytywaniu (`Navigator::wait`) | Zaimplementowane | do 8 s pod ekranem wczytywania, pamięć siatek na dysku (`user://navmesh_cache`, do 512 MB) |
+| AiCombat: obrót i gotowość do ciosu, siła ciosu NPC | Zweryfikowane | `npc_brawl`, `ctl_melee_damage_dist` – statystycznie zgodne |
+| Trafienie wręcz przez Lua (`combat/local.lua`), krew z `[Blood]` | Zweryfikowane | test_lua_combat, `npc_brawl` |
+| `addScript` na nowym obiekcie, zapis skryptów nieaktywnych | Zaimplementowane | test_lua_api |
+| Oświetlenie cząstek pogody (`simpleLighting`, stała normalna) | Zweryfikowane (obraz) | burza popiołu i zaraza zgodne; śnieg – otwarta różnica |
+| Pula pisowni `RefId` | Zweryfikowane | `refids.py`, eksport świata 33 |
+| `Creature::evaluateHit`, `Creature::hit` (atrybut „walka”, bez mnożnika za powalenie, dwunożne bez broni) | Zweryfikowane | szczur, cliff racer, fabrykant – trafienia i zdrowie zgodne statystycznie; ciosy dwunożnych tylko test_combat |
+| Kondycja aktorów w ruchu (`CharacterController::update`) | Zweryfikowane | test_audit_mechanics, kondycja walczącego NPC zgodna |
+| `ActorTracer::findGround`, aktor na aktorze (`MovementSolver`) | Zaimplementowane | test_actor_stack, test_audit_mechanics |
+| `GetArmorType`, `DropSoulGem`, `RepairedOnMe`, `SkipAnim`, `ReloadLua` | Zaimplementowane | test_mwscript_functions |
+| Ustawienia (`settings-default.cfg`, 483) | Spis | `USTAWIENIA-OPENMW.md` |

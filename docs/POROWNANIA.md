@@ -38,3 +38,18 @@ sprawdzamy liczbowo (np. `openmw_remiros_compare`, porównania rekordów).
 * Diagnostyka portu: `MWGODOT_TRACE=id,id` – co 0,5 s położenie, pakiety AI i zderzenia aktorów o tych rekordach;
   `MWGODOT_STALL_DUMP=s` – utrata zdrowia gracza, przyczyna długiej pauzy i zrzut stosu przy zawieszeniu.
 * Przypadki losowe (walka, ucieczka, efekty z losową wielkością) porównuje się rozkładem, nie wartość po wartości.
+
+## Narzędzia części 2 audytu (2026-12-24)
+
+* **Ziarno i powtórzenia**: `lua_compare.py … --seed N`, `--runs N` (N przebiegów z ziarnami 1…N i statystyka);
+  `RUNS=8 mwscript_case.sh PRZYPADEK.json stats [ekran]`; port: `--seed=N`.
+* `tools/compare_stats.py --a … --b …` – pola stałe porównywane wprost, losowe testem permutacyjnym (średnia i rozkład,
+  poprawka Holma), z podaną najmniejszą wykrywalną różnicą. W OpenMW ziarno nie zmienia wszystkiego: np. broń z list
+  losowych strażników jest za każdym razem ta sama – takie źródła losu trzeba wyrównać w sondzie.
+* `tools/compare_routes.py omw.log godot.log` – wynik `det_routes`: osiągalność, długość tras, przejazdy.
+* `tools/visual_compare.py shots|omw|port|compare` – te same ujęcia w obu silnikach, metryki liczbowe. Gracz staje poza
+  kadrem (OpenMW rysuje jego ciało także przy kamerze statycznej). Pogodę z cząstkami porównywać po kilku zrzutach.
+* `godot/tools/long_session.gd` – długa sesja (wnętrza, rozmowy, podróże, walka, czary, zapis i odczyt) z pomiarem każdej
+  klatki i sprawdzeniem stanu po odczycie.
+* Przypadki Lua: `det_creature_motion`, `det_creature_fly`, `det_routes`, `npc_brawl`, `held_lights`, `inv_stacks`,
+  `switches`, `alt_npc_ai`, `alt_save_load`, `alt_sound`. MWScript: `det_travel_start`.
