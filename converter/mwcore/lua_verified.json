@@ -431,6 +431,88 @@
     "tools/lua_compare/cases/skillmult_uncapped.json (OpenMW 0.51.0 = OpenMWGodot)",
     "tools/lua_mod_api_usage.py: api_ready = true"
    ]
+  },
+  {
+   "name": "Tamriel Data",
+   "source": "https://www.nexusmods.com/morrowind/mods/44537",
+   "version": "26.08",
+   "verified": "2026-12-25",
+   "layer": "00 Data Files",
+   "files": {
+    "tamriel_data.omwscripts": "468251f4f9f23eab9a97e2bfcd9de9c979ba9b4a3d2d8095e3a6317931a8ef45",
+    "scripts/tamrieldata/player_restrict_equipment.lua": "354f59d4feebf0f4ea40888a5616d4307b2f66b9d4c67b77e5d9b367a7d12d58",
+    "scripts/tamrieldata/global_summons.lua": "2a7039661f5e545d15e1404d57d6e528f4aa275939a92f88ce989d3cdf1f4012",
+    "scripts/tamrieldata/global.lua": "ea94297c639aa50b6750f1fd34d7be9bc6f8c2e9fdc815ab5bf730d6415a09a8",
+    "scripts/tamrieldata/global_magic_passwall.lua": "0f01b497dd1e47560f54ca1ef9cb5df0b75ab087a2b243d7a34faa92cf98b1f7",
+    "scripts/tamrieldata/menu_version_warning.lua": "c5345b078ac0a6a24b54540ec1d2d32f68d89790f2a067d6801b6c33800fba89",
+    "scripts/tamrieldata/global_miscspells.lua": "82248d7f8cee057635ef8b59081037a43519aa2d62d55a41835b4c93d51f73af",
+    "scripts/tamrieldata/global_restrict_equipment.lua": "e2efc934ef0a921bb2d2a1ca231d7680a6b88c4abcb626c55d49af139e41dcd5",
+    "scripts/tamrieldata/menu_settings.lua": "e1e7040122275c1c694d28c33db63d9b829980edab944df73490e46b1c221cc6",
+    "scripts/tamrieldata/player.lua": "ff8aae0866b7122abdf65c0ddca68a4fb1a0d6014ef4cfe84f0b18860b87d0ef",
+    "scripts/tamrieldata/load_magic.lua": "98371f22cda4ea088bcda690edce411ee4473e7d0f2ff5c48f5ec7d6eb666c92",
+    "scripts/tamrieldata/actor_magic.lua": "c7d6313dd7ceed4a462eefd0a8221e4b6a99677e4d01c0277c18dffd09c4df87",
+    "scripts/tamrieldata/global_mwscript_variable.lua": "8aa44af6fb40aa5ad0efd9c7d74a90399e151c62f9065fbce3da3a07ee4374c3",
+    "scripts/tamrieldata/player_magic.lua": "2c52915ad0cb76bdc9bd56a18e8cf18af739a0a1dc9222d67c1ce3981a2d7833",
+    "scripts/tamrieldata/global_magic.lua": "5a0c3b8d5c3fc891e5eedbeadeb5d0942a69768c1ba9de34196eed5f648c0566",
+    "scripts/tamrieldata/player_magic_passwall.lua": "f510ce5501142200fd3669a13275cb6a3fc1c7f0ff8ca78829309be60609c35d",
+    "scripts/tamrieldata/lib/actor_summons.lua": "b49cda00737a31ec11152191f4facca28d057a66582fa3043c5fb555df15b293",
+    "scripts/tamrieldata/lib/actor_magic_blink.lua": "45fbeed51afa6327eb9597383cf160cdb595f39a5422315fdba0b55b7fac8aa3",
+    "scripts/tamrieldata/lib/player_magic_passwall.lua": "a005cbeef2cf3058998319eb4543e33f15c09579af34540435c317d101128b7d",
+    "scripts/tamrieldata/lib/container_banish.lua": "0ebb068b881100573bbc21655d17044396826fa08dd94ca88b09b48c527c9218",
+    "scripts/tamrieldata/utils/feature_data.lua": "badedcd759c1ba624da93ed72c092b18decc891542cfe32a44fe16ec6dac9cd7",
+    "scripts/tamrieldata/utils/menu_popup.lua": "00cb8b1612e61b93389c38e67fa4fb9abe293480addc459477be4b86983c38f9",
+    "scripts/tamrieldata/utils/debug_logging.lua": "eed77421d7671c47e063199b19da863832b5821c22b205e7a052fca4d5d8ad79",
+    "scripts/tamrieldata/utils/version_check.lua": "41c5e12b3b7b955cc91b880496df792215bc2a2b341140dd49684c99701be2b9",
+    "mwse/mods/tamrieldata/magicdata.lua": "42380286b77406cb767316bf31ae343e60cfbb73959867dd3467a67f7a640e10"
+   },
+   "evidence": [
+    "tools/lua_compare/cases/tr_records.json (OpenMW 0.51.0 = OpenMWGodot, dane gry użytkownika)",
+    "tools/lua_compare/cases/tr_magic.json (OpenMW 0.51.0 = OpenMWGodot)",
+    "tools/lua_mod_api_usage.py",
+    "znany błąd moda (także w OpenMW): Weapon/Armor Resartus – „record” nil, poprawione w wersji z Tamriel Rebuilt 26.11.19"
+   ],
+   "not_covered": "bez osobnego porównania: Passwall (rzut z celowaniem w ścianę), strongholds.lua, firemothcomp.lua"
+  },
+  {
+   "name": "Tamriel Rebuilt",
+   "source": "https://www.nexusmods.com/morrowind/mods/42145",
+   "version": "26.11.19",
+   "verified": "2026-12-25",
+   "layer": "00 Core (opcjonalnie 01 Faction Integration – bez skryptów)",
+   "files": {
+    "tamriel_data.omwscripts": "98c0b0c208d3e199eccece02d7cc3548f8c38dd21bbe2cd8fa9450ac4863c6ac",
+    "tamrielrebuilt.omwscripts": "c5ddb0c00ea906fd52122a17b64ae680c14001813da406b69112441a326644ab",
+    "scripts/tamrieldata/player_restrict_equipment.lua": "7896ee4e1baf880fbeeebb9a37e71f3e922b663e53dd85fb878c7b4bed35fe42",
+    "scripts/tamrieldata/global_summons.lua": "3d3b1f35853ad42da99a9168958b470e163a081267ab623c45a45fdeeb2ee669",
+    "scripts/tamrieldata/menu_version_warning.lua": "c5345b078ac0a6a24b54540ec1d2d32f68d89790f2a067d6801b6c33800fba89",
+    "scripts/tamrieldata/global_miscspells.lua": "af95d5f4f365ce7db031bc5f83a4a0f97a594af2155c335ff2c14817c0681030",
+    "scripts/tamrieldata/global_restrict_equipment.lua": "4b153b6c7a3977defce1a5f08e7da2ae37b7af0ec9cfbc2e7aef4abb54a3f0b1",
+    "scripts/tamrieldata/menu_settings.lua": "e1e7040122275c1c694d28c33db63d9b829980edab944df73490e46b1c221cc6",
+    "scripts/tamrieldata/load_magic.lua": "2693e7f014a572458eacff05f4378aaaa5594e68fc7756e873ceb3af0805984e",
+    "scripts/tamrieldata/actor_magic.lua": "5b195c15b604a1534d69f77ed4ff527402ecd8dab56a94bd6888619b8699a723",
+    "scripts/tamrieldata/global_mwscript_variable.lua": "8aa44af6fb40aa5ad0efd9c7d74a90399e151c62f9065fbce3da3a07ee4374c3",
+    "scripts/tamrieldata/player_magic.lua": "7395aae009aab05b20ef40bb6db070a262117a952ce401d03f601030f42a4414",
+    "scripts/tamrieldata/global_magic.lua": "ac2a8991fd5f31cbc22c6a2dcb2cdc3be88c284d7a3fa19541f6601e7b2d054d",
+    "scripts/tamrielrebuilt/firemothcomp.lua": "993bdf0ebc2910f50ee6c4b4bb816ac7b10cfe6ec5f941343dfab69735a92406",
+    "scripts/tamrielrebuilt/menu_settings.lua": "75770b4518faa0fb388940e1f5de51619d4fdbe2850c2693e37af782c8e7a829",
+    "scripts/tamrielrebuilt/strongholds.lua": "c5db344f355d99bd0f98907b0c1d83997f872d1a4f08a20c902747ca248a0670",
+    "scripts/tamrieldata/lib/actor_summons.lua": "b9567cb8d92158209c68c7f278c32956a17588f523ff0b3b6377b3116745e44b",
+    "scripts/tamrieldata/lib/actor_magic_blink.lua": "1755596657e2598d973a828bf6ac249d20dada507d31b622eea14016d158ed76",
+    "scripts/tamrieldata/lib/player_magic_passwall.lua": "a005cbeef2cf3058998319eb4543e33f15c09579af34540435c317d101128b7d",
+    "scripts/tamrieldata/lib/container_banish.lua": "0711f1fcf66bab2ad059b2212a7183341fd4cfbc12bf339cb0b4a14851e1c4c7",
+    "scripts/tamrieldata/utils/feature_data.lua": "badedcd759c1ba624da93ed72c092b18decc891542cfe32a44fe16ec6dac9cd7",
+    "scripts/tamrieldata/utils/menu_popup.lua": "00cb8b1612e61b93389c38e67fa4fb9abe293480addc459477be4b86983c38f9",
+    "scripts/tamrieldata/utils/debug_logging.lua": "eed77421d7671c47e063199b19da863832b5821c22b205e7a052fca4d5d8ad79",
+    "scripts/tamrieldata/utils/version_check.lua": "41c5e12b3b7b955cc91b880496df792215bc2a2b341140dd49684c99701be2b9",
+    "mwse/mods/tamrieldata/magicdata.lua": "78ad4c7266ccd2908608d832a8384efc463c1c012877433c19a591c4cfb3567d",
+    "mwse/mods/tamrielrebuilt/firemoth.lua": "ce1a02303d13b80cccb49ad75901f0355e3c456130760f805d1e342ccdd951c4"
+   },
+   "evidence": [
+    "tools/lua_compare/cases/tr_records.json (OpenMW 0.51.0 = OpenMWGodot, dane gry użytkownika)",
+    "tools/lua_compare/cases/tr_magic.json (OpenMW 0.51.0 = OpenMWGodot)",
+    "tools/lua_mod_api_usage.py"
+   ],
+   "not_covered": "bez osobnego porównania: Passwall (rzut z celowaniem w ścianę), strongholds.lua, firemothcomp.lua"
   }
  ]
 }

@@ -495,7 +495,7 @@ def decode_spell(rec, rid: str) -> dict:
 
 def decode_script(rec, rid: str) -> dict:
     from .mwscript import compile_script
-    src = (rec.get("SCTX") or b"").decode("cp1252", "replace")
+    src = (rec.get("SCTX") or b"").split(b"\0", 1)[0].decode("cp1252", "replace")
     c = compile_script(src, rid)
     o = {"id": rid, "locals": c["locals"], "body": c["body"], "functions": c["functions"], "text": src}
     if c["errors"]:

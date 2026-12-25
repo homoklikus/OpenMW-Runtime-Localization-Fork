@@ -147,3 +147,20 @@ def test_bundled_remiros_assets():
             assert v.exists(t.decode()), (m, t)
     credits = (flora.BUNDLED_GRASS / "CREDITS.md").read_text()
     assert "Remiros" in credits and "46733" in credits
+
+
+def test_height_at_equals_height_np():
+    """height_at (skalarnie, szybko) = height_np co do bitu – także na krawędziach kwadratów i poza LAND."""
+    import math
+    import types
+    import numpy as np
+    from mwconv import flora
+    rng = np.random.default_rng(1)
+    lands = {(x, y): (types.SimpleNamespace(heights=(rng.integers(-40, 400, (65, 65)) * 8).astype(np.float32), textures=None), {}, "")
+             for x in range(-1, 2) for y in range(-1, 2)}
+    t = flora.Terrain(lands)
+    p = rng.uniform(-1.5 * 8192, 2.5 * 8192, (4000, 2))
+    p[:500] = np.round(p[:500] / 128) * 128
+    for v, (x, y) in zip(t.height_np(p[:, 0], p[:, 1]), p.tolist()):
+        h = t.height_at(x, y)
+        assert (h is None and math.isnan(v)) or h == v

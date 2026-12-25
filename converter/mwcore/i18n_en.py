@@ -658,10 +658,10 @@ EN: dict[str, str] = {
         'Not supported: {v}',
     'Dodatkowe animacje (animations/): {v} plików':
         'Additional animations (animations/): {v} files',
-    'skrypty Lua OpenMW (.omwscripts) – port nie ma środowiska Lua':
-        'OpenMW Lua scripts (.omwscripts) – the port has no Lua runtime',
-    'pliki Lua w scripts/ – port nie ma środowiska Lua':
-        'Lua files in scripts/ – the port has no Lua runtime',
+    'skrypty Lua OpenMW (.omwscripts) – port uruchamia tylko sprawdzone wersje modów Lua':
+        'OpenMW Lua scripts (.omwscripts) – the port only runs verified versions of Lua mods',
+    'pliki Lua w scripts/ – port uruchamia tylko sprawdzone wersje modów Lua':
+        'Lua files in scripts/ – the port only runs verified versions of Lua mods',
     'MWSE (Lua i DLL dla Morrowind.exe) – nieobsługiwane także przez OpenMW':
         'MWSE (Lua and DLLs for Morrowind.exe) – not supported by OpenMW either',
     'MGE XE (shadery, daleki ląd MGE) – nieobsługiwane także przez OpenMW':
@@ -674,8 +674,8 @@ EN: dict[str, str] = {
         'mod {id}: unknown folder {root}',
     'Foldery dodatkowe moda (ładowane za folderem głównym):':
         'Additional mod folders (loaded after the main folder):',
-    'rekordy LUAL w pluginie (skrypty Lua OpenMW) – port nie ma środowiska Lua':
-        'LUAL records in a plugin (OpenMW Lua scripts) – the port has no Lua environment',
+    'rekordy LUAL w pluginie (skrypty Lua OpenMW) – port uruchamia tylko sprawdzone wersje modów Lua':
+        'LUAL records in a plugin (OpenMW Lua scripts) – the port only runs verified versions of Lua mods',
     ' [zablokowany]':
         ' [blocked]',
     'Mod wymaga mechanizmów, których port nie wykonuje – nie zostanie użyty (szczegóły po prawej).':

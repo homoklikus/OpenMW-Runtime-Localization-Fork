@@ -98,6 +98,7 @@ class Terrain:
     def __init__(self, lands: dict):
         self.lands = lands          # (x, y) → (Land, ltex_map, source)
         self._keys: dict = {}
+        self._hl: dict = {}         # (x, y) → wysokości jako listy (height_at: skalarnie, bez tablic jednoelementowych)
 
     def has_textures(self, cx: int, cy: int) -> bool:
         e = self.lands.get((cx, cy))
@@ -169,8 +170,37 @@ class Terrain:
         return out
 
     def height_at(self, wx: float, wy: float) -> Optional[float]:
-        v = float(self.height_np(np.array([wx]), np.array([wy]))[0])
-        return None if math.isnan(v) else v
+        """height_np dla jednego punktu (te same działania w float64 – wynik co do bitu; test_flora)."""
+        cx, cy = math.floor(wx / CELL), math.floor(wy / CELL)
+        k = (cx, cy)
+        if k in self._hl:
+            h = self._hl[k]
+        else:
+            a = self.heights(cx, cy)
+            if len(self._hl) > 64:              # komórka i sąsiedzi; bez trzymania całego świata w listach
+                self._hl.clear()
+            h = self._hl[k] = None if a is None else a.tolist()
+        if h is None:
+            return None
+        nx = (wx - cx * CELL) / CELL
+        ny = (wy - cy * CELL) / CELL
+        f = LAND_SIZE - 1
+        sx = min(max(int(nx * f), 0), f)
+        sy = min(max(int(ny * f), 0), f)
+        ex, ey = min(sx + 1, f), min(sy + 1, f)
+        r0 = h[sy]
+        h00 = r0[sx]
+        if sx == ex or sy == ey:
+            return h00
+        xp, yp = nx * f - sx, ny * f - sy
+        h10, h11, h01 = r0[ex], h[ey][ex], h[ey][sx]
+        if (sx + sy) & 1:
+            if (1.0 - yp) > xp:
+                return h00 + xp * (h10 - h00) + yp * (h01 - h00)
+            return h11 + (1.0 - xp) * (h01 - h11) + (1.0 - yp) * (h10 - h11)
+        if yp > xp:
+            return h00 + xp * (h11 - h01) + yp * (h01 - h00)
+        return h00 + xp * (h10 - h00) + yp * (h11 - h10)
 
     def slope_np(self, wx: np.ndarray, wy: np.ndarray) -> np.ndarray:
         d = CELL / (LAND_SIZE - 1)
@@ -543,7 +573,7 @@ def remiros_models(vfs) -> set:
 
 
 def export(world, vfs, cfg, out: Path, settings: Settings, keys: list, glb_of, log=print,
-           base_out: Optional[Path] = None) -> dict:
+           base_out: Optional[Path] = None, tick=None) -> dict:
     """Roślinność dla wybranych komórek zewnętrznych → world/flora/. Pomija pracę bez zmian (odcisk)."""
     t0 = time.perf_counter()
     s = settings.normalized()
@@ -609,6 +639,8 @@ def export(world, vfs, cfg, out: Path, settings: Settings, keys: list, glb_of, l
     stats = collections.Counter()
     counts_used = 0
     for k in ext:
+        if tick is not None:
+            tick()                          # anulowanie (pipeline._check_cancel)
         cx, cy = (int(v) for v in k[4:].split(","))
         items = []
         if gc is not None:

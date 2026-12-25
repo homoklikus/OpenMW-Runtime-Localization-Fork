@@ -8,6 +8,7 @@ import pytest
 from mwconv import coords
 from mwconv.gltf import accessor_array, read_glb
 from mwconv.nif.reader import parse
+from mwconv.nif.writer import NifBuilder
 from mwconv.nif2gltf import NifToGltf, TextureRef
 from mwconv.synthetic import MODELS, make_hut, make_skinned, make_windmill
 
@@ -291,3 +292,121 @@ def test_particle_models_are_reconverted_for_material():
             assert pl._converter_ok(prev, pl.VFX_CONVERTER, V(), "meshes/e/rock.nif")
     finally:
         pl.parse = old
+
+
+def _tex_block(nb, file):
+    return nb.add("NiSourceTexture", name="", file=file)
+
+
+def test_env_map_effects():
+    """NiTextureEffect (mapa sferyczna) działa na dzieci węzła, który ma go na liście efektów – nie na sąsiadów."""
+    nb = NifBuilder()
+    root = nb.add("NiNode", name="root")
+    v = np.array([[0, 0, 0], [10, 0, 0], [0, 10, 0]], np.float32)
+
+    def shape(name, props=()):
+        d = nb.add("NiTriShapeData", vertices=v, normals=np.tile([0, 0, 1], (3, 1)).astype(np.float32),
+                   uvs=[np.zeros((3, 2), np.float32)], triangles=np.array([[0, 1, 2]], np.uint16))
+        return nb.add("NiTriShape", name=name, data=d, properties=list(props))
+    tp = nb.add("NiTexturingProperty", name="", textures={
+        "base": {"source": _tex_block(nb, "a.tga")},
+        "bump": {"source": _tex_block(nb, "b.tga")}})
+    eff = nb.add("NiTextureEffect", name="env", source=_tex_block(nb, "env.tga"))
+    inside, deep, outside = shape("in", [tp]), shape("deep"), shape("out")
+    inner = nb.add("NiNode", name="inner", children=[deep])
+    glass = nb.add("NiNode", name="glass", children=[inside, inner, eff], effects=[eff])
+    nb.set(root, children=[glass, outside])
+    raw = nb.to_bytes()
+    nif = parse(raw, "m.nif")
+    nif.blocks[eff].f.update(effect_type=2, coord_gen=2)
+    nif.blocks[tp].f["textures"]["bump"].update(luma_scale=0.5, luma_offset=0.25, bump_matrix=(1, 0, 0, 1))
+    glb, rep = NifToGltf(nif, "m.nif", lambda n: TextureRef("../textures/" + n.lower(), source_path=n)).convert()
+    doc, _ = read_glb(glb)
+
+    def mat(name):
+        _, n = node_by_name(doc, name)
+        mi = doc["meshes"][n["mesh"]]["primitives"][0].get("material") if "mesh" in n else None
+        return doc["materials"][mi]["extras"] if mi is not None else {}
+    assert mat("in")["mw_env_map"] == {"uri": "../textures/env.tga"}
+    b = mat("in")["mw_extra_textures"]["bump"]
+    assert b["luma"] == [0.5, 0.25] and b["matrix"] == [1, 0, 0, 1]
+    assert mat("deep")["mw_env_map"]["uri"].endswith("env.tga")
+    assert "mw_env_map" not in mat("out")
+    assert "env.tga" in rep.textures
+
+
+def test_nan_normals_and_uv():
+    nb = NifBuilder()
+    root = nb.add("NiNode", name="root")
+    v = np.array([[0, 0, 0], [10, 0, 0], [0, 10, 0]], np.float32)
+    n = np.tile([0, 0, 1], (3, 1)).astype(np.float32)
+    n[1, 0] = np.nan
+    uv = np.array([[0, 0], [np.inf, 0], [0, 1]], np.float32)
+    col = np.ones((3, 4), np.float32)
+    col[2] = np.nan
+    d = nb.add("NiTriShapeData", vertices=v, normals=n, uvs=[uv], colors=col, triangles=np.array([[0, 1, 2]], np.uint16))
+    s = nb.add("NiTriShape", name="bad", data=d, properties=[])
+    nb.set(root, children=[s])
+    raw = nb.to_bytes()
+    _, doc, binc, _ = conv(raw)
+    at = doc["meshes"][0]["primitives"][0]["attributes"]
+    for k in ("NORMAL", "TEXCOORD_0", "COLOR_0"):
+        assert np.isfinite(accessor_array(doc, binc, at[k])).all()
+
+    from mwconv import pipeline as P
+
+    class V:
+        def __init__(self, d): self.d = d
+        def read(self, k): return self.d
+    assert not P._converter_ok("nif2gltf-0.1.8", P.MODEL_CONVERTER, V(raw), "meshes/nan.nif")
+    assert P._converter_ok("nif2gltf-0.1.8", P.MODEL_CONVERTER, V(make_hut()), "meshes/hut.nif")
+
+
+def test_xyz_rotation_axis_without_keys():
+    """Obrót XYZ z osią bez kluczy (młyny Tamriel Data) – kąt 0 zamiast błędu konwersji."""
+    from mwconv.nif2gltf import _sample_scalar
+    t = np.array([0.0, 0.5, 1.0])
+    assert np.allclose(_sample_scalar({"interp": 0, "times": None, "values": None}, t), 0.0)
+
+
+def test_tga_32bit_palette():
+    from mwconv.textures import _tga_palette
+    pal = bytes([1, 2, 3, 128, 10, 20, 30, 255])          # BGRA
+    head = bytes([0, 1, 1, 0, 0, 2, 0, 32, 0, 0, 0, 0, 2, 0, 1, 0, 8, 0x20])
+    img = _tga_palette(head + pal + bytes([1, 0]))
+    assert list(img.getdata()) == [(30, 20, 10, 255), (3, 2, 1, 128)]
+    rle = bytes([0, 1, 9]) + head[3:]
+    assert list(_tga_palette(rle + pal + bytes([0x81, 1])).getdata()) == [(30, 20, 10, 255)] * 2
+
+
+def test_script_text_ends_at_nul():
+    """SCTX zakończony NUL (799 skryptów Tamriel Data/Rebuilt): ESMReader::getStringView – strnlen."""
+    from mwconv.records import decode_script
+    o = decode_script({"SCTX": b"begin a\r\nend\r\n\0smiec", "SCHD": b""}, "a")
+    assert o["text"] == "begin a\r\nend\r\n"
+
+
+def make_three_uv() -> bytes:
+    nb = NifBuilder()
+    root = nb.add("NiNode", name="root")
+    v = np.array([[0, 0, 0], [10, 0, 0], [0, 10, 0]], np.float32)
+    uvs = [np.full((3, 2), 0.125 * (k + 1), np.float32) for k in range(4)]
+    d = nb.add("NiTriShapeData", vertices=v, normals=np.tile([0, 0, 1], (3, 1)).astype(np.float32), uvs=uvs,
+               triangles=np.array([[0, 1, 2]], np.uint16))
+    tp = nb.add("NiTexturingProperty", name="", textures={
+        "base": {"source": _tex_block(nb, "a.tga"), "uv_set": 1}, "glow": {"source": _tex_block(nb, "g.tga")},
+        "detail": {"source": _tex_block(nb, "d.tga"), "uv_set": 3}, "decal0": {"source": _tex_block(nb, "e.tga"), "uv_set": 7, "clamp": 0}})
+    nb.set(root, children=[nb.add("NiTriShape", name="s", data=d, properties=[tp])])
+    return nb.to_bytes()
+
+
+def test_uv_sets_of_texture_slots():
+    """Tekstura podstawowa zawsze z pierwszego zestawu UV wyniku, trzeci i czwarty zachowane, numer spoza danych = 0."""
+    _, doc, binc, _ = conv(make_three_uv())
+    at = doc["meshes"][0]["primitives"][0]["attributes"]
+    sets = [float(accessor_array(doc, binc, at[f"TEXCOORD_{k}"])[0][0]) for k in range(3)]
+    assert sets == [0.25, 0.125, 0.5] and "TEXCOORD_3" not in at
+    ex = doc["materials"][0]["extras"]["mw_extra_textures"]
+    assert "texCoord" not in doc["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"]
+    assert ex["glow"]["texCoord"] == 1 and ex["detail"]["texCoord"] == 2
+    assert ex["decal0"]["texCoord"] == 1 and ex["decal0"]["clamp"] == 0

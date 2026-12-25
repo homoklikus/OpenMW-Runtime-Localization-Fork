@@ -526,3 +526,32 @@ def test_profile_keeps_plugin_settings(paths):
     assert q.plugin_order == ["b.esp", "a.esp"] and q.disabled_plugins == ["c.esp"]
     c = ps.create("Kopia", copy_from=p.id)
     assert c.plugin_order == ["b.esp", "a.esp"] and c.disabled_plugins == ["c.esp"]
+
+
+def test_verified_lua_mod_with_mwse_folder_and_shared_scripts(paths, tmp_path, synth_data, monkeypatch):  # noqa: F811
+    """Zweryfikowany mod Lua z folderem MWSE (Tamriel Data/Rebuilt): bez blokady; ten sam .omwscripts z dwóch modów –
+    raz, z ostatniego; dane MWSE wczytywane przez skrypty OpenMW wchodzą do sum kontrolnych."""
+    import json
+    rep = install.inspect(fake_game(tmp_path, synth_data))
+    store = mods.ModStore(paths)
+    rt = tmp_path / "libmw_lua.so"
+    rt.write_bytes(b"\0")
+    monkeypatch.setenv(mods.LUA_RUNTIME_ENV, str(rt))
+    ids = []
+    for name, extra in (("Lib", ""), ("Land", "-- nowsza\n")):
+        z = tmp_path / f"{name}.zip"
+        _zip(z, {"Data Files/Shared.omwscripts": "GLOBAL: scripts/Shared/g.lua\n" + extra,
+                 "Data Files/scripts/Shared/g.lua": "local d = require('MWSE.mods.Shared.data')\nreturn {}\n",
+                 "Data Files/MWSE/mods/Shared/data.lua": "return {}\n",
+                 "Data Files/MWSE/mods/Shared/main.lua": "-- tylko MWSE\n"})
+        ids.append(store.install(z, name=name).id)
+    assert [b["mod"] for b in mods.resolve(rep.config, ids, store).blocked] == ids
+    h = [mods.lua_script_hashes(store.get(i), store) for i in ids]
+    assert set(h[0]) == {"shared.omwscripts", "scripts/shared/g.lua", "mwse/mods/shared/data.lua"}
+    v = tmp_path / "verified.json"
+    v.write_text(json.dumps({"mods": [{"name": n, "verified": "x", "files": f} for n, f in zip(("Lib", "Land"), h)]}))
+    monkeypatch.setattr(mods, "LUA_VERIFIED", v)
+    r = mods.resolve(rep.config, ids, store)
+    assert r.blocked == [] and len(r.config.lua_scripts) == 1
+    assert r.config.lua_scripts[0].startswith(str(store.data_path(store.get(ids[1]))))
+    assert {u["feature"] for u in r.unsupported} == {"mwse_files"}

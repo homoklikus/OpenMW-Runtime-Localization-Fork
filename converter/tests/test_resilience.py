@@ -206,3 +206,29 @@ def test_glb_texture_refs_for_rebake(synth_data, tmp_path):
     run(_cfg(src), Options(out=out, cells=["Synthville"], jobs=1), log=lambda _m: None)
     texs = _glb_textures(out / "meshes" / "synth" / "test_hut.glb")
     assert texs and all(t.exists() and t.suffix == ".png" and (out / "textures") in t.parents for t in texs)
+
+
+def test_cancel_during_world_export(synth_data, tmp_path, monkeypatch):
+    """Anulowanie w trakcie eksportu świata: przerwanie między komórkami, a niedokończony eksport nie uchodzi za aktualny."""
+    from mwconv import pipeline as P
+    out = tmp_path / "out"
+    cfg = _cfg(synth_data["dir"])
+    run(cfg, Options(out=out, jobs=1, all_cells=True), log=lambda *_: None)
+    state = out / ".mwconv" / "export_state.json"
+    assert state.exists()
+    real, calls = P.cell_to_json, []
+
+    def stop_after_first(mc, world):
+        calls.append(mc)
+        P.CANCEL = True                    # jak SIGTERM (run() zeruje znacznik przy starcie)
+        return real(mc, world)
+    monkeypatch.setattr(P, "WORLD_EXPORT_VERSION", P.WORLD_EXPORT_VERSION + 1)       # wymusza nowy eksport
+    monkeypatch.setattr(P, "cell_to_json", stop_after_first)
+    try:
+        assert run(cfg, Options(out=out, jobs=1, all_cells=True), log=lambda *_: None) == {"cancelled": True, "stage": "world"}
+    finally:
+        P.CANCEL = False
+    assert len(calls) == 1 and not state.exists()
+    monkeypatch.setattr(P, "cell_to_json", real)
+    run(cfg, Options(out=out, jobs=1, all_cells=True), log=lambda *_: None)
+    assert state.exists() and verify(out, deep=True)["ok"]

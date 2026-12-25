@@ -151,6 +151,32 @@ def _to_g4(m_nif: np.ndarray) -> np.ndarray:
     return C4 @ m_nif @ C4_INV
 
 
+def _finite_colors(c) -> np.ndarray:
+    """Kolory wierzchołków z NaN/Inf (25 modeli Tamriel Data): barwa 0 (clamp w shaderze GPU), krycie 1."""
+    c = np.asarray(c, np.float32)
+    return c if np.isfinite(c).all() else np.where(np.isfinite(c), c, np.array([0, 0, 0, 1], np.float32)[: c.shape[1]])
+
+
+EXTRA_SLOTS = ("dark", "detail", "gloss", "bump", "decal0", "decal1", "decal2", "decal3")
+
+
+def uv_order(textures: dict, count: int) -> list:
+    """Kolejność zestawów UV w pliku wynikowym: pierwszy – zestaw tekstury podstawowej (materiał Godota i MWLit czytają
+    ją z UV), dalej pozostałe według numeru, najwyżej 4 (UV, UV2, CUSTOM0.xy, CUSTOM0.zw). Nieistniejący numer = 0,
+    jak nifloader.cpp („Out of bounds UV set”)."""
+    def idx(slot):
+        k = int((textures.get(slot) or {}).get("uv_set", 0))
+        return k if k < count else 0
+    if count == 0:
+        return []
+    order = [idx("base")] if "base" in textures else [0]
+    used = {idx(k) for k in textures if k == "glow" or k in EXTRA_SLOTS}
+    for k in sorted(range(count), key=lambda k: (k not in used and k > 1, k)):
+        if k not in order and (k in used or k < 2):
+            order.append(k)
+    return order[:4]
+
+
 class NifToGltf:
     def __init__(self, nif: NifFile, name: str, resolve_texture: Optional[TextureResolver] = None,
                  embed_name_extras: bool = True):
@@ -168,6 +194,8 @@ class NifToGltf:
         self.pending_channels: list[tuple] = []  # (gltf node, path, times, values, interp)
         self.aabb = [np.full(3, np.inf), np.full(3, -np.inf)]
         self._no_coll = 0            # > 0: poddrzewo dalszych dzieci przełącznika (bez kolizji)
+        self._uv_map: dict = {}      # numer zestawu UV w NIF → w glTF (uv_order), bieżący kształt
+        self._env: list = []         # stos map otoczenia (NiTextureEffect) węzłów nad bieżącym
         self.root_texturing = None   # pierwszy NiTexturingProperty korzenia (nifloader: mFirstRootTextureIndex)
 
     # ------------------------------------------------------------------------------------------
@@ -301,6 +329,9 @@ class NifToGltf:
 
         if t in NODE_TYPES:
             children = []
+            # efekty węzła działają na jego dzieci (nifloader.cpp handleNode/handleEffect); bliższy węzeł wygrywa
+            env = self._env_map(b)
+            self._env.append(env or (self._env[-1] if self._env else None))
             for ci, c in enumerate(b.get("children", [])):
                 if c < 0:
                     continue
@@ -308,7 +339,8 @@ class NifToGltf:
                 if cb is None:
                     continue
                 if cb.type in ("NiCamera",) or "Light" in cb.type or cb.type == "NiTextureEffect":
-                    self.rep.note("unsupported", f"{cb.type} w drzewie – pominięty")
+                    if cb.type != "NiTextureEffect":     # działa przez listę efektów węzła (_env_map)
+                        self.rep.note("unsupported", f"{cb.type} w drzewie – pominięty")
                     continue
                 child_hidden = hidden
                 if t == "NiSwitchNode" and ci != b.get("initial_index", 0):
@@ -326,13 +358,39 @@ class NifToGltf:
                         if ci != b.get("initial_index", 0):
                             cex["mw_hidden"] = True
                     children.append(cg)
+            self._env.pop()
             if children:
                 self.g.doc["nodes"][gi]["children"] = children
-            if b.get("effects"):
-                self.rep.note("unsupported", "efekty dynamiczne (NiTextureEffect/światła) przypięte do węzła – pominięte")
         return gi
 
     _names: set
+
+    def _env_map(self, b: Block) -> Optional[str]:
+        """URI mapy otoczenia z efektów węzła: NiTextureEffect typu EnvironmentMap ze współrzędnymi SphereMap (jedyne
+        obsługiwane przez OpenMW – handleEffect). Ostatni pasujący efekt wygrywa (kolejne StateSet::merge)."""
+        out = None
+        for e in b.get("effects") or []:
+            eb = self.nif.block(e)
+            if eb is None:
+                continue
+            if eb.type != "NiTextureEffect":
+                self.rep.note("unsupported", f"efekt {eb.type} przypięty do węzła – pominięty (jak OpenMW)")
+                continue
+            if eb.get("effect_type") != 2 or eb.get("coord_gen") != 2:
+                self.rep.note("unsupported", "NiTextureEffect inny niż mapa sferyczna otoczenia – pominięty (jak OpenMW)")
+                continue
+            sb = self.nif.block(eb.get("source", -1))
+            if sb is None or not sb.get("external") or not sb.get("file"):
+                continue
+            tr = self.resolve(sb["file"])
+            if tr is None:
+                if sb["file"] not in self.rep.missing_textures:
+                    self.rep.missing_textures.append(sb["file"])
+                continue
+            if tr.source_path and tr.source_path not in self.rep.textures:
+                self.rep.textures.append(tr.source_path)
+            out = tr.uri
+        return out
 
     def _particles(self, b: Block, props: dict) -> Optional[dict]:
         ctrl = None
@@ -448,23 +506,33 @@ class NifToGltf:
         pos = coords.pos_to_godot(d["vertices"]).astype(np.float32)
         attrs = {"POSITION": self.g.accessor(pos, FLOAT, ARRAY_BUFFER, minmax=True)}
         if d.get("normals") is not None:
-            nrm = coords.dir_to_godot(d["normals"]).astype(np.float32)
+            src = np.asarray(d["normals"], np.float64)
+            if not np.isfinite(src).all():         # NaN w pliku (Tamriel Data) – jak normalna zerowa
+                src = np.where(np.isfinite(src).all(axis=1)[:, None], src, 0.0)
+            nrm = coords.dir_to_godot(src).astype(np.float32)
             ln = np.linalg.norm(nrm, axis=1, keepdims=True)
             bad = ln[:, 0] < 1e-8
             nrm = np.where(bad[:, None], np.array([0, 1, 0], np.float32), nrm / np.maximum(ln, 1e-8))
             if bad.any():
                 self.rep.note("lossy", f"{name}: {int(bad.sum())} zerowych normalnych zastąpiono (0,1,0)")
             attrs["NORMAL"] = self.g.accessor(nrm.astype(np.float32), FLOAT, ARRAY_BUFFER)
-        for k, uv in enumerate(d.get("uvs", [])[:2]):
-            attrs[f"TEXCOORD_{k}"] = self.g.accessor(np.asarray(uv, np.float32), FLOAT, ARRAY_BUFFER)
-        if len(d.get("uvs", [])) > 2:
-            self.rep.note("lossy", f"{name}: więcej niż 2 zestawy UV – zachowano 2")
+        uvs = d.get("uvs") or []
+        texp = None if collision else props.get("NiTexturingProperty")
+        order = uv_order((texp.get("textures") or {}) if texp is not None else {}, len(uvs))
+        self._uv_map = {src_k: k for k, src_k in enumerate(order)}
+        for k, src_k in enumerate(order):
+            uv = uvs[src_k]
+            uv = np.asarray(uv, np.float32)
+            if not np.isfinite(uv).all():
+                self.rep.note("lossy", f"{name}: współrzędne UV NaN/Inf zastąpiono zerem")
+                uv = np.where(np.isfinite(uv), uv, 0.0).astype(np.float32)
+            attrs[f"TEXCOORD_{k}"] = self.g.accessor(uv, FLOAT, ARRAY_BUFFER)
 
         material = None
         if not collision:
             vc = vertex_color_mode(props.get("NiVertexColorProperty"), d.get("colors") is not None)
             if vc["mode"] != "off":
-                attrs["COLOR_0"] = self.g.accessor(np.clip(d["colors"], 0, 1).astype(np.float32), FLOAT, ARRAY_BUFFER)
+                attrs["COLOR_0"] = self.g.accessor(np.clip(_finite_colors(d["colors"]), 0, 1).astype(np.float32), FLOAT, ARRAY_BUFFER)
             material = self._material(props, name, has_vc="COLOR_0" in attrs, vc=vc)
 
         skin_inst = self.nif.block(b.get("skin", -1))
@@ -574,8 +642,9 @@ class NifToGltf:
         img = embedded if embedded is not None else self.g.image_uri(tr.uri, fname)
         tex = self.g.texture(img, smp)
         info = {"index": tex}
-        if slot.get("uv_set", 0):
-            info["texCoord"] = int(min(slot["uv_set"], 1))
+        k = self._uv_map.get(int(slot.get("uv_set", 0)), self._uv_map.get(0, 0))
+        if k:
+            info["texCoord"] = k
         return {"info": info, "ref": tr or TextureRef(uri=f"#embedded{img}"), "file": fname}
 
     def _embedded_image(self, src: Block, shape: str, slot: str) -> Optional[int]:
@@ -633,6 +702,7 @@ class NifToGltf:
             name_parts.append(mat.get("name", ""))
         if texp is not None:
             slots = texp.get("textures", {})
+            glow_uv = 0
             if "base" in slots:
                 t = self._tex(slots["base"], "base", shape)
                 if t:
@@ -643,16 +713,26 @@ class NifToGltf:
                 if t:
                     m["emissiveTexture"] = t["info"]
                     m["emissiveFactor"] = [1.0, 1.0, 1.0]
+                    glow_uv = t["info"].get("texCoord", 0)
             extra_slots = {}
-            for sname in ("dark", "detail", "gloss", "bump", "decal0", "decal1", "decal2", "decal3"):
+            if glow_uv:                      # świecenie z innego zestawu UV niż tekstura podstawowa
+                extra_slots["glow"] = {"uri": t["ref"].uri, "texCoord": glow_uv}
+            for sname in EXTRA_SLOTS:
                 if sname in slots:
                     t = self._tex(slots[sname], sname, shape)
                     if t:
                         extra_slots[sname] = {"uri": t["ref"].uri, "texCoord": t["info"].get("texCoord", 0)}
-                        self.rep.note("lossy", f"slot tekstury {sname} – zapisany w extras (wymaga własnego shadera)")
+                        if slots[sname].get("clamp", 3) != 3:
+                            extra_slots[sname]["clamp"] = int(slots[sname]["clamp"])      # 0 – S i T, 1 – S, 2 – T
+                        if sname == "bump":
+                            extra_slots[sname]["matrix"] = [float(x) for x in slots[sname].get("bump_matrix", (1, 0, 0, 1))]
+                            extra_slots[sname]["luma"] = [float(slots[sname].get("luma_scale", 0.0)),
+                                                          float(slots[sname].get("luma_offset", 1.0))]
             if extra_slots:
                 ex["mw_extra_textures"] = extra_slots
             ex["mw_apply_mode"] = texp.get("apply_mode", 2)
+        if self._env and self._env[-1]:
+            ex["mw_env_map"] = {"uri": self._env[-1]}
         if alpha is not None:
             fl = alpha["flags"]
             blend = bool(fl & 1)
@@ -929,9 +1009,9 @@ def _fix_quat_signs(q: np.ndarray) -> np.ndarray:
 
 def _sample_scalar(g: dict, t: float) -> float:
     times = g["times"]
-    vals = g["values"].reshape(-1)
-    if times is None or len(times) == 0:
+    if times is None or len(times) == 0:      # oś XYZ bez kluczy (np. młyny Tamriel Data): kąt 0
         return 0.0
+    vals = g["values"].reshape(-1)
     if t <= times[0]:
         return float(vals[0])
     if t >= times[-1]:

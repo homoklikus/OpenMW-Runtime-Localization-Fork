@@ -34,9 +34,57 @@ def dedupe_textures(keys) -> set:
     return set(best.values())
 
 
+def _tga_palette(data: bytes) -> Image.Image:
+    """TGA z paletą (typ 1 i 9), której Pillow nie czyta (32-bitowa paleta) – jak ReaderWriterTGA z OSG."""
+    idlen, _cmap, typ = data[0], data[1], data[2]
+    first, count, depth = int.from_bytes(data[3:5], "little"), int.from_bytes(data[5:7], "little"), data[7]
+    w, h, bpp, desc = int.from_bytes(data[12:14], "little"), int.from_bytes(data[14:16], "little"), data[16], data[17]
+    if typ not in (1, 9) or bpp != 8 or depth not in (15, 16, 24, 32) or not w or not h:
+        raise ValueError(f"nieobsługiwany TGA (typ {typ}, paleta {depth}, {bpp} bpp)")
+    size = (depth + 7) // 8
+    p = 18 + idlen
+    pal = []
+    for i in range(count):
+        e = data[p + i * size:p + (i + 1) * size]
+        if size == 2:
+            v = int.from_bytes(e, "little")
+            pal.append((((v >> 10) & 31) * 255 // 31, ((v >> 5) & 31) * 255 // 31, (v & 31) * 255 // 31, 255))
+        else:
+            pal.append((e[2], e[1], e[0], e[3] if size == 4 else 255))
+    p += count * size
+    if typ == 1:
+        idx = data[p:p + w * h]
+    else:
+        idx = bytearray()
+        while len(idx) < w * h:
+            c = data[p]
+            if c & 0x80:
+                idx += data[p + 1:p + 2] * ((c & 0x7F) + 1)
+                p += 2
+            else:
+                idx += data[p + 1:p + 2 + c]
+                p += 2 + c
+        idx = bytes(idx[:w * h])
+    if len(idx) < w * h:
+        raise ValueError("ucięty TGA")
+    black = (0, 0, 0, 255)
+    img = Image.new("RGBA", (w, h))
+    img.putdata([pal[i - first] if 0 <= i - first < count else black for i in idx])
+    if not desc & 0x20:
+        img = img.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+    if desc & 0x10:
+        img = img.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    return img
+
+
 def convert_texture(data: bytes, out_path: Path) -> dict:
-    img = Image.open(io.BytesIO(data))
-    img.load()
+    try:
+        img = Image.open(io.BytesIO(data))
+        img.load()
+    except (ValueError, OSError):
+        if len(data) < 18 or data[2] not in (1, 9):
+            raise
+        img = _tga_palette(data)
     has_alpha = False
     if img.mode in ("RGBA", "LA", "PA") or (img.mode == "P" and "transparency" in img.info):
         img = img.convert("RGBA")

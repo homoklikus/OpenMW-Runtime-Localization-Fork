@@ -319,9 +319,9 @@ class Resolution:
         return not self.missing_masters and not self.missing_mods
 
 
-UNSUPPORTED = {"openmw_lua": N_("skrypty Lua OpenMW (.omwscripts) – port nie ma środowiska Lua"),
-               "openmw_lua_records": N_("rekordy LUAL w pluginie (skrypty Lua OpenMW) – port nie ma środowiska Lua"),
-               "openmw_lua_files": N_("pliki Lua w scripts/ – port nie ma środowiska Lua"),
+UNSUPPORTED = {"openmw_lua": N_("skrypty Lua OpenMW (.omwscripts) – port uruchamia tylko sprawdzone wersje modów Lua"),
+               "openmw_lua_records": N_("rekordy LUAL w pluginie (skrypty Lua OpenMW) – port uruchamia tylko sprawdzone wersje modów Lua"),
+               "openmw_lua_files": N_("pliki Lua w scripts/ – port uruchamia tylko sprawdzone wersje modów Lua"),
                "mwse_files": N_("MWSE (Lua i DLL dla Morrowind.exe) – nieobsługiwane także przez OpenMW"),
                "mge_xe_files": N_("MGE XE (shadery, daleki ląd MGE) – nieobsługiwane także przez OpenMW"),
                "openmw_postprocess": N_("post-processing OpenMW (.omwfx) – poza zakresem (grafika)"),
@@ -352,15 +352,29 @@ def lua_runtime_available() -> bool:
 def lua_script_hashes(m: "ModInfo", store: "ModStore") -> dict:
     """{ścieżka względna małymi literami: sha256} plików skryptów Lua ze wszystkich warstw moda."""
     import hashlib
+    import re
     out = {}
     for root, _pl, _ar, _f in store.layers(m):
         root = Path(root)
-        for p in root.rglob("*"):
-            if not p.is_file():
-                continue
-            rel = p.relative_to(root).as_posix().lower()
-            if rel.endswith(".omwscripts") or (rel.startswith("scripts/") and rel.endswith(".lua")):
-                out[rel] = hashlib.sha256(p.read_bytes()).hexdigest()
+        # tylko pliki .omwscripts z katalogu głównego (content= OpenMW) i scripts/ – bez przeglądania modeli i tekstur
+        # (Tamriel Data: 54 tys. plików)
+        top = list(root.iterdir())
+        found = [p for p in top if p.is_file() and p.suffix.lower() == ".omwscripts"]
+        for d in top:
+            if d.is_dir() and d.name.lower() == "scripts":
+                found += [p for p in d.rglob("*") if p.is_file() and p.suffix.lower() == ".lua"]
+        # moduły spoza scripts/ wczytywane przez te skrypty (dane MWSE wspólne z wersją OpenMW)
+        names = {d.name.lower(): d for d in top if d.is_dir()}
+        for p in list(found):
+            for q in re.findall(r"""require\s*\(?\s*['"](mwse[./][^'"]+)['"]""",
+                                p.read_text(encoding="utf-8", errors="replace"), re.I):
+                parts = re.split(r"[./]", q)
+                cand = names.get("mwse")
+                f = cand.joinpath(*parts[1:]).with_suffix(".lua") if cand else None
+                if f is not None and f.is_file() and f not in found:
+                    found.append(f)
+        for p in found:
+            out[p.relative_to(root).as_posix().lower()] = hashlib.sha256(p.read_bytes()).hexdigest()
     return out
 
 
@@ -379,7 +393,9 @@ def lua_verified(m: "ModInfo", store: "ModStore"):
 
 def blocking_features(m: "ModInfo", store: "ModStore") -> dict:
     """Mechanizmy blokujące z wybranych warstw moda (folder główny i wybrane foldery dodatkowe): {cecha: liczba}.
-    Skrypty Lua zweryfikowanego moda (lua_verified) nie blokują, gdy port ma środowisko Lua (mw_lua)."""
+    Skrypty Lua zweryfikowanego moda (lua_verified) nie blokują, gdy port ma środowisko Lua (mw_lua); folder MWSE też
+    nie – mod ma wtedy sprawdzoną wersję dla OpenMW, który ten folder (poza plikami danych wczytywanymi przez jego
+    skrypty) pomija tak samo jak port (np. Tamriel Data, Tamriel Rebuilt)."""
     out: dict = {}
     for _root, _pl, _ar, features in store.layers(m):
         for k, v in features.items():
@@ -388,6 +404,7 @@ def blocking_features(m: "ModInfo", store: "ModStore") -> dict:
     if "openmw_lua" in out and "openmw_lua_records" not in out and lua_runtime_available() \
             and lua_verified(m, store) is not None:
         out.pop("openmw_lua", None)
+        out.pop("mwse_files", None)
     return out
 
 
@@ -456,7 +473,14 @@ def resolve(base: InstallConfig, enabled_mod_ids: list[str], store: ModStore,
         for root, plugins, archives, features in store.layers(m):
             cfg.data_dirs.append(str(root))
             if verified is not None:          # etap 11B: zweryfikowany mod Lua – .omwscripts do konfiguracji gry
-                cfg.lua_scripts.extend(str(root / rel) for rel in features.get("openmw_lua", []))
+                for rel in features.get("openmw_lua", []):
+                    # „content=” OpenMW wskazuje plik przez VFS: ten sam .omwscripts z dwóch modów (Tamriel Data jest też
+                    # w Tamriel Rebuilt) działa raz, w wersji z ostatniego katalogu
+                    same = [i for i, q in enumerate(cfg.lua_scripts) if Path(q).name.lower() == Path(rel).name.lower()]
+                    if same:
+                        cfg.lua_scripts[same[0]] = str(root / rel)
+                    else:
+                        cfg.lua_scripts.append(str(root / rel))
             cfg.archives.extend(str(root / a) for a in archives)
             for p in plugins:
                 e = {"file": p["file"], "path": str(root / p["file"]), "mod": m.id, "masters": list(p["masters"]),
