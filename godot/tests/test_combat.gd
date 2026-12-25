@@ -122,6 +122,30 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 	var hc: float = cb.health(crf)
+	# Creature::evaluateHit: szansa z atrybutu „walka” (nie z umiejętności walki wręcz stworzenia = „skradanie”)
+	var crr: Dictionary = crf.duplicate()
+	crr.rec = (crf.rec as Dictionary).duplicate()
+	crr.rec["combat"] = 60
+	crr.rec["stealth"] = 5
+	# Creature::hit: bez mnożnika za powalenie; dwunożne bez broni – getHandToHandDamage (kondycja, nie zdrowie)
+	var kst: Dictionary = main.player_stats()
+	crr.rec["attack"] = [[10, 10], [10, 10], [10, 10]]
+	crr.rec["bipedal"] = false
+	var r_up: Dictionary = cb.melee(crr, cb.player_fighter(), 0, 1.0, 0)
+	kst["knocked_down"] = true
+	var r_ko: Dictionary = cb.melee(crr, cb.player_fighter(), 0, 1.0, 0)
+	kst.erase("knocked_down")
+	check(bool(r_ko.get("success", false)) and float(r_ko.get("damage", 0.0)) <= float(r_up.get("damage", 0.0)) + 0.01 or bool(r_up.get("blocked", false)),
+			"cios stworzenia w powalonego bez mnożnika (%s / %s)" % [r_up.get("damage"), r_ko.get("damage")])
+	crr.rec["bipedal"] = true
+	var ph0: float = cb.health(cb.player_fighter())
+	var pf0: float = cb.fatigue(cb.player_fighter())
+	var r_bi: Dictionary = cb.melee(crr, cb.player_fighter(), 0, 1.0, 0)
+	check(bool(r_bi.get("blocked", false)) or cb.health(cb.player_fighter()) == ph0 and cb.fatigue(cb.player_fighter()) < pf0,
+			"dwunożne stworzenie bez broni: cios w kondycję (%s)" % r_bi)
+	var miss: Dictionary = cb.melee(crr, cb.player_fighter(), 0, 0.5, 100000)
+	check(absf(float(miss.get("chance", -1)) - cb.hit_chance(crr, cb.player_fighter(), 60.0)) <= 2.0,
+			"stworzenie bez broni trafia z „walki” (%s)" % miss.get("chance"))
 	var aim: Vector3 = cr.global_position + Vector3(0, top + 0.4, 0)
 	main.player.global_position = cr.global_position + Vector3(4.0, top + 0.4 - 1.6, 0.0)
 	main.player.set_physics_process(false)

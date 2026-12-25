@@ -712,7 +712,7 @@ def run_openmw(case: dict, omw_dir: Path, cfg_src: Path, work: Path, display: in
                                 if x.replace(" ", "").lower() not in ("no-sound=1", "no-sound=true", "nosound=1")) + "\n", encoding="utf-8")
     # ekran dokładnie w rozdzielczości przypadku – na większym SDL wyśrodkowuje okno i zrzut od (0, 0) byłby przesunięty
     scr = f"{int(res[0])}x{int(res[1])}x24" if res else "1024x768x24"
-    xvfb = subprocess.Popen(["Xvfb", f":{display}", "-screen", "0", scr, "+extension", "GLX", "-nolisten", "tcp"],
+    xvfb = subprocess.Popen(["Xvfb", f":{display}", "-screen", "0", scr, "+extension", "GLX", "-nolisten", "tcp", "-noreset"],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(2)
     try:

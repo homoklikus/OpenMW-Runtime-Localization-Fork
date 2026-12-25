@@ -74,11 +74,11 @@ func _run() -> void:
 			node = n
 	print("MOVE3 sid=", main.lua_host._alias(String(node.get_meta("mw_sid"))), " ", node.get_meta("mw_sid"), " ai_off=", main.lua_host.runtime.actor_ai_disabled(sid))
 	for k in 3:
-		L.call("s:enableAI(false); s.controls.movement=1; s.controls.run=true")
+		L.call("s:enableAI(false); s.controls.sideMovement=0; s.controls.movement=1; s.controls.run=true")
 		await _phys(20)
 	var p2 := node.global_position
 	for k in 3:
-		L.call("s:enableAI(false); s.controls.movement=1; s.controls.run=true")
+		L.call("s:enableAI(false); s.controls.sideMovement=0; s.controls.movement=1; s.controls.run=true")
 		await _phys(20)
 	var d2 := ((node.global_position - p2) * Vector3(1, 0, 1)).length()
 	print("MOVE3 d=", d2, " mi=", node.move_input, " proc=", node.process_mode, " ws=", node.walk_speed, " floor=", node.is_on_floor(), " ctl=", L.call("return tostring(s.controls.movement)..' '..tostring(s:isActive())"))

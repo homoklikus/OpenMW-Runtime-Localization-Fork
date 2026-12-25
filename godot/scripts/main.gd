@@ -971,7 +971,11 @@ func _update_player_rpg(dt: float) -> void:
 	var moving: bool = player.move_input.length() > 0.01
 	if moving:
 		var fat := float(st.get("fatigue", 0.0))
-		var loss: float = character.movement_fatigue(st, w, dt, player.want_run, player.swimming)
+		# CharacterController::update: w locie bez biegu i skradania, w wodzie bez skradania
+		var flies: bool = (player.levitate or player.fly) and not player.swimming
+		var sneaks: bool = player.want_sneak and not flies and not player.swimming
+		var runs: bool = player.want_run and not flies
+		var loss: float = character.movement_fatigue(st, w, dt, runs, player.swimming, sneaks) * minf(player.move_input.length(), 1.0)
 		if loss > 0.0 and not god_mode:
 			st["fatigue"] = fat - loss if fat < 0.0 else maxf(0.0, fat - loss)
 		if player.swimming:
@@ -979,7 +983,7 @@ func _update_player_rpg(dt: float) -> void:
 			while _swim_secs > 1.0:
 				skill_used(character.SK_ATHLETICS, "athletics_swim")
 				_swim_secs -= 1.0
-		elif player.want_run:
+		elif runs and not sneaks:
 			_run_secs += dt
 			while _run_secs > 1.0:
 				skill_used(character.SK_ATHLETICS, "athletics_run")
@@ -2227,6 +2231,7 @@ func _update_magic(dt: float) -> void:
 		if _pf: _ps.drown += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
 		if a is Dictionary and a.has("fatigue") and not bool(a.get("dead", false)):
 			_restore_actor_fatigue(combat.fighter_of(n), a, dt)
+		_actor_movement_fatigue(n, fa, dt)
 		if _pf: _ps.fatigue += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
 		if a is Dictionary and not bool(a.get("dead", false)):
 			_update_knockdown(a, dt, n)
@@ -2378,6 +2383,28 @@ func _restore_actor_fatigue(f: Dictionary, a: Dictionary, dt: float) -> void:
 	var en: float = float(combat.attributes(f)[5])
 	var x: float = float(character._gmst("ffatiguereturnbase", 2.5)) + float(character._gmst("ffatiguereturnmult", 0.02)) * en
 	a["fatigue"] = minf(cur + dt * x, base)
+
+## CharacterController::update: bieg, pływanie i skradanie męczą także NPC i stworzenia (nie w locie; przeciążonych nie).
+func _actor_movement_fatigue(n: Node, f: Dictionary, dt: float) -> void:
+	if f.is_empty() or not "move_input" in n or (n.move_input as Vector2) == Vector2.ZERO:
+		return
+	var swims: bool = n.swimming
+	if not swims and not n.want_run and not n.want_sneak:
+		return                                       # chód nie męczy
+	if not swims and (n.levitate or n.can_fly or n.no_gravity):
+		return
+	if (n.swim_speed if swims else (n.run_speed if n.want_run else n.walk_speed)) <= 0.0 or combat.is_dead(f):
+		return
+	var sneaks: bool = n.want_sneak and not swims
+	var enc: float = magic.normalized_encumbrance(f)
+	var loss: float = character.movement_loss(enc, n.want_run, swims, sneaks) * dt * minf((n.move_input as Vector2).length(), 1.0) if enc <= 1.0 else 0.0
+	if loss <= 0.0:
+		return
+	var a: Dictionary = combat._actor_state(f)
+	if bool(a.get("knocked_down", false)) or bool(a.get("hit_recovery", false)):
+		return
+	var cur := float(a.get("fatigue", combat.max_fatigue(f)))
+	a["fatigue"] = cur - loss if cur < 0.0 else maxf(0.0, cur - loss)
 
 ## Actors::rest(hours, sleep) + World::advanceTime (odpoczynek, czekanie, podróż, trening, więzienie):
 ## czas efektów = godziny × 3600 / skala czasu gry (sekundy rzeczywiste, nie godziny gry); NPC i stworzenia –
@@ -4837,7 +4864,7 @@ func _place_on_ground_step() -> void:
 	var q := PhysicsRayQueryParameters3D.create(from, player.global_position - Vector3(0, 6.0, 0))
 	q.collision_mask = MWCoords.MASK_WORLD
 	q.exclude = [player.get_rid()]
-	var hit := space.intersect_ray(q)
+	var hit: Dictionary = preload("res://scripts/mw/mw_script_host.gd").ray_world(space, q)
 	# stan pływania w nowym miejscu – flaga gracza pochodzi jeszcze sprzed przeniesienia (fizyka stoi)
 	_update_water_level()
 	var swims: bool = player.global_position.y + player.height * player.swim_height_scale < player.water_level

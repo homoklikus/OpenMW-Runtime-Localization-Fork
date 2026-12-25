@@ -805,6 +805,9 @@ func _attack(n: CharacterBody3D, target: Node3D, f: Dictionary, tf: Dictionary, 
 		return false
 	var force_flee := false
 	if not can_fight(n, target, f, tf):
+		if main.get("combat_diag") == true:
+			main._cdiag({"ev": "cannot_fight", "actor": String(n.get_meta("mw_base", "")), "pos": str(_pos(n)), "target": str(_pos(target)),
+				"los": ai._los(n, target), "dist": snappedf(_distance(n, target), 0.1), "reach": max_attack_distance(f)})
 		_stop_attack(n, r)
 		r.cooldown = 0.0
 		var ts := "player" if target == main.player else String(target.get_meta("mw_sid", ""))

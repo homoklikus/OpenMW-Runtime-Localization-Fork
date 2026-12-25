@@ -32,5 +32,9 @@
    1.0
   ]
  ],
- "seconds": 3
+ "seconds": 3,
+ "every": [
+  "player->SetPCCrimeLevel 0"
+ ],
+ "note": "czar na Fargotha to przestępstwo – bez zerowania grzywny rozmowa ze strażnikiem zatrzymywała OpenMW"
 }

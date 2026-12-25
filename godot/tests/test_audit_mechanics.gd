@@ -82,6 +82,23 @@ func _run() -> void:
 	for i in 120:
 		await process_frame
 	check(not ht.targets.has(sid), "gracz za plecami – bez celu")
+	# --- kondycja NPC: bieg i pływanie męczą (jak gracza), chód nie; poza ruchem – odnawianie
+	var ff: Dictionary = main.combat.fighter_of(v)
+	var full: float = main.combat.max_fatigue(ff)
+	var fat := func() -> float: return float(main.combat._actor_state(ff).get("fatigue", full))
+	for c in [[Vector2(0, -1), true, false, true], [Vector2(0, -1), false, false, false], [Vector2.ZERO, true, false, false],
+			[Vector2(0, -1), false, true, true]]:
+		main.combat._actor_state(ff)["fatigue"] = full
+		v.move_input = c[0]
+		v.want_run = c[1]
+		v.swimming = c[2]
+		var want_loss: float = main.character.movement_loss(main.magic.normalized_encumbrance(ff), c[1], c[2], false)
+		main._actor_movement_fatigue(v, ff, 1.0)
+		check(absf(full - fat.call() - (want_loss if c[3] else 0.0)) < 0.01, "kondycja NPC po 1 s: %s (−%.2f)" % [c, full - fat.call()])
+	v.move_input = Vector2.ZERO
+	v.want_run = false
+	v.swimming = false
+	main.combat._actor_state(ff).erase("fatigue")
 	# --- skradanie: niezauważony obserwator w zasięgu wzroku → postęp „sneak_avoid”, ikona; zauważony – brak
 	var used := []
 	main.player.want_sneak = true
@@ -335,6 +352,24 @@ func _creatures() -> void:
 	var p0: Vector3 = main.player.global_position
 	main.player.swimming = true
 	main.player.set_physics_process(false)
+	# ActorTracer::findGround: inny aktor w miejscu przeniesienia nie jest podłożem
+	for once in 1:
+		var block = load("res://scripts/mw/mw_actor.gd").new()
+		root.add_child(block)
+		block.set_physics_process(false)
+		block.global_position = p0
+		main.player.global_position = p0 + Vector3(0, 3.0, 0)
+		await physics_frame
+		await physics_frame
+		main.script_host._snap_player()
+		check(main.player.global_position.y < p0.y + 1.0, "gracz nie ląduje na głowie aktora (%.2f)" % (main.player.global_position.y - p0.y))
+		main.player.global_position = p0 + Vector3(0, 3.0, 0)
+		main._place_on_ground_snap = true
+		main._place_on_ground_frames = 1
+		main._place_on_ground_step()
+		check(main.player.global_position.y < p0.y + 1.0, "… także po teleporcie (%.2f)" % (main.player.global_position.y - p0.y))
+		main.player.set_physics_process(false)
+		block.free()
 	main.player.global_position = p0 + Vector3(0, 12, 0)
 	main._place_on_ground_snap = true
 	main._place_on_ground_frames = 1

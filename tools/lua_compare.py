@@ -110,8 +110,18 @@ def _xvfb(display: int):
     sock = Path(f"/tmp/.X11-unix/X{display}")
     if sock.is_symlink():                     # pozostałość poprzedniego przebiegu (zamiennik Xvfb) – gasnący serwer
         sock.unlink()
-    p = subprocess.Popen(["Xvfb", f":{display}", "-screen", "0", "1024x768x24", "+extension", "GLX", "-nolisten", "tcp"],
+    # serwer poprzedniego etapu może jeszcze gasnąć i przyjmować połączenia – poczekaj, aż przestanie, inaczej gra
+    # dostałaby ekran, który znika w trakcie jej startu
+    for _ in range(100):
+        with socket.socket(socket.AF_UNIX) as c:
+            if c.connect_ex(str(sock)) != 0:
+                break
+        time.sleep(0.1)
+    else:
+        raise SystemExit(f"ekran :{display} zajęty przez inny serwer X – zakończ go albo podaj inny --display")
+    p = subprocess.Popen(["Xvfb", f":{display}", "-screen", "0", "1024x768x24", "+extension", "GLX", "-nolisten", "tcp", "-noreset"],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # -noreset: bez tego Xvfb po rozłączeniu próbnego połączenia resetuje się, a gra startująca w tej chwili nie ma ekranu
     # czekaj, aż ekran przyjmuje połączenia: bez ekranu Godot przełącza się po cichu na inny sterownik i inne tempo klatek
     end = time.time() + 60
     while time.time() < end and p.poll() is None:
@@ -273,17 +283,20 @@ def audio_segments(path: Path) -> list:
             continue
         spec = np.abs(np.fft.rfft(f * np.hanning(win), n=win * 8))
         freq = float(np.argmax(spec) * sr / (win * 8))
-        if cur and abs(freq - cur["freq"]) <= 0.04 * cur["freq"]:
+        # odniesienie: mediana segmentu, nie pierwsze okno (obejmuje narastanie dźwięku i zaniża częstotliwość)
+        ref = float(np.median(cur["fs"])) if cur else 0.0
+        if cur and abs(freq - ref) <= 0.04 * ref:
+            cur["fs"].append(freq)
             cur["n"] += 1
             cur["e"] += rms * rms
         else:
             if cur:
                 segs.append(cur)
-            cur = {"freq": freq, "n": 1, "e": rms * rms, "t": i / sr}
+            cur = {"fs": [freq], "n": 1, "e": rms * rms, "t": i / sr}
     if cur:
         segs.append(cur)
     segs = [s for s in segs if s["n"] >= 3]           # krótsze niż 60 ms – przejścia/trzaski
-    out = [{"freq": round(s["freq"]), "dur": round(s["n"] * 0.02, 2), "rms": (s["e"] / s["n"]) ** 0.5, "t": round(s["t"], 2)}
+    out = [{"freq": round(float(np.median(s["fs"]))), "dur": round(s["n"] * 0.02, 2), "rms": (s["e"] / s["n"]) ** 0.5, "t": round(s["t"], 2)}
            for s in segs]
     top = max((s["rms"] for s in out), default=1.0) or 1.0
     import math

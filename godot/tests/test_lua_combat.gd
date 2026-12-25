@@ -201,7 +201,9 @@ func _run() -> void:
 	# wolnych klatkach (obciążony komputer) więcej niż stała tolerancja; spadek = 5 − odnowa
 	var fdrop: float = fh - cb.fatigue(nf)
 	var fregen := (Time.get_ticks_usec() - ft0) / 1e6 * 12.0
-	check(fdrop <= 5.05 and fdrop >= 5.0 - fregen - 0.2, "ModifyStat (actorcontroller.lua): %.3f → %.3f (odnowa ≤ %.3f)" % [fh, cb.fatigue(nf), fregen])
+	# w walce NPC biegnie, a bieg męczy (CharacterController::update: fFatigueRunBase + fFatigueRunMult × obciążenie)
+	var frun: float = (Time.get_ticks_usec() - ft0) / 1e6 * main.character.movement_loss(main.magic.normalized_encumbrance(nf), true, false, false)
+	check(fdrop <= 5.05 + frun and fdrop >= 5.0 - fregen - 0.2, "ModifyStat (actorcontroller.lua): %.3f → %.3f (odnowa ≤ %.3f)" % [fh, cb.fatigue(nf), fregen])
 	var eq: Dictionary = cb.equipment(nf)
 	var slot := -1
 	for s in eq:

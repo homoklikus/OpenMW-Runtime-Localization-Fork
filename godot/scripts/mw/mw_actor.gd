@@ -111,6 +111,10 @@ var controller: Node = null:
 
 func _ready() -> void:
 	floor_max_angle = deg_to_rad(46.0)
+	# MovementSolver: aktor stojący na innym aktorze nie jedzie na nim (tylko go nie spycha – „Vanilla allows actors to
+	# float on top of other actors”), a obiekty przesuwane skryptem niosą pasażerów same (MWScriptHost)
+	platform_floor_layers = 0
+	platform_wall_layers = 0
 	if not collide:
 		return
 	var col := CollisionShape3D.new()
@@ -218,6 +222,22 @@ func step(delta: float) -> void:
 		anim_owed -= way
 	_step(delta)
 
+## MovementSolver: podłożem jest tylko świat – na głowie innego aktora isOnGround = false (bez skoku, ruch jak w powietrzu).
+var _on_actor := false
+func _on_ground() -> bool:
+	if not is_on_floor():
+		return false
+	var actor := false
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		if c.get_normal().y > 0.69:
+			if not c.get_collider() is CharacterBody3D:
+				_on_actor = false
+				return true
+			actor = true
+	_on_actor = actor or _on_actor and get_slide_collision_count() == 0      # przyciąganie do podłoża – bez wpisu zderzenia
+	return not _on_actor
+
 ## MovementSolver::move: w burzy (isInStorm, na zewnątrz) prędkość × (1 + fStromWalkMult × cos kąta do kierunku wiatru).
 static var storm := Vector3.ZERO             # kierunek wiatru × fStromWalkMult (Godot); zero – bez burzy
 
@@ -319,7 +339,7 @@ func _step(delta: float) -> void:
 	var speed := (run_speed if want_run else walk_speed) * move_mult()
 	var wish := (transform.basis * Vector3(move_input.x, 0, move_input.y)).normalized() * speed * move_scale
 	on_water = water_walk and water_level > -INF and global_position.y <= water_level + 0.005 and velocity.y <= 0.0
-	var grounded := is_on_floor() or on_water
+	var grounded := _on_ground() or on_water
 	if not grounded:
 		wish *= air_factor
 	if anim_shift != Vector3.ZERO:
@@ -357,7 +377,7 @@ func _step(delta: float) -> void:
 		_fall_start = NAN                       # PhysicsTaskScheduler: stats.land() przy mSlowFall < 1
 	if was_floor and Vector2(wish.x, wish.z).length() > 0.01:
 		_try_step(start, Vector3(wish.x, 0.0, wish.z) * delta)
-	var now_ground := is_on_floor() or on_water
+	var now_ground := _on_ground() or on_water
 	if not now_ground:
 		_air_time += delta
 		if slow_fall >= 1.0 and (is_nan(_fall_start) or global_position.y > _fall_start):

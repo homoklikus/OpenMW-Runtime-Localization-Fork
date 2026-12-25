@@ -186,6 +186,7 @@ run_gd test_actors.gd --data="$WORK/actors_out"
 rm -rf "$WORK/actors_profile" && mkdir -p "$WORK/actors_profile" && cp -r "$WORK/actors_out/world" "$WORK/actors_profile/"
 run_gd test_equipped_light.gd --data="$WORK/actors_out"
 run_gd test_root_travel.gd --data="$WORK/actors_out"
+run_gd test_actor_stack.gd --data="$WORK/actors_out"
 run_gd test_head_anim.gd --data="$WORK/actors_out" --project="$WORK/project_head" --pos=2300,2400,900 --scripts=0
 run_gd test_cell_ahead.gd --data="$WORK/actors_out" --project="$WORK/project_ahead" --pos=2300,2400,900 --scripts=0
 run_gd test_seed.gd --data="$WORK/actors_out" --project="$WORK/project_seed" --pos=2300,2400,900 --scripts=0 --seed=7

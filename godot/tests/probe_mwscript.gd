@@ -71,7 +71,7 @@ func _actor(id: String) -> Dictionary:
 	var eqd: Dictionary = main.combat.equipment(f)
 	s["condition"] = {}
 	for sl in eqd:
-		s.equipment[str(sl)] = String(eqd[sl].id)
+		s.equipment[str(sl)] = String(eqd[sl].id).get_slice("#", 0)     # bez oznaczenia egzemplarza (stan – osobne pole)
 		if String(eqd[sl].kind) in ["weapon", "armor"] and float(eqd[sl].rec.get("health", 0)) > 0.0:
 			s.condition[str(sl)] = int(floor(main.combat.item_health(eqd[sl])))
 	s["ai"] = [_q(id, "getfight"), _q(id, "gethello"), _q(id, "getflee"), _q(id, "getalarm")]

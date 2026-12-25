@@ -79,8 +79,11 @@ def write_lua_test(data_dir: Path) -> Path:
     recs += [_gmst(n, "i", v) for n, v in BUILTIN_GMST_I.items()]
     # krew trafień (combat/local.lua spawnBloodEffect): modele i tekstura cząsteczek z danych syntetycznych – jak w grze
     # w [Blood] Morrowind.ini (fallback OpenMW nadpisuje GMST o tej samej nazwie)
-    (data_dir / "Morrowind.ini").write_text("[Blood]\n" + "".join(f"Model {i}=synth\\hard_particles.nif\n" for i in range(3))
-                                            + f"Texture 0={BLOOD_TEXTURE}\n", encoding="cp1252")
+    ini = data_dir.parent / "Morrowind.ini"               # plik innych testów (pytania o klasę, filmy) – dopisanie sekcji
+    ini = ini if ini.is_file() else data_dir / "Morrowind.ini"
+    old = ini.read_text(encoding="cp1252").split("[Blood]")[0] if ini.is_file() else ""
+    ini.write_text(old + "[Blood]\n" + "".join(f"Model {i}=synth\\hard_particles.nif\n" for i in range(3))
+                   + f"Texture 0={BLOOD_TEXTURE}\n", encoding="cp1252")
     recs += [_gmst("Blood_Model_%d" % i, "s", "synth\\hard_particles.nif") for i in range(3)]
     recs += [_gmst("Blood_Texture_0", "s", BLOOD_TEXTURE)]
     # pozostałe rekordy SKIL (gra ma wszystkie 27; mwg_actors.esp definiuje część) – atrybut i specjalizacja gry

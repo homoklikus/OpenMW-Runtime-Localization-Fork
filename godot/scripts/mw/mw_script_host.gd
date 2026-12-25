@@ -206,6 +206,15 @@ func _move(t: Dictionary, pos: Vector3, rot_z_deg: float, cell := "", snap := fa
 	_place_node(t, pos, rot, snap, not is_nan(rot_z_deg))
 
 ## World::adjustPosition(gracz, force): 20 j. nad miejscem (albo terenem) i w dół na podłoże.
+## Promień w świat z pominięciem aktorów (wspólna z nimi warstwa kolizji).
+static func ray_world(space: PhysicsDirectSpaceState3D, q: PhysicsRayQueryParameters3D) -> Dictionary:
+	for i in 16:
+		var hit := space.intersect_ray(q)
+		if hit.is_empty() or not hit.collider is CharacterBody3D:
+			return hit
+		q.exclude = q.exclude + [hit.rid]
+	return {}
+
 func _snap_player() -> void:
 	var p: CharacterBody3D = main.player
 	if not p.is_inside_tree():
@@ -217,13 +226,22 @@ func _snap_player() -> void:
 	var xf := Transform3D(p.global_transform.basis, from)
 	var res := KinematicCollision3D.new()
 	var down := Vector3(0, -MWCoords.CELL_SIZE / MWCoords.UNITS_PER_METER, 0)
-	if p.test_move(xf, down, res) and res.get_travel().y < -0.02:
+	# ActorTracer::findGround pomija innych aktorów – gracz przeniesiony tam, gdzie ktoś stoi, nie ląduje mu na głowie
+	var hit_ground := p.test_move(xf, down, res)
+	var skipped := []
+	while hit_ground and res.get_collider() is CharacterBody3D and skipped.size() < 16:
+		skipped.append(res.get_collider())
+		p.add_collision_exception_with(res.get_collider())
+		hit_ground = p.test_move(xf, down, res)
+	for a in skipped:
+		p.remove_collision_exception_with(a)
+	if hit_ground and res.get_travel().y < -0.02:
 		from += res.get_travel()
 	else:
 		# cel wbity w ścianę albo obiekt: przesunięcie kształtu zatrzymuje się od razu albo nie znajduje podłoża (Bullet
 		# pomija kolizję, w której kształt zaczyna) – podłoże z promienia ze środka postaci, inaczej gracz spadał
 		var q := PhysicsRayQueryParameters3D.create(from + Vector3.UP * p.height * 0.5, from + down, MWCoords.MASK_WORLD, [p.get_rid()])
-		var hit := p.get_world_3d().direct_space_state.intersect_ray(q)
+		var hit := ray_world(p.get_world_3d().direct_space_state, q)
 		if hit.is_empty():
 			return
 		from.y = float(hit.position.y) + 0.02

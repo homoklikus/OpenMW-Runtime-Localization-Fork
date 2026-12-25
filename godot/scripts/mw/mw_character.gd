@@ -758,7 +758,10 @@ const MAX_FALL_SPEED := 4005.5
 func movement_fatigue(st: Dictionary, weight: float, dt: float, running: bool, swimming: bool, sneaking := false) -> float:
 	if weight > capacity(st):
 		return 0.0
-	var enc := normalized_encumbrance(st, weight)
+	return movement_loss(normalized_encumbrance(st, weight), running, swimming, sneaking) * dt
+
+## Utrata kondycji na sekundę dla obciążenia względnego (wspólna dla gracza, NPC i stworzeń).
+func movement_loss(enc: float, running: bool, swimming: bool, sneaking: bool) -> float:
 	var loss := 0.0
 	if sneaking:
 		loss = _gmst("ffatiguesneakbase", 1.5) + enc * _gmst("ffatiguesneakmult", 1.5)
@@ -767,7 +770,7 @@ func movement_fatigue(st: Dictionary, weight: float, dt: float, running: bool, s
 			else (_gmst("ffatigueswimwalkbase", 2.5) + enc * _gmst("ffatigueswimwalkmult", 2.5))
 	elif running:
 		loss = _gmst("ffatiguerunbase", 5.0) + enc * _gmst("ffatiguerunmult", 2.0)
-	return loss * dt
+	return loss
 
 func jump_fatigue(st: Dictionary, weight: float) -> float:
 	var enc := minf(1.0, normalized_encumbrance(st, weight))

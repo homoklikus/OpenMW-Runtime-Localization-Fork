@@ -540,7 +540,9 @@ func melee(att: Dictionary, vic: Dictionary, attack_type: int, strength: float, 
 	if att.kind == "player":
 		_set_enemy(vic)                          # Npc::hit: WindowManager::setEnemy przed rzutem na trafienie
 	var helpless := knocked_down(vic)        # Npc::hit: fCombatKODamageMult – także powalony gracz
-	var chance := hit_chance(att, vic, skill(att, weapon_skill(w)), helpless)
+	# Creature::evaluateHit: zawsze atrybut „walka” rekordu, także bez broni (getSkill dałby „skradanie” dla walki wręcz)
+	var sk := float(int(float(att.rec.get("combat", 0)) if att.kind == "creature" else skill(att, weapon_skill(w))))
+	var chance := hit_chance(att, vic, sk, helpless)
 	var r := roll if roll >= 0 else roll100()
 	var hit_info := {"type": attack_type, "strength": strength, "source": "melee"}
 	if r >= chance:
@@ -554,11 +556,11 @@ func melee(att: Dictionary, vic: Dictionary, attack_type: int, strength: float, 
 		reduce_weapon_condition(att, damage, true)
 		damage = resist_normal(vic, w, damage, att)
 		damage = werewolf_damage_mult(vic, w, damage)
-	elif att.kind == "creature":                 # Creature::hit: obrażenia ataku z rekordu (zdrowie)
+	elif att.kind == "creature" and not bool(att.rec.get("bipedal", false)):   # Creature::hit: obrażenia z rekordu (zdrowie)
 		var atk: Array = att.rec.get("attack", [[0, 0], [0, 0], [0, 0]])
 		var pr: Array = atk[clampi(attack_type, 0, atk.size() - 1)] if not atk.is_empty() else [0, 0]
 		damage = float(pr[0]) + (float(pr[1]) - float(pr[0])) * strength
-	else:
+	else:                                        # NPC, gracz i dwunożne stworzenia bez broni: getHandToHandDamage
 		var hd := hand_damage(att, helpless, strength)
 		damage = float(hd.damage)
 		health_dmg = bool(hd.health)
@@ -580,7 +582,7 @@ func melee(att: Dictionary, vic: Dictionary, attack_type: int, strength: float, 
 				main._toast(main.dialogue.gmst_text("sTargetCriticalStrike", "Critical Strike!"))
 			if health_dmg and main.audio != null:
 				main.audio.play("critical damage", vic.node.global_position if vic.get("node") is Node3D else null)
-	if helpless:
+	if helpless and att.kind != "creature":      # tylko Npc::hit – w Creature::hit tego mnożnika nie ma
 		damage *= float(_gmst("fCombatKODamageMult", 1.5))
 	# Npc::hit / Creature::hit: zaklęcie broni przy uderzeniu i tarcze żywiołów ofiary – przed blokiem
 	var ench := false

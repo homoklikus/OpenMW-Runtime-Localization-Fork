@@ -30,6 +30,30 @@ func _init() -> void:
 		var want := 7.0 * 2.0 + 0.9
 		if absf(sum - want) > 0.03:
 			fails.append("fps %d: %.3f zamiast %.3f" % [fps, sum, want])
+	# atak w miejscu: stworzenie niedwunożne nie przesuwa się (brak stanu bezczynności), dwunożne i trafione – tak
+	const AL := preload("res://scripts/mw/mw_anim_layers.gd")
+	for c in [["creature", false, "attack1", Vector2.ZERO, false], ["creature", true, "attack1", Vector2.ZERO, true],
+			["creature", false, "hit1", Vector2.ZERO, true], ["creature", false, "idle3", Vector2.ZERO, true],
+			["creature", false, "attack1", Vector2(0, -1), true], ["npc", false, "attack1", Vector2.ZERO, true]]:
+		var body = load("res://scripts/mw/mw_actor.gd").new()
+		body.set_meta("mw_actor", c[0])
+		body.set_meta("mw_creature_attack", {"group": "attack1"})
+		body.move_input = c[3]
+		var model := Node3D.new()
+		model.name = "Model"
+		if c[1]:
+			model.set_meta("mw_bipedal", true)
+		body.add_child(model)
+		var ap := AnimationPlayer.new()
+		model.add_child(ap)
+		var sk := Skeleton3D.new()
+		model.add_child(sk)
+		var la = AL.new(ap, sk)
+		la._move_actor(c[2], Vector3(0, 0, -1))
+		n += 1
+		if (body.anim_shift != Vector3.ZERO) != c[4]:
+			fails.append("przesunięcie w grupie %s" % str(c))
+		body.free()
 	for f in fails:
 		print("FAIL: ", f)
 	print("RESULT ", JSON.stringify({"checks": n, "failures": fails}))

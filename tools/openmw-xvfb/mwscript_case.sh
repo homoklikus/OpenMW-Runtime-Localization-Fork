@@ -48,7 +48,10 @@ case "$STEP" in
   stats)
     "$0" "$CASE" compile; A=(); B=()
     for i in $(seq 1 "${RUNS:-8}") 1; do
-      SEED=$i "$0" "$CASE" omw "$DISP"; SEED=$i "$0" "$CASE" godot
+      # OpenMW bez migawki (przerwane wczytywanie, zajęty ekran) – ponowienie tego samego ziarna, najwyżej 3 próby
+      SEED=$i "$0" "$CASE" omw "$DISP" || { echo "ponowienie ziarna $i"; sleep 5; SEED=$i "$0" "$CASE" omw "$DISP"; } \
+        || { echo "ponowienie ziarna $i"; sleep 10; SEED=$i "$0" "$CASE" omw "$DISP"; }
+      SEED=$i "$0" "$CASE" godot
       K=$(( ${#A[@]} + 1 )); cp "$OUT/$N.omw.json" "$OUT/$N.omw.$K.json"; cp "$OUT/$N.gd.json" "$OUT/$N.gd.$K.json"
       A+=("$OUT/$N.omw.$K.json"); B+=("$OUT/$N.gd.$K.json")
     done
