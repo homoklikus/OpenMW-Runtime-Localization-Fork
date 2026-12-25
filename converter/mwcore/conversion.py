@@ -136,6 +136,8 @@ def convert_args(cfg: InstallConfig, out: Path, scope: str = "full", base_out: P
         a += ["--content", c]
     for g in getattr(cfg, "groundcover", []) or []:
         a += ["--groundcover", g]
+    for f in getattr(cfg, "lua_scripts", []) or []:
+        a += ["--lua-script", f]
     a += flora_args(flora)
     if scope == "balmora":
         a += ["--cell", "Balmora", "--grid-range=-4,-4,-1,-1"]

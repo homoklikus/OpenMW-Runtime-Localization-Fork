@@ -47,6 +47,10 @@ def cmd_convert(a):
                     p = Path(d) / c
                     break
         cfg.content.append(str(p.resolve()))
+    for f in a.lua_script or []:              # etap 11B: zweryfikowane mody Lua (mwcore.mods.resolve → lua_scripts)
+        if not Path(f).is_file():
+            raise SystemExit(f"Nie znaleziono pliku skryptów Lua: {f}")
+        cfg.lua_scripts.append(str(Path(f).resolve()))
     for g in a.groundcover or []:
         p = Path(g)
         if not p.is_absolute():
@@ -257,6 +261,8 @@ def main(argv=None):
                    help="roślinność: proceduralna (automatic), z wtyczek groundcover, albo obie (hybrid)")
     c.add_argument("--flora-density", type=float, default=1.0, help="gęstość 0–2")
     c.add_argument("--flora-exclusion", type=float, default=3.0, help="odstęp od dróg i obiektów [m], 0–20")
+    c.add_argument("--lua-script", action="append",
+                   help="plik .omwscripts sprawdzonego moda Lua (openmw.cfg: content=) – do world/lua.json")
     c.add_argument("--groundcover", action="append", help="wtyczka groundcover (openmw.cfg: groundcover=)")
     c.add_argument("--legacy-groundcover", action="store_true",
                    help="wtyczki groundcover bez [flora] (jak [Groundcover] enabled w OpenMW)")

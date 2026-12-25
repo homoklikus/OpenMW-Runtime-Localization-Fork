@@ -441,6 +441,17 @@ def _on_signal(signum, frame):
     CANCEL = True
 
 
+def _write_lua_config(cfg: InstallConfig, wdir: Path) -> int:
+    """etap 11B: skrypty Lua OpenMW zweryfikowanych modów – katalogi VFS i pliki .omwscripts dla gry (main.gd)."""
+    lua_cfg = wdir / "lua.json"
+    if cfg.lua_scripts:
+        write_json(lua_cfg, {"format": "mwgodot-lua", "version": 1, "data_dirs": list(cfg.data_dirs),
+                             "omwscripts": list(cfg.lua_scripts)})
+    elif lua_cfg.exists():
+        lua_cfg.unlink()
+    return len(cfg.lua_scripts)
+
+
 def _check_cancel(label: str) -> None:
     """Etapy poza pulą zasobów (świat, roślinność): przerwanie także między komórkami i etapami."""
     if CANCEL:
@@ -1240,6 +1251,7 @@ def _run(cfg: InstallConfig, opts: Options, log: Callable[[str], None] = print) 
         stats["world_load"] = {"skipped": True, "reason": "bez zmian (ESM/ESP, wybór, VFS)",
                                "seconds": round(time.perf_counter() - t, 3)}
         stats["world_export"] = {"skipped": True}
+        stats["lua_scripts"] = _write_lua_config(cfg, out / "world")      # nie zależy od danych świata
         log("Świat bez zmian – pomijam wczytanie ESM/ESP i eksport")
         return _assets_only(cfg, opts, vfs, cache, state, stats, run_id, T0, log)
     emit("stage", stage="world")
@@ -1413,14 +1425,7 @@ def _run(cfg: InstallConfig, opts: Options, log: Callable[[str], None] = print) 
     stats["fallbacks"] = fallbacks.export(cfg, wdir, write_json)
     from . import animblend
     stats["anim_blend"] = animblend.export(cfg, wdir, write_json)   # etap 11B: animation-config.yaml z modów
-    # etap 11B: skrypty Lua OpenMW zweryfikowanych modów – katalogi VFS i pliki .omwscripts dla gry (main.gd)
-    lua_cfg = wdir / "lua.json"
-    if getattr(cfg, "lua_scripts", None):
-        write_json(lua_cfg, {"format": "mwgodot-lua", "version": 1, "data_dirs": list(cfg.data_dirs),
-                             "omwscripts": list(cfg.lua_scripts)})
-    elif lua_cfg.exists():
-        lua_cfg.unlink()
-    stats["lua_scripts"] = len(getattr(cfg, "lua_scripts", []) or [])
+    stats["lua_scripts"] = _write_lua_config(cfg, wdir)
     # wszystkie regiony (core.regions.records – Store<ESM::Region>), nie tylko używane przez eksportowane komórki
     write_json(wdir / "regions.json", {r: world.regions[r] for r in sorted(world.regions)})
     # wszystkie komórki zewnętrzne z danych (także niewyeksportowane) – WorldModel::getOrCreateExterior: komórka spoza

@@ -555,3 +555,17 @@ def test_verified_lua_mod_with_mwse_folder_and_shared_scripts(paths, tmp_path, s
     assert r.blocked == [] and len(r.config.lua_scripts) == 1
     assert r.config.lua_scripts[0].startswith(str(store.data_path(store.get(ids[1]))))
     assert {u["feature"] for u in r.unsupported} == {"mwse_files"}
+    # launcher → konwerter → world/lua.json (skrypty modów w grze); ponownie przy świecie bez zmian i bez modów
+    out = tmp_path / "out"
+    from mwconv.cli import main as mwconv_main
+
+    def convert(cfg):
+        assert not mwconv_main(conversion.convert_args(cfg, out)[2:])
+        f = out / "world" / "lua.json"
+        return json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+    plain = mods.resolve(rep.config, [], store).config
+    assert convert(plain) is None
+    j = convert(r.config)
+    assert j["omwscripts"] == r.config.lua_scripts and j["data_dirs"] == [str(d) for d in r.config.data_dirs]
+    (out / "world" / "lua.json").unlink()
+    assert convert(r.config)["omwscripts"] == r.config.lua_scripts
