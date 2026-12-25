@@ -1594,11 +1594,50 @@ RTX 5090, 1920 × 1080, ukryty ekran, bez V-Sync, 52 skrypty Lua, mediana klatki
 
 Pomiary „przed” i „po” z różnych chwil; komputer był równolegle używany, więc „po” powtarzano przy niskim obciążeniu.
 
-Otwarte: rysowanie w osobnym wątku (`--render-thread separate`) dało w próbie 10 / 19 / 41 ms, ale gra kończy się awarią
-przy zamykaniu: `mw_fog_effect.gd` i `mw_glare_effect.gd` zwalniają zasoby poza wątkiem rysowania. Niewłączone. Dalsze
+Rysowanie w osobnym wątku – § 21.8. Dalsze
 koszty w Narsis: Lua ok. 9 ms, AI ok. 9, MWScript ok. 7, animacje ok. 8, rysowanie ok. 11.
 
 Narzędzia: `--lua=0`, `--perf-fn=1`, podział czasu Lua w `--perf=1` (`lua.update.*`). Test: `test_perf_caches.gd`.
 
 Weryfikacja: pełna regresja w chmurze 229 kroków (dwa porównania powtórzone osobno – zajęty ekran testowy), porównania
 `tr_magic` i `tr_records` z OpenMW 0.51 na modach gracza zgodne, próba profilu i bazy na komputerze gracza bez błędów.
+
+### 21.8 Rysowanie w osobnym wątku (2026-12-25)
+
+Ustawienie launchera „Rysowanie w osobnym wątku” (`render_thread`, domyślnie włączone) uruchamia grę z
+`--render-thread separate`. Tylko Linux x86_64 z biblioteką `mw_platform`; na innych systemach opcja nic nie dodaje, bo tryb
+nie był tam sprawdzony. Własny `--render-thread` w parametrach uruchomienia ma pierwszeństwo.
+
+**Awaria przy zamykaniu.** Wcześniejszy opis (wina efektów mgły i odblasku) był niepełny: pada też pusty projekt. To błąd
+Godota 4.8, naprawiony w gałęzi master (`docs/GODOT-RENDER-THREAD-EXIT.md`); obejście jest w `mw_platform`. RTX 5090, pusty
+projekt: bez obejścia awaria 3 na 3, z obejściem 0 na 15 (X11) i 0 na 6 (Wayland, ukryty KWin).
+
+**Zmiany w porcie:** efekty mgły, odblasku i `.omwfx` dostają dane klatki kolejką serwera renderowania, a zasoby
+tworzą i zwalniają w wątku rysowania (`mw_render_thread.gd`); tekstura świateł jest przekazywana jako kopia; przy wyjściu
+gra czeka na ostatnią klatkę.
+
+Weryfikacja: pełna regresja w chmurze 231 kroków bez błędów. `run_tests.sh` pomijał `test_lua_postfx.gd` bez ekranu; teraz używa
+xvfb-run, a test przechodzi w obu trybach.
+
+**Błędy znalezione przy okazji (dotyczyły też zwykłego trybu):**
+- Wyjście z gry z zadaniami tła w kolejce mogło zawiesić proces – błąd puli wątków Godota, także w master
+  (`docs/GODOT-ZGLOSZENIE-WORKER-POOL-EXIT.md`, niewysłane). `main.drain_worker_queue()`, `test_exit_worker_queue.gd`.
+- Komunikat moda zaraz po wejściu do wnętrza (pauza) zostawiał słońce, otoczenie i światła poprzedniej komórki do zamknięcia
+  okna. `mw_lit_lights.gd` działa teraz także w pauzie, jak rysowanie w OpenMW; test w `test_light_controller.gd`.
+- Zapis z modami Lua zgłaszał błąd silnika dla każdego skryptu bez danych (ok. 900 na zapis). Bez wpływu na zapisy.
+
+**Próby na RTX 5090** (ukryty ekran, profil Tamriel Rebuilt, 52 skrypty Lua): 120 przejść między komórkami, 40 zapisów
+z miniaturą, 30 wczytań i zmiany rozmiaru okna w jednym przebiegu; 26 pełnych uruchomień i zamknięć (X11 i Wayland) z kodem 0,
+bez wywołań spoza wątku rysowania. Średnie kolory obrazu w 10 miejscach takie same w obu trybach (poza migotaniem świateł).
+Ukryty gamescope jako kompozytor Wayland psuje zamykanie także w zwykłym trybie, więc Wayland sprawdzano w KWin.
+
+Mediana klatki, 1920 × 1080, bez V-Sync:
+
+| Miejsce | Aktorzy | Zwykły tryb | Osobny wątek |
+|---|---|---|---|
+| Seyda Neen (-2,-9) | 42–47 | 13–16 ms | 10–11 ms |
+| (7,-19) | 70 | 27–35 ms | 20–24 ms |
+| Firewatch (17,15) | 66 | 27–32 ms | 19–21 ms |
+| Narsis (6,-51) | 225–229 | 50–54 ms | 38–44 ms |
+
+Godot oznacza ten tryb jako eksperymentalny. Niesprawdzone: gra na pełnym ekranie w prawdziwej sesji użytkownika.

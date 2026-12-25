@@ -34,8 +34,8 @@ func shutdown() -> void:
 	chain = []
 	if fx == null:
 		return
-	fx.chain = []
-	# jak kompilacja (compile_technique) – synchronicznie w wątku głównym, zanim serwery renderowania zostaną zamknięte
+	fx.set_chain([])
+	# jak kompilacja (compile_technique) – synchronicznie, zanim serwery renderowania zostaną zamknięte
 	for id in techniques:
 		fx.free_technique(techniques[id])
 	fx.free_global()
@@ -243,9 +243,7 @@ func _sync_chain() -> void:
 		return
 	if fx.chain == act:
 		return
-	fx.chain = act
-	for x in fx.chain:
-		x.targets_dirty = true                         # reloadTechniques → setDirtyAttachments
+	fx.set_chain(act)                                  # reloadTechniques → setDirtyAttachments
 
 ## PostProcessor::enableTechnique: ujemna pozycja → Status_Error.
 func enable(id: int, pos) -> bool:
@@ -317,6 +315,7 @@ func update_frame(dt: float) -> void:
 		fx.lights_count = int(lb[1])
 	else:
 		fx.lights_count = 0
+	fx.commit()
 
 func frame_values(dt: float) -> Dictionary:
 	var f := {}

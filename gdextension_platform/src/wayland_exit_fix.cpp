@@ -204,13 +204,6 @@ void dump_threads()
 
 // Kod tej biblioteki pozostaje w pamięci do końca procesu (wątek pomocniczy i obsługa sygnału przeżywają
 // deinicjalizację rozszerzeń; dlclose przy zamykaniu silnika byłby dla nich use-after-unmap).
-bool pin_library()
-{
-    Dl_info info = {};
-    if (dladdr(reinterpret_cast<void*>(&wake_handler), &info) == 0 || info.dli_fname == nullptr)
-        return false;
-    return dlopen(info.dli_fname, RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE) != nullptr;
-}
 
 int pick_free_rt_signal()
 {
@@ -225,6 +218,15 @@ int pick_free_rt_signal()
 }
 
 } // namespace
+
+// Kod obsługi musi przetrwać wyładowanie rozszerzeń (wspólne dla obu obejść).
+bool pin_library()
+{
+    Dl_info info = {};
+    if (dladdr(reinterpret_cast<void*>(&wake_handler), &info) == 0 || info.dli_fname == nullptr)
+        return false;
+    return dlopen(info.dli_fname, RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE) != nullptr;
+}
 
 const char* wayland_exit_fix_skip_reason()
 {

@@ -1,6 +1,7 @@
 class_name MWFogEffect
 extends CompositorEffect
 const MWGamma := preload("res://scripts/mw/mw_gamma.gd")
+const RenderThread := preload("res://scripts/mw/mw_render_thread.gd")
 ## Mgła jak OpenMW 0.51 (files/shaders/compatibility/fog.glsl, applyFogAtDist) jako efekt kompozytora po niebie
 ## (przed obiektami przezroczystymi – woda ma mgłę we własnym shaderze):
 ##   odległość: radialna (length(pos), [Fog] radial fog) albo wzdłuż osi widoku (|pos.z|),
@@ -14,15 +15,56 @@ const MWGamma := preload("res://scripts/mw/mw_gamma.gd")
 ## wartość wewnętrzna x jest pokazywana jako x^(1/2,2) (LUT apply_gamma_space).
 ## Piksele nieba (głębia 0 – odwrócona Z) bez mgły, jak w OpenMW (niebo poza fog.glsl).
 
-var fog_color := Color(0.5, 0.5, 0.5)    # kolor wyświetlany (gamma)
-var fog_start := 0.0                       # m
-var fog_end := 1.0e6                       # m
-var far := 468.0                           # m – zasięg widzenia (sky blending)
-var exponential := false
-var radial := false
-var sky_blending := false
-var sky_blending_start := 0.8
-var active := true
+var fog_color := Color(0.5, 0.5, 0.5):    # kolor wyświetlany (gamma)
+	set(v):
+		fog_color = v
+		_touch()
+var fog_start := 0.0:                       # m
+	set(v):
+		fog_start = v
+		_touch()
+var fog_end := 1.0e6:                       # m
+	set(v):
+		fog_end = v
+		_touch()
+var far := 468.0:                           # m – zasięg widzenia (sky blending)
+	set(v):
+		far = v
+		_touch()
+var exponential := false:
+	set(v):
+		exponential = v
+		_touch()
+var radial := false:
+	set(v):
+		radial = v
+		_touch()
+var sky_blending := false:
+	set(v):
+		sky_blending = v
+		_touch()
+var sky_blending_start := 0.8:
+	set(v):
+		sky_blending_start = v
+		_touch()
+var active := true:
+	set(v):
+		active = v
+		_touch()
+
+# Parametry dla wątku rysowania – raz na klatkę, po wszystkich zmianach (mw_render_thread.gd)
+var _box := RenderThread.Mailbox.new()
+var _touched := false
+
+func _touch() -> void:
+	if not _touched:
+		_touched = true
+		_commit.call_deferred()
+
+func _commit() -> void:
+	_touched = false
+	_box.post([active, PackedFloat32Array([fog_color.r, fog_color.g, fog_color.b, 1.0, fog_start, fog_end, far, far * sky_blending_start,
+		1.0 if exponential else 0.0, 1.0 if radial else 0.0, 1.0 if sky_blending else 0.0, 0.0])])
 
 var _rd: RenderingDevice
 var _shader: RID
@@ -72,6 +114,7 @@ void main() {
 
 func _init() -> void:
 	effect_callback_type = EFFECT_CALLBACK_TYPE_POST_SKY
+	_commit()
 	RenderingServer.call_on_render_thread(_init_compute)
 
 ## true, gdy mgła obiektów nieprzezroczystych idzie przez ten efekt: ich materiały mają wtedy wyłączoną mgłę
@@ -117,9 +160,7 @@ static func supported() -> bool:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and _rd != null:
-		for r in [_pipeline, _shader, _sampler]:
-			if r.is_valid():
-				_rd.free_rid(r)
+		RenderThread.free_rids(_rd, [_pipeline, _shader, _sampler])
 
 func _init_compute() -> void:
 	_rd = RenderingServer.get_rendering_device()
@@ -140,7 +181,8 @@ func _init_compute() -> void:
 	_sampler = _rd.sampler_create(ss)
 
 func _render_callback(callback_type: int, render_data: RenderData) -> void:
-	if not active or _rd == null or not _pipeline.is_valid() or callback_type != EFFECT_CALLBACK_TYPE_POST_SKY:
+	var p: Array = _box.data
+	if p.is_empty() or not p[0] or _rd == null or not _pipeline.is_valid() or callback_type != EFFECT_CALLBACK_TYPE_POST_SKY:
 		return
 	var buffers := render_data.get_render_scene_buffers() as RenderSceneBuffersRD
 	var scene := render_data.get_render_scene_data()
@@ -167,9 +209,7 @@ func _render_callback(callback_type: int, render_data: RenderData) -> void:
 		for c in 4:
 			var col: Vector4 = proj[c]
 			pc.append_array([col.x, col.y, col.z, col.w])
-		pc.append_array([fog_color.r, fog_color.g, fog_color.b, 1.0])
-		pc.append_array([fog_start, fog_end, far, far * sky_blending_start])
-		pc.append_array([1.0 if exponential else 0.0, 1.0 if radial else 0.0, 1.0 if sky_blending else 0.0, 0.0])
+		pc.append_array(p[1])
 		pc.append_array([float(size.x), float(size.y), 1.0 if MWGamma.active() else 0.0, 0.0])
 		var bytes := pc.to_byte_array()
 		var list := _rd.compute_list_begin()

@@ -796,6 +796,7 @@ func audio_record_save() -> void:
 	_audio_rec = null
 
 func _exit_tree() -> void:
+	RenderingServer.force_sync()              # rysowanie w osobnym wątku: ostatnia klatka kończy się przed zwolnieniem efektów
 	audio_record_save()
 	if models != null:
 		models.drain_prefetch()
@@ -819,6 +820,19 @@ func _exit_tree() -> void:
 ## miksowania (wygaszenie → usunięcie z listy), a zwalnia je w wątku głównym dopiero w następnym przebiegu pętli
 ## (AudioServer::update → maybe_cleanup); AudioServer::finish tej listy nie czyści – dźwięk grający w chwili wyjścia
 ## zostawał jako wyciek AudioStreamPlaybackWAV/AudioStreamWAV.
+	drain_worker_queue()
+
+## Koniec zadań tła czekających w kolejce przed zamknięciem silnika. WorkerThreadPool::exit_languages_threads (Godot 4.8)
+## liczy wątki bez pracy; wątek, który obudzi się, gdy w kolejce zadań o niskim priorytecie coś jeszcze czeka, zasypia
+## nieliczony i nikt go już nie budzi – proces wisi bez końca. Zadania ruszają w kolejności dodania, więc po ostatnim
+## (pustym) kolejka jest pusta. force_sync: zadanie może czekać na serwer renderowania obsługiwany przez wątek główny.
+static func drain_worker_queue() -> void:
+	var tid := WorkerThreadPool.add_task(func(): pass, false, "mw exit: queue drained")
+	while not WorkerThreadPool.is_task_completed(tid):
+		RenderingServer.force_sync()
+		OS.delay_msec(1)
+	WorkerThreadPool.wait_for_task_completion(tid)
+
 func _stop_all_audio() -> bool:
 	var playing := false
 	# nowe dźwięki i kolejne utwory nie startują już do końca (MWMusic.update wybrałby następny utwór)
@@ -3938,8 +3952,10 @@ func _perf_tree_report() -> void:
 func _perf_tree_install() -> void:
 	if not _perf_tree.has("hooked"):
 		_perf_tree.hooked = true
-		RenderingServer.frame_pre_draw.connect(_perf_frame_hook.bind(true))
-		RenderingServer.frame_post_draw.connect(_perf_frame_hook.bind(false))
+		# przy rysowaniu w osobnym wątku frame_pre_draw przychodzi z tamtego wątku – fazy klatki nie mają wtedy sensu
+		if RenderingServer.is_on_render_thread():
+			RenderingServer.frame_pre_draw.connect(_perf_frame_hook.bind(true))
+			RenderingServer.frame_post_draw.connect(_perf_frame_hook.bind(false))
 	_perf_tree.phase = {}
 	preload("res://scripts/mw/mw_perf_probe.gd").install(get_tree().root, _perf_tree)
 

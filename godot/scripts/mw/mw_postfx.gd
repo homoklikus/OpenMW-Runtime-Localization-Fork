@@ -15,6 +15,7 @@ extends CompositorEffect
 ## Bloki compute: OpenMW 0.51 parsuje je, ale PingPongCanvas rysuje przebieg geometrią z programem obliczeniowym
 ## (brak glDispatchCompute – wynik nieokreślony), więc technika z blokiem compute nie jest wczytywana (błąd).
 
+const RenderThread := preload("res://scripts/mw/mw_render_thread.gd")
 const MWGamma := preload("res://scripts/mw/mw_gamma.gd")
 
 class Technique:
@@ -45,6 +46,7 @@ class Technique:
 	var pipelines: Array = []      # na przebieg: {format framebuffera → RID potoku}
 	var ubo := RID()
 	var ubo_dirty := true
+	var ubo_data := PackedByteArray()   # zawartość bloku do wysłania (wątek renderowania)
 	var compiled := false
 	var target_tex := {}           # nazwa → {tex, view (próbkowanie), fb, size, mips, fmt, mip_views, mip_fbs}
 	var sampler_tex := {}          # nazwa → RID
@@ -111,6 +113,12 @@ var chain: Array = []              # włączone techniki (kolejność łańcucha
 var frame := {}                    # parametry klatki (MWPostprocessing – wątek główny)
 var lights_data := PackedFloat32Array()   # omw_PointLights (MWPostprocessing – pass_lights)
 var lights_count := 0
+# Kopia dla wątku rysowania (_apply, kolejką serwera renderowania): _render_callback używa tylko tych pól
+var _rt_chain: Array = []
+var _rt_frame := {}
+var _rt_lights := PackedFloat32Array()
+var _rt_lights_count := 0
+var _chain_dirty := false          # łańcuch ustawiony od nowa – targety do wyczyszczenia (setDirtyAttachments)
 var frames_rendered := 0           # liczba klatek z wykonanym łańcuchem (testy)
 var last_error := ""
 
@@ -908,6 +916,33 @@ func _linear_sampler(filter: int) -> RID:
 	ss.repeat_v = RenderingDevice.SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE
 	return _rd.sampler_create(ss)
 
+## Łańcuch technik (reloadTechniques → setDirtyAttachments).
+func set_chain(techs: Array) -> void:
+	chain = techs
+	_chain_dirty = true
+	commit()
+
+## Stan bieżącej klatki do wątku rysowania (razem z klatką, której dotyczy).
+func commit() -> void:
+	var ubos := []
+	for t in chain:
+		if t.ubo_dirty and t.compiled:
+			ubos.append([t, _ubo_bytes(t)])
+			t.ubo_dirty = false
+	RenderingServer.call_on_render_thread(_apply.bind(chain.duplicate(), frame.duplicate(), lights_data, lights_count, ubos, _chain_dirty))
+	_chain_dirty = false
+
+func _apply(ch: Array, fr: Dictionary, lights: PackedFloat32Array, n: int, ubos: Array, dirty: bool) -> void:
+	_rt_chain = ch
+	_rt_frame = fr
+	_rt_lights = lights
+	_rt_lights_count = n
+	for u in ubos:
+		u[0].ubo_data = u[1]
+	if dirty:
+		for t in ch:
+			t.targets_dirty = true
+
 func _init_rd() -> void:
 	_rd = RenderingServer.get_rendering_device()
 	if _rd == null:
@@ -940,6 +975,9 @@ static func available() -> bool:
 
 ## Kompilacja przebiegów techniki (wątek renderowania; wywołanie synchroniczne z MWPostprocessing.load).
 func compile_technique(t: Technique) -> void:
+	RenderThread.run_sync(_compile_rt.bind(t))
+
+func _compile_rt(t: Technique) -> void:
 	if _rd == null or not t.valid:
 		return
 	if t.normals and RenderingServer.get_current_rendering_method() != "forward_plus":
@@ -1034,6 +1072,9 @@ func _sampler_texture(s: Dictionary) -> RID:
 	return _rd.texture_create(fmt, RDTextureView.new(), [img.get_data()])
 
 func free_technique(t: Technique) -> void:
+	RenderThread.run_sync(_free_technique_rt.bind(t))
+
+func _free_technique_rt(t: Technique) -> void:
 	if _rd == null:
 		return
 	for pm in t.pipelines:
@@ -1075,30 +1116,30 @@ func _free_target(e: Dictionary) -> void:
 func _omw_bytes(size: Vector2i) -> PackedByteArray:
 	var f := PackedFloat32Array()
 	for key in ["projectionMatrix", "invProjectionMatrix", "viewMatrix", "prevViewMatrix", "invViewMatrix"]:
-		var m: Array = frame.get(key, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
+		var m: Array = _rt_frame.get(key, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
 		for x in m:
 			f.append(float(x))
 	# kolejność i typy jak Std140::UBO fx::StateUpdater::UniformData (OpenMW 0.51)
 	for key in ["eyePos", "eyeVec", "fogColor", "ambientColor", "skyColor", "sunColor", "sunPos", "sunVec"]:
-		var v: Array = frame.get(key, [0, 0, 0, 0])
+		var v: Array = _rt_frame.get(key, [0, 0, 0, 0])
 		for k in 4:
 			f.append(float(v[k]) if k < v.size() else 0.0)
 	f.append_array([float(size.x), float(size.y), 1.0 / maxf(1.0, size.x), 1.0 / maxf(1.0, size.y)])
 	for key in ["fogNear", "fogFar", "near", "far", "fov", "gameHour", "sunVis", "waterHeight"]:
-		f.append(float(frame.get(key, 0.0)))
+		f.append(float(_rt_frame.get(key, 0.0)))
 	var b := f.to_byte_array()
 	var tail := PackedByteArray()
 	tail.resize(48)
-	tail.encode_u32(0, 1 if frame.get("isWaterEnabled", false) else 0)
-	tail.encode_float(4, float(frame.get("simulationTime", 0.0)))
-	tail.encode_float(8, float(frame.get("deltaSimulationTime", 0.0)))
-	tail.encode_s32(12, int(frame.get("frameNumber", 0)))
-	tail.encode_float(16, float(frame.get("windSpeed", 0.0)))
-	tail.encode_float(20, float(frame.get("weatherTransition", 0.0)))
-	tail.encode_s32(24, int(frame.get("weatherID", 0)))
-	tail.encode_s32(28, int(frame.get("nextWeatherID", 0)))
-	tail.encode_u32(32, 1 if frame.get("isUnderwater", false) else 0)
-	tail.encode_u32(36, 1 if frame.get("isInterior", false) else 0)
+	tail.encode_u32(0, 1 if _rt_frame.get("isWaterEnabled", false) else 0)
+	tail.encode_float(4, float(_rt_frame.get("simulationTime", 0.0)))
+	tail.encode_float(8, float(_rt_frame.get("deltaSimulationTime", 0.0)))
+	tail.encode_s32(12, int(_rt_frame.get("frameNumber", 0)))
+	tail.encode_float(16, float(_rt_frame.get("windSpeed", 0.0)))
+	tail.encode_float(20, float(_rt_frame.get("weatherTransition", 0.0)))
+	tail.encode_s32(24, int(_rt_frame.get("weatherID", 0)))
+	tail.encode_s32(28, int(_rt_frame.get("nextWeatherID", 0)))
+	tail.encode_u32(32, 1 if _rt_frame.get("isUnderwater", false) else 0)
+	tail.encode_u32(36, 1 if _rt_frame.get("isInterior", false) else 0)
 	b.append_array(tail)
 	b.resize(544)
 	return b
@@ -1145,7 +1186,7 @@ func _ensure_textures(size: Vector2i) -> void:
 		_rd.texture_clear(_tex[k], Color(0.5, 0.5, 0.5, 1.0), 0, 1, 0, 1)
 	_tex_size = size
 	_lum_dirty(size)
-	for t in chain:
+	for t in _rt_chain:
 		t.targets_dirty = true
 
 ## LuminanceCalculator::dirty: tekstura max(64, nextPowerOfTwo(w) / 2) × max(64, nextPowerOfTwo(h) / 2).
@@ -1323,8 +1364,8 @@ func _dispatch(pipeline: RID, shader: RID, uniforms: Array, size: Vector2i, push
 
 ## Technika aktywna w bieżących warunkach (PingPongCanvas::setMask: disable_interiors/exteriors/underwater/abovewater).
 func _active(t: Technique) -> bool:
-	var interior: bool = frame.get("isInterior", false)
-	var under: bool = frame.get("isUnderwater", false)
+	var interior: bool = _rt_frame.get("isInterior", false)
+	var under: bool = _rt_frame.get("isUnderwater", false)
 	if interior and (t.flags & FLAG_DISABLE_INTERIORS):
 		return false
 	if not interior and (t.flags & FLAG_DISABLE_EXTERIORS):
@@ -1362,7 +1403,7 @@ static func omw_projection(scene_proj: Projection) -> Projection:
 func _render_callback(callback_type: int, render_data: RenderData) -> void:
 	if callback_type != EFFECT_CALLBACK_TYPE_POST_TRANSPARENT or _rd == null or not _copy_pipeline.is_valid():
 		return
-	var techs: Array = chain.filter(func(t): return t.compiled and _active(t))
+	var techs: Array = _rt_chain.filter(func(t): return t.compiled and _active(t))
 	if techs.is_empty():
 		return
 	var buffers := render_data.get_render_scene_buffers() as RenderSceneBuffersRD
@@ -1376,16 +1417,16 @@ func _render_callback(callback_type: int, render_data: RenderData) -> void:
 	var scene := render_data.get_render_scene_data()
 	if scene != null:
 		var proj := omw_projection(scene.get_cam_projection())
-		frame["projectionMatrix"] = _proj_array(proj)
-		frame["invProjectionMatrix"] = _proj_array(proj.inverse())
+		_rt_frame["projectionMatrix"] = _proj_array(proj)
+		_rt_frame["invProjectionMatrix"] = _proj_array(proj.inverse())
 	var ob := _omw_bytes(size)
 	_rd.buffer_update(_omw_ubo, 0, ob.size(), ob)
 	var lb := PackedFloat32Array()
 	lb.resize(MAX_PP_LIGHTS * 3 * 4 + 4)
-	for i in mini(lights_data.size(), MAX_PP_LIGHTS * 3 * 4):
-		lb[i] = lights_data[i]
+	for i in mini(_rt_lights.size(), MAX_PP_LIGHTS * 3 * 4):
+		lb[i] = _rt_lights[i]
 	var lbytes := lb.to_byte_array()
-	lbytes.encode_s32(MAX_PP_LIGHTS * 3 * 16, lights_count)
+	lbytes.encode_s32(MAX_PP_LIGHTS * 3 * 16, _rt_lights_count)
 	_rd.buffer_update(_lights_ubo, 0, lbytes.size(), lbytes)
 	var color := buffers.get_color_layer(0)
 	var depth := buffers.get_depth_layer(0)
@@ -1398,7 +1439,7 @@ func _render_callback(callback_type: int, render_data: RenderData) -> void:
 		PackedFloat32Array([size.x, size.y, gamma, 1.0 if nr.is_valid() else 0.0]))
 	var eye: RID = _tex.scene
 	if techs.any(func(t): return t.hdr):
-		eye = _luminance(float(frame.get("deltaSimulationTime", 0.0)))
+		eye = _luminance(float(_rt_frame.get("deltaSimulationTime", 0.0)))
 	# wymiana buforów (PingPongCanvas): -1 – scena
 	var fbos := [_tex.fbo0, _tex.fbo1, _tex.fbo2]
 	var fbs := [_fb.fbo0, _fb.fbo1, _fb.fbo2]
@@ -1408,10 +1449,9 @@ func _render_callback(callback_type: int, render_data: RenderData) -> void:
 	var resolved := false
 	for ti in techs.size():
 		var t: Technique = techs[ti]
-		if t.ubo_dirty:
-			var ub := _ubo_bytes(t)
-			_rd.buffer_update(t.ubo, 0, ub.size(), ub)
-			t.ubo_dirty = false
+		if not t.ubo_data.is_empty():
+			_rd.buffer_update(t.ubo, 0, t.ubo_data.size(), t.ubo_data)
+			t.ubo_data = PackedByteArray()
 		for tn in t.targets:
 			var e := _ensure_target(t, tn, size)
 			if t.targets_dirty or not bool(e.cleared):
@@ -1519,12 +1559,13 @@ func _notification(what: int) -> void:
 		rids.append_array(_mip_pipelines.values())
 		rids.append_array([_copy_pipeline, _out_pipeline, _lum_pipeline, _lumres_pipeline, _copy_shader, _out_shader,
 			_lum_shader, _lumres_shader, _mip_shader, _varray, _vbuffer, _sampler, _sampler_nearest, _omw_ubo, _lights_ubo])
-		for r in rids:
-			if (r as RID).is_valid():
-				_rd.free_rid(r)
+		RenderThread.free_rids(_rd, rids)
 
 ## Zasoby wspólne efektu (tekstury robocze, shadery pomocnicze, próbniki, bloki) – raz.
 func free_global() -> void:
+	RenderThread.run_sync(_free_global_rt)
+
+func _free_global_rt() -> void:
 	if _rd == null:
 		return
 	# potoki przed shaderami (potok zależy od shadera), tablica wierzchołków przed buforem

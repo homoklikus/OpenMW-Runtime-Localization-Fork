@@ -114,5 +114,29 @@ func _run() -> void:
 	check(lon.size() == 1 and int(((lon[0] as Node).get_meta("mw_ctrl", {}) as Dictionary).get("type", -1)) == T.FLICKER_SLOW, "zwykła świeca: kontroler FlickerSlow z flag")
 	for x in [n0, f, n_off, n_on]:
 		x.free()
+	await _pause_test()
 	print("RESULT ", JSON.stringify({"test": "light_controller", "checks": checks, "failures": failures}))
 	quit(0 if failures.is_empty() else 1)
+
+## Dane świateł MWLit odświeżane także w pauzie (komunikat zaraz po zmianie komórki); czas kontrolerów wtedy stoi.
+func _pause_test() -> void:
+	var ll = load("res://scripts/mw/mw_lit_lights.gd").new()
+	root.add_child(ll)
+	await process_frame
+	await process_frame
+	paused = true
+	await process_frame
+	var t: float = ll.sim_time
+	var o := OmniLight3D.new()
+	o.add_to_group("mw_point_lights")
+	root.add_child(o)
+	for _i in 3:
+		await process_frame
+	check(ll.count == 1, "pauza: nowe światło trafia do danych MWLit (%d)" % ll.count)
+	check(is_equal_approx(ll.sim_time, t), "pauza: czas kontrolerów świateł stoi")
+	paused = false
+	for _i in 2:
+		await process_frame
+	check(ll.sim_time > t, "po pauzie czas kontrolerów rusza")
+	o.free()
+	ll.free()

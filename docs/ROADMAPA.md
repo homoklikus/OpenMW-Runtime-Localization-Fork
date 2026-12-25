@@ -246,8 +246,7 @@ Zostaje:
 
 ## 5. Optymalizacja (na końcu – rozpoczęta)
 
-Miasta Tamriel Rebuilt z działającym Lua (2026-12-25): RAPORT-ETAP11 § 21.7. Następny kandydat: osobny wątek rysowania
-(najpierw zwalnianie zasobów efektów mgły i odblasku w wątku rysowania).
+Miasta Tamriel Rebuilt z działającym Lua (2026-12-25): RAPORT-ETAP11 § 21.7; osobny wątek rysowania – § 21.8.
 
 Wczytywanie komórek i spadki FPS po podróży – zrobione w § 20.5. Pomiar i dwie tury poprawek – RAPORT-ETAP10 7.21x i 7.21y (~62 → ~90 FPS w Seyda Neen na RTX 5090);
 profiler funkcji GDScript: `tools/profile_server.gd`; small feature culling kamery (7.21z). Dalsze kandydaty

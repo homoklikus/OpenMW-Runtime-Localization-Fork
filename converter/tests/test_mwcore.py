@@ -330,6 +330,25 @@ def test_game_command_window_args(tmp_path):
     assert launch.window_args(None) == []
 
 
+def test_render_thread_args(tmp_path, monkeypatch):
+    monkeypatch.setattr(launch.sys, "platform", "linux")
+    monkeypatch.setattr(launch.platform, "machine", lambda: "x86_64")
+    on, off = validate_game({}), validate_game({"render_thread": False})
+    assert on["render_thread"] is True
+    assert "--render-thread" not in launch.game_command("g", tmp_path, [], settings=on)     # bez mw_platform
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "libmw_platform.linux.template_debug.x86_64.so").write_bytes(b"")
+    cmd = launch.game_command("g", tmp_path, ["--data=x"], settings=on)
+    i = cmd.index("--render-thread")
+    assert cmd[i + 1] == "separate" and i < cmd.index("res://main.tscn")
+    assert "--render-thread" not in launch.game_command("g", tmp_path, [], settings=off)
+    assert "--render-thread" not in launch.game_command("g", tmp_path, [])
+    own = launch.game_command("g", tmp_path, [], extra="--render-thread safe", settings=on)
+    assert own.count("--render-thread") == 1 and own[own.index("--render-thread") + 1] == "safe"
+    monkeypatch.setattr(launch.sys, "platform", "win32")
+    assert "--render-thread" not in launch.game_command("g", tmp_path, [], settings=on)
+
+
 def test_find_godot_official_binary_next_to_project(tmp_path, monkeypatch):
     from mwcore import launch
     monkeypatch.setenv("PATH", "")

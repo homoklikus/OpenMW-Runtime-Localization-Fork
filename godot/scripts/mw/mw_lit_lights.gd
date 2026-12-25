@@ -20,12 +20,16 @@ func _ready() -> void:
 	tex = ImageTexture.create_from_image(img)
 	RenderingServer.global_shader_parameter_set("mw_lights", tex)
 	process_priority = 1000            # po ruchu kamery i świateł
+	# także w pauzie (OpenMW rysuje i przelicza światła dalej): komunikat albo okno otwarte zaraz po zmianie komórki
+	# zostawiało słońce, otoczenie i światła poprzedniej komórki aż do zamknięcia okna
+	process_mode = Node.PROCESS_MODE_ALWAYS
 
-## Czas symulacji (LightController: FrameStamp::getSimulationTime – stoi w pauzie, jak _process tego węzła).
+## Czas symulacji (LightController: FrameStamp::getSimulationTime – stoi w pauzie).
 var sim_time := 0.0
 
 func _process(dt: float) -> void:
-	sim_time += dt
+	if not get_tree().paused:
+		sim_time += dt
 	for l in get_tree().get_nodes_in_group(MWCellBuilder.CONTROLLED_LIGHTS):
 		MWCellBuilder.update_light_controller(l as Light3D, sim_time)
 	update_sun()
@@ -79,5 +83,6 @@ func update_lights() -> void:
 		img.set_pixel(0, i, Color(p.x, p.y, p.z, float(l.get_meta("mw_radius_lit", 16.0))))
 		img.set_pixel(1, i, Color(c.r * k, c.g * k, c.b * k, att.x))
 		img.set_pixel(2, i, Color(att.y, att.z, 0.0, 0.0))
-	tex.update(img)
+	# kopia: przy rysowaniu w osobnym wątku serwer czyta obraz później, a img zmienia się już w następnej klatce
+	tex.update(img.duplicate())
 	RenderingServer.global_shader_parameter_set("mw_light_count", count)

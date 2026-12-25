@@ -433,6 +433,8 @@ static func _cache_save(path: String, nm: NavigationMesh) -> void:
 var _cache_full := {}
 static func _cache_measure(dir: String, out: Dictionary) -> void:
 	var sum := 0
+	if not DirAccess.dir_exists_absolute(dir):      # pierwsza gra – katalogu jeszcze nie ma
+		return
 	for n in DirAccess.get_files_at(dir):
 		var f := FileAccess.open(dir.path_join(n), FileAccess.READ)
 		sum += f.get_length() if f != null else 0

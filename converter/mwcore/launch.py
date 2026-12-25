@@ -6,7 +6,9 @@ from __future__ import annotations
 import os
 import shlex
 import shutil
+import platform
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -139,10 +141,24 @@ def window_args(settings: dict | None) -> list[str]:
     return ["--resolution", f"{int(w)}x{int(h)}"] if w.isdigit() and h.isdigit() else []
 
 
+def render_thread_args(project_dir: Path, settings: dict | None, extra: list[str]) -> list[str]:
+    """Rysowanie w osobnym wątku. Tylko Linux x86_64 z biblioteką mw_platform: Godot 4.8 bez jej obejścia kończy się
+    w tym trybie awarią sterownika NVIDIA przy zamykaniu gry (gdextension_platform/src/render_thread_exit_fix.cpp).
+    Na innych systemach tryb nie był sprawdzony. Własny --render-thread w parametrach użytkownika ma pierwszeństwo."""
+    if not settings or not settings.get("render_thread", False) or "--render-thread" in extra:
+        return []
+    if not (sys.platform.startswith("linux") and platform.machine() in ("x86_64", "AMD64")):
+        return []
+    if not any((Path(project_dir) / "bin").glob("libmw_platform.linux.*.x86_64.so")):
+        return []
+    return ["--render-thread", "separate"]
+
+
 def game_command(godot: str, project_dir: Path, uargs: list[str], extra: str = "",
                  settings: dict | None = None) -> list[str]:
-    return [godot, "--path", str(project_dir), *window_args(settings), *safe_split(extra), "res://main.tscn", "--",
-            *uargs]
+    own = safe_split(extra)
+    return [godot, "--path", str(project_dir), *window_args(settings), *render_thread_args(project_dir, settings, own),
+            *own, "res://main.tscn", "--", *uargs]
 
 
 def editor_command(godot: str, project_dir: Path, uargs: list[str], extra: str = "") -> list[str]:

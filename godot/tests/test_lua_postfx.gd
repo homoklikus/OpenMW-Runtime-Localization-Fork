@@ -262,5 +262,5 @@ func _finish() -> void:
 	# wyjście jak main.request_quit: dźwięki zatrzymane i zwolnione przed końcem (inaczej losowy wyciek AudioStreamPlayback)
 	if main != null and main._stop_all_audio():
 		await create_timer(0.1, true, false, true).timeout
-		await process_frame
+	await process_frame      # quit() przed startem pętli głównej (_run z call_deferred w _init) przepada – SceneTree::initialize
 	quit(1 if failures.size() > 0 else 0)

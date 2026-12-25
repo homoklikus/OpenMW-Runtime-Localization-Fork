@@ -36,6 +36,10 @@ GAME_SCHEMA: list[Opt] = [
     Opt("scale_3d", "graphics", "float", 1.0, "Skala renderowania 3D", "3D render scale", lo=0.5, hi=1.0),
     Opt("vsync", "graphics", "bool", True, "Synchronizacja pionowa", "V-Sync"),
     Opt("vsync_adaptive", "graphics", "bool", False, "Synchronizacja adaptacyjna", "Adaptive V-Sync"),
+    # rysowanie w osobnym wątku (launcher: --render-thread separate, launch.render_thread_args) – działa od następnego
+    # uruchomienia gry
+    Opt("render_thread", "graphics", "bool", True, "Rysowanie w osobnym wątku (płynniejsza gra)",
+        "Separate render thread (smoother gameplay)"),
     Opt("window_border", "graphics", "bool", True, "Ramka okna", "Window border"),
     Opt("max_fps", "graphics", "int", 0, "Limit FPS (0 = brak)", "FPS limit (0 = none)", lo=0, hi=360),
     Opt("shadows", "graphics", "choice", "medium", "Jakość cieni", "Shadow quality", ("off", "low", "medium", "high")),

@@ -529,7 +529,8 @@ func load_state(d: Dictionary) -> void:
 
 static func _bytes_to_b64(v):
 	if v is PackedByteArray:
-		return {"__b64": Marshalls.raw_to_base64(v)}
+		# puste dane (skrypt bez onSave): Marshalls zgłasza na nich błąd silnika – po jednym na skrypt przy każdym zapisie
+		return {"__b64": Marshalls.raw_to_base64(v) if not v.is_empty() else ""}
 	if v is Dictionary:
 		var o := {}
 		for k in v:
@@ -542,7 +543,8 @@ static func _bytes_to_b64(v):
 static func _b64_to_bytes(v):
 	if v is Dictionary:
 		if (v as Dictionary).has("__b64"):
-			return Marshalls.base64_to_raw(String(v["__b64"]))
+			var b := String(v["__b64"])
+			return Marshalls.base64_to_raw(b) if not b.is_empty() else PackedByteArray()
 		var o := {}
 		for k in v:
 			o[k] = _b64_to_bytes(v[k])

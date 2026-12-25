@@ -318,6 +318,14 @@ if ls "$ROOT/godot/bin/"libmw_platform* >/dev/null 2>&1; then
     "$GODOT" --headless --path "$ROOT/godot" --import >/dev/null 2>&1 || true
   run_gd test_platform.gd
 fi
+# zamykanie gry z zadaniami tła w kolejce (błąd WorkerThreadPool Godota 4.8): zawieszenie = przekroczony limit = błąd
+rc=0; timeout -k 5 90 "$GODOT" --headless --path "$ROOT/godot" -s res://tests/test_exit_worker_queue.gd \
+  > "$WORK/test_exit_worker_queue.log" 2>&1 || rc=$?
+if [[ $rc -ne 0 ]]; then
+  echo "BŁĄD: test_exit_worker_queue.gd (kod $rc)"; [[ $KEEP_GOING -eq 1 ]] || exit 1; FAILED+=("test_exit_worker_queue.gd")
+else
+  grep RESULT "$WORK/test_exit_worker_queue.log"; pass "test_exit_worker_queue.gd"
+fi
 # etap 11B: rdzeń Lua OpenMW (GDExtension mw_lua – bash tools/build_mw_lua.sh)
 if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua_libs/util.lua" ]]; then
   grep -q mw_lua.gdextension "$ROOT/godot/.godot/extension_list.cfg" 2>/dev/null || \
@@ -384,10 +392,13 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
   run_gd test_lua_content.gd --data="$WORK/lua_out" --project="$WORK/project_lua_content" --saves="$WORK/lua_content_saves" \
     --pos=2300,2400,900 --lua-builtin=1 --lua-data="$LCT" --lua-scripts="$LCT/mwgcontent.omwscripts"
   # blok D: post-processing (.omwfx na kompozytorze) – wymaga RenderingDevice (Vulkan; w chmurze lavapipe na Xvfb)
-  if [[ -n "${DISPLAY:-}" ]]; then
+  PXV=(); [[ -z "${DISPLAY:-}" ]] && command -v xvfb-run >/dev/null && PXV=(xvfb-run -a -s "-screen 0 1280x720x24")
+  if [[ -z "${DISPLAY:-}" && ${#PXV[@]} -eq 0 ]]; then
+    echo "(brak ekranu i xvfb-run – pominięto test_lua_postfx.gd)"
+  else
     LPF="$ROOT/godot/tests/data/lua_postfx"
     log="$WORK/test_lua_postfx.log"; rc=0
-    "$GODOT" --path "$ROOT/godot" --rendering-driver vulkan -s res://tests/test_lua_postfx.gd -- --data="$WORK/lua_out" \
+    "${PXV[@]}" "$GODOT" --path "$ROOT/godot" --rendering-driver vulkan -s res://tests/test_lua_postfx.gd -- --data="$WORK/lua_out" \
       --project="$WORK/project_lua_pfx" --saves="$WORK/lua_pfx_saves" --pos=2300,2400,900 --lua-data="$LPF" \
       --lua-scripts="$LPF/mwgpfx.omwscripts" > "$log" 2>&1 || rc=$?
     if [[ $rc -ne 0 ]]; then
@@ -395,6 +406,17 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
       [[ $KEEP_GOING -eq 1 ]] || exit 1
     else
       grep -E "^RESULT" "$log"; echo -e "\033[32m✔ test_lua_postfx.gd\033[0m"
+    fi
+    log="$WORK/test_lua_postfx_mt.log"; rc=0
+    "${PXV[@]}" "$GODOT" --path "$ROOT/godot" --rendering-driver vulkan --render-thread separate -s res://tests/test_lua_postfx.gd -- \
+      --data="$WORK/lua_out" --project="$WORK/project_lua_pfx_mt" --saves="$WORK/lua_pfx_mt_saves" --pos=2300,2400,900 \
+      --lua-data="$LPF" --lua-scripts="$LPF/mwgpfx.omwscripts" > "$log" 2>&1 || rc=$?
+    if [[ $rc -ne 0 ]] || grep -q "called from the render thread" "$log"; then
+      grep -E "FAIL|RESULT|ERROR" "$log" | head -20; echo "BŁĄD: test_lua_postfx.gd – osobny wątek rysowania (kod $rc)"
+      [[ $KEEP_GOING -eq 1 ]] || exit 1
+      FAILED+=("test_lua_postfx.gd (osobny wątek)")
+    else
+      grep -E "^RESULT" "$log"; echo -e "\033[32m✔ test_lua_postfx.gd (osobny wątek rysowania)\033[0m"
     fi
   fi
   # blok D: types.Actor.spells / activeSpells / zaznaczona magia
@@ -605,6 +627,15 @@ if [[ $RENDER == 1 ]]; then
     > "$WORK/fog_render.log" 2>&1 \
     || { grep -E "FAIL|ERROR" "$WORK/fog_render.log" | head; echo "render_fog: BŁĄD"; exit 1; }
   grep RESULT "$WORK/fog_render.log"; pass "render_fog.gd"
+  # to samo przy rysowaniu w osobnym wątku (ustawienie render_thread): wynik testu, żadnych wywołań RenderingDevice
+  # spoza wątku rysowania, czyste zamknięcie (mw_platform: render_thread_exit_fix)
+  if ls "$ROOT/godot/bin/"libmw_platform* >/dev/null 2>&1; then
+    eval $XV "$GODOT" --path "$ROOT/godot" --rendering-driver vulkan --render-thread separate --resolution 256x256 \
+      -s res://tests/render_fog.gd > "$WORK/fog_render_mt.log" 2>&1 \
+      && ! grep -q "called from the render thread" "$WORK/fog_render_mt.log" \
+      || { grep -E "FAIL|ERROR" "$WORK/fog_render_mt.log" | head; echo "render_fog (osobny wątek): BŁĄD"; exit 1; }
+    grep RESULT "$WORK/fog_render_mt.log"; pass "render_fog.gd (osobny wątek rysowania)"
+  fi
   # nocne niebo z kopuły OpenMW (sky_night_0x.nif): wypiekanie do mapy sześciennej, alfa wierzchołków, obrót
   eval $XV "$GODOT" --path "$ROOT/godot" --resolution 256x256 -s res://tests/render_night_sky.gd \
     > "$WORK/night_sky_render.log" 2>&1 \

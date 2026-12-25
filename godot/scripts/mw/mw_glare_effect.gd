@@ -1,19 +1,51 @@
 extends CompositorEffect
 const MWGamma := preload("res://scripts/mw/mw_gamma.gd")
+const RenderThread := preload("res://scripts/mw/mw_render_thread.gd")
 ## Odblask słońca (SunGlareCallback, Sun::createSunGlare) jako efekt kompozytora po obiektach przezroczystych:
 ## OpenMW dodaje pełnoekranowy kwadrat addytywnie (SRC_ALPHA, ONE) w przestrzeni wyświetlanej (bez sRGB) –
 ## wyświetlany kolor + Fader_Color × alfa, obcięty do 1. Addytywny kwadrat Godota dodaje w przestrzeni liniowej,
 ## a port pokazuje wartość wewnętrzną x jako x^(1/2,2) (LUT apply_gamma_space), przez co ta sama alfa dawała
 ## kilka razy silniejszy pomarańczowy odcień (np. 0,07 → 0,29 na czarnym tle). Tu: x' = (x^(1/2,2) + c·a)^2,2.
 
-var add_color := Color(0, 0, 0)          # kolor × alfa w przestrzeni wyświetlanej
-var active := false
+var add_color := Color(0, 0, 0):      # kolor × alfa w przestrzeni wyświetlanej
+	set(v):
+		add_color = v
+		_touch()
+var active := false:
+	set(v):
+		active = v
+		_touch()
 # błysk (Sun::createSunFlash, tx_sun_flash_grey_05): kwadrat wokół tarczy mieszany alfą w przestrzeni wyświetlanej
 # (OpenMW bez sRGB; QuadMesh Godota mieszał liniowo – jaśniejsza, szersza poświata)
-var flash_tex: Texture2D = null
-var flash_center := Vector2(-1, -1)      # UV ekranu (0–1)
-var flash_half := Vector2.ZERO           # połowa boku w UV ekranu
-var flash_opacity := 0.0
+var flash_tex: Texture2D = null:
+	set(v):
+		flash_tex = v
+		_touch()
+var flash_center := Vector2(-1, -1):      # UV ekranu (0–1)
+	set(v):
+		flash_center = v
+		_touch()
+var flash_half := Vector2.ZERO:      # połowa boku w UV ekranu
+	set(v):
+		flash_half = v
+		_touch()
+var flash_opacity := 0.0:
+	set(v):
+		flash_opacity = v
+		_touch()
+
+# Parametry dla wątku rysowania – raz na klatkę, po wszystkich zmianach (mw_render_thread.gd)
+var _box := RenderThread.Mailbox.new()
+var _touched := false
+
+func _touch() -> void:
+	if not _touched:
+		_touched = true
+		_commit.call_deferred()
+
+func _commit() -> void:
+	_touched = false
+	_box.post([active, add_color, flash_tex, flash_center, flash_half, flash_opacity])
 
 var _rd: RenderingDevice
 var _shader: RID
@@ -51,6 +83,7 @@ void main() {
 
 func _init() -> void:
 	effect_callback_type = EFFECT_CALLBACK_TYPE_POST_TRANSPARENT
+	_commit()
 	RenderingServer.call_on_render_thread(_init_compute)
 
 ## Wartość wyświetlana po dodaniu odblasku (do testów i diagnostyki – ten sam wzór co shader).
@@ -65,9 +98,7 @@ static func blend(internal: Color, add: Color) -> Color:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and _rd != null:
-		for r in [_pipeline, _shader, _sampler, _blank]:
-			if r.is_valid():
-				_rd.free_rid(r)
+		RenderThread.free_rids(_rd, [_pipeline, _shader, _sampler, _blank])
 
 func _init_compute() -> void:
 	_rd = RenderingServer.get_rendering_device()
@@ -96,7 +127,13 @@ func _init_compute() -> void:
 	_blank = _rd.texture_create(fmt, RDTextureView.new(), [PackedByteArray([0, 0, 0, 0])])
 
 func _render_callback(callback_type: int, render_data: RenderData) -> void:
-	if not (active or flash_opacity > 0.0) or _rd == null or not _pipeline.is_valid() or callback_type != EFFECT_CALLBACK_TYPE_POST_TRANSPARENT:
+	var p: Array = _box.data
+	if p.is_empty():
+		return
+	var on: bool = p[0]
+	var tex: Texture2D = p[2]
+	var opacity: float = p[5]
+	if not (on or opacity > 0.0) or _rd == null or not _pipeline.is_valid() or callback_type != EFFECT_CALLBACK_TYPE_POST_TRANSPARENT:
 		return
 	var buffers := render_data.get_render_scene_buffers() as RenderSceneBuffersRD
 	if buffers == null:
@@ -110,8 +147,8 @@ func _render_callback(callback_type: int, render_data: RenderData) -> void:
 		u0.binding = 0
 		u0.add_id(buffers.get_color_layer(view))
 		var ft := RID()
-		if flash_tex != null and flash_opacity > 0.0:
-			ft = RenderingServer.texture_get_rd_texture(flash_tex.get_rid())
+		if tex != null and opacity > 0.0:
+			ft = RenderingServer.texture_get_rd_texture(tex.get_rid())
 		var u1 := RDUniform.new()
 		u1.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
 		u1.binding = 1
@@ -119,12 +156,12 @@ func _render_callback(callback_type: int, render_data: RenderData) -> void:
 		u1.add_id(ft if ft.is_valid() else _blank)
 		var set := UniformSetCacheRD.get_cache(_shader, 0, [u0, u1])
 		var fl_on := 1.0 if ft.is_valid() else 0.0
-		if flash_opacity > 0.0 and not ft.is_valid():
+		if opacity > 0.0 and not ft.is_valid():
 			push_warning("MWGlareEffect: brak tekstury RD błysku")
-		var ac := add_color if active else Color(0, 0, 0)
-		var pc := PackedFloat32Array([ac.r, ac.g, ac.b, flash_opacity,
+		var ac: Color = p[1] if on else Color(0, 0, 0)
+		var pc := PackedFloat32Array([ac.r, ac.g, ac.b, opacity,
 			float(size.x), float(size.y), fl_on, 1.0 if MWGamma.active() else 0.0,
-			flash_center.x, flash_center.y, flash_half.x, flash_half.y])
+			p[3].x, p[3].y, p[4].x, p[4].y])
 		var cl := _rd.compute_list_begin()
 		_rd.compute_list_bind_compute_pipeline(cl, _pipeline)
 		_rd.compute_list_bind_uniform_set(cl, set, 0)
