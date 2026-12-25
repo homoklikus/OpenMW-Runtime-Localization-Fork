@@ -239,8 +239,8 @@ Część 3 (2026-12-25, § 6 pkt 8–14): szansa trafienia i obrażenia stworze�
 w miejscu przy ataku, gracz i aktorzy na głowach innych. Pełny przebieg regresji: 227 kroków zaliczonych.
 
 Zostaje:
-1. ~~Ponowny eksport bazy użytkownika do wersji 33~~ (2026-12-25). Po § 21 potrzebna mała aktualizacja: eksport świata 34
-   i modele z mapą otoczenia.
+1. ~~Ponowny eksport bazy użytkownika do wersji 33~~ (2026-12-25). Eksport świata 34
+   i modele z mapą otoczenia – też zrobione (2026-12-25).
 2. Śnieg: duże płatki tuż przed kamerą (w OpenMW ich nie ma).
 3. Ustawienia OpenMW bez odpowiednika – według potrzeb, z listy C i D spisu.
 

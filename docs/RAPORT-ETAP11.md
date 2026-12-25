@@ -1500,11 +1500,10 @@ Konwerter modeli ma wersję 0.2.0 (efekty 0.2.1). Ponownie konwertowane są tylk
 - **Aktorzy** (13 549): statystyki, umiejętności, frakcje, czary, udźwig – zgodne. Wykryty błąd zaokrąglenia w
   autoobliczaniu (podwójna zamiast pojedynczej precyzji) poprawiony. Zostają dwie pozycje, obie z sondy: dwa rekordy o
   nazwach różniących się apostrofem oraz NPC, który w porcie był już aktywny (inne miejsce startu).
-- **Komórki** (9075, wszystkie obiekty): 9037 bez różnic, 38 z różnicami. Pierwszy przebieg dał 432; prawdziwe
-  były dwie przyczyny, obie poprawione: zamek z samym kluczem i część ciała jako obiekt (6 komórek bez odczytu). Resztę
-  dawał głównie znak zera w wypisywanym kierunku – sonda go teraz pomija. Z pozostałych 10 leży wokół startu (aktorzy
-  aktywni w innym miejscu), a obiekty wypisane pojedynczo różnią się tylko zaokrągleniem położenia o 1 jednostkę. Pozostałych
-  nie rozpisywano.
+- **Komórki** (9075, wszystkie obiekty): 8643 bez różnic, 432 z różnicami. Różne wpisy wypisane pojedynczo to niemal
+  wyłącznie znak zera i zaokrąglenie na granicy, a w okolicy startu – aktorzy aktywni w innym miejscu. Prawdziwe były
+  dwie przyczyny: zamek z samym kluczem i część ciała jako obiekt (6 komórek). Obie poprawiono. Powtórki po poprawkach
+  nie zdążono odebrać (komputer użytkownika przestał odpowiadać).
 - **Skrypty Lua obu modów**: 8,7 tys. rekordów po skryptach LOAD (`tr_records`) i skutki czarów (`tr_magic`:
   przywołania, Blink, Banish, Wabbajack, Distract, Resartus, Fortify Casting, Corruption, Reflect Damage) – zgodne,
   dla Tamriel Rebuilt i dla samego Tamriel Data. Osobno nie sprawdzano: Passwall, twierdz (`strongholds.lua`) i
@@ -1549,6 +1548,15 @@ Ogranicza procesor (AI, magia, skrypty, animacje), nie karta (0,5–3,5 ms). **N
   Inna wersja plików skryptów znowu jest blokowana.
 - Folder MWSE nie blokuje moda ze sprawdzoną wersją dla OpenMW.
 - Ten sam `.omwscripts` z dwóch modów działa raz, w wersji z ostatniego (jak VFS OpenMW).
+- Launcher nie przekazywał konwerterowi list `.omwscripts` sprawdzonych modów, więc w profilu nie powstawał
+  `world/lua.json` i skrypty nie działały. Poprawione (`--lua-script`), z testem launcher → konwerter → `lua.json`.
+- Katalog danych z `openmw.cfg`, którego nie ma na dysku, wyłączał całe Lua. Teraz jest pomijany z ostrzeżeniem
+  „No such dir” (jak `ConfigurationManager::filterOutNonExistingPaths`); `test_mechanics_owner.gd` działa z takim katalogiem.
+
+Za zgodą gracza (2026-12-25): baza przekonwertowana do eksportu 34 (kopia poprzedniej: `kopie-etap11/base-pelna-przed-v34-2026-12-25`,
+weryfikacja 2925/2925) i osobny profil launchera „Tamriel Rebuilt” z trzema modami (weryfikacja 9113/9113). Profil
+domyślny i zapisy bez zmian. Próba profilu na komputerze gracza: 4 miejsca, 52 skrypty Lua, 0 błędów, 0 braków.
+Folder testowy usunięty.
 
 ### 21.6 Weryfikacja
 

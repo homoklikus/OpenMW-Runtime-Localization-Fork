@@ -6579,6 +6579,15 @@ func _setup_lua() -> void:
 		dirs = PackedStringArray(arg("lua-data").split(";", false))
 	if not arg("lua-scripts").is_empty():
 		files = PackedStringArray(arg("lua-scripts").split(";", false))
+	# ConfigurationManager::filterOutNonExistingPaths: katalogi „data=”, których nie ma na dysku, są pomijane z ostrzeżeniem
+	# (jeden taki wpis zatrzymywał całe środowisko Lua)
+	var present := PackedStringArray()
+	for d in dirs:
+		if DirAccess.dir_exists_absolute(d):
+			present.append(d)
+		else:
+			push_warning("No such dir: %s" % d)
+	dirs = present
 	# Jak OpenMW: środowisko Lua z modami zawsze ładuje wbudowane skrypty (builtin.omwscripts) – podział mechanik
 	# (mechanics.json) nie zależy wtedy od zestawu modów. --lua-builtin=0 tylko w testach samego rdzenia Lua.
 	var builtin_def := "1" if (cfg is Dictionary and bool(cfg.get("builtin", false))) or not files.is_empty() else "0"

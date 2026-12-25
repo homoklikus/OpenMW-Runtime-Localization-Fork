@@ -17,6 +17,11 @@ func _run() -> void:
 	while main.get("game_state") != "running" and Time.get_ticks_msec() - t0 < 120000:
 		await process_frame
 	print("MWGODOT_TOUR_START ", JSON.stringify({"ms": Time.get_ticks_msec() - t0, "state": main.get("game_state")}))
+	# skrypty Lua modów: konfiguracja z konwersji (world/lua.json) wobec faktycznie uruchomionego środowiska
+	var lh = main.get("lua_host")
+	var lua_on: bool = lh != null and lh.enabled
+	print("MWGODOT_TOUR_LUA ", JSON.stringify({"expected": FileAccess.file_exists(main.db.wpath("lua.json")), "enabled": lua_on,
+		"scripts": lh.runtime.script_count() if lua_on else 0}))
 	var secs := float(main.arg("tour-secs", "2"))
 	var rows := []
 	for line in FileAccess.get_file_as_string(String(main.arg("tour-file", ""))).split("\n", false):

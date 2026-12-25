@@ -337,7 +337,7 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
   run_gd test_mechanics_owner.gd --data="$WORK/lua_out" --project="$WORK/project_mech0" --saves="$WORK/mech0_saves" --pos=2300,2400,900
   cp "$WORK/test_mechanics_owner.log" "$WORK/test_mechanics_owner_nolua.log"
   run_gd test_mechanics_owner.gd --data="$WORK/lua_out" --project="$WORK/project_mech1" --saves="$WORK/mech1_saves" \
-    --pos=2300,2400,900 --lua-data="$LT" --lua-scripts="$LT/mwgtest.omwscripts"
+    --pos=2300,2400,900 --lua-data="$WORK/brak_katalogu;$LT" --lua-scripts="$LT/mwgtest.omwscripts"
   run_gd test_lua_api.gd --data="$WORK/lua_out" --project="$WORK/project_lua_api" --saves="$WORK/lua_api_saves" \
     --pos=2300,2400,900 --lua-data="$LT" --lua-scripts="$LT/mwgtest.omwscripts"
   # world.pause / skala czasu: czas gry, fizyka, AI, animacje, MWScript, timery Lua (zgodnie z Engine::frame OpenMW)
