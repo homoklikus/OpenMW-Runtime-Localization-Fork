@@ -447,6 +447,10 @@ func _run() -> void:
 		printerr("brak przypadku --case")
 		quit(2)
 		return
+	# strażnik: sonda, która nie dojdzie do końca (np. błąd w korutynie), nie zostaje w tle na zawsze
+	create_timer(300.0, true, false, true).timeout.connect(func():
+		printerr("PROBE: przekroczony limit 300 s")
+		quit(3))
 	main = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
 	for i in 2:

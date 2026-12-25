@@ -125,9 +125,12 @@ func _run() -> void:
 	# --- chybienie (rzut 99): bez obrażeń, Class::onHit z successful = false
 	var h1: float = cb.health(nf)
 	var f1: float = cb.fatigue(nf)
+	var t_miss := Time.get_ticks_usec()
 	cb.melee(pf, nf, 1, 0.5, 99)
 	await _frames(4)
-	check(is_equal_approx(cb.health(nf), h1) and cb.fatigue(nf) >= f1 - 0.001, "chybienie bez obrażeń")
+	# NPC w walce biegnie – kondycja może spaść najwyżej o koszt biegu (CharacterController::update)
+	var miss_run: float = (Time.get_ticks_usec() - t_miss) / 1e6 * main.character.movement_loss(main.magic.normalized_encumbrance(nf), true, false, false)
+	check(is_equal_approx(cb.health(nf), h1) and cb.fatigue(nf) >= f1 - miss_run - 0.001, "chybienie bez obrażeń")
 	hl = _logged("MWGHIT")
 	check(not hl.is_empty() and String(hl.back()).begins_with("false melee"), "chybienie: successful = false (%s)" % [hl.back() if not hl.is_empty() else ""])
 
