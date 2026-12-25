@@ -54,6 +54,7 @@ return {
         s:add('synth_resist_disease')
         types.Actor.activeSpells(p):add({ id = 'synth_potion', effects = { 0, 1 }, stackable = true })
         types.Actor.activeSpells(p):add({ id = 'synth_resist_disease', effects = { 2, 0 }, name = 'Custom Name' })
+        out('s_same_frame', { ids = spellIds(p), potion = types.Actor.activeSpells(p):isSpellActive('synth_potion') })     -- ActiveSpells::mQueue
         local ok, e = pcall(function() types.Actor.activeSpells(p):add({ id = 'synth_heal', effects = {} }) end)
         out('s_bad', { ok = ok, msg = string.match(tostring(e), "cannot be an empty") or tostring(e) })
       elseif stage == 1 and t > 2 then

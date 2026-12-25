@@ -1,0 +1,10 @@
+{
+ "name": "tr_records",
+ "description": "Etap 11C: Tamriel Data + Tamriel Rebuilt (pliki gracza, tylko z --real-cfg): rekordy po skryptach LOAD – efekty magii, czary, zaklęcia, mikstury, składniki, przedmioty „t_…”, zmienna T_Glob_OpenMwLuaUsed.",
+ "probe": "tr_records_global.lua",
+ "mods": [{"dir": "$TRMODS/tamriel-data/files/00 Data Files", "omwscripts": "Tamriel_Data.omwscripts"},
+  {"dir": "$TRMODS/tamriel-rebuilt/files/00 Core", "omwscripts": "tamrielrebuilt.omwscripts"}],
+ "builtin": true,
+ "timeout": 300,
+ "log_absent": ["Can't start", "Lua error", "SCRIPT ERROR"]
+}

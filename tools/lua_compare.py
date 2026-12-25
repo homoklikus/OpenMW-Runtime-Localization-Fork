@@ -38,6 +38,9 @@ FIELD_GRID = "5,6"           # nazwana komórka zewnętrzna „Lua Test Field”
 CONTENT = "mwg_luacmp.esm"
 
 
+PORT_BASE: list = []         # --port-base: dane portu są nakładką profilu z modami (argument gry --base=…)
+
+
 def _case(path: str) -> dict:
     p = Path(path)
     if not p.is_file():
@@ -45,7 +48,7 @@ def _case(path: str) -> dict:
     c = json.loads(p.read_text(encoding="utf-8"))
     mods_root = os.environ.get("MODS", str(Path.home() / "e11mods"))
     for m in c.get("mods", []):
-        m["dir"] = m["dir"].replace("$MODS", mods_root).replace("$TESTDATA", str(ROOT / "godot" / "tests" / "data"))
+        m["dir"] = m["dir"].replace("$MODS", mods_root).replace("$TRMODS", os.environ.get("TRMODS", mods_root)).replace("$TESTDATA", str(ROOT / "godot" / "tests" / "data"))
     if c.get("gmst_plugin"):
         c["gmst_plugin"]["src"] = c["gmst_plugin"]["src"].replace("$MODS", mods_root)
     return c
@@ -437,7 +440,7 @@ def run_godot(work: Path, case: dict, godot: str, display: int, timeout: float, 
     pre = ["--audio-driver", "Dummy"] if case.get("audio") else []
     wav = work / f"{case['name']}.godot.wav"
     cmd = [godot, "--path", str(ROOT / "godot"), "--resolution", "800x600", "--position", "0,0", *pre, "--",
-           f"--data={port}", f"--project={proj}",
+           f"--data={port}", *PORT_BASE, f"--project={proj}",
            f"--start={case['real']['cell']}" if case.get("real") else f"--cell={CELL}", f"--lua-data={';'.join(dirs)}", f"--lua-scripts={';'.join(files)}", f"--seed={case.get('seed') or 1}"]
     if case.get("audio"):
         wav.unlink(missing_ok=True)
@@ -596,6 +599,7 @@ def main() -> int:
     ap.add_argument("--godot", default=os.environ.get("GODOT", str(ROOT / "Godot_v4.8-stable_linux.x86_64")))
     ap.add_argument("--real-cfg", help="katalog z openmw.cfg gracza (kopia): porównanie na pełnych danych gry")
     ap.add_argument("--port-data", help="--real-cfg: katalog konwersji portu z tych samych danych")
+    ap.add_argument("--port-base", help="--port-data to nakładka profilu z modami: katalog konwersji bazowej")
     ap.add_argument("--start", default="Seyda Neen", help="--real-cfg: komórka startowa")
     ap.add_argument("--display", type=int, default=81)
     ap.add_argument("--timeout", type=float, default=150.0)
@@ -604,6 +608,8 @@ def main() -> int:
     a = ap.parse_args()
     work = Path(a.work)
     work.mkdir(parents=True, exist_ok=True)
+    if a.port_base:
+        PORT_BASE[:] = [f"--base={a.port_base}"]
     if a.real_cfg:                         # porównanie na danych gry: bez wtyczki syntetycznej, wyniki zostają lokalnie
         case = _case(a.case)
         case["real"] = {"cfg": a.real_cfg, "cell": a.start}

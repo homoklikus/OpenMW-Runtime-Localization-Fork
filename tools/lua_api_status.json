@@ -61,6 +61,14 @@
   "status": "zgodne",
   "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
  },
+ "types.Actor.equipment": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/tr_magic.json"
+ },
+ "types.Actor._onHit": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json"
+ },
  "types.Actor.setEquipment": {
   "status": "zgodne",
   "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"

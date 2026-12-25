@@ -6,6 +6,7 @@ local core = require('openmw.core')
 local util = require('openmw.util')
 local NPC
 local t, stage, npc, sp, tele = 0, 0, nil, nil, 0
+local live = world.activeActors                 -- zapamiętana raz lista sceny jest żywa (ObjectLists::updateList)
 local function s(v)
   if type(v) == 'boolean' then return tostring(v) end
   if type(v) == 'number' then return string.format('%.4g', v) end
@@ -46,7 +47,9 @@ return { engineHandlers = { onUpdate = function(dt)
     end
     local act = false
     for _, o in ipairs(world.activeActors) do if o == npc then act = true end end
-    out('o_ident', { npc = fn, spoon = fs, markers = mark, active = act, cnt = sp.count, rot = npc.rotation:getYaw(), valid = npc:isValid() })
+    local inlive = false
+    for _, o in ipairs(live) do if o == npc then inlive = true end end
+    out('o_ident', { live = inlive, livesame = #live == #world.activeActors, npc = fn, spoon = fs, markers = mark, active = act, cnt = sp.count, rot = npc.rotation:getYaw(), valid = npc:isValid() })
     out('o_own', { set = own(sp), badrec = try(function() sp.owner.recordId = 'nope_npc' end), badfac = try(function() sp.owner.factionId = 'nope_fac' end),
       clear = (function() sp.owner.recordId = nil return own(sp) end)(), rank = (function() sp.owner.factionRank = 3 return own(sp) end)(),
       new = try(function() sp.owner.other = 1 end), set2 = try(function() sp.owner = nil end) })

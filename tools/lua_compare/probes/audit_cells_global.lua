@@ -21,7 +21,7 @@ local function cell(c)
       local p, a = o.position, { o.rotation:getAnglesZYX() }
       local fw = o.rotation:apply(require('openmw.util').vector3(0, 1, 0))
       local e = string.format('%s|%d,%d,%d|%.1f,%.1f,%.1f|%.2f|%d|%s', o.recordId, math.floor(p.x + 0.5), math.floor(p.y + 0.5),
-        math.floor(p.z + 0.5), fw.x + 1e-6, fw.y + 1e-6, fw.z + 1e-6, o.scale, o.count, tostring(o.enabled))
+        math.floor(p.z + 0.5), fw.x + 1e-4, fw.y + 1e-4, fw.z + 1e-4, o.scale, o.count, tostring(o.enabled))
       if types.Lockable.objectIsInstance(o) then
         local k = types.Lockable.getKeyRecord(o)
         local tr = types.Lockable.getTrapSpell(o)

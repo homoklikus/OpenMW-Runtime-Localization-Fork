@@ -3,6 +3,7 @@
 #   compile | omw | omw-base | godot | godot-base | diff | all | stats
 # SEED=N – ziarno losowania obu silników (OpenMW --random-seed, port --seed); etap stats: RUNS przebiegów (domyślnie 8)
 # z ziarnami 1…RUNS, jeden powtórzony z ziarnem 1 i porównanie statystyczne (tools/compare_stats.py)
+# BASE – konwersja bazowa, gdy DATA to nakładka profilu z modami; CFG – katalog openmw.cfg z tymi modami
 # Zmienne: OMW=/tmp/omwx  DATA=/tmp/s9_out  GODOT=…/Godot_v4.8-stable_linux.x86_64  OUT=/tmp/mwcmp
 set -euo pipefail
 CASE="$1"; STEP="$2"; DISP="${3:-71}"
@@ -18,14 +19,14 @@ case "$STEP" in
   omw|omw-base)
     C="$OUT/$N.c.json"; S="$OUT/$N.omw.json"; [ "$STEP" = omw-base ] && { C="$OUT/$N.base.c.json"; S="$OUT/$N.base.omw.json"; }
     rm -f "/tmp/.X$DISP-lock"
-    "${PY[@]}" openmw --case "$C" --omw "$OMW" --cfg "$OMW/cfg/openmw" --work "$OUT/work_${N}_$STEP" --display "$DISP" \
+    "${PY[@]}" openmw --case "$C" --omw "$OMW" --cfg "${CFG:-$OMW/cfg/openmw}" --work "$OUT/work_${N}_$STEP" --display "$DISP" \
       --timeout 150 --out "$S" ${SEED:+--seed "$SEED"} ;;
   godot|godot-base)
     C="$OUT/$N.c.json"; S="$OUT/$N.gd.json"; [ "$STEP" = godot-base ] && { C="$OUT/$N.base.c.json"; S="$OUT/$N.base.gd.json"; }
     CELL="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("cell","Seyda Neen"))' "$C")"
     INT="$(python3 -c 'import json,sys; print(1 if json.load(open(sys.argv[1])).get("interior") else 0)' "$C")"
     WHERE=(--start="$CELL"); [ "$INT" = 1 ] && WHERE=(--cell="$CELL")
-    "$GODOT" --headless --path "$REPO/godot" -s res://tests/probe_mwscript.gd -- --data="$DATA" \
+    "$GODOT" --headless --path "$REPO/godot" -s res://tests/probe_mwscript.gd -- --data="$DATA" ${BASE:+--base="$BASE"} \
       --project="$OUT/proj_$N" "${WHERE[@]}" --case="$C" --out="$S" ${SEED:+--seed="$SEED"} 2>&1 | grep -E "^RESULT|^MWDBG|MWGODOT_SCRIPT|SCRIPT ERROR|Parse Error" || true
     test -s "$S" ;;
   godot-ui)

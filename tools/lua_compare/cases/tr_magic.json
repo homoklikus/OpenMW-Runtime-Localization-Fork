@@ -1,0 +1,23 @@
+{
+ "name": "tr_magic",
+ "description": "Etap 11C: Tamriel Data (pliki gracza, tylko z --real-cfg): czary w Lua – przywołania, Blink, Banish, Wabbajack, Distract, Resartus, Slow Time, Corruption, Reflect Damage.",
+ "probe": "tr_magic_global.lua",
+ "mods": [
+  {
+   "dir": "$TRMODS/tamriel-data/files/00 Data Files",
+   "omwscripts": "Tamriel_Data.omwscripts"
+  },
+  {
+   "dir": "$TRMODS/tamriel-rebuilt/files/00 Core",
+   "omwscripts": "tamrielrebuilt.omwscripts"
+  }
+ ],
+ "builtin": true,
+ "timeout": 240,
+ "log_absent": [
+  "Can't start",
+  "Lua error",
+  "SCRIPT ERROR"
+ ],
+ "probe_player": "tr_magic_player.lua"
+}
