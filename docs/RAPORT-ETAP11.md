@@ -1459,7 +1459,100 @@ tolerancją 3 (nowy klucz `tolerance` w `tools/lua_compare.py`); po poprawce 5/5
 powtarzano – zmieniono tylko sondę i narzędzie porównania. Dane gry: teren 6/6 komórek, zestaw modów 7/7 i 7/7,
 Wayfinder w oknie na RTX 5090 46/46, 27/27, 13/13, 0 wycieków.
 
-### 20.6 Co zostaje w 11C
+### 20.6 Co zostało po tej części
 
-- Patch for Purists, Tamriel Data, Tamriel Rebuilt: potrzebny folder z archiwami (użytkownik poza domem).
+- ~~Patch for Purists, Tamriel Data, Tamriel Rebuilt~~ – § 21.
 - Klatka 544 ms przy pustej pamięci shaderów.
+
+## 21. Etap 11C – duże mody: Patch for Purists, Tamriel Data, Tamriel Rebuilt (2026-12-25)
+
+Archiwa użytkownika (`mods/`, poza repozytorium): Patch for Purists 5.0.7, Tamriel Data (SD) 26.08, Tamriel Rebuilt
+26.11.19 z „01 Faction Integration”. Zainstalowane przez magazyn modów launchera w osobnym katalogu testowym; profil i
+zapisy użytkownika bez zmian, baza tylko do odczytu. Pliki modów i wyniki konwersji zostały na komputerze użytkownika.
+
+### 21.1 Konwersja
+
+| Profil | Czas | Rozmiar | Zawartość | Weryfikacja świata |
+|---|---|---|---|---|
+| Patch for Purists | 25 s | 88 MB | 26 modeli, 35 tekstur, 385 plików świata | 2925/2925 |
+| + Tamriel Data i Tamriel Rebuilt | 5,6 min | 6,3 GB | 36 tys. modeli, 16,7 tys. tekstur, 9075 komórek, 1,7 mln referencji | 9113/9113 |
+
+Usunięte błędy:
+
+- roślinność liczyła wysokość terenu punkt po punkcie w numpy (ponad 8 min na tych danych) – teraz 19 s, wynik co do bitu ten sam;
+- „Anuluj” nie działało w etapach świata i roślinności; przerwany eksport świata mógł uchodzić za aktualny;
+- 3 modele z osią obrotu XYZ bez kluczy, tekstura TGA z 32-bitową paletą, NaN w normalnych, UV i kolorach wierzchołków
+  (117 modeli) – teraz 0 błędów i 0 plików z NaN;
+- tekst skryptu kończy się na pierwszym NUL, jak w `ESMReader::getStringView` (799 skryptów).
+
+### 21.2 Tekstury, których port nie rysował
+
+OpenMW rysuje dodatkowe tekstury `NiTexturingProperty` i mapę otoczenia `NiTextureEffect`; port je pomijał. Dotyczyło to
+też samej gry (64 modele z mapą otoczenia, np. zbroje szklane i hebanowe, 20 z teksturą dark). `MWLit` liczy je teraz
+według `objects.frag`: dark × przed testem alfa, detail × 2, naklejka mieszana alfą, mapa sferyczna dodawana po
+oświetleniu z odchyleniem bump i maską gloss, zestawy UV 1–4. `render_lit.gd` sprawdza wartości pikseli wobec wzorów w
+obu trybach bufora. Porównania obrazu z OpenMW na modelach gry nie wykonano.
+
+Konwerter modeli ma wersję 0.2.0 (efekty 0.2.1). Ponownie konwertowane są tylko modele, których to dotyczy.
+
+### 21.3 Porównanie z OpenMW 0.51 na tych danych
+
+- **Aktorzy** (13 549): statystyki, umiejętności, frakcje, czary, udźwig – zgodne. Wykryty błąd zaokrąglenia w
+  autoobliczaniu (podwójna zamiast pojedynczej precyzji) poprawiony. Zostają dwie pozycje, obie z sondy: dwa rekordy o
+  nazwach różniących się apostrofem oraz NPC, który w porcie był już aktywny (inne miejsce startu).
+- **Komórki** (9075, wszystkie obiekty): 9037 bez różnic, 38 z różnicami. Pierwszy przebieg dał 432; prawdziwe
+  były dwie przyczyny, obie poprawione: zamek z samym kluczem i część ciała jako obiekt (6 komórek bez odczytu). Resztę
+  dawał głównie znak zera w wypisywanym kierunku – sonda go teraz pomija. Z pozostałych 10 leży wokół startu (aktorzy
+  aktywni w innym miejscu), a obiekty wypisane pojedynczo różnią się tylko zaokrągleniem położenia o 1 jednostkę. Pozostałych
+  nie rozpisywano.
+- **Skrypty Lua obu modów**: 8,7 tys. rekordów po skryptach LOAD (`tr_records`) i skutki czarów (`tr_magic`:
+  przywołania, Blink, Banish, Wabbajack, Distract, Resartus, Fortify Casting, Corruption, Reflect Damage) – zgodne,
+  dla Tamriel Rebuilt i dla samego Tamriel Data. Osobno nie sprawdzano: Passwall, twierdz (`strongholds.lua`) i
+  `firemothcomp.lua`.
+
+Błędy portu znalezione tymi porównaniami, istotne także bez modów:
+
+| Błąd | Skutek |
+|---|---|
+| celownik pomijał obiekty z flagą NC | nie dało się wskazać m.in. 76 roślin-pojemników (trama, paprocie, grzyby) |
+| przedmioty miały kolizję jak ściany | gracz, NPC, pociski i nawigacja zatrzymywały się na leżących rzeczach; OpenMW nie daje im ciała fizycznego |
+| klucz przy poziomie zamka 0 | drzwi w Assemanu i skrzynie w grobowcach Dralas i Ravel były otwarte |
+| `world.activeActors` i listy `nearby` jako kopie | skrypt, który zapamiętał listę, nie widział nowych aktorów |
+| czar dodany z Lua widoczny od razu | OpenMW pokazuje go od następnej klatki (`ActiveSpells::mQueue`) |
+| część ciała ustawiona jako obiekt | błąd Lua przy odczycie komórki |
+| kości części ciała rozróżniane wielkością liter | części Tamriel Data nie trafiały na kość |
+| limit 10 240 ciał Jolt | w miastach brakowało kolizji; teraz 65 536 |
+
+### 21.4 Gra i wydajność
+
+Objazd 140 komórek Tamriel Rebuilt (`godot/tools/mod_tour.gd`: 45 miast, 25 losowych komórek zewnętrznych, 70 wnętrz):
+0 brakujących rekordów i modeli, 0 błędów skryptów. Jedna pozycja listy (pusta komórka „Deep Waters”) nie ma punktu wejścia.
+
+- Strony walki liczone z przeglądu raz na klatkę: `ai.engage` w Narsis 9–13 → 0,8 ms, mediana klatki 68–89 → 43–49 ms (bez okna).
+- Pamięć modeli zwalnia najdawniej używane powyżej 4000 (wcześniej rosła bez końca: 2,0 → 4,9 GB po 140 komórkach).
+
+RTX 5090, 1920 × 1080, ukryty ekran, mediana klatki na postoju:
+
+| Miejsce | Aktorzy | Klatka |
+|---|---|---|
+| Llothanis (33,10) | 19 | 12,2 ms |
+| Akamora (30,-11) | 27 | 13,6 ms |
+| Aimrah (12,-34) | 48 | 22,5 ms |
+| Firewatch (17,15) | 66 | 26,7 ms |
+| Narsis (6,-51) | 227 | 67 ms |
+
+Ogranicza procesor (AI, magia, skrypty, animacje), nie karta (0,5–3,5 ms). **Narsis zostaje wolny: ok. 15 klatek/s.**
+
+### 21.5 Launcher
+
+- Tamriel Data 26.08 i Tamriel Rebuilt 26.11.19 są w `lua_verified.json`: działają bez zgody na nieobsługiwane mechanizmy.
+  Inna wersja plików skryptów znowu jest blokowana.
+- Folder MWSE nie blokuje moda ze sprawdzoną wersją dla OpenMW.
+- Ten sam `.omwscripts` z dwóch modów działa raz, w wersji z ostatniego (jak VFS OpenMW).
+
+### 21.6 Weryfikacja
+
+Pełna regresja w chmurze (Xvfb/lavapipe, OpenMW 0.51): 228/228. Wcześniejsze przebiegi tego dnia zatrzymały się na
+`test_gamepad` (klatki o czasie 0 na obciążonej maszynie) i `test_lua_spells` (losowy rzut alchemii dający czas 0 s); oba
+testy mają teraz stałe warunki, a oczekiwane wyniki się nie zmieniły. Nowe: `test_item_solidity.gd`, rozszerzone
+`render_lit.gd`, przypadki `tr_records` i `tr_magic` (tylko z danymi gracza) i testy konwertera.

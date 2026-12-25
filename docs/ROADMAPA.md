@@ -218,7 +218,9 @@ z `openmw.menu`, własne efekty magiczne z `openmw.content`, komórki poza scen�
 
 1. ~~Mody z GitHuba na danych gry~~ – Wayfinder, Off the Clock ×3, Custom Skill Caps, Skill Multiplier ×2: zgodne
    z OpenMW 0.51 i odblokowane.
-2. Duże mody (Patch for Purists, Tamriel Data, Tamriel Rebuilt) – czeka na folder z archiwami użytkownika.
+2. ~~Duże mody (Patch for Purists, Tamriel Data, Tamriel Rebuilt)~~ – konwersja, porównania z OpenMW i objazd 140 komórek
+   (`RAPORT-ETAP11.md` § 21). Zostaje: wydajność największych miast (Narsis, ok. 230 aktorów: ok. 15 klatek/s), Passwall
+   i skrypty twierdz bez osobnego porównania, porównanie obrazu modeli z mapą otoczenia z OpenMW.
 3. ~~Wydajność~~ – skrypty i interfejs Lua, animacje NPC, nawigacja, przejścia między komórkami (83–168 ms) i shadery
    przy pierwszym uruchomieniu (§ 20.5). Otwarta: pojedyncza klatka 544 ms przy pustej pamięci shaderów.
 
@@ -237,7 +239,8 @@ Część 3 (2026-12-25, § 6 pkt 8–14): szansa trafienia i obrażenia stworze�
 w miejscu przy ataku, gracz i aktorzy na głowach innych. Pełny przebieg regresji: 227 kroków zaliczonych.
 
 Zostaje:
-1. Ponowny eksport bazy użytkownika do wersji 33.
+1. ~~Ponowny eksport bazy użytkownika do wersji 33~~ (2026-12-25). Po § 21 potrzebna mała aktualizacja: eksport świata 34
+   i modele z mapą otoczenia.
 2. Śnieg: duże płatki tuż przed kamerą (w OpenMW ich nie ma).
 3. Ustawienia OpenMW bez odpowiednika – według potrzeb, z listy C i D spisu.
 
