@@ -63,7 +63,7 @@ JSON skompresowany Zstandard (`FileAccess.open_compressed`). Kod: `godot/scripts
   //   Disable/EnablePlayer…; brak klucza = dozwolone), "menus": {"inventory": true, "magic": false, "map": …,
   //   "stats": …, "rest": …} (okna odblokowywane skryptami CharGen; brak klucza = dozwolone), "chargen_choice":
   //   {imię, rasa, płeć, głowa, włosy, klasa, znak} (stan menu tworzenia postaci), "weather_override":
-  //   {"bitter coast region": "rain"} (ChangeWeather); w „scripts.locals” klucze "inv:<id przedmiotu>" – zmienne
+  //   {"bitter coast region": "rain"} (ChangeWeather); w „scripts.locals” klucze "inv:<id przedmiotu>" (obiekty bez ustawionych zmiennych nie są zapisywane) – zmienne
   //   skryptów przedmiotów w ekwipunku gracza (przenoszone ze świata przy podniesieniu)
   // etap 10 (bez zmiany wersji): w „player” – "books_read": {"bk_x": true} (książki, które już podniosły
   //   umiejętność – NpcStats::flagAsUsed; brak klucza = żadna), "map_fog": {"ext|-3|1": "<base64 deflate 32×32

@@ -231,6 +231,13 @@ z `openmw.menu`, własne efekty magiczne z `openmw.content`, komórki poza scen�
 * **C. Obraz i ustawienia – zrobione** (2026-12-26).
 * **Końcowa stabilizacja – zrobiona** (2026-12-26): własne atrybuty i umiejętności, kolidery cząstek, miękkie cząstki,
   41 kolejnych ustawień, odświeżone modele, zgodność zapisów, skrypty MWScript tłumaczone na GDScript.
+* **Domknięcie stabilizacji – zrobione** (2026-12-26): klasyfikacja 482 ustawień i okna `[Windows]`, pomiar wobec OpenMW 0.52.0
+  (port 2,7–4,1× wolniejszy), klatka krótsza o 10–24 %, sprawdzone tłumaczenie MWScript, usunięty wyciek warstw animacji.
+
+Otwarte przed remasterem:
+* wydajność: AI i most Lua w C++ (największy koszt klatki w dużych miastach);
+* rzadki komunikat Godota „Invalid navigation index” (raz na sesję 25 min, bez skutku w stanie gry);
+* okno diagnostyczne F10 i panel shaderów F2.
 
 Zostaje poza remasterem (każde według potrzeb): wczytywanie z wyprzedzeniem celów szybkiej podróży, chowanie broni i
 tarczy na plecach, obrót w kierunku ruchu, kolory okien, żyroskop, automatyczna ekspozycja shaderów `.omwfx`.

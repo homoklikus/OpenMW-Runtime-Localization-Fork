@@ -4,21 +4,53 @@ Plik generowany: `python3 tools/gen_settings_inventory.py ŚCIEŻKA/settings-def
 
 | Kategoria | Znaczenie | Liczba |
 |---|---|---|
-| A | obsługiwane | 278 |
-| B | ten sam skutek innym mechanizmem albo stała równa domyślnej | 59 |
-| C | działa tylko wartość domyślna OpenMW (brak przełącznika) | 34 |
-| D | brak funkcji | 20 |
-| E | wewnętrzny parametr silnika OpenMW, nie dotyczy portu | 91 |
+| A | obsługiwane | 207 |
+| B | ten sam skutek innym mechanizmem albo stała równa domyślnej | 134 |
+| C | działa tylko wartość domyślna OpenMW (brak przełącznika) | 30 |
+| D | brak funkcji | 39 |
+| E | wewnętrzny parametr silnika OpenMW, nie dotyczy portu | 72 |
+| razem | | 482 |
+
+Rozkład na sekcje pliku ustawień:
+
+| Sekcja | A | B | C | D | E | Razem |
+|---|---|---|---|---|---|---|
+| Camera | 5 | 2 | – | – | – | 7 |
+| Cells | 1 | 7 | 1 | – | 5 | 14 |
+| Terrain | 4 | 8 | 1 | – | 1 | 14 |
+| Fog | 11 | 1 | – | – | – | 12 |
+| Map | 2 | 4 | 1 | – | – | 7 |
+| GUI | 10 | 1 | 11 | – | – | 22 |
+| HUD | 2 | – | – | – | – | 2 |
+| Game | 35 | 1 | 6 | – | – | 42 |
+| General | 5 | 2 | 3 | – | – | 10 |
+| Shaders | 8 | 5 | 2 | 10 | – | 25 |
+| Input | 5 | 3 | – | 6 | – | 14 |
+| Saves | 3 | – | – | – | – | 3 |
+| Sound | 7 | 4 | 1 | 2 | – | 14 |
+| Video | 10 | 1 | – | – | – | 11 |
+| Water | 7 | – | – | 1 | – | 8 |
+| Windows | 78 | 56 | – | 18 | – | 152 |
+| Navigator | – | 4 | – | – | 32 | 36 |
+| Shadows | 8 | 10 | – | – | 2 | 20 |
+| Physics | – | – | – | – | 2 | 2 |
+| Models | – | 19 | – | – | – | 19 |
+| Groundcover | 5 | – | 1 | – | – | 6 |
+| Lua | – | 6 | 2 | – | – | 8 |
+| Stereo | – | – | – | – | 6 | 6 |
+| Stereo View | – | – | – | – | 24 | 24 |
+| Post Processing | 1 | – | 1 | 2 | – | 4 |
+
+18 ustawień kategorii A ma w porcie inną wartość początkową niż w OpenMW (zaznaczone w tabeli A).
 
 Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenMW nie ma w porcie odpowiednika.
 
 ## C – działa tylko wartość domyślna OpenMW (brak przełącznika)
 
-| Sekcja | Ustawienie | Domyślnie | Uwagi |
+| Sekcja | Ustawienie | Domyślnie w OpenMW | Uwagi |
 |---|---|---|---|
 | Cells | preload fast travel | false | celów podróży nie wczytuje się z wyprzedzeniem |
 | Terrain | vertex lod mod | 0 | gęstość siatki dalekiego terenu |
-| Map | local map hud fog of war | false | mgła mapy na HUD |
 | Map | global | false | okno mapy otwiera się na mapie lokalnej |
 | GUI | font size | 16 | stały rozmiar 16 |
 | GUI | stretch menu background | false | kolory i wygląd okien |
@@ -42,10 +74,7 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | General | texture mipmap | nearest | wybór mipmap |
 | Shaders | antialias alpha test | false | wygładzanie krawędzi alfa |
 | Shaders | adjust coverage for alpha test | true | jw. |
-| Sound | device | – | domyślne urządzenie systemu |
 | Sound | doppler factor | 0.25 | efekt Dopplera |
-| Video | contrast | 1.0 | kontrast ekranu |
-| Video | gamma | 1.0 | gamma ekranu |
 | Groundcover | point lighting | true | światła punktowe na roślinach |
 | Lua | lua debug | false | dodatkowe sprawdzanie skryptów |
 | Lua | log memory usage | false | dziennik pamięci Lua |
@@ -53,7 +82,7 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 
 ## D – brak funkcji
 
-| Sekcja | Ustawienie | Domyślnie | Uwagi |
+| Sekcja | Ustawienie | Domyślnie w OpenMW | Uwagi |
 |---|---|---|---|
 | Shaders | auto use object normal maps | false | mapy normalnych i połysku z modów (część remastera graficznego) |
 | Shaders | auto use object specular maps | false | mapy normalnych i połysku z modów (część remastera graficznego) |
@@ -73,12 +102,14 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | Input | gyro vertical sensitivity | 1.0 | sterowanie żyroskopem |
 | Sound | hrtf enable | -1 | HRTF – Godot nie ma tej funkcji |
 | Sound | hrtf | – | jw. |
+| Water | small feature culling pixel size | 20.0 | w odbiciu i refrakcji wody obowiązuje próg głównej kamery ([Camera] small feature culling pixel size), więc odbija się więcej drobnych obiektów |
 | Post Processing | auto exposure speed | 0.9 | shadery .omwfx – automatyczna ekspozycja |
 | Post Processing | transparent postpass | true | shadery .omwfx – głębia obiektów przezroczystych |
+| Windows | 18 ustawień | – | okno diagnostyczne F10 (dziennik, profiler Lua) i panel shaderów F2 nie istnieją w porcie |
 
 ## B – ten sam skutek innym mechanizmem albo stała równa domyślnej
 
-| Sekcja | Ustawienie | Domyślnie | Uwagi |
+| Sekcja | Ustawienie | Domyślnie w OpenMW | Uwagi |
 |---|---|---|---|
 | Camera | near clip | 1 | stała bliska płaszczyzna |
 | Camera | reverse z | true | Godot zawsze używa odwróconej głębi |
@@ -105,7 +136,7 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | GUI | keyboard navigation | true | zawsze włączona |
 | Game | default actor pathfind half extents | 29.27999496459961 28.479997634887695 66.5 | stały agent nawigacji o tych wymiarach |
 | General | log buffer size | 65536 | dziennik Godota |
-| General | console history buffer size | 4096 | historia konsoli bez limitu bajtów |
+| General | console history buffer size | 4096 | stała 4096 bajtów (wartość domyślna) |
 | Shaders | force per pixel lighting | false | oświetlenie zawsze na piksel |
 | Shaders | clamp lighting | true | stała wartość domyślna |
 | Shaders | apply lighting to environment maps | false | stała wartość domyślna |
@@ -135,15 +166,17 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | Lua | memory limit | 2147483648 | stały limit równy domyślnemu |
 | Lua | instruction limit per call | 100000000 | stały limit równy domyślnemu |
 | Lua | gc steps per frame | 100 | stała równa domyślnej |
+| Windows | 56 ustawień | – | prostokąt maksymalizacji: stały, równy domyślnemu (OpenMW też nie zmienia go w grze) |
 | Navigator | 4 ustawień | – | nawigacja Godota (MWNavmesh), wątki w tle |
+| Models | 19 ustawień | – | ścieżki modeli wbudowanych: port używa stałych ścieżek domyślnych (szkielety, animacje, wilkołak, niebo) |
 
 ## A – obsługiwane
 
-| Sekcja | Ustawienie | Domyślnie | Uwagi |
+| Sekcja | Ustawienie | Domyślnie w OpenMW | Uwagi |
 |---|---|---|---|
 | Camera | small feature culling | true | `small_feature_culling` |
 | Camera | small feature culling pixel size | 2.0 | `small_feature_culling_pixel_size` |
-| Camera | viewing distance | 7168.0 | `view_distance` |
+| Camera | viewing distance | 7168.0 | `view_distance`; **domyślnie w porcie: 1500 m (OpenMW 7168 jednostek ≈ 102 m) – daleki teren** |
 | Camera | field of view | 60.0 | `fov` |
 | Camera | first person field of view | 60.0 | `first_person_fov` |
 | Cells | preload enabled | true | `preload` |
@@ -162,6 +195,7 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | Fog | exponential fog | false | `fog_exponential` |
 | Fog | sky blending | false | `fog_sky_blending` |
 | Fog | sky blending start | 0.8 | `fog_sky_blending_start` |
+| Map | local map hud fog of war | false | `hud_map_fog_of_war` |
 | Map | allow zooming | false | `allow_zooming` |
 | GUI | scaling factor | 1.0 | `gui_scaling_factor` |
 | GUI | menu transparency | 0.84 | `menu_transparency` |
@@ -223,7 +257,7 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | Shaders | light fade start | 0.85 | `light_fade_start` |
 | Shaders | minimum interior brightness | 0.08 | `minimum_interior_brightness` |
 | Shaders | soft particles | false | `soft_particles` |
-| Input | camera sensitivity | 1.0 | `mouse_sensitivity` |
+| Input | camera sensitivity | 1.0 | `mouse_sensitivity`; **domyślnie w porcie: ta sama czułość wyrażona w radianach na piksel (0,0025)** |
 | Input | camera y multiplier | 1.0 | `camera_y_multiplier` |
 | Input | invert x axis | false | `invert_x` |
 | Input | invert y axis | false | `invert_y` |
@@ -231,47 +265,49 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | Saves | character | – | `saves_character` |
 | Saves | autosave | true | `autosave` |
 | Saves | max quicksaves | 1 | `max_quicksaves` |
+| Sound | device | – | `sound_device` |
 | Sound | master volume | 1.0 | `master_volume` |
 | Sound | footsteps volume | 0.2 | `footsteps_volume` |
 | Sound | music volume | 0.5 | `music_volume` |
 | Sound | sfx volume | 1.0 | `sfx_volume` |
 | Sound | voice volume | 0.8 | `voice_volume` |
 | Sound | camera listener | false | `camera_listener` |
-| Video | resolution x | 800 | `resolution` |
-| Video | resolution y | 600 | `resolution` |
+| Video | resolution x | 800 | `resolution`; **domyślnie w porcie: 1280** |
+| Video | resolution y | 600 | `resolution`; **domyślnie w porcie: 720** |
 | Video | window mode | 2 | `window_mode` |
-| Video | screen | 0 | `screen` |
-| Video | minimize on focus loss | true | `minimize_on_focus_loss` |
+| Video | screen | 0 | `screen`; **domyślnie w porcie: ekran bieżący** |
+| Video | minimize on focus loss | true | `minimize_on_focus_loss`; **domyślnie w porcie: wyłączone** |
 | Video | window border | true | `window_border` |
-| Video | vsync mode | 0 | `vsync` |
-| Video | framerate limit | 300 | `max_fps` |
-| Water | shader | false | `water_shader` |
+| Video | vsync mode | 0 | `vsync`; **domyślnie w porcie: włączone** |
+| Video | framerate limit | 300 | `max_fps`; **domyślnie w porcie: bez limitu (ogranicza V-Sync)** |
+| Video | contrast | 1.0 | `screen_contrast` |
+| Video | gamma | 1.0 | `screen_gamma` |
+| Water | shader | false | `water_shader`; **domyślnie w porcie: włączony** |
 | Water | rtt size | 512 | `water_rtt_size` |
 | Water | refraction | false | `water_refraction` |
 | Water | reflection detail | 2 | `water_reflection_detail` |
 | Water | rain ripple detail | 1 | `rain_ripple_detail` |
-| Water | small feature culling pixel size | 20.0 | `small_feature_culling_pixel_size` |
 | Water | sunlight scattering | true | `sunlight_scattering` |
 | Water | wobbly shores | true | `wobbly_shores` |
-| Shadows | enable shadows | false | `shadows` |
-| Shadows | maximum shadow map distance | 8192 | `shadow_distance` |
-| Shadows | shadow map resolution | 1024 | `shadow_map_resolution` |
-| Shadows | actor shadows | false | `shadow_actors` |
-| Shadows | player shadows | false | `shadow_player` |
-| Shadows | terrain shadows | false | `shadow_terrain` |
-| Shadows | object shadows | false | `shadow_objects` |
+| Shadows | enable shadows | false | `shadows`; **domyślnie w porcie: włączone (średnie)** |
+| Shadows | maximum shadow map distance | 8192 | `shadow_distance`; **domyślnie w porcie: według wybranej jakości** |
+| Shadows | shadow map resolution | 1024 | `shadow_map_resolution`; **domyślnie w porcie: według wybranej jakości** |
+| Shadows | actor shadows | false | `shadow_actors`; **domyślnie w porcie: włączone** |
+| Shadows | player shadows | false | `shadow_player`; **domyślnie w porcie: włączone** |
+| Shadows | terrain shadows | false | `shadow_terrain`; **domyślnie w porcie: włączone** |
+| Shadows | object shadows | false | `shadow_objects`; **domyślnie w porcie: włączone** |
 | Shadows | enable indoor shadows | true | `indoor_shadows` |
-| Groundcover | enabled | false | `grass` |
+| Groundcover | enabled | false | `grass`; **domyślnie w porcie: włączona (rysuje się, gdy dane mają pliki roślinności)** |
 | Groundcover | density | 1.0 | `grass_density` |
-| Groundcover | rendering distance | 6144.0 | `grass_distance` |
+| Groundcover | rendering distance | 6144.0 | `grass_distance`; **domyślnie w porcie: 90 m (OpenMW 6144 jednostek ≈ 88 m)** |
 | Groundcover | stomp mode | 2 | `stomp_mode` |
 | Groundcover | stomp intensity | 1 | `stomp_intensity` |
 | Post Processing | enabled | false | `post_processing` |
-| Windows | 152 ustawień | – | położenie i rozmiar okien |
+| Windows | 78 ustawień | – | położenie i rozmiar, maksymalizacja, przypięcie i ukrycie (MWWindowRect, window_settings.json) |
 
 ## E – wewnętrzny parametr silnika OpenMW, nie dotyczy portu
 
-| Sekcja | Ustawienie | Domyślnie | Uwagi |
+| Sekcja | Ustawienie | Domyślnie w OpenMW | Uwagi |
 |---|---|---|---|
 | Cells | preload cell cache min | 12 | pamięć podręczna OSG |
 | Cells | preload cell cache max | 20 | jw. |
@@ -290,5 +326,4 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | Stereo | use custom view | false | tryb VR |
 | Stereo | use custom eye resolution | false | tryb VR |
 | Navigator | 32 ustawień | – | parametr Recast/Detour; port: stałe w MWNavmesh |
-| Models | 19 ustawień | – | ścieżki modeli wbudowanych (port: stałe domyślne) |
 | Stereo View | 24 ustawień | – | tryb VR |

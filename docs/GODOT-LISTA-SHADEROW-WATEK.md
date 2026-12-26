@@ -24,4 +24,5 @@ between cities on a busy computer.
 probably needs the same change (not checked).
 
 **Obejście w porcie:** `godot/scripts/mw/mw_shader_pin.gd` – dla każdego układu flag materiału zostaje jeden pusty materiał,
-więc wspólny shader nie jest zwalniany.
+więc wspólny shader nie jest zwalniany. Koszt pamięci jest stały: na trasie przez pięć miejsc (dwa miasta Tamriel Rebuilt, Balmora, dwa wnętrza)
+58 materiałów od pierwszego obiegu, bez przyrostu RAM i pamięci karty (`tools/leak_check.gd`, 2026-12-26).

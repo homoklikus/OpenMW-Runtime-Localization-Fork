@@ -169,7 +169,7 @@ Naprawione przy okazji:
   `ParticleShooter`. Komnata Sohleh, 8 ujęć: pikseli jaśniejszych niż 200 było 305–320, jest 25–63, w OpenMW 37–88.
 
 ### Ustawienia
-Port obsługuje teraz 278 z 482 ustawień wprost, a 59 daje ten sam skutek innym mechanizmem (`USTAWIENIA-OPENMW.md`).
+Klasyfikacja wszystkich 482 ustawień: sekcja „Domknięcie stabilizacji” niżej i `USTAWIENIA-OPENMW.md`.
 * Obraz: wygładzanie krawędzi, kontrast, gamma, numer ekranu, daleka mgła, trawa rozchylana nogami i poruszana wiatrem.
 * Dźwięk i sterowanie: urządzenie dźwięku, słuchacz w kamerze, mnożnik osi Y.
 * Rozgrywka: 21 ustawień z grupy `[Game]`, między innymi oznaczanie cudzych rzeczy i omijanie się postaci.
@@ -256,3 +256,116 @@ Port porównany też ponownie z zapisanymi wynikami OpenMW 0.52.0 na danych gry 
 efektów, trafienia, wędrówka).
 Trasy AI po wyłączeniu domyślnego omijania się postaci: do celu dotarło 79 ze 105 NPC (OpenMW: 80, przed zmianą: 85),
 wynik różny w 9 przejazdach (przed zmianą: 11). Osiągalność zgodna w 804 z 832 tras.
+
+## Domknięcie stabilizacji (2026-12-26)
+
+### Wszystkie 482 ustawienia
+Poprzedni raport wymieniał 278 + 59 + 34 + 20 = 391. Pominął piątą grupę, 91 wewnętrznych parametrów silnika. Przegląd
+pokazał też, że podział był miejscami błędny, więc został poprawiony (`USTAWIENIA-OPENMW.md`, z rozbiciem na sekcje):
+
+| Grupa | Było | Jest |
+|---|---|---|
+| A – działa i da się zmienić | 278 | 207 |
+| B – ten sam skutek innym mechanizmem albo stała równa domyślnej | 59 | 134 |
+| C – działa tylko wartość domyślna OpenMW | 34 | 30 |
+| D – brak funkcji | 20 | 39 |
+| E – wewnętrzny parametr silnika OpenMW, nie dotyczy portu | 91 | 72 |
+
+Skąd zmiany:
+* 152 ustawienia `[Windows]` były w całości w grupie A, a port zapamiętywał tylko część okien. Teraz każde okno ma własny
+  prostokąt (78 ustawień w A). Prostokąt maksymalizacji jest stały i równy domyślnemu (56 w B). Okna diagnostycznego F10
+  i panelu shaderów F2 port nie ma (18 w D).
+* 4 ustawienia (kontrast, gamma, urządzenie dźwięku, mgła mapy na HUD) działały, a były w C.
+* 19 ścieżek modeli (`[Models]`) przeszło z E do B: port używa tych samych, stałych ścieżek.
+* Próg drobnych obiektów w odbiciu wody był w A, a port go nie ma (D).
+* 18 ustawień z grupy A ma w porcie inną wartość początkową (na przykład cienie i V-Sync włączone) – spis je zaznacza.
+
+Błędy znalezione przy przeglądzie i naprawione:
+* Argonianie pływali animacją Khajiitów – brakowało źródła `xargonian_swimkna`;
+* tancerki w Suran nie miały własnego tańca (`xanim_dancinggirl`);
+* okno pojemnika zapisywało położenie, ale go nie odtwarzało, a maksymalizacja nadpisywała zwykły rozmiar okna;
+* okno towarzysza otwierało się w złym miejscu; rozmowa, alchemia, konsola i opcje nie miały zmiany rozmiaru.
+
+### Wydajność: OpenMW 0.52.0 i port
+Po raz pierwszy pomiar obu gier w tych samych warunkach: te same dane i trzy mody, to samo miejsce i kierunek patrzenia, południe, czyste niebo,
+1920×1080, zasięg 7168 jednostek, bez cieni, shadera wody, trawy i V-Sync, ukryty ekran, jedna gra naraz. Trzy rundy na przemian, po 20 s
+w każdym miejscu. Przyjęte są tylko przebiegi, w których inne programy zajmowały średnio poniżej 1,5 z 16 wątków procesora.
+Narzędzia: `tools/perf_openmw.py` i `godot/tools/city_perf.gd`.
+
+| Miasto | OpenMW 0.52.0 | Port z Lua | Port bez Lua | Port z Lua / OpenMW |
+|---|---|---|---|---|
+| Seyda Neen | 2,2 ms (p95 2,5) | 8,3 ms (11,8) | 4,6 ms (5,6) | 3,7× |
+| Balmora | 2,2 ms (2,4) | 8,2 ms (11,5) | 4,4 ms (5,4) | 3,8× |
+| Firewatch (66 aktorów) | 5,9 ms (7,0) | 15,8 ms (19,8) | 10,4 ms (12,5) | 2,7× |
+| Narsis (225 aktorów) | 7,1 ms (8,3) | 29,1 ms (36,5) | 18,1 ms (21,2) | 4,1× |
+
+Podane są mediany czasu klatki; OpenMW zawsze działa z Lua. Port jest więc 2,7–4,1 raza wolniejszy, choć w Narsis utrzymuje ok. 34 klatki na sekundę.
+Ogranicza go wątek główny procesora. Zajmuje też więcej pamięci RAM: 2,3–3,5 GB danych Godota wobec 0,9–1,3 GB całego procesu OpenMW.
+
+### Optymalizacja Lua, AI i MWScript
+Ten sam pomiar dla kodu sprzed tej sesji (`aa7d4e2d93`) i obecnego, dwie rundy na wolnym komputerze, średnia z median klatki:
+
+| Miasto | Z Lua: przed → teraz | Bez Lua: przed → teraz |
+|---|---|---|
+| Seyda Neen | 9,5 → 8,2 ms (−14 %) | 5,3 → 4,6 ms (−13 %) |
+| Balmora | 9,9 → 7,5 ms (−24 %) | 5,2 → 4,4 ms (−15 %) |
+| Firewatch | 18,5 → 15,8 ms (−15 %) | 12,0 → 10,7 ms (−10 %) |
+| Narsis | 36,3 → 30,0 ms (−17 %) | 22,8 → 18,9 ms (−17 %) |
+
+* Lua: stan aktorów sceny zbierany z gotowej listy, typy obiektów jako tabele tylko do odczytu (jak w OpenMW), krótsza droga
+  pytań skryptów do gry.
+* MWScript: gotowe opisy skryptów obiektów zamiast budowania co klatkę; częste funkcje (GetDistance, Random, PlayGroup, Rotate) wołane prosto.
+* AI i magia: mniej powtórnych odczytów stanu i bez podwójnego kopiowania ekwipunku co klatkę.
+* Animacje: postać z jedną animacją całego ciała (w Narsis prawie wszyscy w zasięgu) nie składa czterech warstw.
+
+Mechaniki działają nie rzadziej niż dotąd. Aktorzy poza zasięgiem przetwarzania, z chorobą albo stałym zaklęciem, są teraz liczeni co klatkę, jak w
+OpenMW (wcześniej co ósmą), a zmiana czarów lub ekwipunku ze skryptu działa u nich od razu. Co ósmą klatkę liczy się tylko odnowa kondycji
+pozostałych niewidocznych aktorów, z sumą czasu.
+
+Dalsze duże przyspieszenie wymaga przeniesienia AI i mostu Lua z GDScript do C++; to osobna praca.
+
+### Tłumaczenie MWScript na GDScript
+Trzy niezależne sprawdzenia:
+* `test_script_compile`: 5766 skryptów Morrowinda, Tamriel Data i Tamriel Rebuilt, funkcje gry zastąpione rejestratorem,
+  po 4 losowe stany: 0 różnic między interpreterem a tłumaczeniem;
+* `test_script_live` (nowy): prawdziwe funkcje gry na prawdziwych obiektach. Skrypty lokalne i globalne z 18 miejsc (9 z modami, 9 z podstawowymi
+  danymi) wykonane z tego samego stanu dwa razy, w wariantach: zwykła klatka, gracz przy obiekcie, aktywacja, zmiana komórki, losowe
+  zmienne. 2924 pary przebiegów, porównany cały stan trafiający do zapisu: 0 różnic;
+* 53 przypadki porównane z zapisanymi wynikami OpenMW 0.52.0, osobno interpreter i tłumaczenie: 38 ma identyczny wynik, w 15
+  różnią się wartości losowe (wędrówka, trafienia, wielkości efektów, chwila odczytu). Dwa przypadki powtórzone po cztery razy w obu
+  trybach dają ten sam zakres wyników.
+
+Zapisy: tłumaczony skrypt zostawiał w zapisie puste wpisy zmiennych obiektów, które ich nie ustawiły. Nie zmieniało to gry, ale
+`getSaveState` w Lua mógł uznać taki obiekt za zmieniony. Puste wpisy nie trafiają już do zapisu; format bez zmian.
+
+### Pamięć RAM i karty w długich sesjach
+`tools/leak_check.gd`: ta sama trasa (Firewatch, Narsis, Balmora i dwa wnętrza) w pętli, pomiar po każdym obiegu w tym samym
+miejscu, rysowanie w osobnym wątku.
+
+| | Obiegi | Podtrzymane shadery | Przyrost na obieg: RAM procesu | Pamięć karty |
+|---|---|---|---|---|
+| z obejściem błędu Godota | 16 | 58, bez zmian od pierwszego obiegu | 0,4 MB | 1,4 MB |
+| bez obejścia (`--shader-pin=0`) | 16 | 0 | −5,2 MB | 0,0 MB |
+
+Obejście trzyma więc stałą liczbę pustych materiałów i nie powoduje wycieku. Różnice przyrostów mieszczą się w wahaniach pomiaru.
+Test wykrył za to inny wyciek: warstwy i kolejka animacji zwolnionych modeli trzymały się nawzajem, ok. 270 obiektów na
+obieg trasy (ok. 50 na podróż). Jest usunięty; liczba obiektów stoi w miejscu.
+
+### Długie sesje na końcowym kodzie
+Tamriel Rebuilt, po 25 minut, jedna gra naraz, 9 miast i 7 wnętrz:
+
+| | Pętle | Czary | Walki | Zapisy i odczyty | Błędy stanu | Komunikaty silnika |
+|---|---|---|---|---|---|---|
+| Lua włączone | 18 | 108 | 18 | 18 | 0 | 1 |
+| Lua wyłączone | 19 | 114 | 19 | 19 | 0 | 0 |
+
+Pamięć Godota rosła przez pierwsze 13 minut, gdy wczytywały się kolejne miasta, potem stała (5,2–5,6 GB). Pamięć karty: ok. 1,0 GB.
+
+**Nierozwiązane:** komunikat silnika „Invalid navigation index” pojawił się raz podczas czarów (wcześniej też raz). Pochodzi z wyszukiwania drogi w
+Godocie; tamto jedno pytanie o drogę zostaje bez pełnego wyniku. Próba odtworzenia, 120 000 losowych pytań w Firewatch i Narsis, nie dała
+żadnego błędu, więc przyczyna nie jest znana.
+
+### Sprawdzenie
+Pełna regresja na końcowym kodzie: 249 kroków (246 dotychczasowych i 3 nowe), wszystkie zaliczone. We wcześniejszym przebiegu nie przeszło
+porównanie `api052`: przy zajętym procesorze sonda czytała zamek skrzyni, zanim minęło kilka klatek. Sonda czeka teraz także na
+klatki; oczekiwane wyniki się nie zmieniły.
