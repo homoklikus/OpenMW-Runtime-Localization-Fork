@@ -10,6 +10,12 @@ local native, host, util = ctx.native, ctx.host, ctx.util
 local readOnly, strictReadOnly = ctx.readOnly, ctx.strictReadOnly
 
 local M = {}
+local function rayResult(r)
+    local hit = r ~= nil and r[1] == true
+    local function v(a) return util.vector3(a[1], a[2], a[3]) end
+    return readOnly({ hit = hit, hitPos = hit and v(r[2]) or nil, hitNormal = hit and v(r[3]) or nil,
+        hitObject = (hit and r[4] ~= nil) and ctx.newObject(r[4], ctx.K_LOCAL) or nil })
+end
 local MODE = { Static = 0, FirstPerson = 1, ThirdPerson = 2, Vanity = 3, Preview = 4 }
 
 -- Misc::FiniteValue (finitevalues.hpp): zły typ – błąd argumentu, NaN/nieskończoność – „Value must be a finite number”
@@ -63,6 +69,8 @@ function M.package()
     api.setFocalTransitionSpeed = function(v)
         host('camera.set', 'focalTransitionSpeed', finite(v, 'setFocalTransitionSpeed'))
     end
+    -- World::getFocusRay: trafienie promienia, którym silnik wybrał obiekt w fokusie
+    api.getFocusRay = function() return rayResult(host('camera.focusRay')) end
     api.instantTransition = function() host('camera.set', 'instantTransition', true) end
     api.getCollisionType = function() return host('camera.get', 'collisionType') end
     api.setCollisionType = function(v) host('camera.set', 'collisionType', finite(v, 'setCollisionType')) end

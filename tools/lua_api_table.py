@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Etap 11B: tabela zgodności publicznego API Lua OpenMW 0.51 z portem.
+"""Etap 11B: tabela zgodności publicznego API Lua OpenMW 0.52 z portem.
 
 Źródło listy symboli: dokumentacja API w OpenMW (`files/lua_api/openmw/*.lua` – adnotacje LDoc: @module,
 @type, @function [parent=#X], @field [parent=#X], pola @field w blokach @type). Stan portu:
@@ -155,8 +155,8 @@ def main() -> int:
                     missing_tests.append((fn, t))
             rows.append((mod_name, fn, e["kind"], s, test, st.get("note", ""), e["desc"]))
     total = OrderedDict((s, sum(c[s] for c in summary.values())) for s in STATUSES)
-    lines = ["# Zgodność API Lua OpenMW 0.51 – OpenMWGodot", "",
-             "Plik generowany: `python3 tools/lua_api_table.py` (lista symboli z dokumentacji API OpenMW 0.51 – "
+    lines = ["# Zgodność API Lua OpenMW 0.52 – OpenMWGodot", "",
+             "Plik generowany: `python3 tools/lua_api_table.py` (lista symboli z dokumentacji API OpenMW 0.52 – "
              "`files/lua_api/openmw/*.lua`, stan z `tools/lua_api_status.json`). Nie edytować ręcznie.", "",
              "Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** – implementacja portu z testem "
              "regresji i porównaniem z OpenMW przez MCP; **zaimplementowane** – test regresji, bez porównania; "

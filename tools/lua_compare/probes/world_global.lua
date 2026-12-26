@@ -40,7 +40,7 @@ return {
         for _ in ipairs(L.records) do n = n + 1 end
         local function ids(rec, lvl)
           local seen = {}
-          for _ = 1, 30 do seen[rec:getRandomId(lvl)] = true end
+          for _ = 1, 30 do seen[rec:getRandomId(lvl) or ''] = true end
           local ks = {}
           for k in pairs(seen) do ks[#ks + 1] = (k == '' and '<empty>' or k) end
           table.sort(ks)

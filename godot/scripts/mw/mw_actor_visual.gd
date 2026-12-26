@@ -122,7 +122,94 @@ func record(file: String, id: String) -> Dictionary:
 		_records[file] = _fix_records(file, d if d is Dictionary else {})
 	return _records[file].get(id.to_lower(), {})
 
+# --- atrybuty i umiejętności (ESM::Attribute, ESM::Skill – OpenMW 0.52) --------------------------------------
+const ATTRIBUTE_GMST := [["sAttributeStrength", "sStrDesc", "icons\\k\\attribute_strength.dds"],
+	["sAttributeIntelligence", "sIntDesc", "icons\\k\\attribute_int.dds"],
+	["sAttributeWillpower", "sWilDesc", "icons\\k\\attribute_wilpower.dds"],
+	["sAttributeAgility", "sAgiDesc", "icons\\k\\attribute_agility.dds"],
+	["sAttributeSpeed", "sSpdDesc", "icons\\k\\attribute_speed.dds"],
+	["sAttributeEndurance", "sEndDesc", "icons\\k\\attribute_endurance.dds"],
+	["sAttributePersonality", "sPerDesc", "icons\\k\\attribute_personality.dds"],
+	["sAttributeLuck", "sLucDesc", "icons\\k\\attribute_luck.dds"]]
+const SKILL_GMST := [["sSkillBlock", "icons\\k\\combat_block.dds", ""], ["sSkillArmorer", "icons\\k\\combat_armor.dds", ""],
+	["sSkillMediumarmor", "icons\\k\\combat_mediumarmor.dds", ""], ["sSkillHeavyarmor", "icons\\k\\combat_heavyarmor.dds", ""],
+	["sSkillBluntweapon", "icons\\k\\combat_blunt.dds", ""], ["sSkillLongblade", "icons\\k\\combat_longblade.dds", ""],
+	["sSkillAxe", "icons\\k\\combat_axe.dds", ""], ["sSkillSpear", "icons\\k\\combat_spear.dds", ""],
+	["sSkillAthletics", "icons\\k\\combat_athletics.dds", ""], ["sSkillEnchant", "icons\\k\\magic_enchant.dds", ""],
+	["sSkillDestruction", "icons\\k\\magic_destruction.dds", "destruction"],
+	["sSkillAlteration", "icons\\k\\magic_alteration.dds", "alteration"],
+	["sSkillIllusion", "icons\\k\\magic_illusion.dds", "illusion"],
+	["sSkillConjuration", "icons\\k\\magic_conjuration.dds", "conjuration"],
+	["sSkillMysticism", "icons\\k\\magic_mysticism.dds", "mysticism"],
+	["sSkillRestoration", "icons\\k\\magic_restoration.dds", "restoration"],
+	["sSkillAlchemy", "icons\\k\\magic_alchemy.dds", ""], ["sSkillUnarmored", "icons\\k\\magic_unarmored.dds", ""],
+	["sSkillSecurity", "icons\\k\\stealth_security.dds", ""], ["sSkillSneak", "icons\\k\\stealth_sneak.dds", ""],
+	["sSkillAcrobatics", "icons\\k\\stealth_acrobatics.dds", ""], ["sSkillLightarmor", "icons\\k\\stealth_lightarmor.dds", ""],
+	["sSkillShortblade", "icons\\k\\stealth_shortblade.dds", ""], ["sSkillMarksman", "icons\\k\\stealth_marksman.dds", ""],
+	["sSkillMercantile", "icons\\k\\stealth_mercantile.dds", ""], ["sSkillSpeechcraft", "icons\\k\\stealth_speechcraft.dds", ""],
+	["sSkillHandtohand", "icons\\k\\stealth_handtohand.dds", ""]]
+const WEREWOLF_GMST := {"attribute": ["fWerewolfStrength", "fWerewolfIntellegence", "fWerewolfWillpower", "fWerewolfAgility",
+	"fWerewolfSpeed", "fWerewolfEndurance", "fWerewolfPersonality", "fWerewolfLuck"],
+	"skill": ["fWerewolfBlock", "fWerewolfArmorer", "fWerewolfMediumarmor", "fWerewolfHeavyarmor",
+	"fWerewolfBluntweapon", "fWerewolfLongblade", "fWerewolfAxe", "fWerewolfSpear", "fWerewolfAthletics",
+	"fWerewolfEnchant", "fWerewolfDestruction", "fWerewolfAlteration", "fWerewolfIllusion", "fWerewolfConjuration",
+	"fWerewolfMysticism", "fWerewolfRestoration", "fWerewolfAlchemy", "fWerewolfUnarmored", "fWerewolfSecurity",
+	"fWerewolfSneak", "fWerewolfAcrobatics", "fWerewolfLightarmor", "fWerewolfShortblade", "fWerewolfMarksman",
+	"fWerewolfMerchantile", "fWerewolfSpeechcraft", "fWerewolfHandtohand"]}
+
+## Rekord atrybutu/umiejętności: pola ustawione przez skrypty LOAD (openmw.content – robi to m.in. esmfallbacks.lua),
+## a brakujące z GMST, jak wypełnia je esmfallbacks.lua. {} – nieznany identyfikator.
+func stat_record(kind: String, id: String) -> Dictionary:
+	var i: int = (records_index().get("attributes" if kind == "attribute" else "skills", []) as Array).find(id)
+	if i < 0:
+		return {}
+	var r := record(kind, id) if kind == "skill" else ((_records.get("attribute", {}) as Dictionary).get(id, {}) as Dictionary)
+	var g: Array = ATTRIBUTE_GMST[i] if kind == "attribute" else SKILL_GMST[i]
+	var out := {"id": id, "name": r.get("name", _gmst_name(g[0])), "icon": r.get("icon", g[2] if kind == "attribute" else g[1]),
+		"description": r.get("description", _gmst_name(g[1]) if kind == "attribute" else ""),
+		"werewolf_value": float(r.get("werewolf_value", (record("gmst", WEREWOLF_GMST[kind][i])).get("value", 0.0)))}
+	if kind == "skill":
+		out["attribute"] = int(r.get("attribute", -1))
+		out["specialization"] = int(r.get("specialization", 0))
+		out["use_values"] = r.get("use_values", [0.0, 0.0, 0.0, 0.0])
+		var sc := String(g[2])
+		if r.has("school"):
+			out["school"] = r.school
+		elif not sc.is_empty():
+			var l := sc.to_lower()
+			out["school"] = {"name": _gmst_name("sSchool" + sc), "areaSound": l + " area", "boltSound": l + " bolt",
+				"castSound": l + " cast", "hitSound": l + " hit", "failureSound": "spell failure " + l,
+				"autoCalcMax": int(record("gmst", "iAutoSpell%sMax" % sc).get("value", 0))}
+	return out
+
+## esmfallbacks.lua getString: pusta albo brakująca wartość → nazwa GMST.
+func _gmst_name(id: String) -> String:
+	var v := String(record("gmst", id).get("value", ""))
+	return v if not v.is_empty() else id
+
+## Nazwa/opis z rekordu zmienionego skryptem dla okien gry, które pytają o GMST (sSkillBlock, sAttributeLuck…); "" – bez zmiany.
+func stat_text_override(gmst: String) -> String:
+	if _stat_text.is_empty():
+		for i in ATTRIBUTE_GMST.size():
+			_stat_text[String(ATTRIBUTE_GMST[i][0]).to_lower()] = ["attribute", i, "name"]
+			_stat_text[String(ATTRIBUTE_GMST[i][1]).to_lower()] = ["attribute", i, "description"]
+		for i in SKILL_GMST.size():
+			_stat_text[String(SKILL_GMST[i][0]).to_lower()] = ["skill", i, "name"]
+	var e = _stat_text.get(gmst.to_lower())
+	if e == null:
+		return ""
+	var l: Array = records_index().get("attributes" if e[0] == "attribute" else "skills", [])
+	if int(e[1]) >= l.size():
+		return ""
+	var v := String((_records.get(e[0], {}) as Dictionary).get(String(l[e[1]]), {}).get(e[2], ""))
+	return "" if v == _gmst_name(gmst) else v         # wartość z esmfallbacks.lua = GMST (tłumaczenie gry zostaje)
+var _stat_text := {}
+
 func _all(file: String) -> Dictionary:
+	if file == "attribute":              # bez pliku konwersji – tylko zmiany skryptów LOAD (stat_record)
+		if not _records.has(file):
+			_records[file] = {}
+		return _records[file]
 	record(file, "")
 	return _records[file]
 

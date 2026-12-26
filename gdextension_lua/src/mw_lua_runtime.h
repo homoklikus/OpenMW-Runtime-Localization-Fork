@@ -62,6 +62,10 @@ namespace mwlua
         void animation_ended(const godot::String& actor, const godot::String& group, double time, double completion,
             const godot::String& start_key, const godot::String& stop_key);
         void new_exterior(const godot::String& cell_id); // LuaManager::exteriorCreated
+        void apply_magic_effects(const godot::String& target, const godot::Dictionary& data);
+        void magic_projectile_hit(const godot::Dictionary& data);
+        void object_dropped(const godot::String& obj, const godot::String& actor, const godot::Vector3& pos, double yaw, bool placed);
+        void viewport_resized(int width, int height);
         void actor_hit(const godot::String& victim, const godot::Dictionary& data); // LuaManager::onHit
         bool play_animation(const godot::String& actor, const godot::String& group, const godot::Dictionary& options);
         bool actor_ai_disabled(const godot::String& sid) const;

@@ -31,7 +31,15 @@ local LAYOUT_KEYS = { type = true, name = true, layer = true, template = true, p
 -- LuaUi::TextureResource – userdata bez pól; dane trzymane po stronie portu
 local textures = setmetatable({}, { __mode = 'k' })
 local function newTexture(t)
-    local p = native.newProxy({ index = function() return nil end })
+    -- usertype TextureResource (0.52): path, offset, size tylko do odczytu
+    local p = native.newProxy({
+        index = function(k)
+            if k == 'path' then return t.path end
+            if k == 'offset' or k == 'size' then local v = t[k] or { 0, 0 }; return util.vector2(v[1], v[2]) end
+        end,
+        newindex = function() error('sol: cannot write to a readonly property', 0) end,
+        tostring = function() return 'TextureResource[' .. t.path .. ']' end,
+    })
     textures[p] = t
     return p
 end
@@ -67,6 +75,8 @@ local function plain(v, depth)
     if tv == 'userdata' then
         local ok, r = pcall(function() return v.r end)
         if ok and r ~= nil then return { __color = { v.r, v.g, v.b, v.a } } end
+        local okw, w = pcall(function() return v.w end)
+        if okw and w ~= nil then return { __vec4 = { v.x, v.y, v.z, w } } end
         local okz, z = pcall(function() return v.z end)
         if okz and z ~= nil then return { __vec3 = { v.x, v.y, z } } end
         local okx, x = pcall(function() return v.x end)
@@ -127,9 +137,17 @@ buildNode = function(layout, id, depth, menu)
     if NAME_OF[t] == nil then error('Invalid widget type ' .. tostring(t), 3) end
     local node = { t = NAME_OF[t], n = layout.name, id = id }
     node.p = plainProps(layout.props)
+    if layout.props ~= nil then
+        local c = M.widgetCursor(layout.props, menu)
+        if c ~= nil then node.p._cursor = c end
+    end
     local tmpl = layout.template
     if tmpl ~= nil then
         node.tp = plainProps(tmpl.props)
+        if tmpl.props ~= nil then
+            local c = M.widgetCursor(tmpl.props, menu)
+            if c ~= nil then node.tp._cursor = c end
+        end
         node.tc = buildContent(tmpl.content, id .. '/t', depth + 1, menu)
     end
     if layout.external ~= nil then node.ext = plain(layout.external) end
@@ -220,6 +238,8 @@ local function makeElement(layout, menu, options)
     return e
 end
 
+M.makeElement = makeElement
+
 -- Zdarzenie z gospodarza: WidgetExtension::triggerEvent – callback(argument, layout)
 function M.dispatch(nodeId, name, arg)
     local n = nodeCallbacks[nodeId]
@@ -230,6 +250,7 @@ function M.dispatch(nodeId, name, arg)
     if type(arg) == 'table' then
         if arg.position then arg.position = util.vector2(arg.position[1], arg.position[2]) end
         if arg.offset then arg.offset = util.vector2(arg.offset[1], arg.offset[2]) end
+        if arg.delta then arg.delta = util.vector2(arg.delta[1], arg.delta[2]) end
         if arg.size then arg.size = util.vector2(arg.size[1], arg.size[2]) end
         if arg.__key then arg = native.makeKeyEvent(arg.__key.sym, arg.__key.scancode, arg.__key.mod) end
     end
@@ -273,11 +294,91 @@ end
 function M.settingsPagesInfo()
     local out = {}
     for i, p in ipairs(settingsPages) do
+        -- ensureScriptSettingsPage (0.52): strona z polem layout dostaje element przy pierwszym użyciu
+        if not isElement(p.element) and type(p.layout) == 'table' then
+            local e = M.makeElement(p.layout, true, nil)
+            p.element = e
+            native.addAction(function() elementCreate(e) end, 'Create UI')
+        end
         -- LuaUi::parse: brak nazwy albo elementu – strona pozostaje (z ostrzeżeniem w dzienniku)
         out[i] = { name = type(p.name) == 'string' and p.name or '', searchHints = type(p.searchHints) == 'string' and p.searchHints or '',
             element = isElement(p.element) and p.element.__id or nil }
     end
     return out
+end
+
+-- --- kursory sprzętowe (LuaUi::CursorResource, uibindings.cpp 0.52) ----------------------------------------------
+local cursors = {}                 -- resourceName → zasób
+local nextCursor = 0
+-- usertype CursorResource (userdata): dane w tabeli słabej
+local cursorData = setmetatable({}, { __mode = 'k' })
+local function cursorOf(c) return cursorData[c] end
+local function makeCursor(d)
+    local c = native.newProxy({
+        index = function(k)
+            if k == 'name' or k == 'path' or k == 'rotation' then return d[k] end
+            if k == 'size' or k == 'hotspot' then return util.vector2(d[k][1], d[k][2]) end
+        end,
+        newindex = function() error('sol: cannot write to a readonly property', 0) end,
+        tostring = function() return 'CursorResource[' .. d.name .. ']' end,
+    })
+    cursorData[c] = d
+    return c
+end
+local function isCursor(v) return type(v) == 'userdata' and cursorData[v] ~= nil end
+M.isCursor = isCursor
+local function cursorRes(name, menu) return (menu and 'lua_menu_cursor_' or 'lua_game_cursor_') .. name end
+-- findCursor(nazwa, menu): w kontekście gracza najpierw jego rejestr, potem MENU
+local function findCursor(name, menu)
+    return not menu and cursors[cursorRes(name, false)] or cursors[cursorRes(name, true)] or nil
+end
+-- kursor widżetu: props.cursor (zasób) albo props.pointer (nazwa); nil – dziedziczony
+function M.widgetCursor(props, menu)
+    if isCursor(props.cursor) then return cursorOf(props.cursor).res end
+    if type(props.pointer) == 'string' and props.pointer ~= '' then
+        local c = findCursor(props.pointer, menu)
+        return c and cursorOf(c).res or cursorRes(props.pointer, menu)
+    end
+    return nil
+end
+local function vec2(v)
+    local ok, x, y = pcall(function() return v.x, v.y end)
+    if type(v) ~= 'userdata' or not ok or type(x) ~= 'number' or type(y) ~= 'number' then return nil end
+    return { x, y }
+end
+local function newCursor(options, menu)
+    if type(options) ~= 'table' then error('bad argument #1 to cursor: table expected', 3) end
+    local path = type(options.path) == 'string' and
+        (string.gsub(string.gsub(string.gsub(string.lower(options.path), '\\', '/'), '/+', '/'), '^/', '')) or ''
+    if path == '' then error('Invalid cursor path', 0) end
+    if host('res.exists', path) ~= true then error('Cursor texture does not exist: ' .. path, 0) end
+    local size, hot = vec2(options.size), vec2(options.hotspot)
+    if size == nil or hot == nil then error('Cursor size and hotspot must be vectors', 0) end
+    local rot = 0
+    if options.rotation ~= nil then
+        rot = options.rotation
+        if type(rot) ~= 'number' or rot ~= rot or rot == math.huge or rot == -math.huge then error('Value must be a finite number', 0) end
+        rot = math.fmod(rot, 2 * math.pi)
+        if rot < 0 then rot = rot + 2 * math.pi end
+    end
+    local function integral(v) return v == v and v ~= math.huge and v ~= -math.huge and math.floor(v) == v end
+    if not integral(size[1]) or not integral(size[2]) or not integral(hot[1]) or not integral(hot[2]) or size[1] <= 0 or size[2] <= 0
+        or hot[1] < 0 or hot[2] < 0 or hot[1] >= size[1] or hot[2] >= size[2] then
+        error('Invalid cursor size or hotspot', 0)
+    end
+    if size[1] > 128 or size[2] > 128 then error('Cursor size cannot exceed 128 pixels', 0) end
+    local name = type(options.name) == 'string' and options.name or ''
+    while name == '' or options.name == nil and findCursor(name, false) do
+        nextCursor = nextCursor + 1
+        name = 'lua_cursor_' .. nextCursor
+        if not findCursor(name, false) then break end
+        name = ''
+    end
+    local d = { name = name, path = path, size = size, hotspot = hot, rotation = rot, res = cursorRes(name, menu), menu = menu }
+    local c = makeCursor(d)
+    cursors[d.res] = c
+    native.addAction(function() host('ui.cursorRegister', d.res, path, size, hot, -rot * 180 / math.pi) end, 'Create cursor')
+    return c
 end
 
 -- --- pakiet ------------------------------------------------------------------------------------------------
@@ -415,6 +516,44 @@ function M.package(menu)
         if okS then t.size = size end
         return newTexture(t)
     end
+    api.cursor = function(options) return newCursor(options, menu) end
+    api.setCursor = function(c)
+        if c ~= nil and not isCursor(c) then error('CursorResource or nil expected', 0) end
+        native.addAction(function() host('ui.cursorOverride', c and cursorOf(c).res or '') end)
+    end
+    api.getCursor = function()
+        local c = cursors[host('ui.cursorCurrent') or '']
+        if c ~= nil and (not menu or cursorOf(c).menu) then return c end
+        return nil
+    end
+    api.CursorMode = strictReadOnly({ CONFINED = 0, FREE = 1, LOCKED = 2 })      -- MWBase::CursorMode
+    api.setCursorMode = function(mode)
+        if type(mode) ~= 'number' then error('bad argument #1 to setCursorMode: number expected, got ' .. type(mode), 2) end
+        native.addAction(function() host('ui.setCursorMode', mode) end)
+    end
+    api.getCursorMode = function() return host('ui.getCursorMode') end
+    api.setCursorPosition = function(p)
+        local v = vec2(p)
+        if v == nil then error('bad argument #1 to setCursorPosition: Vector2 expected', 2) end
+        for _, x in ipairs(v) do if x ~= x or x == math.huge or x == -math.huge then error('Vector must contain finite numbers', 0) end end
+        native.addAction(function() host('ui.setCursorPosition', v) end)
+    end
+    api.getCursorPosition = function() local p = host('ui.getCursorPosition'); return util.vector2(p[1], p[2]) end
+    api.setCursorVisible = function(v)
+        if type(v) ~= 'boolean' then error('bad argument #1 to setCursorVisible: boolean expected, got ' .. type(v), 2) end
+        native.addAction(function() host('ui.setCursorVisible', v) end)
+    end
+    api.getCursorVisible = function() return host('ui.getCursorVisible') == true end
+    -- elementy główne w kolejności warstw, w warstwie od dołu do góry (Element::forEachShared, getElements)
+    api.getElements = function(layer)
+        if layer ~= nil and type(layer) ~= 'string' then error('bad argument #1 to getElements: string expected, got ' .. type(layer), 2) end
+        local res = {}
+        for _, id in ipairs(host('ui.elements', layer or '') or {}) do
+            local e = elements[menu][id]
+            if e ~= nil and (e.__state == STATE_CREATED or e.__state == STATE_UPDATE) then res[#res + 1] = e end
+        end
+        return res
+    end
     api.screenSize = function()
         local s = host('ui.screenSize')
         return util.vector2(s[1], s[2])
@@ -431,6 +570,13 @@ function M.package(menu)
             local m = modes[i]
             if not MODE_SET[m] then error('Invalid mode: ' .. tostring(m), 2) end
             newStack[i] = m
+        end
+        if host('game.initialized') ~= true then
+            for _, m in ipairs(newStack) do
+                if m ~= 'MainMenu' and m ~= 'Loading' and m ~= 'LoadingWallpaper' then
+                    error("Can't open UI mode " .. m .. ' when no game is loaded', 0)
+                end
+            end
         end
         local argId = arg ~= nil and isObject(arg) and objectId(arg) or nil
         native.addAction(function() host('ui.setModeStack', newStack, argId) end, 'Set UI modes')
@@ -460,6 +606,12 @@ end
 
 -- LuaUi::clearGameInterface (wczytanie / nowa gra): elementy skryptów gry znikają, menu zostaje
 function M.clearGame()
+    for k, c in pairs(cursors) do
+        if not cursorOf(c).menu then
+            cursors[k] = nil
+            host('ui.cursorRemove', k)
+        end
+    end
     for _, e in pairs(elements[false]) do
         if e.__state ~= STATE_DESTROYED then
             host('ui.destroy', e.__id)
@@ -472,7 +624,8 @@ function M.clearGame()
         if id and elements[true][id] == nil then nodeCallbacks[k] = nil end
     end
     for i = #settingsPages, 1, -1 do
-        if not settingsPages[i].element.__menu then table.remove(settingsPages, i) end
+        local e = settingsPages[i].element
+        if isElement(e) and not e.__menu then table.remove(settingsPages, i) end
     end
 end
 

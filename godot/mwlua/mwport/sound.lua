@@ -87,6 +87,11 @@ function M.coreSound(records, record)
     local api = { records = records, record = record }
     api.isEnabled = function() return host('sound.isEnabled') end
     api.playSound3d = function(soundId, object, options)
+        local okv, x, y, z = pcall(function() return object.x, object.y, object.z end)
+        if okv and type(z) == 'number' then -- 0.52: pozycja zamiast obiektu
+            host('sound.playAt', { x, y, z }, string.lower(str(soundId, 'playSound3d', 1)), playArgs(options))
+            return
+        end
         host('sound.play', mutableObj(object), string.lower(str(soundId, 'playSound3d', 1)), playArgs(options))
     end
     api.playSoundFile3d = function(fileName, object, options)

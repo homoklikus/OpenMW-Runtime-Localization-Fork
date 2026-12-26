@@ -1,4 +1,5 @@
 #include "mw_lua_runtime.h"
+#include <components/lua/util.hpp>
 #include <cmath>
 #include "mw_lua_objects.h"
 #include "port_input.h"
@@ -48,7 +49,19 @@ namespace mwlua
         {
             registerEngineHandlers({ &mObjectActiveHandlers, &mActorActiveHandlers, &mItemActiveHandlers,
                 &mNewGameHandlers, &mPlayerAddedHandlers, &mOnActivateHandlers, &mOnUseItemHandlers,
-                &mOnNewExteriorHandlers });
+                &mOnNewExteriorHandlers, &mOnDroppedHandlers, &mOnPlacedHandlers, &mOnProjectileHit });
+        }
+        void onDropped(const PortObj& o, const PortObj& actor, const osg::Vec3f& pos, const LuaUtil::TransformQ& rot)
+        {
+            callEngineHandlers(mOnDroppedHandlers, o, actor, pos, rot);
+        }
+        void onPlaced(const PortObj& o, const PortObj& actor, const osg::Vec3f& pos, const LuaUtil::TransformQ& rot)
+        {
+            callEngineHandlers(mOnPlacedHandlers, o, actor, pos, rot);
+        }
+        void onProjectileHit(const sol::table& projectile, const sol::table& hitResult)
+        {
+            callEngineHandlers(mOnProjectileHit, projectile, hitResult);
         }
         void newGameStarted() { callEngineHandlers(mNewGameHandlers); }
         void objectActive(const PortObj& o) { callEngineHandlers(mObjectActiveHandlers, o); }
@@ -71,6 +84,9 @@ namespace mwlua
         EngineHandlerList mOnActivateHandlers{ "onActivate" };
         EngineHandlerList mOnUseItemHandlers{ "_onUseItem" };
         EngineHandlerList mOnNewExteriorHandlers{ "onNewExterior" };
+        EngineHandlerList mOnDroppedHandlers{ "onDropped" };
+        EngineHandlerList mOnPlacedHandlers{ "onPlaced" };
+        EngineHandlerList mOnProjectileHit{ "_onProjectileHit" };
     };
 
     // MWBase::LuaManager::ActorControls (apps/openmw/mwbase/luamanager.hpp) – self.controls skryptów lokalnych;
@@ -106,7 +122,8 @@ namespace mwlua
             {
                 // PlayerScripts: InputProcessor rejestruje handlery wejścia przed pozostałymi (jak w OpenMW)
                 mInput = std::make_unique<InputProcessor<LocalScripts>>(this);
-                registerEngineHandlers({ &mConsoleCommandHandlers, &mOnFrameHandlers, &mQuestUpdate, &mUiModeChanged });
+                registerEngineHandlers({ &mConsoleCommandHandlers, &mOnFrameHandlers, &mQuestUpdate,
+                    &mViewportResizedHandlers, &mUiModeChanged });
             }
         }
         void processInputEvent(const PortInputEvent& event)
@@ -122,6 +139,7 @@ namespace mwlua
         {
             callEngineHandlers(mOnSkillLevelUp, skillId, source);
         }
+        void onViewportResized(int w, int h) { callEngineHandlers(mViewportResizedHandlers, w, h); }
         void onJailTimeServed(int days) { callEngineHandlers(mOnJailTimeServed, days); }
         // LocalScripts::onAnimationTextKey / onPlayAnimation / onAnimationEnded (localscripts.hpp)
         void onAnimationTextKey(std::string_view group, std::string_view key)
@@ -199,6 +217,7 @@ namespace mwlua
         EngineHandlerList mConsoleCommandHandlers{ "onConsoleCommand" };
         EngineHandlerList mOnFrameHandlers{ "onFrame" };
         EngineHandlerList mQuestUpdate{ "onQuestUpdate" };
+        EngineHandlerList mViewportResizedHandlers{ "onViewportResized" };
         EngineHandlerList mUiModeChanged{ "_onUiModeChanged" };
     };
 
@@ -210,7 +229,8 @@ namespace mwlua
             : LuaUtil::ScriptsContainer(lua, "Menu")
             , mInputProcessor(this)
         {
-            registerEngineHandlers({ &mOnFrameHandlers, &mStateChanged, &mConsoleCommandHandlers, &mUiModeChanged });
+            registerEngineHandlers({ &mOnFrameHandlers, &mStateChanged, &mConsoleCommandHandlers,
+                &mViewportResizedHandlers, &mUiModeChanged });
         }
 
         void processInputEvent(const PortInputEvent& event) { mInputProcessor.processInputEvent(event); }
@@ -218,6 +238,8 @@ namespace mwlua
         void onFrame(float dt) { callEngineHandlers(mOnFrameHandlers, dt); }
 
         void stateChanged() { callEngineHandlers(mStateChanged); }
+
+        void onViewportResized(int w, int h) { callEngineHandlers(mViewportResizedHandlers, w, h); }
 
         bool consoleCommand(const std::string& consoleMode, const std::string& command)
         {
@@ -232,6 +254,7 @@ namespace mwlua
         InputProcessor<MenuScripts> mInputProcessor;
         EngineHandlerList mOnFrameHandlers{ "onFrame" };
         EngineHandlerList mStateChanged{ "onStateChanged" };
+        EngineHandlerList mViewportResizedHandlers{ "onViewportResized" };
         EngineHandlerList mConsoleCommandHandlers{ "onConsoleCommand" };
         EngineHandlerList mUiModeChanged{ "_onUiModeChanged" };
     };
@@ -306,8 +329,16 @@ namespace mwlua
     {
         std::string cell;
     };
+    struct EvDropped // EngineEvents::OnDropped / OnPlaced (0.52)
+    {
+        std::string obj, actor;
+        osg::Vec3f pos;
+        float yaw;
+        bool placed;
+    };
     using EngineEvent = std::variant<EvActive, EvInactive, EvTeleported, EvActivate, EvConsume, EvSkillUse,
-        EvSkillLevelUp, EvJailTimeServed, EvUseItem, EvAnimTextKey, EvAnimEnded, EvNewExterior>;
+        EvSkillLevelUp, EvJailTimeServed, EvUseItem, EvAnimTextKey, EvAnimEnded, EvNewExterior,
+        EvDropped>;
 
     struct ObjInfo
     {
@@ -894,8 +925,9 @@ namespace mwlua
         n["gameTime"] = [cp] { return cp->gameTime; };
         n["isPaused"] = [cp] { return cp->paused; };
         n["frameDuration"] = [cp] { return cp->frameDuration; };
+        n["float32"] = [](double v) { return double(float(v)); };
         n["realTime"] = [] {
-            return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+            return LuaUtil::getRealTime(); // jeden zegar z timerami czasu rzeczywistego (0.52)
         };
         n["playerId"] = [cp] { return cp->player; };
         n["isSynchronizedUpdateRunning"] = [cp] { return cp->runningSync; };
@@ -1623,6 +1655,16 @@ namespace mwlua
                         if (LocalScripts* ls = c.local(e.actor))
                             ls->onJailTimeServed(e.days);
                     }
+                    else if constexpr (std::is_same_v<T, EvDropped>)
+                    {
+                        // Misc::Convert::makeOsgQuat((0, 0, z))
+                        const LuaUtil::TransformQ rot = LuaUtil::asTransform(osg::Quat(e.yaw, osg::Vec3f(0, 0, -1)));
+                        const PortObj o{ e.obj, ObjKind::Global }, a{ e.actor, ObjKind::Global };
+                        if (e.placed)
+                            c.globals->onPlaced(o, a, e.pos, rot);
+                        else
+                            c.globals->onDropped(o, a, e.pos, rot);
+                    }
                     else if constexpr (std::is_same_v<T, EvNewExterior>)
                     {
                         sol::object cell = c.api["cellObject"](e.cell);
@@ -1689,14 +1731,15 @@ namespace mwlua
             // LuaEvents::finalizeEventBatch – zdarzenia z poprzedniej klatki
             c.events.swap(c.newEvents);
             c.newEvents.clear();
-            if (!paused)
+            // 0.52: zegary czasu rzeczywistego działają też w pauzie
             {
-                c.menu->processTimers(simulation_time, game_time);
-                c.globals->processTimers(simulation_time, game_time);
+                const double real_time = LuaUtil::getRealTime();
+                c.menu->processTimers(simulation_time, game_time, real_time, paused);
+                c.globals->processTimers(simulation_time, game_time, real_time, paused);
                 std::vector<std::string> act(c.active.begin(), c.active.end());
                 for (const std::string& id : act)
                     if (LocalScripts* ls = c.local(id))
-                        ls->processTimers(simulation_time, game_time);
+                        ls->processTimers(simulation_time, game_time, real_time, paused);
             }
             // LuaEvents::callEventHandlers
             std::vector<Event> evs;
@@ -2240,6 +2283,7 @@ namespace mwlua
                     data["ammo"] = utf8(ammo);
                 data["type"] = int64_t(d.get("type", -1));
                 data["strength"] = double(d.get("strength", 0.0));
+                data["windUp"] = double(d.get("windUp", 1.0));
                 data["damage"] = dmg;
                 Vector3 hp = d.get("hitPos", Vector3());
                 data["hitPos"] = osg::Vec3f(hp.x, hp.y, hp.z);
@@ -2252,6 +2296,116 @@ namespace mwlua
         catch (const std::exception& e)
         {
             std::cout << "ERROR hit event: " << e.what() << "\n";
+        }
+    }
+
+    // LuaManager::applyMagicEffects: zdarzenie „ApplyMagicEffects” celu (indeksy efektów, wielkości, czas)
+    void MWLuaRuntime::apply_magic_effects(const String& target, const Dictionary& d)
+    {
+        Core& c = *mCore;
+        if (!c.lua)
+            return;
+        Capture cap(c);
+        try
+        {
+            std::string bin;
+            c.lua->protectedCall([&](LuaUtil::LuaView& view) {
+                sol::state_view lua = view.sol();
+                sol::table effects(lua, sol::create);
+                Array list = d.get("effects", Array());
+                for (int64_t i = 0; i < list.size(); ++i)
+                {
+                    Dictionary e = list[i];
+                    effects.add(lua.create_table_with("index", int64_t(e.get("index", 0)), "magnitudeMin",
+                        int64_t(e.get("min", 0)), "magnitudeMax", int64_t(e.get("max", 0)), "duration",
+                        int64_t(e.get("duration", 0))));
+                }
+                sol::table data(lua, sol::create);
+                String caster = d.get("caster", "");
+                if (!caster.is_empty())
+                    data["caster"] = PortObj{ utf8(caster), ObjKind::Local };
+                String item = d.get("item", "");
+                if (!item.is_empty())
+                    data["item"] = PortObj{ utf8(item), ObjKind::Local };
+                data["id"] = utf8(String(d.get("id", "")));
+                data["target"] = PortObj{ utf8(target), ObjKind::Local };
+                data["effects"] = effects;
+                data["ignoreReflect"] = bool(d.get("ignoreReflect", false));
+                data["ignoreSpellAbsorption"] = bool(d.get("ignoreSpellAbsorption", false));
+                data["stackable"] = bool(d.get("stackable", false));
+                data["isReflect"] = bool(d.get("isReflect", false));
+                bin = LuaUtil::serialize(data, &c.localSerializer);
+            });
+            c.newEvents.push_back({ utf8(target), "ApplyMagicEffects", bin });
+        }
+        catch (const std::exception& e)
+        {
+            std::cout << "ERROR magic event: " << e.what() << "\n";
+        }
+    }
+
+    // LuaManager::magicProjectileHit: _onProjectileHit skryptów globalnych (od razu, jak w OpenMW)
+    void MWLuaRuntime::magic_projectile_hit(const Dictionary& d)
+    {
+        Core& c = *mCore;
+        if (!c.lua || !c.globals)
+            return;
+        Capture cap(c);
+        try
+        {
+            c.lua->protectedCall([&](LuaUtil::LuaView& view) {
+                sol::state_view lua = view.sol();
+                sol::table projectile(lua, sol::create), hit(lua, sol::create), cast(lua, sol::create);
+                const Vector3 pos = d.get("pos", Vector3()), n = d.get("normal", Vector3());
+                hit["hit"] = true;
+                hit["hitPos"] = osg::Vec3f(pos.x, pos.y, pos.z);
+                hit["hitNormal"] = osg::Vec3f(n.x, n.y, n.z);
+                String victim = d.get("victim", ""), caster = d.get("caster", ""), item = d.get("item", "");
+                if (!victim.is_empty())
+                    hit["hitObject"] = PortObj{ utf8(victim), ObjKind::Global };
+                cast["id"] = utf8(String(d.get("id", "")));
+                if (!caster.is_empty())
+                    cast["caster"] = PortObj{ utf8(caster), ObjKind::Global };
+                if (!item.is_empty())
+                    cast["item"] = PortObj{ utf8(item), ObjKind::Global };
+                projectile["type"] = "Magic";
+                projectile["userData"] = cast;
+                c.globals->onProjectileHit(projectile, hit);
+            });
+        }
+        catch (const std::exception& e)
+        {
+            std::cout << "ERROR projectile hit: " << e.what() << "\n";
+        }
+    }
+
+    // LuaManager::objectDropped / objectPlaced (pozycja MW, obrót wokół osi Z)
+    void MWLuaRuntime::object_dropped(
+        const String& obj, const String& actor, const Vector3& pos, double yaw, bool placed)
+    {
+        mCore->engineEvents.push_back(
+            EvDropped{ utf8(obj), utf8(actor), osg::Vec3f(pos.x, pos.y, pos.z), float(yaw), placed });
+    }
+
+    // LuaManager::viewportResized
+    void MWLuaRuntime::viewport_resized(int width, int height)
+    {
+        Core& c = *mCore;
+        if (!c.lua)
+            return;
+        Capture cap(c);
+        try
+        {
+            c.lua->protectedCall([&](LuaUtil::LuaView&) {
+                if (LocalScripts* ls = c.local(c.player))
+                    ls->onViewportResized(width, height);
+                if (c.menu)
+                    c.menu->onViewportResized(width, height);
+            });
+        }
+        catch (const std::exception& e)
+        {
+            std::cout << "ERROR viewport: " << e.what() << "\n";
         }
     }
 
@@ -2496,6 +2650,11 @@ namespace mwlua
             &MWLuaRuntime::animation_ended);
         ClassDB::bind_method(D_METHOD("play_animation", "actor", "group", "options"), &MWLuaRuntime::play_animation);
         ClassDB::bind_method(D_METHOD("actor_hit", "victim", "data"), &MWLuaRuntime::actor_hit);
+        ClassDB::bind_method(D_METHOD("apply_magic_effects", "target", "data"), &MWLuaRuntime::apply_magic_effects);
+        ClassDB::bind_method(D_METHOD("magic_projectile_hit", "data"), &MWLuaRuntime::magic_projectile_hit);
+        ClassDB::bind_method(
+            D_METHOD("object_dropped", "obj", "actor", "pos", "yaw", "placed"), &MWLuaRuntime::object_dropped);
+        ClassDB::bind_method(D_METHOD("viewport_resized", "width", "height"), &MWLuaRuntime::viewport_resized);
         ClassDB::bind_method(D_METHOD("new_exterior", "cell_id"), &MWLuaRuntime::new_exterior);
         ClassDB::bind_method(D_METHOD("actor_ai_disabled", "sid"), &MWLuaRuntime::actor_ai_disabled);
         ClassDB::bind_method(D_METHOD("has_local_scripts", "sid"), &MWLuaRuntime::has_local_scripts);

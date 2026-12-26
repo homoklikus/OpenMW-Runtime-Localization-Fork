@@ -1492,8 +1492,7 @@ func _object_cast(fname: String, t: Dictionary, args: Array, c: Ctx):
 		if not wf.is_empty():
 			m.magic.inflict(wf, {}, src, list, sp)
 		elif _node_of(who) != null and m.has_method("_lock_effect"):
-			for e in list:
-				m._lock_effect(_node_of(who), e, false)
+			m._lock_effects(_node_of(who), list, {}, src, sp)
 		m.magic.explode(list, int(pair[1]), at, {}, wf, src, sp, false, _node_of(who) if wf.is_empty() else null)
 	var bolt: Array = m.magic.by_range(all, m.magic.RT_TARGET)
 	if not bolt.is_empty() and me != null and node != null and node != me and m.has_method("launch_bolt_from"):
@@ -1939,14 +1938,19 @@ func _drop(t: Dictionary, item: String, amount: int, c: Ctx):
 						m.unequip_slot(int(s))
 			m.drop_item(item, take)
 		for i in amount - take:
-			m.state.add_dynamic(item, _ground_key(n), _ground_pos(n), Vector3.ZERO, 1)
+			_notify_drop(m.state.add_dynamic(item, _ground_key(n), _ground_pos(n), Vector3.ZERO, 1), "player", n)
 		game.dirty = true
 		return null
 	var inv = m.interaction.inventory
 	inv.remove(String(f.sid), f.get("rec", {}), item, amount)
-	m.state.add_dynamic(item, _ground_key(n), _ground_pos(n), Vector3.ZERO, amount)
+	_notify_drop(m.state.add_dynamic(item, _ground_key(n), _ground_pos(n), Vector3.ZERO, amount), String(f.sid), n)
 	game.dirty = true
 	return null
+
+## World::dropObjectOnGround → LuaManager::objectDropped (onDropped skryptów globalnych, 0.52).
+func _notify_drop(sid: String, actor: String, n: Node3D) -> void:
+	if game.main.lua_host != null:
+		game.main.lua_host.object_dropped(sid, actor, _ground_pos(n), -n.rotation.y if n != null else 0.0, false)
 
 func _ground_pos(n: Node3D) -> Vector3:
 	return MWCoords.godot_to_mw(n.global_position) if n != null else Vector3.ZERO
@@ -2053,18 +2057,11 @@ func _resurrect(t: Dictionary):
 		state.set_enabled(sid, true)
 	return null
 
-const WEREWOLF_ATTR_GMST := ["fWerewolfStrength", "fWerewolfIntellegence", "fWerewolfWillpower", "fWerewolfAgility",
-	"fWerewolfSpeed", "fWerewolfEndurance", "fWerewolfPersonality", "fWerewolfLuck"]
-const WEREWOLF_SKILL_GMST := ["fWerewolfBlock", "fWerewolfArmorer", "fWerewolfMediumarmor", "fWerewolfHeavyarmor",
-	"fWerewolfBluntweapon", "fWerewolfLongblade", "fWerewolfAxe", "fWerewolfSpear", "fWerewolfAthletics",
-	"fWerewolfEnchant", "fWerewolfDestruction", "fWerewolfAlteration", "fWerewolfIllusion", "fWerewolfConjuration",
-	"fWerewolfMysticism", "fWerewolfRestoration", "fWerewolfAlchemy", "fWerewolfUnarmored", "fWerewolfSecurity",
-	"fWerewolfSneak", "fWerewolfAcrobatics", "fWerewolfLightarmor", "fWerewolfShortblade", "fWerewolfMarksman",
-	"fWerewolfMerchantile", "fWerewolfSpeechcraft", "fWerewolfHandtohand"]
-
+## Wartość wilkołaka z rekordu atrybutu/umiejętności (0.52: Attribute/Skill::mWerewolfValue, domyślnie GMST fWerewolf*).
 func _werewolf_value(kind: String, i: int) -> float:
-	var g: String = WEREWOLF_ATTR_GMST[i] if kind == "attributes" else WEREWOLF_SKILL_GMST[i]
-	return float(game.main.character._gmst(g.to_lower(), 0.0))
+	var acts = game.main.builder.actors
+	var k := "attribute" if kind == "attributes" else "skill"
+	return float(acts.stat_record(k, String((acts.records_index().get("attributes" if k == "attribute" else "skills", []) as Array)[i])).get("werewolf_value", 0.0))
 
 ## MechanicsManager::setWerewolf (NPC i gracz): bez zmiany stanu – nic; przygotowana magia schowana; ekwipunek
 ## zdjęty i założona szata „werewolfrobe” (odwrotnie: szata zdjęta i usunięta). Gracz: czasowe czary usunięte,

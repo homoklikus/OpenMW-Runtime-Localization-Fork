@@ -7,7 +7,7 @@
 # odbywa się potem w innym (bez sieci) na tym samym katalogu.
 #
 # Kroki (każdy pomijany, gdy wynik już jest i pasuje do przypiętej wersji):
-#  1. gdextension_lua/third_party/: OpenMW (tag openmw-0.51.0, tylko potrzebne katalogi), LuaJIT, OpenSceneGraph
+#  1. gdextension_lua/third_party/: OpenMW (tag openmw-0.52.0, tylko potrzebne katalogi), LuaJIT, OpenSceneGraph
 #     (nagłówki + Matrix/Quat), godot-cpp – każde na przypiętym commicie (sprawdzane po pobraniu);
 #  2. LuaJIT statycznie z -fPIC; godot-cpp z profilem klas gdextension/build_profile.json;
 #  3. scons gdextension_lua → godot/bin/libmw_lua.<platforma>.<cel>.x86_64.so;
@@ -31,8 +31,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 # przypięte wersje (zmiana = świadoma aktualizacja; raport etapu 11 § 15)
-OPENMW_TAG=openmw-0.51.0
-OPENMW_COMMIT=f4bec41444214a7903bebd178389ca22ca13f646
+OPENMW_TAG=openmw-0.52.0
+OPENMW_COMMIT=6624b6b9355a58d3f6f79a629c9694d904dc1b3c
 LUAJIT_COMMIT=b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
 OSG_COMMIT=8cead3e3340e521726127e1c7aa802c1a37b6214
 GODOT_CPP_COMMIT=27d9dd23c83871e0619fca5dc2cddfbfd69e926a
@@ -86,7 +86,7 @@ fi
 # odrzuca ścieżki plików („is not a directory”)
 OMW_PATHS=(components/lua components/misc components/esm components/esm3 components/esm4 components/debug
   components/vfs components/files components/platform components/toutf8 components/bsa components/l10n
-  components/sceneutil components/lua_ui extern/sol3 extern/sol_config files/data files/data-mw files/lua_api
+  components/sceneutil components/loadinglistener components/lua_ui extern/sol3 extern/sol_config files/data files/data-mw files/lua_api
   apps/openmw/mwlua apps/openmw/mwinput apps/opencs/model/world)
 OMW_PATTERNS=("/*" "!/*/")
 for d in "${OMW_PATHS[@]}"; do OMW_PATTERNS+=("/$d/"); done

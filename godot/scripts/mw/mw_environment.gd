@@ -514,7 +514,7 @@ func apply() -> void:
 		setup_cloud_dome()
 	# Weather::mStormDirection: kopuła obracana z kierunku domyślnego (północ) w kierunek burzy (popiół, zaraza)
 	var sdir := Vector3(0, 1, 0)
-	sdir = storm_direction(String(r.get("particle_effect_path", "")))
+	sdir = storm_direction(String(r.get("particle_effect_path", "")), r)
 	sky_mat.set_shader_parameter("cloud_yaw", cloud_yaw_for(sdir))
 	var st := _tex("tx_sun_05.dds")
 	sky_mat.set_shader_parameter("sun_tex", st)
@@ -715,9 +715,12 @@ func is_in_storm() -> bool:
 		return false
 	var inter := String(main.interior)
 	return inter.is_empty() or bool(main.db.get_cell("int:" + inter.to_lower()).get("behave_like_exterior", false))
-func storm_direction(effect_path: String) -> Vector3:
+func storm_direction(effect_path: String, r := {}) -> Vector3:
 	var sd := Vector3(0, 1, 0)
-	if effect_path in wm.ASH_EFFECTS and main != null and main.get("player") != null and main.player != null:
+	if main != null and main.has_method("lua_owns") and main.lua_owns("storm_direction"):
+		# 0.52: weather.lua ustawia Weather::mStormDirection popiołu i zarazy; WeatherResult bierze ją z pogody
+		sd = (r.get("storm_direction", sd) as Vector3).normalized()
+	elif effect_path in wm.ASH_EFFECTS and main != null and main.get("player") != null and main.player != null:
 		var pp := MWCoords.godot_to_mw(main.player.global_position)
 		sd = Vector3(pp.x - 25000.0, pp.y - 70000.0, 0.0).normalized()
 	storm_dir = sd
@@ -735,7 +738,7 @@ func _apply_precip(r: Dictionary) -> void:
 		add_child(precip)
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	precip.camera = cam
-	var sd := storm_direction(String(r.get("particle_effect_path", "")))
+	var sd := storm_direction(String(r.get("particle_effect_path", "")), r)
 	var rr := r.duplicate()
 	rr["storm_dir"] = sd
 	var light: Color = (r.ambient as Color) + (r.sun as Color) * 0.5

@@ -53,7 +53,8 @@ BUILTIN_GMST_F = {"fVanityDelay": 30.0, "fCombatArmorMinMult": 0.25, "fDifficult
                   "fMedMaxMod": 0.9, "fUnarmoredBase1": 0.1, "fUnarmoredBase2": 0.065}
 BLOOD_TEXTURE = "tx_synth_grass.dds"
 BUILTIN_GMST_I = {"iBaseArmorSkill": 30, "iBootsWeight": 20, "iCuirassWeight": 30, "iGauntletWeight": 5,
-                  "iGreavesWeight": 15, "iHelmWeight": 5, "iPauldronWeight": 10, "iShieldWeight": 15}
+                  "iGreavesWeight": 15, "iHelmWeight": 5, "iPauldronWeight": 10, "iShieldWeight": 15,
+                  "iVoiceHitOdds": 30}
 
 
 # ESM::Skill 0–26: (atrybut ESM::Attribute, specjalizacja 0 walka / 1 magia / 2 skradanie)
@@ -72,7 +73,8 @@ def write_lua_test(data_dir: Path) -> Path:
     recs += [_clothing(k, t, 5, "c\\c_synth_shirt_cheap.nif", []) for k, t in LUA_CLOTHES.items()]
     # tekstowe GMST interfejsu, których szukają wbudowane skrypty (strony ustawień, mwui) – gra ma je zawsze;
     # wartość = nazwa (bez tekstów gry)
-    recs += [_gmst(n, "s", n) for n in ("sYes", "sNo", "sOK", "sCancel", "sClose", "sOn", "sOff", "sNone")]
+    recs += [_gmst(n, "s", n) for n in ("sYes", "sNo", "sOK", "sCancel", "sClose", "sOn", "sOff", "sNone",
+                                            "sMagicOpenSuccess", "sMagicLockSuccess", "sMagicCannotRecast")]
     # liczbowe GMST czytane przez wbudowane skrypty (camera.lua, combat/local.lua) – domyślne wartości gry
     # (apps/opencs/model/world/defaultgmsts.cpp)
     recs += [_gmst(n, "f", v) for n, v in BUILTIN_GMST_F.items()]
@@ -168,6 +170,10 @@ def write_luacmp(data_dir: Path, default_gmsts: Path) -> Path:
         p = data_dir / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(fn())
+    # scripts/omw/cursors.lua (0.52) wymaga tekstur kursorów
+    from .synthetic import save_dds, tex_cursor
+    for name, kind in (("tx_cursor", "arrow"), ("tx_cursormove", "move"), ("cursor_drop_ground", "drop")):
+        save_dds(tex_cursor(kind), data_dir / "textures" / f"{name}.dds", "DXT5")
     # porównanie Lua: grupa „MWGTest” poza początkiem pliku KF (czasy bezwzględne animacji)
     from .synthetic_actor import make_kf
     (data_dir / "meshes" / "xbase_anim.kf").write_bytes(make_kf(False, extra_group=True))
@@ -274,6 +280,15 @@ def write_luacmp(data_dir: Path, default_gmsts: Path) -> Path:
     # rekordy przedmiotów, pojemników, znaków urodzenia i stworzeń z danych syntetycznych aktorów (porównanie pól
     # rekordów types.* – przypadek records): bez typów już obecnych w tym pliku (ARMO, CLOT, NPC_, CREA, DOOR, STAT)
     recs += _luacmp_extra_records(recs)
+    # I.SpellCasting (0.52, przypadek api052): zamknięcie i otwarcie zamka dotykiem, czar obszarowy na cel, a także statyki
+    # efektów magicznych, bez których spellcasting/common.lua nie ma modeli
+    from .synthetic_actor import _enam
+    recs += [W.record("STAT", [W.sub("NAME", W.zs(n)), W.sub("MODL", W.zs("mwg\\cmp_floor.nif"))])
+             for n in ("VFX_DefaultArea", "VFX_DefaultHit", "VFX_DefaultCast", "VFX_DefaultBolt", "VFX_Reflect", "VFX_Absorb")]
+    for sid, enams in (("mwg_lock_spell", [_enam(12, 1, 30, 30, 0)]), ("mwg_open_spell", [_enam(13, 1, 100, 100, 0)]),
+                       ("mwg_area_spell", [_enam(79, 2, 5, 5, 20, attr=0, area=15), _enam(75, 0, 1, 1, 5)])):
+        recs.append(W.record("SPEL", [W.sub("NAME", W.zs(sid)), W.sub("FNAM", W.zs(sid)),
+                                      W.sub("SPDT", struct.pack("<iii", 0, 0, 1))] + enams))
     # region i skrypt MWScript (core.regions, core.mwscripts – przypadek records)
     recs.append(W.record("REGN", [W.sub("NAME", W.zs("MWG Cmp Region")), W.sub("FNAM", W.zs("Comparison Region")),
                                   W.sub("WEAT", bytes([30, 20, 10, 10, 10, 5, 5, 5, 3, 2])),

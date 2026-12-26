@@ -49,14 +49,14 @@ func _run() -> void:
 
 	# --- magazyn
 	var st = G(H + "local n=0; for i, x in ipairs(W.records) do n=n+1 end; return #W.records .. '|' .. tostring(W.records) .. '|' .. n .. '|' .. W.records[1].name .. '|' .. W.records['THUNDERSTORM'].scriptId .. '|' .. W.records[6].recordId .. '|' .. tostring(W.records[11]) .. '|' .. tostring(W.records['nope']) .. '|' .. tostring(W.records[2]) .. '|' .. tostring(W.records[3] == W.records['foggy'])")
-	check(st == "10|{10 Weather records}|10|Clear|5|thunderstorm|nil|nil|Weather[Cloudy]|true", "records: #, tostring, ipairs, [i], [id] (%s)" % [st])
+	check(st == "10|{10 Weather records}|10|Clear|5|thunderstorm|nil|nil|Weather[\"Cloudy\"]|true", "records: #, tostring, ipairs, [i], [id] (%s)" % [st])
 	var ts = G(H + "local r=W.records[5]; local t=r.thunderSoundID; return r.cloudTexture .. '|' .. tostring(r.rainEffect) .. '|' .. tostring(r.rainLoopSoundID) .. '|' .. tostring(r.ambientLoopSoundID) .. '|' .. tostring(W.records[1].rainLoopSoundID) .. '|' .. #t .. '|' .. tostring(W.records[7].particleEffect) .. '|' .. tostring(W.records[1].particleEffect)")
-	check(String(ts).begins_with("textures/") and String(ts).contains("|meshes\\raindrop.nif|rain|nil|nil|4|meshes/ashcloud.nif|nil"),
+	check(String(ts).begins_with("textures/") and String(ts).contains("|meshes/raindrop.nif|rain|nil|nil|4|meshes/ashcloud.nif|nil"),
 		"pola Rain: tekstura chmur, rainEffect, pętle dźwięków, grzmoty, particleEffect (%s)" % [ts])
 
 	# --- getCurrent / getNext / getTransition w aktywnej komórce; komórka nieaktywna → nil
 	var cur = G(H + "local c=W.getCurrent(p.cell); return tostring(c) .. '|' .. tostring(W.getNext(p.cell)) .. '|' .. tostring(W.getTransition(p.cell)) .. '|' .. tostring(c == W.records[1]) .. '|' .. tostring(W.getCurrent(w.getExteriorCell(60, 60)))")
-	check(cur == "Weather[Clear]|nil|0|true|nil", "getCurrent/getNext/getTransition, nieaktywna komórka → nil (%s)" % [cur])
+	check(cur == "Weather[\"Clear\"]|nil|0|true|nil", "getCurrent/getNext/getTransition, nieaktywna komórka → nil (%s)" % [cur])
 	var bad = G(H + "local ok, e = pcall(W.getCurrent); return tostring(ok)")
 	check(bad == "false", "getCurrent bez komórki – błąd (%s)" % [bad])
 
@@ -95,8 +95,8 @@ func _run() -> void:
 	var sd = G(H + "local c=W.records[1]; local d=c.stormDirection; return string.format('%.1f,%.1f,%.1f', d.x, d.y, d.z) .. '|' .. tostring(c.isStorm) .. '|' .. tostring(c.ambientLoopSoundID) .. '|' .. tostring(c.rainLoopSoundID)")
 	check(sd == "1.0,0.0,0.0|true|lockedchest|nil", "stormDirection, isStorm, identyfikatory dźwięków (serializeText) (%s)" % [sd])
 	var sdir = G(H + "local d=W.getCurrentStormDirection(p.cell); return string.format('%.2f,%.2f,%.2f', d.x, d.y, d.z)")
-	check(sdir == "0.00,1.00,0.00", "getCurrentStormDirection: calculateStormDirection (śnieg – kierunek domyślny) (%s)" % [sdir])
-	G(H + "W.records[1].particleEffect = nil; W.records[1].isStorm = false")
+	check(sdir == "1.00,0.00,0.00", "getCurrentStormDirection: Weather.stormDirection (0.52) (%s)" % [sdir])
+	G(H + "W.records[1].particleEffect = nil; W.records[1].isStorm = false; W.records[1].stormDirection = util.vector3(0, 1, 0)")
 	await _frames(3)
 	check(main.envr.precip.effect_path == "", "particleEffect = nil – efekt usunięty")
 
@@ -143,7 +143,7 @@ func _run() -> void:
 	check(cw == "Region 'Empty{}' not found", "changeWeather: nieznany region (%s)" % [cw])
 	check(region != "" and main.envr.weather == "rain" and (wm.next_w == 4 or wm.current == 4), "changeWeather('%s', Rain) → przejście do deszczu (%s, next=%d)" % [region, main.envr.weather, wm.next_w])
 	var nx = G(H + "return tostring(W.getNext(p.cell)) .. '|' .. string.format('%.2f', W.getTransition(p.cell))")
-	check(String(nx).begins_with("Weather[Rain]|"), "getNext w trakcie przejścia (%s)" % [nx])
+	check(String(nx).begins_with("Weather[\"Rain\"]|"), "getNext w trakcie przejścia (%s)" % [nx])
 
 	# --- słońce
 	main.envr.game_hour = 12.0

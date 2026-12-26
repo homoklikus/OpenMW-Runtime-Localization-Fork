@@ -73,7 +73,7 @@ func _is_npc(h: Node3D) -> bool:
 
 ## Animation::addEffect: model efektu przypięty do aktora (bone „” – węzeł aktora) albo kości modelu; efekt w pętli
 ## nie jest dodawany drugi raz, gdy ten sam (id, kość) jeszcze trwa. Stworzenia: skala i przesunięcie wg rozmiaru.
-func add_effect(h: Node3D, glb: String, id: String, looped := false, bone := "", tex_name := "") -> Node3D:
+func add_effect(h: Node3D, glb: String, id: String, looped := false, bone := "", tex_name := "", auto_transform := true, extra = null) -> Node3D:
 	if h == null or glb.is_empty():
 		return null
 	if looped:
@@ -99,8 +99,11 @@ func add_effect(h: Node3D, glb: String, id: String, looped := false, bone := "",
 		return null
 	var fx = Vfx.make(inst, id, looped, texture(tex_name))
 	fx.bone_name = bone
-	if not _is_npc(h):
+	# Animation::addEffect (0.52): autoTransform – dopasowanie do stworzenia; transform – dodatkowa macierz
+	if auto_transform and not _is_npc(h):
 		fx.transform = _creature_transform(h)
+	if extra is Transform3D:
+		fx.transform = extra * fx.transform
 	parent.add_child(fx)
 	added += 1
 	return fx

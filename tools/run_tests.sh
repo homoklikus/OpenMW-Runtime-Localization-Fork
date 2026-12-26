@@ -101,11 +101,11 @@ run_gd_noleak() {
     FAILED+=("$s (wycieki)")
   fi
 }
-# porównanie przypadku tools/lua_compare z OpenMW 0.51: $1 przypadek, $2 ekran Xvfb, $3 opis
+# porównanie przypadku tools/lua_compare z OpenMW 0.52: $1 przypadek, $2 ekran Xvfb, $3 opis
 lua_cmp() {
   if GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_$1" --case "$1" --omw "$OMW" --display "$2" \
        --openmw-src "$ROOT/gdextension_lua/third_party/openmw" > "$WORK/lua_compare_$1.log" 2>&1; then
-    pass "lua_compare $1 (OpenMW 0.51 = OpenMWGodot: $3)"
+    pass "lua_compare $1 (OpenMW 0.52 = OpenMWGodot: $3)"
   else
     tail -40 "$WORK/lua_compare_$1.log"; echo "BŁĄD: lua_compare $1"
     [[ $KEEP_GOING -eq 1 ]] || exit 1
@@ -432,6 +432,12 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
     --pos=2300,2400,900 --lua-data="$ROOT/godot/tests/data/lua" --lua-scripts="$ROOT/godot/tests/data/lua/mwgtest.omwscripts"
   run_gd test_lua_teleport.gd --data="$WORK/lua_out" --project="$WORK/project_lua_teleport" --saves="$WORK/lua_teleport_saves" \
     --pos=2300,2400,900 --lua-data="$ROOT/godot/tests/data/lua" --lua-scripts="$ROOT/godot/tests/data/lua/mwgtest.omwscripts"
+  # OpenMW 0.52: I.SpellCasting (czary, pociski, zamki przez Lua – raz), onDropped, setSaveState; nowości openmw.ui
+  run_gd test_lua_spellcast.gd --data="$WORK/lua_out" --project="$WORK/project_lua_spellcast" --saves="$WORK/lua_spellcast_saves" \
+    --pos=2300,2400,900 --lua-data="$ROOT/godot/tests/data/lua" --lua-scripts="$ROOT/godot/tests/data/lua/mwgtest.omwscripts"
+  run_gd test_lua_ui052.gd --data="$WORK/lua_out" --project="$WORK/project_lua_ui052" --saves="$WORK/lua_ui052_saves" \
+    --pos=2300,2400,900 --lua-builtin=1 --lua-data="$ROOT/godot/tests/data/lua_builtin" \
+    --lua-scripts="$ROOT/godot/tests/data/lua_builtin/mwgbuiltin.omwscripts"
   LTC="$ROOT/godot/tests/data/lua_touch"
   run_gd test_lua_touch.gd --data="$WORK/lua_out" --project="$WORK/project_lua_touch" --saves="$WORK/lua_touch_saves" \
     --pos=2300,2400,900 --lua-data="$LTC" --lua-scripts="$LTC/mwgtouch.omwscripts"
@@ -443,11 +449,11 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
   rm -rf "$WORK/lua_builtin_saves"
   run_gd test_lua_builtin.gd --data="$WORK/lua_out" --project="$WORK/project_lua_builtin" --saves="$WORK/lua_builtin_saves" \
     --pos=2300,2400,900 --lua-builtin=1 --lua-data="$LB" --lua-scripts="$LB/mwgbuiltin.omwscripts"
-  if [[ -n "${OMW:-}" && -x "$OMW/openmw-0.51.0-Linux-64Bit/openmw.x86_64" ]] && command -v Xvfb >/dev/null; then
+  if [[ -n "${OMW:-}" && -x "$OMW/openmw-0.52.0-Linux-64Bit/openmw.x86_64" ]] && command -v Xvfb >/dev/null; then
     # wiele modów naraz (mody testowe A/B/C): komunikacja i izolacja błędów jak w OpenMW
     if GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_multi" --case multi --omw "$OMW" --display 91 \
          --openmw-src "$ROOT/gdextension_lua/third_party/openmw" > "$WORK/lua_compare_multi.log" 2>&1; then
-      pass "lua_compare multi (OpenMW 0.51 = OpenMWGodot)"
+      pass "lua_compare multi (OpenMW 0.52 = OpenMWGodot)"
     else
       tail -40 "$WORK/lua_compare_multi.log"; echo "BŁĄD: lua_compare multi"
       [[ $KEEP_GOING -eq 1 ]] || exit 1
@@ -474,6 +480,7 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
     lua_cmp menu 111 "openmw.menu: zapisy, stany gry, zdarzenia"
     lua_cmp reload 112 "debug.reloadLua: onSave/onLoad, magazyn, timery"
     command -v xdotool >/dev/null && lua_cmp inputev 113 "zdarzenia klawiatury i myszy, ui.MouseEvent (xdotool na ekranie Xvfb)"
+    lua_cmp api052 115 "nowe API 0.52: listy poziomowane, I.SpellCasting, zamki, getObjectsInRange, saveState, MWScript, kursory"
     lua_cmp coroutine 114 "API openmw.* z korutyny skryptu (etap 11C)"
     lua_cmp questui 119 "onQuestUpdate i tryby GUI z I.UI (etap 11C)"
     # etap 11C: mody z GitHuba (MIT) – klony w $MODS; testy autorów i sondy w obu silnikach
@@ -494,15 +501,15 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
     # openmw.ambient z nagraniem dźwięku obu silników (OpenAL „wave” / AudioEffectRecord) i music.lua
     if GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_amb" --case ambient --omw "$OMW" --display 89 \
          --openmw-src "$ROOT/gdextension_lua/third_party/openmw" > "$WORK/lua_compare_amb.log" 2>&1; then
-      pass "lua_compare ambient (OpenMW 0.51 = OpenMWGodot, nagranie dźwięku)"
+      pass "lua_compare ambient (OpenMW 0.52 = OpenMWGodot, nagranie dźwięku)"
     else
       tail -40 "$WORK/lua_compare_amb.log"; echo "BŁĄD: lua_compare ambient"
       [[ $KEEP_GOING -eq 1 ]] || exit 1
       FAILED+=("lua_compare_ambient"); fi
-    # API 11B (stats, l10n, markup, vfs, storage, input, ui, interfejsy, kamera, animacje) – OpenMW 0.51 = port
+    # API 11B (stats, l10n, markup, vfs, storage, input, ui, interfejsy, kamera, animacje) – OpenMW 0.52 = port
     if GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_11b" --case api11b --omw "$OMW" --display 87 \
          --openmw-src "$ROOT/gdextension_lua/third_party/openmw" > "$WORK/lua_compare_11b.log" 2>&1; then
-      pass "lua_compare api11b (OpenMW 0.51 = OpenMWGodot)"
+      pass "lua_compare api11b (OpenMW 0.52 = OpenMWGodot)"
     else
       tail -40 "$WORK/lua_compare_11b.log"; echo "BŁĄD: lua_compare api11b"
       [[ $KEEP_GOING -eq 1 ]] || exit 1
@@ -520,7 +527,7 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
     done
     MSC=(--data="$WORK/lua_out" --project="$WORK/modset/p" --saves="$WORK/modset/s" --pos=2300,2400,900
          --items=synth_sword,synth_arrow)
-    # błąd samego moda (najniższa ranga frakcji), taki sam w OpenMW 0.51 – przypadek mta_equipment
+    # błąd samego moda (najniższa ranga frakcji), taki sam w OpenMW 0.52 – przypadek mta_equipment
     run_gd_noleak test_lua_modset.gd "${MSC[@]}" --lua-builtin=1 \
       '--known-error=dynamicmoragtongarmor/global.lua"]:134: bad argument' \
       "--lua-data=$(IFS=';'; echo "${MSD[*]}")" "--lua-scripts=$(IFS=';'; echo "${MSS[*]}")"
@@ -547,12 +554,12 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
     else
       echo "(test_lua_multi pominięty – brak moda MTA w $MTA_M)"
     fi
-    if [[ -n "${OMW:-}" && -x "$OMW/openmw-0.51.0-Linux-64Bit/openmw.x86_64" ]] && command -v Xvfb >/dev/null; then
-      # PCP w OpenMW 0.51 i w porcie: ustawienia, rozwój postaci, okno awansu, zakończenie menu, zdrowie/śmierć
+    if [[ -n "${OMW:-}" && -x "$OMW/openmw-0.52.0-Linux-64Bit/openmw.x86_64" ]] && command -v Xvfb >/dev/null; then
+      # PCP w OpenMW 0.52 i w porcie: ustawienia, rozwój postaci, okno awansu, zakończenie menu, zdrowie/śmierć
       if MODS="$(dirname "$(dirname "$PCP")")" GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare_pcp" \
            --case pcp --omw "$OMW" --display 85 --openmw-src "$ROOT/gdextension_lua/third_party/openmw" \
            > "$WORK/lua_compare_pcp.log" 2>&1; then
-        pass "lua_compare pcp (OpenMW 0.51 = OpenMWGodot)"
+        pass "lua_compare pcp (OpenMW 0.52 = OpenMWGodot)"
       else
         tail -40 "$WORK/lua_compare_pcp.log"; echo "BŁĄD: lua_compare pcp"
         [[ $KEEP_GOING -eq 1 ]] || exit 1
@@ -567,12 +574,12 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
     rm -rf "$WORK/lua_mta_saves"
     run_gd test_lua_mta.gd --data="$WORK/lua_out" --project="$WORK/project_lua_mta" --saves="$WORK/lua_mta_saves" \
       --pos=2300,2400,900 --lua-data="$MTA" --lua-scripts="$MTA/dynamic_morag_tong_armor.omwscripts"
-    # porównanie z oryginalnym OpenMW 0.51 (wydanie Linux, Xvfb): OMW=katalog z openmw-0.51.0-Linux-64Bit
-    if [[ -n "${OMW:-}" && -x "$OMW/openmw-0.51.0-Linux-64Bit/openmw.x86_64" ]] && command -v Xvfb >/dev/null; then
+    # porównanie z oryginalnym OpenMW 0.52 (wydanie Linux, Xvfb): OMW=katalog z openmw-0.52.0-Linux-64Bit
+    if [[ -n "${OMW:-}" && -x "$OMW/openmw-0.52.0-Linux-64Bit/openmw.x86_64" ]] && command -v Xvfb >/dev/null; then
       if MODS="$(dirname "$MTA")" GODOT="$GODOT" $PY "$ROOT/tools/lua_compare.py" all --work "$WORK/lua_compare" \
            --case mta_equipment --omw "$OMW" --openmw-src "$ROOT/gdextension_lua/third_party/openmw" \
            > "$WORK/lua_compare.log" 2>&1; then
-        pass "lua_compare mta_equipment (OpenMW 0.51 = OpenMWGodot)"
+        pass "lua_compare mta_equipment (OpenMW 0.52 = OpenMWGodot)"
       else
         tail -40 "$WORK/lua_compare.log"; echo "BŁĄD: lua_compare mta_equipment"
         [[ $KEEP_GOING -eq 1 ]] || exit 1
@@ -641,7 +648,7 @@ if [[ $RENDER == 1 ]]; then
     > "$WORK/night_sky_render.log" 2>&1 \
     || { grep -E "FAIL|ERROR" "$WORK/night_sky_render.log" | head; echo "render_night_sky: BŁĄD"; exit 1; }
   grep RESULT "$WORK/night_sky_render.log"; pass "render_night_sky.gd"
-  # oświetlenie jak OpenMW 0.51 (MWLit): wzór objects.vert/frag w przestrzeni gamma, światła punktowe, warianty
+  # oświetlenie jak OpenMW 0.52 (MWLit): wzór objects.vert/frag w przestrzeni gamma, światła punktowe, warianty
   eval $XV "$GODOT" --path "$ROOT/godot" --resolution 128x128 -s res://tests/render_lit.gd \
     > "$WORK/lit_render.log" 2>&1 \
     || { grep -E "FAIL|ERROR" "$WORK/lit_render.log" | head; echo "render_lit: BŁĄD"; exit 1; }

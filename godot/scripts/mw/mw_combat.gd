@@ -819,20 +819,22 @@ func on_hit(vic: Dictionary, att: Dictionary, damages: Dictionary, successful: b
 		hd = _difficulty(hd, att, vic)
 	var fd := float(damages.get("fatigue", 0.0))
 	var dead := false
+	var lethal := health(vic) - hd < 1.0            # isLethal (combat/local.lua): zdrowie sprzed trafienia
 	if hd >= 0.001:
 		set_health(vic, health(vic) - hd)
 		if vic.kind == "player":
 			main.hit_overlay()
 		if main.audio != null:
 			main.audio.play("Health Damage", vic.node.global_position if vic.node != null and vic.kind != "player" else null)
-		# Npc::onHit: kwestia „Hit” z szansą iVoiceHitOdds, gdy zadał ją ktoś (nie gracz-ofiara)
-		if vic.kind == "npc" and not att.is_empty() and vic.get("node") != null and main.dialogue != null \
-				and roll100() < int(_gmst("iVoiceHitOdds", 30)) and health(vic) > 0.0:
-			main.dialogue.say_voice(vic.node, "hit")
 	if fd >= 0.001:
 		set_fatigue(vic, fatigue(vic) - fd)
-	if not att.is_empty():
-		_stagger(vic, raw, hd + fd > 0.001)
+	# combat/local.lua (0.52): powalenie/odrzut (nie przy śmiertelnym ciosie), potem kwestia „Hit” (iVoiceHitOdds) –
+	# powalony nie mówi (DialogueManager::say)
+	if not att.is_empty() and (hd >= 0.001 or fd >= 0.001):
+		if not lethal:
+			_stagger(vic, raw, true)
+		if vic.kind == "npc" and roll100() < int(_gmst("iVoiceHitOdds", 30)):
+			voice_hit(vic)
 	if health(vic) < 1.0 and not is_dead(vic):
 		dead = true
 		main.on_actor_died(vic, att)
@@ -873,7 +875,9 @@ func _lua_hit(vic: Dictionary, att: Dictionary, damages: Dictionary, successful:
 	var health_dmg := damages.has("health") or not damages.has("fatigue")
 	var d := {"attacker": asid, "weapon": main.lua_host.inv_sid(asid, wid) if main.get("lua_host") != null and not wid.is_empty() and not asid.is_empty() else "",
 		"ammo": String(info.get("ammo", "")), "type": int(info.get("type", -1)) if not wid.is_empty() or not att.is_empty() else -1,
-		"strength": float(info.get("strength", 0.0)), "damage": float(damages.get("health", damages.get("fatigue", 0.0))),
+		"strength": float(info.get("strength", 0.0)), 
+		# CharacterController::calculateWindUp: −1 przy losowej animacji ataku (stworzenia bez broni)
+		"windUp": -1.0 if att.get("kind", "") == "creature" and wid.is_empty() else float(info.get("strength", 0.0)), "damage": float(damages.get("health", damages.get("fatigue", 0.0))),
 		"isHealth": health_dmg, "hitPos": hp, "successful": successful, "sourceType": String(info.get("source", "unspecified")),
 		"object": String(damages.get("object", ""))}
 	_pending_objects[vsid] = String(damages.get("object", ""))
@@ -908,25 +912,23 @@ func apply_hit(vic: Dictionary, att: Dictionary, damages: Dictionary, weapon_id:
 	var hd := float(damages.get("health", 0.0))
 	var fd := float(damages.get("fatigue", 0.0))
 	var md := float(damages.get("magicka", 0.0))
-	var has_damage := false
 	if hd >= 0.001:
-		has_damage = true
 		set_health(vic, health(vic) - hd)
 		if vic.kind == "player":
 			main.hit_overlay()
 	if fd >= 0.001:
-		has_damage = true
 		set_fatigue(vic, fatigue(vic) - fd)
 	if md >= 0.001 and main.magic != null:
-		has_damage = true
 		main.magic.set_magicka(vic, main.magic.magicka(vic) - md)
-	if has_damage and not att.is_empty():
-		if vic.kind == "npc" and vic.get("node") != null and main.dialogue != null \
-				and roll100() < int(_gmst("iVoiceHitOdds", 30)) and health(vic) > 0.0:
-			main.dialogue.say_voice(vic.node, "hit")
-		_stagger(vic, hd, true)
 	if health(vic) < 1.0 and not is_dead(vic):
 		main.on_actor_died(vic, att)
+
+## Actor._voiceHit: kwestia „Hit” (DialogueManager::say – martwy i powalony milczą).
+func voice_hit(vic: Dictionary) -> void:
+	if vic.get("kind", "") != "npc" or vic.get("node") == null or main.dialogue == null or health(vic) <= 0.0 \
+			or bool(_actor_state(vic).get("knocked_down", false)):
+		return
+	main.dialogue.say_voice(vic.node, "hit")
 
 func _difficulty(d: float, att: Dictionary, vic: Dictionary) -> float:
 	var ap: bool = not att.is_empty() and att.kind == "player"

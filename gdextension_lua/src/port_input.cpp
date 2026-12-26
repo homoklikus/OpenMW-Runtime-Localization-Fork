@@ -85,13 +85,13 @@ namespace mwlua
             = [](LuaUtil::InputAction::Registry& registry, std::string_view key) { return registry[key]; };
         inputActions[sol::meta_function::pairs] = [](LuaUtil::InputAction::Registry& self) {
             auto next = [](LuaUtil::InputAction::Registry& registry,
-                            std::string_view key) -> sol::optional<std::tuple<std::string, LuaUtil::InputAction::Info>> {
-                std::optional<std::string> nextKey(registry.nextKey(key));
+                            sol::optional<std::string_view> key) -> sol::optional<std::tuple<std::string, LuaUtil::InputAction::Info>> {
+                std::optional<std::string> nextKey(key.has_value() ? registry.nextKey(*key) : registry.firstKey());
                 if (!nextKey.has_value())
                     return sol::nullopt;
                 return std::make_tuple(*nextKey, registry[*nextKey].value());
             };
-            return std::make_tuple(next, self, self.firstKey());
+            return std::make_tuple(next, self, sol::nil);
         };
         auto actionInfo = lua.new_usertype<LuaUtil::InputAction::Info>("ActionInfo");
         actionInfo["key"] = sol::readonly_property(
@@ -111,13 +111,13 @@ namespace mwlua
             = [](LuaUtil::InputTrigger::Registry& registry, std::string_view key) { return registry[key]; };
         inputTriggers[sol::meta_function::pairs] = [](LuaUtil::InputTrigger::Registry& self) {
             auto next = [](LuaUtil::InputTrigger::Registry& registry,
-                            std::string_view key) -> sol::optional<std::tuple<std::string, LuaUtil::InputTrigger::Info>> {
-                std::optional<std::string> nextKey(registry.nextKey(key));
+                            sol::optional<std::string_view> key) -> sol::optional<std::tuple<std::string, LuaUtil::InputTrigger::Info>> {
+                std::optional<std::string> nextKey(key.has_value() ? registry.nextKey(*key) : registry.firstKey());
                 if (!nextKey.has_value())
                     return sol::nullopt;
                 return std::make_tuple(*nextKey, registry[*nextKey].value());
             };
-            return std::make_tuple(next, self, self.firstKey());
+            return std::make_tuple(next, self, sol::nil);
         };
         auto triggerInfo = lua.new_usertype<LuaUtil::InputTrigger::Info>("TriggerInfo");
         triggerInfo["key"] = sol::readonly_property(

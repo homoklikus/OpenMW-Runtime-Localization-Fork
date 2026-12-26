@@ -1153,15 +1153,22 @@ func inflict(target: Dictionary, caster: Dictionary, source: Dictionary, list: A
 	if target.is_empty() or list.is_empty() or _combat().is_dead(target):
 		return res
 	var self_cast: bool = not caster.is_empty() and caster.sid == target.sid
+	var by_lua: bool = bool(source.get("lua", false))
 	# CastSpell::inflict: czar z samymi efektami NonRecastable (przywołane przedmioty) nie nakłada się, póki działa
-	if temporary and not list.any(func(e): return not _flag(effect(int(e.get("effect", -1))), "non_recastable")) \
+	if temporary and not by_lua and not list.any(func(e): return not _flag(effect(int(e.get("effect", -1))), "non_recastable")) \
 			and active(target).any(func(a): return String(a.get("id", "")).to_lower() == String(source.get("id", "")).to_lower()):
 		if caster.get("kind", "") == "player":
 			main._toast(_text("sMagicCannotRecast", "You cannot re-cast this spell while it is active."), 2.0)
 		return res
+	if temporary and not by_lua and lua_spells(target):
+		return _lua_inflict(target, caster, source, list, spell, ignore_reflect, false)
 	var entry := {"id": String(source.get("id", "")), "name": String(source.get("name", "")),
 		"kind": String(source.get("kind", "spell")), "caster": String(caster.get("sid", "")) if not caster.is_empty() else "",
 		"effects": []}
+	if by_lua:                                   # ActorActiveSpells::add: Flag_Lua | Flag_Temporary
+		entry["lua"] = true
+		entry["temporary"] = true
+		entry["aid"] = String(source.get("aid", ""))
 	var harmful := false
 	var reflected := []
 	# applyProtections (dla każdego efektu osobno): odbicie i pochłonięcie – czary tymczasowe rzucone na innych;
@@ -1241,7 +1248,10 @@ func inflict(target: Dictionary, caster: Dictionary, source: Dictionary, list: A
 			sv.add_effect(sv.holder_of(target), sv.model_of("VFX_Reflect"), str(FX_REFLECT), false)
 		# [Game] classic reflected absorb spells behavior (domyślnie tak): odbity czar ma rzucającego jako sprawcę i cel –
 		# pochłanianie nie daje nic odbijającemu
-		inflict(caster, caster, source, reflected, spell, temporary, true)
+		if temporary and lua_spells(caster):
+			_lua_inflict(caster, caster, source, reflected, spell, true, true)
+		else:
+			inflict(caster, caster, source, reflected, spell, temporary, true)
 	if harmful and not caster.is_empty() and not self_cast and caster.kind == "player" and target.kind != "player":
 		_combat()._actor_state(target)["attacked"] = true
 		main.on_actor_attacked(target)
@@ -1283,6 +1293,58 @@ func inflict(target: Dictionary, caster: Dictionary, source: Dictionary, list: A
 	_cleanup(target)
 	sync_dynamic(target)
 	return res
+
+# --- I.SpellCasting (scripts/omw/spellcasting, OpenMW 0.52) -------------------------------------------------------
+
+## Mechanika „spell_application” należy do Lua: silnik wysyła zdarzenie ApplyMagicEffects celowi, a czar dodaje
+## skrypt (Actor.activeSpells:add); cel bez skryptów lokalnych – ścieżka GDScript.
+func lua_spells(target: Dictionary) -> bool:
+	if main == null or not main.has_method("lua_owns") or not main.lua_owns("spell_application"):
+		return false
+	var sid := "player" if target.get("kind", "") == "player" else String(target.get("sid", ""))
+	return not sid.is_empty() and main.lua_host.runtime.has_local_scripts(main.lua_host._alias(sid))
+
+## Identyfikator źródła dla Lua (rekord przedmiotu bez stanu egzemplarza) i przedmiot w ekwipunku rzucającego –
+## poza zaklęciami jednorazowymi (CastSpell::cast(item): mItem nie dla CastOnce).
+func lua_source(source: Dictionary, caster: Dictionary) -> Dictionary:
+	var id := String(source.get("id", "")).to_lower()
+	var out := {"id": id.get_slice("#", 0), "item": "", "caster": ""}
+	if not caster.is_empty():
+		out.caster = main.lua_host._alias("player" if caster.get("kind", "") == "player" else String(caster.get("sid", "")))
+	if String(source.get("kind", "")) == "enchantment" and out.caster != "":
+		var en := item_enchantment(main.interaction.inventory.item(id))
+		if int(en.get("type", -1)) != ENCH_CAST_ONCE:
+			out.item = String(main.lua_host.inv_sid(out.caster, id))
+	return out
+
+## CastSpell::inflict → LuaManager::applyMagicEffects (także efekty odbite: ActiveSpells::updateActiveSpell).
+func _lua_inflict(target: Dictionary, caster: Dictionary, source: Dictionary, list: Array, spell: Dictionary, ignore_reflect: bool, is_reflect: bool) -> Dictionary:
+	main.mechanic_ran("spell_application", "lua")
+	var fx := lua_effects(caster, source, list, spell)
+	if not fx.is_empty():
+		var d := lua_source(source, caster)
+		d["effects"] = fx
+		d["ignoreReflect"] = ignore_reflect
+		d["ignoreSpellAbsorption"] = is_reflect
+		d["stackable"] = not is_reflect and bool(source.get("stackable", String(source.get("kind", "")) in ["potion", "ingredient"]))
+		d["isReflect"] = is_reflect
+		main.lua_host.runtime.apply_magic_effects(
+			main.lua_host._alias("player" if target.get("kind", "") == "player" else String(target.sid)), d)
+	return {"applied": fx.size(), "resisted": 0, "reflected": false, "absorbed": false, "lua": true}
+
+## Efekty z indeksami w rekordzie źródła; powiązane z rzucającym (CasterLinked) – tylko od aktora.
+func lua_effects(caster: Dictionary, source: Dictionary, list: Array, spell: Dictionary) -> Array:
+	var all: Array = spell.get("effects", list) if not spell.is_empty() else list
+	if String(source.get("kind", "")) == "enchantment":
+		all = item_enchantment(main.interaction.inventory.item(String(source.get("id", "")))).get("effects", list)
+	var out := []
+	for e in list:
+		var mg := effect(int(e.get("effect", -1)))
+		if mg.is_empty() or (_flag(mg, "caster_linked") and caster.is_empty()):
+			continue
+		var ix := int(e.get("source_index", all.find(e)))
+		out.append({"index": maxi(ix, 0), "min": int(e.get("min", 0)), "max": int(e.get("max", 0)), "duration": int(e.get("duration", 0))})
+	return out
 
 ## Działające efekty Odbicia / Pochłonięcia celu ([efekt, wielkość]): czary i stałe źródła (zdolności, przedmioty).
 func _protection_effects(f: Dictionary) -> Array:
@@ -1326,7 +1388,9 @@ func _apply_effect(f: Dictionary, entry: Dictionary, e: Dictionary, dt: float) -
 	if dt == 0.0 and not bool(e.applied) and id in [FX_RECALL, FX_DIVINE, FX_ALMSIVI, FX_INVISIBILITY]:
 		return
 	# ActiveSpells::update → playEffects: pierwsze nałożenie efektu czaru tymczasowego – dźwięk i Hit Visual
-	if not bool(e.applied) and not bool(e.get("vfx_played", false)) and main != null and main.get("spell_vfx") != null:
+	# (czary dodane przez Lua – Flag_Lua – odgrywa skrypt: spellcasting/local.lua, PlayOnHitEffects)
+	if not bool(e.applied) and not bool(e.get("vfx_played", false)) and not bool(entry.get("lua", false)) \
+			and main != null and main.get("spell_vfx") != null:
 		e["vfx_played"] = true
 		main.spell_vfx.play_hit(f, mg, true)
 	if bool(e.applied):

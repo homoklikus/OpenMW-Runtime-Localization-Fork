@@ -223,6 +223,8 @@ func call_op(op: String, args: Array) -> Variant:
 		"content.fallbacks": return fallbacks()
 		"content.loaded":
 			loads += 1
+			if host.ext != null:
+				host.ext._weather_op("weather.contentEnd", [])
 			if main.has_method("mechanic_ran") and main.has_method("lua_owns") and main.lua_owns("esm_fallbacks"):
 				main.mechanic_ran("esm_fallbacks", "lua")
 			return null

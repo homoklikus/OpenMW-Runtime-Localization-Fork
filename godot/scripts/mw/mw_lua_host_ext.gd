@@ -4,6 +4,8 @@ extends RefCounted
 ## Każda operacja odpowiada funkcji silnika OpenMW 0.51, z której korzysta powiązanie (komentarze), i działa na
 ## stanie gry portu – bez wartości zastępczych: nieobsługiwany przypadek zwraca błąd albo nil jak OpenMW.
 
+const SPECIALIZATIONS := ["combat", "magic", "stealth"]     # ESM::Class::specializationIndexToLuaId
+const DYN := ["health", "magicka", "fatigue"]
 const MWActorVisual := preload("res://scripts/mw/mw_actor_visual.gd")
 const NOPE := {"__nope": true}
 
@@ -32,34 +34,6 @@ const WINDOW_IDS := ["Alchemy", "Book", "Companion", "Container", "Dialogue", "E
 	"Scroll", "SpellBuying", "SpellCreationDialog", "Stats", "Trade", "Training", "Travel", "WaitDialog"]
 
 # --- atrybuty i umiejętności (MWWorld::Store<ESM::Attribute/Skill>::setUp) ---------------------------------
-const ATTRIBUTE_GMST := [["sAttributeStrength", "sStrDesc", "icons\\k\\attribute_strength.dds"],
-	["sAttributeIntelligence", "sIntDesc", "icons\\k\\attribute_int.dds"],
-	["sAttributeWillpower", "sWilDesc", "icons\\k\\attribute_wilpower.dds"],
-	["sAttributeAgility", "sAgiDesc", "icons\\k\\attribute_agility.dds"],
-	["sAttributeSpeed", "sSpdDesc", "icons\\k\\attribute_speed.dds"],
-	["sAttributeEndurance", "sEndDesc", "icons\\k\\attribute_endurance.dds"],
-	["sAttributePersonality", "sPerDesc", "icons\\k\\attribute_personality.dds"],
-	["sAttributeLuck", "sLucDesc", "icons\\k\\attribute_luck.dds"]]
-const SKILL_GMST := [["sSkillBlock", "icons\\k\\combat_block.dds", ""], ["sSkillArmorer", "icons\\k\\combat_armor.dds", ""],
-	["sSkillMediumarmor", "icons\\k\\combat_mediumarmor.dds", ""], ["sSkillHeavyarmor", "icons\\k\\combat_heavyarmor.dds", ""],
-	["sSkillBluntweapon", "icons\\k\\combat_blunt.dds", ""], ["sSkillLongblade", "icons\\k\\combat_longblade.dds", ""],
-	["sSkillAxe", "icons\\k\\combat_axe.dds", ""], ["sSkillSpear", "icons\\k\\combat_spear.dds", ""],
-	["sSkillAthletics", "icons\\k\\combat_athletics.dds", ""], ["sSkillEnchant", "icons\\k\\magic_enchant.dds", ""],
-	["sSkillDestruction", "icons\\k\\magic_destruction.dds", "destruction"],
-	["sSkillAlteration", "icons\\k\\magic_alteration.dds", "alteration"],
-	["sSkillIllusion", "icons\\k\\magic_illusion.dds", "illusion"],
-	["sSkillConjuration", "icons\\k\\magic_conjuration.dds", "conjuration"],
-	["sSkillMysticism", "icons\\k\\magic_mysticism.dds", "mysticism"],
-	["sSkillRestoration", "icons\\k\\magic_restoration.dds", "restoration"],
-	["sSkillAlchemy", "icons\\k\\magic_alchemy.dds", ""], ["sSkillUnarmored", "icons\\k\\magic_unarmored.dds", ""],
-	["sSkillSecurity", "icons\\k\\stealth_security.dds", ""], ["sSkillSneak", "icons\\k\\stealth_sneak.dds", ""],
-	["sSkillAcrobatics", "icons\\k\\stealth_acrobatics.dds", ""], ["sSkillLightarmor", "icons\\k\\stealth_lightarmor.dds", ""],
-	["sSkillShortblade", "icons\\k\\stealth_shortblade.dds", ""], ["sSkillMarksman", "icons\\k\\stealth_marksman.dds", ""],
-	["sSkillMercantile", "icons\\k\\stealth_mercantile.dds", ""], ["sSkillSpeechcraft", "icons\\k\\stealth_speechcraft.dds", ""],
-	["sSkillHandtohand", "icons\\k\\stealth_handtohand.dds", ""]]
-const SPECIALIZATIONS := ["combat", "magic", "stealth"]     # ESM::Class::specializationIndexToLuaId
-const DYN := ["health", "magicka", "fatigue"]
-
 var host                       # MWLuaHost
 var main
 var disabled_windows := {}     # WindowBase::setDisabledByLua
@@ -102,9 +76,26 @@ func call_op(op: String, args: Array) -> Variant:
 				if String(k).to_lower() == String(args[0]).to_lower():
 					return rg2[k]
 			return null
-		"spells.list", "spells.add", "spells.remove", "spells.clear", "spells.canUsePower", "spells.selected", "spells.select", "spells.selectedItem", "spells.selectItem", "active.list", "active.isActive", "active.remove", "active.add":
+		"regions.probabilities":
+			var wr = _weather_wm()
+			var ch: Dictionary = main.envr.region_chances(String(args[0]))
+			var pr := {}
+			for i in wr.NAMES.size():
+				pr[String(wr.INI[i]).to_lower()] = int(ch.get(wr.NAMES[i], 0))
+			return pr
+		"regions.setProbability":
+			var ws = _weather_wm()
+			var c2: Dictionary = main.envr.region_chances(String(args[0])).duplicate()
+			c2[ws.NAMES[ws.index_of_record(String(args[1]))]] = int(args[2])
+			main.envr.mod_region(String(args[0]), c2)
+			return null
+		"regions.resetProbability":
+			var rg3: Dictionary = main.envr.regions.get(String(args[0]).to_lower(), {})
+			main.envr.mod_region(String(args[0]), (rg3.get("weather", {}) as Dictionary).duplicate())
+			return null
+		"spells.list", "spells.add", "spells.remove", "spells.clear", "spells.canUsePower", "spells.selected", "spells.select", "spells.selectedItem", "spells.selectItem", "active.list", "active.byId", "active.isActive", "active.remove", "active.add":
 			return _spells_op(op, args)
-		"mws.global", "mws.local", "mws.vars", "mws.get", "mws.set", "mws.running", "mws.object", "mws.target":
+		"mws.global", "mws.local", "mws.vars", "mws.get", "mws.set", "mws.running", "mws.object", "mws.target", "mws.exists", "mws.start", "mws.stop", "mws.runResult", "mws.runLocal", "mws.pauseLocal", "mws.resumeLocal":
 			return _mws_op(op, args)
 		"quests.list", "quests.get", "quests.setStage", "quests.setFinished", "quests.addEntry", "journal.entries", "journal.topics":
 			return _journal_op(op, args)
@@ -143,6 +134,21 @@ func call_op(op: String, args: Array) -> Variant:
 					var af: Dictionary = host._fighter(String(args[3])) if String(args[3]) != "" else {}
 					main.combat.apply_hit(vf, af, args[1] if args[1] is Dictionary else {}, String(args[2]), bool(args[4]))
 					return null
+				"actor.voiceHit":
+					var vh: Dictionary = host._fighter(String(args[0]))
+					if not vh.is_empty() and main.combat != null:
+						main.combat.voice_hit(vh)
+					return null
+				"actor.setHitState":
+					# CreatureStats::setKnockedDown / setHitRecovery
+					var hs: Dictionary = _hit_state(String(args[0]))
+					if bool(args[2]):
+						hs[String(args[1])] = true
+					else:
+						hs.erase(String(args[1]))
+					return null
+				"actor.hitState":
+					return bool(_hit_state(String(args[0])).get(String(args[1]), false))
 				"actor.setStats":
 					_actor_set_stats(String(args[0]), args[1])
 					return null
@@ -993,6 +999,9 @@ func _debug_op(op: String, args: Array) -> Variant:
 				"collision": main.toggle_collision()
 				"mwscript": main.scripts_enabled = not main.scripts_enabled
 			return null
+		"debug.takeScreenshot":
+			main.take_screenshot.call_deferred()
+			return null
 		"debug.reloadLua":
 			host.reload_requested = true
 			return null
@@ -1110,30 +1119,23 @@ func _stats_op(op: String, args: Array) -> Variant:
 		"stats.record":
 			var kind := String(args[0])
 			var id := String(args[1])
-			if kind == "attribute":
-				var i := attribute_ids().find(id)
-				if i < 0 or i >= ATTRIBUTE_GMST.size():
-					return null
-				var a: Array = ATTRIBUTE_GMST[i]
-				return {"id": id, "name": _gmst_str(a[0]), "description": _gmst_str(a[1]), "icon": _icon(a[2])}
-			var si := skill_ids().find(id)
-			if si < 0:
+			var by: Dictionary = main.builder.actors.stat_record(kind, id)
+			if by.is_empty():
 				return null
-			var rec: Dictionary = host._record("skill", id)
-			var sg: Array = SKILL_GMST[si] if si < SKILL_GMST.size() else ["", "", ""]
-			var uv: Array = rec.get("use_values", [0.0, 0.0, 0.0, 0.0])
+			if kind == "attribute":
+				return {"id": id, "name": by.name, "description": by.description, "icon": _icon(by.icon), "werewolfValue": by.werewolf_value}
 			var attrs := attribute_ids()
-			var ai := int(rec.get("attribute", -1))
-			var sp := int(rec.get("specialization", 0))
-			var o := {"id": id, "name": _gmst_str(sg[0]), "description": String(rec.get("description", "")),
-				"specialization": SPECIALIZATIONS[clampi(sp, 0, 2)], "icon": _icon(sg[1]),
+			var ai := int(by.attribute)
+			var o := {"id": id, "name": by.name, "description": by.description, "werewolfValue": by.werewolf_value,
+				"specialization": SPECIALIZATIONS[clampi(int(by.specialization), 0, 2)], "icon": _icon(by.icon),
 				"attribute": String(attrs[ai]) if ai >= 0 and ai < attrs.size() else "",
-				"skillGain": uv.map(func(v): return float(v))}
-			var school := String(sg[2])
-			if school != "":
-				o["school"] = {"name": _gmst_str("sSchool" + school), "areaSound": school + " area",
-					"boltSound": school + " bolt", "castSound": school + " cast",
-					"failureSound": "spell failure " + school, "hitSound": school + " hit"}
+				"skillGain": (by.use_values as Array).map(func(v): return float(v))}
+			if by.get("school") is Dictionary:
+				var sc := {}
+				for k in by.school:
+					if not (by.school[k] is String and String(by.school[k]).is_empty() and k != "name"):
+						sc[k] = by.school[k]
+				o["school"] = sc
 			return o
 	return NOPE
 
@@ -1679,7 +1681,7 @@ func _sound_op(op: String, args: Array) -> Variant:
 			return null
 	if audio == null:
 		return null if not op.begins_with("sound.is") else false
-	var sid := String(args[0])
+	var sid := String(args[0]) if not args[0] is Array else ""      # sound.playAt: pozycja zamiast obiektu
 	match op:
 		"sound.play":
 			var o: Dictionary = args[2]
@@ -1690,6 +1692,11 @@ func _sound_op(op: String, args: Array) -> Variant:
 			# MWSound::PlayMode: scale = false → bez skalowania czasem (dźwięk w pauzie gra dalej)
 			audio.play_on(_owner_key(sid), String(args[1]), at, float(o.get("volume", 1.0)), float(o.get("pitch", 1.0)),
 				bool(o.get("loop", false)))
+			return null
+		"sound.playAt":
+			var ao: Dictionary = args[2]
+			audio.play_on("", String(args[1]), MWCoords.mw_to_godot(Vector3(float(args[0][0]), float(args[0][1]), float(args[0][2]))),
+				float(ao.get("volume", 1.0)), float(ao.get("pitch", 1.0)), bool(ao.get("loop", false)))
 			return null
 		"sound.playFile":
 			var o: Dictionary = args[2]
@@ -1901,6 +1908,14 @@ func mode_stack() -> Array:
 func is_window_disabled(window_id: String) -> bool:
 	return disabled_windows.has(window_id)
 
+const CursorScript := preload("res://scripts/mw/mw_cursor.gd")
+var _cursor_mode := 1
+
+## Tekstura kursora: dane gry (konwersja) albo plik z katalogów danych Lua.
+func _cursor_image(path: String) -> Image:
+	var t = ui.load_texture(path) if ui != null else null
+	return t.get_image() if t != null else null
+
 func _ui_op(op: String, args: Array) -> Variant:
 	match op:
 		"ui.render":
@@ -1994,6 +2009,49 @@ func _ui_op(op: String, args: Array) -> Variant:
 				disabled_windows.erase(String(args[0]))
 			_apply_window_disabled(String(args[0]))
 			return null
+		"ui.elements":
+			return ui.element_order(String(args[0])) if ui != null else []
+		"ui.cursorRegister":
+			var csz: Array = args[2]
+			var chs: Array = args[3]
+			CursorScript.register(String(args[0]), _cursor_image(String(args[1])), Vector2i(int(csz[0]), int(csz[1])),
+				Vector2i(int(chs[0]), int(chs[1])), float(args[4]))
+			return null
+		"ui.cursorRemove":
+			CursorScript.remove(String(args[0]))
+			return null
+		"ui.cursorOverride":
+			CursorScript.set_override(String(args[0]))
+			return null
+		"ui.cursorCurrent": return CursorScript.current()
+		"ui.setCursorMode":
+			# InputManager::setCursorMode: LOCKED – mysz obraca kamerą; FREE/CONFINED – kursor dla okien
+			Input.mouse_mode = [Input.MOUSE_MODE_CONFINED, Input.MOUSE_MODE_VISIBLE, Input.MOUSE_MODE_CAPTURED][clampi(int(args[0]), 0, 2)]
+			_cursor_mode = clampi(int(args[0]), 0, 2)
+			return null
+		"ui.getCursorMode":
+			match Input.mouse_mode:
+				Input.MOUSE_MODE_CAPTURED: return 2
+				Input.MOUSE_MODE_CONFINED, Input.MOUSE_MODE_CONFINED_HIDDEN: return 0
+			return 1 if DisplayServer.get_name() != "headless" else _cursor_mode
+		"ui.setCursorPosition":
+			var vp2: Viewport = main.get_viewport()
+			var vs: Vector2 = vp2.get_visible_rect().size
+			vp2.warp_mouse(Vector2(clampf(float(args[0][0]), 0.0, vs.x - 1.0), clampf(float(args[0][1]), 0.0, vs.y - 1.0)))
+			return null
+		"ui.getCursorPosition":
+			var mp: Vector2 = main.get_viewport().get_mouse_position()
+			return [mp.x, mp.y]
+		"ui.setCursorVisible":
+			if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+				var conf := Input.mouse_mode in [Input.MOUSE_MODE_CONFINED, Input.MOUSE_MODE_CONFINED_HIDDEN]
+				if bool(args[0]):
+					Input.mouse_mode = Input.MOUSE_MODE_CONFINED if conf else Input.MOUSE_MODE_VISIBLE
+				else:
+					Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN if conf else Input.MOUSE_MODE_HIDDEN
+			return null
+		"ui.getCursorVisible":
+			return Input.mouse_mode in [Input.MOUSE_MODE_VISIBLE, Input.MOUSE_MODE_CONFINED]
 		"ui.isWindowVisible":
 			var w := String(args[0])
 			if not w in WINDOW_IDS:
@@ -2085,7 +2143,8 @@ func _menu_op(op: String, args: Array) -> Variant:
 				return 0
 			return 1 if String(main.get("game_state")) == "ended" else 2
 		"menu.newGame":
-			main.call_deferred("new_game")
+			# requestNewGame(bypass): z pominięciem tworzenia postaci
+			main.call_deferred("new_game", args.size() > 0 and bool(args[0]))
 			return null
 		"menu.currentSaveDir":
 			if main.saves != null and main.saves.current != null:
@@ -2172,6 +2231,30 @@ static func _gd_to_mw_dir(v: Vector3) -> Vector3:
 	return Vector3(v.x, -v.z, v.y)            # osie Godota → Morrowinda, bez skali (kierunek)
 
 func _camera_op(op: String, args: Array) -> Variant:
+	if op == "camera.focusRay":
+		# World::getFocusObject: promień kamery do zasięgu aktywacji (+ Telekineza)
+		var fc: Camera3D = main.get_viewport().get_camera_3d()
+		if fc == null or main.player == null or not fc.is_inside_tree():
+			return [false]
+		var reach: float = float(main.combat._gmst("iMaxActivateDist", 192))
+		if main.magic != null:
+			reach += float(main.magic.magnitude_of(main.combat.player_fighter(), main.magic.FX_TELEKINESIS)) * (64.0 / 3.0)
+		var fo: Vector3 = fc.global_position - main.player.global_position
+		var fdist := reach / MWCoords.UNITS_PER_METER + (Vector2(fo.x, fo.z).length() if Vector2(fo.x, fo.z).length() > 0.3 else 0.0)
+		var frm := fc.global_position
+		var fq := PhysicsRayQueryParameters3D.create(frm, frm - fc.global_basis.z * fdist)
+		fq.collision_mask = MWCoords.MASK_RENDER
+		fq.exclude = [main.player.get_rid()]
+		var fh: Dictionary = main.player.get_world_3d().direct_space_state.intersect_ray(fq)
+		if fh.is_empty():
+			return [false]
+		var fhp := MWCoords.godot_to_mw(fh.position)
+		var fhn := MWCoords.godot_to_mw(fh.normal).normalized()
+		var fnode: Node = fh.collider
+		while fnode != null and not fnode.has_meta("mw_sid"):
+			fnode = fnode.get_parent()
+		return [true, [fhp.x, fhp.y, fhp.z], [fhn.x, fhn.y, fhn.z],
+			host._alias(String(fnode.get_meta("mw_sid"))) if fnode != null else null]
 	var cam = main.player_camera() if main.has_method("player_camera") else null
 	if cam == null:
 		return _ext_err("camera is not available")
@@ -2656,8 +2739,19 @@ func _anim_op(op: String, args: Array) -> Variant:
 			var vo: Dictionary = args[2]
 			var holder: Node3D = main.player if sid == "player" else host._nodes.get(sid)
 			var fx = main.spell_vfx.add_effect(holder, model_glb(String(args[1])), String(vo.get("vfxId", "")),
-				bool(vo.get("loop", false)), String(vo.get("boneName", "")), String(vo.get("particleTextureOverride", "")))
+				bool(vo.get("loop", false)), String(vo.get("boneName", "")), String(vo.get("particleTextureOverride", "")),
+				bool(vo.get("autoTransform", true)), _vfx_transform(vo.get("transform")))
 			vfx_log.append(["addVfx", model_glb(String(args[1])), String(vo.get("vfxId", "")), fx != null])
+			return null
+		"anim.addGlow":
+			# Animation::addSpellCastGlow(color, duration)
+			var gn = main.player if sid == "player" else host._nodes.get(sid)
+			var gm = gn.get_node_or_null("Model") if gn != null else null
+			if gm == null:
+				gm = gn
+			if gm != null and main.models != null:
+				preload("res://scripts/mw/mw_glow.gd").apply(gm, Color(float(args[1][0]), float(args[1][1]), float(args[1][2]), float(args[1][3])), main.models.data_root, float(args[2]))
+			vfx_log.append(["addGlow", "", "", gm != null])
 			return null
 		"anim.removeVfx":
 			var h2: Node3D = main.player if sid == "player" else host._nodes.get(sid)
@@ -2856,6 +2950,18 @@ func _active_entry(e: Dictionary) -> Dictionary:
 		"stackable": bool(e.get("stackable", kind in ["potion", "ingredient"])), "effects": fx,
 		"equipment": bool(e.get("equipment", false)), "base_values": bool(e.get("base_values", false))}
 
+## applyEffectParams: wielkości i czas podane przez skrypt.
+static func _effect_params(d: Dictionary, p: Dictionary) -> void:
+	for k in ["min", "max", "duration"]:
+		if p.get(k) != null:
+			d[k] = maxi(0, int(p[k])) if k == "duration" else int(p[k])
+
+func _hit_state(sid: String) -> Dictionary:
+	if sid == "player":
+		return main.player_stats()
+	var f: Dictionary = host._fighter(sid)
+	return main.combat._actor_state(f) if not f.is_empty() and main.combat != null else {}
+
 ## Identyfikator ActiveSpellParams (ESMStore::generateId – licznik wspólny z createRecord)
 func _ensure_aid(e: Dictionary) -> String:
 	if String(e.get("aid", "")) == "":
@@ -2909,6 +3015,7 @@ func _spells_op(op: String, args: Array) -> Variant:
 			"spells.list": return []
 			"active.list": return {"tok": null, "list": []}
 			"active.isActive", "spells.canUsePower": return false
+			"active.byId": return null
 			"active.remove", "active.add", "spells.selected", "spells.selectedItem": return null
 		return host._err("Actor expected")
 	match op:
@@ -2988,6 +3095,12 @@ func _spells_op(op: String, args: Array) -> Variant:
 						en.item = String(iref) if iref != null else ""
 					out.append(en)
 			return {"tok": tok, "list": out}
+		"active.byId":
+			if main.magic != null:
+				for e in main.magic.all_active(f):
+					if String(e.get("aid", "")) == String(args[1]) and not _is_queued(e):
+						return _active_entry(e)
+			return null
 		"active.isActive":
 			var key := String(args[1]).to_lower()
 			if main.magic != null:
@@ -3044,43 +3157,44 @@ func _spells_op(op: String, args: Array) -> Variant:
 			if idxs.is_empty():
 				return host._err("Error:  Parameter 'effects': cannot be an empty list/table")
 			if kind == "ingredient":
-				# rollIngredientEffect(aktor, składnik, indeks) dla każdego indeksu – rzut alchemii celu; bez efektu:
-				# „sNotifyMessage50” (quiet albo cel inny niż gracz – bez komunikatu)
 				var irec: Dictionary = host._record("ingredient", rid)
 				for i in idxs:
-					var ix := int(i)
-					if ix < 0 or ix >= 4:
-						return host._err("Index out of range")
-					var ie: Dictionary = main.magic.ingredient_effect(f, irec, -1, ix)
-					if not ie.is_empty():
-						ie["source_index"] = ix
-						list.append(ie)
-				if list.is_empty():
-					if not bool(o.get("quiet", false)) and String(f.get("kind", "")) == "player":
-						main._toast(main.magic._text("sNotifyMessage50", "%s has no effect on you.").replace("%s", name), 2.0)
-					return null
+					# 0.52: składnik – tylko tabele { index, magnitudeMin, magnitudeMax, duration } (rekord nie ma wielkości)
+					if not (i is Dictionary):
+						return host._err("Ingredient effects must be specified as tables")
+					var ix := int(i.index)
+					var ie: Dictionary = main.magic.ingredient_slot(irec, ix)
+					if ie.is_empty() or int(ie.get("effect", -1)) < 0:
+						return host._err("Ingredient has no effect at index %d" % ix)
+					ie = ie.duplicate()
+					ie["source_index"] = ix
+					_effect_params(ie, i)
+					list.append(ie)
 			else:
 				for i in idxs:
-					var ix := int(i)
+					var ix := int(i.index) if i is Dictionary else int(i)
 					if ix < 0 or ix >= srcfx.size():
 						return host._err("invalid effect index %d" % ix)
 					var d: Dictionary = (srcfx[ix] as Dictionary).duplicate()
 					d["source_index"] = ix
+					if i is Dictionary:
+						_effect_params(d, i)
 					list.append(d)
 			for d in list:
 				# ActiveEffect::mFlags: Flag_Ignore_Resistances, Flag_Ignore_SpellAbsorption (odbicie – ignore_reflect)
 				d["ignore_resist"] = bool(o.get("ignoreResistances", false))
 				d["ignore_absorb"] = bool(o.get("ignoreSpellAbsorption", false))
-			var before: int = main.magic.active(f).size()
-			main.magic.inflict(f, caster, src, list, {}, true, bool(o.get("ignoreReflect", false)))
-			var act: Array = main.magic.active(f)
-			for i in range(before, act.size()):
-				act[i]["lua"] = true
-				act[i]["temporary"] = true
-				if String(o.get("item", "")) != "":
-					act[i]["item_sid"] = String(o.item)
-				_queued[_ensure_aid(act[i])] = Engine.get_process_frames()
-			return null
+			var tmp := {}
+			src["lua"] = true
+			src["aid"] = _ensure_aid(tmp)              # 0.52: add zwraca identyfikator ActiveSpellParams
+			main.magic.inflict(f, caster, src, list, main.magic.records.record("spell", rid) if kind == "spell" else {}, true,
+				bool(o.get("ignoreReflect", false)))
+			for e in main.magic.active(f):
+				if String(e.get("aid", "")) == String(src.aid):
+					if String(o.get("item", "")) != "":
+						e["item_sid"] = String(o.item)
+					_queued[String(src.aid)] = Engine.get_process_frames()
+			return src.aid
 	return NOPE
 
 
@@ -3096,6 +3210,9 @@ func _mws_var_names(script_id: String) -> Array:
 				out.append(String(n))
 	return out
 
+func _mws_object(sid: String) -> Dictionary:
+	return {"sid": sid, "base": host._base_of(sid), "node": main.player if sid == "player" else host._nodes.get(sid)}
+
 func _mws_key(a: Array) -> String:
 	# [scriptId, sid|null]: zmienne skryptu globalnego – „global:<id>”, lokalnego – sid obiektu
 	return String(a[1]) if a.size() > 1 and a[1] != null and String(a[1]) != "" else "global:" + String(a[0]).to_lower()
@@ -3105,6 +3222,39 @@ func _mws_op(op: String, args: Array) -> Variant:
 		return null
 	var sc = main.scripts
 	match op:
+		"mws.exists": return not sc.script_rec(String(args[0]).to_lower()).is_empty()
+		"mws.start":
+			sc.start(String(args[0]), String(args[1]) if args.size() > 1 and args[1] != null else "")
+			return null
+		"mws.stop":
+			sc.stop(String(args[0]))
+			return null
+		"mws.runResult":
+			# DialogueManager::executeScript(wynik odpowiedzi, aktor)
+			var inf: Dictionary = (_dialogue_data().get(String(args[0]), {}).get("infos", []) as Array)[int(args[1]) - 1]
+			var who := _mws_object(String(args[2]))
+			who["script"] = String(main.db.get_object(String(who.base)).get("script", "")).to_lower()
+			if sc.result_ok(inf):
+				sc.run_dialogue(inf.get("result_body", []), who)
+			return null
+		"mws.runLocal":
+			var ob := _mws_object(String(args[1]))
+			var cx = sc.Ctx.new()
+			cx.scr = String(args[0]).to_lower()
+			cx.sid = String(ob.sid)
+			cx.key = cx.sid
+			cx.base = String(ob.base)
+			cx.node = ob.node
+			sc.run(cx)
+			return null
+		"mws.pauseLocal", "mws.resumeLocal":
+			# RefData::setLocalScriptEnabled
+			var ik := String(args[0]).to_lower() + "|" + String(args[1])
+			if op == "mws.pauseLocal":
+				sc.inactive[ik] = true
+			else:
+				sc.inactive.erase(ik)
+			return null
 		"mws.target":
 			var tg: String = sc.global_target(String(args[0]))
 			return tg if tg != "" else null
@@ -3227,12 +3377,19 @@ const _TOD := ["sunrise", "day", "sunset", "night"]
 static func _col4(c: Color) -> Array:
 	return [c.r, c.g, c.b, c.a]
 
+var _load_wm = null                # skrypty LOAD działają przed utworzeniem środowiska – pogody trafiają do MWWeather.content
+
 func _weather_wm():
-	return main.envr.wm if main.get("envr") != null and main.envr != null else null
+	if main.get("envr") != null and main.envr != null:
+		return main.envr.wm
+	if _load_wm == null:
+		_load_wm = preload("res://scripts/mw/mw_weather.gd").new()
+		_load_wm.load(main.db.data_root if main.get("db") != null and main.db != null else "")
+	return _load_wm
 
 func _weather_dict(wm, i: int) -> Dictionary:
 	var d: Dictionary = wm.wset(i)
-	var out := {"name": String(d.name), "scriptId": int(d.script_id), "recordId": String(d.name).to_lower(),
+	var out := {"name": String(d.name), "scriptId": int(d.script_id), "recordId": String(wm.INI[clampi(i, 0, wm.INI.size() - 1)]).to_lower(), "shown": String(wm.INI[clampi(i, 0, wm.INI.size() - 1)]),
 		"thunderSoundID": (d.thunder_sounds as Array).map(func(x): return String(x).to_lower()),
 		"windSpeed": float(d.wind_speed), "cloudSpeed": float(d.cloud_speed), "cloudTexture": String(d.cloud_texture),
 		"cloudsMaximumPercent": float(d.clouds_max), "isStorm": bool(d.is_storm),
@@ -3243,7 +3400,11 @@ func _weather_dict(wm, i: int) -> Dictionary:
 		"rainMinHeight": float(d.rain_min_height), "rainLoopSoundID": String(d.rain_loop).to_lower(),
 		"sunDiscSunsetColor": _col4(d.sun_disc_sunset), "ambientLoopSoundID": String(d.ambient_loop).to_lower(),
 		"particleEffect": String(d.particle_effect), "distantLandFogFactor": float(d.dl_factor),
-		"distantLandFogOffset": float(d.dl_offset), "landFogDepth": (d.fog_depth as Array).duplicate()}
+		"distantLandFogOffset": float(d.dl_offset), "transitionDelta": float(d.transition_delta),
+		"thunderFrequency": float(d.thunder_frequency), "thunderThreshold": float(d.thunder_threshold),
+		"flashDecrement": float(d.flash_decrement), "hasRipples": bool(d.ripples), "canUseTorches": bool(d.torches),
+		"isOccluded": bool(d.occluded), "stormParticleRotation": [d.storm_rotation.x, d.storm_rotation.y, d.storm_rotation.z],
+		"landFogDepth": (d.fog_depth as Array).duplicate()}
 	for f in _WEATHER_COLOR_FIELDS:
 		out[f] = (d[_WEATHER_COLOR_FIELDS[f]] as Array).map(func(c): return _col4(c))
 	return out
@@ -3284,6 +3445,32 @@ func _weather_op(op: String, args: Array) -> Variant:
 				"particleEffect": d.particle_effect = String(v)
 				"distantLandFogFactor": d.dl_factor = float(v)
 				"distantLandFogOffset": d.dl_offset = float(v)
+				"transitionDelta": d.transition_delta = float(v)
+				"thunderFrequency": d.thunder_frequency = float(v)
+				"thunderThreshold": d.thunder_threshold = float(v)
+				"flashDecrement": d.flash_decrement = float(v)
+				"hasRipples": d.ripples = bool(v)
+				"canUseTorches": d.torches = bool(v)
+				"isOccluded": d.occluded = bool(v)
+				"stormParticleRotation": d.storm_rotation = Vector3(float(v[0]), float(v[1]), float(v[2]))
+				"name": d.name = String(v)
+				"scriptId": d.script_id = int(v)
+				"thunderSoundID": d.thunder_sounds = (v as Array).map(func(x): return String(x))
+			return null
+		"weather.contentBegin":
+			wm.content_begin()
+			return null
+		"weather.contentEnd":
+			wm.content_end()
+			_load_wm = null
+			return null
+		"weather.contentNew":
+			# kopia pogody (szablon) albo Weather::blank; zapis przez weather.set na nowym indeksie
+			var src := int(args[1]) if args.size() > 1 and args[1] != null else -1
+			wm.content_put(String(args[0]), (wm.wset(src) as Dictionary).duplicate(true) if src >= 0 else wm.blank_weather())
+			return wm.index_of_record(String(args[0]))
+		"weather.contentErase":
+			wm.content_erase(String(args[0]))
 			return null
 		"weather.setTod":
 			# TimeOfDayInterpolator<float|Vec4f>::set{Sunrise,Day,Sunset,Night}Value
@@ -3316,6 +3503,14 @@ func _weather_op(op: String, args: Array) -> Variant:
 				return [-1.0, deg_to_rad(45.0), deg_to_rad(45.0), 0.0]
 			var sp: Vector3 = wm.sun_disc_direction_mw(hour) if bool(main.envr.match_sunlight_to_sun) else wm.sun_direction_mw(hour)
 			return [sp.x, sp.y, sp.z, 0.0]
+		"weather.moons":
+			var out := []
+			var names := ["Masser", "Secunda"]
+			main.envr._moon_state_update()
+			for i in 2:
+				var st: Dictionary = main.envr.moon_states[i]
+				out.append({"name": names[i], "phase": int(st.phase), "phaseValue": int(wm.MOON_PHASE_INT[int(st.phase)]), "alpha": float(st.alpha)})
+			return out
 		"weather.sunVisibility": return wm.glare_view()
 		"weather.sunPercentage": return wm.sun_percentage(float(main.envr.game_hour))
 		"weather.change":
@@ -3324,3 +3519,116 @@ func _weather_op(op: String, args: Array) -> Variant:
 				main.scripts.game.change_weather(String(args[0]), int(args[1]))
 			return null
 	return null
+
+## Macierz z Lua (jednostki i osie MW: przesunięcie, obrazy osi X, Y, Z) → transformacja węzła w Godocie.
+static func _vfx_transform(m) -> Variant:
+	if not (m is Array) or (m as Array).size() != 12:
+		return null
+	var v := func(i: int) -> Vector3: return Vector3(float(m[i]), float(m[i + 1]), float(m[i + 2]))
+	# Godot (x, y, z) = MW (x, z, −y)
+	var g := func(a: Vector3) -> Vector3: return Vector3(a.x, a.z, -a.y)
+	return Transform3D(Basis(g.call(v.call(3)), g.call(v.call(9)), -g.call(v.call(6))), MWCoords.mw_to_godot(v.call(0)))
+
+# --- 0.52: GameObject.saveState / setSaveState, world.getObjectsInRange / getObjectsByRecordId, getFocusRay --------
+
+## Wpisy stanu gry obiektu (RefData::hasChanged: port trzyma tylko różnice względem danych).
+func _state_entries(sid: String) -> Dictionary:
+	var st = main.state
+	var out := {}
+	for k in ["refs", "inventories", "actors", "dynamic"]:
+		var d: Dictionary = st.get(k)
+		if d.has(sid):
+			out[k] = d[sid]
+	var loc: Dictionary = st.scripts.get("locals", {})
+	if loc.has(sid):
+		out["locals"] = loc[sid]
+	return out
+
+func save_state(sid: String) -> bool:
+	if sid == "player":
+		return true
+	var ov: Dictionary = main.state.save_override
+	if ov.has(sid):
+		if ov[sid] is bool:
+			return true                      # setSaveState(true)
+		if int(ov[sid]) == _state_entries(sid).hash():
+			return false                     # setSaveState(false) i brak zmian od tej chwili
+		ov.erase(sid)
+	# RefData::setLuaScripts ustawia mChanged – obiekt z kontenerem skryptów lokalnych (drzwi, pojemniki, aktorzy)
+	return not _state_entries(sid).is_empty() or host.runtime.has_local_scripts(host._alias(sid))
+
+func set_save_state(sid: String, on: bool) -> void:
+	if sid == "player":
+		return
+	var e := _state_entries(sid)
+	if on:
+		if e.is_empty():
+			main.state.save_override[sid] = true
+		else:
+			main.state.save_override.erase(sid)
+	else:
+		main.state.save_override[sid] = e.hash()
+
+## MechanicsManager::getObjectsInRange: aktorzy oraz obiekty z animacją (Class::useAnim – aktywatory, pojemniki,
+## drzwi, światła) wczytanych komórek; odległość od położenia obiektu ≤ zasięg.
+func objects_in_range(p: Array, radius: float) -> Array:
+	var at := MWCoords.mw_to_godot(Vector3(float(p[0]), float(p[1]), float(p[2])))
+	var r := radius / MWCoords.UNITS_PER_METER
+	var out := []
+	if main.player != null and main.player.global_position.distance_to(at) <= r:
+		out.append("player")
+	for key in main.loaded:
+		var refs: Node = main.loaded[key].get_node_or_null("Refs")
+		if refs == null:
+			continue
+		for n in refs.get_children():
+			if not n is Node3D or n.is_queued_for_deletion() or bool(n.get_meta("mw_disabled", false)) \
+					or (n as Node3D).global_position.distance_to(at) > r:
+				continue
+			var sid := String(n.get_meta("mw_sid", ""))
+			if sid.is_empty():
+				continue
+			if n.has_meta("mw_actor") or String(main.db.get_object(String(n.get_meta("mw_base", ""))).get("type", "")) in ["ACTI", "CONT", "DOOR", "LIGH"]:
+				out.append(host._alias(sid))
+	return out
+
+## WorldModel::getAll(id, przestrzeń, także niewczytane): obiekty rekordu we wszystkich komórkach.
+func objects_by_record(id: String, space, loaded_only: bool) -> Array:
+	var out := []
+	if id == "player":
+		return ["player"]
+	var keys := {}
+	for k in main.loaded:
+		keys[k] = true
+	for k in main.far_cells:
+		keys[k] = true
+	for k in main.loaded_ever:
+		keys[k] = true
+	if not loaded_only:
+		for c in main.db.cell_index():
+			keys[String(c.get("key", ""))] = true
+	var ws = String(space).to_lower() if space != null else ""
+	for k in keys:
+		if ws != "" and (String(k).trim_prefix("int:") if String(k).begins_with("int:") else "sys::default") != ws:
+			continue
+		if not main.loaded.has(k) and not _cell_has_base(String(k), id):
+			continue
+		for sid in host._cell_objects(String(k).substr(4) if String(k).begins_with("int:")
+				else "Esm3ExteriorCell:" + String(k).substr(4).replace(",", ":"), null):
+			if host._base_of(host._resolve_arg(sid)).to_lower() == id and not sid in out:
+				out.append(sid)
+	return out
+
+## CellStore::hasId bez wczytywania obiektów komórki: referencje z danych, przeniesione i utworzone w grze.
+func _cell_has_base(key: String, id: String) -> bool:
+	for r in main.db.get_cell(key).get("refs", []):
+		if String(r.get("base", "")).to_lower() == id:
+			return true
+	for sid in main.state.dynamic:
+		var d: Dictionary = main.state.dynamic[sid]
+		if String(d.get("cell", "")) == key and String(d.get("base", "")).to_lower() == id:
+			return true
+	for r in main.state.moved_refs(key):
+		if r is Dictionary and String(r.get("base", "")).to_lower() == id:
+			return true
+	return false

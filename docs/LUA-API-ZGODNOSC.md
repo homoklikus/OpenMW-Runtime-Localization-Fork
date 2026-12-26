@@ -1,6 +1,6 @@
-# Zgodność API Lua OpenMW 0.51 – OpenMWGodot
+# Zgodność API Lua OpenMW 0.52 – OpenMWGodot
 
-Plik generowany: `python3 tools/lua_api_table.py` (lista symboli z dokumentacji API OpenMW 0.51 – `files/lua_api/openmw/*.lua`, stan z `tools/lua_api_status.json`). Nie edytować ręcznie.
+Plik generowany: `python3 tools/lua_api_table.py` (lista symboli z dokumentacji API OpenMW 0.52 – `files/lua_api/openmw/*.lua`, stan z `tools/lua_api_status.json`). Nie edytować ręcznie.
 
 Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** – implementacja portu z testem regresji i porównaniem z OpenMW przez MCP; **zaimplementowane** – test regresji, bez porównania; **częściowe** – ograniczenia w uwagach; **brak**; **nie dotyczy**.
 
@@ -9,26 +9,26 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | Moduł | Kontekst | oryginał | zgodne | zaimplementowane | częściowe | brak | nie dotyczy | razem |
 |---|---|---|---|---|---|---|---|---|
 | `openmw.ambient` | menu, player | 0 | 12 | 0 | 0 | 0 | 0 | 12 |
-| `openmw.animation` | local | 0 | 51 | 0 | 0 | 0 | 0 | 51 |
-| `openmw.async` | global, menu, local, player, load | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
-| `openmw.camera` | player | 0 | 49 | 0 | 0 | 0 | 0 | 49 |
-| `openmw.content` | load | 0 | 34 | 0 | 0 | 0 | 0 | 34 |
-| `openmw.core` | global, menu, local, player, load | 1 | 621 | 0 | 0 | 0 | 0 | 622 |
-| `openmw.debug` | player | 0 | 25 | 0 | 0 | 0 | 0 | 25 |
+| `openmw.animation` | local | 0 | 52 | 0 | 0 | 0 | 0 | 52 |
+| `openmw.async` | global, menu, local, player, load | 8 | 0 | 0 | 0 | 0 | 0 | 8 |
+| `openmw.camera` | player | 0 | 49 | 1 | 0 | 0 | 0 | 50 |
+| `openmw.content` | load | 0 | 34 | 23 | 0 | 0 | 0 | 57 |
+| `openmw.core` | global, menu, local, player, load | 1 | 652 | 0 | 1 | 0 | 0 | 654 |
+| `openmw.debug` | player | 0 | 25 | 1 | 0 | 0 | 0 | 26 |
 | `openmw.input` | menu, player | 28 | 200 | 5 | 0 | 0 | 0 | 233 |
-| `openmw.interfaces` | global, menu, local, player | 0 | 12 | 0 | 0 | 0 | 0 | 12 |
+| `openmw.interfaces` | global, menu, local, player | 0 | 14 | 0 | 0 | 0 | 0 | 14 |
 | `openmw.markup` | global, menu, local, player, load | 2 | 0 | 0 | 0 | 0 | 0 | 2 |
-| `openmw.menu` | menu | 0 | 20 | 0 | 0 | 0 | 0 | 20 |
+| `openmw.menu` | menu | 0 | 20 | 2 | 0 | 0 | 0 | 22 |
 | `openmw.nearby` | local | 0 | 72 | 0 | 0 | 0 | 0 | 72 |
 | `openmw.postprocessing` | player | 0 | 21 | 0 | 0 | 0 | 0 | 21 |
 | `openmw.self` | local | 0 | 18 | 0 | 0 | 0 | 0 | 18 |
 | `openmw.storage` | global, menu, local, player, load | 18 | 0 | 0 | 0 | 0 | 0 | 18 |
-| `openmw.types` | global, local, player | 0 | 768 | 13 | 0 | 0 | 0 | 781 |
-| `openmw.ui` | menu, player | 6 | 66 | 0 | 0 | 0 | 0 | 72 |
+| `openmw.types` | global, local, player | 0 | 770 | 13 | 0 | 0 | 0 | 783 |
+| `openmw.ui` | menu, player | 6 | 76 | 20 | 0 | 0 | 0 | 102 |
 | `openmw.util` | global, menu, local, player, load | 100 | 0 | 0 | 0 | 0 | 0 | 100 |
 | `openmw.vfs` | global, menu, local, player, load | 11 | 0 | 0 | 0 | 0 | 0 | 11 |
-| `openmw.world` | global | 0 | 35 | 0 | 0 | 0 | 0 | 35 |
-| **razem** | | **172** | **2004** | **18** | **0** | **0** | **0** | **2194** |
+| `openmw.world` | global | 0 | 43 | 0 | 0 | 0 | 0 | 43 |
+| **razem** | | **174** | **2058** | **65** | **1** | **0** | **0** | **2298** |
 
 ## `openmw.ambient`
 
@@ -99,6 +99,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `animation.hasGroup` | funkcja | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/localapi.json | warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation) |
 | `animation.hasBone` | funkcja | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/localapi.json | warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation) |
 | `animation.getActiveGroup` | funkcja | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/localapi.json | warstwy animacji portu (MWAnimLayers – przeniesienie MWRender::Animation) |
+| `animation.addGlow` | funkcja | zgodne | godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json | warstwy animacji portu, kolejka CharacterController, VFX (blok B) |
 | `animation.addVfx` | funkcja | zgodne | godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json | blok B: kolejka CharacterController i VFX aktora |
 | `animation.removeVfx` | funkcja | zgodne | godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json | blok B: kolejka CharacterController i VFX aktora |
 | `animation.removeAllVfx` | funkcja | zgodne | godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json | blok B: kolejka CharacterController i VFX aktora |
@@ -110,8 +111,10 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `async.registerTimerCallback` | funkcja | oryginał | godot/tests/test_lua_runtime.gd | components/lua OpenMW bez zmian (timery czasu symulacji i gry) |
 | `async.newSimulationTimer` | funkcja | oryginał | godot/tests/test_lua_runtime.gd | components/lua OpenMW bez zmian (timery czasu symulacji i gry) |
 | `async.newGameTimer` | funkcja | oryginał | godot/tests/test_lua_runtime.gd | components/lua OpenMW bez zmian (timery czasu symulacji i gry) |
+| `async.newRealTimeTimer` | funkcja | oryginał | godot/tests/test_lua_runtime.gd | components/lua OpenMW bez zmian (timery czasu symulacji i gry) |
 | `async.newUnsavableSimulationTimer` | funkcja | oryginał | godot/tests/test_lua_runtime.gd | components/lua OpenMW bez zmian (timery czasu symulacji i gry) |
 | `async.newUnsavableGameTimer` | funkcja | oryginał | godot/tests/test_lua_runtime.gd | components/lua OpenMW bez zmian (timery czasu symulacji i gry) |
+| `async.newUnsavableRealTimeTimer` | funkcja | oryginał | godot/tests/test_lua_runtime.gd | components/lua OpenMW bez zmian (timery czasu symulacji i gry) |
 | `async.callback` | funkcja | oryginał | godot/tests/test_lua_runtime.gd | components/lua OpenMW bez zmian (timery czasu symulacji i gry) |
 
 ## `openmw.camera`
@@ -167,6 +170,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `camera.getViewTransform` | funkcja | zgodne | godot/tests/test_lua_controls.gd, tools/lua_compare/cases/camera.json |  |
 | `camera.viewportToWorldVector` | funkcja | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/camera.json | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
 | `camera.worldToViewportVector` | funkcja | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/camera.json | kamera gracza portu (mw_camera.gd – przeniesienie Camera i scripts/omw/camera) |
+| `camera.getFocusRay` | funkcja | zaimplementowane | godot/tests/test_lua_controls.gd | MWRender::Camera portu + scripts/omw/camera (blok A) |
 
 ## `openmw.content`
 
@@ -175,13 +179,22 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `content.RANGE` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.activators` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.ActivatorContent.records` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.apparatuses` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.ApparatusContent.TYPE` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.ApparatusContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.attributes` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.AttributeContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.books` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.BookContent.records` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.classes` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.ClassContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.doors` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.DoorContent.records` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.enchantments` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.EnchantmentContent.TYPE` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.EnchantmentContent.records` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.factions` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.FactionContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.gameSettings` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.GMSTContent.getFallbacks` | funkcja | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.GMSTContent.records` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
@@ -189,8 +202,14 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `content.GlobalContent.records` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.ingredients` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.IngredientContent.records` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.levelledCreatures` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.LevCreatureContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.levelledItems` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.LevItemContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.lights` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.LightContent.records` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.lockpicks` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.LockpickContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.magicEffects` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.MagicEffectContent.records` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.miscs` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
@@ -199,6 +218,12 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `content.PotionContent.records` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.probes` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.ProbeContent.records` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.races` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.RaceContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.repairs` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.RepairContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.skills` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.SkillContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.spells` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.SpellContent.TYPE` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.SpellContent.records` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
@@ -206,12 +231,14 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `content.StaticContent.records` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.sounds` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.SoundContent.records` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.weathers` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.WeatherContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 
 ## `openmw.core`
 
 | Symbol | Rodzaj | Status | Test | Uwagi |
 |---|---|---|---|---|
-| `core.API_REVISION` | pole | zgodne | tools/lua_compare/cases/api11b.json | 129 (OpenMW 0.51.0) |
+| `core.API_REVISION` | pole | częściowe | tools/lua_compare/cases/api11b.json | 129 – celowo jeszcze nie 167 (OpenMW 0.52.0): numer rośnie razem z mechanikami etapu B |
 | `core.quit` | funkcja | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
 | `core.sendGlobalEvent` | funkcja | zgodne | godot/tests/test_lua_api.gd, tools/lua_compare/cases/coreapi.json |  |
 | `core.getSimulationTime` | funkcja | zgodne | godot/tests/test_lua_api.gd, tools/lua_compare/cases/coreapi.json |  |
@@ -234,6 +261,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `core.GameObject.id` | pole | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
 | `core.GameObject.contentFile` | pole | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
 | `core.GameObject.enabled` | pole | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
+| `core.GameObject.saveState` | pole | zgodne | tools/lua_compare/cases/api052.json |  |
 | `core.GameObject.position` | pole | zgodne | godot/tests/test_lua_api.gd, tools/lua_compare/cases/coreapi.json |  |
 | `core.GameObject.scale` | pole | zgodne | tools/lua_compare/cases/partials.json | porównanie z OpenMW (przypadek partials) |
 | `core.GameObject.rotation` | pole | zgodne | tools/lua_compare/cases/partials.json | porównanie z OpenMW (przypadek partials) |
@@ -258,6 +286,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `core.GameObject.hasScript` | funkcja | zgodne | godot/tests/test_lua_api.gd, tools/lua_compare/cases/coreapi.json |  |
 | `core.GameObject.removeScript` | funkcja | zgodne | godot/tests/test_lua_api.gd, tools/lua_compare/cases/coreapi.json |  |
 | `core.GameObject.setScale` | funkcja | zgodne | godot/tests/test_lua_api.gd, tools/lua_compare/cases/coreapi.json |  |
+| `core.GameObject.setSaveState` | funkcja | zgodne | tools/lua_compare/cases/api052.json |  |
 | `core.GameObject.teleport` | funkcja | zgodne | godot/tests/test_lua_lifecycle.gd, godot/tests/test_lua_teleport.gd, tools/lua_compare/cases/partials.json | w komórce, gracz między komórkami, obiekt świata do innej komórki (World::moveObject – ten sam obiekt, stan w zapisie) |
 | `core.TeleportOptions` | typ | zgodne | godot/tests/test_lua_lifecycle.gd, godot/tests/test_lua_teleport.gd, tools/lua_compare/cases/partials.json | w komórce, gracz między komórkami, obiekt świata do innej komórki (World::moveObject – ten sam obiekt, stan w zapisie) |
 | `core.TeleportOptions.rotation` | pole | zgodne | godot/tests/test_lua_lifecycle.gd, godot/tests/test_lua_teleport.gd, tools/lua_compare/cases/partials.json | w komórce, gracz między komórkami, obiekt świata do innej komórki (World::moveObject – ten sam obiekt, stan w zapisie) |
@@ -280,6 +309,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `core.Cell.hasWater` | pole | zgodne | tools/lua_compare/cases/partials.json | porównanie z OpenMW (przypadek partials) |
 | `core.Cell.waterLevel` | pole | zgodne | tools/lua_compare/cases/partials.json | porównanie z OpenMW (przypadek partials) |
 | `core.Cell.hasSky` | pole | zgodne | tools/lua_compare/cases/partials.json | porównanie z OpenMW (przypadek partials) |
+| `core.Cell.hasBeenLoaded` | pole | zgodne | tools/lua_compare/cases/api052.json |  |
 | `core.Cell.pathGrid` | pole | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
 | `core.Cell.hasTag` | funkcja | zgodne | tools/lua_compare/cases/partials.json | porównanie z OpenMW (przypadek partials) |
 | `core.Cell.isInSameSpace` | funkcja | zgodne | tools/lua_compare/cases/partials.json | porównanie z OpenMW (przypadek partials) |
@@ -598,6 +628,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `core.AttributeRecord.name` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `core.AttributeRecord.description` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `core.AttributeRecord.icon` | pole | zgodne | tools/lua_compare/cases/records.json |  |
+| `core.AttributeRecord.werewolfValue` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `core.SkillRecord` | typ | zgodne | tools/lua_compare/cases/records.json |  |
 | `core.SkillRecord.id` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `core.SkillRecord.name` | pole | zgodne | tools/lua_compare/cases/records.json |  |
@@ -607,6 +638,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `core.SkillRecord.school` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `core.SkillRecord.attribute` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `core.SkillRecord.skillGain` | pole | zgodne | tools/lua_compare/cases/records.json |  |
+| `core.SkillRecord.werewolfValue` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `core.MagicSchoolData` | typ | zgodne | tools/lua_compare/cases/records.json |  |
 | `core.MagicSchoolData.name` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `core.MagicSchoolData.areaSound` | pole | zgodne | tools/lua_compare/cases/records.json |  |
@@ -614,6 +646,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `core.MagicSchoolData.castSound` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `core.MagicSchoolData.failureSound` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `core.MagicSchoolData.hitSound` | pole | zgodne | tools/lua_compare/cases/records.json |  |
+| `core.MagicSchoolData.autoCalcMax` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `core.dialogue` | pole | zgodne | tools/lua_compare/cases/constants.json | core.dialogue: magazyny DIAL wg typu, rekordy, INFO i warunki (dane z dialogue.json konwertera) |
 | `core.Dialogue.journal` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
 | `core.Dialogue.topic` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
@@ -757,6 +790,8 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `core.RegionRecord.sleepList` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `core.RegionRecord.sounds` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `core.RegionRecord.weatherProbabilities` | pole | zgodne | tools/lua_compare/cases/records.json |  |
+| `core.RegionRecord.setProbability` | funkcja | zgodne | tools/lua_compare/cases/records.json |  |
+| `core.RegionRecord.resetProbability` | funkcja | zgodne | tools/lua_compare/cases/records.json |  |
 | `core.RegionSoundRef` | typ | zgodne | tools/lua_compare/cases/records.json |  |
 | `core.RegionSoundRef.soundId` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `core.RegionSoundRef.chance` | pole | zgodne | tools/lua_compare/cases/records.json |  |
@@ -784,6 +819,22 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `core.MWScriptRecord.text` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `core.weather` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
 | `core.Weather.recordId.` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
+| `core.MOON_PHASE` | typ | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | = `core.Weather.MOON_PHASE`; MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
+| `core.MOON_PHASE.Full` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | = `core.Weather.MOON_PHASE.Full`; MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
+| `core.MOON_PHASE.WaningGibbous` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | = `core.Weather.MOON_PHASE.WaningGibbous`; MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
+| `core.MOON_PHASE.ThirdQuarter` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | = `core.Weather.MOON_PHASE.ThirdQuarter`; MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
+| `core.MOON_PHASE.WaningCrescent` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | = `core.Weather.MOON_PHASE.WaningCrescent`; MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
+| `core.MOON_PHASE.New` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | = `core.Weather.MOON_PHASE.New`; MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
+| `core.MOON_PHASE.WaxingCrescent` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | = `core.Weather.MOON_PHASE.WaxingCrescent`; MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
+| `core.MOON_PHASE.FirstQuarter` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | = `core.Weather.MOON_PHASE.FirstQuarter`; MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
+| `core.MOON_PHASE.WaxingGibbous` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | = `core.Weather.MOON_PHASE.WaxingGibbous`; MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
+| `core.Weather.MOON_PHASE` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
+| `core.Moon` | typ | zgodne | tools/lua_compare/cases/api052.json |  |
+| `core.Moon.name` | pole | zgodne | tools/lua_compare/cases/api052.json |  |
+| `core.Moon.phase` | pole | zgodne | tools/lua_compare/cases/api052.json |  |
+| `core.Moon.phaseValue` | pole | zgodne | tools/lua_compare/cases/api052.json |  |
+| `core.Moon.alpha` | pole | zgodne | tools/lua_compare/cases/api052.json |  |
+| `core.Weather.getCurrentMoons` | funkcja | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
 | `core.Weather.getCurrent` | funkcja | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
 | `core.Weather.getNext` | funkcja | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
 | `core.Weather.getTransition` | funkcja | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
@@ -823,6 +874,14 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `core.WeatherRecord.ambientColor` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
 | `core.WeatherRecord.fogColor` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
 | `core.WeatherRecord.sunColor` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
+| `core.WeatherRecord.transitionDelta` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
+| `core.WeatherRecord.thunderFrequency` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
+| `core.WeatherRecord.thunderThreshold` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
+| `core.WeatherRecord.flashDecrement` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
+| `core.WeatherRecord.stormParticleRotation` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
+| `core.WeatherRecord.hasRipples` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
+| `core.WeatherRecord.isOccluded` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
+| `core.WeatherRecord.canUseTorches` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
 | `core.TimeOfDayInterpolatorFloat` | typ | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
 | `core.TimeOfDayInterpolatorFloat.sunrise` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
 | `core.TimeOfDayInterpolatorFloat.sunset` | pole | zgodne | godot/tests/test_lua_weather.gd, tools/lua_compare/cases/weather.json | MWWorld::Weather portu (MWWeather.wx) – zmiany działają w obliczeniach pogody, opadach, dźwiękach, wietrze, animacji burzy (idlestorm) i uniformach postprocessingu; distantLandFog* jak OpenMW przy [Fog] use distant fog = false (port nie ma tego trybu) |
@@ -857,6 +916,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `debug.toggleMWScript` | funkcja | zgodne | godot/tests/test_lua_ai.gd, tools/lua_compare/cases/localapi.json |  |
 | `debug.isMWScriptEnabled` | funkcja | zgodne | godot/tests/test_lua_ai.gd, tools/lua_compare/cases/localapi.json |  |
 | `debug.reloadLua` | funkcja | zgodne | godot/tests/test_lua_reload.gd, tools/lua_compare/cases/reload.json | LuaManager::reloadAllScripts po klatce: dane skryptów i pamięć zachowane, interfejs Lua wyczyszczony |
+| `debug.takeScreenshot` | funkcja | zaimplementowane | godot/tests/test_lua_ui052.gd | ta sama funkcja co klawisz F12 |
 | `debug.NAV_MESH_RENDER_MODE` | typ | zgodne | tools/lua_compare/cases/constants.json |  |
 | `debug.NAV_MESH_RENDER_MODE.AreaType` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
 | `debug.NAV_MESH_RENDER_MODE.UpdateFrequency` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
@@ -1112,10 +1172,12 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `interfaces.Camera` | pole | zgodne | godot/mwlua/builtin_scripts.json, tools/lua_compare/cases/controls.json, tools/lua_compare/cases/combat.json, tools/lua_compare/cases/api11b.json | wszystkie 36 wbudowanych skryptów OpenMW 0.51 (files/data, files/data-mw) włączone – interfejsy z oryginalnych skryptów (I.Settings, I.MWUI, I.UI, I.SkillProgression, I.AI, I.Camera, I.Controls, I.GamepadControls, I.Combat, I.Activation, I.ItemUsage, I.Crimes, I.AnimationController, I.Music …); lista zablokowanych pusta |
 | `interfaces.Combat` | pole | zgodne | godot/mwlua/builtin_scripts.json, tools/lua_compare/cases/controls.json, tools/lua_compare/cases/combat.json, tools/lua_compare/cases/api11b.json | wszystkie 36 wbudowanych skryptów OpenMW 0.51 (files/data, files/data-mw) włączone – interfejsy z oryginalnych skryptów (I.Settings, I.MWUI, I.UI, I.SkillProgression, I.AI, I.Camera, I.Controls, I.GamepadControls, I.Combat, I.Activation, I.ItemUsage, I.Crimes, I.AnimationController, I.Music …); lista zablokowanych pusta |
 | `interfaces.MWUI` | pole | zgodne | godot/mwlua/builtin_scripts.json, tools/lua_compare/cases/controls.json, tools/lua_compare/cases/combat.json, tools/lua_compare/cases/api11b.json | wszystkie 36 wbudowanych skryptów OpenMW 0.51 (files/data, files/data-mw) włączone – interfejsy z oryginalnych skryptów (I.Settings, I.MWUI, I.UI, I.SkillProgression, I.AI, I.Camera, I.Controls, I.GamepadControls, I.Combat, I.Activation, I.ItemUsage, I.Crimes, I.AnimationController, I.Music …); lista zablokowanych pusta |
+| `interfaces.Projectiles` | pole | zgodne | godot/mwlua/builtin_scripts.json, tools/lua_compare/cases/controls.json, tools/lua_compare/cases/combat.json, tools/lua_compare/cases/api11b.json | wszystkie 36 wbudowanych skryptów OpenMW 0.51 (files/data, files/data-mw) włączone – interfejsy z oryginalnych skryptów (I.Settings, I.MWUI, I.UI, I.SkillProgression, I.AI, I.Camera, I.Controls, I.GamepadControls, I.Combat, I.Activation, I.ItemUsage, I.Crimes, I.AnimationController, I.Music …); lista zablokowanych pusta |
 | `interfaces.Settings` | pole | zgodne | godot/mwlua/builtin_scripts.json, tools/lua_compare/cases/controls.json, tools/lua_compare/cases/combat.json, tools/lua_compare/cases/api11b.json | wszystkie 36 wbudowanych skryptów OpenMW 0.51 (files/data, files/data-mw) włączone – interfejsy z oryginalnych skryptów (I.Settings, I.MWUI, I.UI, I.SkillProgression, I.AI, I.Camera, I.Controls, I.GamepadControls, I.Combat, I.Activation, I.ItemUsage, I.Crimes, I.AnimationController, I.Music …); lista zablokowanych pusta |
 | `interfaces.UI` | pole | zgodne | godot/mwlua/builtin_scripts.json, tools/lua_compare/cases/controls.json, tools/lua_compare/cases/combat.json, tools/lua_compare/cases/api11b.json | wszystkie 36 wbudowanych skryptów OpenMW 0.51 (files/data, files/data-mw) włączone – interfejsy z oryginalnych skryptów (I.Settings, I.MWUI, I.UI, I.SkillProgression, I.AI, I.Camera, I.Controls, I.GamepadControls, I.Combat, I.Activation, I.ItemUsage, I.Crimes, I.AnimationController, I.Music …); lista zablokowanych pusta |
 | `interfaces.ItemUsage` | pole | zgodne | godot/mwlua/builtin_scripts.json, tools/lua_compare/cases/controls.json, tools/lua_compare/cases/combat.json, tools/lua_compare/cases/api11b.json | wszystkie 36 wbudowanych skryptów OpenMW 0.51 (files/data, files/data-mw) włączone – interfejsy z oryginalnych skryptów (I.Settings, I.MWUI, I.UI, I.SkillProgression, I.AI, I.Camera, I.Controls, I.GamepadControls, I.Combat, I.Activation, I.ItemUsage, I.Crimes, I.AnimationController, I.Music …); lista zablokowanych pusta |
 | `interfaces.SkillProgression` | pole | zgodne | godot/mwlua/builtin_scripts.json, tools/lua_compare/cases/controls.json, tools/lua_compare/cases/combat.json, tools/lua_compare/cases/api11b.json | wszystkie 36 wbudowanych skryptów OpenMW 0.51 (files/data, files/data-mw) włączone – interfejsy z oryginalnych skryptów (I.Settings, I.MWUI, I.UI, I.SkillProgression, I.AI, I.Camera, I.Controls, I.GamepadControls, I.Combat, I.Activation, I.ItemUsage, I.Crimes, I.AnimationController, I.Music …); lista zablokowanych pusta |
+| `interfaces.SpellCasting` | pole | zgodne | godot/mwlua/builtin_scripts.json, tools/lua_compare/cases/controls.json, tools/lua_compare/cases/combat.json, tools/lua_compare/cases/api11b.json | wszystkie 36 wbudowanych skryptów OpenMW 0.51 (files/data, files/data-mw) włączone – interfejsy z oryginalnych skryptów (I.Settings, I.MWUI, I.UI, I.SkillProgression, I.AI, I.Camera, I.Controls, I.GamepadControls, I.Combat, I.Activation, I.ItemUsage, I.Crimes, I.AnimationController, I.Music …); lista zablokowanych pusta |
 | `interfaces.Crimes` | pole | zgodne | godot/mwlua/builtin_scripts.json, tools/lua_compare/cases/controls.json, tools/lua_compare/cases/combat.json, tools/lua_compare/cases/api11b.json | wszystkie 36 wbudowanych skryptów OpenMW 0.51 (files/data, files/data-mw) włączone – interfejsy z oryginalnych skryptów (I.Settings, I.MWUI, I.UI, I.SkillProgression, I.AI, I.Camera, I.Controls, I.GamepadControls, I.Combat, I.Activation, I.ItemUsage, I.Crimes, I.AnimationController, I.Music …); lista zablokowanych pusta |
 | `interfaces.__index` | funkcja | zgodne | godot/mwlua/builtin_scripts.json, tools/lua_compare/cases/controls.json, tools/lua_compare/cases/combat.json, tools/lua_compare/cases/api11b.json | wszystkie 36 wbudowanych skryptów OpenMW 0.51 (files/data, files/data-mw) włączone – interfejsy z oryginalnych skryptów (I.Settings, I.MWUI, I.UI, I.SkillProgression, I.AI, I.Camera, I.Controls, I.GamepadControls, I.Combat, I.Activation, I.ItemUsage, I.Crimes, I.AnimationController, I.Music …); lista zablokowanych pusta |
 
@@ -1135,6 +1197,8 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `menu.STATE.Running` | pole | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/menu.json | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
 | `menu.STATE.Ended` | pole | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/menu.json | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
 | `menu.getState` | funkcja | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/menu.json | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
+| `menu.NewGameOptions` | typ | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
+| `menu.NewGameOptions.bypass` | pole | zaimplementowane | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
 | `menu.newGame` | funkcja | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/menu.json | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
 | `menu.loadGame` | funkcja | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/menu.json | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
 | `menu.deleteGame` | funkcja | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/menu.json | StateManager portu (stan, nowa gra, zapisy postaci); onStateChanged przy noGame/gameLoaded/endGame |
@@ -1349,6 +1413,10 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.Actor.isSwimming` | funkcja | zgodne | tools/lua_compare/cases/actortypes.json |  |
 | `types.Actor.getStance` | funkcja | zgodne | godot/tests/test_lua_api.gd, tools/lua_compare/cases/localapi.json |  |
 | `types.Actor.setStance` | funkcja | zgodne | godot/tests/test_lua_controls.gd, tools/lua_compare/cases/localapi.json |  |
+| `types.Actor.setKnockedDown` | funkcja | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.Actor.getKnockedDown` | funkcja | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.Actor.setHitRecovery` | funkcja | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.Actor.getHitRecovery` | funkcja | zgodne | tools/lua_compare/cases/api052.json |  |
 | `types.Actor.hasEquipped` | funkcja | zgodne | godot/tests/test_lua_api.gd, tools/lua_compare/cases/localapi.json |  |
 | `types.EquipmentTable` | typ | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json | typ/pole pomocnicze dokumentacji – types.Actor.getEquipment |
 | `types.Actor.getEquipment` | funkcja | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
@@ -1367,6 +1435,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.Actor.activeSpells` | funkcja | zgodne | godot/tests/test_lua_spells.gd, tools/lua_compare/cases/spells.json |  |
 | `types.ActorActiveSpells` | typ | zgodne | godot/tests/test_lua_spells.gd, tools/lua_compare/cases/spells.json |  |
 | `types.ActorActiveSpells.isSpellActive` | funkcja | zgodne | godot/tests/test_lua_spells.gd, tools/lua_compare/cases/spells.json |  |
+| `types.ActorActiveSpells.getByActiveSpellId` | funkcja | zgodne | godot/tests/test_lua_spells.gd, tools/lua_compare/cases/spells.json |  |
 | `types.ActorActiveSpells.remove` | funkcja | zgodne | godot/tests/test_lua_spells.gd, tools/lua_compare/cases/spells.json |  |
 | `types.ActorActiveSpells.add` | funkcja | zgodne | godot/tests/test_lua_spells.gd, tools/lua_compare/cases/spells.json | Flag_Lua/Flag_Temporary, stackable; ignoreReflect/ignoreSpellAbsorption/ignoreResistances jako flagi efektu w applyProtections i odpornościach; składnik – rollIngredientEffect celu dla każdego indeksu (miejsce IRDT), błąd „Index out of range”, quiet – bez komunikatu sNotifyMessage50 |
 | `types.Actor.spells` | funkcja | zgodne | godot/tests/test_lua_spells.gd, tools/lua_compare/cases/spells.json |  |
@@ -1480,6 +1549,18 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.ItemData.condition` | pole | zgodne | godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json |  |
 | `types.ItemData.enchantmentCharge` | pole | zgodne | godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json |  |
 | `types.ItemData.soul` | pole | zgodne | godot/tests/test_lua_combat.gd, tools/lua_compare/cases/combat.json |  |
+| `types.Item.levelledItems` | pole | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.ItemLevelledList` | typ | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.ItemLevelledList.createRecordDraft` | funkcja | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.ItemLevelledList.records` | pole | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.ItemLevelledList.record` | funkcja | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.ItemLevelledListRecord` | typ | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.ItemLevelledListRecord.id` | pole | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.ItemLevelledListRecord.chanceNone` | pole | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.ItemLevelledListRecord.calculateFromAllLevels` | pole | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.ItemLevelledListRecord.calculateForEach` | pole | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.ItemLevelledListRecord.items` | pole | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.ItemLevelledListRecord.getRandomId` | funkcja | zgodne | tools/lua_compare/cases/api052.json |  |
 | `types.Creature` | pole | zgodne | godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json | tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType) |
 | `types.Creature.baseType` | pole | zgodne | tools/lua_compare/cases/partials.json | porównanie z OpenMW (przypadek partials) |
 | `types.Creature.createRecordDraft` | funkcja | zgodne | godot/tests/test_lua_drafts.gd, tools/lua_compare/cases/drafts.json | szablon, pola, walidacja frakcji i rangi, usługi; world.createRecord i createObject nowego aktora |
@@ -1515,10 +1596,8 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.CreatureRecord.canWalk` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `types.CreatureRecord.canUseWeapons` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `types.CreatureRecord.isBiped` | pole | zgodne | tools/lua_compare/cases/records.json |  |
-| `types.CreatureRecord.isAutocalc` | pole | zgodne | tools/lua_compare/cases/records.json |  |
-| `types.CreatureRecord.primaryFaction` | pole | zgodne | tools/lua_compare/cases/records.json |  |
-| `types.CreatureRecord.primaryFactionRank` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `types.CreatureRecord.isEssential` | pole | zgodne | tools/lua_compare/cases/records.json |  |
+| `types.CreatureRecord.isPersistent` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `types.CreatureRecord.isRespawning` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `types.CreatureRecord.bloodType` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `types.NPC` | pole | zgodne | godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json | tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType) |
@@ -1584,6 +1663,8 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.NpcRecord.mwscript` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `types.NpcRecord.hair` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `types.NpcRecord.head` | pole | zgodne | tools/lua_compare/cases/records.json |  |
+| `types.NpcRecord.primaryFaction` | pole | zgodne | tools/lua_compare/cases/records.json |  |
+| `types.NpcRecord.primaryFactionRank` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `types.NpcRecord.baseGold` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `types.NpcRecord.baseDisposition` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `types.NpcRecord.isMale` | pole | zgodne | tools/lua_compare/cases/records.json |  |
@@ -1591,6 +1672,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.NpcRecord.travelDestinations` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `types.NpcRecord.isEssential` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `types.NpcRecord.isRespawning` | pole | zgodne | tools/lua_compare/cases/records.json |  |
+| `types.NpcRecord.isPersistent` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `types.NpcRecord.isAutocalc` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `types.NpcRecord.bloodType` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `types.TravelDestination` | typ | zgodne | tools/lua_compare/cases/records.json |  |
@@ -1696,39 +1778,21 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.ArmorRecord.baseArmor` | pole | zgodne | tools/lua_compare/cases/records.json, godot/tests/test_lua_content.gd |  |
 | `types.ArmorRecord.enchantCapacity` | pole | zgodne | tools/lua_compare/cases/records.json, godot/tests/test_lua_content.gd |  |
 | `types.Armor.createRecordDraft` | funkcja | zgodne | tools/lua_compare/cases/world.json |  |
+| `types.BodyPart` | pole | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.BodyPart.records` | pole | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.BodyPart.objectIsInstance` | funkcja | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.BodyPartRecord` | typ | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.BodyPartRecord.id` | pole | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.BodyPartRecord.race` | pole | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.BodyPartRecord.model` | pole | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.BodyPartRecord.isFemale` | pole | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.BodyPartRecord.isPlayable` | pole | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.BodyPartRecord.isVampire` | pole | zgodne | tools/lua_compare/cases/api052.json |  |
+| `types.BodyPartRecord.type` | pole | zgodne | tools/lua_compare/cases/api052.json |  |
 | `types.Book` | pole | zgodne | godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json | tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType) |
 | `types.Book.baseType` | pole | zgodne | tools/lua_compare/cases/partials.json | porównanie z OpenMW (przypadek partials) |
 | `types.Book.records` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `types.Book.objectIsInstance` | funkcja | zgodne | tools/lua_compare/cases/partials.json | porównanie z OpenMW (przypadek partials) |
-| `types.BookSKILL` | typ | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL` |
-| `types.BookSKILL.acrobatics` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.acrobatics` |
-| `types.BookSKILL.alchemy` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.alchemy` |
-| `types.BookSKILL.alteration` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.alteration` |
-| `types.BookSKILL.armorer` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.armorer` |
-| `types.BookSKILL.athletics` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.athletics` |
-| `types.BookSKILL.axe` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.axe` |
-| `types.BookSKILL.block` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.block` |
-| `types.BookSKILL.bluntWeapon` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.bluntWeapon` |
-| `types.BookSKILL.conjuration` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.conjuration` |
-| `types.BookSKILL.destruction` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.destruction` |
-| `types.BookSKILL.enchant` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.enchant` |
-| `types.BookSKILL.handToHand` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.handToHand` |
-| `types.BookSKILL.heavyArmor` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.heavyArmor` |
-| `types.BookSKILL.illusion` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.illusion` |
-| `types.BookSKILL.lightArmor` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.lightArmor` |
-| `types.BookSKILL.longBlade` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.longBlade` |
-| `types.BookSKILL.marksman` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.marksman` |
-| `types.BookSKILL.mediumArmor` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.mediumArmor` |
-| `types.BookSKILL.mercantile` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.mercantile` |
-| `types.BookSKILL.mysticism` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.mysticism` |
-| `types.BookSKILL.restoration` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.restoration` |
-| `types.BookSKILL.security` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.security` |
-| `types.BookSKILL.shortBlade` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.shortBlade` |
-| `types.BookSKILL.sneak` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.sneak` |
-| `types.BookSKILL.spear` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.spear` |
-| `types.BookSKILL.speechcraft` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.speechcraft` |
-| `types.BookSKILL.unarmored` | pole | zgodne | tools/lua_compare/cases/constants.json | = `types.Book.SKILL.unarmored` |
-| `types.Book.SKILL` | pole | zgodne | tools/lua_compare/cases/constants.json |  |
 | `types.Book.record` | funkcja | zgodne | tools/lua_compare/cases/records.json |  |
 | `types.BookRecord` | typ | zgodne | tools/lua_compare/cases/records.json, godot/tests/test_lua_content.gd |  |
 | `types.BookRecord.id` | pole | zgodne | tools/lua_compare/cases/records.json, godot/tests/test_lua_content.gd |  |
@@ -1775,6 +1839,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.ClothingRecord.enchantCapacity` | pole | zgodne | tools/lua_compare/cases/records.json, godot/tests/test_lua_content.gd |  |
 | `types.Ingredient` | pole | zgodne | godot/tests/test_lua_api.gd, tools/lua_compare/cases/actortypes.json, tools/lua_compare/cases/drafts.json | tabela typu tylko do odczytu, tostring = nazwa typu (types.cpp addType) |
 | `types.Ingredient.baseType` | pole | zgodne | tools/lua_compare/cases/partials.json | porównanie z OpenMW (przypadek partials) |
+| `types.Ingredient.createRecordDraft` | funkcja | zgodne | tools/lua_compare/cases/api052.json |  |
 | `types.Ingredient.records` | pole | zgodne | tools/lua_compare/cases/records.json |  |
 | `types.Ingredient.objectIsInstance` | funkcja | zgodne | tools/lua_compare/cases/partials.json | porównanie z OpenMW (przypadek partials) |
 | `types.Ingredient.record` | funkcja | zgodne | tools/lua_compare/cases/records.json |  |
@@ -2032,6 +2097,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `types.StaticRecord.model` | pole | zgodne | tools/lua_compare/cases/records.json, godot/tests/test_lua_content.gd |  |
 | `types.LevelledCreature` | pole | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
 | `types.CreatureLevelledList` | typ | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
+| `types.CreatureLevelledList.createRecordDraft` | funkcja | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
 | `types.CreatureLevelledList.records` | pole | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
 | `types.CreatureLevelledList.objectIsInstance` | funkcja | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
 | `types.CreatureLevelledList.record` | funkcja | zgodne | godot/tests/test_lua_cells.gd, tools/lua_compare/cases/world.json |  |
@@ -2090,6 +2156,16 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 
 | Symbol | Rodzaj | Status | Test | Uwagi |
 |---|---|---|---|---|
+| `ui.CursorMode` | typ | zgodne | tools/lua_compare/cases/api052.json |  |
+| `ui.CursorMode.The` | pole | zgodne | tools/lua_compare/cases/api052.json |  |
+| `ui.setCursorMode` | funkcja | zaimplementowane | godot/tests/test_lua_ui052.gd |  |
+| `ui.getCursorMode` | funkcja | zgodne | tools/lua_compare/cases/api052.json |  |
+| `ui.setCursorPosition` | funkcja | zaimplementowane | godot/tests/test_lua_ui052.gd |  |
+| `ui.getCursorPosition` | funkcja | zgodne | tools/lua_compare/cases/api052.json |  |
+| `ui.setCursorVisible` | funkcja | zaimplementowane | godot/tests/test_lua_ui052.gd |  |
+| `ui.getCursorVisible` | funkcja | zgodne | tools/lua_compare/cases/api052.json |  |
+| `ui.setCursor` | funkcja | zaimplementowane | godot/tests/test_lua_ui052.gd |  |
+| `ui.getCursor` | funkcja | zaimplementowane | godot/tests/test_lua_ui052.gd |  |
 | `ui.TYPE` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
 | `ui.ALIGNMENT` | typ | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | Start = 0, Center = 1, End = 2 (LuaUi::Alignment) – wcześniej nazwy; błąd znaleziony porównaniem |
 | `ui.ALIGNMENT.Start` | pole | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | Start = 0, Center = 1, End = 2 (LuaUi::Alignment) – wcześniej nazwy; błąd znaleziony porównaniem |
@@ -2115,6 +2191,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `ui.screenSize` | funkcja | zgodne | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json |  |
 | `ui.content` | funkcja | oryginał | godot/tests/test_lua_builtin.gd, tools/lua_compare/cases/api11b.json | components/lua_ui/content.lua bez zmian |
 | `ui.create` | funkcja | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json | element.cpp przeniesiony do Lua; widżety Godota (mw_lua_ui.gd) z przycinaniem do rodzica jak MyGUI; warstwy openmw_layers.xml przeplecione z oknami portu. Okno PCP z teksturami testowymi porównane automatycznie ze zrzutem OpenMW 0.51 (pcp shot_check: średnia różnica 12,1, piksele > 40: 7,3 %) |
+| `ui.getElements` | funkcja | zgodne | tools/lua_compare/cases/api052.json |  |
 | `ui.registerSettingsPage` | funkcja | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json, tools/lua_compare/cases/localapi.json | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px) |
 | `ui.removeSettingsPage` | funkcja | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json, tools/lua_compare/cases/localapi.json | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px) |
 | `ui.SettingsPageOptions` | typ | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json, tools/lua_compare/cases/localapi.json | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px) |
@@ -2156,12 +2233,31 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `ui.MouseEvent.position` | pole | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json, tools/lua_compare/cases/inputev.json | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px) |
 | `ui.MouseEvent.offset` | pole | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json, tools/lua_compare/cases/inputev.json | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px) |
 | `ui.MouseEvent.button` | pole | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json, tools/lua_compare/cases/inputev.json | element.cpp przeniesiony do Lua (szablony, gniazda, zdarzenia z propagacją, updateChildren/updateCoord przy budowie); widżety w Godocie (mw_lua_ui.gd); warstwy openmw_layers.xml przeplecione z oknami portu. Układ okna PCP porównany ze zrzutem OpenMW 0.51 (pcp) – zgodny poza teksturami gry i metryką czcionki (±3 px) |
+| `ui.MouseWheelEvent` | typ | zaimplementowane | godot/tests/test_lua_ui052.gd |  |
+| `ui.MouseWheelEvent.position` | pole | zaimplementowane | godot/tests/test_lua_ui052.gd |  |
+| `ui.MouseWheelEvent.delta` | pole | zaimplementowane | godot/tests/test_lua_ui052.gd |  |
 | `ui.texture` | funkcja | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json | element.cpp przeniesiony do Lua; widżety Godota (mw_lua_ui.gd) z przycinaniem do rodzica jak MyGUI; warstwy openmw_layers.xml przeplecione z oknami portu. Okno PCP z teksturami testowymi porównane automatycznie ze zrzutem OpenMW 0.51 (pcp shot_check: średnia różnica 12,1, piksele > 40: 7,3 %) |
 | `ui.TextureResource` | typ | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json | element.cpp przeniesiony do Lua; widżety Godota (mw_lua_ui.gd) z przycinaniem do rodzica jak MyGUI; warstwy openmw_layers.xml przeplecione z oknami portu. Okno PCP z teksturami testowymi porównane automatycznie ze zrzutem OpenMW 0.51 (pcp shot_check: średnia różnica 12,1, piksele > 40: 7,3 %) |
+| `ui.TextureResource.path` | pole | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json | element.cpp przeniesiony do Lua; widżety Godota (mw_lua_ui.gd) z przycinaniem do rodzica jak MyGUI; warstwy openmw_layers.xml przeplecione z oknami portu. Okno PCP z teksturami testowymi porównane automatycznie ze zrzutem OpenMW 0.51 (pcp shot_check: średnia różnica 12,1, piksele > 40: 7,3 %) |
+| `ui.TextureResource.offset` | pole | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json | element.cpp przeniesiony do Lua; widżety Godota (mw_lua_ui.gd) z przycinaniem do rodzica jak MyGUI; warstwy openmw_layers.xml przeplecione z oknami portu. Okno PCP z teksturami testowymi porównane automatycznie ze zrzutem OpenMW 0.51 (pcp shot_check: średnia różnica 12,1, piksele > 40: 7,3 %) |
+| `ui.TextureResource.size` | pole | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json | element.cpp przeniesiony do Lua; widżety Godota (mw_lua_ui.gd) z przycinaniem do rodzica jak MyGUI; warstwy openmw_layers.xml przeplecione z oknami portu. Okno PCP z teksturami testowymi porównane automatycznie ze zrzutem OpenMW 0.51 (pcp shot_check: średnia różnica 12,1, piksele > 40: 7,3 %) |
 | `ui.TextureResourceOptions` | typ | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json | element.cpp przeniesiony do Lua; widżety Godota (mw_lua_ui.gd) z przycinaniem do rodzica jak MyGUI; warstwy openmw_layers.xml przeplecione z oknami portu. Okno PCP z teksturami testowymi porównane automatycznie ze zrzutem OpenMW 0.51 (pcp shot_check: średnia różnica 12,1, piksele > 40: 7,3 %) |
 | `ui.TextureResourceOptions.path` | pole | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json | element.cpp przeniesiony do Lua; widżety Godota (mw_lua_ui.gd) z przycinaniem do rodzica jak MyGUI; warstwy openmw_layers.xml przeplecione z oknami portu. Okno PCP z teksturami testowymi porównane automatycznie ze zrzutem OpenMW 0.51 (pcp shot_check: średnia różnica 12,1, piksele > 40: 7,3 %) |
 | `ui.TextureResourceOptions.offset` | pole | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json | element.cpp przeniesiony do Lua; widżety Godota (mw_lua_ui.gd) z przycinaniem do rodzica jak MyGUI; warstwy openmw_layers.xml przeplecione z oknami portu. Okno PCP z teksturami testowymi porównane automatycznie ze zrzutem OpenMW 0.51 (pcp shot_check: średnia różnica 12,1, piksele > 40: 7,3 %) |
 | `ui.TextureResourceOptions.size` | pole | zgodne | godot/tests/test_lua_builtin.gd, godot/tests/test_lua_pcp.gd, tools/lua_compare/cases/pcp.json | element.cpp przeniesiony do Lua; widżety Godota (mw_lua_ui.gd) z przycinaniem do rodzica jak MyGUI; warstwy openmw_layers.xml przeplecione z oknami portu. Okno PCP z teksturami testowymi porównane automatycznie ze zrzutem OpenMW 0.51 (pcp shot_check: średnia różnica 12,1, piksele > 40: 7,3 %) |
+| `ui.cursor` | funkcja | zgodne | tools/lua_compare/cases/api052.json |  |
+| `ui.CursorResource` | typ | zaimplementowane | godot/tests/test_lua_ui052.gd |  |
+| `ui.CursorResource.name` | pole | zaimplementowane | godot/tests/test_lua_ui052.gd |  |
+| `ui.CursorResource.path` | pole | zaimplementowane | godot/tests/test_lua_ui052.gd |  |
+| `ui.CursorResource.size` | pole | zaimplementowane | godot/tests/test_lua_ui052.gd |  |
+| `ui.CursorResource.hotspot` | pole | zaimplementowane | godot/tests/test_lua_ui052.gd |  |
+| `ui.CursorResource.rotation` | pole | zaimplementowane | godot/tests/test_lua_ui052.gd |  |
+| `ui.CursorResourceOptions` | typ | zaimplementowane | godot/tests/test_lua_ui052.gd |  |
+| `ui.CursorResourceOptions.name` | pole | zaimplementowane | godot/tests/test_lua_ui052.gd |  |
+| `ui.CursorResourceOptions.path` | pole | zaimplementowane | godot/tests/test_lua_ui052.gd |  |
+| `ui.CursorResourceOptions.size` | pole | zaimplementowane | godot/tests/test_lua_ui052.gd |  |
+| `ui.CursorResourceOptions.hotspot` | pole | zaimplementowane | godot/tests/test_lua_ui052.gd |  |
+| `ui.CursorResourceOptions.rotation` | pole | zaimplementowane | godot/tests/test_lua_ui052.gd |  |
 
 ## `openmw.util`
 
@@ -2294,8 +2390,14 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `world.MWScriptFunctions` | typ | zgodne | godot/tests/test_lua_api.gd, tools/lua_compare/cases/coreapi.json |  |
 | `world.MWScriptVariables` | typ | zgodne | godot/tests/test_lua_api.gd, tools/lua_compare/cases/coreapi.json |  |
 | `world.MWScriptFunctions.getLocalScript` | funkcja | zgodne | godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json |  |
+| `world.MWScriptFunctions.runLocalScript` | funkcja | zgodne | godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json |  |
+| `world.MWScriptFunctions.pauseLocalScript` | funkcja | zgodne | godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json |  |
+| `world.MWScriptFunctions.resumeLocalScript` | funkcja | zgodne | godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json |  |
 | `world.MWScriptFunctions.getGlobalVariables` | funkcja | zgodne | godot/tests/test_lua_api.gd, tools/lua_compare/cases/coreapi.json |  |
 | `world.MWScriptFunctions.getGlobalScript` | funkcja | zgodne | godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json |  |
+| `world.MWScriptFunctions.startGlobalScript` | funkcja | zgodne | godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json |  |
+| `world.MWScriptFunctions.stopGlobalScript` | funkcja | zgodne | godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json |  |
+| `world.MWScriptFunctions.runResultScript` | funkcja | zgodne | godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json |  |
 | `world.MWScript` | typ | zgodne | godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json |  |
 | `world.MWScript.recordId` | pole | zgodne | godot/tests/test_lua_types_d.gd, tools/lua_compare/cases/types_d.json |  |
 | `world.MWScript.object` | pole | zgodne | tools/lua_compare/cases/types_d.json | lokalny – obiekt skryptu; globalny – cel StartScript (GlobalScriptDesc::mTarget, także ImplicitRef skryptu lokalnego) |
@@ -2316,7 +2418,9 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `world.pause` | funkcja | zgodne | godot/tests/test_lua_pause.gd, tools/lua_compare/cases/coreapi.json | świat, fizyka, AI, animacje stoją; MWScript i GUI działają (Engine::frame) |
 | `world.unpause` | funkcja | zgodne | godot/tests/test_lua_pause.gd, tools/lua_compare/cases/coreapi.json |  |
 | `world.getPausedTags` | funkcja | zgodne | godot/tests/test_lua_pause.gd, tools/lua_compare/cases/coreapi.json |  |
+| `world.getObjectsInRange` | funkcja | zgodne | tools/lua_compare/cases/api052.json |  |
 | `world.getObjectByFormId` | funkcja | zgodne | tools/lua_compare/cases/types_d.json |  |
+| `world.getObjectsByRecordId` | funkcja | zgodne | tools/lua_compare/cases/api052.json |  |
 | `world.createObject` | funkcja | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
 | `world.createRecord` | funkcja | zgodne | tools/lua_compare/cases/world.json, tools/lua_compare/cases/records.json, tools/lua_compare/cases/drafts.json | wszystkie typy z createRecordDraft (także Spell, Enchantment, NPC, Creature) |
 | `world.vfx` | pole | zgodne | godot/tests/test_lua_combat.gd, tools/lua_compare/cases/coreapi.json | World::spawnEffect/removeEffect (blok B) |

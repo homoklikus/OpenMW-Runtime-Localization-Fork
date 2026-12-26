@@ -1,10 +1,19 @@
 {
-  "name": "constants",
-  "description": "Etap 11B, blok D: wszystkie tabele stałych API Lua (types.*.TYPE/SLOT/SKILL, CONTROL_SWITCH, OFFENSE_TYPE, core.magic.*, core.dialogue, input.*, camera.MODE, self.ATTACK_TYPE, animation.*, nearby.*, storage.LIFE_TIME, debug) – nazwy i wartości w OpenMW 0.51 i porcie.",
-  "mods": [],
-  "probe": "constants_global.lua",
-  "probe_player": "constants_player.lua",
-  "builtin": true,
-  "timeout": 60,
-  "log_absent": ["Can't start", "failed. Lua error"]
+ "name": "constants",
+ "description": "Etap 11B, blok D: wszystkie tabele stałych API Lua (types.*.TYPE/SLOT/SKILL, CONTROL_SWITCH, OFFENSE_TYPE, core.magic.*, core.dialogue, input.*, camera.MODE, self.ATTACK_TYPE, animation.*, nearby.*, storage.LIFE_TIME, debug) – nazwy i wartości w OpenMW 0.51 i porcie.",
+ "mods": [],
+ "probe": "constants_global.lua",
+ "probe_player": "constants_player.lua",
+ "builtin": true,
+ "timeout": 60,
+ "log_absent": [
+  "Can't start",
+  "failed. Lua error"
+ ],
+ "known": {
+  "c_api_rev": {
+   "openmwgodot": 129,
+   "why": "API_REVISION rośnie razem z mechanikami etapu B (OpenMW 0.52: 167)"
+  }
+ }
 }

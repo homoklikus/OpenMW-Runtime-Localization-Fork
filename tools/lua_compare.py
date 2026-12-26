@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Etap 11B: porównanie zachowania API Lua w oryginalnym OpenMW 0.51 i w OpenMWGodot na tych samych danych.
+"""Etap 11B: porównanie zachowania API Lua w oryginalnym OpenMW 0.52 i w OpenMWGodot na tych samych danych.
 
 Dane: samodzielna wtyczka syntetyczna mwg_luacmp.esm (converter/mwconv/synthetic_lua.py: write_luacmp – rasa,
 klasa, gracz, frakcja, przedmioty, NPC, wnętrze „Lua Test Hall”; GMST z wartościami domyślnymi OpenMW-CS) – bez
@@ -377,7 +377,7 @@ def run_omw(work: Path, case: dict, omw: Path, display: int, timeout: float) -> 
     env = dict(os.environ, DISPLAY=f":{display}", XDG_CONFIG_HOME=str(cfg), XDG_DATA_HOME=str(cfg / "data"),
                XDG_RUNTIME_DIR=str(cfg / "run"))
     (cfg / "run").mkdir(mode=0o700, exist_ok=True)
-    rel = omw / "openmw-0.51.0-Linux-64Bit"
+    rel = omw / "openmw-0.52.0-Linux-64Bit"
     if (rel / "ld-omw").is_file():          # tools/openmw-xvfb/setup.sh: nowsze glibc/libstdc++ (Ubuntu 22.04)
         gl = omw / "glibc/usr/lib/x86_64-linux-gnu"
         cmd = [str(rel / "ld-omw"), "--library-path",
@@ -425,7 +425,7 @@ def run_omw(work: Path, case: dict, omw: Path, display: int, timeout: float) -> 
         except subprocess.TimeoutExpired:
             x.kill()
     text = log.read_text(errors="replace")
-    res = {"engine": "openmw-0.51.0", "status": status, **parse(text)}
+    res = {"engine": "openmw-0.52.0", "status": status, **parse(text)}
     (work / f"{case['name']}.omw.json").write_text(json.dumps(res, indent=1, ensure_ascii=False), encoding="utf-8")
     return res
 
@@ -491,6 +491,16 @@ def diff(work: Path, case: dict) -> dict:
     # rekordy sond: porównanie po rodzaju (kolejność wierszy sond GLOBAL/PLAYER może się przeplatać inaczej)
     ra = {r["kind"]: r["data"] for r in a.get("records", [])}
     rb = {r["kind"]: r["data"] for r in b.get("records", [])}
+    for path, why in (case.get("known") or {}).items():
+        # różnica zamierzona, z uzasadnieniem w przypadku; wartość portu musi być dokładnie taka, jak zapisana
+        kind, *keys = path.split(".")
+        want = why["openmwgodot"]
+        if keys:
+            x, y = ra.get(kind), rb.get(kind)
+            if isinstance(x, dict) and isinstance(y, dict) and y.get(keys[0]) == want:
+                y[keys[0]] = x.get(keys[0])
+        elif rb.get(kind) == want and kind in ra:
+            rb[kind] = ra[kind]
     for path, tol in (case.get("tolerance") or {}).items():
         # wartości zmieniające się z czasem (np. regeneracja): "rodzaj.pole.pole" → dopuszczalna różnica; w granicach
         # tolerancji wartość portu zastępowana wartością OpenMW, poza nimi zostaje i jest zgłaszana jako różnica

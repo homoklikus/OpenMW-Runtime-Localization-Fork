@@ -125,6 +125,7 @@ func flag(name: String) -> bool:
 		or OS.get_cmdline_args().has("--" + name)
 
 func _ready() -> void:
+	preload("res://scripts/mw/mw_weather.gd").set_content({})
 	LoadProf.on = arg("load-prof", "0") != "0"
 	_audio_record_start(arg("audio-record"))
 	_phys_steps_fixed = clampi(int(arg("physics-max-steps", "0")), 0, 10)    # 0 – jak OpenMW (calculateStepConfig)
@@ -2610,11 +2611,28 @@ func _touch_object(r: Dictionary) -> void:
 	var node := MWTravel.pick(cam)
 	if node == null or node.has_meta("mw_actor"):
 		return
-	for e in magic.by_range(list, magic.RT_TOUCH):
-		_lock_effect(node, e)
+	_lock_effects(node, magic.by_range(list, magic.RT_TOUCH), combat.player_fighter(), r.get("source", {}), src)
 	var h: float = minf(_half_extents(node).z, _half_extents(player).z) * 2.0 * 0.7 / MWCoords.UNITS_PER_METER
 	magic.explode(list, magic.RT_TOUCH, node.global_position + Vector3(0, h, 0), combat.player_fighter(), {},
 			r.get("source", {}), src, false, node)
+
+## CastSpell::inflict na obiekcie (nie aktorze): Zamknięcie/Otwarcie – skrypt lockable.lua (zdarzenie
+## ApplyMagicEffects drzwi i pojemników, OpenMW 0.52) albo GDScript.
+func _lock_effects(node: Node, list: Array, caster: Dictionary, source: Dictionary, spell := {}) -> void:
+	if node == null or list.is_empty():
+		return
+	if lua_owns("spell_application") and not node.has_meta("mw_actor"):
+		var sid := String(interaction.sid_of(node))
+		if lua_host.runtime.has_local_scripts(lua_host._alias(sid)):
+			var fx: Array = magic.lua_effects(caster, source, list, spell)
+			if not fx.is_empty():
+				mechanic_ran("spell_application", "lua")
+				var d: Dictionary = magic.lua_source(source, caster)
+				d["effects"] = fx
+				lua_host.runtime.apply_magic_effects(lua_host._alias(sid), d)
+			return
+	for e in list:
+		_lock_effect(node, e, caster.get("kind", "") == "player")
 
 ## applyMagicEffect (spelleffects.cpp) dla obiektu: Zamknięcie – gdy poziom < wielkość, zamyka na wielkość;
 ## Otwarcie – unlockAttempted (przestępstwo na rzecz gracza), otwiera przy poziomie ≤ wielkość. Tylko canLock
@@ -2645,9 +2663,10 @@ func _lock_effect(node: Node, e: Dictionary, caster_is_player := true) -> bool:
 					_toast(dialogue.gmst_text("sMagicOpenSuccess", "The lock is open."), 2.0)
 				if audio != null:
 					audio.play("Open Lock")
-		elif audio != null:
+		elif audio != null and interaction.is_locked(node):
 			audio.play("Open Lock Fail")
-	elif lvl < mag:
+	elif lvl < mag or not interaction.is_locked(node):
+		# lockable.lua (0.52): otwarty zamek zamyka się też na niższy poziom
 		state.lock(sid, mag)                      # CellRef::lock (czar nie zamyka drzwi od razu)
 		if caster_is_player:
 			_toast(dialogue.gmst_text("sMagicLockSuccess", "The lock is closed."), 2.0)
@@ -2723,11 +2742,26 @@ func explode_bolt(p: Dictionary, at: Vector3, hit: Dictionary) -> void:
 	# explodeSpell: efekty obszarowe dla aktorów w promieniu obszar × 22 j. od miejsca trafienia (pozycja aktora),
 	# z pominięciem rzucającego i trafionego celu, każdy aktor raz ze wszystkimi efektami, które go objęły
 	var obj: Node = p.get("hit_object")
+	if lua_owns("spell_application"):
+		# ProjectileManager::processHits (0.52): LuaManager::magicProjectileHit → I.Projectiles → spellcasting/global.lua
+		# (nałożenie na cel, model bez obszaru, wybuch); obiekt trafiony albo aktor – hitObject
+		mechanic_ran("spell_application", "lua")
+		var hd: Dictionary = magic.lua_source(p.source, p.att)
+		var vs := ""
+		if not hit.is_empty():
+			vs = "player" if hit.get("kind", "") == "player" else String(hit.get("sid", ""))
+		elif obj != null:
+			vs = String(interaction.sid_of(obj))
+		hd["victim"] = lua_host._alias(vs) if vs != "" else ""
+		hd["pos"] = MWCoords.godot_to_mw(at)
+		var hn: Vector3 = p.get("hit_normal", -(p.get("vel", Vector3.ZERO) as Vector3).normalized())
+		hd["normal"] = MWCoords.godot_to_mw(hn).normalized() if hn != Vector3.ZERO else Vector3.ZERO
+		lua_host.runtime.magic_projectile_hit(hd)
+		return
 	if not hit.is_empty():
 		magic.bolt_hit(p.att, hit, p.source, p.bolt, p.spell)
 	elif obj != null:                          # inflict(obiekt): Otwarcie/Zamknięcie pociskiem na drzwiach i pojemnikach
-		for e in p.bolt:
-			_lock_effect(obj, e, p.att.get("kind", "") == "player")
+		_lock_effects(obj, p.bolt, p.att, p.source, p.spell)
 	explode_spell(p.bolt, 2, at, p.att, hit, p.source, p.spell, false, obj)
 
 ## CastSpell::explodeSpell: list – efekty zasięgu rng_type; at – miejsce (Godot); ignore – cel, który już dostał
@@ -2760,7 +2794,14 @@ func explode_spell(list: Array, rng_type: int, at: Vector3, caster: Dictionary, 
 				if n.has_meta("mw_actor"):
 					targets.append(combat.fighter_of(n))
 				elif n != obj and int(e.get("effect", -1)) in [magic.FX_OPEN, magic.FX_LOCK]:
-					locks.append([n, e])
+					if locks.is_empty() or locks[-1][0] != n:
+						var li := locks.find_custom(func(x): return x[0] == n)
+						if li < 0:
+							locks.append([n, []])
+							li = locks.size() - 1
+						(locks[li][1] as Array).append(e)
+					else:
+						(locks[-1][1] as Array).append(e)
 		for t in targets:
 			var sid := String(t.get("sid", "")) if not t.is_empty() else ""
 			if sid.is_empty() or sid in skip:
@@ -2771,7 +2812,7 @@ func explode_spell(list: Array, rng_type: int, at: Vector3, caster: Dictionary, 
 	for sid in per:
 		magic.bolt_hit(caster, per[sid][0], source, per[sid][1], spell)
 	for l in locks:
-		_lock_effect(l[0], l[1], caster.get("kind", "") == "player")
+		_lock_effects(l[0], l[1], caster, source, spell)
 	# model i dźwięk obszaru (explodeSpell); dźwięk trafienia gra playEffects przy nałożeniu efektu na cel
 	if spell_vfx != null:
 		spell_vfx.explode(list, at)
@@ -4644,7 +4685,8 @@ func drop_item(id: String, count: int, screen = null) -> String:
 	# inaczej dropObjectOnGround – pozycja gracza, wysokość z promienia w dół od 20 j. nad nim
 	var ground: Vector3 = player.global_position
 	var hit := cursor_place_hit(screen) if screen is Vector2 else {}
-	if not hit.is_empty() and _flat(hit):
+	var placed := not hit.is_empty() and _flat(hit)
+	if placed:
 		ground = hit.position
 	else:
 		var at: Vector3 = player.global_position + Vector3(0, 20.0 / MWCoords.UNITS_PER_METER, 0)
@@ -4658,6 +4700,8 @@ func drop_item(id: String, count: int, screen = null) -> String:
 	var sid: String = interaction.drop(id, count, key, MWCoords.godot_to_mw(ground), -player.rotation.y)
 	if scripts != null and not sid.is_empty():
 		scripts.item_dropped(id, sid)            # World::PCDropped: zmienne skryptu z przedmiotem, OnPCDrop = 1
+	if lua_host != null and not sid.is_empty():
+		lua_host.object_dropped(sid, "player", MWCoords.godot_to_mw(ground), -player.rotation.y, placed)
 	return sid
 
 ## RenderingManager::castCameraToViewportRay(kursor, 200 j., bez gracza i aktorów): trafienie {position, normal}
@@ -5347,6 +5391,7 @@ func mark_ref(n: Node, key: String) -> void:
 	preload("res://scripts/mw/mw_water_reflection.gd").mark_submerged(n, cell_water_m(key))
 
 func _load(key: String, do_respawn := true) -> void:
+	loaded_ever[key] = true
 	if do_respawn and not _no_respawn:
 		if respawn == null:
 			respawn = preload("res://scripts/mw/mw_respawn.gd").new()
@@ -5548,8 +5593,8 @@ func _left_hand_shown() -> bool:
 	var w: Dictionary = combat.weapon(combat.player_fighter())
 	return not w.is_empty() and not int(w.rec.get("weapon_type", 0)) in EQ.WEAPON_TWO_HANDED
 
-## World::useTorches: na zewnątrz po zmroku (przed 6:00 i po 20:00 – wschód 6, zachód 18 + 2 h zmierzchu) i bez
-## opadów (pogody z „Using Precip”: deszcz, burza, śnieg, zamieć); we wnętrzach – gdy suma składowych światła
+## World::useTorches: na zewnątrz po zmroku (przed 6:00 i po 20:00 – wschód 6, zachód 18 + 2 h zmierzchu) i przy
+## pogodzie z canUseTorches (bez opadów; burza popiołu – tak); we wnętrzach – gdy suma składowych światła
 ## otoczenia ≤ 201 i spanie nie jest zabronione.
 func use_torches(key := "") -> bool:
 	var k := key if not key.is_empty() else ("" if interior.is_empty() else "int:" + interior.to_lower())
@@ -5561,7 +5606,7 @@ func use_torches(key := "") -> bool:
 			var amb: Array = (c.get("ambient", {}) as Dictionary).get("ambient_rgb", [255, 255, 255])
 			return (int(c.get("flags", 0)) & 0x04) == 0 and int(amb[0]) + int(amb[1]) + int(amb[2]) <= 201
 	var h := float(envr.game_hour)
-	return (h < 6.0 or h > 20.0) and not String(envr.weather) in ["rain", "thunder", "snow", "blizzard"]
+	return (h < 6.0 or h > 20.0) and bool(envr.wm.result.get("torches", true))       # Weather::mUseTorches (0.52)
 
 ## Co sekundę (jak Actors::update): zmiana pory/pogody → NPC biorą albo odkładają pochodnie.
 var _torch_timer := 0.0
@@ -5956,6 +6001,7 @@ func base_ref(sid: String) -> Dictionary:
 func base_ref_cell(sid: String) -> String:
 	return _base_ref_hit(sid)[1]
 
+var loaded_ever := {}          # komórki wczytane w tej grze (CellStore::State_Loaded – Cell.hasBeenLoaded)
 var far_cells := {}            # komórki spoza sceny, których obiekty czytał Lua (GCell:getAll – CellStore::load)
 
 var _base_ref_cache := {}      # sid → [referencja, klucz komórki, lista refs] – ostatnie trafienie
@@ -6398,6 +6444,7 @@ func saving_allowed() -> bool:
 
 ## StateManager::cleanup – stan gry wyczyszczony przed nową grą / wczytaniem.
 func cleanup() -> void:
+	loaded_ever.clear()
 	for key in loaded.keys():
 		events.cell_unloaded.emit(key)
 		loaded[key].free()
@@ -6684,7 +6731,8 @@ func _seed_rngs() -> void:
 			if r is RandomNumberGenerator:
 				r.seed = hash("%s|%s|%s" % [n, p.name, k])
 
-func new_game() -> void:
+## bypass – StateManager::newGame(true): bez tworzenia postaci i filmu, CharGenState = −1 (menu.newGame({bypass = true})).
+func new_game(bypass := false) -> void:
 	custom_markers.version += 1
 	var from_menu := game_state == "nogame"
 	cleanup()
@@ -6711,7 +6759,11 @@ func new_game() -> void:
 		look_diag.mark("state")
 	player.velocity = Vector3.ZERO
 	_update_streaming(true)
-	if scripts != null and _scripted_chargen_wanted_menu():
+	if bypass:
+		if scripts != null:
+			scripts.set_global("chargenstate", -1.0)
+			scripts.start_new_game()
+	elif scripts != null and _scripted_chargen_wanted_menu():
 		_start_scripted_chargen()
 	else:
 		if scripts != null:
@@ -6729,7 +6781,7 @@ func new_game() -> void:
 	if loading != null:
 		loading.loading_off()
 	startup_log.append("new_game" + (" (z menu)" if from_menu else ""))
-	var intro := fallback("Movies_New_Game")
+	var intro := fallback("Movies_New_Game") if not bypass else ""
 	startup_log.append("new_game_video:" + intro)
 	if not intro.is_empty():
 		if music != null:

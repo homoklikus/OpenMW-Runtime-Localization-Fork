@@ -19,6 +19,9 @@ return {
         onPlayerAdded = function(p) state.playerAdded = state.playerAdded + 1; log('playeradded', p.recordId) end,
         onActorActive = function(a) state.actorActive = state.actorActive + 1 end,
         onObjectActive = function(o) state.objectActive = state.objectActive + 1 end,
+        -- 0.52
+        onDropped = function(o, actor, pos, rot) log('dropped', o.recordId .. ' ' .. actor.recordId .. ' ' .. tostring(pos.z < 1e9) .. ' ' .. type(rot.apply)) end,
+        onPlaced = function(o, actor) log('placed', o.recordId .. ' ' .. actor.recordId) end,
         onActivate = function(o, actor) log('activate', o.recordId .. ' ' .. actor.recordId) end,
         onUpdate = function(dt)
             frame = frame + 1

@@ -1,5 +1,5 @@
 {
- "_opis": "Etap 11B: wbudowane skrypty OpenMW 0.51 (files/data + files/data-mw) włączane w porcie. Skrypt włączony tylko wtedy, gdy wszystkie jego zależności (pakiety, interfejsy, zdarzenia silnika) działają naprawdę; pozostałe – z powodem. Kolejność i konteksty z builtin.omwscripts.",
+ "_opis": "Etap 11B: wbudowane skrypty OpenMW 0.52 (files/data + files/data-mw) włączane w porcie. Skrypt włączony tylko wtedy, gdy wszystkie jego zależności (pakiety, interfejsy, zdarzenia silnika) działają naprawdę; pozostałe – z powodem. Kolejność i konteksty z builtin.omwscripts.",
  "enabled": {
   "scripts/omw/mwui/init.lua": "openmw.ui (renderer widżetów w Godocie), openmw_aux.ui, util – szablony I.MWUI",
   "scripts/omw/settings/menu.lua": "I.Settings (MENU): storage, menu, ui, async; strony ustawień w oknie Opcje → Skrypty",
@@ -31,12 +31,21 @@
   "scripts/omw/mechanics/animationcontroller.lua": "I.AnimationController: self:_enableLuaAnimations – CharacterController::playBlendedAnimation portu (main.char_play: broń, czary, trafienia, blok, powalenie, ataki stworzeń, animacje kolejki) przez _onPlayAnimation, klucze tekstowe (_onAnimationTextKey) i koniec animacji (_onAnimationEnded) z warstw MWAnimLayers, zdarzenie AddVfx",
   "scripts/omw/mechanics/actorcontroller.lua": "zdarzenia aktora ModifyStat, PlaySound3d, BreakInvisibility, Unequip (statystyki, dźwięk 3D, activeEffects:remove, setEquipment)",
   "scripts/omw/mechanics/globalcontroller.lua": "zdarzenia globalne SpawnVfx (world.vfx.spawn), PlaySound3d, ConsumeItem, Lock/Unlock (Lockable.lock/unlock), ModifyItemCondition (Item.itemData.condition)",
-  "scripts/omw/combat/interface.lua": "I.Combat (onHit, handlery, ATTACK_TYPES) – zdarzenie Hit z LuaManager::onHit (mw_combat.gd: trafienie wręcz i pociskiem)",
-  "scripts/omw/combat/local.lua": "pancerz, trudność, dźwięki trafienia/chybienia, krew, rozwój pancerza – zastępuje część MWCombat.on_hit; obrażenia stosuje Actor._onHit → MWCombat.apply_hit (Class::onHit) – mechanika „combat”",
-  "scripts/omw/combat/global.lua": "grupa ustawień SettingsOMWCombat (globalna) – czyta ją combat/local.lua",
-  "scripts/omw/combat/menu.lua": "strona ustawień walki (OMWCombat) w oknie opcji",
+  "scripts/omw/combat/local.lua": "pancerz, trudność, dźwięki, krew, powalenie/zachwianie, głos bólu – zastępuje część MWCombat.on_hit; obrażenia stosuje Actor._onHit (Class::onHit) – mechanika „combat_hit”",
+  "scripts/omw/combat/global.lua": "grupa ustawień SettingsOMWCombat i I.Combat (GLOBAL)",
   "scripts/omw/cellhandlers.lua": "onNewExterior (WorldModel::getOrCreateExterior – komórka zewnętrzna spoza danych przy wejściu do siatki, main._lua_new_exterior), types.LevelledCreature (getLevelledItem), world.createObject + teleport do utworzonej komórki – ryby z listy h2o_all_lev-2",
-  "scripts/omw/esmfallbacks.lua": "kontekst LOAD (openmw.content: statics/doors, gameSettings z getFallbacks, magicEffects._getGMSTs) przy starcie – zastępuje warstwy GMST GDScript (mechanika „esm_fallbacks”)"
+  "scripts/omw/esmfallbacks.lua": "kontekst LOAD (openmw.content: statics/doors, gameSettings z getFallbacks, magicEffects._getGMSTs) przy starcie – zastępuje warstwy GMST GDScript (mechanika „esm_fallbacks”)",
+  "scripts/omw/combat/interface_local.lua": "I.Combat aktora (onHit, handlery, applyStagger) – zdarzenie Hit z LuaManager::onHit (mw_combat.gd)",
+  "scripts/omw/combat/interface_global.lua": "I.Combat dla skryptów globalnych",
+  "scripts/omw/combat/settingspage.lua": "strona ustawień walki (OMWCombat) w oknie opcji",
+  "scripts/omw/spellcasting/interface_local.lua": "I.SpellCasting aktora: zdarzenie ApplyMagicEffects",
+  "scripts/omw/spellcasting/interface_global.lua": "I.SpellCasting dla skryptów globalnych",
+  "scripts/omw/spellcasting/local.lua": "nakładanie efektów (activeSpells:add) i efekty wizualne trafienia – mechanika „spell_application”",
+  "scripts/omw/spellcasting/lockable.lua": "zamek/otwarcie i efekty na drzwiach i pojemnikach",
+  "scripts/omw/spellcasting/global.lua": "trafienie pocisku magicznego, wybuch obszarowy (world.getObjectsInRange)",
+  "scripts/omw/mechanics/projectiles.lua": "I.Projectiles: _onProjectileHit z MWMagic (pocisk magiczny)",
+  "scripts/omw/weather.lua": "kierunek burzy popiołu i zarazy – mechanika „storm_direction”",
+  "scripts/omw/cursors.lua": "rejestracja kursorów silnika (ui.cursor)"
  },
  "blocked": {}
 }

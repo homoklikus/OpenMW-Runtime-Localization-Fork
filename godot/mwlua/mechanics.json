@@ -1,5 +1,5 @@
 {
- "_opis": "Etap 11B: podział odpowiedzialności GDScript ↔ wbudowane skrypty Lua OpenMW 0.51. Każda mechanika ma jednego właściciela w danej konfiguracji. Tryby: replace – w OpenMW mechanikę wykonuje skrypt Lua; gdy wszystkie skrypty z lua_scripts są włączone (środowisko Lua aktywne), port wykonuje ją w Lua, a implementacja GDScript jest wyłączona; bez środowiska Lua (gra bez modów Lua) – GDScript, zgodny z tym skryptem (porównania tools/lua_compare). hook – w OpenMW mechanika jest w C++, a skrypt Lua dostaje zdarzenia/handlery (może zablokować domyślne działanie): wykonuje GDScript, Lua tylko przez punkty zaczepienia w tym samym miejscu co OpenMW. gdscript – w OpenMW wyłącznie C++ (bez odpowiednika Lua). Środowisko Lua z modami zawsze ładuje wbudowane skrypty (jak OpenMW), więc właściciel nie zależy od zestawu modów. Sprawdzenie: godot/tests/test_mechanics_owner.gd.",
+ "_opis": "Etap 11B: podział odpowiedzialności GDScript ↔ wbudowane skrypty Lua OpenMW 0.52. Każda mechanika ma jednego właściciela w danej konfiguracji. Tryby: replace – w OpenMW mechanikę wykonuje skrypt Lua; gdy wszystkie skrypty z lua_scripts są włączone (środowisko Lua aktywne), port wykonuje ją w Lua, a implementacja GDScript jest wyłączona; bez środowiska Lua (gra bez modów Lua) – GDScript, zgodny z tym skryptem (porównania tools/lua_compare). hook – w OpenMW mechanika jest w C++, a skrypt Lua dostaje zdarzenia/handlery (może zablokować domyślne działanie): wykonuje GDScript, Lua tylko przez punkty zaczepienia w tym samym miejscu co OpenMW. gdscript – w OpenMW wyłącznie C++ (bez odpowiednika Lua). Środowisko Lua z modami zawsze ładuje wbudowane skrypty (jak OpenMW), więc właściciel nie zależy od zestawu modów. Sprawdzenie: godot/tests/test_mechanics_owner.gd.",
  "mechanics": {
   "ui_modes": {
    "mode": "replace",
@@ -89,9 +89,10 @@
    "mode": "replace",
    "lua_scripts": [
     "scripts/omw/combat/local.lua",
-    "scripts/omw/combat/interface.lua",
+    "scripts/omw/combat/interface_local.lua",
+    "scripts/omw/combat/interface_global.lua",
     "scripts/omw/combat/global.lua",
-    "scripts/omw/combat/menu.lua"
+    "scripts/omw/combat/settingspage.lua"
    ],
    "openmw": "files/data/scripts/omw/combat/local.lua (onHit: obrażenia, pancerz, blok, dźwięki, I.Combat)",
    "gdscript": "scripts/mw/mw_combat.gd on_hit: pancerz, trudność, dźwięki, rozwój pancerza (Class::onHit – apply_hit – zawsze GDScript)"
@@ -186,6 +187,35 @@
    "lua_scripts": [],
    "openmw": "C++ interpreter MWScript",
    "gdscript": "scripts/mw/mw_script_host.gd"
+  },
+  "storm_direction": {
+   "mode": "replace",
+   "lua_scripts": [
+    "scripts/omw/weather.lua"
+   ],
+   "openmw": "files/data-mw/scripts/omw/weather.lua (Weather.stormDirection popiołu i zarazy)",
+   "gdscript": "scripts/mw/mw_environment.gd storm_direction"
+  },
+  "spell_application": {
+   "mode": "replace",
+   "lua_scripts": [
+    "scripts/omw/spellcasting/interface_local.lua",
+    "scripts/omw/spellcasting/interface_global.lua",
+    "scripts/omw/spellcasting/local.lua",
+    "scripts/omw/spellcasting/lockable.lua",
+    "scripts/omw/spellcasting/global.lua",
+    "scripts/omw/mechanics/projectiles.lua"
+   ],
+   "openmw": "files/data-mw/scripts/omw/spellcasting (nakładanie efektów na cel, trafienie i wybuch pocisku, efekty trafienia)",
+   "gdscript": "scripts/mw/mw_magic.gd (inflict, wybuch, dźwięki i efekty trafienia)"
+  },
+  "cursors": {
+   "mode": "hook",
+   "lua_scripts": [
+    "scripts/omw/cursors.lua"
+   ],
+   "openmw": "files/data/scripts/omw/cursors.lua (rejestr kursorów gry w openmw.ui)",
+   "gdscript": "scripts/mw/mw_cursor.gd – obrazy kursorów silnika; skrypt tylko dokłada nazwane kursory dla ui.setCursor i widżetów"
   }
  }
 }

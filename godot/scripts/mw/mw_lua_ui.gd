@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## Etap 11B: renderer elementów openmw.ui w Godocie.
 ##
-## Przeniesienie components/lua_ui OpenMW 0.51 (widget.cpp, flex.cpp, container.cpp, text.cpp, textedit.cpp,
+## Przeniesienie components/lua_ui OpenMW 0.52 (widget.cpp, flex.cpp, container.cpp, text.cpp, textedit.cpp,
 ## image.cpp, window.cpp, layers.cpp): drzewo WidgetExtension z dziećmi i dziećmi szablonu, gniazdo („slot”),
 ## właściwości (props → właściwości szablonu → wartość domyślna), współrzędne (position/size + relativePosition/
 ## relativeSize × rozmiar rodzica − anchor × rozmiar; wymuszone przez Flex), LuaFlex (grow, stretch, align,
@@ -67,6 +67,34 @@ class Ext:
 	var move_resize := Rect2i()            # Window
 	var change_scale := Rect2i()
 	var prev_mouse := Vector2i.ZERO
+	# 0.52: marginesy treści (padding: lewy, górny, prawy, dolny) i kursor widżetu
+	var pad := [0, 0, 0, 0]
+	var content: Control = null            # mContentWidget – tylko przy marginesach (przesuwa i przycina dzieci)
+	var cursor := ""
+
+	func content_offset() -> Vector2i:
+		return Vector2i(pad[0], pad[1])
+
+	func content_size() -> Vector2i:
+		return pad_size(calculate_size())
+
+	func pad_size(s: Vector2i) -> Vector2i:
+		return Vector2i(maxi(0, s.x - pad[0] - pad[2]), maxi(0, s.y - pad[1] - pad[3]))
+
+	func has_pad() -> bool:
+		return pad[0] != 0 or pad[1] != 0 or pad[2] != 0 or pad[3] != 0
+
+	## Rodzic dzieci układu (nie szablonu).
+	func child_host() -> Control:
+		if not has_pad():
+			return control
+		if content == null:
+			content = Control.new()
+			content.name = "Content"
+			content.clip_contents = true
+			content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			control.add_child(content)
+		return content
 
 	func prop(n: String, def):
 		if props.has(n) and props[n] != null:
@@ -91,6 +119,14 @@ class Ext:
 		anchor = r.vec(prop("anchor", null), Vector2.ZERO)
 		visible_prop = bool(prop("visible", true))
 		control.modulate.a = float(prop("alpha", 1.0))
+		control.mouse_filter = Control.MOUSE_FILTER_IGNORE if bool(prop("ignorePointerEvents", false)) else Control.MOUSE_FILTER_STOP
+		if edit != null:
+			edit.mouse_filter = control.mouse_filter
+		cursor = String(prop("_cursor", ""))
+		var pv = prop("padding", null)
+		pad = [0, 0, 0, 0]
+		if pv is Dictionary and pv.get("__vec4") is Array:
+			pad = (pv.__vec4 as Array).map(func(x): return int(x))
 		match type:
 			"Text":
 				r.style_label(label, self)
@@ -174,8 +210,8 @@ class Ext:
 				var ml := bool(prop("multiline", false))
 				if (ro or not ml) and bool(prop("autoSize", false)):
 					var font_h := int(prop("textSize", 10))
-					var th: int = r.text_size_edit(edit, sz2.x).y if ml else font_h
-					sz2.y = maxi(sz2.y, th)
+					var th: int = r.text_size_edit(edit, pad_size(sz2).x).y if ml else font_h
+					sz2.y = maxi(sz2.y, th + pad[1] + pad[3])
 				return sz2
 		return base_size()
 
@@ -202,7 +238,7 @@ class Ext:
 					else:
 						sz.y = 0
 				return sz
-		return slot.coord.size if slot != self else coord.size
+		return slot.pad_size(slot.coord.size)
 
 	func template_scaling_size() -> Vector2i:
 		if type == "Container":
@@ -240,11 +276,14 @@ class Ext:
 		control.position = Vector2(coord.position)
 		control.size = Vector2(coord.size)
 		if edit != null:
-			edit.position = Vector2.ZERO
-			edit.size = Vector2(coord.size)
+			edit.position = Vector2(content_offset())
+			edit.size = Vector2(pad_size(coord.size))
 		if label != null and type == "Text":
-			label.position = Vector2.ZERO
-			label.size = Vector2(coord.size)
+			label.position = Vector2(content_offset())
+			label.size = Vector2(pad_size(coord.size))
+		if content != null:
+			content.position = Vector2(content_offset())
+			content.size = Vector2(pad_size(coord.size))
 		for w in template_children:
 			changed = w.update_coord() or changed
 		for w in children:
@@ -253,52 +292,72 @@ class Ext:
 			r.layout_image(self)
 		return changed
 
-	# LuaFlex::updateChildren
+	# LuaFlex::updateChildren (0.52: odstęp „gap”, zawijanie „wrap” przy stałym rozmiarze)
 	func update_flex_children() -> bool:
 		var changed := false
-		var horizontal := bool(prop("horizontal", false))
-		var total_grow := 0.0
+		var h := bool(prop("horizontal", false))
+		var auto := bool(prop("autoSize", true))
+		var gap := int(prop("gap", 0))
+		var wrap := bool(prop("wrap", false))
+		var a := 0 if h else 1                      # oś główna / poprzeczna
+		var b := 1 - a
 		var cs := Vector2i.ZERO
-		for w in children:
-			w.clear_forced()
-			var s: Vector2i = w.calculate_size()
-			if horizontal:
-				cs.x += s.x
-				cs.y = maxi(cs.y, s.y)
-			else:
-				cs.y += s.y
-				cs.x = maxi(cs.x, s.x)
-			total_grow += maxf(0.0, float(w.ext_value("grow", 0.0)))
-		children_size = cs
-		var flex_size := calculate_size()
-		var grow_size := 0
-		var grow_factor := 0.0
-		var prim := func(v: Vector2i) -> int: return v.x if horizontal else v.y
-		if total_grow > 0:
-			grow_size = prim.call(flex_size) - prim.call(cs)
-			grow_factor = grow_size / total_grow
+		if auto:
+			var first := true
+			for w in children:
+				w.clear_forced()
+				var s: Vector2i = w.calculate_size()
+				cs[a] += s[a] + (0 if first else gap)
+				cs[b] = maxi(cs[b], s[b])
+				first = false
+			children_size = cs
+		var fs := calculate_size()
 		var align := MWLuaUiAlign.name_of(prop("align", 0))
 		var arrange := MWLuaUiAlign.name_of(prop("arrange", 0))
-		var p_pos := RendererUtil.align_size(prim.call(flex_size) - grow_size, prim.call(cs), align)
-		for w in children:
-			var s: Vector2i = w.calculate_size()
-			var stretch := clampf(float(w.ext_value("stretch", 0.0)), 0.0, 1.0)
-			var g := int(grow_factor * maxf(0.0, float(w.ext_value("grow", 0.0))))
-			var pos := Vector2i.ZERO
-			if horizontal:
-				s.x += g
-				s.y = maxi(s.y, int(stretch * flex_size.y))
-				pos = Vector2i(p_pos, RendererUtil.align_size(flex_size.y, s.y, arrange))
-				p_pos += s.x
-			else:
-				s.y += g
-				s.x = maxi(s.x, int(stretch * flex_size.x))
-				pos = Vector2i(RendererUtil.align_size(flex_size.x, s.x, arrange), p_pos)
-				p_pos += s.y
-			w.force_pos = true
-			w.force_size = true
-			w.forced = Rect2i(pos, s)
-			changed = w.update_coord() or changed
+		var cross := 0
+		var i := 0
+		while i < children.size():
+			var start := i
+			var used := 0
+			var left: int = fs[a]
+			var track := 0
+			var total_grow := 0.0
+			while i < children.size():
+				var w: Ext = children[i]
+				w.clear_forced()
+				var s: Vector2i = w.calculate_size()
+				var add: int = s[a] + (gap if i > start else 0)
+				if not auto and wrap and i > start and left < add:
+					break
+				used += add
+				left -= add
+				track = maxi(s[b], track)
+				total_grow += maxf(0.0, float(w.ext_value("grow", 0.0)))
+				i += 1
+			left = maxi(0, left)
+			var total_left := left
+			var at := RendererUtil.align_size(fs[a], used + (total_left if total_grow > 0.0 else 0), align)
+			var target: int = track if wrap else fs[b]
+			for k in range(start, i):
+				var w: Ext = children[k]
+				var s: Vector2i = w.calculate_size()
+				var g := maxf(0.0, float(w.ext_value("grow", 0.0)))
+				if g > 0.0:
+					var px := clampi(roundi(g / total_grow * total_left), 0, left)
+					s[a] += px
+					left -= px
+				var stretch := clampf(float(w.ext_value("stretch", 0.0)), 0.0, 1.0)
+				s[b] = maxi(s[b], clampi(roundi(stretch * target), 0, target))
+				var pos := Vector2i.ZERO
+				pos[a] = at
+				at += s[a] + gap
+				pos[b] = cross + RendererUtil.align_size(target, s[b], arrange)
+				w.force_pos = true
+				w.force_size = true
+				w.forced = Rect2i(pos, s)
+				changed = w.update_coord() or changed
+			cross += track + gap
+		children_size = cs
 		return changed
 
 	# LuaContainer::updateSizeToFit
@@ -484,7 +543,8 @@ func _root_of(e: Ext) -> Ext:
 	return r
 
 func _set_interactive(e: Ext, on: bool) -> void:
-	e.control.mouse_filter = Control.MOUSE_FILTER_STOP if on else Control.MOUSE_FILTER_IGNORE
+	e.control.mouse_filter = Control.MOUSE_FILTER_STOP if on and not bool(e.prop("ignorePointerEvents", false)) \
+			else Control.MOUSE_FILTER_IGNORE
 	if e.label != null:
 		e.label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for c in e.children + e.template_children:
@@ -616,7 +676,7 @@ func _build(node: Dictionary, _is_root: bool) -> Ext:
 		ce.parent = e
 		ce.template_child = false
 		e.children.append(ce)
-		e.slot.control.add_child(ce.control)
+		e.slot.child_host().add_child(ce.control)
 	e.update_children()
 	e.update_coord()                       # updateWidget: ext->updateCoord() każdego węzła (od liści)
 	_connect_events(e)
@@ -730,8 +790,8 @@ func style_image(e: Ext) -> void:
 ## LuaTileRect: kafelkowanie w poziomie/pionie wg rozmiaru atlasu, bez kafelkowania – rozciągnięcie
 func layout_image(e: Ext) -> void:
 	var tr: TextureRect = e.control.get_meta("image")
-	tr.position = Vector2.ZERO
-	tr.size = Vector2(e.coord.size)
+	tr.position = Vector2(e.content_offset())
+	tr.size = Vector2(e.pad_size(e.coord.size))
 	var th := bool(tr.get_meta("tileH", false))
 	var tv := bool(tr.get_meta("tileV", false))
 	tr.stretch_mode = TextureRect.STRETCH_TILE if (th or tv) else TextureRect.STRETCH_SCALE
@@ -788,11 +848,43 @@ var _press_target: Ext = null
 func _connect_events(e: Ext) -> void:
 	var target: Control = e.edit if e.edit != null else e.control
 	target.gui_input.connect(func(ev: InputEvent): _on_input(e, ev))
-	target.mouse_entered.connect(func(): _propagate(e, "focusGain", null))
-	target.mouse_exited.connect(func(): _propagate(e, "focusLoss", null))
+	target.mouse_entered.connect(func():
+		_hovered = e
+		_update_cursor()
+		# MyGUI InputManager::injectMouseMove (0.52 – jedno wstrzyknięcie na ruch): nowy widżet dostaje najpierw ruch,
+		# potem fokus; ruch z tej samej klatki nie powtarza się
+		_propagate(e, "mouseMove", _mouse_arg(e, e.control.get_global_mouse_position(), _held_button()))
+		_entered = [e, Engine.get_process_frames()]
+		_propagate(e, "focusGain", null))
+	target.mouse_exited.connect(func():
+		if _hovered == e:
+			_hovered = null
+			_update_cursor()
+		_propagate(e, "focusLoss", null))
 	if e.edit != null:
 		e.edit.focus_entered.connect(func(): _propagate(e, "focusGain", null))
 		e.edit.focus_exited.connect(func(): _propagate(e, "focusLoss", null))
+
+## Kursor widżetu pod wskaźnikiem (WidgetExtension::updateCursor: własny albo odziedziczony po rodzicu).
+var _hovered: Ext = null
+func _update_cursor() -> void:
+	var w := _hovered
+	while w != null and w.cursor.is_empty():
+		w = w.parent
+	MWCursorScript.set_widget(w.cursor if w != null else "")
+const MWCursorScript := preload("res://scripts/mw/mw_cursor.gd")
+
+## Elementy główne kontekstu od najniższej warstwy, w warstwie w kolejności rysowania (getElements).
+func element_order(layer_name: String) -> Array:
+	var out := []
+	for l in layers:
+		if not layer_name.is_empty() and String(l.name) != layer_name:
+			continue
+		for c in (l.node as Control).get_children():
+			for id in elements:
+				if elements[id].control == c:
+					out.append(id)
+	return out
 
 func _mouse_arg(e: Ext, pos: Vector2, button: int) -> Dictionary:
 	var abs := Vector2(e.control.get_global_rect().position)
@@ -801,13 +893,24 @@ func _mouse_arg(e: Ext, pos: Vector2, button: int) -> Dictionary:
 		d["button"] = button
 	return d
 
+var _entered := []                     # [widżet, klatka] wejścia wskaźnika
+static func _held_button() -> int:
+	return 1 if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) else (3 if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 0)
+
 func _on_input(e: Ext, ev: InputEvent) -> void:
 	if ev is InputEventMouseButton:
 		var mb := ev as InputEventMouseButton
+		var gp := mb.global_position
+		if mb.button_index >= MOUSE_BUTTON_WHEEL_UP and mb.button_index <= MOUSE_BUTTON_WHEEL_RIGHT:
+			if mb.pressed:                        # dispatchMouseWheel (0.52)
+				var f := mb.factor if mb.factor != 0.0 else 1.0
+				var dl: Array = {MOUSE_BUTTON_WHEEL_UP: [0.0, f], MOUSE_BUTTON_WHEEL_DOWN: [0.0, -f], MOUSE_BUTTON_WHEEL_LEFT: [-f, 0.0],
+					MOUSE_BUTTON_WHEEL_RIGHT: [f, 0.0]}[mb.button_index]
+				_propagate(e, "mouseWheel", {"position": [gp.x, gp.y], "delta": dl})
+			return
 		var b := MWSdlKeys.sdl_mouse_button(mb.button_index)
 		if b == 0:
 			return
-		var gp := mb.global_position
 		if mb.pressed:
 			_press_target = e
 			_propagate(e, "mousePress", _mouse_arg(e, gp, b))
@@ -821,6 +924,9 @@ func _on_input(e: Ext, ev: InputEvent) -> void:
 		e.control.accept_event()
 	elif ev is InputEventMouseMotion:
 		var mm := ev as InputEventMouseMotion
+		if _entered.size() == 2 and _entered[0] == e and int(_entered[1]) == Engine.get_process_frames():
+			_entered = []
+			return
 		var b := 1 if (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0 else (3 if (mm.button_mask & MOUSE_BUTTON_MASK_RIGHT) != 0 else 0)
 		_propagate(e, "mouseMove", _mouse_arg(e, mm.global_position, b))
 	elif ev is InputEventKey:

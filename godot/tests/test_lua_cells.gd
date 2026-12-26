@@ -87,11 +87,11 @@ func _run() -> void:
 		"records: #, ipairs, [id] (%s)" % [n_recs])
 	check(GS("local T=require('openmw.types'); local r=T.LevelledCreature.record('mwg_lev_nested'); local s={}; for i=1,40 do s[r:getRandomId(10)]=true end; return tostring(s['synth_creature']) .. '|' .. tostring(s[''])") \
 		== "true|nil", "getRandomId: lista zagnieżdżona rozwijana, AllLevels")
-	check(GS("local T=require('openmw.types'); return T.LevelledCreature.record('h2o_all_lev-2'):getRandomId(0)") == "", "getRandomId: poziom poniżej listy → ''")
-	check(GS("local T=require('openmw.types'); local r=T.LevelledCreature.record('mwg_lev_none'); for i=1,20 do if r:getRandomId(10) ~= '' then return false end end; return true") == true,
-		"getRandomId: chanceNone 100 → ''")
-	check(GS("local T=require('openmw.types'); local r=T.LevelledCreature.record('mwg_lev_high'); for i=1,20 do if r:getRandomId(5) ~= '' then return false end end; return true") == true,
-		"getRandomId: nieistniejący rekord na najwyższym poziomie → ''")
+	check(GS("local T=require('openmw.types'); return T.LevelledCreature.record('h2o_all_lev-2'):getRandomId(0) == nil") == true, "getRandomId: poziom poniżej listy → nil (0.52)")
+	check(GS("local T=require('openmw.types'); local r=T.LevelledCreature.record('mwg_lev_none'); for i=1,20 do if r:getRandomId(10) ~= nil then return false end end; return true") == true,
+		"getRandomId: chanceNone 100 → nil")
+	check(GS("local T=require('openmw.types'); local r=T.LevelledCreature.record('mwg_lev_high'); for i=1,20 do if r:getRandomId(5) ~= nil then return false end end; return true") == true,
+		"getRandomId: nieistniejący rekord na najwyższym poziomie → nil")
 	check(GS("local T=require('openmw.types'); return T.LevelledCreature.record('mwg_lev_high'):getRandomId(2)") == "synth_creature", "getRandomId: najwyższy poziom ≤ poziomu")
 	var gerr = GS("local T=require('openmw.types'); return T.LevelledCreature.record('mwg_lev_high').getRandomId(nil, 2)")
 	check(gerr is Dictionary and String(gerr.get("__error", "")).contains("ESM3_CreatureLevelledList expected"), "getRandomId(nil) – błąd (%s)" % [gerr])

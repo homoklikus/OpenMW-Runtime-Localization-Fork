@@ -26,6 +26,8 @@ local function strictReadOnly(t) return native.makeStrictReadOnly(t) end
 local moduleCtx = { native = native, host = host, util = util, objectId = objectId, objectKind = objectKind,
     isObject = isObject, K_GLOBAL = K_GLOBAL, K_LOCAL = K_LOCAL, K_SELF = K_SELF, readOnly = readOnly,
     strictReadOnly = strictReadOnly }
+moduleCtx.dialInfoRaw = setmetatable({}, { __mode = 'k' }) -- odpowiedź rozmowy (rekord Lua) → { temat, numer }
+moduleCtx.newObject = newObject
 local function loadModule(name)
     local f = native.loadInternal(name)
     return f(moduleCtx)
@@ -64,6 +66,8 @@ moduleCtx.names = { customEffectIndex = customEffectIndex, MAGIC_EFFECT_NAMES = 
 local recordsM = loadModule('mwport.records')
 local coreMagicPkg
 moduleCtx.records = recordsM
+moduleCtx.structs = loadModule('mwport.content_structs')
+moduleCtx.weatherContent = function(validateId) return loadModule('mwport.weather').content(validateId) end
 local contentM = loadModule('mwport.content')
 -- magazyn rekordów tylko do odczytu (addRecordFunctionBinding: records – #, [i], [id], ipairs/pairs; record(id))
 local function luaRecordStore(tname, keyOf, luaIdOf)
@@ -317,6 +321,15 @@ local ownerMeta = {
     __metatable = false,
 }
 objGetters.owner = function(o) return setmetatable({ o }, ownerMeta) end
+
+objGetters.saveState = function(o) return host('obj.saveState', objectId(o)) == true end
+objMethods.setSaveState = function(o, save) host('obj.setSaveState', objectId(o), save and true or false) end
+globalOnly.setSaveState = true
+-- sol: metadane usertype (scripts/omw/combat/common.lua sprawdza rec.__type.name)
+objGetters.__type = function(o)
+    local k = objectKind(o)
+    return { name = k == K_GLOBAL and 'MWLua::GObject' or k == K_SELF and 'MWLua::SelfObject' or 'MWLua::LObject' }
+end
 
 objMethods.isValid = function(o) return host('obj.exists', objectId(o)) end
 -- objectbindings.cpp getBoundingBox: RenderingManager::getCullSafeBoundingBox – AABB świata węzła obiektu
@@ -699,6 +712,7 @@ local cellGetters = {
         if c.__info.isExterior then return -1 end
         return c.__info.waterLevel
     end,
+    hasBeenLoaded = function(c) return host('cell.hasBeenLoaded', rawget(c, '__cellId')) == true end,
     hasSky = function(c) return c.__info.hasSky end,
     -- translateCellName: port nie wczytuje plików .cel (lokalizacje nazw komórek) – nazwa z rekordu
     displayName = function(c) return c.__info.name end,
@@ -929,7 +943,7 @@ end
 local REC_CODE = { NPC = 'NPC_', Creature = 'CREA', Armor = 'ARMO', Book = 'BOOK', Clothing = 'CLOT', Ingredient = 'INGR',
     Light = 'LIGH', Miscellaneous = 'MISC', Potion = 'ALCH', Weapon = 'WEAP', Apparatus = 'APPA', Lockpick = 'LOCK',
     Probe = 'PROB', Repair = 'REPA', Container = 'CONT', Door = 'DOOR', Activator = 'ACTI', Static = 'STAT',
-    LevelledCreature = 'LEVC' }
+    LevelledCreature = 'LEVC', BodyPart = 'BODY' }
 local function checkRecordType(tname, o)
     local i = sinfo(o)
     if not ancestorsOf(i.type)[tname] then
@@ -946,7 +960,7 @@ end
 -- typy z createRecordDraft/world.createRecord (worldbindings.cpp) obsługiwane przez records.lua
 local CREATABLE = { Activator = true, Book = true, Door = true, Light = true, Miscellaneous = true, Potion = true,
     Probe = true, Static = true, Spell = true, Enchantment = true, Weapon = true, Armor = true, Clothing = true,
-    Container = true }
+    Container = true, Ingredient = true }
 -- types/npc.cpp tableToNPC, types/creature.cpp tableToCreature: pola tabeli szkicu (rodzaj konwersji sol)
 local ACTOR_DRAFT_FIELDS = {
     NPC = { name = 's', model = 'path', mwscript = 's', race = 's', class = 's', head = 's', hair = 's',
@@ -1318,16 +1332,26 @@ local function makeActorFunctions(T)
             local opts = { id = options.id, name = options.name, stackable = options.stackable == true,
                 ignoreReflect = options.ignoreReflect == true, ignoreSpellAbsorption = options.ignoreSpellAbsorption == true,
                 ignoreResistances = options.ignoreResistances == true, quiet = options.quiet == true, effects = {} }
-            for _, v in ipairs(options.effects or {}) do
-                if type(v) ~= 'number' then
-                    error("Unexpected entry in 'effects' table while trying to add to active effects", 2)
-                end
-                opts.effects[#opts.effects + 1] = v
+            -- getNameAndMagicEffects (0.52): indeks albo { index, magnitudeMin, magnitudeMax, duration }
+            for _, v in pairs(options.effects or {}) do
+                local e
+                if type(v) == 'table' then
+                    if type(v.index) ~= 'number' then error('Value is not convertible to int32_t', 2) end
+                    e = { index = v.index, min = v.magnitudeMin, max = v.magnitudeMax, duration = v.duration }
+                elseif type(v) == 'number' then e = v
+                else error('Value is not convertible to int32_t', 2) end
+                opts.effects[#opts.effects + 1] = e
             end
             if options.caster ~= nil then opts.caster = objectId(options.caster) end
             if options.item ~= nil then opts.item = objectId(options.item) end
             local e = host('active.add', id, opts)
             if type(e) == 'table' and e.__error then error(e.__error, 2) end
+            return e
+        end
+        api.getByActiveSpellId = function(_, aid)
+            if type(aid) ~= 'string' then argError('getByActiveSpellId', 2, 'string', type(aid)) end
+            local e = host('active.byId', id, aid)
+            return e and activeSpell(o, e) or nil
         end
         return setmetatable({}, {
             __index = api,
@@ -1476,6 +1500,27 @@ local function makeActorFunctions(T)
         local attacker = options.attacker ~= nil and isObject(options.attacker) and objectId(options.attacker) or ''
         local id, successful, src = objectId(o), options.successful == true, options.sourceType or 'unspecified'
         native.addAction(function() host('actor.onHit', id, dmg, weaponId or '', attacker, successful, src) end, 'HitAction')
+    end
+    T._voiceHit = function(o)
+        if not isObject(o) or objectKind(o) ~= K_SELF then argError('_voiceHit', 1, 'SelfObject', type(o)) end
+        local id = objectId(o)
+        native.addAction(function() host('actor.voiceHit', id) end, 'VoiceHitAction')
+    end
+    for name, key in pairs({ KnockedDown = 'knocked_down', HitRecovery = 'hit_recovery' }) do
+        T['set' .. name] = function(o, value)
+            if not isObject(o) then argError('set' .. name, 1, 'GameObject', type(o)) end
+            if type(value) ~= 'boolean' then argError('set' .. name, 2, 'boolean', type(value)) end
+            if objectKind(o) == K_LOCAL then
+                error('Can only be used in global scripts or in local scripts on self.', 0)
+            end
+            local id = objectId(o)
+            -- OpenMW nie sprawdza typu przed akcją (akcja na nie-aktorze zgłasza błąd do dziennika)
+            native.addAction(function() host('actor.setHitState', id, key, value) end, 'Set' .. name .. 'Action')
+        end
+        T['get' .. name] = function(o)
+            checkType('Actor', o, 'get' .. name)
+            return host('actor.hitState', objectId(o), key) == true
+        end
     end
     T.isDead = function(o)
         checkType('Actor', o, 'isDead')
@@ -1954,15 +1999,6 @@ local function makeTypes()
         LGlove = 6, Skirt = 7, Ring = 8, Amulet = 9 })
     -- ESM::Apparatus::AppaType
     types.Apparatus.TYPE = strictReadOnly({ MortarPestle = 0, Alembic = 1, Calcinator = 2, Retort = 3 })
-    -- types.Book.SKILL (przestarzałe w OpenMW, nadal obecne): identyfikator umiejętności → ten sam identyfikator
-    do
-        local sk = {}
-        for _, n in ipairs({ 'block', 'armorer', 'mediumarmor', 'heavyarmor', 'bluntweapon', 'longblade', 'axe', 'spear',
-            'athletics', 'enchant', 'destruction', 'alteration', 'illusion', 'conjuration', 'mysticism', 'restoration',
-            'alchemy', 'unarmored', 'security', 'sneak', 'acrobatics', 'lightarmor', 'shortblade', 'marksman',
-            'mercantile', 'speechcraft', 'handtohand' }) do sk[n] = n end
-        types.Book.SKILL = strictReadOnly(sk)
-    end
     types.Weapon.TYPE = strictReadOnly({ ShortBladeOneHand = 0, LongBladeOneHand = 1, LongBladeTwoHand = 2,
         BluntOneHand = 3, BluntTwoClose = 4, BluntTwoWide = 5, SpearTwoWide = 6, AxeOneHand = 7, AxeTwoHand = 8,
         MarksmanBow = 9, MarksmanCrossbow = 10, MarksmanThrown = 11, Arrow = 12, Bolt = 13 })
@@ -2071,78 +2107,14 @@ local function makeTypes()
         local t = newType(tname)
         addRecordAccess(t, tname)
     end
-    -- types/levelledlist.cpp: LevelledCreature (CreatureLevList). Rekordów nie buforujemy – AddToLevCreature /
-    -- RemoveFromLevCreature podmieniają listę (ESMStore::overrideRecord), a record() w OpenMW zwraca bieżący rekord.
-    local LevItemMT = {
-        __index = function(it, k) return rawget(it, '_f')[k] end,
-        __newindex = function() error('ESM3_LevelledListItem is read-only', 2) end,
-        __tostring = function(it)
-            local f = rawget(it, '_f')
-            return 'ESM3_LevelledListItem["' .. f.id .. '", ' .. tostring(f.level) .. ']'
-        end,
-    }
-    local LevListMT = {}
-    local LEVLIST_FIELDS = { id = true, chanceNone = true, calculateFromAllLevels = true }
-    LevListMT.__index = function(r, k)
-        local f = rawget(r, '_f')
-        if LEVLIST_FIELDS[k] then return f[k] end
-        if k == 'creatures' then
-            local res = {}
-            for i, it in ipairs(f.creatures) do res[i] = setmetatable({ _f = it }, LevItemMT) end
-            return res
-        end
-        if k == 'getRandomId' then
-            return function(self, level)
-                if type(self) ~= 'table' or getmetatable(self) ~= LevListMT then argError('getRandomId', 1, 'ESM3_CreatureLevelledList', type(self)) end
-                if type(level) ~= 'number' then argError('getRandomId', 2, 'number', type(level)) end
-                return host('levc.randomId', rawget(self, '_f').id, recordsM.toInt(level))
-            end
-        end
-        return nil
-    end
-    LevListMT.__newindex = function() error('ESM3_CreatureLevelledList is read-only', 2) end
-    LevListMT.__tostring = function(r) return 'ESM3_CreatureLevelledList["' .. rawget(r, '_f').id .. '"]' end
-    local function levRecord(id)
-        local d = host('record.get', 'LevelledCreature', id)
-        if d == nil then return nil end
-        return setmetatable({ _f = d }, LevListMT)
-    end
-    local LevC = newType('LevelledCreature')
-    LevC.record = function(objOrId)
-        if isObject(objOrId) then
-            local i = checkRecordType('LevelledCreature', objOrId)
-            return levRecord(i.recordId)
-        end
-        if type(objOrId) ~= 'string' then argError('record', 1, 'GameObject or string', type(objOrId)) end
-        return levRecord(string.lower(objOrId))
-    end
     do
-        local ids = nil
-        local function load()
-            if ids == nil then ids = host('record.ids', 'LevelledCreature') or {} end
-            return ids
-        end
-        local proxy
-        proxy = native.newProxy({
-            len = function() return #load() end,
-            index = function(k)
-                if type(k) == 'number' then
-                    local id = load()[k]
-                    return id and levRecord(id) or nil
-                elseif type(k) == 'string' then
-                    return levRecord(string.lower(k))
-                end
-            end,
-            pairs = function()
-                local l = load()
-                return function(_, i)
-                    i = i + 1
-                    if l[i] ~= nil then return i, levRecord(l[i]) end
-                end, proxy, 0
-            end,
-            tostring = function() return '{' .. #load() .. ' LevelledCreature records}' end,
-        })
-        LevC.records = proxy
+        local lev = loadModule('mwport.levlist').install({ host = host, native = native, records = recordsM, isObject = isObject,
+            argError = argError, checkRecordType = checkRecordType, mutableRaw = contentM.mutableRaw })
+        moduleCtx.levlist = lev
+        local LevC = newType('LevelledCreature')
+        for k, v in pairs(lev.creatures) do LevC[k] = v end
+        types.Item.levelledItems = readOnly(lev.items)
+        lev.installBodyPart(newType('BodyPart'))
     end
     -- types.cpp: typy ESM4 (Oblivion/Skyrim/Fallout 4). Port wczytuje wyłącznie ESM3 (Morrowind), więc nie ma
     -- obiektów ani rekordów tych typów: objectIsInstance zawsze false, magazyn rekordów pusty, record → nil – tak
@@ -2171,6 +2143,15 @@ local function makeTypes()
         types.ESM4Door[fn] = function(o) checkType('ESM4Door', o, fn) end
     end
     -- types.cpp addType: tabela tylko do odczytu z __tostring = nazwa typu
+    -- types.cpp addType: typ dziedziczy po bazowym przez metatabelę (pairs pokazuje tylko własne pola)
+    for _, pr in ipairs({ { 'Player', 'NPC' }, { 'NPC', 'Actor' }, { 'Creature', 'Actor' } }) do
+        local t, base = types[pr[1]], types[pr[2]]
+        for k in pairs(base) do
+            local own = k == 'objectIsInstance' or k == 'baseType' or (pr[1] == 'NPC' and k == 'stats')
+            if not own then t[k] = nil end
+        end
+        setmetatable(t, { __index = base })
+    end
     local proxyOf = {}
     for name, t in pairs(types) do
         local n = name
@@ -2315,7 +2296,10 @@ do
         local made = {}
         local function infoAt(n)
             if type(n) ~= 'number' or n < 1 or n > #infos or n % 1 ~= 0 then return nil end
-            if made[n] == nil then made[n] = makeInfo(infos[n]) end
+            if made[n] == nil then
+                made[n] = makeInfo(infos[n])
+                moduleCtx.dialInfoRaw[made[n]] = { key = key, index = n }
+            end
             return made[n]
         end
         local infoList
@@ -2484,25 +2468,35 @@ do
             skills = idsFrom(raw.skills, 'skill') }, 'ESM3_Faction[' .. dq(fid) .. ']')
     end)
     coreFactionsPkg = readOnly({ records = fRecords, record = fRecord })
-    -- kolejność pogód (MWWorld::WeatherManager, identyfikatory pogody – serializeText)
-    local WEATHER_KEYS = { 'clear', 'cloudy', 'foggy', 'overcast', 'rain', 'thunder', 'ash', 'blight', 'snow', 'blizzard' }
-    local WEATHER_IDS = { 'clear', 'cloudy', 'foggy', 'overcast', 'rain', 'thunderstorm', 'ashstorm', 'blight', 'snow',
-        'blizzard' }
     local rRecords, rRecord = store('Region', function() return host('regions.ids') or {} end, function(key)
         local raw = host('regions.raw', key)
         if raw == nil then return nil end
-        local probs = {}
-        for i, wk in ipairs(WEATHER_KEYS) do probs[WEATHER_IDS[i]] = (raw.weather or {})[wk] or 0 end
         local snd = {}
         for i, sref in ipairs(raw.sounds or {}) do
             snd[i] = wrapRO({ soundId = string.lower(sref.id or ''), chance = sref.chance or 0 },
                 'ESM3_RegionSoundRef[' .. dq(sref.id or '') .. ']')
         end
         local c = raw.map_color or { 0, 0, 0 }
-        return wrapRO({ id = key, name = raw.name or '',
+        -- weatherProbabilities (0.52): bieżące szanse regionu (ModRegion, setProbability) dla każdej pogody magazynu
+        local fields = readOnly({ id = key, name = raw.name or '',
             mapColor = util.color.rgba((c[1] or 0) / 255, (c[2] or 0) / 255, (c[3] or 0) / 255, 1),
             sleepList = (raw.sleep_list ~= nil and raw.sleep_list ~= '') and string.lower(raw.sleep_list) or nil,
-            weatherProbabilities = readOnly(probs), sounds = readOnly(snd) }, 'ESM3_Region[' .. dq(raw.id or key) .. ']')
+            sounds = readOnly(snd),
+            setProbability = function(_, weatherId, value)
+                if type(weatherId) ~= 'string' then argError('setProbability', 2, 'string', type(weatherId)) end
+                if type(value) ~= 'number' then argError('setProbability', 3, 'number', type(value)) end
+                if host('weather.index', weatherId) == nil then
+                    error("Weather '\"" .. weatherId .. "\"' not found", 0)
+                end
+                host('regions.setProbability', key, weatherId, math.max(0, math.min(100, recordsM.toInt(value))))
+            end,
+            resetProbability = function() host('regions.resetProbability', key) end })
+        local shown = 'ESM3_Region[' .. dq(raw.id or key) .. ']'
+        return setmetatable({}, { __newindex = function() error('Record is read-only', 2) end, __tostring = function() return shown end,
+            __index = function(_, k)
+                if k == 'weatherProbabilities' then return readOnly(host('regions.probabilities', key) or {}) end
+                return fields[k]
+            end })
     end)
     coreRegionsPkg = readOnly({ records = rRecords, record = rRecord })
     local sRecords, sRecord = store('Script', function() return host('records.ids', 'script') or {} end, function(key)
@@ -2635,7 +2629,14 @@ worldCells = native.newProxy({
 })
 local function makeWorld()
     local world = {}
+    world.getRealTime = function() return native.realTime() end
     local worldMeta = {}
+    worldMeta.__pairs = function(t)
+        local all = {}
+        for k, v in next, t do all[k] = v end
+        for _, k in ipairs({ 'activeActors', 'players', 'cells' }) do all[k] = worldMeta.__index(t, k) end
+        return next, all, nil
+    end
     worldMeta.__index = function(_, key)
         if key == 'activeActors' then return liveList('world.activeActors', K_GLOBAL, 'world.activeActors') end
         if key == 'players' then return objList({ native.playerId() }, K_GLOBAL) end
@@ -2729,6 +2730,13 @@ local function makeWorld()
             recordStoreVersion = recordStoreVersion + 1
             return makeRecord(ad.tname, id)
         end
+        local lev = moduleCtx.levlist ~= nil and moduleCtx.levlist.create(rec) or nil
+        if lev ~= nil then
+            if not host('game.initialized') then
+                error('This function cannot be used until the game is fully initialized.', 2)
+            end
+            return lev()
+        end
         local raw, tname = recordsM.rawOf(nil, rec)
         if raw == nil or not CREATABLE[tname] then
             error('bad argument #1 to createRecord (record expected, got ' .. type(rec) .. ')', 2)
@@ -2739,6 +2747,21 @@ local function makeWorld()
         local file = recordsM.TYPES[tname].file
         local key = host('records.create', file, raw)
         return recordsM.readOnlyRecord(tname, key, host('records.raw', file, key))
+    end
+    -- MechanicsManager::getObjectsInRange: aktorzy i obiekty z animacją (aktywatory, pojemniki, drzwi, światła) sceny
+    world.getObjectsInRange = function(position, range)
+        finite('getObjectsInRange', range)
+        return objList(host('world.inRange', { position.x, position.y, position.z }, range), K_GLOBAL)
+    end
+    -- WorldModel::getAll(id, przestrzeń, także niewczytane)
+    world.getObjectsByRecordId = function(recordId, worldSpace, loadedOnly)
+        if type(recordId) ~= 'string' then argError('getObjectsByRecordId', 1, 'string', type(recordId)) end
+        if recordId == '' or worldSpace == '' then return {} end
+        local res = {}
+        for i, id in ipairs(host('world.byRecord', string.lower(recordId), worldSpace, loadedOnly == true) or {}) do
+            res[i] = wrap(id, K_GLOBAL)
+        end
+        return res
     end
     world.getObjectByFormId = function(formIdStr) return objectByFormId(formIdStr, K_GLOBAL, 'getObjectByFormId') end
     -- World::advanceTime (akcja) + fastForwardAi
@@ -2833,6 +2856,15 @@ local function makeWorld()
             __tostring = function() return 'MWScript{"' .. scriptId .. '"}' end,
         })
     end
+    local function localScriptAction(fn, op, obj, player)
+        checkPlayerArg(player)
+        if not isObject(obj) then argError(fn, 1, 'GObject', type(obj)) end
+        local id = objectId(obj)
+        local scr = host('mws.local', id)
+        if scr == nil or not host('mws.exists', scr) then return false end
+        native.addAction(function() host(op, scr, id) end, fn)
+        return true
+    end
     world.mwscript = readOnly({
         getGlobalVariables = function(player) checkPlayerArg(player, 'First'); return globalsProxy end,
         getGlobalScript = function(recordId, player)
@@ -2847,6 +2879,34 @@ local function makeWorld()
             local id = host('mws.local', objectId(obj))
             return id and mwscriptRef(id, objectId(obj)) or nil
         end,
+        -- 0.52: sterowanie skryptami MWScript (akcje opóźnione; false – brak skryptu)
+        startGlobalScript = function(recordId, target, player)
+            checkPlayerArg(player, 'Third')
+            if type(recordId) ~= 'string' then argError('startGlobalScript', 1, 'string', type(recordId)) end
+            if not host('mws.exists', recordId) then return false end
+            local tid = target ~= nil and objectId(target) or nil
+            native.addAction(function() host('mws.start', recordId, tid) end, 'startGlobalScript')
+            return true
+        end,
+        stopGlobalScript = function(recordId, player)
+            checkPlayerArg(player)
+            if type(recordId) ~= 'string' then argError('stopGlobalScript', 1, 'string', type(recordId)) end
+            if not host('mws.exists', recordId) then return false end
+            native.addAction(function() host('mws.stop', recordId) end, 'stopGlobalScript')
+            return true
+        end,
+        runResultScript = function(info, actor)
+            local raw = moduleCtx.dialInfoRaw[info]
+            if raw == nil then argError('runResultScript', 1, 'ESM3_Dialogue_Info', type(info)) end
+            if not isObject(actor) then argError('runResultScript', 2, 'GObject', type(actor)) end
+            if info.resultScript == nil then return false end
+            local id = objectId(actor)
+            native.addAction(function() host('mws.runResult', raw.key, raw.index, id) end, 'runResultScript')
+            return true
+        end,
+        runLocalScript = function(obj, player) return localScriptAction('runLocalScript', 'mws.runLocal', obj, player) end,
+        pauseLocalScript = function(obj, player) return localScriptAction('pauseLocalScript', 'mws.pauseLocal', obj, player) end,
+        resumeLocalScript = function(obj, player) return localScriptAction('resumeLocalScript', 'mws.resumeLocal', obj, player) end,
     })
     return readOnly(setmetatable(world, worldMeta))
 end
@@ -2983,6 +3043,12 @@ local function makeNearby()
             if l then return liveList('nearby.' .. l, K_LOCAL, 'nearby.list', l) end
             return nil
         end,
+        __pairs = function(t)
+            local all = {}
+            for k, v in next, t do all[k] = v end
+            for k, l in pairs(lists) do all[k] = liveList('nearby.' .. l, K_LOCAL, 'nearby.list', l) end
+            return next, all, nil
+        end,
     }))
 end
 
@@ -3045,7 +3111,8 @@ api._selfFields._iterateAndFilterAiSequence = selfMethod(function(id, callback)
     local l = host('ai.packages', id) or {}
     local keep = {}
     for i, p in ipairs(l) do
-        keep[i] = callback(aiPackage(p)) == true
+        local r = callback(aiPackage(p))
+        keep[i] = r == nil or r == true -- 0.52: bez wyniku pakiet zostaje
     end
     host('ai.filter', id, keep)
 end)
@@ -3053,6 +3120,7 @@ local function aiStart(kind, args)
     return selfMethod(function(id, ...) host('ai.start', id, kind, args(...)) end)
 end
 api._selfFields._startAiCombat = aiStart('combat', function(target, cancel)
+    if not isKindOf('Actor', target, '_startAiCombat') then error('Combat target must be an actor', 0) end
     return { target = objectId(target), cancelOther = cancel } end)
 api._selfFields._startAiPursue = aiStart('pursue', function(target, cancel)
     return { target = objectId(target), cancelOther = cancel } end)
@@ -3094,6 +3162,8 @@ local function makeDebug()
         native.addAction(function() host('debug.navMeshMode', mode) end, 'SetNavMeshModeAction')
     end
     -- LuaManager::reloadAllScripts: przeładowanie wszystkich skryptów po bieżącej klatce (po akcjach opóźnionych)
+    -- wspólna ścieżka z klawiszem zrzutu ekranu (akcja opóźniona)
+    d.takeScreenshot = function() native.addAction(function() host('debug.takeScreenshot') end, 'TakeScreenshotAction') end
     d.reloadLua = function() host('debug.reloadLua') end
     -- PostProcessor::triggerShaderReload / mEnableLiveReload (akcje opóźnione)
     d.triggerShaderReload = function()
@@ -3116,7 +3186,7 @@ local function makeMenu()
     menu.STATE = strictReadOnly({ NoGame = 0, Ended = 1, Running = 2 })
     local function str(fn, i, v) if type(v) ~= 'string' then argError(fn, i, 'string', type(v)) end; return v end
     menu.getState = function() return host('menu.state') end
-    menu.newGame = function() host('menu.newGame') end
+    menu.newGame = function(options) host('menu.newGame', type(options) == 'table' and options.bypass == true) end
     menu.loadGame = function(dir, slotName)
         local e = host('menu.loadGame', str('loadGame', 1, dir), str('loadGame', 2, slotName))
         if e then error(e, 0) end

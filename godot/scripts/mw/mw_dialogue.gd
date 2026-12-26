@@ -115,6 +115,10 @@ func _gmst(id: String, def) -> Variant:
 	return g.get("value", def) if not g.is_empty() else def
 
 func gmst_text(id: String, def := "") -> String:
+	if main.get("builder") != null and main.builder != null and main.builder.actors != null:
+		var ov: String = main.builder.actors.stat_text_override(id)      # nazwa atrybutu/umiejętności zmieniona skryptem
+		if not ov.is_empty():
+			return ov
 	var v := String(_gmst(id, def))
 	return main.loc.plain(Loc.key("GMST", id, "STRV"), v) if main.loc != null else v
 

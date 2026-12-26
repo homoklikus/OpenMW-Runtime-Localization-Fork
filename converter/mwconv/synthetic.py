@@ -191,6 +191,22 @@ def tex_border(part: str, thick: bool = False):
     return Image.fromarray(a, "RGBA")
 
 
+def tex_cursor(kind: str):
+    """Kursory 32×32 (własne, proceduralne) – scripts/omw/cursors.lua (OpenMW 0.52) wymaga ich istnienia."""
+    a = np.zeros((32, 32, 4), np.uint8)
+    for y in range(32):
+        for x in range(32):
+            if kind == "arrow":
+                on = y < 24 and 7 <= x <= 7 + y * 2 // 3
+            elif kind == "move":
+                on = 14 <= y <= 17 or x < 6 and abs(y - 16) <= x or x > 25 and abs(y - 16) <= 31 - x
+            else:
+                on = abs(x - 16) + abs(y - 16) < 12
+            if on:
+                a[y, x] = (*BORDER_LIGHT, 255)
+    return Image.fromarray(a, "RGBA")
+
+
 def save_dds(im: Image.Image, path: Path, fmt: str):
     path.parent.mkdir(parents=True, exist_ok=True)
     im.convert("RGBA").save(path, pixel_format=fmt)
@@ -384,6 +400,8 @@ TEXTURES = {
     "textures/tx_synth_stone.dds": (lambda: tex_ground((130, 130, 125), seed=3), "DXT1"),
     "textures/_land_default.dds": (lambda: tex_ground((100, 100, 80), seed=4), "DXT1"),
 }
+for _name, _kind in (("tx_cursor", "arrow"), ("tx_cursormove", "move"), ("cursor_drop_ground", "drop")):
+    TEXTURES[f"textures/{_name}.dds"] = (lambda k=_kind: tex_cursor(k), "DXT5")
 for _part in ("top", "bottom", "left", "right", "top_left_corner", "top_right_corner", "bottom_left_corner",
               "bottom_right_corner"):
     TEXTURES[f"textures/menu_thin_border_{_part}.dds"] = (lambda p=_part: tex_border(p), "DXT5")

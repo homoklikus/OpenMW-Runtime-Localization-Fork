@@ -7,8 +7,11 @@ extends RefCounted
 ## (Transition_Delta na sekundę rzeczywistą; mieszanie chmur wg Clouds_Maximum_Percent); kierunek słońca jak
 ## w Morrowindzie (-400·orbita, 75, -100), tarcza słońca o zachodzie (Sun_Disc_Sunset_Color) i gaśnięcie.
 
-const NAMES := ["clear", "cloudy", "foggy", "overcast", "rain", "thunder", "ash", "blight", "snow", "blizzard"]
-const INI := ["Clear", "Cloudy", "Foggy", "Overcast", "Rain", "Thunderstorm", "Ashstorm", "Blight", "Snow", "Blizzard"]
+const BASE_NAMES := ["clear", "cloudy", "foggy", "overcast", "rain", "thunder", "ash", "blight", "snow", "blizzard"]
+## Pogody w kolejności magazynu (WeatherStore, OpenMW 0.52): nazwa portu; skrypty LOAD mogą dodać własne.
+var NAMES: Array = BASE_NAMES.duplicate()
+const BASE_INI := ["Clear", "Cloudy", "Foggy", "Overcast", "Rain", "Thunderstorm", "Ashstorm", "Blight", "Snow", "Blizzard"]
+var INI: Array = BASE_INI.duplicate()   # identyfikatory rekordów
 
 var fb := {}                             # klucz fallback → tekst
 ## MWWorld::Weather – ustawienia każdej pogody skopiowane z Fallback jak konstruktor Weather (WeatherManager::addWeather);
@@ -53,6 +56,14 @@ func load(data_root: String) -> void:
 
 ## Weather::Weather dla każdej z 10 pogód (wartości Fallback w chwili wczytania).
 func build_weathers() -> void:
+	var c := content()
+	if not c.is_empty():
+		NAMES = (c.names as Array).duplicate()
+		INI = (c.ini as Array).duplicate()
+		wx = (c.wx as Array).duplicate(true)
+		return
+	NAMES = BASE_NAMES.duplicate()
+	INI = BASE_INI.duplicate()
 	wx.clear()
 	for i in NAMES.size():
 		var n: String = INI[i]
@@ -79,7 +90,13 @@ func build_weathers() -> void:
 		d.rain_min_height = num(p + "Rain_Height_Min", 0.0)
 		d.rain_max_height = num(p + "Rain_Height_Max", 0.0)
 		d.particle_effect = String(PARTICLE_EFFECTS.get(i, ""))
-		d.rain_effect = "meshes\\raindrop.nif" if text(p + "Using_Precip") == "1" else ""
+		# esmfallbacks.lua generateDefaultWeathers (0.52): kręgi na wodzie, zasłanianie opadów, pochodnie, obrót efektu
+		var precip := text(p + "Using_Precip") == "1"
+		d.ripples = num("Weather_Rain_Ripples", 1.0) > 0.5 if precip else (num("Weather_Snow_Ripples", 0.0) > 0.5 if n == "Snow" else false)
+		d.occluded = precip or n == "Snow"
+		d.torches = (not precip and String(d.particle_effect).is_empty()) or n == "Ashstorm"
+		d.storm_rotation = Vector3(-1, 0, 0) if n == "Blizzard" else Vector3(0, 1, 0)
+		d.rain_effect = "meshes/raindrop.nif" if text(p + "Using_Precip") == "1" else ""
 		d.storm_direction = Vector3(0, 1, 0)
 		d.clouds_max = num(p + "Clouds_Maximum_Percent", 0.0)
 		d.transition_delta = num(p + "Transition_Delta", 0.0)
@@ -102,6 +119,56 @@ func build_weathers() -> void:
 		var al := text(p + "Ambient_Loop_Sound_ID")
 		d.ambient_loop = "" if al == "None" else al
 		wx.append(d)
+
+## Weather::blank (0.52): nowy rekord pogody utworzony przez skrypt.
+func blank_weather() -> Dictionary:
+	var c0 := Color(0, 0, 0, 0)
+	return {"name": "", "script_id": 0, "cloud_texture": "", "sky": [c0, c0, c0, c0], "fog": [c0, c0, c0, c0], "ambient": [c0, c0, c0, c0],
+		"sun": [c0, c0, c0, c0], "fog_depth": [0.0, 0.0, 0.0, 0.0], "sun_disc_sunset": c0, "wind_speed": 0.0, "cloud_speed": 0.0,
+		"glare_view": 0.0, "is_storm": false, "rain_speed": 0.0, "rain_entrance_speed": 1.0, "rain_max_raindrops": 0, "rain_diameter": 0.0,
+		"rain_threshold": 0.0, "rain_min_height": 0.0, "rain_max_height": 0.0, "particle_effect": "", "rain_effect": "",
+		"storm_direction": Vector3(0, 1, 0), "storm_rotation": Vector3(0, 1, 0), "clouds_max": 1.0, "transition_delta": 0.0,
+		"thunder_frequency": 0.0, "thunder_threshold": 0.0, "flash_decrement": 0.0, "dl_factor": 0.0, "dl_offset": 0.0,
+		"thunder_sounds": ["", "", "", ""], "rain_loop": "", "ambient_loop": "", "ripples": false, "occluded": false, "torches": true}
+
+## Pogody utworzone przez skrypty LOAD w tej grze (nazwy, identyfikatory, dane) – build_weathers bierze je zamiast Fallback.
+## Trzymane w Engine (meta), nie w zmiennej statycznej: Godot 4.8 potrafi ponownie uruchomić inicjalizatory statyczne
+## skryptu, gdy w trakcie gry kompiluje się skrypt od niego zależny – zmiany skryptów LOAD by zniknęły.
+const CONTENT_META := &"mw_weather_content"
+static func content() -> Dictionary:
+	return Engine.get_meta(CONTENT_META, {})
+static func set_content(c: Dictionary) -> void:
+	Engine.set_meta(CONTENT_META, c)
+
+func content_end() -> void:
+	if NAMES.is_empty():
+		build_weathers()                  # żaden skrypt LOAD nie utworzył pogód
+	else:
+		set_content({"names": NAMES.duplicate(), "ini": INI.duplicate(), "wx": wx.duplicate(true)})
+
+## Skrypty LOAD (0.52): magazyn pogód jest pusty, dopóki nie wypełni go esmfallbacks.lua albo mod.
+func content_begin() -> void:
+	set_content({})
+	NAMES = []
+	INI = []
+	wx.clear()
+
+func content_put(id: String, d: Dictionary) -> void:
+	var i := index_of_record(id)
+	if i >= 0:
+		wx[i] = d
+		return
+	var b := BASE_INI.map(func(x): return String(x).to_lower()).find(id.to_lower())
+	INI.append(id)
+	NAMES.append(BASE_NAMES[b] if b >= 0 else id.to_lower())
+	wx.append(d)
+
+func content_erase(id: String) -> void:
+	var i := index_of_record(id)
+	if i >= 0:
+		INI.remove_at(i)
+		NAMES.remove_at(i)
+		wx.remove_at(i)
 
 ## Ustawienie pogody w (indeks 0..9) – wx[w] (zbudowane przy pierwszym użyciu, gdy load() nie było wołane).
 func wset(w: int) -> Dictionary:
@@ -152,11 +219,14 @@ func text(k: String) -> String:
 ## Nazwa pogody portu z nazwy portu albo nazwy z Morrowind.ini / OpenMW („Thunderstorm” → „thunder”).
 static func canon(name: String) -> String:
 	var n := name.to_lower()
-	if n in NAMES:
+	var c := content()
+	var names: Array = c.get("names", BASE_NAMES)
+	var ini: Array = c.get("ini", BASE_INI)
+	if n in names:
 		return n
-	for i in INI.size():
-		if INI[i].to_lower() == n:
-			return NAMES[i]
+	for i in ini.size():
+		if String(ini[i]).to_lower() == n:
+			return names[i]
 	return n
 
 func idx(name: String) -> int:
@@ -265,11 +335,8 @@ func _stars(hour: float, t: Dictionary, s: Array) -> float:
 ## Opady i dźwięki pogody (calculateResult: mRainEffect, mParticleEffect, parametry deszczu, burza, pętle dźwięków).
 func _precip(w: int) -> Dictionary:
 	var d := wset(w)
-	var n: String = INI[w]
-	var precip := not String(d.rain_effect).is_empty()
-	# esmfallbacks.lua: hasRipples = Weather_Rain_Ripples przy opadach, Weather_Snow_Ripples dla „Snow”
-	var ripples := num("Weather_Rain_Ripples", 1.0) > 0.5 if precip else (num("Weather_Snow_Ripples", 0.0) > 0.5 if n == "Snow" else false)
-	return {"rain": precip, "rain_effect": String(d.rain_effect), "ripples": ripples,
+	return {"rain": not String(d.rain_effect).is_empty(), "rain_effect": String(d.rain_effect), "ripples": bool(d.ripples),
+		"occluded": bool(d.occluded), "storm_rotation": d.storm_rotation, "storm_direction": d.storm_direction, "torches": bool(d.torches),
 		"particle_effect_path": String(d.particle_effect), "is_storm": bool(d.is_storm),
 		"rain_max_raindrops": int(d.rain_max_raindrops), "rain_diameter": float(d.rain_diameter),
 		"rain_height_min": float(d.rain_min_height), "rain_height_max": float(d.rain_max_height),
@@ -472,11 +539,12 @@ func update_transition(real_seconds: float) -> void:
 ## Losowanie pogody regionu (RegionWeather::chooseNewWeather) – rzut 0..99 wg skumulowanych szans.
 static func choose(chances: Dictionary, roll: int) -> String:
 	var sum := 0
-	for k in ["clear", "cloudy", "foggy", "overcast", "rain", "thunder", "ash", "blight", "snow", "blizzard"]:
+	var names: Array = content().get("names", BASE_NAMES)
+	for k in names:
 		sum += int(chances.get(k, 0))
 		if roll < sum:
 			return k
-	return "clear"
+	return String(names[0]) if not names.is_empty() else "clear"
 
 ## Upływ czasu gry (godziny): co Hours_Between_Weather_Changes nowa pogoda regionu.
 func advance_hours(hours: float) -> bool:
@@ -506,6 +574,9 @@ class MoonModel:
 	var fade_end_angle := 0.0
 	var early_fade_angle := 0.0
 	var size := 0.0
+	var sunrise_hour := 6.0
+	var sunset_hour := 18.0
+	var degrees_per_hour := 0.0
 
 	func _init(w, name: String) -> void:
 		var p := "Moons_%s_" % name
@@ -514,52 +585,114 @@ class MoonModel:
 		fade_out_start = w.num(p + "Fade_Out_Start")
 		fade_out_finish = w.num(p + "Fade_Out_Finish")
 		axis_offset = w.num(p + "Axis_Offset")
-		# minimalna prędkość: pełna półkula w 23 godziny (180 / 23 / 15)
-		speed = f32(maxf(f32(w.num(p + "Speed")), f32(180.0 / 23.0 / 15.0)))
+		speed = f32(w.num(p + "Speed"))
 		daily_increment = f32(fmod(f32(w.num(p + "Daily_Increment")), 24.0))
 		fade_start_angle = w.num(p + "Fade_Start_Angle")
 		fade_end_angle = f32(w.num(p + "Fade_End_Angle"))
 		early_fade_angle = f32(w.num(p + "Moon_Shadow_Early_Fade_Angle"))
 		size = w.num(p + "Size")
+		sunrise_hour = f32(w.num("Weather_Sunrise_Time", 6.0))
+		sunset_hour = f32(w.num("Weather_Sunset_Time", 18.0))
+		setup()
+
+	## Prędkość zależy od długości dnia (0.52): Speed × 180° / dzień; najmniej 180° w 23 godziny (poza ujemną).
+	func setup() -> void:
+		degrees_per_hour = f32(_sdiv(f32(speed * 180.0), f32(sunset_hour - sunrise_hour)))
+		if degrees_per_hour >= 0.0:
+			degrees_per_hour = maxf(degrees_per_hour, f32(180.0 / 23.0))
+		_build_cycle()
 
 	## Arytmetyka pojedynczej precyzji jak w OpenMW (float): granica 180° (zachód) wypada tak samo.
 	static func f32(x: float) -> float:
 		return PackedFloat32Array([x])[0]
 
-	## 15° na godzinę × prędkość.
+	const ONE_MINUTE := 0.0167
+	const EPS := 1e-4
+	const CYCLE := 24                 # 8 faz po 3 dni
+	const START_INCREMENTS := 17      # początek: 16 Last Seed 427
+
+	var _cycle: Array = []            # [godzina wschodu, godzina zmiany na wschód następnego dnia] dla dni cyklu
+
+	static func _sdiv(a: float, b: float) -> float:
+		if b != 0.0:
+			return a / b
+		return 0.0 if a == 0.0 else 3.4028235e38 * signf(a)
+
 	func rotation(hours: float) -> float:
-		return f32(f32(15.0 * speed) * f32(hours))
+		return f32(degrees_per_hour * f32(hours))
+
+	func _until_visible() -> float:
+		return f32(_sdiv(f32(fade_end_angle - early_fade_angle), rotation(1.0)))
+
+	func _until_invisible() -> float:
+		return f32(_sdiv(f32(f32(180.0 - fade_end_angle) + early_fade_angle), rotation(1.0)))
+
+	static func _hour_of_day(h: float) -> float:
+		var r := f32(fmod(f32(h), 24.0))
+		return f32(r + 24.0) if r < 0.0 else r
+
+	static func _day_of_cycle(day: int) -> int:
+		return posmod(day - 1, CYCLE)
 
 	## Godzina wschodu w danym dniu (pętla 24-dniowa od 16 Last Seed).
 	func rise_hour(day: int) -> float:
 		if daily_increment == 0.0:
 			return 0.0
-		const START_DAY := 16
-		var inc_offset := f32(f32(24.0 - absf(f32(24.0 / daily_increment))) * floorf(f32((day + START_DAY) / 24.0)))
-		return f32(daily_increment + f32(fmod(f32(f32(f32(day - 1 + START_DAY) - inc_offset) * daily_increment), 24.0)))
+		var skipped := f32(f32(24.0 - absf(f32(24.0 / daily_increment))) * floorf(f32(f32(day + START_INCREMENTS - 1) / 24.0)))
+		var h := f32(fmod(f32(daily_increment * f32(f32(day + START_INCREMENTS - 1) - skipped)), 24.0))
+		if daily_increment < 0.0 and h > EPS:
+			h = f32(h - 24.0)
+		if daily_increment >= 0.0 and h <= EPS:
+			h = f32(h + 24.0)
+		return h
+
+	func _invisible_hour(hour: float, rise: float) -> bool:
+		var t := _hour_of_day(f32(hour - rise))
+		return t < _until_visible() or t >= f32(_until_invisible() - EPS)
+
+	## Godzina, o której księżyc – niewidoczny – przechodzi na wschód następnego dnia (999 – wcale).
+	func handover_hour(prev: float, next: float) -> float:
+		var inv := func(h: float) -> bool:
+			var transparent := hourly_alpha(h) <= 0.0
+			return (transparent or _invisible_hour(h, prev)) and (_invisible_hour(h, next) or (transparent and h < sunrise_hour))
+		if inv.call(0.0):
+			return 0.0
+		var fade := f32(fade_out_finish - f32(ONE_MINUTE))
+		var out := 999.0
+		if fade >= 0.0 and inv.call(fade):
+			out = fade
+		for r in [prev, next]:
+			var h := _hour_of_day(f32(r + _until_invisible()))
+			if inv.call(h):
+				out = minf(out, h)
+		return out
+
+	func _build_cycle() -> void:
+		_cycle.resize(CYCLE)
+		var first := 1 - CYCLE
+		var cur := rise_hour(first)
+		for day in range(first + 1, CYCLE + 1):
+			var nxt := rise_hour(day)
+			var ho := handover_hour(cur, nxt)
+			if day >= 1:
+				_cycle[_day_of_cycle(day)] = [cur, ho]
+			if ho < 24.0:
+				cur = nxt
 
 	## Kąt od horyzontu wschodu (0 … 180, po zachodzie 0).
 	func angle(day: int, hour: float) -> float:
-		hour = f32(hour)
-		var rise_today := rise_hour(day)
-		var a := 0.0
-		if hour < rise_today:
-			var rise_yesterday := f32(rise_today - daily_increment)
-			if rise_yesterday < 24.0:
-				var early1 := f32(fade_end_angle - early_fade_angle)
-				var time_to_visible := f32(early1 / rotation(1.0))
-				var cycle_offset := daily_increment if f32(rise_yesterday + time_to_visible) > 24.0 else 0.0
-				var a_yesterday := rotation(f32(24.0 - f32(rise_yesterday + cycle_offset)))
-				if a_yesterday < 180.0:
-					a = f32(rotation(hour) + a_yesterday)
-		else:
-			a = rotation(f32(hour - rise_today))
-		if a >= 180.0:
-			a = 0.0
-		return a
+		var h := f32(hour)
+		var c: Array = _cycle[_day_of_cycle(day)]
+		var rise: float = _cycle[_day_of_cycle(day + 1)][0] if h >= c[1] else c[0]
+		var t := f32(h - rise)
+		if t < 0.0:
+			t = f32(t + 24.0)
+		var a := rotation(t)
+		return a if absf(a) < 180.0 else 0.0
 
 	func hourly_alpha(hour: float) -> float:
-		var out_finish := fade_out_finish - 0.0167          # Morrowind gasi księżyc minutę wcześniej
+		# Morrowind gasi księżyc minutę wcześniej – tylko gdy są godziny, w których jest przezroczysty
+		var out_finish := f32(fade_out_finish - f32(ONE_MINUTE)) if fade_in_start > fade_out_finish else fade_out_finish
 		if hour >= fade_out_start and hour < out_finish:
 			return (out_finish - hour) / (out_finish - fade_out_start)
 		if hour >= out_finish and hour < fade_in_start:
@@ -593,21 +726,10 @@ class MoonModel:
 			return (end2 - a) / fade
 		return 0.0
 
-	func is_visible(day: int, hour: float) -> bool:
-		return hourly_alpha(hour) > 0.0 and early_shadow_alpha(angle(day, hour)) > 0.0
-
-	## Zmiana fazy dopiero, gdy księżyc jest niewidoczny (o północy albo po zejściu).
-	func phase_hour(day: int) -> float:
-		if not is_visible(day, 0.0):
-			return 0.0
-		var early2 := (180.0 - fade_end_angle) + early_fade_angle
-		return (early2 - angle(day, 0.0)) / rotation(1.0) + maxf(daily_increment, 0.0)
-
-	## Pełnia 16 Last Seed, potem cykl 3-dniowy (indeks MOON_PHASE_TEX).
+	## Pełnia 16 Last Seed, potem cykl 3-dniowy (indeks MOON_PHASE_TEX); faza zmienia się razem z godziną wschodu.
 	func phase(day: int, hour: float) -> int:
-		if hour < phase_hour(day):
-			return (day / 3) % 8
-		return ((day + 1) / 3) % 8
+		var d := day + 1 if f32(hour) >= float(_cycle[_day_of_cycle(day)][1]) else day
+		return (d / 3) % 8
 
 	## calculateState: kąt, przesunięcie osi, faza, mieszanie cienia, alfa.
 	func state(day: int, hour: float) -> Dictionary:

@@ -77,18 +77,18 @@ func _run() -> void:
 		check(G(H + "return T.Actor.activeSpells(p):isSpellActive('synth_potion')") == false, "activeSpells:remove(activeSpellId)")
 	var bad = G(H + "local ok, e = pcall(function() T.Actor.activeSpells(p):add({id='synth_heal', effects={}}) end); return tostring(ok) .. '|' .. tostring(e)")
 	check(String(bad).begins_with("false|") and String(bad).contains("cannot be an empty"), "activeSpells:add bez efektów – błąd (%s)" % [bad])
-	# składnik: rollIngredientEffect dla każdego indeksu (alchemia celu); indeks ≥ 4 – błąd
+	# składnik: tylko tabele { index, wielkości, czas } (0.52); brak efektu – błąd
 	var pst: Dictionary = main.player_stats()
 	var alch0 = pst.skills[16]
 	pst.skills[16] = 300.0                       # x > 100: rzut zawsze się udaje
 	var roll0: int = main.magic.test_roll
 	main.magic.test_roll = 50                    # stały rzut: przy 0–1 czas działania to 0 s i efekt znika przed odczytem
-	G(H + "T.Actor.activeSpells(p):add({id='synth_ing_a', effects={0, 1}})")
+	G(H + "T.Actor.activeSpells(p):add({id='synth_ing_a', effects={{index=0, magnitudeMin=2, magnitudeMax=2, duration=9}, {index=1, magnitudeMin=3, magnitudeMax=3, duration=9}}})")
 	await _frames(3)
 	var ing = G(H + "for id, sp in pairs(T.Actor.activeSpells(p)) do if id == 'synth_ing_a' then local e=sp.effects; return #e .. '|' .. e[1].id .. '|' .. e[2].id .. '|' .. tostring(e[1].magnitudeThisFrame >= 1) end end return 'none'")
-	check(str(ing).begins_with("2|restorehealth|fortifyattribute|"), "activeSpells:add składnika – efekty z rzutu alchemii (%s)" % [ing])
-	var ixe = G(H + "local ok, e = pcall(function() T.Actor.activeSpells(p):add({id='synth_ing_a', effects={4}}) end); return tostring(ok) .. '|' .. tostring(e)")
-	check(String(ixe).contains("Index out of range"), "składnik: indeks ≥ 4 – błąd (%s)" % [ixe])
+	check(str(ing).begins_with("2|restorehealth|fortifyattribute|"), "activeSpells:add składnika – efekty z podanymi wielkościami (%s)" % [ing])
+	var ixe = G(H + "local ok, e = pcall(function() T.Actor.activeSpells(p):add({id='synth_ing_a', effects={{index=4}}}) end); return tostring(ok) .. '|' .. tostring(e)")
+	check(String(ixe).contains("Ingredient has no effect at index 4"), "składnik: indeks ≥ 4 – błąd (%s)" % [ixe])
 	pst.skills[16] = alch0
 	main.magic.test_roll = roll0
 	# ignoreSpellAbsorption: cel z Pochłonięciem czarów 100 – czar NPC pochłonięty, z flagą – działa

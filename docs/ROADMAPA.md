@@ -1,4 +1,4 @@
-# Roadmapa portu OpenMWGodot (stan: 2026-12-24, etap 10 – zamknięty; etap 11: 11A i 11B – zamknięte, 11C – czeka na duże mody; audyt 2026-12 – części 1 i 2 zrobione)
+# Roadmapa portu OpenMWGodot (stan: 2026-12-26, etap 10 – zamknięty; etap 11: 11A i 11B – zamknięte, 11C – czeka na duże mody; audyt 2026-12 – części 1 i 2 zrobione; OpenMW 0.52: etap A – zrobiony, B i C – przed nami)
 
 Podstawa: `AUDYT-ETAP10.md`, `INWENTARYZACJA-OPENMW.md`. Zasada każdego kroku: przeniesienie z kodu OpenMW 0.51,
 test w `tools/run_tests.sh`, weryfikacja przez moduł MCP (OpenMW RLF) tam, gdzie da się porównać z OpenMW,
@@ -223,6 +223,12 @@ z `openmw.menu`, własne efekty magiczne z `openmw.content`, komórki poza scen�
    i skrypty twierdz bez osobnego porównania, porównanie obrazu modeli z mapą otoczenia z OpenMW.
 3. ~~Wydajność~~ – skrypty i interfejs Lua, animacje NPC, nawigacja, przejścia między komórkami (83–168 ms) i shadery
    przy pierwszym uruchomieniu (§ 20.5). Otwarta: pojedyncza klatka 544 ms przy pustej pamięci shaderów.
+
+## 1e. OpenMW 0.52 (`RAPORT-OPENMW-0.52.md`)
+
+* **A. API Lua i wbudowane skrypty – zrobione** (2026-12-26).
+* **B. Walka, AI, pociski, magia** – z porównaniami na danych gry; na końcu `API_REVISION` 129 → 167.
+* **C. Obraz i ustawienia.**
 
 ## 1d. Audyt portu względem OpenMW 0.51 (2026-12-23, `AUDYT-2026-12.md`) – **zrobiony**
 

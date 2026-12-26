@@ -72,6 +72,11 @@ return {
             element.layout.content[1].content.title.props.text = 'MWGB updated'
             element:update()
         end,
+        mwgb_wheel = function() -- 0.52: mouseWheel przekazywane do rodzica
+            ui.create({ layer = 'Windows', name = 'mwg_w', props = { size = util.vector2(50, 50) },
+                events = { mouseWheel = async:callback(function(e) log('wheel', e.delta.y .. '/' .. e.position.x) end) },
+                content = ui.content({ { name = 'k', props = { size = util.vector2(20, 20) } } }) })
+        end,
         mwgb_ui_destroy = function() element:destroy() end,
         mwgb_stats = function()
             local str = types.Actor.stats.attributes.strength(self)

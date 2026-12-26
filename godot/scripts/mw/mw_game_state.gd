@@ -49,6 +49,7 @@ var created := {}                 # etap 7d: rekordy utworzone w grze (mw_magic.
 var created_next := 1
 var extra := {}
 var respawn := {}                 # odradzanie: odnowienie komórek, stworzenia z list, losowania (mw_respawn.gd)
+var save_override := {}           # GameObject:setSaveState (0.52): sid → true (zapisuj) | skrót stanu pominiętego w zapisie
 var lua := {}                     # etap 11B: stan skryptów Lua (mw_lua_host.gd: kontenery, zdarzenia, obiekty Lua)
 
 signal inventory_changed(sid: String)
@@ -340,12 +341,34 @@ func to_dict(header: Dictionary) -> Dictionary:
 			"created": created, "created_next": created_next}, true)
 	if not lua.is_empty():
 		d["lua"] = lua
+	# setSaveState(false): zmiany obiektu nie trafiają do zapisu, o ile od tej chwili nic się w nim nie zmieniło
+	for sid in save_override:
+		if save_override[sid] is bool:
+			continue
+		var cur := {}
+		for k in ["refs", "inventories", "actors", "dynamic"]:
+			if (d[k] as Dictionary).has(sid):
+				cur[k] = d[k][sid]
+		var loc: Dictionary = scripts.get("locals", {})
+		if loc.has(sid):
+			cur["locals"] = loc[sid]
+		if cur.hash() != int(save_override[sid]):
+			continue
+		for k in cur:
+			if k == "locals":
+				d["scripts"] = (d["scripts"] as Dictionary).duplicate()
+				d["scripts"]["locals"] = (d["scripts"]["locals"] as Dictionary).duplicate()
+				d["scripts"]["locals"].erase(sid)
+			else:
+				d[k] = (d[k] as Dictionary).duplicate()
+				d[k].erase(sid)
 	if not respawn.is_empty():
 		d["respawn"] = respawn
 	return d
 
 ## Wczytuje słownik zapisu (po migracji). Zwraca listę ostrzeżeń (pusta = zgodny).
 func from_dict(d: Dictionary) -> Array:
+	save_override = {}
 	var warnings := []
 	refs = (d.get("refs", {}) as Dictionary).duplicate(true)
 	globals = (d.get("globals", {}) as Dictionary).duplicate(true)

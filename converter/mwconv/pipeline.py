@@ -815,7 +815,7 @@ def _script_placed(world) -> set:
 
 # Domyślne efekty i pociski magii (spellcasting.cpp, projectilemanager.cpp, character.cpp, spelleffects.cpp)
 VFX_DEFAULTS = ("vfx_defaultcast", "vfx_defaultbolt", "vfx_defaulthit", "vfx_defaultarea", "vfx_hands",
-                "vfx_summon_start", "vfx_summon_end", "vfx_soul_trap", "vfx_reflect")
+                "vfx_summon_start", "vfx_summon_end", "vfx_soul_trap", "vfx_reflect", "vfx_absorb")
 
 
 def _magic_vfx(world) -> set:

@@ -1,9 +1,18 @@
 {
-  "name": "api11b",
-  "description": "Etap 11B: core.stats, core.l10n (ICU), openmw.markup, openmw.vfs, openmw.storage, rekordy klas i ras (GLOBAL) oraz statystyki self (pamięć podręczna i StatUpdateAction), openmw.input, storage gracza, ui.content, stałe I.SkillProgression / I.UI, camera.MODE, animation (PLAYER) – wbudowane skrypty OpenMW",
-  "mods": [],
-  "probe": "api11b_global.lua",
-  "probe_player": "api11b_player.lua",
-  "builtin": true,
-  "log_absent": ["Can't start", "failed. Lua error"]
+ "name": "api11b",
+ "description": "Etap 11B: core.stats, core.l10n (ICU), openmw.markup, openmw.vfs, openmw.storage, rekordy klas i ras (GLOBAL) oraz statystyki self (pamięć podręczna i StatUpdateAction), openmw.input, storage gracza, ui.content, stałe I.SkillProgression / I.UI, camera.MODE, animation (PLAYER) – wbudowane skrypty OpenMW",
+ "mods": [],
+ "probe": "api11b_global.lua",
+ "probe_player": "api11b_player.lua",
+ "builtin": true,
+ "log_absent": [
+  "Can't start",
+  "failed. Lua error"
+ ],
+ "known": {
+  "p_ui_consts.api": {
+   "openmwgodot": 129,
+   "why": "API_REVISION rośnie razem z mechanikami etapu B (OpenMW 0.52: 167)"
+  }
+ }
 }

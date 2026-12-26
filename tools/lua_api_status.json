@@ -99,9 +99,9 @@
   "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
  },
  "core.API_REVISION": {
-  "status": "zgodne",
+  "status": "częściowe",
   "test": "tools/lua_compare/cases/api11b.json",
-  "note": "129 (OpenMW 0.51.0)"
+  "note": "129 – celowo jeszcze nie 167 (OpenMW 0.52.0): numer rośnie razem z mechanikami etapu B"
  },
  "core.sendGlobalEvent": {
   "status": "zgodne",
@@ -2898,10 +2898,6 @@
   "status": "zgodne",
   "test": "tools/lua_compare/cases/constants.json"
  },
- "types.Book.SKILL*": {
-  "status": "zgodne",
-  "test": "tools/lua_compare/cases/constants.json"
- },
  "types.Player.CONTROL_SWITCH*": {
   "status": "zgodne",
   "test": "tools/lua_compare/cases/constants.json"
@@ -5297,5 +5293,166 @@
   "status": "zgodne",
   "test": "godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json",
   "note": "skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C)"
+ },
+ "core.GameObject.saveState": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "core.GameObject.setSaveState": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "core.Cell.hasBeenLoaded": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "core.Moon": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "core.Moon.*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "types.Actor.setKnockedDown": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "types.Actor.getKnockedDown": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "types.Actor.setHitRecovery": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "types.Actor.getHitRecovery": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "types.Item.levelledItems": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "types.ItemLevelledList": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "types.ItemLevelledList.*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "types.ItemLevelledListRecord": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "types.ItemLevelledListRecord.*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "types.BodyPart": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "types.BodyPart.*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "types.BodyPartRecord": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "types.BodyPartRecord.*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "types.Ingredient.createRecordDraft": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "ui.getElements": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "world.getObjectsInRange": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "world.getObjectsByRecordId": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "ui.cursor": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "ui.CursorMode": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "ui.CursorMode.*": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "ui.getCursorMode": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "ui.getCursorPosition": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "ui.getCursorVisible": {
+  "status": "zgodne",
+  "test": "tools/lua_compare/cases/api052.json"
+ },
+ "ui.setCursorMode": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ui052.gd"
+ },
+ "ui.setCursorPosition": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ui052.gd"
+ },
+ "ui.setCursorVisible": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ui052.gd"
+ },
+ "ui.setCursor": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ui052.gd"
+ },
+ "ui.getCursor": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ui052.gd"
+ },
+ "ui.MouseWheelEvent": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ui052.gd"
+ },
+ "ui.MouseWheelEvent.*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ui052.gd"
+ },
+ "ui.CursorResource": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ui052.gd"
+ },
+ "ui.CursorResource.*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ui052.gd"
+ },
+ "ui.CursorResourceOptions": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ui052.gd"
+ },
+ "ui.CursorResourceOptions.*": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ui052.gd"
+ },
+ "debug.takeScreenshot": {
+  "status": "zaimplementowane",
+  "test": "godot/tests/test_lua_ui052.gd",
+  "note": "ta sama funkcja co klawisz F12"
  }
 }

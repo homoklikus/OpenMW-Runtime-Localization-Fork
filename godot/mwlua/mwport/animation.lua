@@ -13,6 +13,7 @@ local isObject, objectId, objectKind = ctx.isObject, ctx.objectId, ctx.objectKin
 local K_SELF = ctx.K_SELF
 local readOnly, strictReadOnly = ctx.readOnly, ctx.strictReadOnly
 
+local util = ctx.util
 local M = {}
 
 local PRIORITY = { Default = 0, WeaponLowerBody = 1, SneakIdleLowerBody = 2, SwimIdle = 3, Jump = 4, Movement = 5,
@@ -115,9 +116,32 @@ function M.package()
     api.addVfx = function(o, model, options)
         local id = selfObj(o, 'addVfx')
         if type(model) ~= 'string' then error('bad argument #2 to addVfx: string expected', 2) end
-        local opt = { vfxId = '', loop = false, boneName = '', particleTextureOverride = '', useAmbientLight = true }
+        local opt = { vfxId = '', loop = false, boneName = '', particleTextureOverride = '', useAmbientLight = true, autoTransform = true }
         if options ~= nil then for k in pairs(opt) do if options[k] ~= nil then opt[k] = options[k] end end end
+        -- transform (TransformM / TransformQ): macierz wierszami obraz osi X, Y, Z i przesunięcie
+        local tr = options ~= nil and options.transform or nil
+        if tr ~= nil then
+            local ok, o = pcall(function() return tr:apply(util.vector3(0, 0, 0)) end)
+            if ok then
+                local m = { o.x, o.y, o.z }
+                for _, axis in ipairs({ util.vector3(1, 0, 0), util.vector3(0, 1, 0), util.vector3(0, 0, 1) }) do
+                    local v = tr:apply(axis) - o
+                    m[#m + 1], m[#m + 2], m[#m + 3] = v.x, v.y, v.z
+                end
+                for _, v in ipairs(m) do
+                    if v ~= v or v == math.huge or v == -math.huge then error("Transform provided for 'addVfx' is invalid", 2) end
+                end
+                opt.transform = m
+            end
+        end
         native.addAction(function() call('anim.addVfx', id, model, opt) end, 'addVfxAction')
+    end
+    api.addGlow = function(o, options)
+        local id = selfObj(o, 'addGlow')
+        local c, d = options.color, options.duration
+        if c == nil then error('bad argument: color expected', 2) end
+        if type(d) ~= 'number' or d ~= d or d == math.huge or d == -math.huge then error('Value must be a finite number', 0) end
+        native.addAction(function() call('anim.addGlow', id, { c.r, c.g, c.b, c.a }, d) end, 'addGlowAction')
     end
     api.removeVfx = function(o, vfxId)
         local id = selfObj(o, 'removeVfx')

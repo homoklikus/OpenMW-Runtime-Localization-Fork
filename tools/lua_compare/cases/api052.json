@@ -1,0 +1,10 @@
+{
+ "name": "api052",
+ "description": "OpenMW 0.52, etap A: nowe API – listy poziomowane, składniki i części ciała, getObjectsInRange/ByRecordId, saveState, hasBeenLoaded, sterowanie MWScript, activeSpells (tabele efektów, identyfikator), powalenie i odrzut, I.SpellCasting (inflict, explodeSpell, zamki), kursory, getElements, timery czasu rzeczywistego, spis funkcji pakietów.",
+ "probe": "api052_global.lua",
+ "probe_player": "api052_player.lua",
+ "probe_custom": "api052_custom.lua",
+ "builtin": true,
+ "timeout": 120,
+ "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+}

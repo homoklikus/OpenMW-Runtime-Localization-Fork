@@ -134,7 +134,7 @@ func _run() -> void:
 	env.forced_weather = ""
 	env.weather = "rain"
 	env.apply()
-	check(env.wm.in_transition() and W.NAMES[env.wm.next_w] == "rain", "ChangeWeather → przejście")
+	check(env.wm.in_transition() and env.wm.NAMES[env.wm.next_w] == "rain", "ChangeWeather → przejście")
 	# woda i pod wodą
 	var wn = MWEnvironment.water_plane(10.0, 0.0)
 	main.add_child(wn)

@@ -1,5 +1,5 @@
 -- OpenMWGodot – etap 11B, blok C: openmw.content (kontekst LOAD) – apps/openmw/mwlua/contentbindings.cpp
--- (OpenMW 0.51).
+-- (OpenMW 0.52).
 --
 -- Skrypty LOAD (flaga LOAD w .omwscripts, handler onContentFilesLoaded) zmieniają dane wczytane z plików treści
 -- przy starcie gry, zanim powstaną skrypty MENU – „jakby zrobił to plik treści”. Magazyny portu: rekordy
@@ -10,6 +10,17 @@ local native, host = ctx.native, ctx.host
 local R = ctx.records
 local names = ctx.names
 local readOnly, strictReadOnly = ctx.readOnly, ctx.strictReadOnly
+
+-- klasy, rasy, frakcje, listy poziomowane, umiejętności, atrybuty – content_structs.lua
+local S = ctx.structs
+local STRUCT_TYPES = {
+    Class = { file = 'class', tostr = 'ESM3_Class' }, Race = { file = 'race', tostr = 'ESM3_Race' },
+    Faction = { file = 'faction', tostr = 'ESM3_Faction' }, Attribute = { file = 'attribute', tostr = 'ESM3_Attribute' },
+    Skill = { file = 'skill', tostr = 'ESM3_Skill' },
+    ItemLevList = { file = 'leveleditem', object = 'LEVI', tostr = 'ESM3_ItemLevelledList' },
+    CreatureLevList = { file = 'leveledcreature', object = 'LEVC', tostr = 'ESM3_CreatureLevelledList' },
+}
+local function typeOf(tname) return STRUCT_TYPES[tname] or R.TYPES[tname] end
 
 local M = {}
 local READONLY = 'sol: cannot write to a readonly property'
@@ -30,8 +41,7 @@ end
 
 -- magazyn typu: identyfikatory Lua ↔ klucze rekordów portu
 local function storeIds(tname)
-    local T = R.TYPES[tname]
-    return host('records.ids', T.file) or {}
+    return host('records.ids', typeOf(tname).file) or {}
 end
 local function keyOf(tname, id)
     if tname == 'MagicEffect' then
@@ -49,10 +59,10 @@ local function luaIdOf(tname, key)
 end
 local function getRaw(tname, key)
     if key == nil then return nil end
-    return host('records.raw', R.TYPES[tname].file, key)
+    return host('records.raw', typeOf(tname).file, key)
 end
 local function putRaw(tname, key, raw)
-    host('content.put', R.TYPES[tname].file, key, raw, R.TYPES[tname].object)
+    host('content.put', typeOf(tname).file, key, raw, typeOf(tname).object)
 end
 
 -- ESM3_MutableEffectsList / ESM3_MutableEffectParams (magictypebindings.cpp)
@@ -215,6 +225,22 @@ ingredientEffects = function(key)
     return proxy
 end
 
+-- dostęp do rekordu dla widoków content_structs.lua
+function M.recordAccess(tname, key)
+    local rec = {}
+    function rec.raw()
+        local raw = getRaw(tname, key)
+        if raw == nil then error('Record no longer exists', 0) end
+        return raw
+    end
+    function rec.edit(fn)
+        local raw = rec.raw()
+        fn(raw)
+        putRaw(tname, key, raw)
+    end
+    return rec
+end
+
 -- MutableRecord<T>: odczyt i przypisanie pól bieżącego rekordu magazynu
 local MutableMT = {}
 MutableMT.__index = function(r, k)
@@ -222,6 +248,11 @@ MutableMT.__index = function(r, k)
     local raw = getRaw(tname, key)
     if raw == nil then error('Record no longer exists', 2) end
     if k == 'id' then return rawget(r, '_id') end
+    local st = STRUCT_TYPES[tname] and S[tname]
+    if st then
+        local f = k ~= 'fields' and k ~= 'blank' and k ~= 'fixedIds' and st[k] or nil
+        return f and f.get(M.recordAccess(tname, key)) or nil
+    end
     local spec
     for _, d in ipairs(R.TYPES[tname].fields) do
         if d[1] == k then spec = d end
@@ -240,6 +271,14 @@ MutableMT.__newindex = function(r, k, v)
     local raw = getRaw(tname, key)
     if raw == nil then error('Record no longer exists', 2) end
     if k == 'id' then error(READONLY, 0) end
+    local st = STRUCT_TYPES[tname] and S[tname]
+    if st then
+        local f = k ~= 'fields' and k ~= 'blank' and k ~= 'fixedIds' and st[k] or nil
+        if f == nil then error(UNKNOWN, 0) end
+        f.set(raw, v)
+        putRaw(tname, key, raw)
+        return
+    end
     R.checkFieldValue(tname, k, v)
     if not R.setField(tname, raw, k, v) then error(UNKNOWN, 0) end
     if k == 'isKey' then raw.key_ref = nil end
@@ -252,7 +291,7 @@ MutableMT.__tostring = function(r)
     local raw = getRaw(tname, key)
     local id = raw and raw.id or rawget(r, '_id')
     if tname == 'MagicEffect' then id = names.MAGIC_EFFECT_NAMES[(tonumber(key) or -2) + 1] or id end
-    return R.TYPES[tname].tostr .. '["' .. id .. '"]'
+    return typeOf(tname).tostr .. '["' .. id .. '"]'
 end
 local function mutable(tname, key)
     return setmetatable({ _t = tname, _k = key, _id = luaIdOf(tname, key) }, MutableMT)
@@ -271,6 +310,16 @@ local function templateRaw(tname, tpl)
         if raw ~= nil then return raw end
     end
     error('template must be a record of the same type', 4)
+end
+
+-- tableToClass/Race/Faction/…: `template`, potem pola obecne w tabeli
+function M.structFromTable(tname, t)
+    local st = S[tname]
+    local raw = templateRaw(tname, t.template) or st.blank()
+    for _, k in ipairs(st.fields) do
+        if t[k] ~= nil then st[k].set(raw, t[k]) end
+    end
+    return raw
 end
 
 -- MutableRecord jako `template` szkicu (createRecordDraft): rekord portu albo nil
@@ -301,8 +350,13 @@ local function recordStore(tname)
             local key = keyOf(tname, id)
             if key == nil then key = tostring(names.customEffectIndex(string.lower(id))) end   -- nowy efekt magiczny
             if v == nil then
-                host('content.erase', R.TYPES[tname].file, key, R.TYPES[tname].object)
+                host('content.erase', typeOf(tname).file, key, typeOf(tname).object)
                 return
+            end
+            local st = STRUCT_TYPES[tname] and S[tname]
+            if st and st.fixedIds and R.indexOfId(st.fixedIds, id) < 0 then
+                -- ograniczenie portu: statystyki aktorów, zapisy i okna mają stały zestaw 8 atrybutów i 27 umiejętności
+                error('OpenMWGodot: adding new ' .. st.fixedIds .. ' records is not supported yet', 0)
             end
             local raw
             if type(v) == 'table' and getmetatable(v) == MutableMT then
@@ -311,7 +365,7 @@ local function recordStore(tname)
                 for kk, vv in pairs(src or {}) do raw[kk] = vv end
             elseif type(v) == 'table' then
                 -- tableToX: tylko pola obsługiwane przez OpenMW (np. bez isKey)
-                raw = R.fromTable(tname, v, templateRaw(tname, v.template), tname == 'Miscellaneous' and R.DRAFT_FIELDS[tname] or nil)
+                raw = STRUCT_TYPES[tname] and M.structFromTable(tname, v) or R.fromTable(tname, v, templateRaw(tname, v.template), tname == 'Miscellaneous' and R.DRAFT_FIELDS[tname] or nil)
                 local rng = R.DRAFT_TYPE_RANGE[tname]
                 if rng ~= nil then
                     local ty = tonumber(raw[rng[1]]) or 0
@@ -414,6 +468,17 @@ function M.package()
     for i, n in ipairs(names.MAGIC_EFFECT_NAMES) do gmstGmsts[string.lower(n)] = names.MAGIC_EFFECT_GMST[i] end
     return readOnly({
         activators = storeApi('Activator'),
+        apparatuses = storeApi('Apparatus', { TYPE = strictReadOnly({ MortarPestle = 0, Alembic = 1, Calcinator = 2, Retort = 3 }) }),
+        attributes = storeApi('Attribute'),
+        classes = storeApi('Class'),
+        factions = storeApi('Faction'),
+        levelledCreatures = storeApi('CreatureLevList'),
+        levelledItems = storeApi('ItemLevList'),
+        lockpicks = storeApi('Lockpick'),
+        races = storeApi('Race'),
+        repairs = storeApi('Repair'),
+        skills = storeApi('Skill'),
+        weathers = ctx.weatherContent(validateId),
         books = storeApi('Book'),
         doors = storeApi('Door'),
         enchantments = storeApi('Enchantment', { TYPE = strictReadOnly({ CastOnce = 0, CastOnStrike = 1,

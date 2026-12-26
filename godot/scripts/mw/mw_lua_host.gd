@@ -99,6 +99,11 @@ func setup(data_dirs: PackedStringArray, omwscripts: PackedStringArray, settings
 		ext.ui = ui_renderer
 		if main is Node:
 			(main as Node).add_child(ui_renderer)
+			(main as Node).get_viewport().size_changed.connect(func():
+				# LuaManager::viewportResized: gracz, potem MENU
+				if enabled and is_instance_valid(ui_renderer):
+					var vs: Vector2i = ui_renderer.layer_size()
+					runtime.viewport_resized(vs.x, vs.y))
 	var target: Object = self
 	if main.has_method("arg") and main.arg("lua-prof", "0") != "0":
 		op_prof = OpProf.new()
@@ -321,6 +326,12 @@ func take_log() -> PackedStringArray:
 	return out
 
 # --- cykl gry ---------------------------------------------------------------------------------------------
+
+## LuaManager::objectDropped / objectPlaced: referencja powstaje w scenie dopiero po odświeżeniu komórki.
+func object_dropped(sid: String, actor: String, pos: Vector3, yaw: float, placed: bool) -> void:
+	if enabled:
+		_dirty = true
+		runtime.object_dropped(_alias(sid), _alias(actor), pos, yaw, placed)
 
 func start_new_game() -> void:
 	if not enabled:
@@ -860,6 +871,10 @@ func lua_call(op: String, args: Array) -> Variant:
 		"actors.flags": return _actor_flags()
 		"obj.info": return _obj_info(String(args[0]))
 		"obj.exists": return not _obj_info(String(args[0])) == null
+		"obj.saveState": return ext.save_state(String(args[0]))
+		"obj.setSaveState":
+			ext.set_save_state(String(args[0]), bool(args[1]))
+			return null
 		"obj.isDeleted": return _is_deleted(String(args[0]))
 		"obj.hasContainerStore": return _has_container_store(String(args[0]))
 		"obj.hasInventoryStore": return _type_of(String(args[0])) in ["NPC", "Player"] \
@@ -1088,9 +1103,7 @@ func lua_call(op: String, args: Array) -> Variant:
 					return (main.builder.actors._all("leveledcreature").keys() as Array).map(func(k): return String(k).to_lower()) \
 						if main.get("builder") != null and main.builder != null else []
 			return _record_ids(String(args[0]))
-		"levc.randomId":
-			var lst := _levc_list(String(args[0]))
-			return levelled_item(lst, true, int(args[1])) if not lst.is_empty() else ""
+		"levlist.random": return levelled_item(args[0] if args[0] is Dictionary else {}, bool(args[1]), int(args[2]))
 		"cell.info": return _cell_info(String(args[0]))
 		"cell.byName": return _cell_by_name(String(args[0]))
 		"cell.byId":
@@ -1104,6 +1117,12 @@ func lua_call(op: String, args: Array) -> Variant:
 			if main.db.find_cell(xk).is_empty():
 				created_ext[xk] = true
 			return "Esm3ExteriorCell:%d:%d" % [int(args[0]), int(args[1])]
+		"cell.hasBeenLoaded":
+			# CellStore::State_Loaded: komórka sceny albo wczytana wcześniej (wizyta, odczyt obiektów)
+			var hk := _cell_key(String(args[0]))
+			return main.loaded.has(hk) or main.far_cells.has(hk) or main.loaded_ever.has(hk)
+		"world.inRange": return ext.objects_in_range(args[0], float(args[1]))
+		"world.byRecord": return ext.objects_by_record(String(args[0]), args[1] if args.size() > 1 else null, args.size() > 2 and bool(args[2]))
 		"cell.objects": return _cell_objects(String(args[0]), args[1] if args.size() > 1 else null)
 		"nearby.list": return _nearby(String(args[0]))
 		"content.list":
@@ -1151,6 +1170,15 @@ func lua_call(op: String, args: Array) -> Variant:
 				or not _record("global", String(args[0]).to_lower()).is_empty())
 		"refid.known": return known_ref_id(String(args[0]))
 		"res.correct": return correct_resource_path(args[0], String(args[1]))
+		"res.exists": 
+			# VFS::Manager::exists: dane gry albo katalogi danych Lua
+			var vp := normalize_vfs(String(args[0]))
+			if _image_index().has(vp):
+				return true
+			for dd in (ui_renderer.data_dirs if ui_renderer != null else PackedStringArray()):
+				if FileAccess.file_exists(String(dd).path_join(vp)):
+					return true
+			return false
 		"game.initialized": return _player_set      # StateManager::getState() != State_NoGame
 		"game.quit":
 			push_warning("Quit requested by a Lua script.")
@@ -1796,6 +1824,8 @@ func known_ref_id(id: String) -> bool:
 			"skill", "magiceffect", "bodypart", "leveleditem"]:
 		if not _record(f, k).is_empty():
 			return true
+	if ext != null and ext._weather_wm() != null and ext._weather_wm().index_of_record(k) >= 0:
+		return true                              # pogody są od 0.52 zwykłymi rekordami („Rain” = dźwięk „rain”)
 	return main.get("dialogue") != null and main.dialogue != null and main.dialogue._load().has(k)
 
 ## Rekord w układzie pól OpenMW (types/<typ>.cpp – record()).

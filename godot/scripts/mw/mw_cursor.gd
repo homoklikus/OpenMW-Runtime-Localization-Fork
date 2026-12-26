@@ -26,6 +26,7 @@ static var applied := {}            # nazwa wskaźnika → kształt Godota (test
 ## Ustawia kursory z katalogu danych (PNG z konwersji). Brak tekstury – kursor systemowy dla tego kształtu.
 static func apply(data_root: String) -> int:
 	applied.clear()
+	_root = data_root
 	if DisplayServer.get_name() == "headless":
 		return 0
 	for p in POINTERS:
@@ -87,3 +88,57 @@ static func _px(img: Image, x: int, y: int) -> Color:
 	if x < 0 or y < 0 or x >= img.get_width() or y >= img.get_height():
 		return Color(0, 0, 0, 0)
 	return img.get_pixel(x, y)
+
+# --- kursory skryptów (openmw.ui.cursor, 0.52) ---------------------------------------------------------------
+# Godot ma obrazy przypisane do kształtów, nie nazw: kursor widżetu zastępuje kształt ARROW, a kursor wymuszony
+# (ui.setCursor) – wszystkie kształty gry.
+static var lua := {}                # nazwa zasobu → {"image": Image, "hotspot": Vector2i}
+static var override_name := ""
+static var widget_name := ""
+static var _root := ""
+
+static func register(name: String, img: Image, size: Vector2i, hotspot: Vector2i, deg: float) -> void:
+	if img != null and not img.is_empty():
+		img.convert(Image.FORMAT_RGBA8)
+		if img.get_size() != size:
+			img.resize(size.x, size.y, Image.INTERPOLATE_BILINEAR)
+		if not is_zero_approx(deg):
+			img = rotated(img, -deg)
+	lua[name] = {"image": img, "hotspot": hotspot}
+	if name == override_name or name == widget_name:
+		_refresh()
+
+static func remove(name: String) -> void:
+	lua.erase(name)
+	if name == override_name:
+		override_name = ""
+	if name == widget_name:
+		widget_name = ""
+	_refresh()
+
+static func set_override(name: String) -> void:
+	if name != override_name:
+		override_name = name
+		_refresh()
+
+static func set_widget(name: String) -> void:
+	if name != widget_name:
+		widget_name = name
+		_refresh()
+
+## Nazwa wyświetlanego kursora skryptu ("" – kursor silnika).
+static func current() -> String:
+	return override_name if not override_name.is_empty() else (widget_name if lua.has(widget_name) else "")
+
+static func _refresh() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	apply(_root)
+	var n := current()
+	var d: Dictionary = lua.get(n, {})
+	if d.is_empty() or d.image == null or (d.image as Image).is_empty():
+		return
+	var tex := ImageTexture.create_from_image(d.image)
+	for p in POINTERS:
+		if not override_name.is_empty() or int(p[4]) == Input.CURSOR_ARROW:
+			Input.set_custom_mouse_cursor(tex, int(p[4]), d.hotspot)

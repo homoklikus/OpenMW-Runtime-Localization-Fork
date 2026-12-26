@@ -407,6 +407,10 @@ M.DRAFT_FIELDS = {
     Miscellaneous = set('name', 'model', 'icon', 'mwscript', 'weight', 'value'),
     Potion = set('name', 'model', 'icon', 'mwscript', 'weight', 'value', 'isAutocalc', 'effects'),
     Probe = set('name', 'model', 'icon', 'mwscript', 'weight', 'value', 'maxCondition', 'quality'),
+    Lockpick = set('name', 'model', 'icon', 'mwscript', 'weight', 'value', 'maxCondition', 'quality'),
+    Repair = set('name', 'model', 'icon', 'mwscript', 'weight', 'value', 'maxCondition', 'quality'),
+    Apparatus = set('name', 'model', 'icon', 'mwscript', 'weight', 'value', 'type', 'quality'),
+    Ingredient = set('name', 'model', 'icon', 'mwscript', 'weight', 'value', 'effects'),
     Static = set('model'),
     Weapon = set('name', 'model', 'icon', 'mwscript', 'weight', 'value', 'enchant', 'enchantCapacity', 'isMagical',
         'isSilver', 'type', 'health', 'speed', 'reach', 'chopMinDamage', 'chopMaxDamage', 'slashMinDamage',
@@ -423,6 +427,7 @@ M.DRAFT_TYPE_RANGE = { Spell = { 'spell_type', 5, 'Invalid spell type' },
     Enchantment = { 'type', 3, 'Invalid enchantment type' } }
 
 -- identyfikator Lua rekordu: GeneratedRefId::toDebugString ("Generated:0x…"), pozostałe bez zmian
+M.vfsPath = vfsPath
 function M.displayId(k)
     if type(k) == 'string' and string.sub(k, 1, 10) == 'generated:' then return 'Generated:' .. string.sub(k, 11) end
     return k
@@ -430,7 +435,10 @@ end
 
 -- rekord tylko do odczytu (tostring jak ESM3_<Typ>["id"])
 local ROMT = {}
-ROMT.__index = function(r, k) return rawget(r, '_f')[k] end
+ROMT.__index = function(r, k)
+    if k == '__type' then return { name = 'ESM::' .. tostring(rawget(r, '_n')) } end -- sol: usertype
+    return rawget(r, '_f')[k]
+end
 ROMT.__newindex = function() error('Record is read-only', 2) end
 -- RefId::toDebugString: pusty – Empty{}, generowany – Generated:0x…, tekstowy – w cudzysłowie
 ROMT.__tostring = function(r)

@@ -66,8 +66,8 @@ func _run() -> void:
 		_finish()
 		return
 	await _frames(40)
-	for sc in ["scripts/omw/combat/interface.lua", "scripts/omw/combat/local.lua", "scripts/omw/combat/global.lua",
-			"scripts/omw/combat/menu.lua", "scripts/omw/mechanics/animationcontroller.lua",
+	for sc in ["scripts/omw/combat/interface_local.lua", "scripts/omw/combat/interface_global.lua", "scripts/omw/combat/local.lua", "scripts/omw/combat/global.lua",
+			"scripts/omw/combat/settingspage.lua", "scripts/omw/mechanics/animationcontroller.lua",
 			"scripts/omw/mechanics/actorcontroller.lua", "scripts/omw/mechanics/globalcontroller.lua"]:
 		check(lh.builtin_scripts.has(sc), "wbudowany skrypt włączony: " + sc)
 	check(main.lua_owns("combat_hit") and main.lua_owns("animation") and main.lua_owns("actor_events"), "combat_hit, animation, actor_events należą do Lua")

@@ -42,6 +42,7 @@ var effect_path := ""                 # SkyManager::mCurrentParticleEffect
 var is_storm := false                 # SkyManager::mIsStorm – obrót efektu w kierunek burzy tylko w czasie burzy
 var effect_node: Node3D = null
 var storm_dir := Vector3(0, 1, 0)   # MW
+var storm_rotation := Vector3(0, 1, 0)
 const PREPROCESS_FPS := 4
 const WrapParticles := preload("res://scripts/mw/mw_wrap_particles.gd")
 var _wraps: Array = []
@@ -97,6 +98,7 @@ func set_weather(r: Dictionary, light: Color) -> void:
 	_set_effect(String(r.get("particle_effect_path", "")))
 	is_storm = bool(r.get("is_storm", false))
 	storm_dir = r.get("storm_dir", Vector3(0, 1, 0))
+	storm_rotation = r.get("storm_rotation", Vector3(0, 1, 0))
 	if not rain:
 		pos.clear()
 		age.clear()
@@ -206,9 +208,8 @@ func _process(dt: float) -> void:
 	if effect_node != null:
 		effect_node.visible = not frozen
 	if effect_node != null and is_storm:
-		# SkyManager::update (mIsStorm): obrót efektu z kierunku domyślnego (0, 1, 0) w kierunek burzy
-		# (blizzard z [Models] weatherblizzard: z (−1, 0, 0))
-		var from := Vector3(-1, 0, 0) if effect_path == "meshes/blizzard.nif" else Vector3(0, 1, 0)
+		# SkyManager::setWeather (0.52): obrót efektu z Weather::mStormParticleRotation (Blizzard: (−1, 0, 0)) w kierunek burzy
+		var from := storm_rotation
 		var a := atan2(from.x, from.y) - atan2(storm_dir.x, storm_dir.y)
 		effect_node.basis = Basis(Vector3.UP, a)
 	_light_effect(alpha)                      # po obrocie efektu
