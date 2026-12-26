@@ -4,10 +4,10 @@ Plik generowany: `python3 tools/gen_settings_inventory.py ŚCIEŻKA/settings-def
 
 | Kategoria | Znaczenie | Liczba |
 |---|---|---|
-| A | obsługiwane | 243 |
-| B | ten sam skutek innym mechanizmem albo stała równa domyślnej | 58 |
-| C | działa tylko wartość domyślna OpenMW (brak przełącznika) | 62 |
-| D | brak funkcji | 28 |
+| A | obsługiwane | 278 |
+| B | ten sam skutek innym mechanizmem albo stała równa domyślnej | 59 |
+| C | działa tylko wartość domyślna OpenMW (brak przełącznika) | 34 |
+| D | brak funkcji | 20 |
 | E | wewnętrzny parametr silnika OpenMW, nie dotyczy portu | 91 |
 
 Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenMW nie ma w porcie odpowiednika.
@@ -31,49 +31,21 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | GUI | color topic exhausted | 0.3 0.3 0.3 1 | kolory i wygląd okien |
 | GUI | color topic exhausted over | 0.55 0.55 0.55 1 | kolory i wygląd okien |
 | GUI | color topic exhausted pressed | 0.45 0.45 0.45 1 | kolory i wygląd okien |
-| Game | show owned | 0 | zmienia rozgrywkę albo opisy |
-| Game | show projectile damage | false | zmienia rozgrywkę albo opisy |
-| Game | show melee info | false | zmienia rozgrywkę albo opisy |
-| Game | classic reflected absorb spells behavior | true | zmienia rozgrywkę albo opisy |
-| Game | classic calm spells behavior | true | zmienia rozgrywkę albo opisy |
-| Game | show effect duration | false | zmienia rozgrywkę albo opisy |
 | Game | prevent merchant equipping | false | zmienia rozgrywkę albo opisy |
-| Game | enchanted weapons are magical | true | zmienia rozgrywkę albo opisy |
-| Game | followers attack on sight | false | zmienia rozgrywkę albo opisy |
-| Game | can loot during death animation | true | zmienia rozgrywkę albo opisy |
-| Game | rebalance soul gem values | false | zmienia rozgrywkę albo opisy |
-| Game | barter disposition change is permanent | false | zmienia rozgrywkę albo opisy |
-| Game | strength influences hand to hand | 0 | zmienia rozgrywkę albo opisy |
 | Game | weapon sheathing | false | zmienia rozgrywkę albo opisy |
 | Game | shield sheathing | false | zmienia rozgrywkę albo opisy |
-| Game | only appropriate ammunition bypasses resistance | false | zmienia rozgrywkę albo opisy |
 | Game | use magic item animations | false | zmienia rozgrywkę albo opisy |
-| Game | uncapped damage fatigue | false | zmienia rozgrywkę albo opisy |
 | Game | turn to movement direction | false | zmienia rozgrywkę albo opisy |
 | Game | smooth movement player turning delay | 0.333 | zmienia rozgrywkę albo opisy |
-| Game | NPCs avoid collisions | false | zmienia rozgrywkę albo opisy |
-| Game | NPCs give way | true | zmienia rozgrywkę albo opisy |
-| Game | swim upward correction | false | zmienia rozgrywkę albo opisy |
-| Game | swim upward coef | 0.2 | zmienia rozgrywkę albo opisy |
-| Game | trainers training skills based on base skill | false | zmienia rozgrywkę albo opisy |
-| Game | always allow stealing from knocked out actors | false | zmienia rozgrywkę albo opisy |
-| Game | allow actors to follow over water surface | true | zmienia rozgrywkę albo opisy |
 | General | texture mag filter | linear | filtrowanie liniowe |
 | General | texture min filter | linear | filtrowanie liniowe |
 | General | texture mipmap | nearest | wybór mipmap |
 | Shaders | antialias alpha test | false | wygładzanie krawędzi alfa |
 | Shaders | adjust coverage for alpha test | true | jw. |
-| Input | camera y multiplier | 1.0 | mnożnik osi Y |
 | Sound | device | – | domyślne urządzenie systemu |
-| Sound | camera listener | false | słuchacz w głowie postaci |
 | Sound | doppler factor | 0.25 | efekt Dopplera |
-| Video | screen | 0 | okno na ekranie głównym |
-| Video | minimize on focus loss | true | okno nie jest minimalizowane |
-| Video | antialiasing | 0 | bez MSAA (0) |
 | Video | contrast | 1.0 | kontrast ekranu |
 | Video | gamma | 1.0 | gamma ekranu |
-| Groundcover | stomp mode | 2 | deptanie roślin |
-| Groundcover | stomp intensity | 1 | siła deptania |
 | Groundcover | point lighting | true | światła punktowe na roślinach |
 | Lua | lua debug | false | dodatkowe sprawdzanie skryptów |
 | Lua | log memory usage | false | dziennik pamięci Lua |
@@ -83,13 +55,6 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 
 | Sekcja | Ustawienie | Domyślnie | Uwagi |
 |---|---|---|---|
-| Fog | use distant fog | false | mgła dalekiego terenu z osobnymi zakresami |
-| Fog | distant land fog start | 16384 | mgła dalekiego terenu z osobnymi zakresami |
-| Fog | distant land fog end | 40960 | mgła dalekiego terenu z osobnymi zakresami |
-| Fog | distant underwater fog start | -4096 | mgła dalekiego terenu z osobnymi zakresami |
-| Fog | distant underwater fog end | 2457.6 | mgła dalekiego terenu z osobnymi zakresami |
-| Fog | distant interior fog start | 0 | mgła dalekiego terenu z osobnymi zakresami |
-| Fog | distant interior fog end | 16384 | mgła dalekiego terenu z osobnymi zakresami |
 | Shaders | auto use object normal maps | false | mapy normalnych i połysku z modów (część remastera graficznego) |
 | Shaders | auto use object specular maps | false | mapy normalnych i połysku z modów (część remastera graficznego) |
 | Shaders | auto use terrain normal maps | false | mapy normalnych i połysku z modów (część remastera graficznego) |
@@ -98,7 +63,6 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | Shaders | normal height map pattern | _nh | mapy normalnych i połysku z modów (część remastera graficznego) |
 | Shaders | specular map pattern | _spec | mapy normalnych i połysku z modów (część remastera graficznego) |
 | Shaders | terrain specular map pattern | _diffusespec | mapy normalnych i połysku z modów (część remastera graficznego) |
-| Shaders | soft particles | false | miękkie cząsteczki |
 | Shaders | weather particle occlusion | false | zasłanianie opadów |
 | Shaders | weather particle occlusion small feature culling pixel size | 4.0 | jw. |
 | Input | enable gyroscope | false | sterowanie żyroskopem |
@@ -145,7 +109,7 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | Shaders | force per pixel lighting | false | oświetlenie zawsze na piksel |
 | Shaders | clamp lighting | true | stała wartość domyślna |
 | Shaders | apply lighting to environment maps | false | stała wartość domyślna |
-| Shaders | clustered lighting | false | wynik jak przy włączonym: bez limitu świateł na obiekt |
+| Shaders | clustered lighting | false | natywny odpowiednik: Forward+ Godota dzieli światła na klastry; MWLit liczy wszystkie światła w zasięgu bez limitu na obiekt |
 | Shaders | max lights | 16 | wszystkie światła bez limitu (MWLit) |
 | Input | grab cursor | true | mysz przechwycona w grze, zwalniana w oknach i po utracie fokusu |
 | Input | gamepad cursor speed | 1.0 | stała prędkość domyślna |
@@ -154,6 +118,7 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | Sound | warm sounds | true | dźwięk wczytywany przy pierwszym użyciu, potem w pamięci |
 | Sound | buffer cache min | 56 | bufory dźwięku Godota |
 | Sound | buffer cache max | 64 | bufory dźwięku Godota |
+| Video | antialiasing | 0 | `antialiasing`: FXAA/SMAA Godota zamiast MSAA (mgła i postprocessing czytają bufor bez wielu próbek) |
 | Shadows | number of shadow maps | 3 | podział PSSM Godota |
 | Shadows | shadow fade start | 0.9 | Godot |
 | Shadows | split point uniform logarithmic ratio | 0.5 | Godot |
@@ -186,6 +151,13 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | Terrain | lod factor | 1.0 | `lod_factor` |
 | Terrain | object paging | true | `object_paging` |
 | Terrain | object paging min size | 0.01 | `object_paging_min_size` |
+| Fog | use distant fog | false | `use_distant_fog` |
+| Fog | distant land fog start | 16384 | `distant_land_fog_start` |
+| Fog | distant land fog end | 40960 | `distant_land_fog_end` |
+| Fog | distant underwater fog start | -4096 | `distant_underwater_fog_start` |
+| Fog | distant underwater fog end | 2457.6 | `distant_underwater_fog_end` |
+| Fog | distant interior fog start | 0 | `distant_interior_fog_start` |
+| Fog | distant interior fog end | 16384 | `distant_interior_fog_end` |
 | Fog | radial fog | false | `fog_radial` |
 | Fog | exponential fog | false | `fog_exponential` |
 | Fog | sky blending | false | `fog_sky_blending` |
@@ -203,16 +175,37 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | GUI | werewolf overlay | true | `werewolf_overlay` |
 | HUD | crosshair | true | `crosshair` |
 | HUD | mouse emulation cursor | true | `mouse_emulation_cursor` |
+| Game | show owned | 0 | `show_owned` |
+| Game | show projectile damage | false | `show_projectile_damage` |
+| Game | show melee info | false | `show_melee_info` |
 | Game | show enchant chance | false | `show_enchant_chance` |
 | Game | best attack | false | `best_attack` |
 | Game | difficulty | 0 | `difficulty` |
 | Game | actors processing range | 7168 | `actors_processing_range` |
+| Game | classic reflected absorb spells behavior | true | `classic_reflected_absorb` |
+| Game | classic calm spells behavior | true | `classic_calm` |
+| Game | show effect duration | false | `show_effect_duration` |
+| Game | enchanted weapons are magical | true | `enchanted_weapons_magical` |
+| Game | followers attack on sight | false | `followers_attack_on_sight` |
+| Game | can loot during death animation | true | `loot_during_death` |
+| Game | rebalance soul gem values | false | `rebalance_soul_gem_values` |
 | Game | use additional anim sources | false | `use_additional_anim_sources` |
 | Game | smooth animation transitions | false | `smooth_animation_transitions` |
+| Game | barter disposition change is permanent | false | `barter_disposition_permanent` |
+| Game | strength influences hand to hand | 0 | `strength_influences_hand_to_hand` |
+| Game | only appropriate ammunition bypasses resistance | false | `only_appropriate_ammo` |
 | Game | normalise race speed | false | `normalise_race_speed` |
 | Game | projectiles enchant multiplier | 0 | `projectiles_enchant_multiplier` |
+| Game | uncapped damage fatigue | false | `uncapped_damage_fatigue` |
 | Game | smooth movement | false | `smooth_movement` |
+| Game | NPCs avoid collisions | false | `npcs_avoid_collisions` |
+| Game | NPCs give way | true | `npcs_give_way` |
+| Game | swim upward correction | false | `swim_upward_correction` |
+| Game | swim upward coef | 0.2 | `swim_upward_coef` |
+| Game | trainers training skills based on base skill | false | `trainers_base_skill` |
+| Game | always allow stealing from knocked out actors | false | `steal_from_knocked_out` |
 | Game | graphic herbalism | true | `graphic_herbalism` |
+| Game | allow actors to follow over water surface | true | `follow_over_water` |
 | Game | day night switches | true | `day_night_switches` |
 | Game | actor collision shape type | 0 | `actor_collision_shape_type` |
 | Game | player movement ignores animation | false | `player_movement_ignores_animation` |
@@ -229,7 +222,9 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | Shaders | maximum light distance | 8192 | `maximum_light_distance` |
 | Shaders | light fade start | 0.85 | `light_fade_start` |
 | Shaders | minimum interior brightness | 0.08 | `minimum_interior_brightness` |
+| Shaders | soft particles | false | `soft_particles` |
 | Input | camera sensitivity | 1.0 | `mouse_sensitivity` |
+| Input | camera y multiplier | 1.0 | `camera_y_multiplier` |
 | Input | invert x axis | false | `invert_x` |
 | Input | invert y axis | false | `invert_y` |
 | Input | enable controller | true | `enable_controller` |
@@ -241,9 +236,12 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | Sound | music volume | 0.5 | `music_volume` |
 | Sound | sfx volume | 1.0 | `sfx_volume` |
 | Sound | voice volume | 0.8 | `voice_volume` |
+| Sound | camera listener | false | `camera_listener` |
 | Video | resolution x | 800 | `resolution` |
 | Video | resolution y | 600 | `resolution` |
 | Video | window mode | 2 | `window_mode` |
+| Video | screen | 0 | `screen` |
+| Video | minimize on focus loss | true | `minimize_on_focus_loss` |
 | Video | window border | true | `window_border` |
 | Video | vsync mode | 0 | `vsync` |
 | Video | framerate limit | 300 | `max_fps` |
@@ -266,6 +264,8 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | Groundcover | enabled | false | `grass` |
 | Groundcover | density | 1.0 | `grass_density` |
 | Groundcover | rendering distance | 6144.0 | `grass_distance` |
+| Groundcover | stomp mode | 2 | `stomp_mode` |
+| Groundcover | stomp intensity | 1 | `stomp_intensity` |
 | Post Processing | enabled | false | `post_processing` |
 | Windows | 152 ustawień | – | położenie i rozmiar okien |
 

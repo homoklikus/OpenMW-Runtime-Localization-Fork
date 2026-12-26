@@ -139,12 +139,8 @@ Dla wody miarą są średnie barwy w siatce 4×4, bo fale mają losową fazę: z
 4,0. Na samym niebie z chmurami różnica pikseli wynosi 6–9, bo chmury mają inną fazę ruchu.
 
 ### Dane gry
-Około 80 modeli (cząstki, billboardy) konwerter odświeży przy następnej konwersji z programu startowego. Gra działa też
-bez tego.
-
-### Czego nie ma
-* `NiPlanarCollider` – używa go tylko model iskier `light_sotha_sparks`.
-* Miękkie cząstki, `clustered lighting` i inne ustawienia z grup C–E spisu, które zależą od silnika OSG.
+Modele (cząstki, billboardy) do ponownej konwersji i brakujące funkcje z tego etapu (`NiPlanarCollider`, miękkie
+cząstki, część ustawień) są zrobione w końcowej stabilizacji (niżej).
 
 ### Sprawdzenie
 Pełna regresja: 238 kroków; 237 zaliczonych za pierwszym razem. `test_weather` oczekiwał wnętrz bez cieni, a w 0.52
@@ -152,3 +148,111 @@ domyślnie rzucają tam cień aktorzy i gracz; po uwzględnieniu tego test przec
 i wycieków. Balmora na RTX 5090, 1920×1080 z modem testowym Lua: najlepszy wynik 15,2 ms
 na klatkę, przed etapem C 14,7 ms. Komputer był wtedy zajęty innymi programami, a rozrzut między przebiegami sięgał
 kilku ms, więc pomiar nie rozstrzyga, czy różnica jest prawdziwa.
+
+## Końcowa stabilizacja (2026-12-26)
+
+### Własne atrybuty i umiejętności z modów
+`openmw.content` może dodawać i usuwać atrybuty oraz umiejętności (API 167). Nowe statystyki działają w tworzeniu
+postaci, awansie, treningu, czarach, efektach wzmocnienia i osłabienia, oknach, dialogach i skryptach. Przypadek
+`customstats` porównany z OpenMW 0.52.0: 0 różnic. Zapis przechowuje ich identyfikatory (`FORMAT-ZAPISU.md`).
+
+Naprawione przy okazji:
+* zdolności rasy i znaku zmieniały tylko wartość zmodyfikowaną, a w OpenMW zmieniają podstawową;
+* postęp umiejętności w oknie statystyk zawsze pokazywał 0 %;
+* pogoda dodana przez mod ginęła po wczytaniu gry.
+
+### Cząstki
+* `NiPlanarCollider`, `NiSphericalCollider` i `NiParticleBomb` – `mw_particle_sim.gd`.
+* Miękkie cząstki – ustawienie `soft_particles`, domyślnie wyłączone jak w OpenMW.
+* **Błąd portu:** około 100 systemów cząstek z emisją w pierścieniu lub stożku (lewitacja, przyzwania, para centurionów,
+  iskry lawy i Sothy) wysyłało wszystkie cząstki jednym promieniem. Teraz rozkład kierunków jest taki jak w
+  `ParticleShooter`. Komnata Sohleh, 8 ujęć: pikseli jaśniejszych niż 200 było 305–320, jest 25–63, w OpenMW 37–88.
+
+### Ustawienia
+Port obsługuje teraz 278 z 482 ustawień wprost, a 59 daje ten sam skutek innym mechanizmem (`USTAWIENIA-OPENMW.md`).
+* Obraz: wygładzanie krawędzi, kontrast, gamma, numer ekranu, daleka mgła, trawa rozchylana nogami i poruszana wiatrem.
+* Dźwięk i sterowanie: urządzenie dźwięku, słuchacz w kamerze, mnożnik osi Y.
+* Rozgrywka: 21 ustawień z grupy `[Game]`, między innymi oznaczanie cudzych rzeczy i omijanie się postaci.
+
+`clustered lighting` nie potrzebuje przełącznika: Forward+ Godota dzieli światła na klastry, a materiały portu liczą
+wszystkie światła w zasięgu bez limitu na obiekt. MSAA zastępują FXAA i SMAA, bo mgła i postprocessing czytają bufor
+bez wielu próbek.
+
+Zmiana zachowania: postacie domyślnie nie omijają się nawzajem (`NPCs avoid collisions`), tak jak w OpenMW. Port omijał
+je zawsze.
+
+Naprawione przy okazji: klejnoty dusz z duszą sprzedawały się po cenie pustych, a handel i trening liczyły kupca bez
+jego czarów, zaklętych rzeczy i zmęczenia.
+
+### Dane gry
+Baza została skopiowana (`base-pelna-przed-modele-0.3.2-2026-12-26`), potem odświeżona: 84 modele i 84 wypieczone sceny,
+żaden inny plik się nie zmienił. Weryfikacja: 2887 komórek bazy i 9075 komórek profilu Tamriel Rebuilt zgodnych z danymi.
+
+### Zapisy gry
+Sprawdzone na kopiach narzędziem `save_compat.gd` (wczytanie, zapis bez upływu czasu, porównanie pól, drugi cykl):
+
+| Zapis | Wynik |
+|---|---|
+| 3 zapisy użytkownika z listopada | bez ostrzeżeń i utraconych danych |
+| Balmora i Seyda Neen, kod sprzed 0.52 | bez ostrzeżeń i utraconych danych |
+| Firewatch z trzema modami, kod sprzed 0.52 | bez utraconych danych; stan Lua zmienia tylko kolejność kluczy i usunięty w 0.52 skrypt `combat/interface.lua` |
+| ten sam zapis bez modów i znów z modami | obiekty modów wróciły, 4 ostrzeżenia o brakujących plikach |
+
+W drugim cyklu zapisu żadne pole się nie zmienia (poza kolejnością kluczy w danych Lua). Znaleziony błąd: ciało aktora
+bez animacji śmierci przesuwało się o 0,3 m przy każdym wczytaniu.
+
+### Długie testy na Tamriel Rebuilt
+Dwie sesje po 25 minut (9 miast, 7 wnętrz, rozmowy, walka, czary, zapis i odczyt):
+
+| | Pętle | Czary | Walki | Zapisy i odczyty | Błędy stanu |
+|---|---|---|---|---|---|
+| Lua włączone | 17 | 102 | 17 | 17 | 0 |
+| Lua wyłączone | 18 | 108 | 18 | 18 | 0 |
+
+Sesje wykryły błąd silnika „Parameter "material" is null” przy zakładaniu zaklętych rękawic; jest naprawiony. W osobnym
+przebiegu 108 czarów raz padł komunikat nawigacji Godota „Invalid navigation index”, bez skutku w grze i bez powtórki.
+
+### Wydajność (RTX 5090, 1920×1080, bez V-Sync, profil Tamriel Rebuilt)
+Komputer nie był wolny: działały na nim inne programy, zajmujące chwilami ponad 10 rdzeni. Dlatego wersja sprzed 0.52
+(`17bc954b59`) i obecna działały jednocześnie, w tych samych warunkach, a miarą jest iloraz czasów klatki. Siedem par
+przebiegów z Lua i siedem bez, po 24 s w mieście; część przebiegów nie ma wyniku dla wszystkich miast.
+
+| Miasto | Najlepszy czas klatki teraz, z Lua | Teraz / przed 0.52, z Lua (mediana) | Najlepszy czas teraz, bez Lua | Teraz / przed 0.52, bez Lua (mediana) |
+|---|---|---|---|---|
+| Seyda Neen | 12,4 ms | 1,04 | 6,8 ms | 0,91 |
+| Balmora | 11,8 ms | 0,99 | 7,1 ms | 0,85 |
+| Firewatch (66 aktorów) | 20,5 ms | 1,02 | 13,8 ms | 0,94 |
+| Narsis (225 aktorów) | 43,0 ms | 1,00 | 25,9 ms | 0,89 |
+
+Bez Lua gra jest szybsza o 6–15 %. Z Lua wychodzi mniej więcej na zero, bo wbudowane skrypty 0.52 robią na klatkę więcej
+niż w 0.51. Czas ogranicza procesor: karta potrzebuje około 1–3 ms. Podział klatki w Narsis z Lua (43 ms, najlepszy pomiar):
+
+| Część | Przed 0.52 | Teraz |
+|---|---|---|
+| Lua | 9,2 ms | 11,5 ms |
+| AI i nawigacja | 9,5 ms | 10,2 ms |
+| skrypty MWScript | 7,5 ms | 4,9 ms |
+| magia | 3,5 ms | 2,8 ms |
+| animacje | 2,4 ms | 2,5 ms |
+
+Zmiany:
+* skrypty MWScript wykonywane co klatkę są tłumaczone na GDScript (`mw_script_compile.gd`). Wynik porównany
+  z interpreterem na 5766 skryptach danych, bez różnic;
+* tonięcie aktorów nad wodą nie jest liczone; Lua pyta o czary aktorów jednym wywołaniem na klatkę;
+* `--lua-sample=N` – próbkowanie kodu Lua od N-tej sekundy (diagnostyka).
+
+### Awaria przy podróży
+Podczas pomiarów gra dwa razy przerwała działanie w trakcie podróży między miastami: raz wersja obecna, raz sprzed 0.52.
+Przyczyna jest w Godocie 4.8: przy rysowaniu w osobnym wątku lista shaderów jest zmieniana bez blokady. Port przestał
+zwalniać shadery materiałów, więc do tego nie powinno dochodzić (`GODOT-LISTA-SHADEROW-WATEK.md`).
+Po poprawce: 96 podróży między czterema miastami bez awarii. Gdyby awaria wróciła, ustawienie „Rysowanie w osobnym
+wątku” można wyłączyć.
+
+### Sprawdzenie
+Pełna regresja na końcowym kodzie: 246 kroków, wszystkie zaliczone, w tym 40 porównań Lua z OpenMW 0.52.0.
+
+Port porównany też ponownie z zapisanymi wynikami OpenMW 0.52.0 na danych gry (53 przypadki MWScript i magii):
+31 daje wynik identyczny z poprzednim, w 22 zmieniły się wartości losowe albo zależne od chwili odczytu (wielkości
+efektów, trafienia, wędrówka).
+Trasy AI po wyłączeniu domyślnego omijania się postaci: do celu dotarło 79 ze 105 NPC (OpenMW: 80, przed zmianą: 85),
+wynik różny w 9 przejazdach (przed zmianą: 11). Osiągalność zgodna w 804 z 832 tras.

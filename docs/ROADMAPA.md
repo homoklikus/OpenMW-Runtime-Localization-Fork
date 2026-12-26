@@ -1,4 +1,4 @@
-# Roadmapa portu OpenMWGodot (stan: 2026-12-26, etap 10 – zamknięty; etap 11: 11A i 11B – zamknięte, 11C – czeka na duże mody; audyt 2026-12 – części 1 i 2 zrobione; OpenMW 0.52: etapy A, B i C – zrobione)
+# Roadmapa portu OpenMWGodot (stan: 2026-12-26, etap 10 – zamknięty; etap 11: 11A i 11B – zamknięte, 11C – czeka na duże mody; audyt 2026-12 – części 1 i 2 zrobione; OpenMW 0.52: etapy A, B, C i końcowa stabilizacja – zrobione)
 
 Podstawa: `AUDYT-ETAP10.md`, `INWENTARYZACJA-OPENMW.md`. Zasada każdego kroku: przeniesienie z kodu OpenMW 0.51,
 test w `tools/run_tests.sh`, weryfikacja przez moduł MCP (OpenMW RLF) tam, gdzie da się porównać z OpenMW,
@@ -228,7 +228,12 @@ z `openmw.menu`, własne efekty magiczne z `openmw.content`, komórki poza scen�
 
 * **A. API Lua i wbudowane skrypty – zrobione** (2026-12-26).
 * **B. Walka, AI, pociski, magia – zrobione** (2026-12-26); `API_REVISION` = 167.
-* **C. Obraz i ustawienia – zrobione** (2026-12-26). Zostaje tylko `NiPlanarCollider` (jeden model iskier).
+* **C. Obraz i ustawienia – zrobione** (2026-12-26).
+* **Końcowa stabilizacja – zrobiona** (2026-12-26): własne atrybuty i umiejętności, kolidery cząstek, miękkie cząstki,
+  41 kolejnych ustawień, odświeżone modele, zgodność zapisów, skrypty MWScript tłumaczone na GDScript.
+
+Zostaje poza remasterem (każde według potrzeb): wczytywanie z wyprzedzeniem celów szybkiej podróży, chowanie broni i
+tarczy na plecach, obrót w kierunku ruchu, kolory okien, żyroskop, automatyczna ekspozycja shaderów `.omwfx`.
 
 ## 1d. Audyt portu względem OpenMW 0.51 (2026-12-23, `AUDYT-2026-12.md`) – **zrobiony**
 
@@ -255,8 +260,8 @@ Zostaje:
 Miasta Tamriel Rebuilt z działającym Lua (2026-12-25): RAPORT-ETAP11 § 21.7; osobny wątek rysowania – § 21.8.
 
 Wczytywanie komórek i spadki FPS po podróży – zrobione w § 20.5. Pomiar i dwie tury poprawek – RAPORT-ETAP10 7.21x i 7.21y (~62 → ~90 FPS w Seyda Neen na RTX 5090);
-profiler funkcji GDScript: `tools/profile_server.gd`; small feature culling kamery (7.21z). Dalsze kandydaty
-według pomiaru: interpreter MWScript (wstępna kompilacja wyrażeń, pamięć podręczna rekordów zmiennych), AI
+profiler funkcji GDScript: `tools/profile_server.gd`; small feature culling kamery (7.21z). Skrypty MWScript
+wykonywane co klatkę są od 2026-12-26 tłumaczone na GDScript (`mw_script_compile.gd`). Dalsze kandydaty według pomiaru: AI
 (`ai.pkg.wander`, `ai.path.speeds`, `ai.idle_voice`), magia (`magic.actors.tick`), liczba wywołań rysowania
 (łączenie statycznych siatek; osobne small feature culling odbicia wody – 20 px, jak `[Water]`), skoki pojedynczych klatek (`ai.wander.idle` do ~30 ms, start skryptów).
 

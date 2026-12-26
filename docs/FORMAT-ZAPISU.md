@@ -119,6 +119,26 @@ Zasady (plan, rewizja 2.0, §2.1–2.4):
 * Kamień dusz z duszą to w inwentarzu id `<kamień>@<stworzenie>` (osobny stos, jak dusza w CellRef OpenMW).
 * Przedmioty i mikstury utworzone w grze mają id `mwg_generated_N`; rekord identyczny z istniejącym jest używany
   ponownie (jak `Alchemy::getRecord`/`Enchanting::getRecord`).
+* Atrybuty i umiejętności dodane przez mody Lua (`openmw.content`, od 2026-12-26): sekcja `stat_ids`
+  `{"attributes": […], "skills": […]}` podaje ich identyfikatory w kolejności indeksów z chwili zapisu. Przy innym zestawie
+  modów wartości przechodzą na nowe indeksy (`mw_stat_ids.gd`). Statystyka, której teraz nie ma, zostaje w `lost_stats`
+  postaci i wraca po włączeniu moda. Zapis bez `stat_ids` – same statystyki podstawowe.
+* `time.weather.ids` – identyfikatory pogody bieżącej, następnej i w kolejce. Numery (`current`, `next`…) zostają dla
+  starszych zapisów, a przy obu polach decyduje identyfikator.
+
+### Zgodność z formatem zapisu OpenMW 0.52 (41)
+
+Port ma własny format i nie czyta plików `.omwsave`. Zmiany formatu OpenMW z 0.52 mają w nim takie odpowiedniki:
+
+| Zmiana w OpenMW | W zapisie portu |
+|---|---|
+| 35: efekty magiczne po identyfikatorze | numer 0–142; efekt z moda ma stały numer liczony z identyfikatora, niezależny od kolejności modów |
+| 34: identyfikatory aktorów | `sid` obiektu od początku |
+| 36: ścieżki skryptów Lua | ścieżka skryptu od początku |
+| 38–39: zmienna liczba atrybutów i umiejętności | `stat_ids`, `lost_stats` |
+| 40: pogoda po identyfikatorze | `time.weather.ids` |
+
+Sprawdzenie zgodności: `godot/tools/save_compat.gd` (`--make`, `--check`).
 * Każdy kolejny etap dopisuje własną sekcję (np. ekwipunek, zmienne skryptów, dziennik) – zmiana znaczenia
   istniejącego pola wymaga nowej wersji i migracji.
 

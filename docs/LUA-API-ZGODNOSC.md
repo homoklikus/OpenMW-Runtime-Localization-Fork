@@ -12,7 +12,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `openmw.animation` | local | 0 | 52 | 0 | 0 | 0 | 0 | 52 |
 | `openmw.async` | global, menu, local, player, load | 8 | 0 | 0 | 0 | 0 | 0 | 8 |
 | `openmw.camera` | player | 0 | 49 | 1 | 0 | 0 | 0 | 50 |
-| `openmw.content` | load | 0 | 34 | 23 | 0 | 0 | 0 | 57 |
+| `openmw.content` | load | 0 | 38 | 19 | 0 | 0 | 0 | 57 |
 | `openmw.core` | global, menu, local, player, load | 1 | 653 | 0 | 0 | 0 | 0 | 654 |
 | `openmw.debug` | player | 0 | 25 | 1 | 0 | 0 | 0 | 26 |
 | `openmw.input` | menu, player | 28 | 200 | 5 | 0 | 0 | 0 | 233 |
@@ -28,7 +28,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `openmw.util` | global, menu, local, player, load | 100 | 0 | 0 | 0 | 0 | 0 | 100 |
 | `openmw.vfs` | global, menu, local, player, load | 11 | 0 | 0 | 0 | 0 | 0 | 11 |
 | `openmw.world` | global | 0 | 43 | 0 | 0 | 0 | 0 | 43 |
-| **razem** | | **174** | **2059** | **65** | **0** | **0** | **0** | **2298** |
+| **razem** | | **174** | **2063** | **61** | **0** | **0** | **0** | **2298** |
 
 ## `openmw.ambient`
 
@@ -182,8 +182,8 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `content.apparatuses` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.ApparatusContent.TYPE` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.ApparatusContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
-| `content.attributes` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
-| `content.AttributeContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.attributes` | pole | zgodne | godot/tests/test_lua_stats.gd, tools/lua_compare/cases/customstats.json | dodawanie i usuwanie atrybutów i umiejętności (API 167); zapis gry niesie ich identyfikatory |
+| `content.AttributeContent.records` | pole | zgodne | godot/tests/test_lua_stats.gd, tools/lua_compare/cases/customstats.json | dodawanie i usuwanie atrybutów i umiejętności (API 167); zapis gry niesie ich identyfikatory |
 | `content.books` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.BookContent.records` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.classes` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
@@ -222,8 +222,8 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `content.RaceContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.repairs` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.RepairContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
-| `content.skills` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
-| `content.SkillContent.records` | pole | zaimplementowane | godot/tests/test_lua_content.gd | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
+| `content.skills` | pole | zgodne | godot/tests/test_lua_stats.gd, tools/lua_compare/cases/customstats.json | dodawanie i usuwanie atrybutów i umiejętności (API 167); zapis gry niesie ich identyfikatory |
+| `content.SkillContent.records` | pole | zgodne | godot/tests/test_lua_stats.gd, tools/lua_compare/cases/customstats.json | dodawanie i usuwanie atrybutów i umiejętności (API 167); zapis gry niesie ich identyfikatory |
 | `content.spells` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.SpellContent.TYPE` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
 | `content.SpellContent.records` | pole | zgodne | godot/tests/test_lua_content.gd, tools/lua_compare/cases/content.json | skrypty LOAD, magazyny rekordów konwersji w pamięci (blok C) |
