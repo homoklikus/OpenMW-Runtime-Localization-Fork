@@ -3,8 +3,8 @@
 ## Etap A – API Lua i wbudowane skrypty (2026-12-26)
 
 Rdzeń Lua (`gdextension_lua`) jest zbudowany z plików OpenMW 0.52.0 (tag `openmw-0.52.0`, commit przypięty w
-`tools/build_mw_lua.sh`), a gra używa wbudowanych skryptów z tego wydania. Rozgrywka bez modów Lua nadal działa na
-mechanikach GDScript, w większości według OpenMW 0.51 – to zakres etapu B.
+`tools/build_mw_lua.sh`), a gra używa wbudowanych skryptów z tego wydania. Mechaniki GDScript (gra bez modów Lua)
+opisuje etap B.
 
 ### Co działa
 * **Rdzeń**: timery czasu rzeczywistego (także w pauzie), `onDropped`, `onPlaced`, `onViewportResized`, `_onProjectileHit`.
@@ -31,11 +31,73 @@ Port i oficjalne wydanie OpenMW 0.52.0 uruchamiane są na tych samych danych (`t
 przypadek `api052`. Nowe testy: `test_lua_spellcast.gd`, `test_lua_ui052.gd`. Tabela: `LUA-API-ZGODNOSC.md`.
 
 ### Znane różnice i braki
-* `core.API_REVISION` = 129 (OpenMW 0.52: 167). Numer wzrośnie razem z mechanikami etapu B. Mod, który wymaga wyższego
-  numeru, wyłączy się albo użyje starszej gałęzi.
 * `openmw.content`: nie można dodać nowego atrybutu ani umiejętności; próba kończy się jawnym błędem.
-* Rzut składnika, czary, efekty i AI w części C++ (`mwmechanics`) – według 0.51 do czasu etapu B.
+
+## Etap B – walka, AI, pociski i magia (2026-12-26)
+
+Mechaniki z `mwmechanics`, `mwworld` i `mwscript` działają według 0.52 także bez modów Lua. `core.API_REVISION` = 167.
+
+### Zmiany zachowania z 0.52
+* **Walka wręcz**: aktor w zasięgu broni idzie dalej, aż stanie 64 j. od celu; celuje co klatkę, bez wyprzedzania ruchu.
+* **Wybór celu**: najbliższy przeciwnik, z którym da się walczyć (wcześniej: najwyższa ocena działań).
+* **Uspokojenie**: uspokojony aktor nie pomaga swojej stronie, uspokojony strażnik nie interweniuje. Stworzenia
+  nieruchome nigdy same nie zaczynają walki i nie wędrują.
+* **Strażnicy** atakują walczące stworzenie tylko wtedy, gdy jest wrogie graczowi (`getFightTerm` ≥ 100).
+* **Pociski czarów AI** lecą z wyprzedzeniem: cel szybszy niż 30 j./s i dalej niż 512 j. Strzały – bez wyprzedzenia.
+* **Magia**: tarcze żywiołów ranią też strzelca; Kameleon ma wartość dla AI; odbitego czaru nie można pochłonąć; czary
+  NPC z flagą Autocalc są poza rekordem; moc rasy bez rekordu jest pomijana.
+* **Skradanie**: postęp liczony co klatkę, także bez obserwatorów; zauważenie zeruje licznik.
+* **Topienie się**: nieprzytomny aktor stojący na wodzie też się topi.
+* **Animacje**: strzał gra bez przerwy do końca odprowadzenia; powalenie przerywa atak, czar i dobywanie; czar stworzenia
+  bez własnej animacji używa `attack1`.
+* **MWScript**: obrót w `Position`/`PositionCell` obiektów (stopnie zamieniane na radiany dwa razy, jak Morrowind.exe);
+  `Get/Set/ModCastPenalty` ma znak przeciwny do efektu Dźwięk.
+* Wilkołak: kroki milkną tylko, gdy gra pętla „WolfRun”. Drzwi do nieistniejącej komórki – podpowiedź bez „to”.
+
+### Błędy portu znalezione przy porównaniach
+* Aktorzy obracali się dwa razy za wolno (8 zamiast ok. 16–27 rad/s) i ruszali do walki łukiem.
+* Aktor utworzony z Lua nie pamiętał własnych czarów: rzucał ten sam czar, choć nadal działał. Nie mógł też być celem
+  pakietu AI.
+* Stworzenia bez broni rzucały czary bez animacji; atronachy, duchy i wampiry Szóstego Domu mają teraz `spellcast`.
+* Magia znikała przy wyzwoleniu czaru zamiast na początku rzucania.
+* Stworzenie bez animacji cofania nie cofało się w czasie rzucania czaru; po zatrzymaniu grało dawne `idle2`.
+* Po wyłączeniu, usunięciu albo wyładowaniu aktora jego czary tymczasowe działały dalej, a przywołane stworzenia
+  zostawały w świecie (`Actors::removeActor`, `dropActors`).
+* Stworzenie trafione w trakcie ataku przerywało cios; gracz bez magii nie widział komunikatu przy animacji rzucania.
+* Przeciwnik bez drogi do gracza stał w miejscu; teraz szuka punktu, z którego dosięgnie celu, a gdy go nie ma – ucieka.
+
+### Sprawdzenie na danych gry (OpenMW 0.52.0 i port, te same scenariusze)
+
+Średnia odległość od gracza w 25 s walki (`audit_combat`, Vivec, Arena Pit); jedna para przebiegów, więc drobne różnice
+to los:
+
+| Przeciwnik | OpenMW 0.52 | Port przed etapem B | Port po etapie B |
+|---|---|---|---|
+| strażnik cesarski | 112 | 246 | 114 |
+| ordynator | 149 | 204 | 191 |
+| strażniczka Redoran | 104 | 153 | 139 |
+| lord dremora | 190 | 291 | 206 |
+| atronach ognia | 169 | 310 | 171 |
+| bonelord | 175 | 484 | 177 |
+| ogrim | 176 | 220 | 199 |
+
+Wybierane czary i ich kolejność są takie same. `det_ai052` (strażnicy, uspokojenie, najbliższy cel, podejście) i
+porównania Tamriel Data: 0 różnic. Ruch stworzeń: 366 z 376 pomiarów zgodnych do 2 %. Z 53 przypadków MWScript i magii
+27 jest zgodnych, a 26 różni się wynikiem losowym (wielkość efektu, broń z listy, trafienia) albo sprawami opisanymi w
+`AUDYT-2026-12.md` (korytarz trasy, chwila odczytu względem wędrówki).
+Trasy AI (`det_routes`): do celu dotarło 80 ze 105 NPC w OpenMW i 85 w porcie; wynik różny w 11 przejazdach (na 0.51: 12).
+Regresja: 237 kroków; 236 zaliczonych za pierwszym razem, `test_v052_combat` po odsunięciu innych aktorów od sceny testu.
+
+Balmora na RTX 5090, 1920×1080 z modem testowym Lua: 15,3 ms na klatkę wobec 15,2 ms przed etapem B (przy innych
+zadaniach w tle; bez nich 11,6 ms). Objazd 9 komórek bez błędów i wycieków.
+
+Nowe przypadki i testy: `tools/lua_compare/cases/det_ai052.json`, `test_v052_combat.gd`, rozszerzone
+`test_npc_weapon_anim.gd`, `test_ai_engage.gd`, `test_lua_api.gd`.
+
+### Pozostałe różnice
+* Wyniki losowe (trafienia, wielkości efektów, broń z list) porównywane są jako rozkłady, nie wartości.
+* Prędkość 10 z 376 pomiarów ruchu stworzeń różni się o 2–4 %.
 
 ## Dalej
-* **Etap B** – walka, AI, pociski, magia (`mwmechanics`), z porównaniami na danych gry; potem `API_REVISION`.
+
 * **Etap C** – obraz i ustawienia.

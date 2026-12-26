@@ -1007,11 +1007,12 @@ func projectile_hit(att: Dictionary, vic: Dictionary, launcher: Dictionary, ammo
 	# trafiający NPC/stworzenie – z szansą fProjectileThrownStoreChance w jego ekwipunku
 	var ench := false
 	if main.magic != null and main.magic.main != null:
-		ench = main.magic.on_strike(att, vic, ammo, true, at)       # 0.51: bez tarcz żywiołów dla pocisków
+		ench = main.magic.on_strike(att, vic, ammo, true, at)
+	elemental_shields(att, vic)                                      # 0.52: tarcze żywiołów także przeciw pociskom
 	var stored := false
 	if vic.kind != "player" and not ench and not String(ammo.get("id", "")).is_empty() \
 			and rng.randf() < float(_gmst("fProjectileThrownStoreChance", 25.0)) / 100.0:
-		main.interaction.inventory.add(String(vic.sid), vic.get("rec", {}), String(ammo.id), 1)
+		main.interaction.inventory.add(String(vic.sid), vic.get("rec", {}), String(ammo.id).get_slice("#", 0), 1)      # nowy przedmiot, nie stos strzelca (0.52)
 		stored = true
 	var res := on_hit(vic, att, {"health": dmg, "object": String(launcher.get("id", ammo.get("id", "")))}, true, false, pinfo)
 	res["enchanted"] = ench

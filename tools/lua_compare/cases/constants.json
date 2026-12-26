@@ -9,11 +9,5 @@
  "log_absent": [
   "Can't start",
   "failed. Lua error"
- ],
- "known": {
-  "c_api_rev": {
-   "openmwgodot": 129,
-   "why": "API_REVISION rośnie razem z mechanikami etapu B (OpenMW 0.52: 167)"
-  }
- }
+ ]
 }

@@ -600,7 +600,7 @@ func _select_bool(c: Dictionary, a: Dictionary) -> bool:
 			var sn = a.get("node")
 			if main.get("ai") == null or sn == null or not is_instance_valid(sn):
 				return _partial("shouldattack", 0) != 0
-			return main.ai.in_combat(sn) or main.ai.fight_term(sn, main.player) >= 100.0
+			return main.ai.combat_ai.is_aggressive(sn, main.player)
 		"werewolf": return bool(a.get("npc", false)) and bool(_astate(a).get("werewolf", false))    # mówca (filter.cpp)
 	return false
 

@@ -199,7 +199,8 @@ func _run() -> void:
 	main.player.global_position = g.global_position + Vector3(1.0, 0, 0)
 	main.explode_bolt({"att": me, "bolt": [{"effect": 14, "min": 10, "max": 10, "area": 10, "duration": 1, "range": 2}],
 		"source": {"id": "test_ball", "name": "Ball", "kind": "spell"}, "spell": {}}, g.global_position + Vector3(0, 1, 0), gf)
-	for i in 70:
+	for i in 70:                                 # strażnik stoi przy graczu – jego własne ciosy nie należą do sprawdzenia
+		main.ai.clear_combat(g)
 		await process_frame
 	check(cb.health(gf) < hg0 and near(cb.health(me), hp_me, 0.01), "kula ognia: trafiony cel traci zdrowie (%s → %s), rzucający w promieniu nie (%s → %s)" % [hg0, cb.health(gf), hp_me, cb.health(me)])
 	cb.test_roll = -1

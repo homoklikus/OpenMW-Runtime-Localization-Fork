@@ -68,7 +68,7 @@ func _run() -> void:
 	var counts = G("local w = require('openmw.world'); return #w.activeActors")
 	check(counts is int and counts >= 8, "world.activeActors: gracz + NPC (%s)" % [counts])
 	# --- openmw.core ------------------------------------------------------------------------------------------
-	check(G("return require('openmw.core').API_REVISION") == 129, "core.API_REVISION 129")
+	check(G("return require('openmw.core').API_REVISION") == 167, "core.API_REVISION 167")
 	var t1 = G("return require('openmw.core').getSimulationTime()")
 	await _frames(5)
 	var t2 = G("return require('openmw.core').getSimulationTime()")
@@ -240,6 +240,16 @@ func _run() -> void:
 	check(_logged("load") == ["1"], "onLoad skryptu globalnego (%s)" % [_logged("load")])
 	check(int(main.scripts.get_global("synthbroken")) == 7, "po wczytaniu: zmienna MWScript")
 	check(int(G(code_obj + "return T.Actor.inventory(o):countOf('synth_helm')")) == int(before) + 1, "po wczytaniu: inwentarz z Lua")
+	# aktor z createObject + teleport: Lua zna go jako lua#N, port jako dyn#N – sprawca czaru i cel pakietu AI to ten sam obiekt
+	var who = G("local w = require('openmw.world'); local c = w.createObject('synth_guard', 1); c:teleport(w.players[1].cell, w.players[1].position + require('openmw.util').vector3(0, 300, 0)); return c.id")
+	await _frames(8)
+	var find_c := "local w = require('openmw.world'); local A = require('openmw.types').Actor; local c; for _, a in ipairs(w.activeActors) do if a.id == '%s' then c = a end end; " % str(who)
+	check(eq(G(find_c + "A.activeSpells(w.players[1]):add({id = 'synth_power', effects = {{index = 0, magnitudeMin = 5, magnitudeMax = 5, duration = 60}}, caster = c}); return c ~= nil"), true), "czar od obiektu z createObject (%s)" % [who])
+	await _frames(3)
+	var mine: Array = main.magic.active(main.combat.player_fighter()).filter(func(x): return String(x.get("id", "")) == "synth_power")
+	var cn: Node = main.ref_node(String(mine[0].get("caster", ""))) if mine.size() == 1 else null
+	check(cn != null and String(cn.get_meta("mw_base", "")).to_lower() == "synth_guard", "sprawca czaru: aktor portu (%s)" % [main.magic.active(main.combat.player_fighter())])
+	check(eq(G(find_c + "for _, x in pairs(A.activeSpells(w.players[1])) do if x.id == 'synth_power' then return x.caster == c end end"), true), "activeSpell.caster == obiekt z createObject")
 	var stats: Dictionary = main.lua_host.runtime.stats()
 	check(int(stats.get("memory_bytes", 0)) > 0 and int(stats.get("local_containers", 0)) >= 5, "statystyki środowiska (%s)" % [stats])
 	_finish()

@@ -126,11 +126,9 @@ func footstep(n: Node3D, left: bool, swimming: bool, in_water: bool, on_floor: b
 		return "FootWaterLeft" if left else "FootWaterRight"
 	if not on_floor:
 		return ""
-	# Npc::getSoundIdFromSndGen: wilkołak biegnący bez broni – bez kroków (zamiast nich pętla „WolfRun”)
-	if main.magic != null:
-		var f: Dictionary = main.combat.fighter_of(n) if n != main.player else main.combat.player_fighter()
-		if String(f.get("kind", "")) in ["npc", "player"] and main.magic.werewolf_running_unarmed(f, n):
-			return ""
+	# 0.52: kroki milkną tylko wtedy, gdy na aktorze gra pętla „WolfRun” (biegnący gracz-wilkołak bez broni)
+	if n == main.player and main.audio != null and main.audio.is_playing_on("player", "WolfRun"):
+		return ""
 	var sk := boots_skill(n)
 	var side := "Left" if left else "Right"
 	match sk:

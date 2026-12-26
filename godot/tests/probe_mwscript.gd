@@ -54,7 +54,7 @@ func _actor(id: String) -> Dictionary:
 		s.dynamic[["health", "magicka", "fatigue"][k]] = [S.dyn_base(f, k), S.dyn_current(f, k), S.dyn_modified(f, k)]
 	s["effects"] = {}
 	for e in EFFECTS:
-		s.effects[e] = S.effect_value(f, e)
+		s.effects[e] = S.effect_value(f, e) * (-1 if e == "castpenalty" else 1)      # 0.52: GetCastPenalty = −Dźwięk, porównywany jest Dźwięk
 	# pełna mapa efektów (jak Lua pairs(activeEffects)): klucze bez argumentu tylko dla efektów bez argumentu
 	s["fx"] = {}
 	var fx: Dictionary = main.magic.effects(f)

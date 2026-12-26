@@ -923,7 +923,7 @@ func _ai_op(op: String, args: Array) -> Variant:
 					"isRepeat": bool(p.get("repeat", false))}
 				var tid = _ai_target_id(String(p.get("target", "")))
 				if tid != null:
-					d["target"] = tid
+					d["target"] = host._alias(String(tid))
 				if t == "wander" and p.get("idle") is Array and not (p.idle as Array).is_empty():
 					d["idle"] = p.idle
 				out.append(d)
@@ -945,7 +945,8 @@ func _ai_op(op: String, args: Array) -> Variant:
 			var o: Dictionary = args[2] if args[2] is Dictionary else {}
 			var cancel := bool(o.get("cancelOther", true))
 			var tgt = null
-			if o.has("target"):
+			if o.has("target"):                         # aktor z world.createObject: Lua zna go jako lua#N, port jako dyn#N
+				o = o.merged({"target": String(host._resolve_arg(String(o.target)))}, true)
 				tgt = _actor_node(String(o.target))
 			match kind:
 				"combat":
@@ -2945,7 +2946,7 @@ func _active_entry(e: Dictionary) -> Dictionary:
 			"time_left": float(x.get("time_left", 0.0))})
 	var kind := String(e.get("kind", "spell"))
 	return {"id": String(e.get("id", "")).to_lower(), "name": String(e.get("name", "")), "kind": kind,
-		"caster": String(e.get("caster", "")), "item": String(e.get("item_sid", "")),
+		"caster": host._alias(String(e.get("caster", ""))), "item": String(e.get("item_sid", "")),
 		"aid": String(e.get("aid", "")), "temporary": bool(e.get("temporary", true)),
 		"stackable": bool(e.get("stackable", kind in ["potion", "ingredient"])), "effects": fx,
 		"equipment": bool(e.get("equipment", false)), "base_values": bool(e.get("base_values", false))}
@@ -3124,7 +3125,7 @@ func _spells_op(op: String, args: Array) -> Variant:
 			if main.magic == null:
 				return null
 			var o: Dictionary = args[1]
-			var caster: Dictionary = host._fighter(String(o.get("caster", ""))) if String(o.get("caster", "")) != "" else {}
+			var caster: Dictionary = host._fighter(String(host._resolve_arg(String(o.get("caster", ""))))) if String(o.get("caster", "")) != "" else {}
 			var rid := String(o.get("id", "")).to_lower()
 			# getNameAndMagicEffects: źródło wg typu rekordu (mikstura, składnik, przedmiot z zaklęciem, czar)
 			var kind := "spell"

@@ -227,7 +227,7 @@ z `openmw.menu`, własne efekty magiczne z `openmw.content`, komórki poza scen�
 ## 1e. OpenMW 0.52 (`RAPORT-OPENMW-0.52.md`)
 
 * **A. API Lua i wbudowane skrypty – zrobione** (2026-12-26).
-* **B. Walka, AI, pociski, magia** – z porównaniami na danych gry; na końcu `API_REVISION` 129 → 167.
+* **B. Walka, AI, pociski, magia – zrobione** (2026-12-26); `API_REVISION` = 167.
 * **C. Obraz i ustawienia.**
 
 ## 1d. Audyt portu względem OpenMW 0.51 (2026-12-23, `AUDYT-2026-12.md`) – **zrobiony**

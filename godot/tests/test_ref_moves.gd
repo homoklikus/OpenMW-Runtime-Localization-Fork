@@ -1,7 +1,7 @@
 extends SceneTree
 ## Audyt 2026-12: obiekty utworzone w grze (PlaceItem/PlaceAt) i ruch referencji (transformationextensions.cpp):
 ## SetPos/SetAngle/Rotate/SetScale/Disable/SetDelete na obiekcie dynamicznym, GetStartingPos/Angle i SetAtStart, stan
-## po ponownej budowie komórki, Position/PositionCell NPC (minuty), aktor przechodzący między komórkami
+## po ponownej budowie komórki, Position/PositionCell NPC (stopnie → radiany dwa razy, OpenMW 0.52), aktor przechodzący między komórkami
 ## (World::moveObject), towarzysze przez drzwi (ActionTeleport::getFollowers), ruch × waga rasy, czary obszarowe
 ## „dotyk”/„na siebie”, tryb boga.
 ## godot --headless --path godot -s res://tests/test_ref_moves.gd -- --data=WYNIKI(aktorzy) --pos=2300,2400,900 --scripts=0
@@ -90,12 +90,12 @@ func _run() -> void:
 	ex("%s->SetDelete 1" % IT)
 	check(String(vm.resolve(IT).get("sid", "")) != sid, "SetDelete: obiekt nie jest już znajdowany")
 
-	# --- Position NPC: obrót w minutach; SetPos bez zmiany obrotu i pod terenem – na teren
+	# --- Position NPC: obrót 5400 → rad(5400) = 94,25° (Morrowind.exe, OpenMW 0.52; wcześniej minuty); SetPos bez zmiany obrotu i pod terenem – na teren
 	var vil: CharacterBody3D = vm.resolve("synth_villager").node
 	var vsid := String(vil.get_meta("mw_sid"))
 	ex("synth_villager->Position 2500 2600 900 5400")
 	vil = vm.resolve("synth_villager").node
-	check(near(q("synth_villager", "getangle", "z"), 90.0, 0.5), "Position NPC: 5400 minut = 90° (%.2f)" % q("synth_villager", "getangle", "z"))
+	check(near(q("synth_villager", "getangle", "z"), 94.2478, 0.05), "Position NPC: 5400 → 94,25° (%.2f)" % q("synth_villager", "getangle", "z"))
 	check(near(q("synth_villager", "getpos", "x"), 2500, 1.0), "Position NPC: x (%.1f)" % q("synth_villager", "getpos", "x"))
 	ex("synth_villager->SetPos z -5000")
 	check(q("synth_villager", "getpos", "z") > -1000.0, "SetPos z aktora: nie niżej niż teren (%.1f)" % q("synth_villager", "getpos", "z"))

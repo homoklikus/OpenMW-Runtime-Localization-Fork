@@ -52,4 +52,4 @@ sprawdzamy liczbowo (np. `openmw_remiros_compare`, porównania rekordów).
 * `godot/tools/long_session.gd` – długa sesja (wnętrza, rozmowy, podróże, walka, czary, zapis i odczyt) z pomiarem każdej
   klatki i sprawdzeniem stanu po odczycie.
 * Przypadki Lua: `det_creature_motion`, `det_creature_fly`, `det_routes`, `npc_brawl`, `held_lights`, `inv_stacks`,
-  `switches`, `alt_npc_ai`, `alt_save_load`, `alt_sound`. MWScript: `det_travel_start`.
+  `switches`, `alt_npc_ai`, `alt_save_load`, `alt_sound`, `det_ai052`. MWScript: `det_travel_start`.

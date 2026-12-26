@@ -683,6 +683,11 @@ func _modify_base_spells(f: Dictionary, spid: String, add: bool) -> void:
 	var rec: Dictionary = records.record(file, base)
 	if rec.is_empty() or main == null or main.get("state") == null:
 		return
+	if file == "npc" and bool(rec.get("autocalc", false)):
+		# 0.52 (SpellList autoCalc): czary NPC „Autocalc” to wspólna lista żyjących NPC z tym rekordem, rekord bez zmian
+		_share_base_spell(f, base, spid, add)
+		invalidate_effects()
+		return
 	var has := false
 	for s in rec.get("spells", []):
 		if String(s).to_lower() == spid:
@@ -701,6 +706,13 @@ func _modify_base_spells(f: Dictionary, spid: String, add: bool) -> void:
 		created[file] = {}
 	created[file][base] = copy
 	records.dynamic = created
+	_share_base_spell(f, base, spid, add)
+	_const_tick_cache.clear()
+	_combat().records_changed()
+	invalidate_effects()
+
+## Zmiana listy czarów rekordu u pozostałych aktorów z tym rekordem (SpellList::mListeners).
+func _share_base_spell(f: Dictionary, base: String, spid: String, add: bool) -> void:
 	for sid in main.state.actors:
 		var st = main.state.actors[sid]
 		if String(sid) == String(f.sid) or not st is Dictionary or not st.get("spells") is Array or _base_of_sid(String(sid)) != base:
@@ -709,9 +721,6 @@ func _modify_base_spells(f: Dictionary, spid: String, add: bool) -> void:
 			st.spells.erase(spid)
 		elif not spid in st.spells:
 			st.spells.append(spid)
-	_const_tick_cache.clear()
-	_combat().records_changed()
-	invalidate_effects()
 
 func _base_of_sid(sid: String) -> String:
 	var n = _node_by_sid(sid)
@@ -818,8 +827,8 @@ func default_spells(f: Dictionary) -> Array:
 			for s in main.character.auto_npc_spells(ac.get("attributes", []), ac.get("skills", []), race):
 				if not s in out:
 					out.append(s)
-		for s in race.get("powers", []):
-			if not String(s).to_lower() in out:
+		for s in race.get("powers", []):          # 0.52: moc rasy bez rekordu czaru jest pomijana
+			if not String(s).to_lower() in out and not records.record("spell", String(s).to_lower()).is_empty():
 				out.append(String(s).to_lower())
 	out.make_read_only()
 	if not base.is_empty():
@@ -1251,7 +1260,9 @@ func inflict(target: Dictionary, caster: Dictionary, source: Dictionary, list: A
 		if temporary and lua_spells(caster):
 			_lua_inflict(caster, caster, source, reflected, spell, true, true)
 		else:
-			inflict(caster, caster, source, reflected, spell, temporary, true)
+			var src2: Array = spell.get("effects", list) if not spell.is_empty() else list
+			inflict(caster, caster, source, reflected.map(func(x): return (x as Dictionary).merged({"ignore_absorb": true,
+					"source_index": int(x.get("source_index", src2.find(x)))}, true)), spell, temporary, true)
 	if harmful and not caster.is_empty() and not self_cast and caster.kind == "player" and target.kind != "player":
 		_combat()._actor_state(target)["attacked"] = true
 		main.on_actor_attacked(target)
@@ -1617,8 +1628,9 @@ func update_drowning(f: Dictionary, n: Node, dt: float) -> void:
 	var hold := _gmst("fHoldBreathTime", 20.0)
 	var wl := float(n.water_level)
 	var submerged: bool = wl > -INF and n.global_position.y + float(n.height) / float(n.swim_height_scale) < wl
-	# nieprzytomny (kondycja < 0) z pozycją pod wodą topi się od razu
-	var ko: bool = float(_combat().fatigue(f)) < 0.0 and _combat().knocked_down(f) and wl > -INF and n.global_position.y < wl
+	# nieprzytomny (kondycja < 0) z pozycją pod wodą albo stojący na wodzie (0.52: isWalkingOnWater) topi się od razu
+	var ko: bool = float(_combat().fatigue(f)) < 0.0 and _combat().knocked_down(f) and wl > -INF \
+			and (n.global_position.y < wl or n.get("on_water") == true)
 	if f.kind != "player" and float(h.get("drown_time", hold)) < hold / 2.0 and main.get("ai") != null and main.ai != null:
 		main.ai.stack_breathe(n)
 	if not (submerged or ko) or magnitude_of(f, FX_WATER_BREATHING) != 0.0:
@@ -1950,6 +1962,35 @@ func clear_on_death(f: Dictionary) -> void:
 	# CharacterController::updateContinuousVfx: po śmierci efekty wizualne czarów znikają
 	if main != null and main.get("spell_vfx") != null:
 		preload("res://scripts/mw/mw_vfx.gd").remove(main.spell_vfx.holder_of(f), "", true)
+
+## ActiveSpells::unloadActor (Actors::removeActor, dropActors): aktor wyłączony, usunięty albo z wyładowanej komórki traci
+## czary tymczasowe razem ze skutkami – jego przywołane stworzenia znikają.
+func unload_actor(n: Node) -> void:
+	if n == null or not n.has_meta("mw_actor") or main == null or not main.state.get("actors") is Dictionary:
+		return
+	var st = main.state.actors.get(String(n.get_meta("mw_sid", "")))
+	if not st is Dictionary or not st.get("active_spells") is Array or (st.active_spells as Array).is_empty():
+		return
+	var f: Dictionary = _combat().fighter_of(n)
+	if f.is_empty():
+		return
+	var list := active(f)
+	for sp in list.duplicate():
+		if not bool(sp.get("temporary", true)):
+			continue
+		for x in sp.effects:
+			_remove_effect(f, x)
+		list.erase(sp)
+	invalidate_effects()
+
+## Wszyscy aktorzy komórki przed jej wyładowaniem (Actors::dropActors).
+func unload_cell(root: Node) -> void:
+	var refs: Node = root.get_node_or_null("Refs") if root != null else null
+	if refs == null:
+		return
+	for n in refs.get_children():
+		if is_instance_valid(n) and n.has_meta("mw_actor"):      # przywołane stworzenia znikają w trakcie przeglądu
+			unload_actor(n)
 
 ## Actors::purgeSpellEffects: czary rzucone przez aktora (zmarłego po animacji śmierci, usuniętego przywołania)
 ## znikają z działających czarów gracza i aktorów wczytanych komórek – z cofnięciem skutków (np. Pochłanianie
@@ -2347,7 +2388,7 @@ func _fail_sound(school: int) -> void:
 ## Rzucenie zaklęcia lub mocy (CastSpell::cast(Spell); magia pobierana przy rozpoczęciu rzucania – jak
 ## CharacterController). touch – walczący w zasięgu dotyku (albo {}). Efekty „cel” zwracane w "bolt" (pocisk
 ## tworzy main.launch_bolt). → {"success", "chance", "cost", "school", "message", "bolt", "source", "spell"}
-func cast_spell(caster: Dictionary, spell_id: String, touch := {}, roll := -1) -> Dictionary:
+func cast_spell(caster: Dictionary, spell_id: String, touch := {}, roll := -1, paid := false) -> Dictionary:
 	var sp: Dictionary = records.record("spell", spell_id.to_lower())
 	if sp.is_empty():
 		return {"success": false, "message": "Unknown spell."}
@@ -2357,17 +2398,13 @@ func cast_spell(caster: Dictionary, spell_id: String, touch := {}, roll := -1) -
 	var cost := spell_cost(sp) if typ == SPELL_SPELL else 0
 	var base := spell_base_chance(sp, caster)
 	var school := int(base.school)
-	if typ == SPELL_SPELL and magicka(caster) < float(cost) and not god(caster):
+	if not paid and typ == SPELL_SPELL and magicka(caster) < float(cost) and not god(caster):
 		return {"success": false, "cost": cost, "message": _text("sMagicInsufficientSP", "You do not have enough magicka.")}
 	if typ == SPELL_POWER and not can_use_power(caster, spell_id):
 		return {"success": false, "message": _text("sPowerAlreadyUsed", "You have already used this power today.")}
 	break_invisibility(caster)               # CharacterController: rzucanie (także nieudane) zdejmuje niewidzialność
-	if cost > 0 and not god(caster):
-		set_magicka(caster, magicka(caster) - float(cost))
-		# World::startSpellCast: kondycja (w Morrowindzie oba GMST = 0)
-		var fl := float(cost) * (_gmst("fFatigueSpellBase", 0.0) + normalized_encumbrance(caster) * _gmst("fFatigueSpellMult", 0.0))
-		if fl != 0.0:
-			adjust_dynamic(caster, 2, -fl)
+	if not paid:
+		pay_spell(caster, spell_id)
 	var chance := spell_chance(sp, caster, true, false)
 	var r := roll if roll >= 0 else roll100()
 	if float(r) >= chance and not god(caster):
@@ -2390,6 +2427,19 @@ func cast_spell(caster: Dictionary, spell_id: String, touch := {}, roll := -1) -
 		explode(list, RT_TOUCH, cast_hit_pos(caster, touch), caster, touch, src, sp)
 	return {"success": true, "chance": chance, "cost": cost, "school": school, "bolt": by_range(list, RT_TARGET),
 		"source": src, "spell": sp, "message": ""}
+
+## World::startSpellCast: magia (i kondycja) znika na początku animacji rzucania, nie przy wyzwoleniu czaru –
+## przerwany czar też kosztuje. Bez animacji – w chwili rzutu (cast_spell).
+func pay_spell(caster: Dictionary, spell_id: String) -> void:
+	var sp: Dictionary = records.record("spell", spell_id.to_lower())
+	var cost := spell_cost(sp) if int(sp.get("spell_type", 0)) == SPELL_SPELL else 0
+	if cost <= 0 or god(caster):
+		return
+	set_magicka(caster, magicka(caster) - float(cost))
+	# w Morrowindzie oba GMST = 0
+	var fl := float(cost) * (_gmst("fFatigueSpellBase", 0.0) + normalized_encumbrance(caster) * _gmst("fFatigueSpellMult", 0.0))
+	if fl != 0.0:
+		adjust_dynamic(caster, 2, -fl)
 
 ## World::castSpell – miejsce wybuchu czarów „na siebie” i „dotyk” (mHitPosition): 0,7 wysokości celu dotyku albo
 ## stopy rzucającego (pozycja w Godocie; null – brak węzła).

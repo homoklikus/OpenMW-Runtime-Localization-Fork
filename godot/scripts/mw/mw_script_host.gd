@@ -265,8 +265,9 @@ func script_set_transform(t: Dictionary, fname: String, args: Array, c, vm) -> v
 	var pos: Vector3 = p if p != null else Vector3.ZERO
 	var n := _node(t)
 	var player: bool = String(t.get("sid", "")) == "player"
-	# obrót Z w Position/PositionCell: gracz – stopnie, inne obiekty – minuty (1/60 stopnia), jak w Morrowindzie
-	var rot_div := 1.0 if player else 60.0
+	# obrót Z w Position/PositionCell: gracz – stopnie; inne obiekty – stopnie zamienione na radiany dwa razy (błąd
+	# Morrowind.exe odtworzony w OpenMW 0.52, wcześniej 1/60 stopnia)
+	var rot_mul := 1.0 if player else PI / 180.0
 	match fname:
 		"setpos":
 			var ax := int(vm.AXES.get(vm._str(args, 0).to_lower(), -1))
@@ -280,7 +281,7 @@ func script_set_transform(t: Dictionary, fname: String, args: Array, c, vm) -> v
 		"setangle":
 			set_angle(t, vm._str(args, 0).to_lower(), vm._num(args, 1, c))
 		"position":
-			_move(t, Vector3(vm._num(args, 0, c), vm._num(args, 1, c), vm._num(args, 2, c)), vm._num(args, 3, c) / rot_div, "", true)
+			_move(t, Vector3(vm._num(args, 0, c), vm._num(args, 1, c), vm._num(args, 2, c)), vm._num(args, 3, c) * rot_mul, "", true)
 		"positioncell":
 			var cell: String = vm._str(args, 4)
 			if not _known_cell(cell):
@@ -288,7 +289,7 @@ func script_set_transform(t: Dictionary, fname: String, args: Array, c, vm) -> v
 				vm._err("%s: PositionCell – unknown interior cell (%s)%s" % [c.scr, cell, ", moving to exterior instead" if player else ""])
 				if not player:
 					return
-			_move(t, Vector3(vm._num(args, 0, c), vm._num(args, 1, c), vm._num(args, 2, c)), vm._num(args, 3, c) / rot_div,
+			_move(t, Vector3(vm._num(args, 0, c), vm._num(args, 1, c), vm._num(args, 2, c)), vm._num(args, 3, c) * rot_mul,
 					cell, true)
 		"setatstart":
 			var m: Dictionary = _start_ref(String(t.get("sid", "")), String(t.get("cell", ""))).get("mw", {})

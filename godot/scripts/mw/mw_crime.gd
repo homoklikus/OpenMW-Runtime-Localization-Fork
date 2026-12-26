@@ -393,7 +393,7 @@ func report(victim, type: String, faction := "", arg := 0) -> bool:
 func on_assault(victim: Node) -> void:
 	if victim == null or String(victim.get_meta("mw_actor", "")) != "npc":
 		return
-	if main.ai.in_combat(victim) or _in_pursuit(victim) or main.ai.fight_term(victim, main.player) >= 100.0:
+	if main.ai.in_combat(victim) or _in_pursuit(victim) or main.ai.combat_ai.is_aggressive(victim, main.player):
 		return
 	if not can_commit_against(victim):
 		return
@@ -414,7 +414,7 @@ func on_killed(victim: Node) -> void:
 	if victim == null or String(victim.get_meta("mw_actor", "")) != "npc":
 		return
 	var a: Dictionary = main.combat._actor_state(main.combat.fighter_of(victim))
-	var hostile: bool = main.ai.fight_term(victim, main.player) >= 100.0 and not a.has("crime_id")
+	var hostile: bool = main.ai.combat_ai.is_aggressive(victim, main.player) and not a.has("crime_id")
 	if hostile and not a.has("crime_id"):
 		return
 	if not can_commit_against(victim):

@@ -125,7 +125,7 @@ func _run() -> void:
 	check(casts[0] == 1, "NPC: czar na kluczu „self release”")
 	# łuk NPC: naciąganie do siły docelowej (updateAttack), strzał na kluczu „shoot release” z siłą naciągu
 	_add(ap, "bowandarrow", 3.0, [[0.0, "equip start"], [0.3, "equip stop"], [0.4, "shoot start"], [0.5, "shoot min attack"],
-		[1.5, "shoot max attack"], [1.6, "shoot release"], [1.8, "shoot follow start"], [2.0, "shoot follow stop"],
+		[1.5, "shoot max attack"], [1.55, "shoot min hit"], [1.6, "shoot release"], [1.8, "shoot follow start"], [2.0, "shoot follow stop"],
 		[2.5, "unequip start"], [3.0, "unequip stop"]])
 	var rel := []
 	wa.on_release = func(st2): rel.append(st2)
@@ -181,6 +181,36 @@ func _run() -> void:
 		main.creature_attack(cr, main.player)
 		await _frames(3)
 		check(not bool(cr.get_meta("mw_creature_attack", {}).get("ready", true)), "bez klucza „hit” – trafienie na „start”")
+		# czar stworzenia bez grupy „spellcast”: attack1 bez ciosu (0.52); z grupą – postawa czaru i rzut na „self release”
+		await _wait(func(): return not cla.has_state("attack1"), 5000)
+		check(main.npc_weapon_anim(cr, -2) == null, "bez „spellcast” – bez animacji czaru")
+		var hp1: float = main.combat.health(main.combat.player_fighter())
+		check(main.creature_attack(cr, main.player, true) == 1 and cla.has_state("attack1"), "czar stworzenia: grupa attack1")
+		await _wait(func(): return not cla.has_state("attack1"), 5000)
+		check(main.combat.health(main.combat.player_fighter()) >= hp1, "czar stworzenia nie zadaje ciosu")
+		var sc := Animation.new()
+		sc.length = 1.0
+		sc.set_meta("mw_text_keys", [[0.0, "self start"], [0.3, "self release"], [0.6, "self stop"]])
+		clib.add_animation("spellcast", sc)
+		var swa = null
+		var n0 := Time.get_ticks_msec()
+		while (swa == null or swa.state != swa.EQUIPPED) and Time.get_ticks_msec() - n0 < 5000:
+			swa = main.npc_weapon_anim(cr, -2)
+			await process_frame
+		check(swa != null and swa.weapon_type == -2 and swa.state == swa.EQUIPPED, "stworzenie w postawie czaru (spellcast bez „equip start”)")
+		if swa != null:
+			var sc_n := [0]
+			swa.on_cast = func(): sc_n[0] += 1
+			check(not swa.cast(2, true), "zasięg bez kluczy – brak animacji spellcast (zastępczo attack1)")
+			check(swa.cast(0, true) and sc_n[0] == 0, "stworzenie: „self start”")
+			n0 = Time.get_ticks_msec()
+			while sc_n[0] == 0 and Time.get_ticks_msec() - n0 < 5000:
+				main.npc_weapon_anim(cr, -2)
+				await process_frame
+			check(sc_n[0] == 1, "stworzenie: czar na kluczu „self release”")
+			check(swa.cast(0, true) or swa.state == swa.CASTING, "drugi czar")
+			main.cancel_upper_body(cr)
+			check(swa.state == swa.EQUIPPED and not cla.has_state("spellcast"), "powalenie przerywa czar")
 	# stworzenie dwunożne: animacje xbase_anim + własne (addAnimSource(xbaseanim))
 	var av = main.builder.actors
 	var cobj: Dictionary = main.db.get_object("synth_creature")

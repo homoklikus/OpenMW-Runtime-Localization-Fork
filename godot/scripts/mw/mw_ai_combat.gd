@@ -145,7 +145,7 @@ func _restore_magicka_priority(f: Dictionary) -> float:
 # efekty bez znaczenia w walce (rateEffect → 0)
 const USELESS := {58: 1, 63: 1, 62: 1, 49: 1, 50: 1, 51: 1, 52: 1, 53: 1, 54: 1, 55: 1, 56: 1, 44: 1, 64: 1, 65: 1, 66: 1, 59: 1,
 	60: 1, 61: 1, 9: 1, 0: 1, 1: 1, 2: 1, 11: 1, 41: 1, 12: 1, 13: 1, 101: 1, 32: 1, 33: 1, 34: 1, 69: 1, 70: 1, 71: 1, 95: 1, 94: 1,
-	96: 1, 39: 1, 40: 1, 43: 1, 133: 1, 136: 1, 126: 1, 100: 1, 118: 1, 119: 1,
+	96: 1, 39: 1, 43: 1, 133: 1, 136: 1, 126: 1, 100: 1, 118: 1, 119: 1,
 	74: 1, 78: 1, 90: 1, 91: 1, 93: 1, 98: 1, 99: 1, 97: 1, 92: 1, 67: 1, 68: 1,
 	79: 1, 80: 1, 81: 1, 82: 1, 83: 1, 84: 1, 117: 1, 10: 1}
 const ATTRIBUTE_PRIORITY := [1.0, 0.5, 0.6, 0.7, 0.5, 0.8, 0.7, 0.3]
@@ -205,6 +205,8 @@ func rate_effect(e: Dictionary, f: Dictionary, ef: Dictionary) -> float:
 		127, 131:
 			if f.kind == "creature":
 				return 0.0
+		40:
+			rating *= _g("fCombatInvisoMult", 0.2)     # 0.52: Kameleon ma wartość, Niewidzialność – nadal żadnej
 		87:
 			if not no_enemy and main.magic.magicka(ef) <= 0.0:
 				rating = 0.5 * _restore_magicka_priority(f)
@@ -707,8 +709,7 @@ func execute(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react:
 		return true
 	var f: Dictionary = cb.fighter_of(n)
 	_draw(n, f, r)
-	if f.kind == "creature" and not (bool(f.rec.get("walks", false)) or bool(f.rec.get("flies", false)) or bool(f.rec.get("swims", false)) \
-			or bool(f.rec.get("bipedal", false))):     # Creature::canWalk/canSwim: także flaga Bipedal
+	if not _mobile(f):
 		r.flee_state = FLEE_IDLE                 # Class::isMobile – stworzenia nieruchome nic nie robią
 		r.flee = false
 		return false
@@ -722,13 +723,16 @@ func execute(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react:
 		var yaw := n.rotation.y
 		if not act.is_empty():
 			_update_los(n, target, r, dt)
-			if ai.path_to(n, _pos(target), dt, float(r.get("range", 0.0)) if bool(r.get("los", false)) else 0.0, true):
+			if ai.path_to(n, r.custom_dest if r.get("custom_dest") is Vector3 else _pos(target), dt,
+					float(r.get("range", 0.0)) if bool(r.get("los", false)) and not r.get("custom_dest") is Vector3 else 0.0, true):
 				r.ready = true
+			_approach(n, target, r, act)
 		_update_combat_move(r, dt)
 		if bool(r.get("ready", false)) and not act.is_empty():
 			# rotateActorOnAxis zeruje mRotation ustawione przez pathTo: w gotowości liczy się tylko obrót bojowy.
 			# Oba naraz ciągnęły aktora w dwie strony (ścieżka i cel) – strażnik stał przy wrogu i nie atakował
 			n.rotation.y = yaw
+			r.aim = _aim(n, target, act)
 			rotating = _movement(n, r, dt, act)
 		if rotating:
 			return false
@@ -788,14 +792,14 @@ func _movement(n: CharacterBody3D, r: Dictionary, dt: float, act: Dictionary) ->
 	var diff := asin(clampf(aim.normalized().z, -1.0, 1.0)) - float(r.get("aim_pitch", 0.0))
 	if absf(diff) < eps:
 		return false
-	r.aim_pitch = float(r.get("aim_pitch", 0.0)) + clampf(diff, -8.0 * dt, 8.0 * dt)
+	r.aim_pitch = float(r.get("aim_pitch", 0.0)) + clampf(diff, -ai.turn_step(n, diff, dt), ai.turn_step(n, diff, dt))
 	return true
 
 func _ready_to_prepare(n: Node, r: Dictionary) -> bool:
 	if bool(main.combat._actor_state({"sid": String(n.get_meta("mw_sid", ""))}).get("hit_recovery", false)) or float(r.get("busy", 0.0)) > 0.0:
 		return false
-	if n.has_meta("mw_weapon_anim"):
-		return int(n.get_meta("mw_weapon_anim").state) <= 2 and not bool(n.get_meta("mw_attack", false))      # ≤ EQUIPPED
+	if n.has_meta("mw_weapon_anim") and (int(n.get_meta("mw_weapon_anim").state) > 2 or bool(n.get_meta("mw_attack", false))):
+		return false                             # ≤ EQUIPPED
 	if n.has_meta("mw_creature_attack") and main.has_method("creature_attacking"):
 		return not main.creature_attacking(n)
 	return true
@@ -843,46 +847,80 @@ func _attack(n: CharacterBody3D, target: Node3D, f: Dictionary, tf: Dictionary, 
 	r.range = float(act.range)
 	var dist := _distance(n, target)
 	r.ready = not fleeing and act.kind != "potion" and dist <= float(act.range) and bool(r.get("los", false))
-	r.aim = _aim(n, target, act, r)
-	r.last_target = _pos(target)
+	r.aim = _aim(n, target, act)
 	if bool(r.ready):
 		_start_combat_move(n, target, f, tf, r, act, dist)
 		_start_attack(n, target, f, tf, r, act)
+	else:
+		r.approach = true
+	if act.kind in ["spell", "enchant", "melee", "ranged"]:
+		_check_path(n, target, r, act)
 	return false
+
+## Koniec AiCombat::attack: bez drogi do celu – próba dojścia do punktu na odcinku do celu (rzut po siatce), z którego
+## cel jest w zasięgu; gdy i tam nie ma drogi – ucieczka.
+func _check_path(n: Node3D, target: Node3D, r: Dictionary, act: Dictionary) -> void:
+	var goal := _pos(target)
+	var custom = r.get("custom_dest")
+	if not ((not bool(r.ready) and not bool(r.get("path_built", false)) and not bool(r.get("shortcut", false)))
+			or (custom is Vector3 and (custom as Vector3).distance_to(goal) > float(act.range))):
+		return
+	var here := _pos(n)
+	var key: String = ai.cell_key_at(here)
+	ai.build_path_for(r, here, goal, key, n)
+	if bool(r.path_built):
+		r.erase("custom_dest")
+		return
+	var nm = main.get("navmesh")
+	if nm != null:
+		var b: Dictionary = nm.agent_bounds_of(null)
+		var q: Dictionary = nm.query_map(key, b.shape, b.half, {})
+		if String(q.get("state", "")) == "ok":
+			var hit = nm.raycast(q.get("regions", []), MWCoords.mw_to_godot(here), MWCoords.mw_to_godot(goal), ai.nav_layers(n, r),
+					Vector3(b.half.x, b.half.z, b.half.y) / UNITS)
+			if hit != null and MWCoords.godot_to_mw(hit).distance_to(goal) <= float(act.range):
+				ai.build_path_for(r, here, MWCoords.godot_to_mw(hit), key, n)
+				if bool(r.path_built):
+					r.custom_dest = MWCoords.godot_to_mw(hit)
+					return
+	r.erase("custom_dest")
+	_stop_attack(n, r)
+	r.action = {"kind": "flee", "range": 0.0, "cooldown": 3.0, "ranged": false}
+	r.cooldown = 3.0
+	r.flee_state = FLEE_IDLE
+	r.flee = true
+	ai.reset_path(r)
+	if main.dialogue != null:
+		main.dialogue.say_voice(n, "flee")
 
 func _stop_attack(n: Node, r: Dictionary) -> void:
 	r.mv = Vector2.ZERO
 	r.ready = false
 	n.set_meta("mw_attack", false)
 
-## Kierunek celowania: walka na odległość – z wyprzedzeniem ruchu celu (AimDirToMovingTarget), wręcz – do środka celu.
-func _aim(n: Node3D, target: Node3D, act: Dictionary, r: Dictionary) -> Vector3:
+## World::aimToTarget (OpenMW 0.52: co klatkę, bez wyprzedzenia ruchu celu – to robi dopiero pocisk czaru): pochylenie
+## z punktu broni (wręcz – środek aktora, na odległość – tułów) do środka celu, obrót Z – z pozycji do pozycji celu.
+func _aim(n: Node3D, target: Node3D, act: Dictionary) -> Vector3:
 	var a := _pos(n)
-	var centre := _pos(target) + Vector3(0, 0, _half_height(target))
-	if not bool(act.get("ranged", false)):
-		var d := centre - (a + Vector3(0, 0, _half_height(n)))
-		var flat := _pos(target) - a
-		var l := Vector2(d.x, d.y).length()
-		return Vector3(flat.x, flat.y, d.z * Vector2(flat.x, flat.y).length() / l if l > 0.001 else 0.0)
-	var to := centre - (a + Vector3(0, 0, _half_height(n) * 2.0 * TORSO))
-	var strength := float(n.get_meta("mw_attack_strength", 0.0))
-	var wt := int((act.get("weapon", {}) as Dictionary).get("rec", {}).get("weapon_type", 0)) if act.kind == "ranged" else 0
-	var speed := _g("fTargetSpellMaxSpeed", 1000.0)
-	if wt == 11:
-		speed = lerpf(_g("fThrownWeaponMinSpeed", 300.0), _g("fThrownWeaponMaxSpeed", 1000.0), strength)
-	elif wt != 0:
-		speed = lerpf(_g("fProjectileMinSpeed", 400.0), _g("fProjectileMaxSpeed", 3000.0), strength)
-	var last: Vector3 = r.get("last_target", Vector3.ZERO)
-	var mv := (_pos(target) - last) / REACTION if last != Vector3.ZERO else Vector3.ZERO
-	var perp := to.cross(Vector3(0, 0, 1)).normalized()
-	var vp := mv.dot(perp)
-	var vd := mv.dot(to.normalized())
-	var t := 0.0
-	var sq := speed * speed - vp * vp
-	if sq > 0.0 and mv.length() > 0.001:
-		var proj := to.dot(mv.normalized())
-		t = sqrt(maxf(0.0, to.length_squared() - proj * proj)) / (sqrt(sq) - vd)
-	return to + mv * t
+	var b := _pos(target)
+	var h := _half_height(n) * (2.0 * TORSO if bool(act.get("ranged", false)) else 1.0)
+	return Vector3(b.x - a.x, b.y - a.y, b.z + _half_height(target) - a.z - h)
+
+## getDistanceToBounds: odległość 3D bez półwymiarów obu aktorów.
+const APPROACH_DIST := 64.0
+
+## AiCombat 0.52 (mShouldApproach): w zasięgu broni białej, ale dalej niż 64 j. od celu – aktor idzie dalej do przodu,
+## bez kroków w bok; wróg wychodzi z zasięgu – podejście od nowa (_attack).
+func _approach(n: Node3D, target: Node3D, r: Dictionary, act: Dictionary) -> void:
+	if bool(act.get("ranged", false)) or not bool(r.get("approach", true)) or not bool(r.get("ready", false)):
+		return
+	if _distance(n, target) > APPROACH_DIST:
+		r.cmove = false
+		r.cmove_t = 0.0
+		r.mv = Vector2(0.0, 1.0)
+	else:
+		r.approach = false
+		r.mv = Vector2((r.get("mv", Vector2.ZERO) as Vector2).x, 0.0)
 
 ## startCombatMove: unik w bok (dwunożni, walka wręcz) i cofanie się przed wrogiem w walce na odległość.
 func _start_combat_move(n: CharacterBody3D, target: Node3D, f: Dictionary, tf: Dictionary, r: Dictionary, act: Dictionary, dist: float) -> void:
@@ -942,6 +980,8 @@ func _start_attack(n: CharacterBody3D, target: Node3D, f: Dictionary, tf: Dictio
 		wa = main.npc_weapon_anim(n, -2 if kind in ["spell", "enchant"] else (int(w.rec.get("weapon_type", -3)) if not w.is_empty() else -3))
 	if wa != null and (wa.state != wa.EQUIPPED or (kind in ["spell", "enchant"]) != (wa.weapon_type == -2)):
 		return                                   # readyToStartAttack: UpperBodyState::WeaponEquipped
+	if wa == null and n.has_meta("mw_weapon_anim") and int(n.get_meta("mw_weapon_anim").state) != 0:
+		return                                   # stworzenie kończy postawę czaru
 	if float(r.get("atk_cd", 0.0)) > 0.0:
 		r.atk_cd = float(r.atk_cd) - REACTION
 		return
@@ -1006,6 +1046,8 @@ func _start_cast(n: Node3D, target: Node3D, f: Dictionary, tf: Dictionary, r: Di
 		if wa.cast(int(effs[0].get("range", 0)) if not effs.is_empty() else 0, cst == 0):
 			if main.get("spell_vfx") != null:
 				main.spell_vfx.play_casting(n, effs, cst == 0)
+			if cst == 0:
+				main.magic.pay_spell(f, String(act.spell))
 			return
 		n.remove_meta("mw_cast_action")
 	if main.get("spell_vfx") != null:
@@ -1013,7 +1055,8 @@ func _start_cast(n: Node3D, target: Node3D, f: Dictionary, tf: Dictionary, r: Di
 	var res: Dictionary = main.magic.cast_spell(f, String(act.spell), _touched(n, target, tf, effs))
 	if bool(res.get("success", false)) and not (res.get("bolt", []) as Array).is_empty() and main.has_method("launch_bolt_from"):
 		main.launch_bolt_from(n, target, f, res.bolt, res.source, res.get("spell", {}))
-	r.busy = 1.0
+	if f.kind != "creature" or not main.has_method("creature_attack") or main.creature_attack(n, target, true) == 0:
+		r.busy = 1.0
 
 ## Cel czaru dotykowego w zasięgu (World::castSpell: getHitContact z fCombatDistance).
 func _touched(n: Node3D, target: Node3D, tf: Dictionary, effs: Array) -> Dictionary:
@@ -1177,10 +1220,23 @@ func _is_guard(n: Node) -> bool:
 func is_aggressive(n: Node3D, target: Node3D) -> bool:
 	if ai.in_combat_with(n, sid_of(target)):
 		return true
-	var f: Dictionary = main.combat.fighter_of(n)
-	if _fx(f, 49 if f.kind == "npc" else 50) > 0.0:
+	if not aggression_capable(main.combat.fighter_of(n)):
 		return false
-	return ai.fight_term(n, target) >= 100.0
+	return ai.fight_term(n, target) + ai.werewolf_fight_mod(n, target) >= 100
+
+## isAggressionCapable (0.52): nieruchomy (Class::isMobile) albo uspokojony aktor nigdy sam nie zaczyna.
+func aggression_capable(f: Dictionary) -> bool:
+	return _mobile(f) and not _calmed(f)
+
+func _calmed(f: Dictionary) -> bool:
+	return _fx(f, 50 if f.kind == "creature" else 49) > 0.0
+
+## Creature::isMobile / Npc: stworzenie bez chodzenia, latania i pływania (dwunożne chodzą) nie rusza się z miejsca.
+static func _mobile(f: Dictionary) -> bool:
+	if f.kind != "creature":
+		return true
+	var c: Dictionary = f.rec
+	return bool(c.get("walks", false)) or bool(c.get("flies", false)) or bool(c.get("swims", false)) or bool(c.get("bipedal", false))
 
 ## engageCombat dla aktora n wobec wszystkich, którzy mogą go obchodzić: atakujący jego stronę, wrogowie towarzyszy,
 ## gracz i jego towarzysze, dla strażników walczące stworzenia i wilkołaki.
@@ -1194,8 +1250,8 @@ func engage(n: CharacterBody3D) -> void:
 	var mine: Array = _combat_targets(n)
 	var follower: bool = pallies.has(me)
 	var cands := {}
-	for s in allies:
-		if mine.has(s):
+	for s in (allies if not _calmed(f) else {}):     # 0.52: uspokojony aktor nie pomaga swojej stronie
+		if mine.has(s) or main.combat.is_dead(main.combat.fighter_of(allies[s])):
 			continue
 		var h := String(hit_attempt.get(s, ""))
 		if not h.is_empty() and h != me and not mine.has(h) and not cands.has(h):
@@ -1242,7 +1298,8 @@ func _engage_with(n: CharacterBody3D, f: Dictionary, s: String, why: String, all
 	if not aggressive and not follower and ai.in_combat_with(t, sid_of(n)) if t != main.player else false:
 		var foes := siding(t, true)
 		for x in foes:
-			if x != s and foes[x] != main.player and ai.in_combat_with(foes[x], sid_of(n)):
+			if x != s and foes[x] != main.player and ai.in_combat_with(foes[x], sid_of(n)) \
+					and not main.combat.is_dead(main.combat.fighter_of(foes[x])):
 				ai.start_combat(n, t, foes)
 				for y in allies:
 					if allies[y] != main.player and allies[y] != n:
@@ -1254,7 +1311,9 @@ func _engage_with(n: CharacterBody3D, f: Dictionary, s: String, why: String, all
 		aggressive = is_aggressive(n, t)         # przed canFight – tańsze, wynik ten sam
 	if not aggressive and t != main.player and _is_guard(n) and ai.in_combat(t) and d <= _g("fAlarmRadius", 2000.0):
 		var creature: bool = tf.kind == "creature"
-		if creature or bool(main.state.actors.get(s, {}).get("werewolf", false)):
+		# 0.52: strażnik nieuspokojony; cel zdolny do agresji – stworzenie wrogie graczowi (getFightTerm ≥ 100) albo wilkołak
+		if not _calmed(f) and aggression_capable(tf) \
+				and (ai.fight_term(t, main.player) >= 100 if creature else bool(main.state.actors.get(s, {}).get("werewolf", false))):
 			var led := false
 			if creature:
 				for p in ai.ai_state(t).packages:
@@ -1285,13 +1344,14 @@ func forget_hits(n: Node) -> void:
 	if String(hit_attempt.get("player", "")) == s:
 		hit_attempt.erase("player")
 
-## AiSequence::execute przy walce: na przód pakiet z celem o najlepszej ocenie działań, przy równej – najbliższym.
+## AiSequence::execute przy walce (0.52): na przód pakiet z najbliższym celem, z którym da się walczyć; gdy z żadnym –
+## z najbliższym. Bieżący cel ma przewagę 2500 (kwadrat odległości).
 func pick_target(n: CharacterBody3D, packages: Array) -> void:
 	if packages.size() < 2 or String(packages[1].get("type", "")) != "combat":
 		return
 	var f: Dictionary = main.combat.fighter_of(n)
 	var best := -1
-	var best_rating := 0.0
+	var fightable := false
 	var best_d := INF
 	var i := 0
 	while i < packages.size() and String(packages[i].get("type", "")) == "combat":
@@ -1300,37 +1360,14 @@ func pick_target(n: CharacterBody3D, packages: Array) -> void:
 			packages.remove_at(i)
 			continue
 		var tf: Dictionary = main.combat.fighter_of(t)
-		var rating := best_rating_against(f, tf) if can_fight(n, t, f, tf) else 0.0
+		var can := can_fight(n, t, f, tf)
 		var d := _pos(t).distance_squared_to(_pos(n))
 		if i == 0:
 			d = maxf(0.0, d - 2500.0)
-		if rating > best_rating or (d < best_d and rating == best_rating):
+		if (can and not fightable) or (can == fightable and d < best_d):
 			best = i
-			best_rating = rating
 			best_d = d
+			fightable = can
 		i += 1
 	if best > 0:
 		packages.insert(0, packages.pop_at(best))
-
-## getBestActionRating.
-func best_rating_against(f: Dictionary, ef: Dictionary) -> float:
-	var best := 0.0
-	if f.kind == "npc" and bool(main.state.actors.get(String(f.sid), {}).get("werewolf", false)):
-		return best
-	if _has_inventory(f):
-		var items := _items(f)
-		var eq: Dictionary = main.combat.equipment(f)
-		var ar := float(rate_ammo(f, ef, 12, items, eq)[0])
-		var bo := float(rate_ammo(f, ef, 13, items, eq)[0])
-		for it in items:
-			var i: Dictionary = main.interaction.inventory.item(String(it.id))
-			if i.is_empty():
-				continue
-			var en: Dictionary = main.magic.item_enchantment(i)
-			if not en.is_empty():
-				best = maxf(best, rate_magic_item(String(it.id), en, f, ef, eq))
-			if i.kind == "weapon":
-				best = maxf(best, rate_weapon(_weapon_entry(String(it.id), eq), f, ef, -1, ar, bo))
-	for s in main.magic.actor_spells(f):
-		best = maxf(best, rate_spell(String(s).to_lower(), f, ef))
-	return best

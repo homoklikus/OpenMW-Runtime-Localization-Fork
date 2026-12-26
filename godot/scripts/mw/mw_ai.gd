@@ -288,20 +288,27 @@ func _stop(n: CharacterBody3D) -> void:
 	n.want_run = false
 	_rt(n).moving = false
 
-## Obrót w osi Z (zTurn): kąt MW (0 = +Y, zgodnie z ruchem wskazówek), szybkość ograniczona; → true po obrocie.
-func _turn_to(n: Node3D, mw_target: Vector3, dt: float, eps := 0.05) -> bool:
+## steering.hpp getAngularVelocity: 15° na klatkę przy 60 kl./s × max(szybkość / 200, 1), rad/s; [Game] smooth movement –
+## wolniej przy małym kącie.
+func turn_step(n: Node3D, diff: float, dt: float) -> float:
+	var step := deg_to_rad(15.0 * 60.0) * maxf(_max_speed(n) / 200.0, 1.0) * dt
+	if main.get("settings") is Dictionary and bool(main.settings.get("smooth_movement", false)):
+		step *= minf(absf(diff) / PI + 0.1, 0.5)
+	return step
+
+## smoothTurn w osi Z (zTurn): kąt MW (0 = +Y, zgodnie z ruchem wskazówek); w granicach eps – bez obrotu i true.
+func _turn_to(n: Node3D, mw_target: Vector3, dt: float, eps := deg_to_rad(0.5)) -> bool:
 	var here := mw_pos(n)
 	var d := Vector2(mw_target.x - here.x, mw_target.y - here.y)
 	if d.length() < 1.0:
 		return true
 	var want := -atan2(d.x, d.y)                       # Godot: obrót wokół +Y, przód = −Z = MW +Y
 	var diff := wrapf(want - n.rotation.y, -PI, PI)
-	var step := 8.0 * dt                               # ~460°/s
-	if absf(diff) <= step:
-		n.rotation.y = want
-	else:
-		n.rotation.y += signf(diff) * step
-	return absf(wrapf(want - n.rotation.y, -PI, PI)) < eps
+	if absf(diff) < eps:
+		return true
+	var step := turn_step(n, diff, dt)
+	n.rotation.y = want if absf(diff) <= step else n.rotation.y + signf(diff) * step
+	return false
 
 ## smoothTurn(actor, getXAngleToPoint(...), 0): pochylenie ruchu ku celowi (AiPackage::pathTo, AiCombat) – tylko
 ## gdy aktor może się poruszać w osi Z (canActorMoveByZAxis: pływa albo leci); inaczej pochylenie zerowane.
@@ -314,7 +321,7 @@ func _pitch_to(n: Node3D, mw_target: Vector3, dt: float) -> void:
 		if d.length() > 1.0:
 			want = asin(clampf(d.z / d.length(), -1.0, 1.0))
 	var diff := want - float(n.ai_pitch)
-	var step := 8.0 * dt
+	var step := turn_step(n, diff, dt)
 	n.ai_pitch = want if absf(diff) <= step else float(n.ai_pitch) + signf(diff) * step
 
 ## Class::isPureWaterCreature: canSwim i nie dwunożne, nie lata, nie chodzi (NPC – nigdy).
@@ -1182,6 +1189,9 @@ func _reaction_update(r: Dictionary, key: String, dt: float) -> bool:
 	return true
 
 func _wander(n: CharacterBody3D, r: Dictionary, st: Dictionary, p: Dictionary, dt: float, _react: bool) -> bool:
+	if not combat_ai._mobile(main.combat.fighter_of(n)):
+		_stop(n)
+		return false                             # 0.52: nieruchome stworzenia nie wędrują
 	var dist := float(p.get("distance", 0))
 	var duration := float(p.get("duration", 0))
 	p.remaining = float(p.get("remaining", duration)) - _game_hours(dt)
@@ -1650,11 +1660,15 @@ func _follow(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react:
 				return true
 		if pos != Vector3.ZERO and here.distance_to(pos) < follow_dist and String(p.get("cell", "")).is_empty():
 			return true
+	if bool(r.get("follow_turn", false)):                  # AiFollow: odchylenie ponad 45° – najpierw obrót aż do celu
+		_stop(n)
+		r.follow_turn = not _turn_to(n, tp, dt)
+		return false
 	var fd := follow_dist - 30.0 if bool(r.follow_moving) else follow_dist + 30.0
 	if here.distance_to(tp) <= fd:
 		_stop(n)
 		r.follow_moving = false
-		_turn_to(n, tp, dt, 0.78)
+		r.follow_turn = not _turn_to(n, tp, dt, deg_to_rad(45.0))
 		return false
 	var d := here.distance_to(tp)
 	if d > 450.0:
@@ -1743,7 +1757,12 @@ func _animate_impl(n: CharacterBody3D, r: Dictionary) -> void:
 			# (isMovementAnimationControlled), więc aktor stoi (większość stworzeń nie umie cofać się ani chodzić bokiem)
 			moving = false
 			no_group = true
+	# niedwunożne stworzenie w trakcie ataku, czaru albo dobywania nie ma ani stanu ruchu, ani bezczynności, więc
+	# isMovementAnimationControlled = false: porusza się wprost z zamierzoną prędkością (np. cofanie bez „walkback”)
+	if "anim_free" in n:
+		n.anim_free = no_group and n.has_meta("mw_actor") and AnimLayers.of(ap).upper_busy_creature(n)
 	if moving:
+		r.idle_anim = ""                                  # ruch kasuje kolejkę animacji (clearAnimQueue) – potem zwykłe „idle”
 		var a := ap.get_animation(want) if ap.has_animation(want) else null
 		var anim_speed := float(a.get_meta("mw_speed", 0.0)) if a != null else 0.0
 		if anim_speed > 0.01:
@@ -1767,7 +1786,7 @@ func _animate_impl(n: CharacterBody3D, r: Dictionary) -> void:
 	if n.get("anim_move_factor") != null:                # ruch z animacji (movementFromAnimation)
 		var playing := String(ap.current_animation)
 		n.anim_move_factor = MWActorVisual.root_motion_factor(ap.get_animation(playing), ap.current_animation_position, -12.0) \
-				if moving and ap.has_animation(playing) else (0.0 if no_group else 1.0)
+				if moving and ap.has_animation(playing) else (0.0 if no_group and not n.anim_free else 1.0)
 		if moving and String(n.get_meta("mw_actor", "")) == "creature" and not bool(n.get("can_fly")):
 			_creature_motion(n, ap, want, swim, move_dir(n.move_input))
 		if moving:
@@ -1777,7 +1796,8 @@ func _animate_impl(n: CharacterBody3D, r: Dictionary) -> void:
 			n.anim_owed = NAN
 		if not moving:                                   # bezczynność z przesunięciem korzenia (wilki) – aktor idzie za nią
 			var pos := ap.current_animation_position if not playing.is_empty() else 0.0
-			if playing == String(r.get("acc_anim", "")) and ap.has_animation(playing) and AnimLayers.of(ap).active[0] == "":
+			if playing == String(r.get("acc_anim", "")) and ap.has_animation(playing) and AnimLayers.of(ap).active[0] == "" \
+					and not (n.has_meta("mw_actor") and AnimLayers.of(ap).upper_busy_creature(n)):   # bez stanu bezczynności
 				n.anim_shift += AnimLayers.root_shift(ap.get_animation(playing), float(r.get("acc_pos", 0.0)), pos)
 			r.acc_anim = playing
 			r.acc_pos = pos
@@ -2127,9 +2147,9 @@ func _stack_return(n: Node, st: Dictionary) -> void:
 
 ## Aktor zaatakowany przez aktora (MechanicsManager::actorAttacked): odpowiada walką razem ze swoją stroną, jeśli
 ## napastnik z nim walczy (gracz – zawsze). Ścigający strażnik nie przerywa pościgu.
-func actor_attacked(n: Node3D, attacker: Node3D) -> void:
+func actor_attacked(n: Node3D, attacker: Node3D, was_calm := false) -> void:
 	var a: String = combat_ai.sid_of(attacker)
-	if in_combat_with(n, a) or (attacker != main.player and not in_combat_with(attacker, combat_ai.sid_of(n))):
+	if (in_combat_with(n, a) and not was_calm) or (attacker != main.player and not in_combat_with(attacker, combat_ai.sid_of(n))):
 		return
 	for p in ai_state(n).packages:
 		if String(p.get("type", "")) == "pursue":
@@ -2187,28 +2207,29 @@ static func _reset_combat(r: Dictionary) -> void:
 	r.mv = Vector2.ZERO
 	r.cmove = false
 	r.erase("aim")
-	r.erase("last_target")
+	r.erase("custom_dest")
+	r.approach = true
 
-## getFightTerm: walka + (iFightDistanceBase − fFightDistanceMultiplier × odległość) + (50 − postawa) ×
-## fFightDispMult (stworzenia: postawa 50).
-func fight_term(n: Node3D, target: Node3D) -> float:
+## getFightTerm: walka + część całkowita (iFightDistanceBase − fFightDistanceMultiplier × odległość) + (50 − postawa) ×
+## fFightDispMult (stworzenia: postawa 50). getAggroDistance: bez wysokości tylko dla poruszających się w osi Z.
+func fight_term(n: Node3D, target: Node3D) -> int:
 	var fight := float(main.dialogue.ai_setting(main.dialogue.make_actor(n), "fight")) if main.dialogue != null else 30.0
-	var d := Vector2(mw_pos(n).x - mw_pos(target).x, mw_pos(n).y - mw_pos(target).y).length()
-	var bias := float(_gmst("iFightDistanceBase", 20)) - float(_gmst("fFightDistanceMultiplier", 0.005)) * d
 	var disp := 50.0
 	var a: Dictionary = main.dialogue.make_actor(n) if main.dialogue != null else {}
 	if not a.is_empty() and a.npc:
-		disp = float(main.dialogue.derived_disposition(a))
-	# isAggressive: NPC wobec wilkołaka (albo gracza znanego jako wilkołak – PCKnownWerewolf) + iWerewolfFightMod
+		disp = float(int(main.dialogue.derived_disposition(a)))
+	return int(fight) + int(combat_ai.fight_distance_bias(n, target) + (50.0 - disp) * float(_gmst("fFightDispMult", 0.2)))
+
+## isAggressive: NPC wobec wilkołaka (albo gracza znanego jako wilkołak – PCKnownWerewolf) + iWerewolfFightMod.
+func werewolf_fight_mod(n: Node3D, target: Node3D) -> int:
+	if String(n.get_meta("mw_actor", "")) != "npc" or String(target.get_meta("mw_actor", "npc" if target == main.player else "")) != "npc":
+		return 0
 	var ww := false
-	if not a.is_empty() and a.npc and String(target.get_meta("mw_actor", "npc" if target == main.player else "")) == "npc":
-		if target == main.player:
-			ww = bool(main.player_stats().get("werewolf", false)) or (main.scripts != null and main.scripts.get_global("pcknownwerewolf") != 0.0)
-		else:
-			ww = bool(main.state.actors.get(String(target.get_meta("mw_sid", "")), {}).get("werewolf", false))
-	if ww:
-		fight += float(_gmst("iWerewolfFightMod", 100))
-	return fight + bias + (50.0 - disp) * float(_gmst("fFightDispMult", 0.2))
+	if target == main.player:
+		ww = bool(main.player_stats().get("werewolf", false)) or (main.scripts != null and main.scripts.get_global("pcknownwerewolf") != 0.0)
+	else:
+		ww = bool(main.state.actors.get(String(target.get_meta("mw_sid", "")), {}).get("werewolf", false))
+	return int(_gmst("iWerewolfFightMod", 100)) if ww else 0
 
 ## prepareNextAction – patrz mw_ai_combat.gd.
 func _choose_action(n: Node3D, target: Node3D) -> Dictionary:
@@ -2236,7 +2257,7 @@ func _breathe(n: CharacterBody3D, r: Dictionary, dt: float) -> bool:
 	n.move_input = Vector2(0.0, -1.0)
 	r.moving = true
 	if "ai_pitch" in n:
-		n.ai_pitch = move_toward(float(n.ai_pitch), PI / 2.0, 8.0 * dt)      # smoothTurn(−π/2, X): w górę
+		n.ai_pitch = move_toward(float(n.ai_pitch), PI / 2.0, turn_step(n, PI / 2.0 - float(n.ai_pitch), dt))      # smoothTurn(−π/2, X): w górę
 	return false
 
 ## Actors::updateDrowning: AiBreathe (priorytet 2) nakładany raz, gdy zostało mniej niż pół zapasu powietrza.
@@ -2265,6 +2286,8 @@ func _cast(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float) -> bool:
 			return false
 	var swa = main.npc_weapon_anim(n, -2) if main.has_method("npc_weapon_anim") else null
 	if swa == null:
+		if main.has_method("creature_attack") and main.creature_attack(n, target, true) == 2:
+			return false                                     # poprzedni atak albo czar w toku
 		main.scripted_cast(n, target, spell)
 		return true
 	if not bool(p.get("casting", false)):

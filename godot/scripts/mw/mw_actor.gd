@@ -77,6 +77,7 @@ var capsule_extents := Vector3.ZERO
 ## w OpenMW (MovementSolver) poza wodą spadają jak każdy aktor, a pod wodą nie mogą „wypłynąć w powietrze”.
 var can_fly := false
 var no_gravity := false
+var anim_free := false                # ruch wprost z intencji mimo braku grupy ruchu (mw_ai._animate_impl)
 ## Pochylenie ruchu aktora sterowanego przez AI (rotation x w OpenMW: smoothTurn w AiPackage::pathTo i walce),
 ## używane tylko gdy aktor może się poruszać w osi Z (canActorMoveByZAxis: pływa albo leci). Dodatnie = w górę.
 var ai_pitch := 0.0
@@ -180,7 +181,13 @@ func can_move_by_z() -> bool:
 func _physics_process(delta: float) -> void:
 	if controller != null and controller.has_method("control"):
 		controller.control(self, delta)
+	var before := global_position
 	step(delta)
+	if delta > 0.0:
+		step_velocity = (global_position - before) / delta
+
+## Prędkość z ostatniego kroku fizyki (getActorVelocity, OpenMW 0.52) – m/s, układ Godota.
+var step_velocity := Vector3.ZERO
 
 func _adjust_position() -> void:
 	position_adjusted = true

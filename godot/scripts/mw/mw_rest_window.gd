@@ -289,10 +289,7 @@ func enemies_nearby() -> bool:
 			return true
 		if follower:
 			continue
-		var calm: int = 49 if f.kind == "npc" else 50          # ESM::MagicEffect::CalmHumanoid / CalmCreature
-		if main.magic.magnitude_of(f, calm) > 0.0:
-			continue
-		if main.ai.fight_term(n, main.player) >= 100.0:
+		if main.ai.combat_ai.is_aggressive(n, main.player):
 			return true
 	return false
 

@@ -13,7 +13,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `openmw.async` | global, menu, local, player, load | 8 | 0 | 0 | 0 | 0 | 0 | 8 |
 | `openmw.camera` | player | 0 | 49 | 1 | 0 | 0 | 0 | 50 |
 | `openmw.content` | load | 0 | 34 | 23 | 0 | 0 | 0 | 57 |
-| `openmw.core` | global, menu, local, player, load | 1 | 652 | 0 | 1 | 0 | 0 | 654 |
+| `openmw.core` | global, menu, local, player, load | 1 | 653 | 0 | 0 | 0 | 0 | 654 |
 | `openmw.debug` | player | 0 | 25 | 1 | 0 | 0 | 0 | 26 |
 | `openmw.input` | menu, player | 28 | 200 | 5 | 0 | 0 | 0 | 233 |
 | `openmw.interfaces` | global, menu, local, player | 0 | 14 | 0 | 0 | 0 | 0 | 14 |
@@ -28,7 +28,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 | `openmw.util` | global, menu, local, player, load | 100 | 0 | 0 | 0 | 0 | 0 | 100 |
 | `openmw.vfs` | global, menu, local, player, load | 11 | 0 | 0 | 0 | 0 | 0 | 11 |
 | `openmw.world` | global | 0 | 43 | 0 | 0 | 0 | 0 | 43 |
-| **razem** | | **174** | **2058** | **65** | **1** | **0** | **0** | **2298** |
+| **razem** | | **174** | **2059** | **65** | **0** | **0** | **0** | **2298** |
 
 ## `openmw.ambient`
 
@@ -238,7 +238,7 @@ Statusy: **oryginał** – kod OpenMW bez zmian (components/lua); **zgodne** –
 
 | Symbol | Rodzaj | Status | Test | Uwagi |
 |---|---|---|---|---|
-| `core.API_REVISION` | pole | częściowe | tools/lua_compare/cases/api11b.json | 129 – celowo jeszcze nie 167 (OpenMW 0.52.0): numer rośnie razem z mechanikami etapu B |
+| `core.API_REVISION` | pole | zgodne | godot/tests/test_lua_api.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json | 167 (OpenMW 0.52.0) |
 | `core.quit` | funkcja | zgodne | godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json |  |
 | `core.sendGlobalEvent` | funkcja | zgodne | godot/tests/test_lua_api.gd, tools/lua_compare/cases/coreapi.json |  |
 | `core.getSimulationTime` | funkcja | zgodne | godot/tests/test_lua_api.gd, tools/lua_compare/cases/coreapi.json |  |

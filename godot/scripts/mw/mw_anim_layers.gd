@@ -559,14 +559,20 @@ func _move_actor(group: String, shift: Vector3) -> void:
 ## bezczynności, więc isMovementAnimationControlled = false i stojący aktor zostaje w miejscu – wypad widać tylko
 ## w pozie. (W ruchu o tempie decyduje animacja, jak dotąd; dwunożne i NPC zachowują bezczynność).
 func _attack_without_idle(group: String) -> bool:
-	if String(_actor.get_meta("mw_actor", "")) != "creature" or (_actor.move_input as Vector2) != Vector2.ZERO:
+	if (_actor.move_input as Vector2) != Vector2.ZERO and _actor.get("anim_free") != true:
 		return false
-	var m: Node = _actor.get_node_or_null("Model")
+	return upper_busy_creature(_actor, group)
+
+## mUpperBodyState poza None i WeaponEquipped u stworzenia, które nie jest dwunożne (group – tylko ta grupa ataku).
+func upper_busy_creature(actor: Node, group := "") -> bool:
+	if String(actor.get_meta("mw_actor", "")) != "creature":
+		return false
+	var m: Node = actor.get_node_or_null("Model")
 	if m != null and m.has_meta("mw_bipedal"):
 		return false
-	var attack: Dictionary = _actor.get_meta("mw_creature_attack", {})
-	return String(attack.get("group", "")) == group \
-			or (_actor.has_meta("mw_weapon_anim") and not int(_actor.get_meta("mw_weapon_anim").state) in [0, 2])
+	var attack := String((actor.get_meta("mw_creature_attack", {}) as Dictionary).get("group", ""))
+	return (group == attack if group != "" else not attack.is_empty() and has_state(attack)) \
+			or (actor.has_meta("mw_weapon_anim") and not int(actor.get_meta("mw_weapon_anim").state) in [0, 2])
 
 ## Animation::animationEnded → LuaManager::animationEnded (grupa, czas, ukończenie, klucze start/stop).
 func _animation_ended(g: String, st: Dictionary) -> void:

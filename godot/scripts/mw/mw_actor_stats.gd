@@ -25,7 +25,7 @@ const MAGIC_EFFECTS := {"resistmagicka": [93, 31], "resistfire": [90, 28], "resi
 	"resistshock": [92, 30], "resistdisease": [94, 32], "resistblight": [95, 33], "resistcorprus": [96, 34],
 	"resistpoison": [97, 35], "resistparalysis": [99, -1], "resistnormalweapons": [98, 36],
 	"waterbreathing": [0, -1], "chameleon": [40, -1], "waterwalking": [2, -1], "swimspeed": [1, -1],
-	"superjump": [9, -1], "flying": [10, -1], "armorbonus": [3, -1], "castpenalty": [48, -1], "silence": [46, -1],
+	"superjump": [9, -1], "flying": [10, -1], "armorbonus": [3, -1], "castpenalty": [-1, 48], "silence": [46, -1],
 	"blindness": [47, -1], "paralysis": [45, -1], "invisible": [39, -1], "attackbonus": [117, -1],
 	"defendbonus": [42, -1]}
 const SHIELD_FOR := {90: 4, 92: 5, 91: 6}           # ResistFire → FireShield, ResistShock → LightningShield, …
@@ -279,7 +279,7 @@ func effect_value(f: Dictionary, name: String) -> int:
 		return 0
 	var pair: Array = MAGIC_EFFECTS[name]
 	var fx := _effects(f)
-	var v := float(fx.get(str(pair[0]), 0.0))
+	var v := float(fx.get(str(pair[0]), 0.0)) if int(pair[0]) >= 0 else 0.0
 	if int(pair[1]) >= 0:
 		v -= float(fx.get(str(pair[1]), 0.0))
 	if SHIELD_FOR.has(int(pair[0])):
@@ -297,12 +297,17 @@ func _modify_effect_base(f: Dictionary, idx: int, d: float) -> void:
 func set_effect(f: Dictionary, name: String, arg: int) -> void:
 	if not is_actor(f) or not MAGIC_EFFECTS.has(name):
 		return
-	_modify_effect_base(f, int(MAGIC_EFFECTS[name][0]), float(arg - effect_value(f, name)))
+	_modify_named(f, name, float(arg - effect_value(f, name)))
 
 func mod_effect(f: Dictionary, name: String, arg: int) -> void:
 	if not is_actor(f) or not MAGIC_EFFECTS.has(name):
 		return
-	_modify_effect_base(f, int(MAGIC_EFFECTS[name][0]), float(arg))
+	_modify_named(f, name, float(arg))
+
+## 0.52: efekt tylko ujemny (CastPenalty → Dźwięk) zmienia się ze znakiem przeciwnym.
+func _modify_named(f: Dictionary, name: String, d: float) -> void:
+	var pair: Array = MAGIC_EFFECTS[name]
+	_modify_effect_base(f, int(pair[0]) if int(pair[0]) >= 0 else int(pair[1]), d if int(pair[0]) >= 0 else -d)
 
 # --- poziom ------------------------------------------------------------------------------------------------
 

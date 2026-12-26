@@ -726,7 +726,9 @@ func _focus_info(node: Node) -> Dictionary:
 			var text := ""
 			var d: Dictionary = MWTravel.door_destination(node)
 			if not d.is_empty():
-				text += "\n" + _t("sTo", "to") + "\n" + door_destination_name(d)
+				var dest: String = door_destination_name(d)
+				if not dest.is_empty():                # 0.52: drzwi do nieistniejącej komórki – bez „to”
+					text += "\n" + _t("sTo", "to") + "\n" + dest
 			text += _lock_text(lock, trapped, locked)
 			return {"caption": name, "text": text} if not name.is_empty() else {}
 		"CONT":

@@ -74,9 +74,19 @@ func _run() -> void:
 	for id in auto:
 		var sp: Dictionary = main.builder.actors.record("spell", id)
 		check(bool(sp.get("autocalc", false)) and int(sp.get("spell_type", 0)) == 0, "czar autoobliczany: %s" % id)
-	# AddSpell zmienia rekord bazowy – inni aktorzy z tym rekordem też go mają; Lua (modify_base = false) – nie
-	check(main.magic.add_spell(f, "synth_heal"), "AddSpell")
-	check("synth_heal" in main.builder.actors.record("npc", String(f.base)).get("spells", []), "AddSpell: rekord bazowy zmieniony")
+	# AddSpell zmienia rekord bazowy – inni aktorzy z tym rekordem też go mają; Lua (modify_base = false) – nie. OpenMW 0.52:
+	# czary NPC z flagą Autocalc nie trafiają do rekordu (własna lista aktorów z tym rekordem)
+	var auto_npc: Dictionary = main.builder.actors.record("npc", String(f.base))
+	check(bool(auto_npc.get("autocalc", false)), "wieśniak z flagą Autocalc")
+	check(main.magic.add_spell(f, "synth_heal") and "synth_heal" in main.magic.actor_spells(cb.fighter_of(v)), "AddSpell")
+	check(not "synth_heal" in main.builder.actors.record("npc", String(f.base)).get("spells", []), "AddSpell: rekord NPC Autocalc bez zmian")
+	main.magic.remove_spell(cb.fighter_of(v), "synth_heal")
+	var cf: Dictionary = cb.fighter_of(c)
+	check(main.magic.add_spell(cf, "synth_heal"), "AddSpell: stworzenie")
+	check("synth_heal" in main.builder.actors.record("creature", String(cf.base)).get("spells", []), "AddSpell: rekord bazowy zmieniony")
+	main.magic.remove_spell(cb.fighter_of(c), "synth_heal")
+	check(not "synth_heal" in main.builder.actors.record("creature", String(cf.base)).get("spells", []), "RemoveSpell: rekord bazowy bez czaru")
+	check(main.magic.add_spell(cb.fighter_of(v), "synth_heal"), "AddSpell ponownie")
 	main.magic.remove_spell(cb.fighter_of(v), "synth_heal")
 	check(not "synth_heal" in main.builder.actors.record("npc", String(f.base)).get("spells", []) and not "synth_heal" in main.magic.actor_spells(cb.fighter_of(v)),
 		"RemoveSpell: rekord i aktor bez czaru")

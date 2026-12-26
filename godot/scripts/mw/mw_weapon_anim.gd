@@ -2,9 +2,9 @@ extends RefCounted
 ## Animacje broni aktora jak CharacterController::updateWeaponState (character.cpp, OpenMW 0.51) na warstwach
 ## MWAnimLayers: dobycie (equip start → equip stop, „equip attach”), schowanie (unequip start → unequip stop,
 ## „unequip detach”), atak: zamach „<typ> start” → „<typ> max attack” (trzymanie), puszczenie – prepareHit (siła =
-## calculateWindUp), odcinek „<typ> max attack” → „<typ> hit” / „shoot release” z pominięciem części wg siły,
+## calculateWindUp), odcinek „<typ> max attack” → „<typ> hit” / „shoot follow stop” z pominięciem części wg siły,
 ## klucz trafienia (handleTextKey: „chop/slash/thrust hit”, „hit”) → trafienie, potem „<siła> follow start → stop”
-## (small < 0,33 ≤ medium < 0,66 ≤ large; strzał – „shoot follow”). Priorytet broni: Priority_Weapon w tułowiu
+## (small < 0,33 ≤ medium < 0,66 ≤ large; strzał – bez przerwy do „shoot follow stop”, 0.52). Priorytet broni: Priority_Weapon w tułowiu
 ## i rękach, Priority_WeaponLowerBody w dolnej części (dwunożni). Grupy i krótkie nazwy z weapontype.cpp,
 ## brakujące grupy – zastępcze getWeaponAnimation (dwuręczne białe → weapontwohand, inne → weapononehand).
 
@@ -47,8 +47,11 @@ var _carried_init := false
 var can_cast := false
 var choose_attack: Callable
 
+var biped := true
+
 func _init(layers, bipedal := true) -> void:
 	la = layers
+	biped = bipedal
 	if not bipedal:
 		priority = Layers.priority_all(Layers.PRIORITY_DEFAULT)
 	la.text_key_listener = _text_key
@@ -115,7 +118,7 @@ func supported(t: int) -> bool:
 	if la == null or not is_instance_valid(la.ap):
 		return false
 	var g := long_group(t)
-	return not g.is_empty() and la.ap.has_animation(g) and la.key_time(g, "equip start") >= 0.0
+	return not g.is_empty() and la.ap.has_animation(g) and (t == W_SPELL or la.key_time(g, "equip start") >= 0.0)
 
 var play_hook: Callable                   # (grupa, priorytet, maska, autodisable, prędkość, start, stop, punkt, pętle) → bool – main.char_play
 
@@ -160,7 +163,8 @@ func update(want: int, attacking: bool, speed := 1.0) -> void:
 	if want != weapon_type and state <= WINDUP and state != UNEQUIPPING and not still and weapon_type != W_NONE:
 		la.disable(group)
 		state = UNEQUIPPING
-		_play("unequip start", "unequip stop")
+		if biped or weapon_type != W_SPELL:                    # stworzenia niedwunożne: postawa czaru bez dobywania i chowania
+			_play("unequip start", "unequip stop")
 		if on_arrow.is_valid():
 			on_arrow.call(false)                           # detachArrow przy chowaniu broni
 		if la.key_time(group, "unequip detach") < 0.0:
@@ -182,7 +186,8 @@ func update(want: int, attacking: bool, speed := 1.0) -> void:
 				if want != W_NONE:
 					_show(false)
 					state = EQUIPPING
-					_play("equip start", "equip stop")
+					if biped or want != W_SPELL:
+						_play("equip start", "equip stop")
 					if want != W_SPELL and la.key_time(group, "equip attach") < 0.0:
 						_show(true)
 				else:
@@ -203,24 +208,26 @@ func update(want: int, attacking: bool, speed := 1.0) -> void:
 		var cur: float = la.current_time(group)
 		var tmin: float = la.key_time(group, attack_type + " min attack")
 		var tmax: float = la.key_time(group, attack_type + " max attack")
-		var hit := "release" if attack_type == "shoot" else "hit"
+		# 0.52: strzał i jego zakończenie („follow stop”) to jeden ciągły odcinek; broń biała – do „hit”, potem „<siła> follow”
+		var shoot := attack_type == "shoot"
+		var stop_key := attack_type + (" follow stop" if shoot else " hit")
 		if tmin <= cur and cur <= tmax:
 			var sp := 0.0
 			if tmin != -1.0 and tmin < tmax:
 				sp = 1.0 - strength
 				var tminhit: float = la.key_time(group, attack_type + " min hit")
-				var thit: float = la.key_time(group, attack_type + " " + hit)
-				if tmax <= tminhit and tminhit < thit:
-					sp *= (tminhit - tmax) / (thit - tmax)
+				var tstop: float = la.key_time(group, stop_key)
+				if tmax <= tminhit and tminhit < tstop:
+					sp *= (tminhit - tmax) / (tstop - tmax)
 			la.disable(group)
-			_play(attack_type + " max attack", attack_type + " " + hit, speed, sp)
+			_play(attack_type + " max attack", stop_key, speed, sp)
+			if shoot:
+				state = ATTACK_END
 		info = la.get_info(group)
 		playing = not info.is_empty() and la.is_playing(group)
 		complete = float(info.get("complete", 1.0))
-		if not playing or (cur >= tmax and complete >= 1.0):
-			var size := ""
-			if attack_type != "shoot":
-				size = ("small " if strength < 0.33 else ("medium " if strength < 0.66 else "large "))
+		if not shoot and (not playing or (cur >= tmax and complete >= 1.0)):
+			var size := "small " if strength < 0.33 else ("medium " if strength < 0.66 else "large ")
 			ready_to_hit = false
 			la.disable(group)
 			_play(attack_type + " " + size + "follow start", attack_type + " " + size + "follow stop", speed)
@@ -263,6 +270,18 @@ func cast(range_type: int, can: bool) -> bool:
 	can_cast = can
 	state = CASTING
 	return true
+
+## refreshHitRecoilAnims (powalenie, nokaut): animacja broni przerwana, dobyta broń w gotowości i widoczna (0.52 – także
+## przerwane dobywanie i chowanie).
+func cancel() -> void:
+	if not group.is_empty():
+		la.disable(group)
+	if state != NONE:
+		state = EQUIPPED
+		if weapon_type != W_NONE:
+			_show(true)
+	ready_to_hit = false
+	can_cast = false
 
 ## prepareHit: siła z zamachu (calculateWindUp), bez odcinka – min(1, 0,1 + los).
 func _prepare_hit() -> void:
@@ -315,6 +334,9 @@ func _text_key(g: String, key: String, _t: float) -> void:
 			if is_ranged_launcher(weapon_type) and on_arrow.is_valid():
 				on_arrow.call(true)
 		"shoot release":
+			if not ready_to_hit:
+				return                                         # jak przy ciosie: jeden strzał na atak
+			ready_to_hit = false
 			if on_release.is_valid():
 				on_release.call(strength)
 			if is_ranged_launcher(weapon_type) and on_arrow.is_valid():

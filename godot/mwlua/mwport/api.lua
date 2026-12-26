@@ -12,7 +12,7 @@ local native = ...
 local util = native.util
 
 local K_GLOBAL, K_LOCAL, K_SELF = 0, 1, 2
-local API_REVISION = 129 -- OPENMW_LUA_API_REVISION z CMakeLists.txt OpenMW 0.51.0
+local API_REVISION = 167 -- OPENMW_LUA_API_REVISION z CMakeLists.txt OpenMW 0.52.0
 
 local api = {}
 local host = native.host

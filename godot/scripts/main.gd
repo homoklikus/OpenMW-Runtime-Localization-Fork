@@ -1095,7 +1095,15 @@ func npc_weapon_anim(n: Node, wtype: int):
 		# stworzenia z flagą „Weapon & Shield” i grupami broni (dwunożne – xbase_anim): jak NPC
 		var crec: Dictionary = combat.fighter_of(n).get("rec", {})
 		if not bool(crec.get("weapon_and_shield", false)):
-			return null
+			# bez broni w rękach: tylko czary i tylko z grupą „spellcast” (atronachy, duchy, wampiry Szóstego Domu)
+			var cap := _death_player(n)
+			if wtype != WeaponAnim.W_SPELL or cap == null or not cap.has_animation("spellcast"):
+				if n.has_meta("mw_weapon_anim"):
+					n.set_meta("mw_want_weapon", WeaponAnim.W_NONE)
+				return null
+			if n.has_meta("mw_weapon_anim") and not creature_attacking(n):
+				var cwa = n.get_meta("mw_weapon_anim")
+				cwa.la.text_key_listener = cwa._text_key       # po ataku pazurami (creature_attack) klucze znów dla czaru
 	elif kind != "npc":
 		return null
 	var ap := _death_player(n)
@@ -1179,7 +1187,7 @@ func _npc_cast(n: Node) -> void:
 	var tf: Dictionary = combat.fighter_of(target) if target != null and is_instance_valid(target) else {}
 	var touch: Dictionary = ai.combat_ai._touched(n, target, tf, builder.actors.record("spell", String(act.spell).to_lower()).get("effects", [])) \
 			if ai != null and not tf.is_empty() else {}
-	var res: Dictionary = magic.cast_spell(f, String(act.spell), touch)
+	var res: Dictionary = magic.cast_spell(f, String(act.spell), touch, -1, true)
 	if bool(res.get("success", false)) and not (res.get("bolt", []) as Array).is_empty() and target != null and not _underwater(_torso(n)) \
 			and is_instance_valid(target) and has_method("launch_bolt_from"):
 		launch_bolt_from(n, target, f, res.bolt, res.source, res.get("spell", {}))
@@ -1231,7 +1239,9 @@ func refresh_actor_equipment(n: Node) -> void:
 ## grupa od „start” do „stop”, priorytet Weapon, całe ciało, bez zamachu (siła prepareHit: min(1, 0,1 + los)),
 ## trafienie na kluczu „hit”, a gdy go nie ma – na „start”; attack1/2/3 → chop/slash/thrust, dźwięk zamachu.
 ## Zwraca 0 – brak animacji (dawna ścieżka), 1 – atak rozpoczęty, 2 – poprzedni atak w toku.
-func creature_attack(n: Node, target: Node) -> int:
+## spell – czar stworzenia bez grupy „spellcast” (albo bez kluczy jego zasięgu): zawsze attack1 / swimattack1 (0.52), bez ciosu;
+## czar rzuca od razu wywołujący (brak klucza „release”).
+func creature_attack(n: Node, target: Node, spell := false) -> int:
 	if String(n.get_meta("mw_actor", "")) != "creature":
 		return 0
 	var ap := _death_player(n)
@@ -1243,16 +1253,16 @@ func creature_attack(n: Node, target: Node) -> int:
 		return 2
 	var group := ""
 	if bool(n.get("swimming")):
-		group = _random_group(ap, "swimattack")
+		group = _random_group(ap, "swimattack") if not spell else ("swimattack1" if ap.has_animation("swimattack1") else "")
 	if group.is_empty():
-		group = _random_group(ap, "attack")
-	if group.is_empty():
+		group = _random_group(ap, "attack") if not spell else "attack1"
+	if group.is_empty() or not ap.has_animation(group):
 		return 0
 	var has_hit := false
 	for k in ap.get_animation(group).get_meta("mw_text_keys", []):
 		if String(k[1]) == "hit":
 			has_hit = true
-	n.set_meta("mw_creature_attack", {"group": group, "target": target, "hit_key": has_hit, "ready": true})
+	n.set_meta("mw_creature_attack", {"group": group, "target": target, "hit_key": has_hit, "ready": not spell})
 	la.text_key_listener = func(g, key, _t): _creature_key(n, g, key)
 	if not char_play(String(n.get_meta("mw_sid", "")), la, group, AnimLayers.PRIORITY_WEAPON, AnimLayers.MASK_ALL, true, 1.0, "start", "stop", 0.0, 0, false):
 		n.remove_meta("mw_creature_attack")
@@ -1366,6 +1376,8 @@ func _npc_weapon_release(n: Node, strength: float) -> void:
 
 ## Czar gracza z animacją spellcast (zaklęcia; przedmioty magiczne – bez animacji, [Game] use magic item
 ## animations wyłączone): rzut na kluczu „<zasięg> release”. Fałsz – brak animacji (rzut od razu, jak dotąd).
+var _casting_spell := ""              # czar gracza w trakcie animacji (magia już pobrana)
+
 func _player_cast_animated() -> bool:
 	_rebind_weapon_anim()
 	if weapon_anim == null or not weapon_anim.supported(WeaponAnim.W_SPELL):
@@ -1386,6 +1398,11 @@ func _player_cast_animated() -> bool:
 		return true
 	if not weapon_anim.cast(int((effs[0] as Dictionary).get("range", 0)), st == CAST_OK):
 		return false
+	_casting_spell = String(sel.id).to_lower()       # setSelectedSpell na początku animacji: zmiana wyboru w trakcie nic nie zmienia
+	if st == CAST_OK:
+		magic.pay_spell(combat.player_fighter(), _casting_spell)
+	elif st == CAST_NO_MAGICKA:
+		_toast(dialogue.gmst_text("sMagicInsufficientSP", "You do not have enough magicka.") if dialogue != null else "You do not have enough magicka.", 2.0)
 	if spell_vfx != null:
 		spell_vfx.play_casting(combat.player_fighter(), effs, st == CAST_OK)
 	return true
@@ -1904,7 +1921,7 @@ func _end_projectile(p: Dictionary) -> void:
 func on_actor_attacked(f: Dictionary) -> void:
 	if ai == null or f.get("node") == null or not is_instance_valid(f.node) or combat.is_dead(f):
 		return
-	if not ai.in_combat_with(f.node, "player"):
+	if not ai.in_combat_with(f.node, "player"):      # inCombat sprzed zgłoszenia napaści (0.52)
 		if has_method("on_assault"):
 			call("on_assault", f)
 		# actorAttacked: aktor z OnPCHitMe w skrypcie i Fight 0 nie oddaje graczowi (chyba że StartCombat)
@@ -1912,7 +1929,7 @@ func on_actor_attacked(f: Dictionary) -> void:
 		if not sc.is_empty() and scripts != null and scripts._var_type(sc, "onpchitme") != "" \
 				and dialogue != null and int(dialogue.ai_setting(dialogue.make_actor(f.node), "fight")) == 0:
 			return
-		ai.actor_attacked(f.node, player)
+		ai.actor_attacked(f.node, player, true)
 
 func on_assault(f: Dictionary) -> void:
 	if crime != null:
@@ -1958,40 +1975,39 @@ var sneak_visible := false            # HUD: ikona skradania (WindowManager::set
 var _sneak_t := 0.0
 var _sneak_skill_t := 0.0
 
-## Actors::updateSneaking co fSneakUseDelay: obserwatorzy w min(fSneakUseDist, zasięg AI) – żywi, nie po stronie gracza,
-## z linią wzroku. Ktoś zauważa – ikona znika; ktoś widzi, a nie zauważa – postęp Skradania (Sneak_AvoidNotice).
+## Actors::updateSneaking (0.52): obserwatorzy w min(fSneakUseDist, zasięg AI) – żywi, nie po stronie gracza, z linią
+## wzroku – sprawdzani co klatkę. Licznik umiejętności rośnie, póki nikt nie zauważa (także bez obserwatorów), i zeruje
+## się po zauważeniu; po fSneakUseDelay przy widzącym, a nieświadomym obserwatorze – postęp Skradania (Sneak_AvoidNotice).
+## Ikona skradania zmienia się co fSneakUseDelay.
 func _update_sneaking(dt: float) -> void:
 	if ai == null or player == null or not (bool(player.get("want_sneak")) and not bool(player.swimming) and not bool(player.fly)):
 		sneak_visible = false
+		_sneak_skill_t = 0.0
 		return
 	var delay := float(combat._gmst("fSneakUseDelay", 1.0))
 	if _sneak_t >= delay:
 		_sneak_t = 0.0
+	var avoided := false
+	var detected := false
+	var radius := minf(float(combat._gmst("fSneakUseDist", 500.0)), float(settings.get("actors_processing_range", 7168.0)))
+	var pp: Vector3 = ai.mw_pos(player)
+	var siding: Dictionary = ai.combat_ai.siding(player)
+	for n in ai.actor_nodes():
+		if n == player or ai.mw_pos(n).distance_to(pp) > radius or combat.is_dead(combat.fighter_of(n)) \
+				or siding.has(String(n.get_meta("mw_sid", ""))) or not ai._los(player, n):
+			continue
+		if ai.awareness(player, n):
+			detected = true
+			avoided = false
+			break
+		avoided = true
+	_sneak_skill_t = 0.0 if detected else _sneak_skill_t + dt
+	if avoided and _sneak_skill_t > delay:
+		_sneak_skill_t -= delay
+		skill_used(19, "sneak_avoid")
 	if _sneak_t == 0.0:
-		var avoided := false
-		var detected := false
-		var radius := minf(float(combat._gmst("fSneakUseDist", 500.0)), float(settings.get("actors_processing_range", 7168.0)))
-		var pp: Vector3 = ai.mw_pos(player)
-		var siding: Dictionary = ai.combat_ai.siding(player)
-		for n in ai.actor_nodes():
-			if n == player or ai.mw_pos(n).distance_to(pp) > radius or combat.is_dead(combat.fighter_of(n)) \
-					or siding.has(String(n.get_meta("mw_sid", ""))):
-				continue
-			if ai._los(player, n):
-				if ai.awareness(player, n):
-					detected = true
-					avoided = false
-					sneak_visible = false
-					break
-				avoided = true
-		if _sneak_skill_t >= delay:
-			_sneak_skill_t = 0.0
-		if avoided and _sneak_skill_t == 0.0:
-			skill_used(19, "sneak_avoid")
-		if not detected:
-			sneak_visible = true
+		sneak_visible = not detected
 	_sneak_t += dt
-	_sneak_skill_t += dt
 
 ## WindowManager::activateHitOverlay: czerwona nakładka po obrażeniach (interrupt = false – tylko gdy poprzednia zgasła).
 func hit_overlay(interrupt := true) -> void:
@@ -2013,8 +2029,11 @@ func launch_bolt_from(n: Node3D, target: Node3D, caster: Dictionary, list: Array
 		from = n.global_position                # obiekt: od jego początku w kierunku celu
 		if to.distance_to(from) < 1e-4:
 			return
-	var aim: Vector3 = ai.combat_ai.aim_dir(n) if ai != null and actor else Vector3.ZERO
-	var dir := aim if aim != Vector3.ZERO else (to - from).normalized()
+	elif target != player and not target.has_meta("mw_actor"):
+		to = target.global_position
+	else:
+		to = _lead_target(n.global_position, from, to, target.get("step_velocity"), speed)
+	var dir := (to - from).normalized() if to.distance_to(from) > 1e-4 else -n.global_transform.basis.z
 	var nd := _bolt_node(list, source, spell, mg)
 	add_child(nd)
 	nd.global_position = from + dir * 0.6
@@ -2022,11 +2041,26 @@ func launch_bolt_from(n: Node3D, target: Node3D, caster: Dictionary, list: Array
 	projectiles.append({"node": nd, "vel": dir * speed, "att": caster, "bolt": list, "source": source, "spell": spell,
 		"life": 10.0, "shooter": n})
 
+## Pocisk czaru AI (0.52, ProjectileManager: shouldLeadTarget, predictHitPosition): cel szybszy niż 30 j./s i dalej niż
+## 512 j. – z wyprzedzeniem w poziomie, z pełną prędkością celu × 1,25, dwa przybliżenia czasu lotu. Metry, układ Godota.
+func _lead_target(caster: Vector3, from: Vector3, pos: Vector3, vel, speed: float) -> Vector3:
+	var u := MWCoords.UNITS_PER_METER
+	if not vel is Vector3 or (vel as Vector3).length() * u <= 30.0 or pos.distance_to(caster) * u <= 512.0 or speed <= 0.0:
+		return pos
+	var flat := Vector3(vel.x, 0.0, vel.z)
+	if flat.length() * u <= 1e-6:
+		return pos
+	var lead: Vector3 = flat.normalized() * (vel as Vector3).length() * 1.25
+	var out := pos
+	for i in 2:
+		out = pos + lead * (Vector2(out.x - from.x, out.z - from.z).length() / speed)
+	return out
+
 ## Punkt wystrzału aktora: Constants::TorsoHeight (0,75) wysokości.
 func _torso(n: Node3D) -> Vector3:
 	return n.global_position + Vector3(0, _half_extents(n).z * 2.0 * 0.75 / MWCoords.UNITS_PER_METER, 0)
 
-## Strzał NPC z łuku/kuszy/broni rzucanej: w kierunku celowania AiCombat (z wyprzedzeniem ruchu celu), poza walką AI
+## Strzał NPC z łuku/kuszy/broni rzucanej: w kierunku celowania AiCombat (bez wyprzedzenia ruchu celu – 0.52), poza walką AI
 ## – do środka celu; bez poprawki na opadanie (jak OpenMW).
 func npc_shoot(n: Node3D, target: Node3D, att: Dictionary, strength := 1.0) -> void:
 	if magic != null:
@@ -2327,7 +2361,9 @@ func _update_hit(a: Dictionary, ap: AnimationPlayer, n: Node) -> void:
 		return
 	if bool(a.get("knocked_down", false)):
 		return                                   # powalenie ma pierwszeństwo (refreshHitRecoilAnims)
-	if n != null and is_instance_valid(n) and String(n.get_meta("mw_actor", "")) == "creature" and bool(n.get_meta("mw_attack", false)):
+	# stworzenie w trakcie ataku albo czaru (mUpperBodyState > WeaponEquipped) nie wzdraga się od ciosu
+	if n != null and is_instance_valid(n) and String(n.get_meta("mw_actor", "")) == "creature" and (bool(n.get_meta("mw_attack", false)) \
+			or creature_attacking(n) or (n.has_meta("mw_weapon_anim") and int(n.get_meta("mw_weapon_anim").state) in [3, 4, 5, 7])):
 		a.erase("hit_recovery")
 		return
 	if ap == null:
@@ -2368,6 +2404,19 @@ func _update_block(a: Dictionary, ap: AnimationPlayer) -> void:
 	var prio := [AnimLayers.PRIORITY_WEAPON_LOWER_BODY, AnimLayers.PRIORITY_HIT, AnimLayers.PRIORITY_BLOCK, AnimLayers.PRIORITY_HIT]
 	char_play(_anim_sid(ap), la, "shield", prio, AnimLayers.MASK_ALL, true, 1.0, "block start", "block stop", 0.0, 0x7fffffff, false)
 
+## refreshHitRecoilAnims: powalenie przerywa atak, czar i dobywanie broni.
+func cancel_upper_body(n: Node) -> void:
+	var wa = weapon_anim if n == player else (n.get_meta("mw_weapon_anim") if n.has_meta("mw_weapon_anim") else null)
+	if wa != null and is_instance_valid(wa.la.ap):
+		wa.cancel()
+	n.remove_meta("mw_cast_action")
+	n.set_meta("mw_attack", false)
+	if n.has_meta("mw_creature_attack"):
+		var ap := _death_player(n)
+		if ap != null:
+			AnimLayers.of(ap).disable(String(n.get_meta("mw_creature_attack").get("group", "")))
+		n.remove_meta("mw_creature_attack")
+
 func _update_knockdown(a: Dictionary, dt: float, n: Node = null) -> void:
 	var knockout := a.has("fatigue") and float(a.fatigue) < 0.0
 	if knockout and not bool(a.get("knocked_down", false)):
@@ -2395,6 +2444,7 @@ func _update_knockdown(a: Dictionary, dt: float, n: Node = null) -> void:
 		var la = AnimLayers.of(ap)
 		if String(n.get_meta("mw_hit_anim", "")) != group:
 			n.set_meta("mw_hit_anim", group)
+			cancel_upper_body(n)
 			char_play(String(n.get_meta("mw_sid", "player" if n == player else "")), la, group, AnimLayers.PRIORITY_KNOCKDOWN, AnimLayers.MASK_ALL, true, 1.0, "start", "stop", 0.0, 0x7fffffff, false)
 		if not knockout:
 			la.set_looping_enabled(group, false)
@@ -2562,7 +2612,9 @@ func selected_magic_name() -> String:
 func player_cast(roll := -1, animated := false) -> Dictionary:
 	if bool(player_stats().get("knocked_down", false)):
 		return {"success": false}                 # powalony gracz nie rzuca czarów
-	var sel := selected_magic()
+	var paid := animated and not _casting_spell.is_empty()
+	var sel := selected_magic() if not paid else {"kind": "spell", "id": _casting_spell}
+	_casting_spell = ""
 	if sel.is_empty():
 		_toast(dialogue.gmst_text("sNoSpellSelected", "No spell selected.") if dialogue != null else "No spell selected.", 2.0)
 		return {"success": false}
@@ -2578,7 +2630,7 @@ func player_cast(roll := -1, animated := false) -> Dictionary:
 			if st != CAST_POWER_USED:
 				var spr: Dictionary = builder.actors.record("spell", String(sel.id).to_lower())
 				spell_vfx.play_casting(me, spr.get("effects", []), st == CAST_OK)
-		r = magic.cast_spell(me, String(sel.id), touch, roll)
+		r = magic.cast_spell(me, String(sel.id), touch, roll, paid)
 	else:
 		if interaction.inventory.count_of("player", {}, String(sel.id)) <= 0:
 			player_stats().erase("selected_magic")
@@ -4787,6 +4839,8 @@ func travel(dest: Dictionary) -> void:
 		loading.loading_on()
 	for key in loaded.keys():
 		events.cell_unloaded.emit(key)
+		if magic != null:
+			magic.unload_cell(loaded[key])
 		loaded[key].hide()                    # stara scena znika od razu (zwolnienie po klatce – queue_free)
 		loaded[key].queue_free()
 		if navmesh != null:
@@ -5089,6 +5143,8 @@ func _unload_cell(key: String) -> void:
 	if ai != null:
 		ai.store_positions(key)
 	events.cell_unloaded.emit(key)
+	if magic != null:
+		magic.unload_cell(loaded[key])
 	if cell_ahead != null and cell_ahead.enabled:
 		cell_ahead.trash(loaded[key])
 	else:
@@ -5879,7 +5935,10 @@ func _on_ref_changed(sid: String) -> void:
 				var r := _data_ref(sid, String(key))
 				if r.is_empty():
 					return
-				var nn := builder.build_ref(state.apply_to_ref(r))
+				var nr: Dictionary = state.apply_to_ref(r)
+				if magic != null and n.has_meta("mw_actor") and (bool(nr.get("deleted", false)) or bool(nr.get("disabled", false))):
+					magic.unload_actor(n)         # MechanicsManager::remove
+				var nn := builder.build_ref(nr)
 				if nn == null:
 					return
 				if script_host != null:
@@ -6095,7 +6154,9 @@ func _on_dynamic_changed(sid: String) -> void:
 		if refs_node == null:
 			continue
 		for n in refs_node.get_children():
-			if String(n.get_meta("mw_sid", "")) == sid:
+			if is_instance_valid(n) and String(n.get_meta("mw_sid", "")) == sid:
+				if magic != null and n.has_meta("mw_actor") and not state.dynamic.has(sid):
+					magic.unload_actor(n)
 				n.free()
 		for r in state.dynamic_refs(key):
 			if String(r["sid"]) == sid:

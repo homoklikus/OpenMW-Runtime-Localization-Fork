@@ -73,7 +73,9 @@ func _run() -> void:
 	var mult := float(main.combat._gmst("fWereWolfRunMult", 1.3))
 	check(absf(run_w / maxf(run_d, 0.0001) - mult) < 0.001, "fWereWolfRunMult tylko bez dobytej broni (%s / %s, ×%s)" % [run_w, run_d, mult])
 	main.weapon_drawn = false
-	check(main.anim_sounds == null or main.anim_sounds.footstep(main.player, true, false, false, true) == "", "biegnący wilkołak bez broni – bez kroków")
+	# 0.52: kroki milkną tylko wtedy, gdy gra pętla „WolfRun”
+	check(main.anim_sounds == null or main.audio == null or main.audio.is_playing_on("player", "WolfRun") \
+			== (main.anim_sounds.footstep(main.player, true, false, false, true) == ""), "biegnący wilkołak bez broni – kroki tylko bez „WolfRun”")
 	main.player.want_run = false
 	check(main.anim_sounds == null or main.anim_sounds.footstep(main.player, true, false, false, true) != "", "idący wilkołak – kroki")
 	main.scripts.set_werewolf(main.combat.player_fighter(), false)

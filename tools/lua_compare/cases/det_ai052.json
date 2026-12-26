@@ -1,0 +1,10 @@
+{
+ "name": "det_ai052",
+ "description": "OpenMW 0.52, etap B: strażnik wobec walczącego skriba (Fight 10 / 200, uspokojony strażnik), wybór najbliższego celu, odległość podejścia w walce wręcz (Vivec, Arena Pit; --real-cfg).",
+ "probe": "det_ai052_global.lua",
+ "probe_custom": "det_ai052_custom.lua",
+ "probe_player": "audit_combat_player.lua",
+ "builtin": true,
+ "timeout": 240,
+ "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+}

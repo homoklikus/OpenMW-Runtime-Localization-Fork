@@ -8,11 +8,5 @@
  "log_absent": [
   "Can't start",
   "failed. Lua error"
- ],
- "known": {
-  "p_ui_consts.api": {
-   "openmwgodot": 129,
-   "why": "API_REVISION rośnie razem z mechanikami etapu B (OpenMW 0.52: 167)"
-  }
- }
+ ]
 }

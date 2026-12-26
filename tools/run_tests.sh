@@ -281,6 +281,7 @@ run_gd test_controller_menus.gd --data="$WORK/actors_out" --project="$WORK/proje
 run_gd test_controller_craft.gd --data="$WORK/actors_out" --project="$WORK/project_controller_craft" --pos=2300,2400,900 --scripts=0
 run_gd test_combat_ai.gd --data="$WORK/actors_out" --project="$WORK/project_cai" --pos=2300,2400,900 --scripts=0
 run_gd test_ai_engage.gd --data="$WORK/actors_out" --project="$WORK/project_engage" --pos=2300,2400,900 --scripts=0
+run_gd test_v052_combat.gd --data="$WORK/actors_out" --project="$WORK/project_v052" --pos=2300,2400,900 --scripts=0
 run_gd test_water_game.gd --data="$WORK/actors_out" --project="$WORK/project_water" --pos=2300,2400,900 --scripts=0
 run_gd test_transition.gd --data="$WORK/actors_out" --project="$WORK/project_transition" --pos=2300,2400,900 --scripts=0
 run_gd test_physics_time.gd --data="$WORK/actors_out" --project="$WORK/project_physics_time" --pos=2300,2400,900 --scripts=0

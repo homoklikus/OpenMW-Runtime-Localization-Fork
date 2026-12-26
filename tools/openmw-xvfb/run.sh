@@ -3,7 +3,8 @@
 # użytkownika procesu w CFG_DIR (XDG_CONFIG_HOME/XDG_DATA_HOME), bez profilu użytkownika.
 set -euo pipefail
 DIR="$1"; CFG="$2"; shift 2
-OMW="$DIR/openmw-0.51.0-Linux-64Bit"
+OMW=""; for d in "$DIR"/openmw-*-Linux-64Bit; do [[ -d "$d" ]] && OMW="$d"; done      # najnowsza wersja w katalogu
+[[ -n "$OMW" ]] || { echo "brak OpenMW w $DIR" >&2; exit 1; }
 export XDG_CONFIG_HOME="$CFG" XDG_DATA_HOME="$CFG/data" XDG_RUNTIME_DIR="$CFG/run"
 mkdir -p "$XDG_DATA_HOME" "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
 cd "$OMW"

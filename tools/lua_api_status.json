@@ -99,9 +99,9 @@
   "test": "godot/tests/test_lua_api.gd, godot/tests/test_lua_mta.gd, tools/lua_compare/cases/mta_equipment.json"
  },
  "core.API_REVISION": {
-  "status": "częściowe",
-  "test": "tools/lua_compare/cases/api11b.json",
-  "note": "129 – celowo jeszcze nie 167 (OpenMW 0.52.0): numer rośnie razem z mechanikami etapu B"
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_api.gd, tools/lua_compare/cases/api11b.json, tools/lua_compare/cases/constants.json",
+  "note": "167 (OpenMW 0.52.0)"
  },
  "core.sendGlobalEvent": {
   "status": "zgodne",
