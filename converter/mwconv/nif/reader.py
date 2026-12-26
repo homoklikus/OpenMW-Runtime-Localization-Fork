@@ -682,19 +682,27 @@ def _r_gravity(r, f):
 
 def _r_bomb(r, f):
     _modifier(r, f)
-    r.skip(16 + 8 + 24)
+    for k in ("range", "duration", "strength", "start_time"):
+        f[k] = r.f32()
+    f["decay"], f["symmetry"] = r.u32(), r.u32()          # 0 brak, 1 liniowy, 2 wykładniczy; 0 kula, 1 walec, 2 płaszczyzna
+    f["position"] = tuple(r.f32() for _ in range(3))
+    f["direction"] = tuple(r.f32() for _ in range(3))
 
 
 def _r_planar_collider(r, f):
     _modifier(r, f)
-    r.f32()
-    r.skip(8 + 4 * 12 + 4)
+    f["bounce"] = r.f32()
+    f["extents"] = (r.f32(), r.f32())
+    for k in ("position", "x_vector", "y_vector", "normal"):
+        f[k] = tuple(r.f32() for _ in range(3))
+    f["distance"] = r.f32()
 
 
 def _r_spherical_collider(r, f):
     _modifier(r, f)
-    r.f32()
-    r.skip(4 + 12)
+    f["bounce"] = r.f32()
+    f["radius"] = r.f32()
+    f["center"] = tuple(r.f32() for _ in range(3))
 
 
 def _r_rotation_modifier(r, f):

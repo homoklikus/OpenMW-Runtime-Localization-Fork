@@ -40,7 +40,7 @@ from .world import (ContentError, cell_file_rel, cell_to_json, content_fingerpri
 
 # Wersje konwerterów zasobów – zmiana wymusza ponowną konwersję modeli/tekstur, więc są niezależne od wersji
 # pakietu. Eksport świata ma własną wersję (WORLD_EXPORT_VERSION): nowe dane świata bez ponownej konwersji zasobów.
-MODEL_CONVERTER = "nif2gltf-0.3.0"     # 0.3.0: OpenMW 0.52 – tryb kolorów cząsteczek, tryb NiBillboardNode, dzieci NiLODNode, NiLookAtController, wybór RootCollisionNode (_compat_020); 0.2.0: mapy otoczenia NiTextureEffect, parametry bump, normalne/UV/kolory NaN (_compat_018); 0.1.8: materiał cząstek we wszystkich modelach (_compat_016); 0.1.6: krzywe kwadratowe/TBC i kąty Eulera próbkowane jak OpenMW, stany NiSwitchNode; 0.1.3: extras.mw_bounding_box (węzeł „Bounding Box” – kolizja aktora)
+MODEL_CONVERTER = "nif2gltf-0.3.2"     # 0.3.2: kolidery i bomba cząsteczek (_compat_030); 0.3.0: OpenMW 0.52 – tryb kolorów cząsteczek, tryb NiBillboardNode, dzieci NiLODNode, NiLookAtController, wybór RootCollisionNode (_compat_020); 0.2.0: mapy otoczenia NiTextureEffect, parametry bump, normalne/UV/kolory NaN (_compat_018); 0.1.8: materiał cząstek we wszystkich modelach (_compat_016); 0.1.6: krzywe kwadratowe/TBC i kąty Eulera próbkowane jak OpenMW, stany NiSwitchNode; 0.1.3: extras.mw_bounding_box (węzeł „Bounding Box” – kolizja aktora)
 # Starsze wersje, których wynik jest identyczny dla danego modelu (bez ponownej konwersji całej instalacji):
 # 0.1.0 zerowało transformację każdego korzenia (poza Bip01) – identyczne, gdy korzeń jest jednostkowy albo silnik
 # też go zeruje (NiNode o numerze 0); 0.1.1 stosowało transformację każdego korzenia – identyczne, gdy korzeń jest
@@ -152,15 +152,24 @@ def _compat_020(vfs, key: str) -> bool:
     return True
 
 
+def _compat_030(vfs, key: str) -> bool:
+    """0.3.2 daje ten sam wynik, gdy cząsteczki modelu nie mają koliderów ani bomby."""
+    try:
+        nif = parse(vfs.read(key), key)
+    except Exception:
+        return False
+    return not {b.type for b in nif.blocks} & {"NiPlanarCollider", "NiSphericalCollider", "NiParticleBomb"}
+
+
 # Starsza wersja zgodna z 0.2.0 dla danego modelu (None – 0.2.0 / 0.2.1)
 _TO_020 = {"nif2gltf-0.1.0": lambda v, k: _compat_010(v, k) and _compat_013(v, k),
            "nif2gltf-0.1.1": lambda v, k: _compat_011(v, k) and _compat_013(v, k),
            "nif2gltf-0.1.3": _compat_013,
            "nif2gltf-0.1.6": _compat_016,
            "nif2gltf-0.1.8": _compat_018,
-           "nif2gltf-0.2.0": None}
+           "nif2gltf-0.2.0": None, "nif2gltf-0.3.0": None}
 _VFX_TO_021 = {"nif2gltf-0.1.5": _compat_013, "nif2gltf-0.1.7": _compat_016, "nif2gltf-0.1.9": _compat_018,
-               "nif2gltf-0.2.1": None}
+               "nif2gltf-0.2.1": None, "nif2gltf-0.3.1": None}
 
 
 def _converter_ok(prev_conv: str, converter: str, vfs, key: str) -> bool:
@@ -170,7 +179,7 @@ def _converter_ok(prev_conv: str, converter: str, vfs, key: str) -> bool:
     if prev_conv not in table:
         return False
     chk = table[prev_conv]
-    return (chk is None or chk(vfs, key)) and _compat_020(vfs, key)
+    return (chk is None or chk(vfs, key)) and (prev_conv in ("nif2gltf-0.3.0", "nif2gltf-0.3.1") or _compat_020(vfs, key)) and _compat_030(vfs, key)
 
 
 TEXTURE_CONVERTER = "tex2png-0.1.0"
@@ -179,7 +188,7 @@ KF_CONVERTER = "kf2anim-0.3.0"          # 0.3.0: krzywe kwadratowe/TBC próbkowa
 
 
 # Modele efektów magii (meshes/e/) mają własną wersję – zmiana nie wymusza konwersji wszystkich modeli.
-VFX_CONVERTER = "nif2gltf-0.3.1"        # 0.3.1: jak model 0.3.0; 0.2.1: jak model 0.2.0; 0.1.9: jak model 0.1.8; 0.1.7: jak model 0.1.6; 0.1.5: mw_particles.initial (cząsteczki zapisane w NIF – handleParticleInitialState); 0.1.4: extras.mw_override_fx (tekstura cząsteczek efektu – overrideFirstRootTexture)
+VFX_CONVERTER = "nif2gltf-0.3.3"        # 0.3.3: jak model 0.3.2; 0.3.1: jak model 0.3.0; 0.2.1: jak model 0.2.0; 0.1.9: jak model 0.1.8; 0.1.7: jak model 0.1.6; 0.1.5: mw_particles.initial (cząsteczki zapisane w NIF – handleParticleInitialState); 0.1.4: extras.mw_override_fx (tekstura cząsteczek efektu – overrideFirstRootTexture)
 
 
 # Modele efektów spoza meshes/e/ (pociski WEAP VFX_*Bolt w meshes/w/) – ustawiane przy planowaniu konwersji świata.

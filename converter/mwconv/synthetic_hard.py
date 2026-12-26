@@ -215,8 +215,9 @@ def make_hard_particles() -> bytes:
     nb.set(colmod, next=grow)
     nb.set(grow, next=grav)
     nb.set(grav, next=rot)
-    plane = nb.add("NiPlanarCollider")
-    sphere = nb.add("NiSphericalCollider")
+    plane = nb.add("NiPlanarCollider", bounce=0.5, extents=(200.0, 100.0), position=(0, 0, -20), x_vector=(1, 0, 0),
+                   y_vector=(0, 1, 0), normal=(0, 0, 1), distance=-20.0)
+    sphere = nb.add("NiSphericalCollider", bounce=0.8, radius=30.0, center=(300.0, 0, 0))
     nb.set(plane, next=sphere)
     pc = nb.add("NiParticleSystemController", target=parts, emitter=emitter, particle_modifier=colmod,
                 particle_collider=plane, num_particles=n, speed=30.0, emit_rate=12.0, lifetime=1.5, size=8.0,
@@ -232,7 +233,8 @@ def make_hard_particles() -> bytes:
     rdata = nb.add("NiRotatingParticlesData", vertices=rv, normals=None, uvs=[], sizes=None)
     pmat = nb.add("NiMaterialProperty", name="ash", ambient=(0.5, 0.25, 0.0), emissive=(0.2, 0.1, 0.0))
     rparts = nb.add("NiRotatingParticles", name="RotParticles", data=rdata, properties=[tp, pmat])
-    bomb = nb.add("NiParticleBomb")
+    bomb = nb.add("NiParticleBomb", range=100.0, duration=0.5, strength=40.0, start_time=0.2, decay=1, symmetry=0,
+                  position=(0, 0, 5), direction=(0, 0, 1))
     bc = nb.add("NiBSPArrayController", target=rparts, emitter=emitter, particle_modifier=bomb, num_particles=3)
     nb.set(bomb, controller=bc)
     nb.set(rparts, controller=bc)

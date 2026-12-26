@@ -185,6 +185,18 @@ def modifier_json(m, nif) -> dict | None:
         return {"type": "rotation", "speed": float(m["rotation_speed"])}
     if t == "NiParticleColorModifier":
         return {"type": "color"}
-    if t in ("NiPlanarCollider", "NiSphericalCollider", "NiParticleBomb"):
-        return {"type": t, "supported": False}
+    S = coords.SCALE
+    vec = lambda v: [float(x) for x in coords.dir_to_godot(v)]
+    pos = lambda v: [float(x) for x in coords.pos_to_godot(v)]
+    if t == "NiPlanarCollider":
+        # PlanarCollider (particle.cpp): płaszczyzna n·p = d, prostokąt o bokach extents.y wzdłuż X i extents.x wzdłuż Y
+        return {"type": "collider_plane", "bounce": float(m["bounce"]), "extents": [float(x) * S for x in m["extents"]],
+                "position": pos(m["position"]), "x": vec(m["x_vector"]), "y": vec(m["y_vector"]),
+                "normal": vec(m["normal"]), "distance": float(m["distance"]) * S}
+    if t == "NiSphericalCollider":
+        return {"type": "collider_sphere", "bounce": float(m["bounce"]), "radius": float(m["radius"]) * S, "center": pos(m["center"])}
+    if t == "NiParticleBomb":
+        return {"type": "bomb", "range": float(m["range"]) * S, "strength": float(m["strength"]) * S, "start": float(m["start_time"]),
+                "duration": float(m["duration"]), "decay": int(m["decay"]), "symmetry": int(m["symmetry"]),
+                "position": pos(m["position"]), "direction": vec(m["direction"])}
     return None

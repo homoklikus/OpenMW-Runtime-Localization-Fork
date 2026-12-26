@@ -472,19 +472,31 @@ def _w_rotation_modifier(w, f):
 
 def _w_planar_collider(w, f):
     _modifier_w(w, f)
-    w.f32(0.5)
-    w.raw(b"\0" * (8 + 4 * 12 + 4))
+    w.f32(f.get("bounce", 0.5))
+    for k, d in (("extents", (0, 0)), ("position", (0, 0, 0)), ("x_vector", (0, 0, 0)), ("y_vector", (0, 0, 0)),
+                 ("normal", (0, 0, 0))):
+        for x in f.get(k, d):
+            w.f32(x)
+    w.f32(f.get("distance", 0.0))
 
 
 def _w_spherical_collider(w, f):
     _modifier_w(w, f)
-    w.f32(0.5)
-    w.raw(b"\0" * 16)
+    w.f32(f.get("bounce", 0.5))
+    w.f32(f.get("radius", 0.0))
+    for x in f.get("center", (0, 0, 0)):
+        w.f32(x)
 
 
 def _w_bomb(w, f):
     _modifier_w(w, f)
-    w.raw(b"\0" * (16 + 8 + 24))
+    for k in ("range", "duration", "strength", "start_time"):
+        w.f32(f.get(k, 0.0))
+    w.u32(f.get("decay", 0))
+    w.u32(f.get("symmetry", 0))
+    for k in ("position", "direction"):
+        for x in f.get(k, (0, 0, 0)):
+            w.f32(x)
 
 
 def _w_keys_data(ncomp):
