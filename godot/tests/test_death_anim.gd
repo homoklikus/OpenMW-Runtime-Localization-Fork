@@ -79,9 +79,14 @@ func _run() -> void:
 	check(String(ap2.current_animation) == "swimdeath", "śmierć w wodzie: swimdeath (%s)" % ap2.current_animation)
 	# bez grup śmierci: obrót jak dotąd
 	var o: CharacterBody3D = actors[2]
-	var b0 := o.global_transform.basis
+	var model := o.get_node("Model") as Node3D
+	var b0 := model.global_transform.basis
+	var at := o.global_transform
 	main.on_actor_died(main.combat.fighter_of(o), {})
 	await _frames(2)
-	check(not o.global_transform.basis.is_equal_approx(b0), "bez grup śmierci: ciało położone obrotem")
+	check(not model.global_transform.basis.is_equal_approx(b0), "bez grup śmierci: ciało położone obrotem")
+	# położenie i obrót aktora trafiają do zapisu – samo ułożenie ciała nie może ich zmieniać
+	check(o.global_transform.basis.is_equal_approx(at.basis) and Vector2(o.global_position.x - at.origin.x, o.global_position.z - at.origin.z).length() < 0.01,
+		"bez grup śmierci: aktor zostaje w miejscu (%s → %s)" % [at.origin, o.global_position])
 	print("RESULT ", JSON.stringify({"test": "death_anim", "checks": checks, "failures": failures}))
 	quit(0 if failures.is_empty() else 1)

@@ -164,6 +164,15 @@ local function indexedAccessor(create)
     end
 end
 
+-- atrybuty i umiejętności dodane skryptami LOAD (pakiety portu powstają przed nimi, w OpenMW – initPostLoad – po nich)
+local adders = {}
+local stores = { attribute = {}, skill = {} }     -- types.Actor.stats.attributes, types.NPC.stats.skills
+local resets = {}
+ctx.records.onStatAdded(function(kind, id, removed)
+    if removed then stores[kind][id] = nil elseif adders[kind] then adders[kind](id) end
+    for _, f in ipairs(resets) do f() end
+end)
+
 function M.actorStats()
     local stats = {}
     stats.level = indexedAccessor(function(o)
@@ -178,14 +187,15 @@ function M.actorStats()
         end)
     end
     stats.dynamic = readOnly(dynamic)
-    local attributes = {}
-    for _, id in ipairs(attributeIds()) do
+    local attributes = stores.attribute
+    adders.attribute = function(id)
         attributes[id] = indexedAccessor(function(o)
             if not isActor(o) then return nil end
             return statObject('AttributeStat', o, 'attribute', id, ATTR_PROPS,
                 { modified = function(obj) return modifiedOf(obj, 'attribute', id) end })
         end)
     end
+    for _, id in ipairs(attributeIds()) do adders.attribute(id) end
     stats.attributes = readOnly(attributes)
     local ai = {}
     for _, name in ipairs({ 'alarm', 'fight', 'flee', 'hello' }) do
@@ -205,14 +215,15 @@ end
 -- NPC.stats: skills, reputation; pozostałe pola z Actor.stats (metatablica jak addNpcStatsBindings)
 function M.npcStats(actorStats)
     local npcStats = {}
-    local skills = {}
-    for _, id in ipairs(skillIds()) do
+    local skills = stores.skill
+    adders.skill = function(id)
         skills[id] = indexedAccessor(function(o)
             if not isNpc(o) then return nil end
             return statObject('SkillStat', o, 'skill', id, SKILL_PROPS,
                 { modified = function(obj) return modifiedOf(obj, 'skill', id) end })
         end)
     end
+    for _, id in ipairs(skillIds()) do adders.skill(id) end
     npcStats.skills = readOnly(skills)
     npcStats.reputation = function(o)
         if not isNpc(o) then return nil end
@@ -238,10 +249,12 @@ local function recordTable(kind, idsFn)
         if r == nil then
             local d = host('stats.record', kind, id)
             if d == nil then return nil end
+            local shownId = d._shown
+            d._shown = nil
             if d.skillGain then d.skillGain = readOnly(d.skillGain) end
             if d.school then d.school = readOnly(d.school) end
             -- RefId::toDebugString: identyfikator w pisowni ESM::Skill/Attribute (np. "BluntWeapon")
-            local shown = (kind == 'attribute' and 'ESM3_Attribute["' or 'ESM3_Skill["') .. (DISPLAY_IDS[id] or id) .. '"]'
+            local shown = (kind == 'attribute' and 'ESM3_Attribute["' or 'ESM3_Skill["') .. (DISPLAY_IDS[id] or shownId or id) .. '"]'
             local ro = readOnly(d)
             r = setmetatable({}, { __index = ro, __newindex = function() error('Record is read-only', 2) end,
                 __tostring = function() return shown end })
@@ -254,6 +267,7 @@ local function recordTable(kind, idsFn)
         if ids == nil then ids = idsFn() end
         return ids
     end
+    resets[#resets + 1] = function() ids = nil; cache = {} end
     local records
     records = native.newProxy({
         len = function() return #all() end,

@@ -3,7 +3,7 @@ extends SceneTree
 ## czary i zapis/odczyt – w pętli, z obrazem i prawdziwą fizyką, animacjami, AI, skryptami. Każda klatka jest mierzona
 ## i przypisana do fazy; po odczycie zapisu stan musi być identyczny. Dziennik tylko z id i liczbami (bez treści gry).
 ## godot --path godot -s res://tools/long_session.gd -- --data=DANE --project=KATALOG --saves=KATALOG --start="Seyda Neen"
-##     [--seconds=1500] [--out=wynik.json] [--seed=1]
+##     [--seconds=1500] [--towns=A|B] [--interiors=X|Y] [--out=wynik.json] [--seed=1]
 ## Kod wyjścia 1: błąd stanu (różnica po odczycie, upadek pod teren, NaN, śmierć mimo leczenia, nieobsłużone skrypty).
 
 const INTERIORS := ["Seyda Neen, Arrille's Tradehouse", "Balmora, Council Club", "Balmora, Guild of Mages", "Vivec, Foreign Quarter Plaza",
@@ -12,6 +12,19 @@ const INTERIORS := ["Seyda Neen, Arrille's Tradehouse", "Balmora, Council Club",
 const TOWNS := ["Seyda Neen", "Balmora", "Pelagiad", "Caldera", "Ald-ruhn", "Suran", "Vivec", "Gnisis"]
 const FOES := ["mudcrab", "rat", "nix-hound", "scamp", "alit", "skeleton", "clannfear", "kagouti", "atronach_flame", "dreugh"]
 
+## Błędy silnika z fazą i miejscem, w którym padły (render w osobnym wątku nie podaje stosu skryptu).
+class EngineErrors extends Logger:
+	var ses
+	var seen := {}
+	func _log_error(function: String, file: String, line: int, code: String, rationale: String, _editor: bool, type: int, _bt: Array[ScriptBacktrace]) -> void:
+		if type == ERROR_TYPE_WARNING:
+			return
+		var k := "%s:%d %s %s" % [file.get_file(), line, function, rationale if rationale != "" else code]
+		seen[k] = int(seen.get(k, 0)) + 1
+		if int(seen[k]) == 1:
+			print("LS_ENGINE %s [%s] %s" % [ses.phase, ses.note, k])
+
+var engine_errors := EngineErrors.new()
 var main
 var t0 := 0
 var last_us := 0
@@ -309,6 +322,8 @@ func _mem() -> void:
 
 func _run() -> void:
 	seed(int("0" + _arg("seed", "1")))
+	engine_errors.ses = self
+	OS.add_logger(engine_errors)
 	main = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
 	for i in 120:
@@ -316,16 +331,27 @@ func _run() -> void:
 	t0 = Time.get_ticks_msec()
 	last_us = Time.get_ticks_usec()
 	var secs := float(_arg("seconds", "1500"))
+	# --towns=A|B, --interiors=X|Y: inne miejsca (np. Tamriel Rebuilt)
+	var towns: Array = TOWNS if _arg("towns").is_empty() else Array(_arg("towns").split("|"))
+	var inns: Array = INTERIORS if _arg("interiors").is_empty() else Array(_arg("interiors").split("|"))
 	for c in ["player->SetHealth 400", "player->SetFatigue 400", "player->SetMagicka 400", "player->SetSpeed 100", "player->SetAthletics 100",
 			"player->SetLongBlade 100", "player->SetStrength 100", "player->SetWillpower 100", "player->AddItem \"iron longsword\" 1", "player->Equip \"iron longsword\"",
 			"player->SetDestruction 100", "player->SetAlteration 100", "player->SetIllusion 100", "player->SetConjuration 100",
 			"player->SetMysticism 100", "player->SetRestoration 100"]:
 		main.console.execute(c)
 	var i := 0
+	# --casts=OD:ILE: tylko czary o tych numerach (odtworzenie błędu)
+	if not _arg("casts").is_empty():
+		stats.casts = int(_arg("casts").get_slice(":", 0))
+		await _town(towns[0])
+		while stats.casts < int(_arg("casts").get_slice(":", 0)) + int(_arg("casts").get_slice(":", 1)):
+			await _magic()
+			await _saveload()
+		secs = 0.0
 	while _t() < secs:
 		print("LS_LOOP %d t=%.0f" % [i, _t()])
-		await _interior(INTERIORS[i % INTERIORS.size()])
-		await _town(TOWNS[i % TOWNS.size()])
+		await _interior(inns[i % inns.size()])
+		await _town(towns[i % towns.size()])
 		await _fight()
 		await _magic()
 		await _saveload()
@@ -345,6 +371,8 @@ func _run() -> void:
 	stats.spells = stats.spells.size()
 	stats.cells = stats.cells.size()
 	stats.interiors = stats.interiors.size()
+	for k in engine_errors.seen:
+		_err("błąd silnika ×%d: %s" % [engine_errors.seen[k], k])
 	var out := {"loops": i, "seconds": snappedf(_t(), 1), "stats": stats, "frames": tab, "mem": mem, "slow": slow, "errors": errors, "script_errors": rep.get("errors")}
 	for k in tab:
 		print("LS_FRAMES ", k, " ", JSON.stringify(tab[k]))

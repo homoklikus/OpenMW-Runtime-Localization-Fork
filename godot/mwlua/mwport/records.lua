@@ -19,6 +19,23 @@ end
 local M = {}
 M.ids = ids
 
+-- nowy atrybut/umiejętność z openmw.content (0.52): kolejny indeks w magazynie gospodarza
+local onStatAdded
+function M.onStatAdded(f) onStatAdded = f end
+function M.addStatId(kind, id)
+    host('content.addStat', kind, string.lower(id))
+    idLists[kind] = nil
+    if onStatAdded then onStatAdded(kind, string.lower(id)) end
+end
+function M.removeStatId(kind, id)
+    if host('content.removeStat', kind, string.lower(id)) == false then
+        -- indeksy kolejnych pozycji są już użyte w rekordach
+        error('OpenMWGodot: only the most recently added ' .. kind .. ' can be removed', 0)
+    end
+    idLists[kind] = nil
+    if onStatAdded then onStatAdded(kind, string.lower(id), true) end
+end
+
 -- operacje bitowe na nieujemnych liczbach całkowitych (bez modułu bit w środowisku bibliotek portu)
 local function band(a, b)
     local r, m = 0, 1

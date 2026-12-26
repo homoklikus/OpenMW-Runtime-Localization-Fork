@@ -212,6 +212,9 @@ static func _build_frame_box(prefix: String, bg: Color, corner_suffix := "_corne
 
 ## Tło okien: czerń z przezroczystością OpenMW ([GUI] menu transparency, domyślnie 0,84; zmiana w ustawieniach –
 ## set_window_alpha, jak WindowManager::setMenuTransparency – od razu we wszystkich oknach).
+## [GUI] color background owned / color crosshair owned (domyślne)
+const OWNED_BACKGROUND := Color(0.15, 0.0, 0.0)
+const OWNED_CROSSHAIR := Color(1.0, 0.15, 0.15)
 static var WINDOW_BG := Color(0, 0, 0, 0.84)
 
 static func set_window_alpha(a: float) -> void:

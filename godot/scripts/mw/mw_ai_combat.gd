@@ -237,7 +237,7 @@ func rate_effect(e: Dictionary, f: Dictionary, ef: Dictionary) -> float:
 				return 0.0
 		85, 22, 17:
 			var a := int(e.get("attribute", -1))
-			if a >= 0 and a < 8:
+			if a >= 0 and a < main.character.n_attrs():
 				if not no_enemy and float(main.combat.attributes(ef)[a]) <= 0.0:
 					return 0.0
 				rating *= float(ATTRIBUTE_PRIORITY[a])
@@ -1323,6 +1323,9 @@ func _engage_with(n: CharacterBody3D, f: Dictionary, s: String, why: String, all
 					elif String(p.get("type", "")) != "combat":
 						break
 			aggressive = not led
+	if not aggressive and follower and bool(main.settings.get("followers_attack_on_sight", false)) and t != main.player:
+		# [Game] followers attack on sight: wróg walczący z towarzyszem albo z kimś z jego strony
+		aggressive = ai.in_combat_with(t, sid_of(n)) or allies.keys().any(func(x): return x != sid_of(n) and ai.in_combat_with(t, String(x)))
 	if not aggressive or not can_fight(n, t, f, tf):
 		return
 	if ai._los(n, t) and ai.awareness(t, n):

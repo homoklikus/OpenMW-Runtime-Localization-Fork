@@ -208,6 +208,13 @@ func call_op(op: String, args: Array) -> Variant:
 		"content.put":
 			put(String(args[0]), String(args[1]), args[2] if args[2] is Dictionary else {}, args[3] if args.size() > 3 else null)
 			return null
+		"content.addStat":
+			_store().add_stat_id(String(args[0]), String(args[1]))
+			if main.get("script_host") != null and main.script_host != null:
+				main.script_host._autocalc_cache.clear()
+			return null
+		"content.removeStat":
+			return _store().remove_stat_id(String(args[0]), String(args[1]))
 		"content.erase":
 			erase(String(args[0]), String(args[1]), args[2] if args.size() > 2 else null)
 			return null

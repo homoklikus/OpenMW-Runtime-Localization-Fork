@@ -629,8 +629,8 @@ func _rank_requirement(a: Dictionary) -> int:
 	# hasSkillsForRank + atrybuty (wartości bazowe)
 	var skills := []
 	for s in fac.get("skills", []):
-		if int(s) >= 0 and int(s) < 27:
-			skills.append(int(float(st.skills[int(s)])))
+		if int(s) >= 0 and int(s) < st.skills.size():
+			skills.append(int(main.character.base_skill(st, int(s))))
 	skills.sort()
 	skills.reverse()
 	var ok := true
@@ -645,7 +645,7 @@ func _rank_requirement(a: Dictionary) -> int:
 	if ok:
 		for i in 2:
 			var ai := int(fattr[i]) if i < fattr.size() else -1
-			if ai >= 0 and ai < 8 and float(st.attributes[ai]) < float(rattr[i]):
+			if ai >= 0 and ai < st.attributes.size() and main.character.base_attribute(st, ai) < float(rattr[i]):
 				ok = false
 	if ok:
 		res += 1

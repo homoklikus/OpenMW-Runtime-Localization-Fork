@@ -80,7 +80,7 @@ func npc_skills(npc: Dictionary) -> Array:
 	if not bool(npc.get("autocalc", false)) and npc.get("skills") is Array and (npc["skills"] as Array).size() >= 27:
 		return npc["skills"]
 	var out := []
-	out.resize(27)
+	out.resize(maxi(27, (av.records_index().get("skills", []) as Array).size()))
 	out.fill(0.0)
 	var cls: Dictionary = av.record("class", String(npc.get("class", "")))
 	var race: Dictionary = av.record("race", String(npc.get("race", "")))
@@ -88,14 +88,14 @@ func npc_skills(npc: Dictionary) -> Array:
 	var major: Array = cls.get("major_skills", [])
 	var minor: Array = cls.get("minor_skills", [])
 	for s in minor:
-		if int(s) >= 0 and int(s) < 27:
+		if int(s) >= 0 and int(s) < out.size():
 			out[int(s)] += 10
 	for s in major:
-		if int(s) >= 0 and int(s) < 27:
+		if int(s) >= 0 and int(s) < out.size():
 			out[int(s)] += 25
 	var names: Array = av.records_index().get("skills", [])
 	var spec := int(cls.get("specialization", -1))
-	for i in 27:
+	for i in out.size():
 		var race_bonus := 0
 		for b in race.get("skill_bonuses", []):
 			if int(b.get("skill", -1)) == i:

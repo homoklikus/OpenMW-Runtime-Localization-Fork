@@ -44,7 +44,7 @@ func _run() -> void:
 	check(svc == ["barter", "spells", "travel", "spellmaking", "enchanting", "training", "repair"], "usługi kupca w oknie rozmowy – kolejność DialogueWindow::updateTopicsPane (%s)" % [svc])
 	check(main.dialogue_window._topic_ids.has("#svc:barter"), "pozycja „Handel” na liście tematów")
 	# ceny: postawa 50; gracz: handel 5, szczęście 40, osobowość 40, zmęczenie 1,25 → 21,25;
-	# kupiec (poziom 5, autoobliczanie): handel 5, szczęście 40, osobowość 41 → 21,5
+	# kupiec (poziom 5, autoobliczanie): handel 5, szczęście 40 + 25 (stała zdolność), osobowość 41 → 24,6
 	check(tr.barter_offer(a, 40, true) == 40 and tr.barter_offer(a, 40, false) == 19, "ceny kupna i sprzedaży (%d, %d)" % [tr.barter_offer(a, 40, true), tr.barter_offer(a, 40, false)])
 	check(tr.barter_offer(a, 0, true) == 0, "cena 0 pozostaje 0")
 	# towar
@@ -102,18 +102,20 @@ func _run() -> void:
 	var sw = main.service_window
 	check(tw.open("spells") and sw.visible and sw.mode == "spells" and sw.panel.size.is_equal_approx(Vector2(450, 290) * preload("res://scripts/mw/mw_ui.gd").ui_scale()),
 		"okno zakupu zaklęć 450 × 290")
-	check(sw.rows.size() == 1 and String(sw.rows[0][0]) == "synth_bolt" and String(sw.rows[0][1]).ends_with("  - 60" + main.dialogue.gmst_text("sgp", "gp")),
+	check(sw.rows.size() == 1 and String(sw.rows[0][0]) == "synth_bolt" and String(sw.rows[0][1]).ends_with("  - 61" + main.dialogue.gmst_text("sgp", "gp")),
 		"wiersz „nazwa  - cena” + sgp (%s)" % [sw.rows])
 	sw.close()
 	check(tw.open("training") and sw.rows.size() == 3, "okno treningu: 3 umiejętności (%s)" % [sw.rows])
 	sw.close()
 	check(tw.open("travel") and sw.rows.size() == 1, "okno podróży: cel (%s)" % [sw.rows])
 	sw.close()
-	# zaklęcia: synth_bolt autoobliczany: (15 × 0,5 × 1 + 0) × 0,5 × 1,5 = 5,6 → 6 × 10 = 60
+	# zaklęcia: synth_bolt autoobliczany: (15 × 0,5 × 1 + 0) × 0,5 × 1,5 = 5,6 → 6 × 10 = 60; kupiec ma stałą zdolność
+	# +25 Szczęścia (synth_ability), a getBarterOffer bierze getModified: npcTerm = (5 + 6,5 + 8,2) × 1,25 = 24,6,
+	# pcTerm = (0 + 5 + 4 + 8) × 1,25 = 21,25 → 60 × 1,0169 = 61
 	var sp: Array = tr.spells_for_sale(a)
-	check(sp.size() == 1 and sp[0].id == "synth_bolt" and int(sp[0].price) == 60, "zaklęcia na sprzedaż, cena 60 (%s)" % [sp])
+	check(sp.size() == 1 and sp[0].id == "synth_bolt" and int(sp[0].price) == 61, "zaklęcia na sprzedaż, cena 61 (%s)" % [sp])
 	var g1: int = tr.player_gold()
-	check(tr.buy_spell(a, "synth_bolt") and "synth_bolt" in main.player_stats().spells and tr.player_gold() == g1 - 60, "kupno zaklęcia")
+	check(tr.buy_spell(a, "synth_bolt") and "synth_bolt" in main.player_stats().spells and tr.player_gold() == g1 - 61, "kupno zaklęcia")
 	check(tr.spells_for_sale(a).is_empty(), "znane zaklęcie znika z listy")
 	# trening
 	var st: Dictionary = main.player_stats()

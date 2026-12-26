@@ -104,6 +104,8 @@ func setup(data_dirs: PackedStringArray, omwscripts: PackedStringArray, settings
 				if enabled and is_instance_valid(ui_renderer):
 					var vs: Vector2i = ui_renderer.layer_size()
 					runtime.viewport_resized(vs.x, vs.y))
+	if main.has_method("arg"):
+		_sample_at = float(main.arg("lua-sample", "0"))
 	var target: Object = self
 	if main.has_method("arg") and main.arg("lua-prof", "0") != "0":
 		op_prof = OpProf.new()
@@ -307,6 +309,16 @@ func actor_died(sid: String) -> void:
 
 ## LuaManager::savePermanentStorage (OMW::Engine przy wyjściu)
 func save_permanent_storage() -> void:
+	if _sampling:                       # --lua-sample=N: próbkowanie kodu Lua od N-tej sekundy – najczęstsze miejsca
+		_sampling = false
+		var smp: Dictionary = runtime.profile_stop()
+		var ks := smp.keys()
+		ks.sort_custom(func(a, b): return int(smp[a]) > int(smp[b]))
+		var total := 0
+		for k in ks:
+			total += int(smp[k])
+		for k in ks.slice(0, 70):
+			print("LUA_SAMPLE %5.1f %%  %s" % [100.0 * int(smp[k]) / maxi(1, total), k])
 	if op_prof != null:
 		op_prof.report()
 	if enabled:
@@ -428,6 +440,8 @@ class OpProf:
 			print("LUA_PROF %9.1f ms %8d wywołań %7.2f µs  maks/klatkę %6d  %s" % [us[op] / 1000.0, calls[op], float(us[op]) / calls[op], peak[op], op])
 
 var op_prof: OpProf = null
+var _sampling := false
+var _sample_at := 0.0
 
 func mark_dirty() -> void:
 	_dirty = true
@@ -492,6 +506,10 @@ func frame_end(dt: float, paused: bool) -> void:
 	if not paused:
 		sim_time += dt
 	_t0 = Time.get_ticks_usec()
+	if _sample_at > 0.0 and sim_time >= _sample_at:
+		_sample_at = 0.0
+		_sampling = true
+		runtime.profile_start(1)
 	runtime.update_frame(dt, paused, sim_time, game_time())
 	if _pf:
 		main.perf_add("lua.update", (Time.get_ticks_usec() - _t0) / 1000.0)
@@ -868,6 +886,7 @@ func lua_call(op: String, args: Array) -> Variant:
 			args[i] = _resolve_arg(v)
 	match op:
 		"active.list": return ext._spells_op(op, args)        # najczęstsze – przed resztą listy
+		"active.tokens": return ext.active_tokens(args[0])
 		"actors.flags": return _actor_flags()
 		"obj.info": return _obj_info(String(args[0]))
 		"obj.exists": return not _obj_info(String(args[0])) == null

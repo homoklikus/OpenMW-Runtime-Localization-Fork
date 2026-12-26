@@ -120,7 +120,22 @@ func _npc_stats(f: Dictionary) -> Dictionary:
 			out["attributes"] = st.attributes
 		if st.has("skills"):
 			out["skills"] = st.skills
+	# atrybuty i umiejętności z modów (openmw.content): rekordy NPC/stworzeń i zapisy mają tylko podstawowe
+	var na: int = main.character.n_attrs()
+	var ns: int = main.character.n_skills()
+	if na > 8 or ns > 27:
+		if (out.attributes as Array).size() < na or (f.kind == "npc" and (out.skills as Array).size() < ns):
+			out = out.duplicate()
+			out["attributes"] = _padded(out.attributes, na)
+			if f.kind == "npc":
+				out["skills"] = _padded(out.skills, ns)
 	return out
+
+static func _padded(a: Array, n: int) -> Array:
+	var r := a.duplicate()
+	while r.size() < n:
+		r.append(0.0)
+	return r
 
 func attributes(f: Dictionary) -> Array:
 	if f.kind == "player":
@@ -191,7 +206,7 @@ func max_health(f: Dictionary) -> float:
 	if f.kind == "player":
 		return float(main.character.derived(main.player_stats()).health.modified)
 	var st: Dictionary = _actor_state(f)
-	return _npc_health_base(f, st) + lua_dyn_mod(st, "health")
+	return _npc_health_base(f, st) + ability_dyn(f, 80) + lua_dyn_mod(st, "health")
 
 ## Podstawa zdrowia NPC/stworzenia (bez modyfikatora DynamicStat z Lua).
 func _npc_health_base(f: Dictionary, st: Dictionary) -> float:
@@ -205,6 +220,10 @@ func _npc_health_base(f: Dictionary, st: Dictionary) -> float:
 static func lua_dyn_mod(st: Dictionary, kind: String) -> float:
 	var m = st.get("lua_dyn_mod")
 	return float((m as Dictionary).get(kind, 0.0)) if m is Dictionary else 0.0
+
+## Wzmocnienie zdrowia/magii/kondycji ze zdolności (modDynamicStat – zmienia bazę): efekt 80, 81 albo 82.
+func ability_dyn(f: Dictionary, id: int) -> float:
+	return float(main.magic.effects(f).get("b%d" % id, 0.0)) if main.magic != null and main.magic.main != null else 0.0
 
 func max_fatigue(f: Dictionary, attrs: Array = []) -> float:
 	if f.kind == "player":
@@ -221,7 +240,7 @@ func max_fatigue(f: Dictionary, attrs: Array = []) -> float:
 		formula = maxf(0.0, formula) if changed else float(f.rec.get("fatigue", 1))
 	elif not bool(f.rec.get("autocalc", false)) and f.rec.has("fatigue") and not changed:
 		formula = float(f.rec.fatigue)
-	return main.character.dyn_base_override(_actor_state(f), "fatigue", key, formula) + lua_dyn_mod(_actor_state(f), "fatigue")
+	return main.character.dyn_base_override(_actor_state(f), "fatigue", key, formula) + ability_dyn(f, 82) + lua_dyn_mod(_actor_state(f), "fatigue")
 
 func health(f: Dictionary) -> float:
 	if f.kind == "player":
@@ -478,6 +497,10 @@ func hand_damage(att: Dictionary, vic_helpless: bool, strength: float) -> Dictio
 	var mn := float(_gmst("fMinHandToHandMult", 0.1))
 	var mx := float(_gmst("fMaxHandToHandMult", 0.5))
 	var d := skill(att, SK_HAND) * (mn + (mx - mn) * strength)
+	# [Game] strength influences hand to hand: 1 – także wilkołak, 2 – poza wilkołakiem (domyślnie 0)
+	var hs := int(main.settings.get("strength_influences_hand_to_hand", 0)) if main.get("settings") is Dictionary else 0
+	if hs == 1 or (hs == 2 and not bool(_actor_state(att).get("werewolf", false) if att.kind != "player" else main.player_stats().get("werewolf", false))):
+		d *= float(attributes(att)[A_STRENGTH]) / 40.0
 	if vic_helpless:
 		d *= float(_gmst("fHandtoHandHealthPer", 0.1))
 	return {"damage": d, "health": vic_helpless}
@@ -992,7 +1015,7 @@ func projectile_hit(att: Dictionary, vic: Dictionary, launcher: Dictionary, ammo
 		dmg = adjust_weapon_damage(dmg, att, launcher)
 	reduce_weapon_condition(att, dmg, true)
 	# resistNormalWeapon tylko dla broni rzucanej (weapon == projectile) albo zwykłego łuku/kuszy (isNormalWeapon)
-	if launcher.is_empty() or String(launcher.get("id", "")) == String(ammo.get("id", "")) or is_normal_weapon(launcher):
+	if launcher.is_empty() or String(launcher.get("id", "")) == String(ammo.get("id", "")) or bool(_setting("only_appropriate_ammo", false)) or is_normal_weapon(launcher):
 		dmg = resist_normal(vic, ammo, dmg, att)
 	dmg = werewolf_damage_mult(vic, ammo, dmg)
 	if att.kind == "player":
@@ -1035,7 +1058,10 @@ func projectile_miss(att: Dictionary, launcher: Dictionary, ammo := {}, at = nul
 ## isNormalWeapon: bez flagi srebra i magii, bez zaklęcia (Enchanted weapons are magical – domyślnie tak).
 func is_normal_weapon(w: Dictionary) -> bool:
 	return not w.is_empty() and not bool(w.rec.get("silver", false)) and not bool(w.rec.get("magical", false)) \
-		and String(w.rec.get("enchant", "")).is_empty()
+		and (String(w.rec.get("enchant", "")).is_empty() or not bool(_setting("enchanted_weapons_magical", true)))
+
+func _setting(key: String, def):
+	return main.settings.get(key, def) if main != null and main.get("settings") is Dictionary else def
 
 ## applyWerewolfDamageMult: broń srebrna przeciw wilkołakowi (NPC albo gracz) × fWereWolfSilverWeaponDamageMult.
 func werewolf_damage_mult(vic: Dictionary, w: Dictionary, damage: float) -> float:

@@ -52,6 +52,7 @@ var anim_root := false
 ## wyłączone) – np. ork chodzi o 35% szybciej niż wynika z getSpeed. Ustawia MWMagic.apply_movement.
 var move_scale := 1.0
 var swim_speed := 2.2
+var swim_up_coef := 0.0
 var swimming := false
 var aquatic := false                 # stworzenie tylko wodne (isPureWaterCreature – mIsAquatic)
 var _fall_start := NAN
@@ -318,7 +319,10 @@ func _step(delta: float) -> void:
 		_air_time = 0.0
 		jumping = false
 		# kierunek ruchu wg patrzenia (także w górę/w dół), skok = w górę; nie wyżej niż powierzchnia
-		var d := look_basis() * Vector3(move_input.x, 0, move_input.y)
+		var mv := Vector3(move_input.x, 0, move_input.y)
+		if swim_up_coef != 0.0:                      # CharacterController: swim upward correction
+			mv = Vector3(mv.x, absf(mv.z) * swim_up_coef, mv.z * sqrt(1.0 - swim_up_coef * swim_up_coef))
+		var d := look_basis() * mv
 		if want_jump:
 			d += Vector3.UP
 		if inert:

@@ -21,6 +21,7 @@ var hud: RichTextLabel
 const Loc := preload("res://scripts/mw/mw_localization.gd")
 const L10n := preload("res://scripts/mw/mw_l10n.gd")
 const Flora := preload("res://scripts/mw/mw_flora.gd")
+const StatIds := preload("res://scripts/mw/mw_stat_ids.gd")
 const GameStateScript := preload("res://scripts/mw/mw_game_state.gd")
 const Events := preload("res://scripts/mw/mw_events.gd")
 const MWCursor := preload("res://scripts/mw/mw_cursor.gd")
@@ -941,7 +942,7 @@ func _skill_message(m: Dictionary) -> void:
 		var sname := sid
 		var gm := "sSkill" + sid.capitalize().replace(" ", "")
 		if dialogue != null:
-			sname = dialogue.gmst_text(gm, sid)
+			sname = dialogue.gmst_text(gm, sid) if int(m.skill) < 27 else String(builder.actors.stat_record("skill", sid).get("name", sid))
 		var tmpl: String = dialogue.gmst_text("sNotifyMessage39", "Your %s skill increased to %d.") if dialogue != null else "%s: %d"
 		_toast(tmpl.replace("%s", sname).replace("%d", str(int(m.level))) if tmpl.contains("%s") else "%s: %d" % [sname, int(m.level)])
 		if audio != null:
@@ -969,6 +970,9 @@ func _update_player_rpg(dt: float) -> void:
 	player.walk_speed = float(mv.walk) / upm
 	player.run_speed = float(mv.run) / upm
 	player.swim_speed = float(mv.swim) / upm
+	# [Game] swim upward correction: poza pierwszą osobą ruch w przód/tył unosi ku powierzchni
+	player.swim_up_coef = float(settings.get("swim_upward_coef", 0.2)) if bool(settings.get("swim_upward_correction", false)) \
+		and player_camera() != null and not player_camera().is_first_person() else 0.0
 	player.jump_velocity = float(mv.jump) / upm
 	player.air_factor = float(mv.air_factor)
 	if player.want_sneak:                      # fSneakSpeedMultiplier (chód skradając się)
@@ -2197,9 +2201,13 @@ func apply_dead_pose(n: Node, instant := true) -> float:
 			ap.seek(anim.length, true)
 			return 0.0
 		return anim.length
-	var t := (n as Node3D).transform
+	# obraca się sam model: przesunięcie aktora trafiało do zapisu i ciało „wędrowało” o 0,3 m przy każdym wczytaniu
+	var body := n.get_node_or_null("Model") as Node3D
+	if body == null:
+		body = n as Node3D
+	var t := body.transform
 	t.basis = t.basis * Basis(Vector3.RIGHT, -PI / 2.0)
-	(n as Node3D).transform = t.translated_local(Vector3(0, 0.3, 0))
+	body.transform = t.translated_local(Vector3(0, 0.3, 0))
 	return 0.0
 
 ## Npc/Creature::ensureCustomData: aktor z danych ze zdrowiem < 1 jest martwy od początku. Trwały (Persistent) – animacja
@@ -2296,7 +2304,9 @@ func _update_magic(fdt: float) -> void:
 		magic.apply_movement(fa, n)
 		if _pf: _ps.move += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
 		# Actors::update: updateDrowning tylko dla NPC (isNpc) – stworzenia (np. błotne kraby pod wodą) nie toną
-		if not far and String(n.get_meta("mw_actor", "")) == "npc":
+		# nad wodą, bez licznika oddechu, nie na wodzie: updateDrowning nic nie zmienia
+		if not far and String(n.get_meta("mw_actor", "")) == "npc" and ((a is Dictionary and a.has("drown_time")) \
+				or (n as Node3D).global_position.y < float(n.water_level) or n.get("on_water") == true):
 			magic.update_drowning(fa, n, dt)
 		if _pf: _ps.drown += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
 		if a is Dictionary and a.has("fatigue") and not bool(a.get("dead", false)):
@@ -2646,9 +2656,6 @@ func player_cast(roll := -1, animated := false) -> Dictionary:
 	if not (r.get("bolt", []) as Array).is_empty() and not _underwater(_torso(player)):
 		launch_bolt(me, r.bolt, r.source, r.get("spell", {}))
 	return r
-
-static func _school_name(skill: int) -> String:
-	return {11: "alteration", 13: "conjuration", 10: "destruction", 12: "illusion", 14: "mysticism", 15: "restoration"}.get(skill, "alteration")
 
 ## Dotyk obiektu (World::castSpell – promień do odległości aktywacji): Otwarcie/Zamknięcie zamków.
 func _touch_object(r: Dictionary) -> void:
@@ -3081,6 +3088,7 @@ func apply_live_settings() -> void:
 		bool(settings.get("sunlight_scattering", true)), bool(settings.get("wobbly_shores", true)))
 	get_viewport().anisotropic_filtering_level = anisotropy_level(int(settings.get("anisotropy", 4)))
 	_apply_light_settings()
+	_apply_engine_settings()
 	if audio != null:
 		audio.voice_volume = float(settings.get("voice_volume", 0.8))
 		audio.sfx_volume = float(settings.get("sfx_volume", 1.0))
@@ -3121,9 +3129,73 @@ func apply_live_settings() -> void:
 		combat.difficulty = int(settings.get("difficulty", 0))
 	if mw_hud != null and mw_hud.get("crosshair") != null and mw_hud.crosshair != null:
 		mw_hud.crosshair_enabled = bool(settings.get("crosshair", true))
+	if mw_hud != null and "hud_fog_of_war" in mw_hud:
+		mw_hud.hud_fog_of_war = bool(settings.get("hud_map_fog_of_war", false))
 	if DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_vsync_mode(vsync_mode_value())
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, not bool(settings.get("window_border", true)))
+
+## Ustawienia OpenMW 0.52 z odpowiednikiem w Godocie (docs/USTAWIENIA-OPENMW.md).
+func _apply_engine_settings() -> void:
+	# [Shaders] soft particles
+	preload("res://scripts/mw/mw_lit.gd").apply_soft_particles(get_tree().root, bool(settings.get("soft_particles", false)))
+	# wygładzanie krawędzi: MSAA (OpenMW [Video] antialiasing) nie współpracuje z mgłą kompozytora, więc FXAA/SMAA Godota
+	get_viewport().screen_space_aa = {"fxaa": Viewport.SCREEN_SPACE_AA_FXAA, "smaa": Viewport.SCREEN_SPACE_AA_SMAA}.get(
+		String(settings.get("antialiasing", "off")), Viewport.SCREEN_SPACE_AA_DISABLED)
+	# [Video] contrast, gamma
+	_apply_screen_gamma(float(settings.get("screen_contrast", 1.0)), float(settings.get("screen_gamma", 1.0)))
+	# [Sound] device: nazwa urządzenia Godota; pusta – domyślne systemu
+	var dev := String(settings.get("sound_device", ""))
+	if dev.is_empty() or not dev in AudioServer.get_output_device_list():
+		dev = "Default"
+	if AudioServer.output_device != dev:
+		AudioServer.output_device = dev
+	# [Input] camera y multiplier
+	var cy := float(settings.get("camera_y_multiplier", 1.0))
+	if gamepad != null:
+		gamepad.camera_y_multiplier = cy
+	if player != null and player.controller != null:
+		player.controller.camera_y_multiplier = cy
+	if envr != null:
+		envr.stomp_mode = clampi(int(settings.get("stomp_mode", 2)), 0, 2)
+		envr.stomp_intensity = clampi(int(settings.get("stomp_intensity", 1)), 0, 2)
+		var df := {}
+		if bool(settings.get("use_distant_fog", false)):
+			df = {"land_start": float(settings.get("distant_land_fog_start", 16384)), "land_end": float(settings.get("distant_land_fog_end", 40960)),
+				"underwater_start": float(settings.get("distant_underwater_fog_start", -4096)), "underwater_end": float(settings.get("distant_underwater_fog_end", 2457.6)),
+				"interior_start": float(settings.get("distant_interior_fog_start", 0)), "interior_end": float(settings.get("distant_interior_fog_end", 16384))}
+		if envr.distant_fog != df:
+			envr.distant_fog = df
+			if envr.interior:
+				envr.set_interior(envr._interior_cell)
+			elif not envr.wm.result.is_empty():
+				envr.apply()
+
+var _gamma_layer: CanvasLayer = null
+
+## setGammaContrast: v = (v − 0,5) · kontrast + 0,5, potem v^(1/gamma) – na gotowym obrazie razem z interfejsem.
+func _apply_screen_gamma(contrast: float, gamma: float) -> void:
+	if is_equal_approx(contrast, 1.0) and is_equal_approx(gamma, 1.0):
+		if _gamma_layer != null:
+			_gamma_layer.queue_free()
+			_gamma_layer = null
+		return
+	if _gamma_layer == null:
+		_gamma_layer = CanvasLayer.new()
+		_gamma_layer.layer = 128
+		_gamma_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+		var r := ColorRect.new()
+		r.set_anchors_preset(Control.PRESET_FULL_RECT)
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sm := ShaderMaterial.new()
+		sm.shader = Shader.new()
+		sm.shader.code = "shader_type canvas_item;\nuniform sampler2D scr : hint_screen_texture, repeat_disable, filter_nearest;\nuniform float contrast = 1.0;\nuniform float inv_gamma = 1.0;\nvoid fragment() {\n\tvec3 c = texture(scr, SCREEN_UV).rgb;\n\tCOLOR = vec4(pow(clamp((c - 0.5) * contrast + 0.5, 0.0, 1.0), vec3(inv_gamma)), 1.0);\n}"
+		r.material = sm
+		_gamma_layer.add_child(r)
+		add_child(_gamma_layer)
+	var m := (_gamma_layer.get_child(0) as ColorRect).material as ShaderMaterial
+	m.set_shader_parameter("contrast", contrast)
+	m.set_shader_parameter("inv_gamma", 1.0 / maxf(gamma, 0.1))
 
 ## [Shadows]: poziom z programu startowego („shadows”) i ustawienia szczegółowe (zakładka Shadows okna opcji).
 func _apply_shadow_settings() -> void:
@@ -3210,6 +3282,10 @@ func apply_display() -> void:
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS, true)
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_MOUSE_PASSTHROUGH, true)   # mysz przechodzi dalej
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	# [Video] screen: numer ekranu (−1 – bieżący ekran okna)
+	var scr_no := int(settings.get("screen", -1))
+	if scr_no >= 0 and scr_no < DisplayServer.get_screen_count() and scr_no != DisplayServer.window_get_current_screen():
+		DisplayServer.window_set_current_screen(scr_no)
 	match String(settings.get("window_mode", "windowed")):
 		"fullscreen":
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -3933,6 +4009,7 @@ var _perf_acc := {}
 var _perf_time := 0.0
 var _perf_n := 0
 var _perf_worst := 0.0
+var _perf_last_us := 0
 var _perf_frames := PackedFloat32Array()   # czasy klatek okresu raportu (p50/p95/p99)
 
 func _perf_mark(label: String) -> void:
@@ -3964,10 +4041,14 @@ func perf_enabled() -> bool:
 func _perf_report(delta: float) -> void:
 	if _perf_on != 1:
 		return
+	# czas rzeczywisty: delta jest dociągana do kroków fizyki (physics_jitter_fix), więc mediana skakała co 3,33 ms
+	var now_us := Time.get_ticks_usec()
+	var real := (now_us - _perf_last_us) / 1000000.0 if _perf_last_us > 0 else delta
+	_perf_last_us = now_us
 	_perf_n += 1
-	_perf_time += delta
-	_perf_worst = maxf(_perf_worst, delta * 1000.0)
-	_perf_frames.append(delta * 1000.0)
+	_perf_time += real
+	_perf_worst = maxf(_perf_worst, real * 1000.0)
+	_perf_frames.append(real * 1000.0)
 	if _perf_time < 5.0:
 		return
 	var parts := {}
@@ -4141,6 +4222,10 @@ func _notification(what: int) -> void:
 		var l10n := preload("res://scripts/mw/mw_l10n.gd")
 		if l10n.gmst_lookup.is_valid() and dialogue != null and l10n.gmst_lookup.get_object() == dialogue:
 			l10n.gmst_lookup = Callable()
+	# [Video] minimize on focus loss: tylko pełny ekran na wyłączność (jak SDL)
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and bool(settings.get("minimize_on_focus_loss", false)) \
+			and DisplayServer.get_name() != "headless" and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MINIMIZED)
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		write_scripts_report()
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and DisplayServer.get_name() != "headless":
@@ -4536,6 +4621,8 @@ func activate_standard(r: Node, force_default := false) -> bool:
 		if bool(player_stats().get("werewolf", false)):
 			_werewolf_refusal("WolfNPC" if is_npc else "WolfCreature", r)
 			return true
+		if combat != null and combat.is_dead(fa) and not bool(settings.get("loot_during_death", true)) and bool(combat._actor_state(fa).get("death_pending", false)):
+			return true                                          # [Game] can loot during death animation = false
 		if combat != null and combat.is_dead(combat.fighter_of(r)):
 			var f: Dictionary = combat.fighter_of(r)           # martwy aktor – przeszukanie (jak pojemnik)
 			if magic != null:
@@ -4551,7 +4638,7 @@ func activate_standard(r: Node, force_default := false) -> bool:
 		# Npc::activate: walka z graczem (isInCombat(actor) albo pościg) – bez rozmowy i kradzieży (sActorInCombat);
 		# powalony – przeszukanie (PickpocketItemModel bez ukrywania), gracz skrada się – kradzież kieszonkowa
 		var in_combat: bool = ai != null and (ai.in_combat_with(r, "player") or (crime != null and crime._in_pursuit(r)))
-		if (knocked or player_sneaking()) and not in_combat:
+		if (knocked and (not in_combat or bool(settings.get("steal_from_knocked_out", false)))) or (player_sneaking() and not in_combat):
 			menu_mode.open_container(String(fa.sid), fa.rec, dialogue.actor_name(dialogue.make_actor(r)), false, r, knocked)
 			return true
 		var npc_werewolf: bool = not fa.is_empty() and state.actors.has(String(fa.sid)) and bool(state.actors[String(fa.sid)].get("werewolf", false))
@@ -5567,6 +5654,8 @@ func _update_sound_world(delta: float) -> void:
 	if envr != null:
 		envr.set_underwater(head_y < float(player.water_level))
 		envr.set_water(float(player.water_level))
+		if builder != null and builder.flora != null and int(builder.flora.stats.instances) > 0:
+			envr.set_grass(player.global_position, delta)
 
 func _player_step_sound(left: bool) -> String:
 	if anim_sounds == null:
@@ -5807,6 +5896,7 @@ func save_game(path: String, profile := {}) -> String:
 		return "the game is not running"
 	capture_state()
 	var header := save_header()
+	state.stat_ids = StatIds.current(builder.actors.records_index())    # atrybuty i umiejętności z modów
 	if profile.is_empty():
 		profile = save_profile(path.get_file().get_basename())
 	header.merge(profile, true)
@@ -5843,6 +5933,8 @@ func _load_game_impl(path: String) -> Array:
 	var d: Dictionary = m["data"]
 	var warnings := GameStateScript.compatibility(d.get("header", {}), save_header())
 	warnings.append_array(state.from_dict(d))
+	for id in StatIds.remap(state, state.stat_ids, builder.actors.records_index()):
+		warnings.append("missing attribute or skill \"%s\" – its values are kept in the save" % id)
 	state.player["chargen_flags"] = {"race": true, "class": true}    # MechanicsManager::playerLoaded
 	migrate_window_settings_from_save()
 	if scripts != null:

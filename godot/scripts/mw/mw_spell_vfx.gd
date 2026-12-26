@@ -26,7 +26,19 @@ func _init(game_main) -> void:
 func _effect(idx: int) -> Dictionary:
 	return main.magic.effect(idx) if main != null and main.magic != null else {}
 
-static func school_name(mg: Dictionary) -> String:
+## Dźwięk szkoły (Skill::mSchool): z rekordu umiejętności, gdy zmieniły ją skrypty LOAD albo szkoła jest nowa.
+func school_sound(mg: Dictionary, what: String) -> String:
+	var i := int(mg.get("school_skill", 11))
+	var av = main.builder.actors if main.get("builder") != null and main.builder != null else null
+	if av != null:
+		var l: Array = av.records_index().get("skills", [])
+		if i >= 0 and i < l.size():
+			var r: Dictionary = av.record("skill", String(l[i]))
+			if r.get("school") is Dictionary:
+				return String(r.school.get(what + "Sound", ""))
+	return "%s %s" % [_base_school(mg), what]
+
+static func _base_school(mg: Dictionary) -> String:
 	return SCHOOLS.get(int(mg.get("school_skill", 11)), "alteration")
 
 ## Model statyki/broni efektu (objects.json) – ścieżka GLB albo „”.
@@ -168,7 +180,7 @@ func play_casting(caster, list: Array, can := true) -> void:
 		add_effect(h, glb, str(int(mg.get("index", -1))), false, "", String(mg.get("particle", "")))
 		models.append(glb)
 		var snd := String(mg.get("cast_sound", ""))
-		_sound(snd if not snd.is_empty() else school_name(mg) + " cast", h)
+		_sound(snd if not snd.is_empty() else school_sound(mg, "cast"), h)
 	if can and not list.is_empty():
 		var last := _effect(int((list[-1] as Dictionary).get("effect", -1)))
 		var hands := model_of("VFX_Hands")
@@ -182,7 +194,7 @@ func play_hit(target, mg: Dictionary, play_non_looping: bool) -> void:
 		return
 	if play_non_looping:
 		var snd := String(mg.get("hit_sound", ""))
-		_sound(snd if not snd.is_empty() else school_name(mg) + " hit", h)
+		_sound(snd if not snd.is_empty() else school_sound(mg, "hit"), h)
 	var glb := model_of(String(mg.get("hit_vfx", "")))
 	if glb.is_empty():
 		glb = model_of("VFX_DefaultHit")
@@ -216,7 +228,7 @@ func explode(list: Array, at: Vector3) -> void:
 			glb = model_of("VFX_DefaultArea")
 		spawn_effect(glb, String(mg.get("particle", "")), at, float(area * 2))
 		var snd := String(mg.get("area_sound", ""))
-		snd = snd if not snd.is_empty() else school_name(mg) + " area"
+		snd = snd if not snd.is_empty() else school_sound(mg, "area")
 		if main.audio != null:
 			main.audio.play(snd, at)
 
@@ -278,7 +290,7 @@ func bolt_sounds(target: Array) -> Array:
 	for e in target:
 		var mg := _effect(int((e as Dictionary).get("effect", -1)))
 		var s := String(mg.get("bolt_sound", ""))
-		s = s if not s.is_empty() else school_name(mg) + " bolt"
+		s = s if not s.is_empty() else school_sound(mg, "bolt")
 		if not s in out:
 			out.append(s)
 	return out

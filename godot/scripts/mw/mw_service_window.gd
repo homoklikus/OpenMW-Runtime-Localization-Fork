@@ -149,10 +149,8 @@ func refresh() -> void:
 			for o in main.repair.merchant_offers(actor):
 				_row(String(o.id), String(o.text), bool(o.ok))
 		"training":
-			var names: Array = main.character.skill_names()
 			for o in trade.training_offers(actor):
-				var sid := String(names[int(o.skill)])
-				_row(int(o.skill), "%s  - %d%s" % [_t("sSkill" + sid.capitalize().replace(" ", ""), sid), int(o.price), gp], int(o.price) <= gold)
+				_row(int(o.skill), "%s  - %d%s" % [main.tooltips._skill_name(int(o.skill)), int(o.price), gp], int(o.price) <= gold)
 	gold_label.text = "%s: %d" % [_t("sGold", "Gold"), gold]
 	if main != null and main.get("controller_menus") != null:
 		main.controller_menus.service_refreshed(self)

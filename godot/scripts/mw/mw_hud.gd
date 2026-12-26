@@ -400,6 +400,8 @@ func refresh(delta: float, force := false) -> void:
 	if crosshair != null:
 		# Camera::update: showCrosshair(!isGuiMode() && mShowCrosshair) && [HUD] crosshair
 		var gm = main.get("gui")
+		var so := int(main.settings.get("show_owned", 0)) if main.get("settings") is Dictionary else 0
+		crosshair.modulate = UI.OWNED_CROSSHAIR if so >= 2 and main.get("tooltips") != null and main.tooltips.focus_owned() else Color.WHITE
 		crosshair.visible = crosshair_enabled and camera_crosshair and not (gm != null and gm.is_gui_mode())
 	update_stats()
 	update_weapon_spell()

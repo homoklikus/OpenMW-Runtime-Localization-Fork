@@ -159,15 +159,40 @@ const WEREWOLF_GMST := {"attribute": ["fWerewolfStrength", "fWerewolfIntellegenc
 
 ## Rekord atrybutu/umiejętności: pola ustawione przez skrypty LOAD (openmw.content – robi to m.in. esmfallbacks.lua),
 ## a brakujące z GMST, jak wypełnia je esmfallbacks.lua. {} – nieznany identyfikator.
+## Nowy atrybut/umiejętność z openmw.content (skrypt LOAD): kolejny indeks; ponowne dodanie zostawia indeks.
+func add_stat_id(kind: String, id: String) -> int:
+	var ix := records_index()
+	var key := "attributes" if kind == "attribute" else "skills"
+	if not ix.get(key) is Array:
+		ix[key] = []
+	var l: Array = ix[key]
+	if l.find(id) < 0:
+		l.append(id)
+		rev += 1
+	return l.find(id)
+
+## Usunięcie z openmw.content: tylko ostatni dodany (indeksy następnych byłyby nieważne) → false, gdy nie można.
+func remove_stat_id(kind: String, id: String) -> bool:
+	var l: Array = records_index().get("attributes" if kind == "attribute" else "skills", [])
+	var i := l.find(id)
+	if i < (8 if kind == "attribute" else 27) or i != l.size() - 1:
+		return false
+	l.remove_at(i)
+	rev += 1
+	return true
+
 func stat_record(kind: String, id: String) -> Dictionary:
 	var i: int = (records_index().get("attributes" if kind == "attribute" else "skills", []) as Array).find(id)
 	if i < 0:
 		return {}
 	var r := record(kind, id) if kind == "skill" else ((_records.get("attribute", {}) as Dictionary).get(id, {}) as Dictionary)
-	var g: Array = ATTRIBUTE_GMST[i] if kind == "attribute" else SKILL_GMST[i]
-	var out := {"id": id, "name": r.get("name", _gmst_name(g[0])), "icon": r.get("icon", g[2] if kind == "attribute" else g[1]),
-		"description": r.get("description", _gmst_name(g[1]) if kind == "attribute" else ""),
-		"werewolf_value": float(r.get("werewolf_value", (record("gmst", WEREWOLF_GMST[kind][i])).get("value", 0.0)))}
+	var g: Array = ["", "", ""]
+	var base := i < (8 if kind == "attribute" else 27)
+	if base:
+		g = ATTRIBUTE_GMST[i] if kind == "attribute" else SKILL_GMST[i]
+	var out := {"id": id, "shown": String(r.get("id", id)), "name": r.get("name", _gmst_name(g[0]) if base else ""), "icon": r.get("icon", g[2] if kind == "attribute" else g[1]),
+		"description": r.get("description", _gmst_name(g[1]) if kind == "attribute" and base else ""),
+		"werewolf_value": float(r.get("werewolf_value", record("gmst", WEREWOLF_GMST[kind][i]).get("value", 0.0) if base else 0.0))}
 	if kind == "skill":
 		out["attribute"] = int(r.get("attribute", -1))
 		out["specialization"] = int(r.get("specialization", 0))
@@ -407,6 +432,12 @@ func _attach_part(sk: Skeleton3D, prt: int, glb: String, glow = null) -> void:
 	if has_skin:
 		var n := attach_skinned(sk, inst, filter)
 		stats.skinned += n
+		# pozostałe siatki (np. druga dłoń rękawic): Godot przy zwalnianiu instancji najpierw odświeża zmienione, a ich
+		# własne materiały (poświata) są już zwolnione – „Parameter "material" is null”; bez materiałów – bez błędu
+		for m in meshes:
+			var mi := m as MeshInstance3D
+			for s in mi.get_surface_override_material_count():
+				mi.set_surface_override_material(s, null)
 		inst.free()
 		if n > 0:
 			stats.parts += 1

@@ -60,6 +60,34 @@ func _weight(w: float) -> String:
 func _value(v: int) -> String:
 	return "" if v == 0 else "\n%s: %d" % [_t("sValue", "Value"), v]
 
+## getWeightString z innym przedrostkiem / getPercentString (0 → pusty; wartość × 100 %).
+func _weight_line(v: float, prefix: String) -> String:
+	return "" if v == 0.0 else "\n%s: %s" % [prefix, num(v)]
+
+func _percent(v: float, prefix: String) -> String:
+	return "" if v == 0.0 else "\n%s: %d%%" % [prefix, int(v * 100.0)]
+
+## ToolTips::getDurationString (l10n Interface: Duration…; najwyżej dwie jednostki od dni w górę).
+static func duration_string(sec: float, prefix: String) -> String:
+	const L := preload("res://scripts/mw/mw_l10n.gd")
+	var out := prefix + ": "
+	if sec < 1.0:
+		return out + L.ctx_text("Interface", "DurationSecond", "0 s ", {"seconds": 0})
+	const DAY := 86400
+	var t := int(sec)
+	var units := 0
+	for p in [["Year", t / (DAY * 365), true], ["Month", t % (DAY * 365) / (DAY * 30), true], ["Day", t % (DAY * 365) % (DAY * 30) / DAY, false],
+			["Hour", t % DAY / 3600, false]]:
+		if int(p[1]) != 0 and (p[2] or units < 2):
+			units += 1
+			out += L.ctx_text("Interface", "Duration" + p[0], "", {String(p[0]).to_lower() + "s": p[1]})
+	if units >= 2:
+		return out
+	for p in [["Minute", t % 3600 / 60], ["Second", t % 60]]:
+		if int(p[1]) != 0:
+			out += L.ctx_text("Interface", "Duration" + p[0], "", {String(p[0]).to_lower() + "s": p[1]})
+	return out
+
 static func count_string(n: int) -> String:
 	return "" if n == 1 else " (%d)" % n
 
@@ -79,7 +107,7 @@ func item_info(id: String, count := 1) -> Dictionary:
 	match kind:
 		"weapon":
 			var wt := int(rec.get("weapon_type", 0))
-			if wt < 12:                                    # amunicja: [Game] show projectile damage = false
+			if wt < 12 or bool(main.settings.get("show_projectile_damage", false)):   # amunicja: tylko z ustawieniem
 				var sk := int(EQ.WEAPON_SKILL.get(wt, EQ.SK_LONG_BLADE))
 				text += "\n%s %s" % [_t("sType", "Type"), _skill_name(sk)]
 				if wt <= 8:
@@ -94,6 +122,12 @@ func item_info(id: String, count := 1) -> Dictionary:
 					text += "\n%s: %d - %d" % [_t("sAttack", "Attack"), int(_dmg(rec, "chop", 0)), int(_dmg(rec, "chop", 1))]
 			if inv.max_charge(rec) > 0.0:                 # hasItemHealth
 				text += "\n%s: %d/%d" % [_t("sCondition", "Condition"), int(inv.item_charge(id)), int(inv.max_charge(rec))]
+			if bool(main.settings.get("show_melee_info", false)):
+				if wt <= 8:                                # zasięg w stopach (Constants::UnitsPerFoot = 21,33…)
+					text += _weight_line(float(main.combat._gmst("fCombatDistance", 128.0)) * float(rec.get("reach", 1.0)) / 21.33333333, _t("sRange", "Range"))
+					text += " " + _t("sFeet", "feet")
+				if wt < 12:
+					text += _percent(float(rec.get("speed", 1.0)), _t("sAttributeSpeed", "Speed"))
 			text += _weight(float(rec.get("weight", 0.0))) + _value(int(rec.get("value", 0)))
 			_add_enchant(info, it, id)
 		"armor":
@@ -118,7 +152,7 @@ func item_info(id: String, count := 1) -> Dictionary:
 				info.caption = main.interaction.item_name(kind, id, rec) + count_string(count * int(rec.get("value", 1)))
 			text += _weight(float(rec.get("weight", 0.0)))
 			if not gold and not bool(rec.get("key", false)):
-				text += _value(int(rec.get("value", 0)))
+				text += _value(main.trade.item_value(id) if it.has("soul") and main.get("trade") != null else int(rec.get("value", 0)))
 		"apparatus":
 			text += "\n%s: %s" % [_t("sQuality", "Quality"), num(float(rec.get("quality", 0.0)))]
 			text += _weight(float(rec.get("weight", 0.0))) + _value(int(rec.get("value", 0)))
@@ -127,6 +161,8 @@ func item_info(id: String, count := 1) -> Dictionary:
 			text += "\n%s: %s" % [_t("sQuality", "Quality"), num(float(rec.get("quality", 0.0)))]
 			text += _weight(float(rec.get("weight", 0.0))) + _value(int(rec.get("value", 0)))
 		"light":
+			if bool(main.settings.get("show_effect_duration", false)) and float(rec.get("time", -1)) != -1.0:
+				text += duration_string(float(it.get("charge", rec.get("time", -1))), "\n" + _t("sDuration", "Duration"))
 			text += _weight(float(rec.get("weight", 0.0))) + _value(int(rec.get("value", 0)))
 		"potion":
 			text += "\n%s: %s" % [_t("sWeight", "Weight"), num(float(rec.get("weight", 0.0)))]
@@ -176,6 +212,11 @@ func _adjusted_armor(rec: Dictionary) -> float:
 		return r
 	var me: Dictionary = main.combat.player_fighter()
 	return r * float(main.combat.skill(me, main.combat.armor_skill(rec))) / float(main.combat._gmst("iBaseArmorSkill", 30))
+
+func attr_name(i: int) -> String:
+	if _cu == null:
+		_cu = CU.new(main, 1.0)
+	return _cu.attr_name(i)
 
 func _skill_name(sk: int) -> String:
 	if _cu == null:
@@ -306,7 +347,11 @@ func create_tooltip(info: Dictionary) -> Vector2:
 	if info.has("layout"):
 		return _create_layout(info)
 	var gui: bool = main != null and main.get("gui") != null and main.gui.is_gui_mode()
-	box.add_theme_stylebox_override("panel", UI.inner_box(Color(0, 0, 0, 1) if gui else UI.WINDOW_BG))
+	var bg: Color = Color(0, 0, 0, 1) if gui else UI.WINDOW_BG
+	var so := int(main.settings.get("show_owned", 0)) if main != null and main.get("settings") is Dictionary else 0
+	if (so == 1 or so == 3) and focus_owned():                # HUD_Box_Owned / HUD_Box_NoTransp_Owned
+		bg = Color(UI.OWNED_BACKGROUND, bg.a)
+	box.add_theme_stylebox_override("panel", UI.inner_box(bg))
 	var caption := String(info.get("caption", ""))
 	var image := String(info.get("icon", ""))
 	var img := float(info.get("image_size", 32)) * _s if not image.is_empty() else 0.0
@@ -671,6 +716,20 @@ func _full_help_extra(node: Node, rec_script: String, with_cellref: bool) -> Str
 	var out := cellref_string(main.interaction.extra_of(node)) if with_cellref else ""
 	return out + misc_line(rec_script, "Script")
 
+## ToolTips::checkOwned: obiekt pod celownikiem należy do kogoś (isAllowedToUse); sprawdzany raz na klatkę.
+var _owned_frame := -1
+var _owned := false
+func focus_owned() -> bool:
+	var fr := Engine.get_process_frames()
+	if fr == _owned_frame:
+		return _owned
+	_owned_frame = fr
+	_owned = false
+	var raw = main.get("focus_node") if main != null else null
+	if raw != null and is_instance_valid(raw) and main.get("crime") != null and main.crime != null:
+		_owned = main.crime.focus_owned(raw)
+	return _owned
+
 func focus_info(node: Node) -> Dictionary:
 	var info := _focus_info(node)
 	if info.is_empty() or main == null or not bool(main.get("full_help")):
@@ -836,17 +895,25 @@ func skill_tip(i: int, progress := -2, maxed := false) -> Dictionary:
 	var rec := _skill_rec(i)
 	var att := int(rec.get("attribute", 0))
 	var t := {"type": "layout", "layout": "skill" if progress > -2 else "skill_np", "name": _skill_name(i),
-		"attribute": "%s: %s" % [_t("sGoverningAttribute", "Governing Attribute"), _t(ATTR_GMST[clampi(att, 0, 7)], ATTR_EN[clampi(att, 0, 7)])],
+		"attribute": "%s: %s" % [_t("sGoverningAttribute", "Governing Attribute"), attr_name(maxi(att, 0))],
 		"description": _desc("SKIL", String(rec.get("id", "")), String(rec.get("description", ""))),
-		"image": "k/%s.dds" % SKILL_ICONS[clampi(i, 0, 26)]}
+		"image": _stat_icon("skill", i, "k/%s.dds" % SKILL_ICONS[clampi(i, 0, 26)])}
 	if progress > -2:
 		t["maxed"] = maxed
 		t["progress"] = maxi(progress, 0)
 	return t
 
+## ESM::Attribute::mIcon / Skill::mIcon – z rekordu (dodane i zmienione skryptami LOAD), ścieżka względem icons/.
+func _stat_icon(kind: String, i: int, fb: String) -> String:
+	if _cu == null:
+		_cu = CU.new(main, 1.0)
+	var ic := String(_cu.stat_rec(kind, i).get("icon", "")).replace("\\", "/").to_lower()
+	return ic.trim_prefix("icons/") if not ic.is_empty() else fb if i < (8 if kind == "attribute" else 27) else ""
+
 func attribute_tip(i: int) -> Dictionary:
-	return {"type": "layout", "layout": "attribute", "name": _t(ATTR_GMST[i], ATTR_EN[i]), "description": _t(ATTR_DESC[i], ""),
-		"image": "k/%s.dds" % ATTR_ICONS[i]}
+	return {"type": "layout", "layout": "attribute", "name": attr_name(i),
+		"description": _t(ATTR_DESC[i], "") if i < 8 else String(_cu.stat_rec("attribute", i).get("description", "")),
+		"image": _stat_icon("attribute", i, "k/%s.dds" % ATTR_ICONS[clampi(i, 0, 7)])}
 
 ## HealthToolTip (pasek zdrowia/magii/kondycji w statystykach): opis GMST + „bieżące / największe”.
 func health_tip(kind: String, cur: int, mx: int) -> Dictionary:
@@ -868,7 +935,7 @@ func race_tip(race: Dictionary) -> Dictionary:
 ## createSpecializationToolTip: nazwa i umiejętności specjalizacji (w kolejności rekordów).
 func specialization_tip(spec: int) -> Dictionary:
 	var lines := []
-	for i in 27:
+	for i in (main.character.n_skills() if main.get("character") != null else 27):
 		if int(_skill_rec(i).get("specialization", -1)) == spec:
 			lines.append(_skill_name(i))
 	return {"type": "layout", "layout": "specialization", "name": _t(SPEC_GMST[clampi(spec, 0, 2)], ["Combat", "Magic", "Stealth"][clampi(spec, 0, 2)]), "description": "\n".join(lines)}
@@ -920,7 +987,8 @@ func effect_icon_info(id: int) -> Dictionary:
 	for sp in main.magic.active(me):
 		for x in sp.effects:
 			if int(x.effect) == id:
-				lines.append(String(sp.get("name", "")) + _arg_name(mg, x) + _source_magnitude(mg, x, id))
+				lines.append(String(sp.get("name", "")) + _arg_name(mg, x) + _source_magnitude(mg, x, id)
+					+ (duration_string(float(x.time_left), " " + _t("sDuration", "Duration")) if bool(main.settings.get("show_effect_duration", false)) and float(x.get("duration", 0.0)) > 0.0 else ""))
 	# zdolności i stałe zaklęcia założonych przedmiotów (w OpenMW też aktywne czary)
 	for src in _constant_sources(me):
 		for x in src.effects:
@@ -947,7 +1015,7 @@ func _arg_name(mg: Dictionary, x: Dictionary) -> String:
 	if bool(mg.get("target_skill", false)) and int(x.get("skill", -1)) >= 0:
 		return " (%s)" % _skill_name(int(x.skill))
 	if bool(mg.get("target_attribute", false)) and int(x.get("attribute", -1)) >= 0:
-		return " (%s)" % _t(ATTR_GMST[clampi(int(x.attribute), 0, 7)], ATTR_EN[clampi(int(x.attribute), 0, 7)])
+		return " (%s)" % attr_name(int(x.attribute))
 	return ""
 
 ## SpellIcons::updateWidgets (0.52): zakres wielkości efektu „min to max”; efekt jednorazowy (AppliedOnce) – wylosowana
@@ -1047,7 +1115,11 @@ func _gap(h: float) -> Control:
 
 func _create_layout(info: Dictionary) -> Vector2:
 	var gui: bool = main != null and main.get("gui") != null and main.gui.is_gui_mode()
-	box.add_theme_stylebox_override("panel", UI.inner_box(Color(0, 0, 0, 1) if gui else UI.WINDOW_BG))
+	var bg: Color = Color(0, 0, 0, 1) if gui else UI.WINDOW_BG
+	var so := int(main.settings.get("show_owned", 0)) if main != null and main.get("settings") is Dictionary else 0
+	if (so == 1 or so == 3) and focus_owned():                # HUD_Box_Owned / HUD_Box_NoTransp_Owned
+		bg = Color(UI.OWNED_BACKGROUND, bg.a)
+	box.add_theme_stylebox_override("panel", UI.inner_box(bg))
 	var pad := 8.0
 	var root: Container = null
 	var lay := String(info.layout)

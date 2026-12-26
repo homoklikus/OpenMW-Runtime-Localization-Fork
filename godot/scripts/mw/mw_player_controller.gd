@@ -7,6 +7,7 @@ const CameraScript := preload("res://scripts/mw/mw_camera.gd")
 var actor: CharacterBody3D
 var cam: Camera3D
 var mouse_sens := 0.0025
+var camera_y_multiplier := 1.0          # [Input] camera y multiplier
 var invert_y := false
 var invert_x := false               # [Input] invert x axis
 var diag = null                     # mw_look_diag.gd (main.look_diag)
@@ -207,7 +208,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		var yaw: float = e.relative.x * (-1.0 if invert_x else 1.0) * mouse_sens
 		var dy: float = e.relative.y * (-1.0 if invert_y else 1.0)
 		var p0 := cam.rotation.x
-		look(yaw, dy * mouse_sens)
+		look(yaw, dy * mouse_sens * camera_y_multiplier)
 		if diag != null:
 			diag.add("mouse", yaw, cam.rotation.x - p0, {"relative": e.relative})
 	elif camera != null and e is InputEventMouseButton and (e as InputEventMouseButton).pressed \

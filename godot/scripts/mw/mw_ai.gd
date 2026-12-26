@@ -344,7 +344,7 @@ func nav_layers(n: Node, r: Dictionary) -> int:
 	var can_walk := is_npc or bool(rec.get("walks", false)) or bool(rec.get("bipedal", false))
 	var layers := 0
 	# mAllowActorsToFollowOverWaterSurface (domyślnie tak): AiFollow przez wodę także bez umiejętności pływania; hasWaterWalking
-	var follow := p is Dictionary and String((p as Dictionary).get("type", "")) == "follow"
+	var follow: bool = p is Dictionary and String((p as Dictionary).get("type", "")) == "follow" and bool(main.settings.get("follow_over_water", true))
 	var ww: bool = not can_swim and not wander and not follow and main.magic != null and main.magic.main != null \
 		and main.magic.magnitude_of(main.combat.fighter_of(n), main.magic.FX_WATER_WALKING) > 0.0
 	if is_pure_water_creature(n) or (not wander and (can_swim or follow or ww)):
@@ -714,6 +714,8 @@ func avoid_collisions(nodes: Array, dt: float) -> void:
 	const STRICT := 100.0
 	const MAX_T := 2.0
 	# nieaktywni (poza zasięgiem przetwarzania) stoją i nie mają fizyki
+	if not bool(main.settings.get("npcs_avoid_collisions", false)):     # [Game] NPCs avoid collisions – domyślnie wyłączone
+		return
 	nodes = nodes.filter(func(x): return x.process_mode != Node.PROCESS_MODE_DISABLED)
 	var all: Array = nodes.duplicate()
 	all.append(main.player)
@@ -746,7 +748,7 @@ func avoid_collisions(nodes: Array, dt: float) -> void:
 			"follow":
 				avoid = true
 			"wander":
-				if float(active.get("distance", 0)) > 0.0:
+				if float(active.get("distance", 0)) > 0.0 and bool(main.settings.get("npcs_give_way", true)):
 					give_way = true
 			"combat", "pursue":
 				target = _target_node(String(active.get("target", "")))

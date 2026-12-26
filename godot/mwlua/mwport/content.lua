@@ -349,14 +349,12 @@ local function recordStore(tname)
             local id = validateId(k)
             local key = keyOf(tname, id)
             if key == nil then key = tostring(names.customEffectIndex(string.lower(id))) end   -- nowy efekt magiczny
+            local st = STRUCT_TYPES[tname] and S[tname]
+            local statKind = st and st.fixedIds
             if v == nil then
+                if statKind and R.indexOfId(statKind, id) >= 0 then R.removeStatId(statKind, id) end
                 host('content.erase', typeOf(tname).file, key, typeOf(tname).object)
                 return
-            end
-            local st = STRUCT_TYPES[tname] and S[tname]
-            if st and st.fixedIds and R.indexOfId(st.fixedIds, id) < 0 then
-                -- ograniczenie portu: statystyki aktorów, zapisy i okna mają stały zestaw 8 atrybutów i 27 umiejętności
-                error('OpenMWGodot: adding new ' .. st.fixedIds .. ' records is not supported yet', 0)
             end
             local raw
             if type(v) == 'table' and getmetatable(v) == MutableMT then
@@ -379,6 +377,7 @@ local function recordStore(tname)
                 raw.index = tonumber(key)
                 raw.name = raw.lua_name or id
             end
+            if statKind and R.indexOfId(statKind, id) < 0 then R.addStatId(statKind, id) end
             putRaw(tname, key, raw)
         end,
         pairs = function()

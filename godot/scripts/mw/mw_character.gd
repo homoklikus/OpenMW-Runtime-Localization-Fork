@@ -46,6 +46,14 @@ func _gmst(id: String, def: float) -> float:
 	var g: Dictionary = records.record("gmst", id)
 	return float(g.get("value", def)) if not g.is_empty() else def
 
+## Liczba atrybutów/umiejętności: 8/27 i dodane skryptami LOAD (openmw.content.attributes / skills, 0.52) – tablice postaci
+## i aktorów są indeksowane kolejnością magazynu; zapis gry niesie nazwy dodatkowych (stat_ids).
+func n_attrs() -> int:
+	return maxi(8, (records.records_index().get("attributes", []) as Array).size())
+
+func n_skills() -> int:
+	return maxi(27, (records.records_index().get("skills", []) as Array).size())
+
 func skill_names() -> Array:
 	return records.records_index().get("skills", [])
 
@@ -219,6 +227,15 @@ func auto_npc_spells(attrs: Array, skills: Array, race: Dictionary) -> Array:
 	for sk in AUTO_SCHOOL_MAX:
 		var lim := int(_gmst(AUTO_SCHOOL_MAX[sk], 5.0))
 		caps[sk] = {"count": 0, "limit": lim, "reached": lim <= 0, "min_cost": 1 << 30, "weakest": ""}
+	var names := skill_names()
+	for sk in names.size():                              # Skill::mSchool ze skryptów LOAD (nowe szkoły, zmieniony limit)
+		var sr: Dictionary = records.record("skill", String(names[sk]))
+		if sr.has("school"):
+			if sr.school is Dictionary:
+				var lim2 := int(sr.school.get("autoCalcMax", 0))
+				caps[sk] = {"count": 0, "limit": lim2, "reached": lim2 <= 0, "min_cost": 1 << 30, "weakest": ""}
+			else:
+				caps.erase(sk)
 	var bonus := 0.2 * float(attrs[ATTR_WILLPOWER]) + 0.1 * float(attrs[ATTR_LUCK])
 	var out := []
 	var costs := {}
@@ -268,9 +285,9 @@ func build_record(choice: Dictionary) -> Dictionary:
 	var skills := []
 	var base_attrs: Array = player_rec.get("attributes", [])
 	var base_skills: Array = player_rec.get("skills", [])
-	for i in 8:
+	for i in n_attrs():
 		attrs.append(float(base_attrs[i]) if i < base_attrs.size() else 0.0)
-	for i in 27:
+	for i in n_skills():
 		skills.append(float(base_skills[i]) if i < base_skills.size() else 0.0)
 	var spells := []
 	for sp in player_rec.get("spells", []):
@@ -312,16 +329,16 @@ func build(choice: Dictionary, flags := {"race": true, "class": true}) -> Dictio
 	var skills := []
 	var base_attrs: Array = player_rec.get("attributes", [])
 	var base_skills: Array = player_rec.get("skills", [])
-	for i in 8:
+	for i in n_attrs():
 		attrs.append(float(base_attrs[i]) if i < base_attrs.size() else 0.0)
-	for i in 27:
+	for i in n_skills():
 		skills.append(float(base_skills[i]) if i < base_skills.size() else 0.0)
 	var spells := []
 	if not race.is_empty():
 		var ra: Array = (race.get("attributes", {}) as Dictionary).get("female" if female else "male", [])
-		for i in mini(8, ra.size()):
-			attrs[i] = float(ra[i])
-		for i in 27:
+		for i in attrs.size():
+			attrs[i] = float(ra[i]) if i < ra.size() else 0.0
+		for i in n_skills():
 			var bonus := 0
 			for b in race.get("skill_bonuses", []):
 				if int(b.get("skill", -1)) == i:
@@ -336,17 +353,17 @@ func build(choice: Dictionary, flags := {"race": true, "class": true}) -> Dictio
 			spells.append(String(p).to_lower())
 	if not cls.is_empty():
 		for a in cls.get("attributes", []):
-			if int(a) >= 0 and int(a) < 8:
+			if int(a) >= 0 and int(a) < attrs.size():
 				attrs[int(a)] += 10.0
 		for sk in cls.get("minor_skills", []):
-			if int(sk) >= 0 and int(sk) < 27:
+			if int(sk) >= 0 and int(sk) < skills.size():
 				skills[int(sk)] += 10.0
 		for sk in cls.get("major_skills", []):
-			if int(sk) >= 0 and int(sk) < 27:
+			if int(sk) >= 0 and int(sk) < skills.size():
 				skills[int(sk)] += 25.0
 		var names := skill_names()
 		var spec := int(cls.get("specialization", -1))
-		for i in 27:
+		for i in n_skills():
 			var srec: Dictionary = records.record("skill", String(names[i]) if i < names.size() else "")
 			if not srec.is_empty() and int(srec.get("specialization", -2)) == spec:
 				skills[i] += 5.0
@@ -392,15 +409,22 @@ func _constant_effects_impl(st: Dictionary) -> Dictionary:
 			continue
 		var ei := 0
 		for e in sp.get("effects", []):
-			add_effect(fx, e, magic.spell_store_magnitude(st, String(sid), ei, e) if magic != null else float(e.get("min", 0)))
+			add_effect(fx, e, magic.spell_store_magnitude(st, String(sid), ei, e) if magic != null else float(e.get("min", 0)), int(sp.get("spell_type", 0)) == 1)
 			ei += 1
 	if magic != null:
 		magic.add_extra_effects(st, fx)
 	return fx
 
 ## Dopisuje wielkość efektu do mapy efektów (klucz efektu i „efekt:atrybut/umiejętność”).
-static func add_effect(fx: Dictionary, e: Dictionary, m: float) -> void:
+## ability – czar typu Ability (Flag_AffectsBaseValues): Wzmocnienie atrybutu, umiejętności i zdrowia/magii/kondycji zmienia
+## bazę; ta część zapisana osobno pod kluczem „b<efekt>[:indeks]”.
+static func add_effect(fx: Dictionary, e: Dictionary, m: float, ability := false) -> void:
 	var id := int(e.get("effect", -1))
+	if ability and (id == FX_FORTIFY_ATTRIBUTE or id == FX_FORTIFY_SKILL or (id >= FX_FORTIFY_HEALTH and id <= FX_FORTIFY_FATIGUE)):
+		var bk := "b%d" % id
+		if id == FX_FORTIFY_ATTRIBUTE or id == FX_FORTIFY_SKILL:
+			bk += ":%d" % int(e.get("attribute" if id == FX_FORTIFY_ATTRIBUTE else "skill", -1))
+		fx[bk] = float(fx.get(bk, 0.0)) + m
 	fx[str(id)] = float(fx.get(str(id), 0.0)) + m
 	var arg := -1
 	if id in ARG_ATTRIBUTE_EFFECTS:
@@ -434,6 +458,8 @@ func _derived_impl(st: Dictionary) -> Dictionary:
 	var s: Array = st.get("skills", [])
 	var am := []
 	var sm := []
+	var ab := []                                         # wartości bazowe z częścią zdolności (AttributeValue::getBase)
+	var sb := []
 	var dmg: Dictionary = st.get("magic_damage", {})       # ubytki (Damage/Drain – AttributeValue::damage)
 	var da: Array = dmg.get("attributes", [])
 	var ds: Array = dmg.get("skills", [])
@@ -441,11 +467,13 @@ func _derived_impl(st: Dictionary) -> Dictionary:
 	var adj: Dictionary = st.get("mod_adjust", {})
 	var aa: Array = adj.get("attributes", [])
 	var sa: Array = adj.get("skills", [])
-	for i in 8:
-		am.append(maxf(0.0, float(a[i]) + float(fx.get("%d:%d" % [FX_FORTIFY_ATTRIBUTE, i], 0.0))
+	for i in n_attrs():
+		ab.append((float(a[i]) if i < a.size() else 0.0) + float(fx.get("b%d:%d" % [FX_FORTIFY_ATTRIBUTE, i], 0.0)))
+		am.append(maxf(0.0, (float(a[i]) if i < a.size() else 0.0) + float(fx.get("%d:%d" % [FX_FORTIFY_ATTRIBUTE, i], 0.0))
 			+ (float(aa[i]) if i < aa.size() else 0.0) - (float(da[i]) if i < da.size() else 0.0)))
-	for i in 27:
-		sm.append(maxf(0.0, float(s[i]) + float(fx.get("%d:%d" % [FX_FORTIFY_SKILL, i], 0.0))
+	for i in n_skills():
+		sb.append((float(s[i]) if i < s.size() else 0.0) + float(fx.get("b%d:%d" % [FX_FORTIFY_SKILL, i], 0.0)))
+		sm.append(maxf(0.0, (float(s[i]) if i < s.size() else 0.0) + float(fx.get("%d:%d" % [FX_FORTIFY_SKILL, i], 0.0))
 			+ (float(sa[i]) if i < sa.size() else 0.0) - (float(ds[i]) if i < ds.size() else 0.0)))
 	# zdrowie bazowe: przy tworzeniu ⌊(siła + wytrzymałość)/2⌋ (updateHealth), potem rośnie przy awansie
 	var hb := float(st["health_base"]) if st.has("health_base") else floorf(0.5 * (float(a[ATTR_STRENGTH]) + float(a[ATTR_ENDURANCE])))
@@ -454,10 +482,14 @@ func _derived_impl(st: Dictionary) -> Dictionary:
 	var fb: float = dyn_base_override(st, "fatigue", [am[ATTR_STRENGTH], am[ATTR_WILLPOWER], am[ATTR_AGILITY], am[ATTR_ENDURANCE]],
 		maxf(0.0, float(am[ATTR_STRENGTH]) + float(am[ATTR_WILLPOWER]) + float(am[ATTR_AGILITY]) + float(am[ATTR_ENDURANCE])))
 	var lmod: Dictionary = st.get("lua_dyn_mod", {})      # DynamicStat::setModifier z Lua (stats.cpp)
-	return {"attributes": am, "skills": sm,
-		"health": {"base": hb, "modified": hb + float(fx.get(str(FX_FORTIFY_HEALTH), 0.0)) - float(fx.get("_tmp80", 0.0)) + float(lmod.get("health", 0.0))},
-		"magicka": {"base": mb, "modified": mb + float(fx.get(str(FX_FORTIFY_MAGICKA), 0.0)) - float(fx.get("_tmp81", 0.0)) + float(lmod.get("magicka", 0.0))},
-		"fatigue": {"base": fb, "modified": fb + float(fx.get(str(FX_FORTIFY_FATIGUE), 0.0)) - float(fx.get("_tmp82", 0.0)) + float(lmod.get("fatigue", 0.0))},
+	var ah := float(fx.get("b%d" % FX_FORTIFY_HEALTH, 0.0))       # modDynamicStat: zdolność zmienia bazę
+	var ag := float(fx.get("b%d" % FX_FORTIFY_MAGICKA, 0.0))
+	var af := float(fx.get("b%d" % FX_FORTIFY_FATIGUE, 0.0))
+	return {"attributes": am, "skills": sm, "base_attributes": ab, "base_skills": sb,
+		"ability": {"health": ah, "magicka": ag, "fatigue": af},
+		"health": {"base": hb + ah, "modified": hb + float(fx.get(str(FX_FORTIFY_HEALTH), 0.0)) - float(fx.get("_tmp80", 0.0)) + float(lmod.get("health", 0.0))},
+		"magicka": {"base": mb + ag, "modified": mb + float(fx.get(str(FX_FORTIFY_MAGICKA), 0.0)) - float(fx.get("_tmp81", 0.0)) + float(lmod.get("magicka", 0.0))},
+		"fatigue": {"base": fb + af, "modified": fb + float(fx.get(str(FX_FORTIFY_FATIGUE), 0.0)) - float(fx.get("_tmp82", 0.0)) + float(lmod.get("fatigue", 0.0))},
 		"jump": float(fx.get(str(FX_JUMP), 0.0)),
 		"dyn_keys": {"magicka": [am[ATTR_INTELLIGENCE], factor],
 			"fatigue": [am[ATTR_STRENGTH], am[ATTR_WILLPOWER], am[ATTR_AGILITY], am[ATTR_ENDURANCE]]}}
@@ -519,14 +551,18 @@ func _class_of(st: Dictionary) -> Dictionary:
 static func _has(arr: Array, i: int) -> bool:
 	return i in arr or float(i) in arr
 
+## Tablica st[key] o długości co najmniej n (nowe atrybuty/umiejętności – wartość v, jak AttributeValue{} / SkillValue{}).
+static func _fit(st: Dictionary, key: String, n: int, v) -> void:
+	if not st.get(key) is Array:
+		st[key] = []
+	while (st[key] as Array).size() < n:
+		(st[key] as Array).append(v)
+
 func _ensure_progress(st: Dictionary) -> void:
-	if not st.get("skill_progress") is Array or (st.skill_progress as Array).size() != 27:
-		var z := []
-		z.resize(27)
-		z.fill(0.0)
-		st["skill_progress"] = z
-	if not st.get("skill_increases") is Array or (st.skill_increases as Array).size() != 8:
-		st["skill_increases"] = [0, 0, 0, 0, 0, 0, 0, 0]
+	_fit(st, "skill_progress", n_skills(), 0.0)
+	_fit(st, "skill_increases", n_attrs(), 0)
+	_fit(st, "attributes", n_attrs(), 0.0)
+	_fit(st, "skills", n_skills(), 0.0)
 	if not st.get("spec_increases") is Array or (st.spec_increases as Array).size() != 3:
 		st["spec_increases"] = [0, 0, 0]
 	if not st.has("level_progress"):
@@ -545,9 +581,22 @@ func set_skill_progress(st: Dictionary, i: int, fraction: float) -> void:
 	var req := f32(skill_requirement(st, i))
 	st.skill_progress[i] = f32(f32(f32(fraction) * req) / req)
 
+## Baza umiejętności/atrybutu jak w OpenMW: zapisana wartość + Wzmocnienia ze zdolności (rasa, znak).
+func base_skill(st: Dictionary, i: int) -> float:
+	return float(derived(st).base_skills[i])
+
+func base_attribute(st: Dictionary, i: int) -> float:
+	return float(derived(st).base_attributes[i])
+
+func ability_skill(st: Dictionary, i: int) -> float:
+	return float(constant_effects(st).get("b%d:%d" % [FX_FORTIFY_SKILL, i], 0.0))
+
+func ability_attribute(st: Dictionary, i: int) -> float:
+	return float(constant_effects(st).get("b%d:%d" % [FX_FORTIFY_ATTRIBUTE, i], 0.0))
+
 func set_skill_base(st: Dictionary, i: int, base: float) -> void:
 	var raw := f32(float(st.skill_progress[i]) * f32(skill_requirement(st, i)))
-	st.skills[i] = f32(base)
+	st.skills[i] = f32(base - ability_skill(st, i))
 	st.skill_progress[i] = f32(raw / f32(skill_requirement(st, i))) if raw != 0.0 else 0.0
 
 
@@ -562,12 +611,12 @@ func skill_requirement(st: Dictionary, i: int) -> float:
 	var sk: Dictionary = records.record("skill", String(skill_names()[i]) if i < skill_names().size() else "")
 	if not sk.is_empty() and not cls.is_empty() and int(sk.get("specialization", -1)) == int(cls.get("specialization", -2)):
 		f *= _gmst("fspecialskillbonus", 0.8)
-	return (float(st.skills[i]) + 1.0) * f
+	return (base_skill(st, i) + 1.0) * f
 
 ## skillUsed: postęp += przyrost z rekordu SKIL (use_values[typ]) × skala / wymaganie; ≥ 1 → umiejętność +1.
 ## Zwraca komunikaty (podniesienie umiejętności, gotowość do awansu).
 func use_skill(st: Dictionary, i: int, use_type: int, scale := 1.0) -> Array:
-	if st.is_empty() or i < 0 or i >= 27:
+	if st.is_empty() or i < 0 or i >= n_skills():
 		return []
 	_ensure_progress(st)
 	var sk: Dictionary = records.record("skill", String(skill_names()[i]) if i < skill_names().size() else "")
@@ -575,7 +624,7 @@ func use_skill(st: Dictionary, i: int, use_type: int, scale := 1.0) -> Array:
 	if use_type < 0 or use_type > 3 or use_type >= uv.size():
 		return []
 	var gain := float(uv[use_type]) * scale
-	var base := float(st.skills[i])
+	var base := base_skill(st, i)
 	if (base >= 100.0 and gain > 0.0) or (base <= 0.0 and gain < 0.0):
 		return []
 	set_skill_progress(st, i, float(st.skill_progress[i]) + gain / skill_requirement(st, i))
@@ -603,7 +652,7 @@ func skill_level_up(st: Dictionary, i: int, source := "usage") -> Array:
 	var jail := source == "jail" and not sid in ["security", "sneak"]
 	if jail:
 		inc = -1
-	var base := float(st.skills[i])
+	var base := base_skill(st, i)
 	if (base >= 100.0 and inc > 0) or (base <= 0.0 and inc < 0):
 		return []
 	set_skill_base(st, i, base + inc)                # punkty postępu zostają (SkillValue::mProgress)
@@ -611,13 +660,13 @@ func skill_level_up(st: Dictionary, i: int, source := "usage") -> Array:
 	if not jail:
 		st.level_progress = int(st.level_progress) + lvl
 		var ai := int(sk.get("attribute", -1))
-		if ai >= 0 and ai < 8:
+		if ai >= 0 and ai < n_attrs():
 			st.skill_increases[ai] = int(st.skill_increases[ai]) + attr_inc
 		var sp := int(sk.get("specialization", -1))
 		if sp >= 0 and sp < 3:
 			st.spec_increases[sp] = int(st.spec_increases[sp]) + int(_gmst("ilevelupspecialization", 1))
 	if source != "jail":
-		msgs.append({"kind": "skill", "skill": i, "level": int(st.skills[i])})
+		msgs.append({"kind": "skill", "skill": i, "level": int(base_skill(st, i))})
 		if int(st.level_progress) >= int(_gmst("iLevelUpTotal".to_lower(), 10)):
 			msgs.append({"kind": "levelup_ready"})
 		if source == "usage":
@@ -640,8 +689,8 @@ func levelup_multiplier(st: Dictionary, attr: int) -> int:
 ## Liczba atrybutów do wyboru (3, mniej gdy atrybuty mają już 100).
 func levelup_coins(st: Dictionary) -> int:
 	var n := 0
-	for i in 8:
-		if float(st.attributes[i]) < 100.0:
+	for i in n_attrs():
+		if base_attribute(st, i) < 100.0:
 			n += 1
 	return mini(3, n)
 
@@ -653,10 +702,10 @@ func level_up(st: Dictionary, chosen: Array) -> bool:
 		return false
 	for a in chosen:
 		var ai := int(a)
-		st.attributes[ai] = minf(100.0, float(st.attributes[ai]) + levelup_multiplier(st, ai))
+		st.attributes[ai] = minf(100.0, base_attribute(st, ai) + levelup_multiplier(st, ai)) - ability_attribute(st, ai)
 	st.level_progress = maxi(0, int(st.level_progress) - int(_gmst("ilevelupTotal".to_lower(), 10)))
-	st.skill_increases = [0, 0, 0, 0, 0, 0, 0, 0]
-	var gain := float(st.attributes[ATTR_ENDURANCE]) * _gmst("flevelupHealthEndMult".to_lower(), 0.1)
+	(st.skill_increases as Array).fill(0)
+	var gain := base_attribute(st, ATTR_ENDURANCE) * _gmst("flevelupHealthEndMult".to_lower(), 0.1)
 	st.health_base = float(st.health_base) + gain
 	st.health = maxf(1.0, float(st.get("health", 0.0)) + gain)
 	st.level = int(st.get("level", 1)) + 1

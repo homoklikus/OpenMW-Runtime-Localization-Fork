@@ -324,7 +324,7 @@ func _mod_adjust(f: Dictionary, key: String, idx: int, d: float) -> void:
 	var h := holder(f)
 	if not h.get("mod_adjust") is Dictionary:
 		h["mod_adjust"] = {}
-	var n := 8 if key == "attributes" else 27
+	var n: int = main.character.n_attrs() if key == "attributes" else main.character.n_skills()
 	var arr: Array = h.mod_adjust.get(key, [])
 	while arr.size() < n:
 		arr.append(0.0)
@@ -426,12 +426,15 @@ func pools(f: Dictionary) -> Dictionary:
 	if not h.get("magic_damage") is Dictionary:
 		h["magic_damage"] = {}
 	var d: Dictionary = h.magic_damage
-	for k in [["attributes", 8], ["skills", 27]]:
-		if not d.get(k[0]) is Array or (d[k[0]] as Array).size() != int(k[1]):
-			var z := []
-			z.resize(int(k[1]))
-			z.fill(0.0)
-			d[k[0]] = z
+	var na: int = main.character.n_attrs()
+	var ns: int = main.character.n_skills()
+	if d.get("attributes") is Array and d.get("skills") is Array and d.attributes.size() >= na and d.skills.size() >= ns:
+		return d
+	for k in [["attributes", na], ["skills", ns]]:
+		if not d.get(k[0]) is Array:
+			d[k[0]] = []
+		while (d[k[0]] as Array).size() < int(k[1]):
+			(d[k[0]] as Array).append(0.0)
 	return d
 
 # --- mapa efektów (MagicEffects) ----------------------------------------------------------------------------
@@ -640,6 +643,7 @@ func add_spell(f: Dictionary, spid: String, modify_base := true) -> bool:
 			return false
 		sp.append(spid)
 		main.player_stats()["spells"] = sp
+		_ability_current(f, spid, 1.0)
 		return true
 	var ast: Dictionary = _combat()._actor_state(f)
 	if not ast.get("spells") is Array:
@@ -652,8 +656,25 @@ func add_spell(f: Dictionary, spid: String, modify_base := true) -> bool:
 	if had:
 		return false
 	invalidate_effects()
+	_ability_current(f, spid, 1.0)
 	sync_dynamic(f)
 	return true
+
+## modDynamicStat (zdolność z Wzmocnieniem zdrowia/magii/kondycji): bieżąca zmienia się o tyle samo co baza, bez skalowania.
+func _ability_current(f: Dictionary, spid: String, sign: float) -> void:
+	var sp: Dictionary = records.record("spell", spid)
+	if int(sp.get("spell_type", 0)) != 1:
+		return
+	var h := holder(f)
+	for e in sp.get("effects", []):
+		var k := int(e.get("effect", -1)) - 80
+		if k < 0 or k > 2:
+			continue
+		var name: String = ["health", "magicka", "fatigue"][k]
+		if h.has(name):
+			h[name] = float(h[name]) + sign * float(e.get("min", 0))
+		if h.has("_max_" + name):
+			h["_max_" + name] = float(h["_max_" + name]) + sign * float(e.get("min", 0))
 
 ## Spells::remove (RemoveSpell; modify_base – jak w add_spell). false, gdy aktor nie miał zaklęcia.
 func remove_spell(f: Dictionary, spid: String, modify_base := true) -> bool:
@@ -663,6 +684,8 @@ func remove_spell(f: Dictionary, spid: String, modify_base := true) -> bool:
 		var had_p: bool = spid in sp
 		sp.erase(spid)
 		main.player_stats()["spells"] = sp
+		if had_p:
+			_ability_current(f, spid, -1.0)
 		return had_p
 	var ast: Dictionary = _combat()._actor_state(f)
 	if not ast.get("spells") is Array:
@@ -672,6 +695,8 @@ func remove_spell(f: Dictionary, spid: String, modify_base := true) -> bool:
 	if modify_base:
 		_modify_base_spells(f, spid, false)
 	invalidate_effects()
+	if had:
+		_ability_current(f, spid, -1.0)
 	sync_dynamic(f)
 	return had
 
@@ -792,6 +817,8 @@ func effect_icon_list(f: Dictionary) -> Array:
 			info[id].names.append(String(sp.get("name", "")))
 	var fxmap: Dictionary = effects(f)
 	for k in fxmap:
+		if String(k).begins_with("b"):                          # część zdolności (baza) – liczona już w sumie efektu
+			continue
 		var id2 := int(String(k).split(":")[0])
 		if float(fxmap[k]) == 0.0 or info.has(id2) or effect(id2).is_empty():
 			continue
@@ -936,7 +963,7 @@ func _effects_impl(f: Dictionary) -> Dictionary:
 				and not spell_store_cured(hold, String(sid)):
 			var ei := 0
 			for e in sp.get("effects", []):
-				main.character.add_effect(fx, e, spell_store_magnitude(hold, String(sid), ei, e))
+				main.character.add_effect(fx, e, spell_store_magnitude(hold, String(sid), ei, e), int(sp.get("spell_type", 0)) == 1)
 				ei += 1
 	var eq: Dictionary = _combat().equipment(f)
 	_register_items(f, hold, eq)
@@ -1103,7 +1130,7 @@ func max_magicka(f: Dictionary, attrs: Array = []) -> float:
 	elif f.kind != "creature" and not bool(f.rec.get("autocalc", false)) and f.rec.has("magicka") and not recalc:
 		formula = float(f.rec.magicka)
 	var st: Dictionary = _combat()._actor_state(f)
-	return main.character.dyn_base_override(st, "magicka", [at[A_INTELLIGENCE], factor], formula) + _combat().lua_dyn_mod(st, "magicka")
+	return main.character.dyn_base_override(st, "magicka", [at[A_INTELLIGENCE], factor], formula) + _combat().ability_dyn(f, 81) + _combat().lua_dyn_mod(st, "magicka")
 
 func magicka(f: Dictionary) -> float:
 	if f.kind == "player":
@@ -1257,11 +1284,12 @@ func inflict(target: Dictionary, caster: Dictionary, source: Dictionary, list: A
 			sv.add_effect(sv.holder_of(target), sv.model_of("VFX_Reflect"), str(FX_REFLECT), false)
 		# [Game] classic reflected absorb spells behavior (domyślnie tak): odbity czar ma rzucającego jako sprawcę i cel –
 		# pochłanianie nie daje nic odbijającemu
+		var rc: Dictionary = caster if bool(main.settings.get("classic_reflected_absorb", true)) else target
 		if temporary and lua_spells(caster):
-			_lua_inflict(caster, caster, source, reflected, spell, true, true)
+			_lua_inflict(caster, rc, source, reflected, spell, true, true)
 		else:
 			var src2: Array = spell.get("effects", list) if not spell.is_empty() else list
-			inflict(caster, caster, source, reflected.map(func(x): return (x as Dictionary).merged({"ignore_absorb": true,
+			inflict(caster, rc, source, reflected.map(func(x): return (x as Dictionary).merged({"ignore_absorb": true,
 					"source_index": int(x.get("source_index", src2.find(x)))}, true)), spell, temporary, true)
 	if harmful and not caster.is_empty() and not self_cast and caster.kind == "player" and target.kind != "player":
 		_combat()._actor_state(target)["attacked"] = true
@@ -1670,7 +1698,7 @@ func _actor_effect(f: Dictionary, entry: Dictionary, e: Dictionary, amount: floa
 		FX_DAMAGE_MAGICKA:
 			adjust_dynamic(f, 1, -amount)
 		FX_DAMAGE_FATIGUE:
-			adjust_dynamic(f, 2, -amount)
+			adjust_dynamic(f, 2, -amount, bool(main.settings.get("uncapped_damage_fatigue", false)))
 		FX_RESTORE_HEALTH:
 			adjust_dynamic(f, 0, amount)
 		FX_RESTORE_MAGICKA:
@@ -1691,25 +1719,25 @@ func _actor_effect(f: Dictionary, entry: Dictionary, e: Dictionary, amount: floa
 			adjust_dynamic(f, 2, amount, false, true)
 		FX_DAMAGE_ATTRIBUTE, FX_DRAIN_ATTRIBUTE:
 			var a := int(e.attribute)
-			if a >= 0 and a < 8:
+			if a >= 0 and a < p.attributes.size():
 				var m := amount
 				if id == FX_DAMAGE_ATTRIBUTE:
 					m = minf(float(_combat().attributes(f)[a]), amount)
 				p.attributes[a] = float(p.attributes[a]) + m
 		FX_DAMAGE_SKILL, FX_DRAIN_SKILL:
 			var s := int(e.skill)
-			if s >= 0 and s < 27 and f.kind != "creature":
+			if s >= 0 and s < p.skills.size() and f.kind != "creature":
 				var m2 := amount
 				if id == FX_DAMAGE_SKILL:
 					m2 = minf(float(_combat().skill(f, s)), amount)
 				p.skills[s] = float(p.skills[s]) + m2
 		FX_RESTORE_ATTRIBUTE:
 			var a2 := int(e.attribute)
-			if a2 >= 0 and a2 < 8:
+			if a2 >= 0 and a2 < p.attributes.size():
 				p.attributes[a2] = maxf(0.0, float(p.attributes[a2]) - amount)
 		FX_RESTORE_SKILL:
 			var s2 := int(e.skill)
-			if s2 >= 0 and s2 < 27:
+			if s2 >= 0 and s2 < p.skills.size():
 				p.skills[s2] = maxf(0.0, float(p.skills[s2]) - amount)
 		FX_ABSORB_HEALTH, FX_ABSORB_MAGICKA, FX_ABSORB_FATIGUE:
 			var stat := id - FX_ABSORB_HEALTH
@@ -1833,12 +1861,12 @@ func _remove_effect(f: Dictionary, e: Dictionary) -> void:
 		FX_DRAIN_ATTRIBUTE:
 			var p := pools(f)
 			var a := int(e.attribute)
-			if a >= 0 and a < 8:
+			if a >= 0 and a < p.attributes.size():
 				p.attributes[a] = maxf(0.0, float(p.attributes[a]) - m)
 		FX_DRAIN_SKILL:
 			var p2 := pools(f)
 			var s := int(e.skill)
-			if s >= 0 and s < 27:
+			if s >= 0 and s < p2.skills.size():
 				p2.skills[s] = maxf(0.0, float(p2.skills[s]) - m)
 		FX_ABSORB_ATTRIBUTE, FX_ABSORB_SKILL:
 			# removeMagicEffect: przywrócenie celu i cofnięcie modyfikatora rzucającego
@@ -2264,9 +2292,20 @@ func tick(f: Dictionary, dt: float) -> void:
 	_cleanup(f)
 	sync_dynamic(f)
 	# [Game] classic calm spells behavior (domyślnie tak): póki Uspokojenie działa, walka przerywana co klatkę
-	if f.kind != "player" and f.get("node") != null and main.ai != null and main.ai.in_combat(f.node) \
-			and float(effects(f).get("49" if f.kind == "npc" else "50", 0.0)) > 0.0:
+	# wyłączone: tylko w chwili rzucenia (SpellEffects: stopCombat przy nałożeniu efektu – wzrost siły)
+	if f.kind != "player" and f.get("node") != null and main.ai != null:
+		apply_calm(f, float(effects(f).get("49" if f.kind == "npc" else "50", 0.0)))
+
+var _calm_seen := {}                             # sid → siła Uspokojenia z poprzedniego kroku
+
+func apply_calm(f: Dictionary, calm: float) -> void:
+	var sid := String(f.get("sid", ""))
+	if calm > 0.0 and (bool(main.settings.get("classic_calm", true)) or calm > float(_calm_seen.get(sid, 0.0))) and main.ai.in_combat(f.node):
 		main.ai.clear_combat(f.node)
+	if calm > 0.0:
+		_calm_seen[sid] = calm
+	elif not _calm_seen.is_empty():
+		_calm_seen.erase(sid)
 
 ## Zmiana maksimum magii/kondycji (atrybuty, wzmocnienie maks. magii, ekwipunek) zachowuje stosunek wartości
 ## bieżącej do maksymalnej – CreatureStats::setAttribute / recalculateMagicka.
@@ -2381,6 +2420,12 @@ static func by_range(list: Array, rt: int) -> Array:
 
 func _fail_sound(school: int) -> void:
 	if main == null or main.audio == null:
+		return
+	var sl: Array = records.records_index().get("skills", [])
+	var sr: Dictionary = records.record("skill", String(sl[school])) if school >= 0 and school < sl.size() else {}
+	if sr.get("school") is Dictionary:                   # Skill::mSchool::mFailureSound (skrypty LOAD)
+		if not String(sr.school.get("failureSound", "")).is_empty():
+			main.audio.play(String(sr.school.failureSound))
 		return
 	var names := {11: "alteration", 13: "conjuration", 10: "destruction", 12: "illusion", 14: "mysticism", 15: "restoration"}
 	main.audio.play("Spell Failure " + String(names.get(school, "alteration")).capitalize())

@@ -40,7 +40,28 @@ func t(gm: String, def: String) -> String:
 	return def
 
 func attr_name(i: int) -> String:
-	return t(ATTR_GMST[i], ATTR_EN[i]) if i >= 0 and i < 8 else ""
+	if i >= 0 and i < 8:
+		return t(ATTR_GMST[i], ATTR_EN[i])
+	return String(stat_rec("attribute", i).get("name", ""))
+
+## Lista umiejętności specjalizacji (154 × 168) – przewijana, gdy modów dodało więcej niż 9 (ScrollView z OpenMW).
+func skill_list(parent: Control, x: float, spec: int) -> Control:
+	var n := 0
+	for id in skill_ids():
+		if int(main.character.records.record("skill", String(id)).get("specialization", -1)) == spec:
+			n += 1
+	return group(parent, x, 50, 154, 168) if n * 18 <= 168 else scroll_view(parent, x, 50, 154, 168)
+
+func attr_count() -> int:
+	return main.character.n_attrs() if main != null and main.get("character") != null else 8
+
+## Rekord atrybutu/umiejętności dodanego skryptem LOAD (indeks poza 8/27) i nazwy, opisy, ikony zmienione skryptem.
+func stat_rec(kind: String, i: int) -> Dictionary:
+	if main == null or main.get("character") == null or i < 0:
+		return {}
+	var av = main.character.records
+	var l: Array = av.records_index().get("attributes" if kind == "attribute" else "skills", [])
+	return av.stat_record(kind, String(l[i])) if i < l.size() and av.has_method("stat_record") else {}
 
 func skill_ids() -> Array:
 	if main != null and main.get("character") != null:
@@ -52,6 +73,8 @@ func skill_name(i: int) -> String:
 	var ids := skill_ids()
 	if i < 0 or i >= ids.size():
 		return ""
+	if i >= 27:
+		return String(stat_rec("skill", i).get("name", ids[i]))
 	var sid := String(ids[i])
 	return t("sSkill" + sid.capitalize().replace(" ", ""), String(SKILL_EN.get(sid, sid.capitalize())))
 

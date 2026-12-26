@@ -735,12 +735,12 @@ func _refresh_stats() -> void:
 	if tt != null:
 		var total := int(main.combat._gmst("iLevelUpTotal", 10))
 		var det := []
-		var base_attr: Array = st.get("attributes", [])
-		for ai in 8:
+		var base_attr: Array = d.base_attributes
+		for ai in ch.n_attrs():
 			var mult := int(main.character.levelup_multiplier(st, ai))
 			mult = mini(mult, 100 - int(float(base_attr[ai]) if ai < base_attr.size() else 0.0))
 			if mult > 1:
-				det.append("%s x%d" % [_t(ATTR_GMST[ai], ATTR_EN[ai]), mult])
+				det.append("%s x%d" % [tt.attr_name(ai), mult])
 		lvl_tip = tt.level_tip(int(st.get("level_progress", prog.get("level", 0))), total, "\n".join(det))
 	_row(_stat_boxes[1], _t("sLevel", "Level"), str(int(st.get("level", 1))), lvl_tip, Color(0, 0, 0, 0), 0.0, 0.0, "NormalText")
 	var lv_gap := Control.new()                     # wiersze HBox w (4, 4), (4, 24), (4, 42)
@@ -750,37 +750,36 @@ func _refresh_stats() -> void:
 	_row(_stat_boxes[1], _t("sRace", "Race"), String(race.get("name", st.get("race", ""))), tt.race_tip(race) if tt != null and not race.is_empty() else "", Color(0, 0, 0, 0), 0.0, 0.0, "NormalText")
 	var cls: Dictionary = ch._class_of(st)
 	_row(_stat_boxes[1], _t("sClass", "Class"), String(cls.get("name", st.get("class", ""))), tt.class_tip(cls) if tt != null else "", Color(0, 0, 0, 0), 0.0, 0.0, "NormalText")
-	var base_a: Array = st.get("attributes", [])
-	for i in 8:
+	var base_a: Array = d.base_attributes
+	for i in ch.n_attrs():
 		var b := float(base_a[i]) if i < base_a.size() else 0.0
 		var m := float(d.attributes[i])
-		_row(_stat_boxes[2], _t(ATTR_GMST[i], ATTR_EN[i]), str(int(m)), tt.attribute_tip(i) if tt != null else "", _val_color(b, m))
+		_row(_stat_boxes[2], tt.attr_name(i) if tt != null else _t(ATTR_GMST[i], ATTR_EN[i]), str(int(m)), tt.attribute_tip(i) if tt != null else "", _val_color(b, m))
 	# umiejętności
 	var names: Array = main.builder.actors.records_index().get("skills", [])
 	var major: Array = cls.get("major_skills", [])
 	var minor: Array = cls.get("minor_skills", [])
 	var groups := [["sSkillClassMajor", "Major Skills", major], ["sSkillClassMinor", "Minor Skills", minor]]
 	var misc := []
-	for i in 27:
+	for i in ch.n_skills():
 		if not (i in major or float(i) in major) and not (i in minor or float(i) in minor):
 			misc.append(i)
 	groups.append(["sSkillClassMisc", "Misc Skills", misc])
-	var base_s: Array = st.get("skills", [])
-	var sprog: Array = prog.get("skills", [])
+	var base_s: Array = d.base_skills
+	var sprog: Array = st.get("skill_progress", [])         # ułamek wymagania (0…1)
 	for g in groups:
 		_stat_right.add_child(_group(UI.header(_t(g[0], g[1]))))
 		for sk in g[2]:
 			var i := int(sk)
-			if i < 0 or i >= 27:
+			if i < 0 or i >= ch.n_skills():
 				continue
 			var sid := String(names[i]) if i < names.size() else str(i)
 			var b2 := float(base_s[i]) if i < base_s.size() else 0.0
 			var m2 := float(d.skills[i])
-			var req: float = ch.skill_requirement(st, i)
 			# StatsWindow::setValue: postęp w procentach int(postęp / wymaganie × 100 + 0,5); umiejętność ≥ 100 – sSkillMaxReached
-			var pct := int(float(sprog[i] if i < sprog.size() else 0.0) / maxf(req, 0.0001) * 100.0 + 0.5)
+			var pct := int(float(sprog[i] if i < sprog.size() else 0.0) * 100.0 + 0.5)
 			var tip: Variant = tt.skill_tip(i, pct, b2 >= 100.0) if tt != null else ""
-			_row(_stat_right, _t("sSkill" + sid.capitalize().replace(" ", ""), sid.capitalize()), str(int(m2)), tip, _val_color(b2, m2), 10.0, SKILL_RIGHT_PAD)
+			_row(_stat_right, tt._skill_name(i) if tt != null else _t("sSkill" + sid.capitalize().replace(" ", ""), sid.capitalize()), str(int(m2)), tip, _val_color(b2, m2), 10.0, SKILL_RIGHT_PAD)
 		_stat_right.add_child(_hline())
 	var facs: Dictionary = main.dialogue.member_factions() if main.dialogue != null else st.get("factions", {})
 	if not facs.is_empty():
@@ -823,8 +822,8 @@ func _faction_tip(fr: Dictionary, rank: int, expelled: bool) -> Dictionary:
 			var req: Array = fr.get("rank_requirements", [])
 			var rq: Dictionary = req[r + 1] if r + 1 < req.size() and req[r + 1] is Dictionary else {}
 			var at: Array = fr.get("attributes", [0, 0])
-			lines.append(["normal", "%s: %d, %s: %d" % [_t(ATTR_GMST[clampi(int(at[0]), 0, 7)], ""), int((rq.get("attributes", [0, 0]) as Array)[0]),
-				_t(ATTR_GMST[clampi(int(at[1]) if at.size() > 1 else 0, 0, 7)], ""), int((rq.get("attributes", [0, 0]) as Array)[1])]])
+			lines.append(["normal", "%s: %d, %s: %d" % [main.tooltips.attr_name(int(at[0])), int((rq.get("attributes", [0, 0]) as Array)[0]),
+				main.tooltips.attr_name(int(at[1]) if at.size() > 1 else 0), int((rq.get("attributes", [0, 0]) as Array)[1])]])
 			lines.append(["normal", ""])
 			lines.append(["header", _t("sFavoriteSkills", "Favorite Skills")])
 			var sk := []

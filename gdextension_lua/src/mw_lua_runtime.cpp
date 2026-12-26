@@ -27,6 +27,8 @@
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 
+#include <luajit.h>
+
 #include <chrono>
 #include <filesystem>
 #include <iostream>
@@ -1791,6 +1793,33 @@ namespace mwlua
         return out;
     }
 
+    // Próbkowanie kodu Lua (LuaJIT profiler): diagnostyka --lua-sample=1; poza nią nic nie kosztuje.
+    namespace
+    {
+        std::map<std::string, int> sProfile;
+        void profileCallback(void*, lua_State* L, int samples, int vmstate)
+        {
+            size_t len = 0;
+            const char* s = luaJIT_profile_dumpstack(L, "pF:l < ", 3, &len);
+            sProfile[std::string(1, char(vmstate)) + " " + std::string(s, len)] += samples;
+        }
+    }
+
+    void MWLuaRuntime::profile_start(int interval_ms)
+    {
+        sProfile.clear();
+        luaJIT_profile_start(mCore->lua->unsafeState(), ("li" + std::to_string(interval_ms)).c_str(), profileCallback, nullptr);
+    }
+
+    Dictionary MWLuaRuntime::profile_stop()
+    {
+        luaJIT_profile_stop(mCore->lua->unsafeState());
+        Dictionary out;
+        for (const auto& [k, v] : sProfile)
+            out[gstr(k)] = v;
+        return out;
+    }
+
     void MWLuaRuntime::synchronized_update()
     {
         Core& c = *mCore;
@@ -2607,6 +2636,8 @@ namespace mwlua
 
     void MWLuaRuntime::_bind_methods()
     {
+        ClassDB::bind_method(D_METHOD("profile_start", "interval_ms"), &MWLuaRuntime::profile_start);
+        ClassDB::bind_method(D_METHOD("profile_stop"), &MWLuaRuntime::profile_stop);
         ClassDB::bind_method(D_METHOD("input_event", "type", "value", "to_player"), &MWLuaRuntime::input_event);
         ClassDB::bind_method(D_METHOD("set_main_menu", "main_menu"), &MWLuaRuntime::set_main_menu);
         ClassDB::bind_method(D_METHOD("ui_mode_changed", "arg"), &MWLuaRuntime::ui_mode_changed);

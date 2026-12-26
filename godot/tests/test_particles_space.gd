@@ -71,6 +71,30 @@ func _run() -> void:
 	var qmat := (cpw.mesh as PrimitiveMesh).material as BaseMaterial3D
 	check(qmat.billboard_mode == BaseMaterial3D.BILLBOARD_PARTICLES and qmat.billboard_keep_scale,
 		"cząsteczki: billboard z zachowaniem skali (GrowFadeAffector – scale_amount_curve)")
+	# ParticleShooter::shoot: declination 90° ± 0, azymut ± 180° – pierścień w poziomie, nie jeden promień
+	var ring := MWParticleGravity.new()
+	root.add_child(ring)
+	MWControllers.configure_particles(ring, {"amount": 300, "lifetime": 1.0, "speed": 2.0, "direction": [1.0, 0.0, 0.0], "spread_deg": 0.0,
+		"horizontal_angle_deg": 180.0, "size": 0.01})
+	var bb := AABB()
+	for d in ring.emission_normals:
+		bb = bb.expand(d)
+	check(ring.emission_shape == CPUParticles3D.EMISSION_SHAPE_DIRECTED_POINTS and ring.direction == Vector3(0, 0, 1) and ring.spread == 0.0
+		and bb.position.x < -0.99 and bb.end.x > 0.99 and bb.position.z < -0.99 and bb.end.z > 0.99 and bb.size.y < 0.01, "pierścień: kierunki we wszystkie strony (%s)" % bb)
+	# stożek 30° ± 10° wokół osi, i sam kierunek osi bez rozrzutu
+	var cs := MWControllers.shoot_set(deg_to_rad(30), deg_to_rad(10), 0.0, PI, Vector3(1, 0, 0))
+	var lo := 180.0
+	var hi := 0.0
+	var mean := Vector3.ZERO
+	for d in cs[1]:
+		var an := rad_to_deg((d as Vector3).angle_to(Vector3.UP))
+		lo = minf(lo, an)
+		hi = maxf(hi, an)
+		mean += d / cs[1].size()
+	check(lo > 19.9 and lo < 21.0 and hi < 40.1 and hi > 39.0 and Vector2(mean.x, mean.z).length() < 0.02, "stożek 20–40° (%.1f–%.1f, średnia %s)" % [lo, hi, mean])
+	MWControllers.configure_particles(ring, {"amount": 10, "lifetime": 1.0, "speed": 2.0, "direction": [0.0, 1.0, 0.0], "spread_deg": 0.0, "horizontal_angle_deg": 180.0})
+	check(ring.emission_shape == CPUParticles3D.EMISSION_SHAPE_POINT and ring.direction == Vector3.UP, "oś pionowa bez rozrzutu: jeden kierunek")
+	ring.queue_free()
 	# GrowFadeAffector: fade = czas życia (hand01) – rozmiar maleje liniowo od narodzin: połowa życia → 0,5
 	var gf := MWControllers.growfade_curve(0.0, 0.7333, 0.7333)
 	check(absf(gf.sample(0.5) - 0.5) < 0.01 and absf(gf.sample(0.0) - 1.0) < 0.01 and gf.sample(1.0) < 0.01,

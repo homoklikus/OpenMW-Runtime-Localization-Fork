@@ -656,17 +656,17 @@ func _npc_autocalc_impl(rec: Dictionary) -> Dictionary:
 	var level := int(rec.get("level", 1))
 	var ra: Array = (race.get("attributes", {}) as Dictionary).get("female" if female else "male", [])
 	var attrs := []
-	for i in 8:
+	for i in maxi(8, (av.records_index().get("attributes", []) as Array).size()):
 		attrs.append(float(ra[i]) if i < ra.size() else 0.0)
 	var fav: Array = cls.get("attributes", []).map(func(x): return int(x))
 	for a in fav:
-		if a >= 0 and a < 8:
+		if a >= 0 and a < attrs.size():
 			attrs[a] += 10.0
 	var major: Array = cls.get("major_skills", []).map(func(x): return int(x))
 	var minor: Array = cls.get("minor_skills", []).map(func(x): return int(x))
 	var names: Array = av.records_index().get("skills", [])
 	var spec := int(cls.get("specialization", -1))
-	for ai in 8:
+	for ai in attrs.size():
 		var mod := 0.0
 		for si in names.size():
 			var sk: Dictionary = av.record("skill", String(names[si]))

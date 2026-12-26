@@ -218,6 +218,8 @@ static func _refresh_baked_materials(ps: PackedScene) -> void:
 			elif v is Material:
 				mats.append(v)
 			for m in mats:
+				if m is BaseMaterial3D:
+					preload("res://scripts/mw/mw_shader_pin.gd").pin(m)      # shader z wczytania w tle – przed zmianą niżej
 				if m is BaseMaterial3D and (m as BaseMaterial3D).billboard_mode in [BaseMaterial3D.BILLBOARD_ENABLED,
 						BaseMaterial3D.BILLBOARD_PARTICLES]:
 					(m as BaseMaterial3D).billboard_keep_scale = true

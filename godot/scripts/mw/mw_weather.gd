@@ -183,6 +183,10 @@ func index_of_record(id: String) -> int:
 			return i
 	return -1
 
+## Identyfikator rekordu pogody („” – brak).
+func record_id(i: int) -> String:
+	return String(INI[i]) if i >= 0 and i < INI.size() else ""
+
 ## WeatherManager::calculateWindSpeed: cel min(8 × Wind_Speed, 70); losowa zmiana ±½ celu (½ przy deszczu),
 ## przyjęta tylko w przedziale (½ celu, 2 × celu).
 func calculate_wind(w: int, current_speed: float) -> float:

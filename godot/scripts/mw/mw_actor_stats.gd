@@ -57,17 +57,16 @@ func _arr(h: Dictionary, path: Array, n: int) -> Array:
 			d[path[i]] = {}
 		d = d[path[i]]
 	var k = path[path.size() - 1]
-	if not d.get(k) is Array or (d[k] as Array).size() != n:
-		var z := []
-		z.resize(n)
-		z.fill(0.0)
-		d[k] = z
+	if not d.get(k) is Array:
+		d[k] = []
+	while (d[k] as Array).size() < n:
+		(d[k] as Array).append(0.0)
 	return d[k]
 
 # --- atrybuty i umiejętności ------------------------------------------------------------------------------
 
 func _kind_size(kind: String) -> int:
-	return 8 if kind == "attributes" else 27
+	return main.character.n_attrs() if kind == "attributes" else main.character.n_skills()
 
 ## Tablica wartości bazowych (zapisywalna): gracz – postać; NPC/stworzenie – kopia przy pierwszej zmianie.
 func _base_array(f: Dictionary, kind: String) -> Array:
@@ -78,6 +77,8 @@ func _base_array(f: Dictionary, kind: String) -> Array:
 		for i in _kind_size(kind):
 			copy.append(float(src[i]) if i < src.size() else 0.0)
 		h[kind] = copy
+	while (h[kind] as Array).size() < _kind_size(kind):
+		(h[kind] as Array).append(0.0)           # umiejętność/atrybut dodany skryptem LOAD po zapisie
 	return h[kind]
 
 func base_value(f: Dictionary, kind: String, i: int) -> float:
@@ -85,9 +86,13 @@ func base_value(f: Dictionary, kind: String, i: int) -> float:
 		return float(_combat().skill(f, i))
 	if f.kind == "player":
 		var a: Array = main.player_stats().get(kind, [])
-		return float(a[i]) if i < a.size() else 0.0
+		return (float(a[i]) if i < a.size() else 0.0) + ability_part(f, kind, i)
 	var b: Array = _combat()._npc_stats(f).get(kind, [])
-	return float(b[i]) if i < b.size() else 0.0
+	return (float(b[i]) if i < b.size() else 0.0) + ability_part(f, kind, i)
+
+## Część bazy ze zdolności (Flag_AffectsBaseValues) – w stanie portu nie jest zapisana w tablicy bazowej.
+func ability_part(f: Dictionary, kind: String, i: int) -> float:
+	return float(_effects(f).get("b%d:%d" % [79 if kind == "attributes" else 83, i], 0.0)) if main.magic != null else 0.0
 
 func modified_value(f: Dictionary, kind: String, i: int) -> float:
 	if f.kind == "player":
@@ -102,7 +107,7 @@ func _effect_mod(f: Dictionary, kind: String, i: int) -> float:
 	var fx: Dictionary = main.character.constant_effects(main.player_stats()) if f.kind == "player" \
 		else (main.magic.effects(f) if main.magic != null else {})
 	var fid: int = 79 if kind == "attributes" else 83
-	return float(fx.get("%d:%d" % [fid, i], 0.0))
+	return float(fx.get("%d:%d" % [fid, i], 0.0)) - float(fx.get("b%d:%d" % [fid, i], 0.0))
 
 ## Set*: AttributeValue::setBase(v, true) – baza = v, modyfikator i ubytek wyzerowane (wzmocnienie z działającego
 ## czaru przestaje się liczyć; po jego wygaśnięciu OpenMW odejmuje je – stąd korekta = −efekt).
@@ -110,7 +115,7 @@ func set_base(f: Dictionary, kind: String, i: int, v: float) -> void:
 	if not is_actor(f) or (kind == "skills" and not is_npc(f)):
 		return
 	var b := _base_array(f, kind)
-	b[i] = v
+	b[i] = v - ability_part(f, kind, i)
 	var h := holder(f)
 	_arr(h, ["mod_adjust", kind], _kind_size(kind))[i] = -_effect_mod(f, kind, i)
 	_arr(h, ["magic_damage", kind], _kind_size(kind))[i] = 0.0
@@ -124,7 +129,8 @@ func mod_stat(f: Dictionary, kind: String, i: int, amount: float) -> void:
 	var h := holder(f)
 	var adj := _arr(h, ["mod_adjust", kind], _kind_size(kind))
 	var dmg := _arr(h, ["magic_damage", kind], _kind_size(kind))
-	var base := float(b[i])
+	var abp := ability_part(f, kind, i)
+	var base := float(b[i]) + abp
 	var fxm := _effect_mod(f, kind, i)
 	var modifier := fxm + float(adj[i]) - float(dmg[i])
 	var modified := base + modifier
@@ -137,7 +143,7 @@ func mod_stat(f: Dictionary, kind: String, i: int, amount: float) -> void:
 		elif new_modified < modified:
 			new_modified = modified
 	var new_base := clampf(base + amount, 0.0, 100.0)
-	b[i] = new_base
+	b[i] = new_base - abp
 	var new_mod := new_modified - new_base
 	# AttributeValue::setModifier: ujemny modyfikator staje się ubytkiem
 	if new_mod < 0.0:
@@ -181,6 +187,7 @@ func dyn_base(f: Dictionary, k: int) -> float:
 
 func _set_dyn_base(f: Dictionary, k: int, v: float) -> void:
 	var h := holder(f)
+	v -= float(main.character.derived(main.player_stats()).ability[DYNAMICS[k]]) if f.kind == "player" else _combat().ability_dyn(f, 80 + k)
 	if k == 0:
 		h["health_base"] = v
 		return

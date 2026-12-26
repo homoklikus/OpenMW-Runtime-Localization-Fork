@@ -299,6 +299,52 @@ func _run() -> void:
 		report["particle_" + String(t3[0])] = [snappedf(cpx.r, 0.003), snappedf(t3[2], 0.003)]
 		check(absf(cpx.r - float(t3[2])) < 0.015, "cząsteczki (%s): %.3f / OpenMW %.3f" % [t3[0], cpx.r, t3[2]])
 		mmi.queue_free()
+	# miękkie cząstki (lib/particle/soft.glsl): zanik przy ścianie za cząsteczką i przy tafli wody
+	var wall := MeshInstance3D.new()
+	var wq := QuadMesh.new()
+	wq.size = Vector2(20, 20)
+	var wm := StandardMaterial3D.new()
+	wm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wm.albedo_color = Color.BLACK
+	wm.disable_fog = true
+	wq.material = wm
+	wall.mesh = wq
+	root.add_child(wall)
+	var sm0 := StandardMaterial3D.new()
+	sm0.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm0.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm0.vertex_color_use_as_albedo = true
+	sm0.set_meta("mw_particle", {"material": {"ambient": [0, 0, 0], "diffuse": [0, 0, 0], "emissive": [1, 1, 1]}, "vc_mode": "off"})
+	MWLit.soft_particles = true
+	var sq := MeshInstance3D.new()
+	var sqm := QuadMesh.new()
+	sqm.size = Vector2(1, 1)
+	sqm.material = MWLit.soft_variant(MWLit.unlit(sm0, false), 0.5)
+	sq.mesh = sqm
+	sq.position = Vector3(0, 0, -3)
+	root.add_child(sq)
+	# [odległość ściany za cząsteczką, wysokość tafli pod środkiem kadru (NAN – bez wody), oczekiwane krycie]
+	for t4 in [[0.05, NAN, 0.845 * pow(0.05 / 0.165, 1.3)], [0.1, NAN, 0.845 * pow(0.1 / 0.165, 1.3)], [1.0, NAN, 0.845], [1.0, -0.25, 0.845 * 0.5], [1.0, -5.0, 0.845]]:
+		wall.position = Vector3(0, 0, -3.0 - float(t4[0]))
+		RenderingServer.global_shader_parameter_set("mw_water", Vector4(0.0 if is_nan(t4[1]) else float(t4[1]), 0.0 if is_nan(t4[1]) else 1.0, 0.5, -1.0))
+		await _frames(4)
+		var spx := await _px(64, 64)
+		var want_a := float(t4[2])
+		if t4[1] == -0.25:                           # środek piksela (64, 64) leży nieco poniżej osi kamery
+			var wy := root.get_camera_3d().project_position(Vector2(64.5, 64.5), 3.0).y
+			want_a = 0.845 * smoothstep(0.0, 0.5, wy + 0.25)
+		if not gamma:                                # bufor liniowy: mieszanie w przestrzeni liniowej
+			want_a = pow(want_a, 1.0 / 2.2)
+		report["soft_%s_%s" % [t4[0], t4[1]]] = [snappedf(spx.r, 0.003), snappedf(want_a, 0.003)]
+		check(absf(spx.r - want_a) < 0.02, "miękkie cząstki (ściana %.2f m, woda %s): %.3f / OpenMW %.3f" % [t4[0], t4[1], spx.r, want_a])
+	RenderingServer.global_shader_parameter_set("mw_water", Vector4.ZERO)
+	MWLit.soft_particles = false
+	sqm.material = MWLit.soft_variant(sqm.material, 0.5)
+	wall.position.z = -3.05
+	await _frames(4)
+	check((await _px(64, 64)).r > 0.97, "ustawienie wyłączone: bez zaniku")
+	sq.free()
+	wall.free()
 	mi.visible = true
 	RenderingServer.global_shader_parameter_set("mw_fog_flags", Vector4(1.0, 0.0, 0.0, 1.0))
 	sun.light_color = Color(0, 0, 0)

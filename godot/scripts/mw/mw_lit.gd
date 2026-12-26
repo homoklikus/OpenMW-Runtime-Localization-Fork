@@ -42,8 +42,11 @@ void vertex() {
 %s
 	// groundcover.vert: length(gl_ModelViewMatrix * position) > groundcoverFadeEnd – każda kępa osobno (położenie
 	// instancji w przestrzeni widoku), nie cały MultiMesh komórki
-	if (groundcover && groundcover_fade_end > 0.0 && length((MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz) > groundcover_fade_end)
-		VERTEX = vec3(0.0);
+	if (groundcover) {
+		VERTEX = mw_groundcover_displace(VERTEX, MODEL_MATRIX);
+		if (groundcover_fade_end > 0.0 && length((MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz) > groundcover_fade_end)
+			VERTEX = vec3(0.0);
+	}
 %s}
 
 void fragment() {
@@ -194,11 +197,12 @@ static func _billboard_code(mode: int, keep_scale: bool) -> String:
 	return c
 
 static var _shaders := {}
+const ShaderPin := preload("res://scripts/mw/mw_shader_pin.gd")
 
 ## Opcje wariantu (poza trybem alfa, stroną i mgłą) – domyślne jak materiał z konwertera.
 const DEFAULT_OPTS := {"unshaded": false, "billboard": 0, "keep_scale": true, "blend": "", "depth": "",
 	"no_depth_test": false, "filter": "filter_linear_mipmap", "repeat": true, "fog_off": false, "maps": "",
-	"vlit": "", "particle": false}
+	"vlit": "", "particle": false, "soft": false}
 
 static func _opts(o: Dictionary) -> Dictionary:
 	var r := DEFAULT_OPTS.duplicate()
@@ -258,6 +262,10 @@ static func shader_code(alpha: String, cull: String, fog_effect: bool, opts := {
 		at = "\n\tALPHA = t.a * v_alpha;"
 		if not o.fog_off and not o.no_depth_test:
 			at += "\n\tif (v_preview < 0.5 && !MW_MAP_PASS && (CAMERA_VISIBLE_LAYERS & 524288u) == 0u) ALPHA *= mw_behind_water(VERTEX, mw_cam);"
+	var soft_decl := ""
+	if o.soft:                                 # [Shaders] soft particles (lib/particle/soft.glsl)
+		soft_decl = SOFT_UNIFORMS
+		at += "\n\tif (v_preview < 0.5 && !MW_MAP_PASS) ALPHA *= mw_soft_fade(VERTEX, texture(mw_depth_tex, SCREEN_UV).r, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX, soft_size, (CAMERA_VISIBLE_LAYERS & 524288u) != 0u);"
 	var sampler := "%s, %s" % [String(o.filter), "repeat_enable" if o.repeat else "repeat_disable"]
 	# pierwsza osoba (MWFirstPerson: fp_clip / fp_fov – jak use_z_clip_scale / use_fov_override w BaseMaterial3D)
 	const FP := preload("res://scripts/mw/mw_first_person.gd")
@@ -265,7 +273,7 @@ static func shader_code(alpha: String, cull: String, fog_effect: bool, opts := {
 	var vert_light := VERTEX_LIT
 	if unshaded:
 		vert_light = VERTEX_UNLIT if String(o.vlit).is_empty() else _vlit_code(String(o.vlit), bool(o.particle))
-	return SHADER_TEMPLATE % [", ".join(modes), sampler, FP.SHADER_UNIFORMS, mc[0], FP.SHADER_VERTEX,
+	return SHADER_TEMPLATE % [", ".join(modes), sampler, FP.SHADER_UNIFORMS, String(mc[0]) + soft_decl, FP.SHADER_VERTEX,
 		_billboard_code(int(o.billboard), bool(o.keep_scale)), vert_light, mc[1], mc[2],
 		out, at, "" if unshaded else LIGHT_FUNC]
 
@@ -306,6 +314,7 @@ const _FILTERS := {
 
 ## Wariant shadera odpowiadający materiałowi Godota: {alpha, cull, opts}.
 static func variant_of(bm: BaseMaterial3D, unshaded: bool) -> Dictionary:
+	ShaderPin.pin(bm)
 	var alpha := "opaque"
 	if bm.transparency in [BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR, BaseMaterial3D.TRANSPARENCY_ALPHA_HASH]:
 		alpha = "test"
@@ -450,6 +459,38 @@ static func unlit(bm: BaseMaterial3D, fog_effect: bool) -> ShaderMaterial:
 	sm.set_shader_parameter("vc_mode", 1 if bm.vertex_color_use_as_albedo else 0)
 	_finish(sm, bm, v)
 	return sm
+
+const SOFT_UNIFORMS := "uniform sampler2D mw_depth_tex : hint_depth_texture, repeat_disable, filter_nearest;\nuniform float soft_size = 0.1;\n"
+
+## [Shaders] soft particles (domyślnie wyłączone jak w OpenMW): materiały cząsteczek NIF wtapiane w geometrię i taflę wody.
+static var soft_particles := false
+
+## Materiał cząsteczek z miękką krawędzią albo bez – według ustawienia (size – rozmiar cząsteczki w m, getSizeRange().maximum).
+static func soft_variant(m: Material, size: float) -> Material:
+	if m is StandardMaterial3D:                    # bufor liniowy (Compatibility): odpowiednik Godota
+		(m as StandardMaterial3D).proximity_fade_enabled = soft_particles
+		(m as StandardMaterial3D).proximity_fade_distance = maxf(size * 0.33, 0.001)
+		return m
+	if not (m is ShaderMaterial and m.has_meta("mw_lit")):
+		return m
+	var cur: bool = bool((m.get_meta("mw_lit_opts", {}) as Dictionary).get("soft", false))
+	var out := m if cur == soft_particles else with_opts(m as ShaderMaterial, {"soft": soft_particles})
+	if soft_particles:
+		(out as ShaderMaterial).set_shader_parameter("soft_size", size)
+	return out
+
+## Zmiana ustawienia w trakcie gry: cząsteczki istniejących obiektów.
+static func apply_soft_particles(root: Node, on: bool) -> void:
+	if soft_particles == on:
+		return
+	soft_particles = on
+	for n in root.find_children("*", "CPUParticles3D", true, false):
+		_soft_node(n as CPUParticles3D)
+
+static func _soft_node(cp: CPUParticles3D) -> void:
+	var q := cp.mesh as QuadMesh
+	if q != null and cp.has_meta("mw_particles") and q.material != null:
+		q.material = soft_variant(q.material, q.size.x * 0.5)
 
 ## Cząsteczki NIF (meta mw_particle: {material, vc_mode} z konwertera): NiMaterialProperty i kolor cząsteczki jako
 ## kolor wierzchołka – tryby jak applyDrawableProperties (AmbientAndDiffuse / Emission / None).
@@ -677,6 +718,8 @@ static func apply_node(root: Node, force_unshaded := false) -> bool:
 				var ex: Dictionary = bm.get_meta("extras", {}) if bm != null and bm.has_meta("extras") else {}
 				if not supported(bm, ex):
 					stats.kept += 1
+					if bm != null:
+						ShaderPin.pin(bm)
 				else:
 					mi.mesh.surface_set_material(s, _convert(bm, ex, has_vc, fog_fx, force_unshaded))
 					stats.converted += 1
@@ -698,6 +741,8 @@ static func apply_node(root: Node, force_unshaded := false) -> bool:
 			if q != null and q.material is BaseMaterial3D:
 				q.material = gamma_material(q.material, true, true)
 				stats.converted += 1
+			if soft_particles:
+				_soft_node(cp)
 			if cp.material_override is BaseMaterial3D:
 				cp.material_override = gamma_material(cp.material_override, true, true)
 				changed = true

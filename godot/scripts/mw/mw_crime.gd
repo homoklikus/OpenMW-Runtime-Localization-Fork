@@ -102,6 +102,26 @@ func ownership(extra: Dictionary) -> Dictionary:
 	out.owned = true
 	return out
 
+## MechanicsManager::isAllowedToUse dla obiektu pod celownikiem → true, gdy należy do kogoś ([Game] show owned).
+func focus_owned(node: Node) -> bool:
+	var b: Dictionary = main.interaction.base_of(node)
+	var snap: Dictionary = main.interaction.snapshot(node)
+	match String(b.get("type", "")):
+		"DOOR":
+			if int(snap.get("lock", 0)) <= 0 and String(snap.get("trap", "")).is_empty():
+				return false
+		"ACTI":
+			if not String(b.get("script", "")).to_lower().begins_with("bed"):
+				return false
+		"NPC_":
+			var f: Dictionary = main.combat.fighter_of(node)
+			if main.combat.is_dead(f) or main.ai.in_combat(node):
+				return false
+			return main.combat.knocked_down(f) or main.player_sneaking()
+		"CREA":
+			return false
+	return bool(ownership(main.interaction.extra_of(node)).owned) or String(snap.get("base", "")).to_lower() == "stolen_goods"
+
 ## itemTaken: przedmiot podniesiony ze świata albo wyjęty z pojemnika (extra – własność referencji/pojemnika).
 func item_taken(extra: Dictionary, item: String, count: int) -> bool:
 	var o := ownership(extra)
@@ -653,14 +673,14 @@ func serve_jail_time(days: int) -> Dictionary:
 		return {"days": days, "skills": [], "changes": [], "lua": true}
 	_main_ran("skill_progression", "gdscript")
 	var names: Array = main.builder.actors.records_index().get("skills", [])
-	var before: Array = (st().get("skills", []) as Array).duplicate()
+	var before: Array = (ch.derived(st()).base_skills as Array).duplicate()
 	var picked := []
 	for d in days:
 		var i := rng.randi() % maxi(1, names.size())
 		ch.skill_level_up(st(), i, "jail")
 		picked.append(i)
 	var changes := []
-	var after: Array = st().get("skills", [])
+	var after: Array = ch.derived(st()).base_skills
 	for i in mini(before.size(), after.size()):
 		var diff := int(float(after[i]) - float(before[i]))
 		if diff != 0:

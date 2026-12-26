@@ -5454,5 +5454,25 @@
   "status": "zaimplementowane",
   "test": "godot/tests/test_lua_ui052.gd",
   "note": "ta sama funkcja co klawisz F12"
+ },
+ "content.attributes": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_stats.gd, tools/lua_compare/cases/customstats.json",
+  "note": "dodawanie i usuwanie atrybutów i umiejętności (API 167); zapis gry niesie ich identyfikatory"
+ },
+ "content.skills": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_stats.gd, tools/lua_compare/cases/customstats.json",
+  "note": "dodawanie i usuwanie atrybutów i umiejętności (API 167); zapis gry niesie ich identyfikatory"
+ },
+ "content.AttributeContent.records": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_stats.gd, tools/lua_compare/cases/customstats.json",
+  "note": "dodawanie i usuwanie atrybutów i umiejętności (API 167); zapis gry niesie ich identyfikatory"
+ },
+ "content.SkillContent.records": {
+  "status": "zgodne",
+  "test": "godot/tests/test_lua_stats.gd, tools/lua_compare/cases/customstats.json",
+  "note": "dodawanie i usuwanie atrybutów i umiejętności (API 167); zapis gry niesie ich identyfikatory"
  }
 }

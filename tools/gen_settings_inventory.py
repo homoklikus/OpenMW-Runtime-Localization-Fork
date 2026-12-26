@@ -22,7 +22,12 @@ ALIAS = {
     "Shadows/shadow map resolution": "shadow_map_resolution", "Shadows/maximum shadow map distance": "shadow_distance",
     "HUD/mouse emulation cursor": "mouse_emulation_cursor", "Groundcover/enabled": "grass", "Groundcover/density": "grass_density",
     "Groundcover/rendering distance": "grass_distance", "Shaders/classic falloff": "lighting_model",
-    "Post Processing/enabled": "post_processing", "Saves/character": "saves_character", }
+    "Game/NPCs avoid collisions": "npcs_avoid_collisions", "Game/NPCs give way": "npcs_give_way",
+    "Game/allow actors to follow over water surface": "follow_over_water", "Game/can loot during death animation": "loot_during_death",
+    "Game/always allow stealing from knocked out actors": "steal_from_knocked_out", "Game/barter disposition change is permanent": "barter_disposition_permanent",
+    "Game/trainers training skills based on base skill": "trainers_base_skill", "Game/only appropriate ammunition bypasses resistance": "only_appropriate_ammo",
+    "Game/enchanted weapons are magical": "enchanted_weapons_magical", "Game/classic reflected absorb spells behavior": "classic_reflected_absorb",
+    "Game/classic calm spells behavior": "classic_calm", "Post Processing/enabled": "post_processing", "Saves/character": "saves_character", }
 # B – port robi to samo własnym mechanizmem albo stale, wartości nie da się zmienić bez zmiany kodu
 B = {
     "Cells/preload num threads": "wątki WorkerThreadPool Godota", "Cells/preload exterior grid": "zawsze (MWCellAhead, MWModelCache)",
@@ -46,43 +51,34 @@ B = {
     "Sound/buffer cache min": "bufory dźwięku Godota", "Sound/buffer cache max": "bufory dźwięku Godota",
     "General/log buffer size": "dziennik Godota", "General/console history buffer size": "historia konsoli bez limitu bajtów",
     "Shaders/apply lighting to environment maps": "stała wartość domyślna", "Shaders/max lights": "wszystkie światła bez limitu (MWLit)",
-    "Shaders/clustered lighting": "wynik jak przy włączonym: bez limitu świateł na obiekt", "Sound/head cache size": "całe pliki dźwięku w pamięci (MWAudio)",
+    "Shaders/clustered lighting": "natywny odpowiednik: Forward+ Godota dzieli światła na klastry; MWLit liczy wszystkie światła w zasięgu bez limitu na obiekt", "Sound/head cache size": "całe pliki dźwięku w pamięci (MWAudio)",
     "Sound/warm sounds": "dźwięk wczytywany przy pierwszym użyciu, potem w pamięci", "Shaders/force per pixel lighting": "oświetlenie zawsze na piksel",
     "Shaders/clamp lighting": "stała wartość domyślna", "Map/global map cell size": "stała 18 pikseli", "Map/local map resolution": "stała wartość domyślna",
     "Map/local map widget size": "stała wartość domyślna", "Map/max local viewing distance": "stała wartość domyślna",
+    "Video/antialiasing": "`antialiasing`: FXAA/SMAA Godota zamiast MSAA (mgła i postprocessing czytają bufor bez wielu próbek)",
     "Camera/near clip": "stała bliska płaszczyzna", "Camera/reverse z": "Godot zawsze używa odwróconej głębi",
     "Game/default actor pathfind half extents": "stały agent nawigacji o tych wymiarach",
 }
 # C – działa zachowanie z wartości DOMYŚLNEJ OpenMW, przełącznika brak
-C_GAME = ["show owned", "show projectile damage", "show melee info", "classic reflected absorb spells behavior",
-    "classic calm spells behavior", "show effect duration", "prevent merchant equipping", "enchanted weapons are magical", "followers attack on sight",
-    "can loot during death animation", "rebalance soul gem values", "barter disposition change is permanent", "strength influences hand to hand",
-    "weapon sheathing", "shield sheathing", "only appropriate ammunition bypasses resistance", "use magic item animations", "uncapped damage fatigue",
-    "turn to movement direction", "smooth movement player turning delay", "NPCs avoid collisions", "NPCs give way", "swim upward correction",
-    "swim upward coef", "trainers training skills based on base skill", "always allow stealing from knocked out actors",
-    "allow actors to follow over water surface"]
+C_GAME = ["prevent merchant equipping", "weapon sheathing", "shield sheathing", "use magic item animations", "turn to movement direction", "smooth movement player turning delay", ]
 C = {f"Game/{k}": "zmienia rozgrywkę albo opisy" for k in C_GAME}
 C |= {f"GUI/{k}": "kolory i wygląd okien" for k in ["stretch menu background", "color background owned", "color crosshair owned", "color topic enable",
     "color topic specific", "color topic specific over", "color topic specific pressed", "color topic exhausted", "color topic exhausted over",
     "color topic exhausted pressed"]}
-C |= {"Map/global": "okno mapy otwiera się na mapie lokalnej", "GUI/font size": "stały rozmiar 16", "Video/screen": "okno na ekranie głównym",
-    "Post Processing/chain": "łańcuch .omwfx ustawiają tylko mody Lua (openmw.postprocessing), nie zapisana lista",
+C |= {"Map/global": "okno mapy otwiera się na mapie lokalnej", "GUI/font size": "stały rozmiar 16", "Post Processing/chain": "łańcuch .omwfx ustawiają tylko mody Lua (openmw.postprocessing), nie zapisana lista",
     "Sound/device": "domyślne urządzenie systemu",
     "Map/local map hud fog of war": "mgła mapy na HUD", "Cells/preload fast travel": "celów podróży nie wczytuje się z wyprzedzeniem",
-    "Input/camera y multiplier": "mnożnik osi Y", "Video/minimize on focus loss": "okno nie jest minimalizowane", "Video/antialiasing": "bez MSAA (0)",
+    
     "Video/contrast": "kontrast ekranu", "Video/gamma": "gamma ekranu",
-    "Groundcover/stomp mode": "deptanie roślin", "Groundcover/stomp intensity": "siła deptania", "Groundcover/point lighting": "światła punktowe na roślinach",
+    "Groundcover/point lighting": "światła punktowe na roślinach",
     "General/texture mag filter": "filtrowanie liniowe", "General/texture min filter": "filtrowanie liniowe", "General/texture mipmap": "wybór mipmap",
     "Shaders/antialias alpha test": "wygładzanie krawędzi alfa", "Shaders/adjust coverage for alpha test": "jw.",
-    "Terrain/vertex lod mod": "gęstość siatki dalekiego terenu", "Sound/doppler factor": "efekt Dopplera", "Sound/camera listener": "słuchacz w głowie postaci",
-    "Lua/lua debug": "dodatkowe sprawdzanie skryptów", "Lua/log memory usage": "dziennik pamięci Lua"}
+    "Terrain/vertex lod mod": "gęstość siatki dalekiego terenu", "Sound/doppler factor": "efekt Dopplera", "Lua/lua debug": "dodatkowe sprawdzanie skryptów", "Lua/log memory usage": "dziennik pamięci Lua"}
 # D – brak funkcji (w OpenMW domyślnie wyłączona)
-D = {f"Fog/{k}": "mgła dalekiego terenu z osobnymi zakresami" for k in ["use distant fog", "distant land fog start", "distant land fog end",
-    "distant underwater fog start", "distant underwater fog end", "distant interior fog start", "distant interior fog end"]}
-D |= {f"Shaders/{k}": "mapy normalnych i połysku z modów (część remastera graficznego)" for k in ["auto use object normal maps",
+D = {f"Shaders/{k}": "mapy normalnych i połysku z modów (część remastera graficznego)" for k in ["auto use object normal maps",
     "auto use object specular maps", "auto use terrain normal maps", "auto use terrain specular maps", "normal map pattern", "normal height map pattern",
     "specular map pattern", "terrain specular map pattern"]}
-D |= {"Shaders/soft particles": "miękkie cząsteczki", "Shaders/weather particle occlusion": "zasłanianie opadów",
+D |= {"Shaders/weather particle occlusion": "zasłanianie opadów",
     "Shaders/weather particle occlusion small feature culling pixel size": "jw.", "Sound/hrtf enable": "HRTF – Godot nie ma tej funkcji", "Sound/hrtf": "jw.",
     "Post Processing/auto exposure speed": "shadery .omwfx – automatyczna ekspozycja", "Post Processing/transparent postpass": "shadery .omwfx – głębia obiektów przezroczystych"}
 D |= {f"Input/{k}": "sterowanie żyroskopem" for k in ["enable gyroscope", "gyro horizontal axis", "gyro vertical axis", "gyro input threshold",
@@ -111,7 +107,7 @@ def classify(sec, key, src):
         return "A", "położenie i rozmiar okien"
     if k == "Camera/first person field of view" and "first_person_fov" in src:
         return "A", "`first_person_fov`"
-    if re.search(rf'(settings|_opt|opt)\b[^\n]*"{port}"', src):
+    if re.search(rf'(settings|_setting|_opt|opt)\b[^\n]*"{port}"', src):
         return "A", f"`{port}`"
     return None, port
 

@@ -383,6 +383,7 @@ static func _particles(n: Node, p: Dictionary, base_dir: String, by_name: Dictio
 		_setup_local(cp, n, holder)
 	else:
 		holder.add_child(cp)
+		cp.set_meta("mw_system", cp.get_path_to(n))   # układ koliderów (mw_particle_sim.gd)
 	cp.set_meta("mw_particles", true)
 	var em := timing(p)
 	em["emit_start"] = float(p.get("emit_start", 0.0))
@@ -409,22 +410,31 @@ static func local_space(n: Node) -> bool:
 static func _setup_local(cp: CPUParticles3D, n: Node, holder: Node) -> void:
 	cp.local_coords = true
 	var ext := cp.emission_box_extents if cp.emission_shape == CPUParticles3D.EMISSION_SHAPE_BOX else Vector3.ZERO
-	var pts := PackedVector3Array()
+	var directed := cp.emission_shape == CPUParticles3D.EMISSION_SHAPE_DIRECTED_POINTS
+	var pts := cp.emission_points if directed else PackedVector3Array()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(String(n.name))
-	for i in (64 if ext != Vector3.ZERO else 1):
+	for i in (0 if directed else 64 if ext != Vector3.ZERO else 1):
 		pts.append(Vector3(rng.randf_range(-ext.x, ext.x), rng.randf_range(-ext.y, ext.y), rng.randf_range(-ext.z, ext.z)))
 	cp.set_meta("mw_local_points", pts)
 	cp.set_meta("mw_local_dir", cp.direction)
 	cp.set_meta("mw_local_emitter", n.get_path_to(holder))
-	cp.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
+	if directed:
+		cp.set_meta("mw_local_normals", cp.emission_normals)
+	else:
+		if cp.has_meta("mw_local_normals"):
+			cp.remove_meta("mw_local_normals")
+		cp.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
 	var rel := _model_xform(n).affine_inverse() * _model_xform(holder)
 	var b := rel.basis.orthonormalized()
 	var first := PackedVector3Array()
 	for q in pts:
 		first.append(rel.origin + b * q)
 	cp.emission_points = first
-	cp.direction = (b * cp.direction).normalized() if cp.direction != Vector3.ZERO else cp.direction
+	if directed:
+		cp.emission_normals = Transform3D(b, Vector3.ZERO) * cp.emission_normals
+	else:
+		cp.direction = (b * cp.direction).normalized() if cp.direction != Vector3.ZERO else cp.direction
 
 ## overrideFx węzła cząsteczek `n` albo przodka (emiter może leżeć gdzie indziej – tekstura należy do cząsteczek):
 ## znacznik na CPUParticles3D pod emiterem, by MWVfx podmienił teksturę (overrideFirstRootTexture).
@@ -459,6 +469,35 @@ static func growfade_curve(grow: float, fade: float, life: float) -> Curve:
 			v *= minf(1.0, (1.0 - float(x)) / f)
 		c.add_point(Vector2(float(x), clampf(v, 0.0, 1.0)), 0.0, 0.0, Curve.TANGENT_LINEAR, Curve.TANGENT_LINEAR)
 	return c
+
+const SHOOT_POINTS := 512
+static var _shoot_cache := {}
+
+## [punkty, kierunki] dla ParticleShooter + BoxPlacer: ciąg Haltona (równe pokrycie rozkładu przy losowym wyborze punktu).
+static func shoot_set(vd: float, va: float, hd: float, ha: float, half: Vector3) -> Array:
+	var key := [snappedf(vd, 1e-4), snappedf(va, 1e-4), snappedf(hd, 1e-4), snappedf(ha, 1e-4), half.snappedf(1e-4)]
+	var known = _shoot_cache.get(key)
+	if known != null:
+		return known
+	var pts := PackedVector3Array()
+	var dirs := PackedVector3Array()
+	for i in SHOOT_POINTS:
+		var h := hd + ha * (2.0 * _halton(i + 1, 2) - 1.0)
+		var v := vd + va * (2.0 * _halton(i + 1, 3) - 1.0)
+		dirs.append(Vector3(sin(v) * cos(h), cos(v), -sin(v) * sin(h)))       # MW (x, y, z) → Godot (x, z, −y)
+		pts.append(Vector3(half.x * (2.0 * _halton(i + 1, 5) - 1.0), half.y * (2.0 * _halton(i + 1, 7) - 1.0), half.z * (2.0 * _halton(i + 1, 11) - 1.0)))
+	var out := [pts, dirs]
+	_shoot_cache[key] = out
+	return out
+
+static func _halton(i: int, b: int) -> float:
+	var f := 1.0
+	var r := 0.0
+	while i > 0:
+		f /= b
+		r += f * (i % b)
+		i /= b
+	return r
 
 static func configure_particles(cp: CPUParticles3D, p: Dictionary) -> void:
 	cp.amount = maxi(1, int(p.get("amount", 8)))
@@ -495,11 +534,28 @@ static func configure_particles(cp: CPUParticles3D, p: Dictionary) -> void:
 	cp.initial_velocity_max = sp + spr * 0.5
 	# BoxPlacer: zakres ±mEmitterDimensions / 2 (półwymiary prostopadłościanu = wymiary / 2)
 	var ext: Array = p.get("emission_box_extents", [0, 0, 0])
-	if ext[0] + ext[1] + ext[2] > 0.0:
+	var half := Vector3(ext[0], ext[1], ext[2]) * 0.5
+	var va := deg_to_rad(float(p.get("spread_deg", 0.0)))
+	var ha := deg_to_rad(float(p.get("horizontal_angle_deg", 0.0)))
+	var vd := acos(clampf(cp.direction.normalized().y, -1.0, 1.0)) if cp.direction != Vector3.ZERO else 0.0
+	if va > 0.001 or (ha > 0.001 and sin(vd) > 0.001):
+		# ParticleShooter::shoot: kąt od osi = vd ± va, azymut = hd ± ha – pierścień, stożek albo kula. CPUParticles3D ma
+		# tylko „kierunek ± spread” (z pierścienia robił jeden promień: lewitacja, iskry lawy i Sothy, para centurionów),
+		# więc kierunki są w normalnych punktów emisji (EMISSION_SHAPE_DIRECTED_POINTS: prędkość obrócona z osi z)
+		var s := shoot_set(vd, va, atan2(-cp.direction.z, cp.direction.x) if sin(vd) > 0.001 else 0.0, ha, half)
+		cp.emission_shape = CPUParticles3D.EMISSION_SHAPE_DIRECTED_POINTS
+		cp.emission_points = s[0]
+		cp.emission_normals = s[1]
+		cp.direction = Vector3(0, 0, 1)
+		cp.spread = 0.0
+	elif half != Vector3.ZERO:
 		cp.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-		cp.emission_box_extents = Vector3(ext[0], ext[1], ext[2]) * 0.5
+		cp.emission_box_extents = half
+	else:
+		cp.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINT
 	cp.gravity = Vector3.ZERO
 	var positional: Array = []
+	var ops: Array = []
 	var size: float = maxf(0.01, float(p.get("size", 0.1)))
 	var curve := Curve.new()
 	curve.add_point(Vector2(0, 1))
@@ -525,9 +581,16 @@ static func configure_particles(cp: CPUParticles3D, p: Dictionary) -> void:
 				# magic_cast_dst) cząsteczka miała pełny rozmiar przez pół życia zamiast maleć od narodzin.
 				curve = growfade_curve(float(m["grow"]), float(m["fade"]), life0 + lvar * 0.5)
 			"rotation":
-				cp.angular_velocity_min = rad_to_deg(float(m["speed"]))
-				cp.angular_velocity_max = rad_to_deg(float(m["speed"]))
+				pass                             # NiParticleRotation: handleParticlePrograms go nie używa („unused”)
+			"collider_plane", "collider_sphere", "bomb":
+				ops.append(m)                    # mw_particle_sim.gd
 	cp.scale_amount_curve = curve
+	if not ops.is_empty():
+		# ConstantRateCounter: liczba / (życie + los / 2) na sekundę albo birth rate
+		cp.set_meta("mw_ops", {"ops": ops, "life": life0, "life_random": lvar, "rate": float(p.get("emit_rate", 0.0)) if p.get("use_rate", false) and float(p.get("emit_rate", 0.0)) > 0.0
+			else float(p.get("amount", 8)) / maxf(life0 + lvar * 0.5, 0.001), "quota": maxi(1, int(p.get("amount", 8)))})
+	elif cp.has_meta("mw_ops"):
+		cp.remove_meta("mw_ops")
 	cp.set_meta("mw_gravity_positional", positional)   # NiGravity punktowe / z zanikiem – _positional_gravity()
 	var ck = p.get("color_keys")
 	if ck is Dictionary:
@@ -587,6 +650,8 @@ static func refresh_particles(root: Node) -> int:
 		if c.get_script() == null:
 			c.set_script(GRAVITY_SCRIPT)
 		configure_particles(c, p)
+		if not local:
+			c.set_meta("mw_system", c.get_path_to(n))
 		_gravity_to_local(c, n, n if local else holder)
 		if local:
 			if c.get_parent() != n:                  # sceny wypieczone przed układem lokalnym – pod węzeł systemu

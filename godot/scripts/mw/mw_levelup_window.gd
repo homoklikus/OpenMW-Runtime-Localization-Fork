@@ -164,17 +164,19 @@ func _build() -> void:
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
 	row.add_child(ok_button)
 	c.add_child(row)
-	# atrybuty: kolumny po ceil(8 / 2) = 4
+	# atrybuty: kolumny po ceil(n / 2); nadmiar (atrybuty z modów) przewijany jak AssignWidget (ScrollView)
 	widgets = []
-	var per_col := 4
-	for i in 8:
+	var n_attr: int = ui.attr_count()
+	var assign: Control = _assign if n_attr <= 8 else ui.scroll_view(_assign, 0, 0, 420, 84)
+	var per_col := ceili(n_attr / 2.0)
+	for i in n_attr:
 		var off: int = COLUMN_OFFSETS[i / per_col]
 		var r := i % per_col
-		var mult: Label = ui.label(_assign, off, 20 * r, 100, 20, "")
+		var mult: Label = ui.label(assign, off, 20 * r, 100, 20, "")
 		mult.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		var hb := Control.new()
 		hb.mouse_filter = Control.MOUSE_FILTER_PASS
-		ui.at(hb, _assign, off + 20, 20 * r, 200, 20)
+		ui.at(hb, assign, off + 20, 20 * r, 200, 20)
 		var b := Button.new()
 		b.name = "Attribute%d" % i
 		b.text = ui.attr_name(i)
@@ -195,6 +197,8 @@ func _build() -> void:
 		v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		hb.add_child(v)
 		widgets.append({"mult": mult, "button": b, "value": v, "hbox": hb})
+	if n_attr > 8:
+		ui.finish_canvas(assign, 20.0 * per_col)
 	coins = []
 	for i in MAX_COINS:
 		var ci := TextureRect.new()
@@ -264,9 +268,9 @@ func open() -> void:
 		d = String(fb.get("Level_Up_Default", ""))
 	_desc_text = d
 	var available := 0
-	for i in 8:
+	for i in widgets.size():
 		var w: Dictionary = widgets[i]
-		var base := float(st.attributes[i])
+		var base: float = character.base_attribute(st, i)
 		if base < 100.0:
 			(w.button as Button).disabled = false
 			available += 1
@@ -297,8 +301,8 @@ func close() -> void:
 ## setAttributeValues: baza (+ mnożnik dla wybranych), najwyżej 100.
 func _set_values() -> void:
 	var st := _st()
-	for i in 8:
-		var val := int(float(st.attributes[i]))
+	for i in widgets.size():
+		var val: int = int(character.base_attribute(st, i))
 		if i in spent:
 			val += character.levelup_multiplier(st, i)
 		(widgets[i].value as Label).text = str(mini(val, 100))

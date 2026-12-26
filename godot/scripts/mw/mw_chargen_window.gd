@@ -490,7 +490,7 @@ func _update_skills() -> void:
 	var y := 0.0
 	for b in race.get("skill_bonuses", []):
 		var si := int(b.get("skill", -1))
-		if si < 0 or si >= 27:
+		if si < 0 or si >= character.n_skills():
 			continue
 		ui.stat_row(skill_box, 0, y, 190, ui.skill_name(si), str(int(b.get("bonus", 0))), "normal",
 			main.tooltips.skill_tip(si) if main.get("tooltips") != null and main.tooltips != null else "")   # createSkillToolTip
@@ -793,8 +793,8 @@ func _spawn_review() -> void:
 	ui.box(c, 8, 224, 265, 156)
 	var at = ui.group(c, 8, 224, 265, 156)
 	var attrs := []
-	for i in 8:
-		var base := float(st.attributes[i])
+	for i in character.n_attrs():
+		var base := float(d.base_attributes[i])
 		var m := float(d.attributes[i])
 		attrs.append(int(m))
 		ui.stat_row(at, 8, 4 + 18 * i, 250, ui.attr_name(i), str(int(m)), _state(base, m),
@@ -807,7 +807,7 @@ func _spawn_review() -> void:
 	var major: Array = (cls.get("major_skills", []) as Array).map(func(x): return int(x))
 	var minor: Array = (cls.get("minor_skills", []) as Array).map(func(x): return int(x))
 	var misc := []
-	for i in 27:
+	for i in character.n_skills():
 		if not i in major and not i in minor:
 			misc.append(i)
 	var y := 0.0
@@ -823,7 +823,7 @@ func _spawn_review() -> void:
 		ui.label(sv, 0, y, 198, 18, ui.t(g[0], g[1]), "header")
 		y += 18.0
 		for si in g[2]:
-			var base2 := float(st.skills[si])
+			var base2 := float(d.base_skills[si])
 			var m2 := float(d.skills[si])
 			skills_out[si] = int(m2)
 			ui.label(sv, 10, y, 158, 18, ui.skill_name(si))

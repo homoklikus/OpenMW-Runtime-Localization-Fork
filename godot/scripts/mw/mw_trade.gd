@@ -95,7 +95,12 @@ func refused(service: String) -> bool:
 # --- ceny -------------------------------------------------------------------------------------------------
 
 func _npc_stats(a: Dictionary) -> Dictionary:
-	return main.script_host.npc_autocalc(a.rec) if a.npc else {"attributes": a.rec.get("attributes", []), "skills": []}
+	# getStat/getSkill … getModified: z czarami i stałymi zaklęciami ekwipunku
+	var f := _fighter(a)
+	return {"attributes": main.combat.attributes(f), "skills": main.combat._npc_skills(f) if a.npc else []}
+
+func _fighter(a: Dictionary) -> Dictionary:
+	return {"kind": "npc" if a.npc else "creature", "sid": String(a.sid), "base": String(a.get("base", "")), "rec": a.rec, "node": a.get("node")}
 
 func _npc_terms(a: Dictionary) -> Array:
 	var s := _npc_stats(a)
@@ -104,7 +109,7 @@ func _npc_terms(a: Dictionary) -> Array:
 	var merc := float(sk[SK_MERCANTILE]) if sk.size() > SK_MERCANTILE else 0.0
 	var luck := float(at[A_LUCK]) if at.size() > A_LUCK else 0.0
 	var pers := float(at[A_PERSONALITY]) if at.size() > A_PERSONALITY else 0.0
-	return [merc, luck, pers, float(_gmst("fFatigueBase", 1.25))]      # NPC z pełną kondycją (walka – osobno)
+	return [merc, luck, pers, main.combat.fatigue_term(_fighter(a))]
 
 func _pc_terms() -> Array:
 	var st: Dictionary = main.player_stats()
@@ -137,11 +142,24 @@ func item_value(id: String, effective := false) -> int:
 	var inv = main.interaction.inventory
 	var it: Dictionary = inv.item(id)
 	var v := float((it.get("rec", {}) as Dictionary).get("value", 0))
+	if it.has("soul") and String(it.kind) == "misc":
+		v = soul_value(id, int(v), String(it.soul))
 	if effective and not it.is_empty():
 		var mx: float = inv.max_charge(it.rec)
 		if mx > 0.0 and String(it.kind) in ["weapon", "armor", "lockpick", "probe", "repair"]:
 			v *= inv.item_charge(id) / mx
 	return int(v)
+
+## Miscellaneous::getValue: kamień z duszą – wartość × dusza; [Game] rebalance soul gem values – wzór z Morrowind Code Patch.
+func soul_value(id: String, value: int, soul: String) -> int:
+	var c: Dictionary = records.record("creature", soul)
+	if c.is_empty():
+		return value
+	var s := int(c.get("soul", 0))
+	if not bool(main.settings.get("rebalance_soul_gem_values", false)):
+		return value * s
+	var sv := int(0.0001 * pow(s, 3) + 2.0 * s)
+	return value + sv if main.interaction.inventory.base_id(id) == "misc_soulgem_azura" else sv
 
 func item_kind(id: String) -> String:
 	return String(main.interaction.inventory.item(id).get("kind", ""))
@@ -432,6 +450,8 @@ func offer(a: Dictionary, buy: Dictionary, sell: Dictionary, balance: int, roll 
 		dl._update_original_disposition()
 		dl.current_disp += delta
 		dl.set_base_disposition(a, dl.current_disp)
+		if bool(main.settings.get("barter_disposition_permanent", false)):
+			dl.permanent_change += delta
 	if not bool(h.ok):
 		return {"ok": false, "message": _dl().gmst_text("sNotifyMessage9", "The merchant refused your offer.")}
 	var inv = main.interaction.inventory
@@ -498,7 +518,12 @@ func buy_spell(a: Dictionary, id: String) -> bool:
 
 ## Trening: 3 najlepsze umiejętności trenera (kolejność rekordów SKIL przy remisie). [{skill, value, price}]
 func training_offers(a: Dictionary) -> Array:
+	# [Game] trainers training skills based on base skill (domyślnie nie: wartość z czarami i ekwipunkiem)
 	var sk: Array = _npc_stats(a).get("skills", [])
+	if bool(main.settings.get("trainers_base_skill", false)):
+		var fb := _fighter(a)
+		var S = main.scripts.stats()
+		sk = range(main.character.n_skills()).map(func(i): return S.base_value(fb, "skills", i))
 	var best := []
 	for i in sk.size():
 		best.append([i, float(sk[i])])
@@ -506,7 +531,7 @@ func training_offers(a: Dictionary) -> Array:
 	var st: Dictionary = main.player_stats()
 	var out := []
 	for e in best.slice(0, 3):
-		var base := maxi(1, int(float(st.skills[int(e[0])]) * int(_gmst("iTrainingMod", 10))))
+		var base := maxi(1, int(main.character.base_skill(st, int(e[0])) * int(_gmst("iTrainingMod", 10))))
 		out.append({"skill": int(e[0]), "value": float(e[1]), "price": barter_offer(a, base, true)})
 	return out
 
@@ -518,11 +543,11 @@ func train(a: Dictionary, skill: int) -> Dictionary:
 			continue
 		if int(o.price) > player_gold():
 			return {"ok": false, "message": ""}
-		if float(o.value) <= float(st.skills[skill]):
+		if float(o.value) <= main.character.base_skill(st, skill):
 			return {"ok": false, "message": _dl().gmst_text("sServiceTrainingWords", "I cannot teach you anything more.")}
 		var srec: Dictionary = records.record("skill", String(main.character.skill_names()[skill]))
 		var attr := int(srec.get("attribute", -1))
-		if attr >= 0 and float(st.skills[skill]) >= float(main.character.derived(st).attributes[attr]):
+		if attr >= 0 and main.character.base_skill(st, skill) >= float(main.character.derived(st).attributes[attr]):
 			return {"ok": false, "message": _dl().gmst_text("sNotifyMessage17", "Your governing attribute is too low.")}
 		main.skill_level_up_source(st, skill, "trainer")
 		main.interaction.inventory.remove("player", {}, "gold_001", int(o.price))

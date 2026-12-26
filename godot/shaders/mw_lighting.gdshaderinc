@@ -183,3 +183,47 @@ float mw_behind_water(vec3 vpos, vec4 cam) {
 	float b = (c * (g + c) - 1.0) / (c * (g - c) + 1.0);
 	return 1.0 - clamp(0.5 * a * a * (1.0 + b * b), 0.0, 1.0);
 }
+
+// lib/particle/soft.glsl (OpenMW 0.52): zanik cząsteczki przy nieprzezroczystej geometrii i tafli wody. v – punkt w układzie
+// kamery, depth – głębokość sceny (bufor odwrócony), size – rozmiar cząsteczki (m).
+float mw_soft_fade(vec3 v, float depth, mat4 inv_proj, mat4 inv_view, float size, bool reflection) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	depth = depth * 2.0 - 1.0;                      // OpenGL: z NDC w −1…1
+#endif
+	vec4 sp = inv_proj * vec4(0.0, 0.0, depth, 1.0);
+	float delta = v.z - sp.z / sp.w;
+	float fade = 0.845 * pow(clamp(delta / max(size * 0.33, 1e-4), 0.0, 1.0), 1.3);
+	if (mw_water.y > 0.5 && !reflection) {
+		float side = inv_view[3].y >= mw_water.x ? 1.0 : -1.0;
+		fade *= smoothstep(0.0, max(size, 0.001), side * ((inv_view * vec4(v, 1.0)).y - mw_water.x));
+	}
+	return fade;
+}
+
+// groundcover.vert (OpenMW 0.52): kołysanie na wietrze i rozchylanie traw pod nogami gracza.
+// mw_grass – położenie gracza (jednostki MW: x, y, z), wiatr; mw_grass_opts – czas (s), zasięg i przesunięcie rozchylania
+// (0 – wyłączone), 1 – zależnie od wysokości.
+global uniform vec4 mw_grass;
+global uniform vec4 mw_grass_opts;
+vec3 mw_groundcover_displace(vec3 v, mat4 model) {
+	const float U = 69.99125;                       // jednostek MW na metr (MWCoords.UNITS_PER_METER)
+	vec3 g = (model * vec4(v, 1.0)).xyz * U;
+	vec3 wp = vec3(g.x, -g.z, g.y);
+	float h = v.y * U;
+	vec2 displace = vec2(2.0 * mw_grass.w + 0.1);
+	float w = length(vec3(mw_grass.w, mw_grass.w, 1.0));
+	float t = mw_grass_opts.x;
+	vec2 harm = (1.0 - 0.10 * w) * sin(t + wp.xy / 1100.0) + (1.0 - 0.04 * w) * cos(2.0 * t + wp.xy / 750.0)
+		+ (1.0 + 0.14 * w) * sin(3.0 * t + wp.xy / 500.0) + (1.0 + 0.28 * w) * sin(5.0 * t + wp.xy / 200.0);
+	vec2 stomp = vec2(0.0);
+	vec2 rel = wp.xy - mw_grass.xy;
+	float d = length(rel);
+	if (d < mw_grass_opts.y && d > 0.0) {
+		stomp = (mw_grass_opts.z / d - mw_grass_opts.z / mw_grass_opts.y) * rel;
+		if (mw_grass_opts.w > 0.5)
+			stomp *= clamp((wp.z - mw_grass.z) / max(h, 1e-3), 0.0, 1.0);
+	}
+	vec2 off = clamp(0.02 * h, 0.0, 1.0) * (harm * displace + stomp) / U;
+	mat3 m = mat3(model);
+	return v + transpose(m) * vec3(off.x, 0.0, -off.y) / max(dot(m[0], m[0]), 1e-12);
+}

@@ -1,0 +1,12 @@
+{
+ "name": "customstats",
+ "description": "OpenMW 0.52: nowe atrybuty i umiejętności z openmw.content (LOAD): rekordy, rasy, klasy, statystyki NPC, stworzeń i gracza, czary, rozwój umiejętności.",
+ "probe": "customstats_global.lua",
+ "probe_load": "customstats_load.lua",
+ "probe_player": "customstats_player.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": [
+  "SCRIPT ERROR"
+ ]
+}

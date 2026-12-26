@@ -206,10 +206,8 @@ func refresh() -> void:
 			gold_label.text = "%s %d" % [_t("sGold", "Gold:"), pg]
 		"training":
 			title.text = "%s – %s" % [_t("sServiceTrainingTitle", "Training"), main.dialogue.actor_name(actor)]
-			var names: Array = main.character.skill_names()
 			for o in trade.training_offers(actor):
-				var sid := String(names[int(o.skill)])
-				left.add_item("%s – %d" % [_t("sSkill" + sid.capitalize().replace(" ", ""), sid), int(o.price)])
+				left.add_item("%s – %d" % [main.tooltips._skill_name(int(o.skill)), int(o.price)])
 				left.set_item_disabled(left.item_count - 1, int(o.price) > pg)
 				_left_ids.append(int(o.skill))
 			basket_label.text = "Training takes 2 hours."

@@ -264,6 +264,22 @@ func _night_eye_add() -> Color:
 ## Mgła (FogManager::configure → fog.glsl): kolor i zakres w m. Kolor wyświetlany jak dotąd w porcie
 ## (wewnętrznie srgb_to_linear, na ekranie x^(1/2,2) – LUT apply_gamma_space). Efekt kompozytora i woda mieszają
 ## w przestrzeni wyświetlanej; bez RenderingDevice – mgła środowiska Godota (liniowo, przybliżenie).
+## [Fog] use distant fog: osobne zakresy mgły (FogManager::configure). Wartości w jednostkach MW; {} – wyłączone.
+var distant_fog := {}
+
+func _distant_range(kind: String, density := 0.0) -> Vector2:
+	var u := MWCoords.UNITS_PER_METER
+	var a := float(distant_fog.get(kind + "_start", 0.0)) / u
+	var b := float(distant_fog.get(kind + "_end", 0.0)) / u
+	if kind == "interior":
+		var d := maxf(0.2, density)
+		return Vector2(b * (1.0 - d) + a * d, b)
+	if kind == "land":
+		var f := float(wm.result.get("dl_fog_factor", 1.0))
+		var o := float(wm.result.get("dl_fog_offset", 0.0))
+		return Vector2(f * (a - o * b), f * (1.0 - o) * b)
+	return Vector2(a, b)
+
 func set_fog(color: Color, begin: float, end: float) -> void:
 	fog_color_mw = color
 	env.fog_light_color = gamma_color(color)
@@ -529,7 +545,10 @@ func apply() -> void:
 	env.background_mode = Environment.BG_SKY if sky_enabled else Environment.BG_COLOR
 	env.background_color = gamma_color(r.fog)
 	var depth: float = r.fog_depth
-	if depth <= 0.0:
+	if not distant_fog.is_empty():
+		var lr := _distant_range("land")
+		set_fog(r.fog, lr.x, lr.y)
+	elif depth <= 0.0:
 		set_fog(r.fog, 0.0, 1e6)
 	else:
 		set_fog(r.fog, fog_distance * (1.0 - depth), fog_distance)
@@ -870,6 +889,20 @@ func set_water(level: float) -> void:
 		fog_fx.water_on = on
 		fog_fx.water_ambient = st.z
 
+## [Groundcover] stomp mode / stomp intensity: [zasięg, przesunięcie] w jednostkach MW (groundcover.vert).
+const STOMP := [[50.0, 20.0], [80.0, 40.0], [150.0, 60.0]]
+var stomp_mode := 2
+var stomp_intensity := 1
+var _grass_time := 0.0
+
+## Kołysanie i rozchylanie traw (mw_groundcover_displace): położenie stóp gracza, wiatr pogody (getBaseWindSpeed), czas.
+func set_grass(feet: Vector3, dt: float) -> void:
+	_grass_time = fmod(_grass_time + dt, 20.0 * PI)          # okres wspólny składowych (1, 2, 3, 5)
+	var p := MWCoords.godot_to_mw(feet)
+	var s: Array = STOMP[clampi(stomp_intensity, 0, 2)] if stomp_mode > 0 else [0.0, 0.0]
+	RenderingServer.global_shader_parameter_set("mw_grass", Vector4(p.x, p.y, p.z, float(wm.result.get("base_wind_speed", 0.0)) if not interior else 0.0))
+	RenderingServer.global_shader_parameter_set("mw_grass_opts", Vector4(_grass_time, s[0], s[1], 1.0 if stomp_mode == 2 else 0.0))
+
 func set_underwater(on: bool) -> void:
 	if on == underwater:
 		return
@@ -887,7 +920,7 @@ func _apply_underwater() -> void:
 	var fc := fog_color_mw
 	var f := wm.num("Water_UnderwaterIndoorFog", 3.0) if interior else wm.underwater_fog(game_hour)
 	var d := minf(fog_distance, 7168.0 / MWCoords.UNITS_PER_METER)
-	set_fog(Color(uc.r * w + fc.r * (1.0 - w), uc.g * w + fc.g * (1.0 - w), uc.b * w + fc.b * (1.0 - w)), d * (1.0 - f), d)
+	set_fog(Color(uc.r * w + fc.r * (1.0 - w), uc.g * w + fc.g * (1.0 - w), uc.b * w + fc.b * (1.0 - w)), _distant_range("underwater").x if not distant_fog.is_empty() else d * (1.0 - f), _distant_range("underwater").y if not distant_fog.is_empty() else d)
 	if interior:
 		env.background_color = gamma_color(fog_color_mw)
 
@@ -895,7 +928,9 @@ func _apply_underwater() -> void:
 ## mTransitionFactor) – zapis gry.
 func weather_state() -> Dictionary:
 	return {"name": weather, "region": region, "current": wm.current, "next": wm.next_w, "queued": wm.queued,
-		"transition": wm.transition, "update_time": wm.update_time, "change_index": wm.change_index}
+		"transition": wm.transition, "update_time": wm.update_time, "change_index": wm.change_index,
+		# 0.52 (format zapisu 41): pogody z identyfikatorem – numer dodanej skryptem zależy od zestawu modów
+		"ids": [wm.record_id(wm.current), wm.record_id(wm.next_w), wm.record_id(wm.queued)]}
 
 ## WeatherManager::readRecord: stan pogody z zapisu bez nowego przejścia. Zapis bez stanu pogody (sprzed tej
 ## zmiany) – pogoda regionu od razu (jak początek gry), nie przejście od pogody poprzedniej sesji.
@@ -909,9 +944,18 @@ func restore_weather(st: Dictionary, region_id: String) -> void:
 		return
 	weather = String(st.get("name", "clear"))
 	region = String(st.get("region", region_id))
-	wm.current = clampi(int(st.get("current", wm.idx(weather))), 0, 9)
-	wm.next_w = int(st.get("next", -1))
-	wm.queued = int(st.get("queued", -1))
+	var ids: Array = st.get("ids", [])
+	var ix := func(i: int, key: String, def: int) -> int:
+		if i < ids.size() and not String(ids[i]).is_empty():
+			return wm.index_of_record(String(ids[i]))      # −1 – pogody już nie ma
+		var v := int(st.get(key, def))
+		return v if v < 10 else -1
+	wm.current = ix.call(0, "current", wm.idx(weather))
+	if wm.current < 0:
+		wm.current = 0                                     # nieznana pogoda (wyłączony mod) – bezchmurnie
+		weather = "clear"
+	wm.next_w = ix.call(1, "next", -1)
+	wm.queued = ix.call(2, "queued", -1)
 	wm.transition = float(st.get("transition", 0.0))
 	wm.update_time = float(st.get("update_time", wm.update_time))
 	wm.change_index = int(st.get("change_index", 0))
@@ -1008,7 +1052,10 @@ func set_interior(cell: Dictionary) -> void:
 		sun.look_at_from_position(Vector3.ZERO, INTERIOR_SUN_DIR, Vector3.UP)
 		env.ambient_light_energy = 1.0
 		var dens := clampf(float(a.get("fog_density", 0.0)), 0.0, 1.0)
-		if dens <= 0.0:
+		if not distant_fog.is_empty():
+			var ir := _distant_range("interior", dens)
+			set_fog(fog_c, ir.x, ir.y)
+		elif dens <= 0.0:
 			set_fog(fog_c, 0.0, 1e6)
 		else:
 			set_fog(fog_c, fog_distance * (1.0 - dens), fog_distance)

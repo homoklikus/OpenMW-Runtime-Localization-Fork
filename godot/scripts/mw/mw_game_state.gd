@@ -30,7 +30,7 @@ signal ref_changed(sid: String)
 
 const FORMAT := "mwgodot-save"
 const VERSION := 5
-const KNOWN := ["format", "version", "header", "refs", "globals", "time", "player", "dyn_next", "inventories",
+const KNOWN := ["format", "version", "header", "refs", "globals", "time", "player", "dyn_next", "stat_ids", "inventories",
 	"dynamic", "seed", "scripts", "journal", "dialogue", "actors", "created", "created_next", "lua", "respawn"]
 
 var refs := {}
@@ -49,6 +49,7 @@ var created := {}                 # etap 7d: rekordy utworzone w grze (mw_magic.
 var created_next := 1
 var extra := {}
 var respawn := {}                 # odradzanie: odnowienie komórek, stworzenia z list, losowania (mw_respawn.gd)
+var stat_ids := {}                # dodane atrybuty i umiejętności (openmw.content) w kolejności indeksów – mw_stat_ids.gd
 var save_override := {}           # GameObject:setSaveState (0.52): sid → true (zapisuj) | skrót stanu pominiętego w zapisie
 var lua := {}                     # etap 11B: stan skryptów Lua (mw_lua_host.gd: kontenery, zdarzenia, obiekty Lua)
 
@@ -364,6 +365,8 @@ func to_dict(header: Dictionary) -> Dictionary:
 				d[k].erase(sid)
 	if not respawn.is_empty():
 		d["respawn"] = respawn
+	if not stat_ids.is_empty():
+		d["stat_ids"] = stat_ids
 	return d
 
 ## Wczytuje słownik zapisu (po migracji). Zwraca listę ostrzeżeń (pusta = zgodny).
@@ -390,6 +393,7 @@ func from_dict(d: Dictionary) -> Array:
 	created_next = int(d.get("created_next", 1))
 	lua = (d.get("lua", {}) as Dictionary).duplicate(true)
 	respawn = (d.get("respawn", {}) as Dictionary).duplicate(true)
+	stat_ids = (d.get("stat_ids", {}) as Dictionary).duplicate(true)
 	extra = {}
 	for k in d:
 		if not k in KNOWN:

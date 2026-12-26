@@ -659,7 +659,8 @@ func move360_controls(a: CharacterBody3D, dt: float) -> void:
 func _update_listener() -> void:
 	if listener == null:
 		return
-	if mode == "first":
+	# [Sound] camera listener: słuchacz zawsze w kamerze
+	if mode == "first" or (main != null and bool(main.settings.get("camera_listener", false))):
 		if listener.is_current():
 			listener.clear_current()
 		return

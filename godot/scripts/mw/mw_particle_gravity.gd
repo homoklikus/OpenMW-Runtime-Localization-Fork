@@ -11,6 +11,8 @@ extends CPUParticles3D
 func _ready() -> void:
 	set_notify_transform(true)
 	_update_gravity()
+	if has_meta("mw_ops") and not Engine.is_editor_hint():
+		add_child(preload("res://scripts/mw/mw_particle_sim.gd").new(), false, Node.INTERNAL_MODE_BACK)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSFORM_CHANGED:
@@ -32,11 +34,10 @@ func _update_local() -> void:
 	var rel := global_transform.affine_inverse() * _em.global_transform
 	var b := rel.basis.orthonormalized()
 	var pts: PackedVector3Array = get_meta("mw_local_points", PackedVector3Array([Vector3.ZERO]))
-	var out := PackedVector3Array()
-	out.resize(pts.size())
-	for i in pts.size():
-		out[i] = rel.origin + b * pts[i]
-	emission_points = out
+	emission_points = Transform3D(b, rel.origin) * pts
+	if has_meta("mw_local_normals"):          # kierunki pierścienia/stożka (MWControllers.shoot_set)
+		emission_normals = Transform3D(b, Vector3.ZERO) * (get_meta("mw_local_normals") as PackedVector3Array)
+		return
 	var d0: Vector3 = get_meta("mw_local_dir", Vector3.UP)
 	if d0 != Vector3.ZERO:
 		direction = (b * d0).normalized()

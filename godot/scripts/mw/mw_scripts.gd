@@ -49,6 +49,10 @@ func _init(records_source, game_state, game_main, world_db) -> void:
 	state = game_state
 	game = game_main
 	db = world_db
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--mws-compile="):
+			var v := int(a.get_slice("=", 1))
+			compile_after = v if v > 0 else 0x7fffffff
 
 # --- dane --------------------------------------------------------------------------------------------------
 
@@ -325,7 +329,37 @@ func run(c: Ctx) -> void:
 		return
 	if not _refs_known(c.scr, sc):
 		return
+	var p = _prog.get(c.scr)
+	if not (p is Array and is_same(p[0], sc)):
+		p = [sc, null, 0]
+		_prog[c.scr] = p
+	if p[1] != null:
+		p[1].run(c)
+		return
+	p[2] += 1
+	if int(p[2]) >= compile_after and _compiled_frame != frame:
+		_compiled_frame = frame if compile_after > 1 else -1     # najwyżej jeden skrypt na klatkę (bez zacięć)
+		p[1] = Compile.build(self, c.scr, sc)
+		if p[1] == null:
+			p[2] = -0x3fffffff
+			print("MWGODOT_SCRIPT_COMPILE ", c.scr, " – zostaje interpreter")
 	_exec(sc.get("body", []), c)
+
+## Skrypty wykonywane co klatkę: po tylu przebiegach interpretera tłumaczone na GDScript (mw_script_compile.gd);
+## --mws-compile=1 – od razu (testy), 0 – nigdy.
+const Compile := preload("res://scripts/mw/mw_script_compile.gd")
+var compile_after := 90
+var _prog := {}                        # id skryptu → [rekord, obiekt z run(c) | null, liczba przebiegów]
+var _compiled_frame := -1
+
+func _loop_limit(c: Ctx) -> void:
+	_err("%s: pętla while przerwana po %d obiegach" % [c.scr, MAX_LOOP])
+
+func _callk(st: Array, c: Ctx) -> void:
+	_call(st[1], String(st[2]), st[3], c)
+
+static func _div(a: float, b: float) -> float:
+	return a / b if b != 0.0 else 0.0
 
 ## Compiler::LineParser/ExprParser: „obiekt->…” z identyfikatorem spoza danych gry (CompilerContext::isId) – błąd
 ## kompilacji całego skryptu („Unexpected name”), skrypt się nie wykonuje. Sprawdzane raz na skrypt (zależy od
@@ -2109,16 +2143,16 @@ func set_werewolf(f: Dictionary, on: bool) -> void:
 	var mult := float(m.character._gmst("fwerewolfhealth", 1.5))
 	if on:
 		var saved := {"attributes": [], "skills": []}
-		for i in 8:
+		for i in S._kind_size("attributes"):
 			saved.attributes.append(S.modified_value(f, "attributes", i))
-		for i in 27:
+		for i in S._kind_size("skills"):
 			saved.skills.append(S.modified_value(f, "skills", i))
 		st["werewolf_saved"] = saved
 		S.set_health_plain(f, S.dyn_base(f, 0) * mult)
-		for i in 8:
+		for i in S._kind_size("attributes"):
 			S.reset_to_base(f, "attributes", i)
 			S.set_modifier(f, "attributes", i, _werewolf_value("attributes", i) - S.base_value(f, "attributes", i))
-		for i in 27:
+		for i in S._kind_size("skills"):
 			if i == 20:
 				continue                        # akrobatyka – SetWerewolfAcrobatics
 			S.reset_to_base(f, "skills", i)
@@ -2126,11 +2160,11 @@ func set_werewolf(f: Dictionary, on: bool) -> void:
 	else:
 		var sv: Dictionary = st.get("werewolf_saved", {})
 		S.set_health_plain(f, S.dyn_base(f, 0) / mult)
-		for i in 27:
+		for i in S._kind_size("skills"):
 			S.clear_damage(f, "skills", i)
 			if i < (sv.get("skills", []) as Array).size():
 				S.set_modifier(f, "skills", i, float(sv.skills[i]) - S.base_value(f, "skills", i))
-		for i in 8:
+		for i in S._kind_size("attributes"):
 			S.clear_damage(f, "attributes", i)
 			if i < (sv.get("attributes", []) as Array).size():
 				S.set_modifier(f, "attributes", i, float(sv.attributes[i]) - S.base_value(f, "attributes", i))

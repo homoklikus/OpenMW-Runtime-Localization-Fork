@@ -122,6 +122,7 @@ run_gd test_swim_exit.gd
 run_gd test_navmesh.gd
 run_gd test_controllers.gd --data="$OUT"
 run_gd test_nif_nodes.gd --data="$OUT"
+run_gd test_particle_sim.gd --data="$OUT"
 run_gd test_cloud_dome.gd
 run_gd test_light_controller.gd
 run_gd test_particles_space.gd
@@ -234,6 +235,8 @@ run_gd test_save_mod_cycle.gd --data="$WORK/actors_nomod_out" --project="$WORK/p
 run_gd test_save_mod_cycle.gd --data="$WORK/actors_out" --project="$WORK/project_cycle3" --saves="$WORK/saves_cycle" --phase=3 --pos=2000,2300,900
 run_gd test_small_feature_cull.gd --data="$WORK/actors_out" --project="$WORK/project_sfc" --pos=2000,2300,900
 run_gd test_mwscript_functions.gd --data="$WORK/actors_out" --project="$WORK/project_mwscript_fn" --pos=2300,2400,900
+run_gd test_mwscript_functions.gd --data="$WORK/actors_out" --project="$WORK/project_mwscript_fnc" --mws-compile=1 --pos=2300,2400,900
+run_gd test_script_compile.gd --data="$WORK/actors_out" --project="$WORK/project_script_compile" --pos=2300,2400,900 --rounds=40
 run_gd test_dialogue.gd --data="$WORK/actors_out" --project="$WORK/project_dialogue" --pos=2300,2400,900
 run_gd test_progress.gd --data="$WORK/actors_out" --project="$WORK/project_progress" --pos=2300,2400,900 --scripts=0
 run_gd test_trade.gd --data="$WORK/actors_out" --project="$WORK/project_trade" --pos=2300,2400,900 --scripts=0
@@ -311,6 +314,8 @@ run_gd test_anim_sounds.gd --data="$WORK/actors_out" --project="$WORK/project_an
 if ls "$ROOT/godot/bin/"libmw_native* >/dev/null 2>&1; then
   run_gd test_gdextension.gd
 run_gd test_engine_settings.gd
+run_gd test_shader_pin.gd
+run_gd test_settings052.gd --data="$WORK/actors_out" --project="$WORK/project_settings052" --pos=2300,2400,900 --scripts=0
 else
   echo "(GDExtension niezbudowane – pominięto; patrz docs/DEBIAN13.md)"
 fi
@@ -393,6 +398,9 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
   LCT="$ROOT/godot/tests/data/lua_content"
   run_gd test_lua_content.gd --data="$WORK/lua_out" --project="$WORK/project_lua_content" --saves="$WORK/lua_content_saves" \
     --pos=2300,2400,900 --lua-builtin=1 --lua-data="$LCT" --lua-scripts="$LCT/mwgcontent.omwscripts"
+  LST="$ROOT/godot/tests/data/lua_stats"       # atrybuty, umiejętności i pogody z openmw.content (0.52)
+  run_gd test_lua_stats.gd --data="$WORK/lua_out" --project="$WORK/project_lua_stats" --saves="$WORK/lua_stats_saves" \
+    --pos=2300,2400,900 --lua-builtin=1 --lua-data="$LST" --lua-scripts="$LST/mwgstats.omwscripts"
   # blok D: post-processing (.omwfx na kompozytorze) – wymaga RenderingDevice (Vulkan; w chmurze lavapipe na Xvfb)
   PXV=(); [[ -z "${DISPLAY:-}" ]] && command -v xvfb-run >/dev/null && PXV=(xvfb-run -a -s "-screen 0 1280x720x24")
   if [[ -z "${DISPLAY:-}" && ${#PXV[@]} -eq 0 ]]; then
@@ -479,6 +487,7 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
     lua_cmp coreapi 108 "core.magic, contentFiles, GameObject, Cell, Inventory, world, types: funkcje i komunikaty błędów"
     lua_cmp localapi 109 "ambient, animation, debug, input, nearby, postprocessing, self, ui"
     lua_cmp content 110 "openmw.content (LOAD): magazyny rekordów, GMST, zmienne globalne, własne efekty magiczne"
+    lua_cmp customstats 111 "nowe atrybuty i umiejętności z openmw.content; zdolności zmieniające bazę statystyk"
     lua_cmp menu 111 "openmw.menu: zapisy, stany gry, zdarzenia"
     lua_cmp reload 112 "debug.reloadLua: onSave/onLoad, magazyn, timery"
     command -v xdotool >/dev/null && lua_cmp inputev 113 "zdarzenia klawiatury i myszy, ui.MouseEvent (xdotool na ekranie Xvfb)"
@@ -659,6 +668,10 @@ if [[ $RENDER == 1 ]]; then
     > "$WORK/lit_render_gamma.log" 2>&1 \
     || { grep -E "FAIL|ERROR" "$WORK/lit_render_gamma.log" | head; echo "render_lit --gamma: BŁĄD"; exit 1; }
   grep RESULT "$WORK/lit_render_gamma.log" | cut -c1-300; pass "render_lit.gd --gamma"
+  eval $XV "$GODOT" --path "$ROOT/godot" --resolution 640x360 -s res://tests/render_grass.gd \
+    > "$WORK/grass_render.log" 2>&1 \
+    || { grep -E "FAIL|ERROR" "$WORK/grass_render.log" | head; echo "render_grass: BŁĄD"; exit 1; }
+  grep RESULT "$WORK/grass_render.log" | cut -c1-300; pass "render_grass.gd"
   eval $XV "$GODOT" --path "$ROOT/godot" --resolution 128x128 -s res://tests/render_gamma.gd \
     > "$WORK/gamma_render.log" 2>&1 \
     || { grep -E "FAIL|ERROR" "$WORK/gamma_render.log" | head; echo "render_gamma: BŁĄD"; exit 1; }

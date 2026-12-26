@@ -222,18 +222,17 @@ func call_op(op: String, args: Array) -> Variant:
 
 const FX_ATTR_IDX := [17, 22, 74, 79, 85]
 const FX_SKILL_IDX := [21, 26, 78, 83, 89]
-const ATTR_NAMES := ["strength", "intelligence", "willpower", "agility", "speed", "endurance", "personality", "luck"]
 
 func _fx_key(idx: int, arg) -> String:
 	if arg == null:
 		return str(idx)
-	var names: Array = ATTR_NAMES if idx in FX_ATTR_IDX else (main.character.skill_names() as Array).map(func(x): return String(x).to_lower())
+	var names: Array = attribute_ids() if idx in FX_ATTR_IDX else (main.character.skill_names() as Array).map(func(x): return String(x).to_lower())
 	var i := names.find(String(arg).to_lower())
 	return "%d:%d" % [idx, i] if i >= 0 else ""
 
 func _fx_arg_name(idx: int, i: int) -> Variant:
 	if idx in FX_ATTR_IDX:
-		return ATTR_NAMES[i] if i >= 0 and i < ATTR_NAMES.size() else null
+		return attribute_ids()[i] if i >= 0 and i < attribute_ids().size() else null
 	var names: Array = main.character.skill_names()
 	return String(names[i]).to_lower() if i >= 0 and i < names.size() else null
 
@@ -1124,10 +1123,11 @@ func _stats_op(op: String, args: Array) -> Variant:
 			if by.is_empty():
 				return null
 			if kind == "attribute":
-				return {"id": id, "name": by.name, "description": by.description, "icon": _icon(by.icon), "werewolfValue": by.werewolf_value}
+				return {"id": id, "name": by.name, "description": by.description, "icon": _icon(by.icon), "werewolfValue": by.werewolf_value,
+					"_shown": by.shown}
 			var attrs := attribute_ids()
 			var ai := int(by.attribute)
-			var o := {"id": id, "name": by.name, "description": by.description, "werewolfValue": by.werewolf_value,
+			var o := {"id": id, "_shown": by.shown, "name": by.name, "description": by.description, "werewolfValue": by.werewolf_value,
 				"specialization": SPECIALIZATIONS[clampi(int(by.specialization), 0, 2)], "icon": _icon(by.icon),
 				"attribute": String(attrs[ai]) if ai >= 0 and ai < attrs.size() else "",
 				"skillGain": (by.use_values as Array).map(func(v): return float(v))}
@@ -1175,7 +1175,7 @@ func _player_stat(kind: String, index, prop: String) -> Variant:
 			var i := attribute_ids().find(String(index))
 			if i < 0:
 				return null
-			var base := float(st.attributes[i])
+			var base := float(d.base_attributes[i])
 			var dmg := _damage(st, "attributes", i)
 			match prop:
 				"base": return base
@@ -1185,7 +1185,7 @@ func _player_stat(kind: String, index, prop: String) -> Variant:
 			var i := skill_ids().find(String(index))
 			if i < 0:
 				return null
-			var base := float(st.skills[i])
+			var base := float(d.base_skills[i])
 			var dmg := _damage(st, "skills", i)
 			match prop:
 				"base": return base
@@ -1413,11 +1413,11 @@ func _set_npc_stat(f: Dictionary, stx, sid: String, kind: String, index, prop: S
 			if i < 0 or (kind == "skill" and String(f.kind) != "npc"):
 				return
 			var key2 := "attributes" if kind == "attribute" else "skills"
-			var n2 := 8 if kind == "attribute" else 27
+			var n2: int = stx._kind_size(key2)
 			var v2 := float(value)
 			match prop:
 				"base":
-					stx._base_array(f, key2)[i] = v2               # AttributeValue::setBase(v) – modyfikator zostaje
+					stx._base_array(f, key2)[i] = v2 - stx.ability_part(f, key2, i)               # AttributeValue::setBase(v) – modyfikator zostaje
 				"modifier":
 					# AttributeValue::setModifier: ujemny modyfikator staje się ubytkiem
 					var adj: Array = stx._arr(h, ["mod_adjust", key2], n2)
@@ -1431,7 +1431,7 @@ func _set_npc_stat(f: Dictionary, stx, sid: String, kind: String, index, prop: S
 				"damage":
 					stx._arr(h, ["magic_damage", key2], n2)[i] = v2   # restore(getDamage()); damage(v)
 				"progress":
-					var pr: Array = stx._arr(h, ["skill_progress"], 27)
+					var pr: Array = stx._arr(h, ["skill_progress"], n2)
 					pr[i] = v2
 			stx._after_attribute_change(f, key2, i)
 		"ai":
@@ -1499,7 +1499,7 @@ func _set_player_stat(st: Dictionary, kind: String, index, prop: String, value) 
 					if kind == "skill":
 						ch.set_skill_base(st, i, float(value))
 					else:
-						st[key][i] = ch.f32(float(value))
+						st[key][i] = ch.f32(float(value) - ch.ability_attribute(st, i))
 				"damage":
 					if not st.get("magic_damage") is Dictionary:
 						st["magic_damage"] = {}
@@ -1516,7 +1516,7 @@ func _set_player_stat(st: Dictionary, kind: String, index, prop: String, value) 
 					var adj: Array = st.mod_adjust.get(key, [])
 					while adj.size() < ids.size():
 						adj.append(0.0)
-					var cur_mod := float(d[key][i]) - float(st[key][i]) + _damage(st, key, i)
+					var cur_mod := float(d[key][i]) - float(d["base_" + key][i]) + _damage(st, key, i)
 					adj[i] = float(adj[i]) + float(value) - cur_mod
 					st.mod_adjust[key] = adj
 				"progress":
@@ -3006,6 +3006,34 @@ func _active_token(f: Dictionary, sid: String) -> Variant:
 	_act_next += 1
 	_act_tok[sid] = [fx, eset.duplicate() if eset is Dictionary else eset, av.torches, fight, _act_next]
 	return _act_next
+
+## api.lua activeTokens: numery list działających czarów podanych aktorów (bez tych, których lista zmienia się co klatkę).
+func active_tokens(ids: Array) -> Dictionary:
+	var out := {}
+	var fr := Engine.get_process_frames()
+	var i := 0
+	for id in ids:
+		i += 1
+		if out.has(id):
+			continue
+		var sid := String(host._resolve_arg(id)) if String(id).begins_with("lua#") else String(id)
+		# aktor poza zasięgiem przetwarzania (nieaktywny): magia portu przetwarza go co 8. klatkę (main._update_magic),
+		# więc i numer listy sprawdzany jest co 8. klatkę; działające czary – zawsze
+		var c = _act_tok.get(sid)
+		if c != null and (fr + i) % 8 != 0:
+			var n = host._nodes.get(sid)
+			var st = main.state.actors.get(sid)
+			if is_instance_valid(n) and (n as Node).process_mode == Node.PROCESS_MODE_DISABLED \
+					and not (st is Dictionary and not (st.get("active_spells", []) as Array).is_empty()):
+				out[id] = c[4]
+				continue
+		var f: Dictionary = host._fighter(sid)
+		if f.is_empty():
+			continue
+		var tok = _active_token(f, sid)
+		if tok != null:
+			out[id] = tok
+	return out
 
 func _spells_op(op: String, args: Array) -> Variant:
 	var f: Dictionary = host._fighter(String(args[0]))

@@ -464,12 +464,15 @@ func _open_select_attribute(idx: int) -> void:
 	sub.name = "SelectAttributeDialog"
 	var g: Control = ui.group(sub.get_meta("client"), 14, 14, 216, 204)
 	ui.label(g, 0, 0, 216, 18, _t("sAttributesMenu1", "Choose an attribute"), "header", HORIZONTAL_ALIGNMENT_CENTER)
-	var area: Control = ui.group(g, 0, 28, 216, 144)
-	for i in 8:
+	var n_attr: int = ui.attr_count()
+	var area: Control = ui.group(g, 0, 28, 216, 144) if n_attr <= 8 else ui.scroll_view(g, 0, 28, 216, 144)
+	for i in n_attr:
 		var b: Button = ui.text_button(area, 0, 18 * i, 216, 18, ui.attr_name(i), func():
 			_close_sub()
 			new_effect(idx, -1, i), HORIZONTAL_ALIGNMENT_CENTER)
 		b.name = "Attribute%d" % i
+	if n_attr > 8:
+		ui.finish_canvas(area, 18.0 * n_attr)
 	_cancel_row(g, 0, 175, 216)
 
 ## SelectSkillDialog (487 × 275): trzy kolumny według specjalizacji umiejętności.
@@ -483,7 +486,7 @@ func _open_select_skill(idx: int) -> void:
 	for col in [[0, 0, 154], [1, 158, 154], [2, 316, 131]]:
 		ui.label(g, col[1], 32, col[2], 18, ui.spec_name(col[0]), "header")
 		var y := 0.0
-		var area: Control = ui.group(g, col[1], 50, 154, 168)
+		var area: Control = ui.skill_list(g, col[1], int(col[0]))
 		for si in ids.size():
 			var srec: Dictionary = _magic().records.record("skill", String(ids[si]))
 			if int(srec.get("specialization", -1)) != int(col[0]):
@@ -494,6 +497,8 @@ func _open_select_skill(idx: int) -> void:
 				new_effect(idx, k, -1))
 			b.name = "Skill%d" % si
 			y += 18.0
+		if y > 168.0:
+			ui.finish_canvas(area, y)
 	_cancel_row(g, 0, 218, 457)
 
 func _cancel_row(g: Control, x: float, y: float, w: float) -> void:

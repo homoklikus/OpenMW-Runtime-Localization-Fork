@@ -198,9 +198,23 @@ local function sinfo(o)
 end
 local actorFlags = nil                 -- (niżej: flagsOf)
 local refreshLists                     -- (niżej: listy obiektów sceny)
+-- numery list działających czarów (active.list) aktorów sceny jednym pytaniem, gdy skrypty pytają o wielu aktorów
+-- naraz (Tamriel_Data: co klatkę o każdego); ważność jak infoCache, zmiana czarów z Lua unieważnia
+local activeTokens = nil
+local activeAsks = 0
+local askedIds, askedN = {}, 0           -- pytani od ostatniego unieważnienia
+local lastAsked, lastN = {}, 0           -- pytani poprzednio (zwykle ci sami aktorzy co klatkę)
+local function dropActive(...)
+    activeTokens = nil
+    activeAsks = -1000000                              -- do końca tej ważności każde pytanie osobno
+    return host(...)
+end
 function api.invalidate()
     infoCache = {}
     actorFlags = nil
+    activeTokens = nil
+    activeAsks = 0
+    if askedN > 0 then lastAsked, lastN, askedIds, askedN = askedIds, askedN, {}, 0 end
     refreshLists()
 end
 local function invalidateObject(id) infoCache[id] = nil end
@@ -1210,19 +1224,19 @@ local function makeActorFunctions(T)
                         noLocalChange()
                         local sid = toSpellId(sp, 'add')
                         if spellRec(sid) == nil then error("Spell '\"" .. sid .. "\"' not found", 2) end
-                        native.addAction(function() host('spells.add', id, sid) end, 'AddSpellAction')
+                        native.addAction(function() dropActive('spells.add', id, sid) end, 'AddSpellAction')
                     end
                 elseif k == 'remove' then
                     return function(_, sp)
                         noLocalChange()
                         local sid = toSpellId(sp, 'remove')
                         if spellRec(sid) == nil then error("Spell '\"" .. sid .. "\"' not found", 2) end
-                        native.addAction(function() host('spells.remove', id, sid) end, 'RemoveSpellAction')
+                        native.addAction(function() dropActive('spells.remove', id, sid) end, 'RemoveSpellAction')
                     end
                 elseif k == 'clear' then
                     return function()
                         noLocalChange()
-                        native.addAction(function() host('spells.clear', id) end, 'ClearSpellsAction')
+                        native.addAction(function() dropActive('spells.clear', id) end, 'ClearSpellsAction')
                     end
                 elseif k == 'canUsePower' then
                     return function(_, sp)
@@ -1322,7 +1336,7 @@ local function makeActorFunctions(T)
         api.remove = function(_, aid)
             noLocalChange()
             native.addAction(function()
-                local e = host('active.remove', id, tostring(aid))
+                local e = dropActive('active.remove', id, tostring(aid))
                 if type(e) == 'table' and e.__error then error(e.__error) end
             end, 'RemoveActiveSpellAction')
         end
@@ -1344,7 +1358,7 @@ local function makeActorFunctions(T)
             end
             if options.caster ~= nil then opts.caster = objectId(options.caster) end
             if options.item ~= nil then opts.item = objectId(options.item) end
-            local e = host('active.add', id, opts)
+            local e = dropActive('active.add', id, opts)
             if type(e) == 'table' and e.__error then error(e.__error, 2) end
             return e
         end
@@ -1358,7 +1372,15 @@ local function makeActorFunctions(T)
             __pairs = function()
                 local ck = objectKind(o) .. '|' .. id
                 local c = activeCache[ck]
-                local r = host('active.list', id, c and c.tok or -1)
+                local r
+                if c ~= nil and c.tok ~= nil then
+                    activeAsks = activeAsks + 1
+                    askedN = askedN + 1
+                    askedIds[askedN] = id
+                    if activeTokens == nil and activeAsks > 0 and lastN > 8 then activeTokens = host('active.tokens', lastAsked) or {} end
+                    if activeTokens ~= nil and activeTokens[id] == c.tok then r = true end
+                end
+                if r == nil then r = host('active.list', id, c and c.tok or -1) end
                 if type(r) == 'table' then
                     c = { tok = r.tok, list = r.list or {}, obj = {} }
                     activeCache[ck] = c.tok ~= nil and c or nil
