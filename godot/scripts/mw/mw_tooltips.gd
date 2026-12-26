@@ -920,12 +920,12 @@ func effect_icon_info(id: int) -> Dictionary:
 	for sp in main.magic.active(me):
 		for x in sp.effects:
 			if int(x.effect) == id:
-				lines.append(String(sp.get("name", "")) + _arg_name(mg, x) + _magnitude_text(mg, float(x.get("magnitude", 0.0)), id))
+				lines.append(String(sp.get("name", "")) + _arg_name(mg, x) + _source_magnitude(mg, x, id))
 	# zdolności i stałe zaklęcia założonych przedmiotów (w OpenMW też aktywne czary)
 	for src in _constant_sources(me):
 		for x in src.effects:
 			if int(x.get("effect", -1)) == id:
-				lines.append(String(src.name) + _arg_name(mg, x) + _magnitude_text(mg, float(x.get("min", 0)), id))
+				lines.append(String(src.name) + _arg_name(mg, x) + _source_magnitude(mg, x, id))
 	return {"caption": main.magic.effect_label(main.magic.records, mg, _t),
 		"icon": String(mg.get("icon", "")), "image_size": 16, "text": "\n".join(lines), "word_wrap": false}
 
@@ -950,24 +950,35 @@ func _arg_name(mg: Dictionary, x: Dictionary) -> String:
 		return " (%s)" % _t(ATTR_GMST[clampi(int(x.attribute), 0, 7)], ATTR_EN[clampi(int(x.attribute), 0, 7)])
 	return ""
 
+## SpellIcons::updateWidgets (0.52): zakres wielkości efektu „min to max”; efekt jednorazowy (AppliedOnce) – wylosowana
+## wielkość. (Do 0.51 zawsze bieżąca wartość, zmieniająca się co klatkę.)
+func _source_magnitude(mg: Dictionary, x: Dictionary, id: int) -> String:
+	if bool(mg.get("applied_once", false)):
+		var m := float(x.get("magnitude", x.get("min", 0)))
+		return _magnitude_text(mg, m, m, id)
+	return _magnitude_text(mg, float(x.get("min", 0)), float(x.get("max", x.get("min", 0))), id)
+
 ## printEffectMagnitude.
-func _magnitude_text(mg: Dictionary, m: float, id: int) -> String:
+func _magnitude_text(mg: Dictionary, mn: float, mx: float, id: int) -> String:
 	var disp: String = CU.magnitude_display(id, bool(mg.get("no_magnitude", false)))
 	if disp == "none":
 		return ""
-	var mi := int(m)
+	var mi := int(mn)
+	var ma := int(mx)
+	var to := " %s " % _t("sTo", "to")
 	var r := ""
 	if disp == "times_int":
-		r = " %.1f" % (mi / 10.0)
+		r = " %.1f" % (mi / 10.0) + (to + "%.1f" % (ma / 10.0) if mi != ma else "")
 	else:
-		r = ": %d" % mi + ("" if disp == "percent" else " ")
+		r = ": %d" % mi + (to + str(ma) if mi != ma else "") + ("" if disp == "percent" else " ")
+	var single := mi == ma and absi(mi) == 1
 	var unit := ""
 	match disp:
 		"times_int": unit = _t("sXTimesINT", "x INT")
 		"percent": unit = _t("sPercent", "%")
 		"feet": unit = _t("sFeet", "ft")
-		"level": unit = _t("sLevels", "levels") if mi > 1 else _t("sLevel", "level")
-		_: unit = _t("sPoints", "pts") if mi > 1 else _t("sPoint", "pt")
+		"level": unit = _t("sLevel", "level") if single else _t("sLevels", "levels")
+		_: unit = _t("sPoint", "pt") if single else _t("sPoints", "pts")
 	return r + unit
 
 # budowanie układów (VBox/HBox z AutoResize, Padding, Spacing)

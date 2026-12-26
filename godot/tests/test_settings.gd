@@ -77,7 +77,7 @@ func _run() -> void:
 	var tabs: Array = w.tab_buttons.map(func(b): return String(b.text).strip_edges())
 	check(tabs == ["Prefs", "Audio", "Controls", "Video", "Scripts", "Language"], "zakładki (%s)" % [tabs])
 	var vtabs: Array = w.video_tab_buttons.map(func(b): return String(b.text).strip_edges())
-	check(vtabs == ["Video", "Detail Level", "Water"], "zakładki wideo (%s)" % [vtabs])
+	check(vtabs == ["Video", "Detail Level", "Water", "Lights", "Shadows"], "zakładki wideo (%s)" % [vtabs])
 	check(w.ok_button.text == "OK" and w.ok_button.has_focus(), "OK z fokusem (onOpen)")
 	check(w.current_page == 0 and w.pages[0].visible and not w.pages[1].visible, "pierwsza zakładka widoczna")
 	# 2. Audio: pozycja suwaka → wartość, od razu
@@ -242,6 +242,47 @@ func _run() -> void:
 	check(main.envr.water_mode != wm0, "shader wody przełączony od razu (%s)" % main.envr.water_mode)
 	w.toggle_check("water_shader")
 	# Water: Texture Quality (rtt size 512/1024/2048) i Reflection Shader Detail (0–5) – od razu w kamerze odbicia
+	# 5a. zakładki 0.52: anizotropia z listy, Lights, Shadows
+	var an: OptionButton = w.combos.get("anisotropy")
+	check(an != null and an.item_count == 5 and an.get_item_text(4) == "16x" and an.selected == 2, "Anisotropy: Off/2x/4x/8x/16x, domyślnie 4x")
+	an.item_selected.emit(4)
+	check(int(main.settings.anisotropy) == 16, "Anisotropy 16x")
+	an.item_selected.emit(2)
+	var CB := preload("res://scripts/mw/mw_cell_builder.gd")
+	var ol := OmniLight3D.new()
+	root.add_child(ol)
+	CB.configure_light(ol, 200.0, Color(1, 1, 1))
+	w.set_slider_position("light_radius_multiplier", 499999)
+	check(absf(float(main.settings.light_radius_multiplier) - 5.0) < 1e-6 and absf(float(ol.get_meta("mw_radius_lit")) - 1000.0) < 0.01,
+		"Radius Multiplier 5: promień 200 → 1000 (%s)" % ol.get_meta("mw_radius_lit"))
+	check(w.slider_labels["light_radius_multiplier"].text == "Radius Multiplier (5.00)", "podpis promienia (%s)" % w.slider_labels["light_radius_multiplier"].text)
+	w.toggle_check("particle_point_lighting")
+	check(not bool(main.settings.particle_point_lighting), "Particle Point Lighting wyłączone")
+	w.reset_lights()
+	check(absf(float(ol.get_meta("mw_radius_lit")) - 350.0) < 0.01 and bool(main.settings.particle_point_lighting), "Lights: Reset – 1,75 (%s)" % ol.get_meta("mw_radius_lit"))
+	ol.free()
+	var ev = main.envr
+	main.settings["shadows"] = "off"
+	main.apply_live_settings()
+	check(not bool(w.value("shadow_actors")) and not ev.sun.shadow_enabled, "Shadows: wyłączone w programie startowym")
+	w.toggle_check("shadow_player")
+	w.checks["shadow_player"].text = w._off_text()
+	w.toggle_check("shadow_player")
+	check(String(main.settings.shadows) == "medium" and ev.shadow_mask(false) == 1 << 15 and (ev.interior or ev.sun.shadow_enabled), "Shadows: sam gracz (%s)" % ev.shadow_mask(false))
+	w.checks["shadow_actors"].text = w._off_text()
+	w.toggle_check("shadow_actors")
+	check(ev.shadow_mask(true) == (1 << 15) | (1 << 11), "wnętrza: tylko aktorzy i gracz")
+	for k in ["shadow_actors", "shadow_player"]:
+		w.toggle_check(k)
+	check(String(main.settings.shadows) == "off", "wyłączenie ostatniego – cienie wyłączone")
+	for k in ["shadow_actors", "shadow_player", "shadow_terrain", "shadow_objects"]:
+		main.settings[k] = true
+	main.settings["shadows"] = "medium"
+	main.apply_live_settings()
+	check(ev.shadow_mask(false) == 0xFFFFF, "Shadows: wszystkie obiekty")
+	check(int(w.value("shadow_map_resolution")) == 1024, "rozdzielczość z poziomu medium: 1024")
+	w.set_slider_position("shadow_distance", 4096)
+	check(int(main.settings.shadow_distance) == 4096 and absf(ev.shadow_distance - 4096.0) < 0.1, "Shadow Distance Limit 4096")
 	var tq: OptionButton = w.combos.get("water_rtt_size")
 	var rd: OptionButton = w.combos.get("water_reflection_detail")
 	check(tq != null and tq.item_count == 3 and tq.selected == 0 and tq.get_item_text(0) == "Low", "Texture Quality: Low/Medium/High, domyślnie 512")

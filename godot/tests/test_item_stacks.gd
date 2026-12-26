@@ -112,6 +112,15 @@ func _run() -> void:
 		check(ae.size() == 1 and bool(ae[0].worn) and int(ae[0].count) == inv.count_of("player", {}, ARROW), "amunicja: jeden założony stos (%s)" % [ae.map(func(e): return [e.count, e.worn])])
 	else:
 		check(ae.size() == 1, "amunicja niezałożona – jeden stos")
+	# --- mikstura przeciągnięta na postać (0.52, onItemConsumed): reszta stosu zostaje przy kursorze, o sztukę mniej
+	inv.add("player", {}, "synth_potion", 3 - mini(inv.count_of("player", {}, "synth_potion"), 3))
+	var pn: int = inv.count_of("player", {}, "synth_potion")
+	mm.held = {"id": "synth_potion", "count": pn, "worn": false}
+	mm._show_held()
+	mm.held_drop("avatar")
+	check(mm.is_holding() and int(mm.held.count) == pn - 1 and inv.count_of("player", {}, "synth_potion") == pn - 1,
+		"mikstura z kursora: zostaje %d przy kursorze (%s)" % [pn - 1, mm.held])
+	mm.held_drop("inventory")
 	# --- handel: stosy po odjęciu koszyka, gracz z założonym egzemplarzem ---
 	var TW = main.trade_window.get_script()
 	var sp: Array = TW.split_stacks({"count": 5, "stacks": [{"count": 1, "worn": true}, {"count": 4, "worn": false}]}, 3)

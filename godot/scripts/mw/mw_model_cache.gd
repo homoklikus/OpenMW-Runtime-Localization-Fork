@@ -428,10 +428,12 @@ static func _fix_materials(mi: MeshInstance3D, node_extras: Dictionary) -> void:
 	if mi.mesh == null:
 		return
 	var billboard: bool = false
+	var bb_mode := 0
 	var p := mi.get_parent()
 	while p:
 		if extras_of(p).get("mw_billboard", false):
 			billboard = true
+			bb_mode = int(extras_of(p).get("mw_billboard_mode", 0))
 			break
 		p = p.get_parent()
 	for s in mi.mesh.get_surface_count():
@@ -453,7 +455,8 @@ static func _fix_materials(mi: MeshInstance3D, node_extras: Dictionary) -> void:
 		if ex.has("mw_alpha") and ex["mw_alpha"].get("test", false):
 			bm.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_OFF
 		if billboard:
-			bm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+			bm.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y if bb_mode == 1 else BaseMaterial3D.BILLBOARD_ENABLED
+			bm.set_meta("mw_node_billboard", {1: 5, 2: 6}.get(bb_mode, 4))
 			# BillboardCallback (OpenMW nifosg): obrót do kamery z zachowaniem skali węzła – kontrolery skali
 			# (np. Plane0x w magic_cast_dst: skala do ~10⁵ w 0,2–0,6 s) działają też na billboardach
 			bm.billboard_keep_scale = true

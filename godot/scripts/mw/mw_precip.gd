@@ -133,7 +133,7 @@ func _set_effect(path: String) -> void:
 				var q := (cp as CPUParticles3D).mesh as PrimitiveMesh
 				if q != null and q.material != null:  # własny materiał (scena modelu w pamięci podręcznej – wspólna)
 					q = q.duplicate() as PrimitiveMesh
-					q.material = q.material.duplicate()
+					q.material = preload("res://scripts/mw/mw_lit.gd").plain_material(q.material)
 					(cp as CPUParticles3D).mesh = q
 			_restore_fps = 2
 			# SkyManager: efekt pod CameraRelativeTransform – cząsteczki w układzie kamery (przesuwają się z nią);

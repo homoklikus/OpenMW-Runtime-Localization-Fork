@@ -169,8 +169,17 @@ func _run() -> void:
 	env.set_interior({"interior": true, "ambient": {"ambient_rgb": [40, 50, 60], "fog_rgb": [10, 20, 30], "fog_density": 0.75,
 		"sunlight_rgb": [87, 58, 13]}})
 	# RenderingManager::configureAmbient: we wnętrzu słońce w kolorze „sunlight”, stały kierunek, bez cieni
-	check(env.interior and env.sun.visible and env.sun.light_color.is_equal_approx(Color8(87, 58, 13)) and not env.sun.shadow_enabled
+	check(env.interior and env.sun.visible and env.sun.light_color.is_equal_approx(Color8(87, 58, 13))
 		and env.env.background_mode == Environment.BG_COLOR, "wnętrze: bez nieba, słońce w kolorze komórki")
+	# ShadowManager::enableIndoorMode + getIndoorShadowCastingTraversalMask (0.52): cienie tylko aktorów i gracza,
+	# gdy włączone „enable indoor shadows”, „actor shadows”/„player shadows”
+	env.indoor_shadows = true
+	env.configure_shadows("medium")
+	check(env.sun.shadow_enabled and env.sun.shadow_caster_mask == env.shadow_mask(true), "wnętrze: cienie aktorów i gracza")
+	env.indoor_shadows = false
+	env.configure_shadows("medium")
+	check(not env.sun.shadow_enabled, "wnętrze: bez cieni po wyłączeniu cieni wnętrz")
+	env.indoor_shadows = true
 	check((-env.sun.global_transform.basis.z).normalized().is_equal_approx(env.INTERIOR_SUN_DIR.normalized()), "wnętrze: kierunek słońca (−1, 45°, 45°)")
 	env.apply()
 	check(env.sun.visible and env.sun.light_color.is_equal_approx(Color8(87, 58, 13)), "wnętrze: aktualizacja pogody nie zmienia słońca wnętrza")

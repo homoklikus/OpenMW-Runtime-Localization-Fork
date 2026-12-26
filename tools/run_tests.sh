@@ -121,6 +121,7 @@ run_gd test_water_creatures.gd
 run_gd test_swim_exit.gd
 run_gd test_navmesh.gd
 run_gd test_controllers.gd --data="$OUT"
+run_gd test_nif_nodes.gd --data="$OUT"
 run_gd test_cloud_dome.gd
 run_gd test_light_controller.gd
 run_gd test_particles_space.gd

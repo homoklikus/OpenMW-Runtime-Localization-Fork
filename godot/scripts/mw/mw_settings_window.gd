@@ -1,5 +1,5 @@
 extends CanvasLayer
-## Okno opcji jak OpenMW 0.51 SettingsWindow (apps/openmw/mwgui/settingswindow.cpp, openmw_settings_window.layout):
+## Okno opcji jak OpenMW 0.52 SettingsWindow (apps/openmw/mwgui/settingswindow.cpp, openmw_settings_window.layout):
 ##  - okno MW_Window „#{OMWEngine:SettingsWindow}” w trybie GM_Settings, [Windows] settings 0,1; 0,1; 0,8 × 0,8
 ##    ekranu (najmniej 640 × 550), zakładki: Prefs, Audio, Controls, Video (Video, Detail Level, Water); przycisk OK
 ##    w prawym dolnym rogu (toggleSettingsWindow), Esc – wyjście z trybu; zmiana działa od razu (apply()), zapis
@@ -17,8 +17,9 @@ extends CanvasLayer
 ##    filtr i lista stron (renderScriptSettings: waga dopasowania nazwy, potem podpowiedzi), strona jak
 ##    omw/settings/menu.lua (nagłówki, opisy, Reset grupy, renderery checkbox Yes/No i number); bez wczytanej gry
 ##    – #{OMWEngine:ScriptsDisabled}.
-## Pominięte (port ich nie obsługuje – bez atrap): przetwarzanie końcowe, gamma, filtrowanie tekstur, anizotropia,
-## szczegóły wody poza shaderem, zakładka Lights, strony skryptów modów (Lua), przełącznik
+##  - Lights i Shadows (0.52): promień i odległość świateł, jasność wnętrz, światła na cząsteczkach; cienie aktorów,
+##    gracza, terenu, obiektów i we wnętrzach, rozdzielczość i zasięg cieni.
+## Pominięte (port ich nie obsługuje – bez atrap): przetwarzanie końcowe, gamma, filtrowanie tekstur, przełącznik
 ## Mouse/Keyboard – Controller (zmiana przypisań pada); „Enable Controller” działa (mw_gamepad.gd).
 ## Odległość widzenia: suwak „Large” OpenMW (2500…81920 j., „× komórki”) – ustawienie portu w metrach.
 
@@ -37,11 +38,12 @@ const PAGES := [
 		{"t": "slider", "key": "menu_transparency", "cap": "MenuTransparency", "range": 10000, "page": 300, "min": 0.0, "max": 1.0, "kind": "float", "lo": "TransparencyFull", "hi": "TransparencyNone", "def": 0.84},
 		{"t": "slider", "key": "tooltip_delay", "cap": "MenuHelpDelay", "range": 10000, "page": 300, "min": 0.0, "max": 1.0, "kind": "float", "lo": "DelayLow", "hi": "DelayHigh", "def": 0.0},
 		{"t": "slider", "key": "difficulty", "cap": "Difficulty", "label": "DifficultyValue", "range": 201, "page": 1, "min": -100, "max": 100, "kind": "int", "lo": "DifficultyEasy", "hi": "DifficultyHard", "def": 0},
-		{"t": "slider", "key": "actors_processing_range", "cap": "ActorsProcessingRange", "label": "ActorsProcessingRangeValue", "range": 3584, "page": 300, "min": 3584, "max": 7168, "kind": "int", "lo": "DistanceLow", "hi": "DistanceHigh", "def": 7168},
+		{"t": "slider", "key": "actors_processing_range", "cap": "ActorsProcessingRange", "label": "ActorsProcessingRangeValue", "range": 3585, "page": 300, "min": 3584, "max": 7168, "kind": "int", "lo": "DistanceLow", "hi": "DistanceHigh", "def": 7168},
 		{"t": "check", "key": "autosave", "cap": "AutoSaveOnResting", "def": true},
 		{"t": "check", "key": "best_attack", "cap": "BestAttack", "def": false},
 		{"t": "check", "key": "subtitles", "cap": "Subtitles", "def": false},
 		{"t": "check", "key": "crosshair", "cap": "Crosshair", "def": true},
+		{"t": "check", "key": "mouse_emulation_cursor", "cap": "MouseEmulationCursor", "def": true},
 	]],
 	["Audio", [
 		{"t": "slider", "key": "master_volume", "cap": "AudioMaster", "range": 10000, "page": 300, "min": 0.0, "max": 1.0, "kind": "float", "def": 1.0},
@@ -66,8 +68,9 @@ const VIDEO_PAGES := [
 		{"t": "slider", "key": "fov", "cap": "", "label": "FieldOfViewValue", "range": 81, "page": 1, "min": 30.0, "max": 110.0, "kind": "float", "lo": "FieldOfViewLow", "hi": "FieldOfViewHigh", "def": 60, "int_store": true},
 	]],
 	["DetailLevel", [
-		# [General] anisotropy: AnisotropyLabel (0, 58), MW_HScroll (0, 80, 352, 18), Range 17
-		{"t": "slider", "key": "anisotropy", "cap": "Anisotropy", "label": "AnisotropyValue", "range": 17, "page": 1, "min": 0.0, "max": 16.0, "kind": "int", "def": 4},
+		# [General] anisotropy (0.52): MW_ComboBox Off / 2x / 4x / 8x / 16x
+		{"t": "combo", "key": "anisotropy", "cap": "Anisotropy", "def": 4,
+			"options": ["Off", "2x", "4x", "8x", "16x"], "values": [0, 2, 4, 8, 16]},
 		{"t": "slider", "key": "view_distance", "cap": "ViewDistance", "label": "ViewDistanceValueCells", "range": 79421, "page": 2048, "min": 2500.0, "max": 81920.0, "kind": "cell", "lo": "DistanceLow", "hi": "DistanceHigh", "conv": "meters", "def": 1500},
 	]],
 	["Water", [
@@ -86,7 +89,35 @@ const VIDEO_PAGES := [
 		{"t": "combo", "key": "rain_ripple_detail", "cap": "RainRippleDetail", "def": 1,
 			"options": ["RainRippleDetailSimple", "RainRippleDetailSparse", "RainRippleDetailDense"], "values": [0, 1, 2]},
 	]],
+	LIGHTS_PAGE, SHADOWS_PAGE,
 ]
+## Zakładki 0.52 układane jak VBox (_vbox_page): Lights i Shadows – tylko opcje, które w porcie działają (bez
+## Clustered Lighting, Per-Pixel Lighting, Classic Falloff i Max Lights: MWLit liczy wszystkie światła bez limitu).
+const LIGHTS_PAGE := ["Lights", [
+	{"t": "check", "key": "particle_point_lighting", "cap": "ParticlePointLighting", "tip": "ParticlePointLightingTooltip", "def": true},
+	{"t": "check", "key": "match_sunlight_to_sun", "cap": "MatchSunlightToSun", "tip": "MatchSunlightToSunTooltip", "def": false},
+	{"t": "slider", "key": "maximum_light_distance", "cap": "", "label": "LightsMaximumDistanceValue", "tip": "LightsMaximumDistanceTooltip",
+		"range": 8193, "page": 128, "min": 0.0, "max": 8192.0, "kind": "float", "def": 8192.0},
+	{"t": "slider", "key": "light_radius_multiplier", "cap": "", "label": "LightRadiusMultiplierValue", "tip": "LightRadiusMultiplierTooltip",
+		"range": 500000, "page": 1000, "min": 1.0, "max": 5.0, "kind": "float", "def": 1.75},
+	{"t": "slider", "key": "minimum_interior_brightness", "cap": "", "label": "LightsMinimumInteriorBrightnessValue", "tip": "LightsMinimumInteriorBrightnessTooltip",
+		"range": 10000, "page": 100, "min": 0.0, "max": 1.0, "kind": "float", "def": 0.08},
+	{"t": "lights_reset"},
+]]
+## [Shadows] actor/player/terrain/object shadows: przełącznik włącza cienie (jakość „medium”), wyłączenie ostatniego –
+## wyłącza (onShadowsButtonClicked: enable shadows = którykolwiek).
+const SHADOW_KEYS := ["shadow_actors", "shadow_player", "shadow_terrain", "shadow_objects"]
+const SHADOWS_PAGE := ["Shadows", [
+	{"t": "check", "key": "shadow_actors", "cap": "ActorShadows", "tip": "ActorShadowsTooltip", "def": true},
+	{"t": "check", "key": "shadow_player", "cap": "PlayerShadows", "tip": "PlayerShadowsTooltip", "def": true},
+	{"t": "check", "key": "shadow_terrain", "cap": "TerrainShadows", "tip": "TerrainShadowsTooltip", "def": true},
+	{"t": "check", "key": "shadow_objects", "cap": "ObjectShadows", "tip": "ObjectShadowsTooltip", "def": true},
+	{"t": "check", "key": "indoor_shadows", "cap": "IndoorShadows", "tip": "IndoorShadowsTooltip", "def": true},
+	{"t": "combo", "key": "shadow_map_resolution", "cap": "ShadowMapResolution", "tip": "ShadowMapResolutionTooltip", "def": 1024,
+		"options": ["512", "1024", "2048", "4096"], "values": [512, 1024, 2048, 4096]},
+	{"t": "slider", "key": "shadow_distance", "cap": "", "label": "ShadowsMaxDistanceValue", "tip": "ShadowsMaxDistanceTooltip",
+		"range": 16385, "page": 128, "min": 0, "max": 16384, "kind": "int", "def": 8400},
+]]
 const STANDARD_RESOLUTIONS := ["1280x720", "1366x768", "1600x900", "1920x1080", "1920x1200", "2560x1080",
 	"2560x1440", "3440x1440", "3840x1600", "3840x2160", "5120x1440"]
 
@@ -170,6 +201,10 @@ static func format_icu(pattern: String, args: Dictionary) -> String:
 	return out
 
 func value(key: String):
+	if key in SHADOW_KEYS and String(main.settings.get("shadows", "medium")) == "off":
+		return false
+	if key in ["shadow_map_resolution", "shadow_distance"] and not main.settings.has(key) and main.get("envr") != null and main.envr != null:
+		return main.envr.shadow_value(key)              # wartość poziomu jakości z programu startowego
 	return main.settings.get(key, _default_of(key))
 
 func _default_of(key: String):
@@ -327,6 +362,9 @@ func _page(name: String, entries: Array, pw: float, ph: float) -> Control:
 	var ns := 0
 	var nc := 0
 	var ns_combo := 0
+	if name in ["VideoLights", "VideoShadows"]:
+		_vbox_page(pg, entries, pw)
+		return pg
 	for e in entries:
 		match String(e.t):
 			"slider":
@@ -337,7 +375,7 @@ func _page(name: String, entries: Array, pw: float, ph: float) -> Control:
 				var y := 0.0
 				match name:
 					"Preferences":
-						y = 250.0 + 30.0 * nc
+						y = 250.0 + 24.0 * nc            # 6 przełączników (od 0.52) nad przyciskiem OK
 					"Controls":
 						y = (228.0 if String(e.t) == "checks" else 328.0) + d
 					"VideoWater":
@@ -353,24 +391,10 @@ func _page(name: String, entries: Array, pw: float, ph: float) -> Control:
 				var l := Label.new()
 				l.text = _t(String(e.cap))
 				l.add_theme_color_override("font_color", UI.color("normal"))
+				if name == "VideoDetailLevel":
+					cy = 52.0                         # AnisotropyLabel (0, 52), Anisotropy (0, 74, 200, 24)
 				_at(pg, l, 0, cy, pw, 18)
-				var ob := OptionButton.new()
-				ob.name = "Combo_" + String(e.key)
-				ob.focus_mode = Control.FOCUS_NONE
-				for it in e.options:
-					ob.add_item(_t(String(it)))
-				var vals: Array = e.values
-				var cur := vals.find(int(value(String(e.key))))
-				if cur < 0:
-					# onWaterTextureSizeChanged / updateControls: rozmiar ≥ 1024 → średnia, ≥ 2048 → wysoka
-					cur = 0
-					for vi in vals.size():
-						if int(value(String(e.key))) >= int(vals[vi]):
-							cur = vi
-				ob.select(cur)
-				ob.item_selected.connect(func(i: int): set_value(String(e.key), int(vals[i])))
-				_at(pg, ob, 0, cy + 22.0, 200, 24)
-				combos[String(e.key)] = ob
+				_at(pg, _combo(e), 0, cy + 22.0, 200, 24)
 				ns_combo += 1
 			"controls":
 				_build_controls(pg, pw, d)
@@ -381,6 +405,76 @@ func _page(name: String, entries: Array, pw: float, ph: float) -> Control:
 			"scripts":
 				_build_scripts(pg, pw, ph)
 	return pg
+
+## MW_ComboBox opcji z listą wartości; wartość spoza listy – najbliższa nie większa (updateControls).
+func _combo(e: Dictionary) -> OptionButton:
+	var ob := OptionButton.new()
+	ob.name = "Combo_" + String(e.key)
+	ob.focus_mode = Control.FOCUS_NONE
+	for it in e.options:
+		var txt := String(it)
+		ob.add_item(_off_text() if txt == "Off" else (txt if txt[0].is_valid_int() else _t(txt)))
+	var vals: Array = e.values
+	var cur := 0
+	for vi in vals.size():
+		if int(value(String(e.key))) >= int(vals[vi]):
+			cur = vi
+	ob.select(cur)
+	ob.item_selected.connect(func(i: int): set_value(String(e.key), int(vals[i])))
+	combos[String(e.key)] = ob
+	return ob
+
+## Strona VBox (Lights, Shadows): wiersze jeden pod drugim z odstępem 4 px, podpowiedzi jak w OpenMW 0.52.
+func _vbox_page(pg: Control, entries: Array, pw: float) -> void:
+	var y := 0.0
+	for e in entries:
+		var c: Control = null
+		match String(e.t):
+			"check":
+				c = _at(pg, _check_row([e]), 0, y, pw, 24)
+				y += 28.0
+			"slider":
+				c = _at(pg, _slider(e, [0.0, y, 0.0, 18.0, 22.0, 18.0, 40.0, -1.0], pw), 0, y, pw, 40)
+				y += 44.0
+			"combo":
+				var l := Label.new()
+				l.text = _t(String(e.cap))
+				l.add_theme_color_override("font_color", UI.color("normal"))
+				c = _at(pg, l, 0, y, pw, 18)
+				_at(pg, _combo(e), 0, y + 22.0, 250, 24)
+				y += 50.0
+			"lights_reset":
+				var b := Button.new()
+				b.name = "LightsResetButton"
+				b.focus_mode = Control.FOCUS_NONE
+				b.text = L10n.ctx_text("Interface", "Reset", "Reset")
+				b.pressed.connect(_on_lights_reset)
+				_at(pg, b, 0, y + 2.0, _text_w(b, b.text) + 24.0, 24)
+				y += 28.0
+		if c != null and e.has("tip") and main != null and main.get("tooltips") != null and main.tooltips != null:
+			var tl: Control = c if c is Label else c.find_children("*", "Label", true, false)[0]
+			tl.mouse_filter = Control.MOUSE_FILTER_STOP
+			tl.set_meta("mw_tip", main.tooltips.text_tip(_t(String(e.tip))))
+
+## onLightsResetButtonClicked: pytanie, potem wartości domyślne [Shaders].
+func _on_lights_reset() -> void:
+	main.confirm.ask(_t("LightingResetToDefaults", "Resets to default values, would you like to continue?"), reset_lights)
+
+func reset_lights() -> void:
+	for e in LIGHTS_PAGE[1]:
+		if not e.has("key"):
+			continue
+		main.settings[e.key] = e.def
+		changed[e.key] = e.def
+		if sliders.has(e.key):
+			(sliders[e.key] as HScrollBar).set_value_no_signal(roundf((float(e.def) - float(e.min)) / (float(e.max) - float(e.min)) * float(int(e.range) - 1)))
+			_update_slider_label(e, float(e.def))
+		if checks.has(e.key):
+			(checks[e.key] as Button).text = _on_text() if bool(e.def) else _off_text()
+	for k in ["light_fade_start"]:
+		main.settings[k] = 0.85
+		changed[k] = 0.85
+	main.apply_live_settings()
 
 ## Geometria suwaka: [x, y grupy, y napisu, wys. napisu, y paska, wys. paska, wys. grupy, y podpisów]
 func _slider_geo(page: String, k: int, d: float) -> Array:
@@ -394,8 +488,6 @@ func _slider_geo(page: String, k: int, d: float) -> Array:
 		"VideoVideo":
 			return [0.0, 238.0, 0.0, 18.0, 24.0, 18.0, 66.0, 48.0]
 		"VideoDetailLevel":
-			if k == 0:
-				return [0.0, 58.0, 0.0, 18.0, 22.0, 18.0, 40.0, -1.0]
 			return [0.0, 104.0, 0.0, 18.0, 22.0, 18.0, 62.0, 44.0]
 	return [4.0, 4.0 + 60.0 * k, 0.0, 16.0, 20.0, 14.0, 54.0, 38.0]
 
@@ -522,8 +614,8 @@ func _on_slider(pos: float, e: Dictionary) -> void:
 	var lo := float(e.min)
 	var hi := float(e.max)
 	var v := lo + (hi - lo) * (pos / float(rng - 1))
-	if String(e.kind) == "int":
-		v = float(int(v))
+	if String(e.kind) == "int":                        # 0.52: Range = max − min + 1, wartość = min + pozycja
+		v = lo + pos if rng == int(hi - lo) + 1 else float(roundi(v))
 	_update_slider_label(e, v)
 	set_value(String(e.key), _omw_to_setting(e, v))
 
@@ -564,7 +656,24 @@ func toggle_check(key: String) -> void:
 	var on := b == null or b.text != _on_text()
 	if b != null:
 		b.text = _on_text() if on else _off_text()
+	if key in SHADOW_KEYS:
+		_toggle_shadow(key, on)
+		return
 	set_value(key, on)
+
+func _toggle_shadow(key: String, on: bool) -> void:
+	var any := on
+	for k in SHADOW_KEYS:
+		var v: bool = on if k == key else bool(value(k))
+		main.settings[k] = v
+		changed[k] = v
+		any = any or v
+	var q := String(main.settings.get("shadows", "medium"))
+	if any and q == "off":
+		q = "medium"
+	elif not any:
+		q = "off"
+	set_value("shadows", q)
 
 ## Zmiana jednej opcji – od razu w grze (SettingsWindow::apply → processChangedSettings).
 func set_value(key: String, v) -> void:

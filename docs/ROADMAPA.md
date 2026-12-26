@@ -1,4 +1,4 @@
-# Roadmapa portu OpenMWGodot (stan: 2026-12-26, etap 10 – zamknięty; etap 11: 11A i 11B – zamknięte, 11C – czeka na duże mody; audyt 2026-12 – części 1 i 2 zrobione; OpenMW 0.52: etap A – zrobiony, B i C – przed nami)
+# Roadmapa portu OpenMWGodot (stan: 2026-12-26, etap 10 – zamknięty; etap 11: 11A i 11B – zamknięte, 11C – czeka na duże mody; audyt 2026-12 – części 1 i 2 zrobione; OpenMW 0.52: etapy A, B i C – zrobione)
 
 Podstawa: `AUDYT-ETAP10.md`, `INWENTARYZACJA-OPENMW.md`. Zasada każdego kroku: przeniesienie z kodu OpenMW 0.51,
 test w `tools/run_tests.sh`, weryfikacja przez moduł MCP (OpenMW RLF) tam, gdzie da się porównać z OpenMW,
@@ -228,7 +228,7 @@ z `openmw.menu`, własne efekty magiczne z `openmw.content`, komórki poza scen�
 
 * **A. API Lua i wbudowane skrypty – zrobione** (2026-12-26).
 * **B. Walka, AI, pociski, magia – zrobione** (2026-12-26); `API_REVISION` = 167.
-* **C. Obraz i ustawienia.**
+* **C. Obraz i ustawienia – zrobione** (2026-12-26). Zostaje tylko `NiPlanarCollider` (jeden model iskier).
 
 ## 1d. Audyt portu względem OpenMW 0.51 (2026-12-23, `AUDYT-2026-12.md`) – **zrobiony**
 

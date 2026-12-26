@@ -170,6 +170,10 @@ func _run() -> void:
 		await physics_frame
 	var ei: Dictionary = tt.effect_icon_info(75)
 	check(int(ei.get("image_size", 0)) == 16 and String(ei.text).contains(": 10 "), "ikona efektu: źródło i wielkość (%s)" % String(ei.get("text", "")).replace("\n", " | "))
+	# SpellIcons 0.52: zakres „min to max”, liczba pojedyncza tylko dla ±1, efekt jednorazowy – wylosowana wielkość
+	var mpts := {"target_skill": false}
+	check(tt._source_magnitude(mpts, {"min": 5, "max": 10, "magnitude": 7}, 75) == ": 5 to 10 pts", "zakres wielkości efektu: %s" % tt._source_magnitude(mpts, {"min": 5, "max": 10, "magnitude": 7}, 75))
+	check(tt._source_magnitude(mpts, {"min": 1, "max": 1}, 75) == ": 1 pt" and tt._source_magnitude({"applied_once": true}, {"min": 5, "max": 10, "magnitude": 7}, 75) == ": 7 pts", "wielkość pojedyncza i jednorazowa")
 	# obiekt pod celownikiem (ToolTips::update poza trybem GUI): pełna podpowiedź getToolTipViaPtr (przedmiot – jak
 	# w ekwipunku, z ikoną; drzwi – „to” i cel; pojemnik – zamek), wyśrodkowana nad górą obrysu obiektu
 	root.size = Vector2i(1280, 720)

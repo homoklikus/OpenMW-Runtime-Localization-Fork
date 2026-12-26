@@ -44,7 +44,7 @@ func _run() -> void:
 	root.add_child(cam)
 	cam.look_at_from_position(Vector3(0, 5, 0), Vector3(0, 0, -0.001), Vector3.FORWARD)
 	cam.current = true
-	# dno: czarna płaszczyzna 20 m pod wodą
+	# dno: czarna płaszczyzna 80 m pod wodą (5600 j. – ponad 2 × VISIBILITY: 0.52 daje tam czysty kolor głębokiej wody)
 	var floor_mi := MeshInstance3D.new()
 	var fp := PlaneMesh.new()
 	fp.size = Vector2(200, 200)
@@ -53,7 +53,7 @@ func _run() -> void:
 	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	fm.albedo_color = Color(0, 0, 0)
 	floor_mi.material_override = fm
-	floor_mi.position = Vector3(0, -20, 0)
+	floor_mi.position = Vector3(0, -80, 0)
 	root.add_child(floor_mi)
 	var water := MeshInstance3D.new()
 	var wp := PlaneMesh.new()
@@ -81,5 +81,16 @@ func _run() -> void:
 		report["amb_%.2f" % amb] = [roundi(c.r * 255.0), roundi(c.g * 255.0), roundi(c.b * 255.0), roundi(wc.x * 255.0), roundi(wc.y * 255.0), roundi(wc.z * 255.0)]
 		check(absf(c.r - wc.x) * 255.0 <= 1.5 and absf(c.b - wc.z) * 255.0 <= 1.5,
 			"kolor wody (otoczenie %.2f): %s / OpenMW %s" % [amb, str(report["amb_%.2f" % amb].slice(0, 3)), str(report["amb_%.2f" % amb].slice(3))])
+	# zwykła woda (bez shadera): kolor klatki × (otoczenie + słońce) i krycie – nad czarnym dnem (znikała: EMISSION
+	# przy zapisie FOG w materiale oświetlanym przez Godota)
+	if preload("res://scripts/mw/mw_gamma.gd").active():
+		var sm := ShaderMaterial.new()
+		sm.shader = Shader.new()
+		sm.shader.code = ENV.simple_water_code()
+		water.material_override = sm
+		RenderingServer.global_shader_parameter_set("mw_ambient", Vector4(0.5, 0.5, 0.5, 1.0))
+		var cs := await _px(64, 64)
+		report["simple"] = [snappedf(cs.r, 0.001), snappedf(cs.g, 0.001), snappedf(cs.b, 0.001)]
+		check(absf(cs.g - 0.25 * 0.5 * 0.75) < 0.006 and absf(cs.b - 0.3 * 0.5 * 0.75) < 0.006, "zwykła woda: %s" % cs)
 	print("RESULT ", JSON.stringify({"test": "render_water_gamma", "checks": checks, "failures": failures, "report": report}))
 	quit(0 if failures.is_empty() else 1)

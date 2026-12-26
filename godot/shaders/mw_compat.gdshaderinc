@@ -18,3 +18,25 @@ vec3 mw_display(vec3 x) {
 	return x;
 #endif
 }
+
+// Przebieg mapy okolicy (mw_local_map.gd): kamera bez bitów 17 i 19 warstw – bez mgły, woda jak na mapie OpenMW
+#define MW_MAP_PASS ((CAMERA_VISIBLE_LAYERS & 655360u) == 0u)
+
+// fog.glsl computeFog dla powierzchni wody (waterSurface – bez mgły podwodnej): kolor · scale + offset
+void mw_surface_fog(vec3 vpos, vec3 col, vec4 rg, vec4 fl, out float scale, out vec3 offset) {
+	scale = 1.0;
+	offset = vec3(0.0);
+	if (fl.w < 0.5) return;
+	float dist = fl.y > 0.5 ? length(vpos) : abs(vpos.z);
+	float s = rg.x, e = rg.y;
+	float f = fl.x > 0.5 ? 1.0 - exp(-2.0 * max(0.0, dist - s / 2.0) / max(e - s / 2.0, 1e-6))
+		: clamp((dist - s) / max(e - s, 1e-6), 0.0, 1.0);
+	scale = 1.0 - f;
+	offset = col * f;
+	if (fl.z > 0.5) {
+		float fade = clamp((rg.z - dist) / max(rg.z - rg.w, 1e-6), 0.0, 1.0);
+		fade *= fade;
+		scale *= fade;
+		offset = offset * fade + col * (1.0 - fade);
+	}
+}

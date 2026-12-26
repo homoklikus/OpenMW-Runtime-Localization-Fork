@@ -1,5 +1,5 @@
 extends SceneTree
-## Mgła jak fog.glsl OpenMW 0.51 (efekt kompozytora MWFogEffect): mieszanie w przestrzeni wyświetlanej (gamma)
+## Mgła jak fog.glsl OpenMW 0.52 (efekt kompozytora MWFogEffect): mieszanie w przestrzeni wyświetlanej (gamma)
 ## zamiast liniowej przestrzeni i smoothstep Godota, odległość wzdłuż osi widoku albo radialna, wzór liniowy
 ## i wykładniczy, sky blending, niebo bez mgły. Wymaga okna (Xvfb), nie --headless.
 ## DISPLAY=:78 godot --path godot --resolution 256x256 -s res://tests/render_fog.gd
@@ -129,6 +129,39 @@ func _run() -> void:
 	var fade := pow((10.5 - 10.0) / (10.5 - 8.4), 2.0)
 	want = Vector3(fogc.r, fogc.g, fogc.b).lerp(d0, fade)
 	check(absf(c.r - want.x) < 0.03 and absf(c.g - want.y) < 0.03, "sky blending %s / %s" % [c, want])
+	# 8. mgła podwodna 0.52 (computeFog): kamera 1 m nad wodą, ściana 10 m przed kamerą. Punkt na wysokości y ma pod
+	# wodą część drogi (−y − 1)/(−y); u = wzór z głębokością zaniku 0,25 i widzialnością 2500 j.; zwykła mgła tylko
+	# na odcinku nad wodą
+	fx.sky_blending = false
+	fx.far = 468.0
+	fx.fog_start = 0.0
+	fx.fog_end = 20.0
+	fx.water_on = true
+	fx.water_y = -1.0
+	fx.water_ambient = 1.2
+	await _frames(3)
+	for py in [128 + 10, 128 + 25, 250]:
+		c = await _px(128, py)
+		var y := -(float(py) + 0.5 - 128.0) / 128.0 * 10.0
+		var wd := 10.0 * clampf((-1.0 - y) / -y, 0.0, 1.0)
+		var dc := sqrt(1.25)
+		var u := clampf(0.0625 / (-0.5 * dc + 0.5 - wd * MWCoords.UNITS_PER_METER / 2500.0) + 0.5 * dc + 0.5, 0.0, 1.0)
+		var f8 := (10.0 - wd) / 20.0
+		want = d0.lerp(Vector3(0.090195, 0.115685, 0.12745) * 1.2, u).lerp(Vector3(fogc.r, fogc.g, fogc.b), f8)
+		report["underwater_%d" % py] = [snappedf(c.r, 0.001), snappedf(want.x, 0.001)]
+		check(absf(c.r - want.x) < 0.02 and absf(c.g - want.y) < 0.02 and absf(c.b - want.z) < 0.02, "mgła podwodna, wiersz %d: %s / %s" % [py, c, want])
+	# kamera pod wodą i komórka bez wody – zwykła mgła
+	want = d0.lerp(Vector3(fogc.r, fogc.g, fogc.b), 0.5)
+	fx.water_y = 1.0
+	await _frames(3)
+	c = await _px(128, 250)
+	check(absf(c.r - want.x) < 0.02, "kamera pod wodą – bez mgły podwodnej %s / %s" % [c, want])
+	fx.water_on = false
+	fx.water_y = -1.0
+	await _frames(3)
+	c = await _px(128, 250)
+	check(absf(c.r - want.x) < 0.02, "komórka bez wody – bez mgły podwodnej %s / %s" % [c, want])
+	fx.fog_end = 1.0e6
 	# odblask słońca (MWGlareEffect): czarne tło + 0,07 w przestrzeni wyświetlanej → wyświetlane 0,07, nie 0,29
 	fx.sky_blending = false
 	var gfx = preload("res://scripts/mw/mw_glare_effect.gd").new()

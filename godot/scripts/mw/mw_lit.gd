@@ -47,6 +47,7 @@ void vertex() {
 %s}
 
 void fragment() {
+	vec4 mw_cam = vec4(VIEW_MATRIX[1].xyz, INV_VIEW_MATRIX[3].y);
 	vec4 t = has_tex ? texture(tex_albedo, UV) : vec4(1.0);
 	vec3 glow = has_glow ? texture(tex_glow, UV).rgb : vec3(0.0);
 %s	vec3 shaded = mw_to_scene(t.rgb * v_shaded + glow);
@@ -73,6 +74,16 @@ const VERTEX_LIT := """	vec3 wpos = (mw_model * vec4(VERTEX, 1.0)).xyz;
 		mw_vertex_lighting(wpos, wn, dcol, acol, vc_mode == 2 ? COLOR.rgb : mat_emission, sh, li);
 	v_shaded = sh;
 	v_lit = li;"""
+
+## Oświetlenie na wierzchołek bez cienia słońca, wynik jako kolor bez cieniowania Godota (opcja vlit): cząsteczki
+## („scene” – światła sceny) i efekty zaklęć („vfx” – otoczenie 1, 1, 1: configureSunAmbientOverride w addEffect;
+## słońce i światła punktowe jak zwykle). Cząsteczki: normalna (0,3; 0,3; 0,3) ze stałej tablicy NifOsg::ParticleSystem.
+static func _vlit_code(vlit: String, particle: bool) -> String:
+	var c := VERTEX_LIT
+	if particle:
+		c = c.replace("vec3 wn = normalize(mw_nmat * NORMAL);", "vec3 wn = normalize(vec3(1.0, 1.0, -1.0));")
+	return c.replace("mw_vertex_lighting(wpos, wn,", "mw_vertex_lighting_ex(%s, %s, wpos, wn," % [
+		"vec3(1.0)" if vlit == "vfx" else "mw_ambient.rgb", "mw_particle_points" if particle else "1.0"])
 
 ## Bez cieniowania (StandardMaterial3D SHADING_MODE_UNSHADED: kolor albedo × tekstura × kolor wierzchołka).
 const VERTEX_UNLIT := """	vec4 vcol = vc_mode == 1 ? COLOR : vec4(1.0);
@@ -149,7 +160,7 @@ static func maps_key(bm: BaseMaterial3D) -> String:
 	return ",".join(out)
 
 ## Billboardy jak kod materiału standardowego Godota (BaseMaterial3D::_update_shader): 1 – BILLBOARD_ENABLED,
-## 2 – BILLBOARD_FIXED_Y, 3 – BILLBOARD_PARTICLES (obrót z INSTANCE_CUSTOM.x); skala węzła zachowana
+## 2 – BILLBOARD_FIXED_Y, 3 – BILLBOARD_PARTICLES (obrót z INSTANCE_CUSTOM.x), 4–6 – węzeł NiBillboardNode; skala węzła zachowana
 ## (billboard_keep_scale – BillboardCallback OpenMW). mw_model / mw_nmat – przekształcenie do świata po obrocie.
 static func _billboard_code(mode: int, keep_scale: bool) -> String:
 	var c := ""
@@ -162,6 +173,18 @@ static func _billboard_code(mode: int, keep_scale: bool) -> String:
 			c = "\tmat4 mat_world = mat4(normalize(INV_VIEW_MATRIX[0]), normalize(INV_VIEW_MATRIX[1]), normalize(INV_VIEW_MATRIX[2]), MODEL_MATRIX[3]);\n" \
 				+ "\tmat_world = mat_world * mat4(vec4(cos(INSTANCE_CUSTOM.x), -sin(INSTANCE_CUSTOM.x), 0.0, 0.0), vec4(sin(INSTANCE_CUSTOM.x), cos(INSTANCE_CUSTOM.x), 0.0, 0.0), vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0));\n" \
 				+ "\tMODELVIEW_MATRIX = VIEW_MATRIX * mat_world;\n"
+		4, 5, 6:
+			# NiBillboardNode (OpenMW 0.52 nifosg/autotransform.cpp): dzieci węzła leżą w płaszczyźnie XY modelu MW
+			# (Godot: X i −Z), czyli obrót węzła to osie MW x, y, z w świecie; n – oś y węzła (z jego obrotem bazowym)
+			c = "\tvec3 bn = normalize(-MODEL_MATRIX[2].xyz);\n\tvec3 bz;\n\tvec3 by;\n"
+			if mode == 5:                    # RotateAboutUp: tylko wokół osi y węzła, w stronę kamery
+				c += "\tby = bn;\n\tbz = MAIN_CAM_INV_VIEW_MATRIX[3].xyz - MODEL_MATRIX[3].xyz;\n\tbz = normalize(bz - bn * dot(bn, bz) + vec3(1e-6));\n"
+			elif mode == 6:                  # RigidFaceCamera: osie kamery, z w głąb ekranu
+				c += "\tby = normalize(MAIN_CAM_INV_VIEW_MATRIX[1].xyz);\n\tbz = -normalize(MAIN_CAM_INV_VIEW_MATRIX[2].xyz);\n"
+			else:                            # AlwaysFaceCamera: przodem do kamery, oś y – rzut n na płaszczyznę ekranu
+				c += "\tbz = normalize(MAIN_CAM_INV_VIEW_MATRIX[2].xyz);\n\tby = bn - bz * dot(bn, bz);\n" \
+					+ "\tby = dot(by, by) > 1e-8 ? normalize(by) : normalize(MAIN_CAM_INV_VIEW_MATRIX[1].xyz);\n"
+			c += "\tMODELVIEW_MATRIX = VIEW_MATRIX * mat4(vec4(cross(by, bz), 0.0), vec4(bz, 0.0), vec4(-by, 0.0), MODEL_MATRIX[3]);\n"
 		_:
 			return "\tmat4 mw_model = MODEL_MATRIX;\n\tmat3 mw_nmat = MODEL_NORMAL_MATRIX;\n"
 	if keep_scale:
@@ -174,7 +197,8 @@ static var _shaders := {}
 
 ## Opcje wariantu (poza trybem alfa, stroną i mgłą) – domyślne jak materiał z konwertera.
 const DEFAULT_OPTS := {"unshaded": false, "billboard": 0, "keep_scale": true, "blend": "", "depth": "",
-	"no_depth_test": false, "filter": "filter_linear_mipmap", "repeat": true, "fog_off": false, "maps": ""}
+	"no_depth_test": false, "filter": "filter_linear_mipmap", "repeat": true, "fog_off": false, "maps": "",
+	"vlit": "", "particle": false}
 
 static func _opts(o: Dictionary) -> Dictionary:
 	var r := DEFAULT_OPTS.duplicate()
@@ -214,7 +238,7 @@ static func shader_code(alpha: String, cull: String, fog_effect: bool, opts := {
 		# Compatibility: light() z SPECULAR_LIGHT daje inne natężenie niż w Forward+ (słońce ~1,4×, render_lit) –
 		# słońce w emisji jak bez światła kierunkowego (bez cieni słońca na modelach MWLit w tym rendererze)
 		# Compatibility: mgła środowiska Godota nie liczy jak fog.glsl (zakres, przestrzeń wyświetlana) – w shaderze
-		out = "if (v_preview < 0.5) { lit = mw_apply_fog(lit, VERTEX, %s); }\n\tEMISSION = mw_display(lit); f_sun = vec3(0.0);" % ("true" if alpha == "add" else "false")
+		out = "if (v_preview < 0.5 && !MW_MAP_PASS) { lit = mw_apply_fog(lit, VERTEX, %s, mw_cam); }\n\tEMISSION = mw_display(lit); f_sun = vec3(0.0);" % ("true" if alpha == "add" else "false")
 	if unshaded:
 		out = "ALBEDO = mw_display(lit);"
 	if fog_effect and alpha in ["blend", "add"]:
@@ -222,7 +246,7 @@ static func shader_code(alpha: String, cull: String, fog_effect: bool, opts := {
 		# Odwzorowanie mgły T jest nieliniowe, a cień słońca dochodzi w light(): EMISSION = T(shaded),
 		# słońce = T(lit) − T(shaded) – dokładnie przy pełnym słońcu i w pełnym cieniu, pomiędzy liniowo.
 		var add := "true" if alpha == "add" else "false"
-		out = ("if (v_preview < 0.5) { shaded = mw_apply_fog(shaded, VERTEX, %s); lit = mw_apply_fog(lit, VERTEX, %s); }\n\t" % [add, add]) + out
+		out = ("if (v_preview < 0.5 && !MW_MAP_PASS) { shaded = mw_apply_fog(shaded, VERTEX, %s, mw_cam); lit = mw_apply_fog(lit, VERTEX, %s, mw_cam); }\n\t" % [add, add]) + out
 	if not unshaded:
 		out = "ALBEDO = vec3(0.0);\n\tSPECULAR = 0.0;\n\tMETALLIC = 0.0;\n\t" + out
 	# nieprzezroczysty: bez zapisu ALPHA (zapis – nawet 1,0 – przenosi materiał do przebiegu przezroczystego Godota,
@@ -232,12 +256,17 @@ static func shader_code(alpha: String, cull: String, fog_effect: bool, opts := {
 		at = "\n\tALPHA = t.a * v_alpha;\n\tALPHA_SCISSOR_THRESHOLD = alpha_ref;"
 	elif alpha != "opaque":
 		at = "\n\tALPHA = t.a * v_alpha;"
+		if not o.fog_off and not o.no_depth_test:
+			at += "\n\tif (v_preview < 0.5 && !MW_MAP_PASS && (CAMERA_VISIBLE_LAYERS & 524288u) == 0u) ALPHA *= mw_behind_water(VERTEX, mw_cam);"
 	var sampler := "%s, %s" % [String(o.filter), "repeat_enable" if o.repeat else "repeat_disable"]
 	# pierwsza osoba (MWFirstPerson: fp_clip / fp_fov – jak use_z_clip_scale / use_fov_override w BaseMaterial3D)
 	const FP := preload("res://scripts/mw/mw_first_person.gd")
 	var mc := _maps_code(String(o.maps))
+	var vert_light := VERTEX_LIT
+	if unshaded:
+		vert_light = VERTEX_UNLIT if String(o.vlit).is_empty() else _vlit_code(String(o.vlit), bool(o.particle))
 	return SHADER_TEMPLATE % [", ".join(modes), sampler, FP.SHADER_UNIFORMS, mc[0], FP.SHADER_VERTEX,
-		_billboard_code(int(o.billboard), bool(o.keep_scale)), VERTEX_UNLIT if unshaded else VERTEX_LIT, mc[1], mc[2],
+		_billboard_code(int(o.billboard), bool(o.keep_scale)), vert_light, mc[1], mc[2],
 		out, at, "" if unshaded else LIGHT_FUNC]
 
 static func shader(alpha: String, cull: String, fog_effect: bool, opts := {}) -> Shader:
@@ -255,7 +284,7 @@ static func shader(alpha: String, cull: String, fog_effect: bool, opts := {}) ->
 static func supported(bm: BaseMaterial3D, ex: Dictionary) -> bool:
 	if bm == null:
 		return false
-	if preload("res://scripts/mw/mw_gamma.gd").active():
+	if preload("res://scripts/mw/mw_gamma.gd").active() or bm.has_meta("mw_node_billboard"):
 		return true
 	if bm.billboard_mode != BaseMaterial3D.BILLBOARD_DISABLED:
 		return false
@@ -298,7 +327,7 @@ static func variant_of(bm: BaseMaterial3D, unshaded: bool) -> Dictionary:
 		BaseMaterial3D.BLEND_MODE_PREMULT_ALPHA:
 			o.blend = "premul_alpha"
 	if bm.billboard_mode != BaseMaterial3D.BILLBOARD_DISABLED:
-		o.billboard = int(bm.billboard_mode)
+		o.billboard = int(bm.get_meta("mw_node_billboard", bm.billboard_mode))
 		o.keep_scale = bm.billboard_keep_scale
 	if bm.depth_draw_mode == BaseMaterial3D.DEPTH_DRAW_ALWAYS:
 		o.depth = "always"
@@ -321,7 +350,12 @@ const WARM_VARIANTS := [
 	["blend", "back", {}], ["blend", "back", {"repeat": false}], ["blend", "back", {"filter": "filter_linear"}],
 	["blend", "back", {"billboard": 1}], ["blend", "back", {"billboard": 3, "unshaded": true}],
 	["add", "back", {}], ["add", "back", {"repeat": false}], ["add", "back", {"filter": "filter_linear"}],
-	["add", "back", {"billboard": 1}], ["add", "back", {"billboard": 3, "unshaded": true}]]
+	["add", "back", {"billboard": 1}], ["add", "back", {"billboard": 3, "unshaded": true}],
+	["add", "back", {"billboard": 4, "unshaded": true, "vlit": "vfx"}],
+	["blend", "back", {"billboard": 3, "unshaded": true, "vlit": "scene", "particle": true}],
+	["add", "back", {"billboard": 3, "unshaded": true, "vlit": "scene", "particle": true}],
+	["blend", "back", {"billboard": 3, "unshaded": true, "vlit": "vfx", "particle": true}],
+	["add", "back", {"billboard": 3, "unshaded": true, "vlit": "vfx", "particle": true}]]
 
 ## Po jednym materiale na odmianę – do narysowania pod ekranem wczytywania (main._warm_shaders). Godot kompiluje
 ## shader dopiero przy pierwszym rysowaniu; przy pustej pamięci shaderów każda nowa odmiana spotkana w trakcie gry
@@ -359,8 +393,9 @@ static func _finish(sm: ShaderMaterial, bm: BaseMaterial3D, v: Dictionary) -> vo
 
 ## ShaderMaterial z materiału glTF (NiMaterialProperty w extras mw_material; nifloader.cpp: diffuse/ambient domyślnie
 ## 1, kolory wierzchołków – AmbientAndDiffuse, gdy siatka je ma).
-static func from_material(bm: BaseMaterial3D, ex: Dictionary, has_vc: bool, fog_effect: bool) -> ShaderMaterial:
-	var v := variant_of(bm, false)
+static func from_material(bm: BaseMaterial3D, ex: Dictionary, has_vc: bool, fog_effect: bool, opts := {}) -> ShaderMaterial:
+	var v := variant_of(bm, bool(opts.get("unshaded", false)))
+	(v.opts as Dictionary).merge(opts, true)
 	v.fog_effect = fog_effect
 	var sm := ShaderMaterial.new()
 	sm.shader = shader(v.alpha, v.cull, fog_effect, v.opts)
@@ -389,6 +424,8 @@ static func from_material(bm: BaseMaterial3D, ex: Dictionary, has_vc: bool, fog_
 			a = 1.0
 		"emission":
 			e3 = Vector3.ONE
+	if vc_mode == 1 and bool(opts.get("particle", false)):
+		a = 1.0                              # getDiffuseColor: alfa z koloru cząsteczki, nie z materiału
 	sm.set_shader_parameter("mat_diffuse", Vector4(d3.x, d3.y, d3.z, a))
 	sm.set_shader_parameter("mat_ambient", a3)
 	sm.set_shader_parameter("mat_emission", e3)
@@ -402,6 +439,8 @@ static func from_material(bm: BaseMaterial3D, ex: Dictionary, has_vc: bool, fog_
 ## Materiał bez cieniowania (StandardMaterial3D SHADING_MODE_UNSHADED): kolor albedo × tekstura × kolor
 ## wierzchołka (vertex_color_use_as_albedo) – w wartościach gamma, bez dekodowania sRGB (MWGamma).
 static func unlit(bm: BaseMaterial3D, fog_effect: bool) -> ShaderMaterial:
+	if bm.has_meta("mw_particle"):
+		return _particle(bm, fog_effect)
 	var v := variant_of(bm, true)
 	v.fog_effect = fog_effect
 	var sm := ShaderMaterial.new()
@@ -411,6 +450,21 @@ static func unlit(bm: BaseMaterial3D, fog_effect: bool) -> ShaderMaterial:
 	sm.set_shader_parameter("vc_mode", 1 if bm.vertex_color_use_as_albedo else 0)
 	_finish(sm, bm, v)
 	return sm
+
+## Cząsteczki NIF (meta mw_particle: {material, vc_mode} z konwertera): NiMaterialProperty i kolor cząsteczki jako
+## kolor wierzchołka – tryby jak applyDrawableProperties (AmbientAndDiffuse / Emission / None).
+static func _particle(bm: BaseMaterial3D, fog_effect: bool) -> ShaderMaterial:
+	var p: Dictionary = bm.get_meta("mw_particle")
+	var ex := {"mw_material": p.get("material", {}), "mw_vertex_colors": true}
+	match String(p.get("vc_mode", "amb_diff")):
+		"off":
+			ex["mw_color_mode"] = "off"
+		"emission":
+			ex["mw_color_mode"] = "emission"
+		"emissive_light":
+			ex["mw_color_mode"] = "off"
+			ex["mw_light_emissive"] = true
+	return from_material(bm, ex, true, fog_effect, {"unshaded": true, "vlit": "scene", "particle": true})
 
 ## Materiał Godota → materiał bufora gamma (MWGamma aktywny); w buforze liniowym – bez zmian. unshaded – efekty
 ## (MWVfx: białe otoczenie) niezależnie od trybu materiału. Wyniki zapamiętywane (materiały wspólne zostają wspólne).
@@ -443,6 +497,27 @@ static func with_opts(sm: ShaderMaterial, opts: Dictionary) -> ShaderMaterial:
 	out.shader = shader(String(sm.get_meta("mw_lit_alpha", "opaque")), String(sm.get_meta("mw_lit_cull", "back")),
 		bool(sm.get_meta("mw_lit_fog", false)), o)
 	out.set_meta("mw_lit_opts", o)
+	return out
+
+## Efekt zaklęcia: materiał z otoczeniem 1 (Animation::addEffect, EffectManager::addEffect – useAmbientLight).
+static func vfx_material(m: Material) -> Material:
+	if not (m is ShaderMaterial and m.has_meta("mw_lit")):
+		return m
+	var o: Dictionary = m.get_meta("mw_lit_opts", {})
+	if String(o.get("vlit", "")) == "vfx" or (bool(o.get("unshaded", false)) and String(o.get("vlit", "")).is_empty()):
+		return m
+	var key := "vfx|%d" % m.get_instance_id()
+	if not _gamma_cache.has(key) or not is_instance_valid(_gamma_cache[key]):
+		_gamma_cache[key] = with_opts(m, {"unshaded": true, "vlit": "vfx"})
+	return _gamma_cache[key]
+
+## Cząsteczki, których światło liczy gra (opady – MWPrecip._light_effect): wariant bez oświetlenia, kolor cząsteczki ×
+## mat_diffuse. Zawsze kopia.
+static func plain_material(m: Material) -> Material:
+	if not (m is ShaderMaterial and m.has_meta("mw_lit")):
+		return m.duplicate()
+	var out := with_opts(m as ShaderMaterial, {"unshaded": true, "vlit": "", "particle": false})
+	out.set_shader_parameter("vc_mode", 1)
 	return out
 
 ## Kolor materiału bez cieniowania (albedo_color / mat_diffuse) – dla materiałów Godota i MWLit.
@@ -598,6 +673,7 @@ static func apply_node(root: Node, force_unshaded := false) -> bool:
 			var m := mi.mesh.surface_get_material(s)
 			if not (m is ShaderMaterial and m.has_meta("mw_lit")):
 				var bm := m as BaseMaterial3D
+				_mark_node_billboard(bm)
 				var ex: Dictionary = bm.get_meta("extras", {}) if bm != null and bm.has_meta("extras") else {}
 				if not supported(bm, ex):
 					stats.kept += 1
@@ -607,6 +683,7 @@ static func apply_node(root: Node, force_unshaded := false) -> bool:
 			if gamma:
 				var ov := mi.get_surface_override_material(s)
 				if ov is BaseMaterial3D:
+					_mark_node_billboard(ov)
 					var oex: Dictionary = ov.get_meta("extras", {}) if ov.has_meta("extras") else {}
 					mi.set_surface_override_material(s, _convert(ov, oex, has_vc, fog_fx, force_unshaded))
 					stats.converted += 1
@@ -628,10 +705,19 @@ static func apply_node(root: Node, force_unshaded := false) -> bool:
 			changed = true
 	return changed
 
+## Billboard materiału siatki modelu pochodzi z NiBillboardNode (MWModelCache._fix_materials; także w scenach
+## wypieczonych wcześniej, bez oznaczenia) – obrót osi węzła NIF, nie kwadratu XY Godota (cząsteczki).
+static func _mark_node_billboard(bm: BaseMaterial3D) -> void:
+	if bm != null and bm.billboard_mode in [BaseMaterial3D.BILLBOARD_ENABLED, BaseMaterial3D.BILLBOARD_FIXED_Y] \
+			and not bm.has_meta("mw_node_billboard"):
+		bm.set_meta("mw_node_billboard", 5 if bm.billboard_mode == BaseMaterial3D.BILLBOARD_FIXED_Y else 4)
+
 static func _convert(bm: BaseMaterial3D, ex: Dictionary, has_vc: bool, fog_fx: bool, force_unshaded: bool) -> ShaderMaterial:
 	var out: ShaderMaterial
-	if force_unshaded or bm.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+	if bm.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
 		out = unlit(bm, fog_fx)
+	elif force_unshaded:                       # efekty zaklęć: oświetlenie z otoczeniem 1 (addEffect)
+		out = from_material(bm, ex, has_vc, fog_fx, {"unshaded": true, "vlit": "vfx"})
 	else:
 		out = from_material(bm, ex, has_vc, fog_fx)
 	if bm.next_pass != null:
@@ -681,7 +767,8 @@ static func _retarget_track(a: Animation, t: int, path: NodePath, slot: String, 
 		sm: ShaderMaterial) -> void:
 	var node_part := String(path).get_slice(":", 0)
 	a.track_set_path(t, NodePath("%s:%s:shader_parameter/%s" % [node_part, slot, _CTL_PROPS[prop]]))
-	var unshaded := bool((sm.get_meta("mw_lit_opts", {}) as Dictionary).get("unshaded", false))
+	var so: Dictionary = sm.get_meta("mw_lit_opts", {})
+	var unshaded := bool(so.get("unshaded", false)) and String(so.get("vlit", "")).is_empty()
 	var d: Vector4 = sm.get_shader_parameter("mat_diffuse") if sm.get_shader_parameter("mat_diffuse") != null else Vector4.ONE
 	for k in a.track_get_key_count(t):
 		var v = a.track_get_key_value(t, k)

@@ -89,6 +89,18 @@ func _run() -> void:
 	await _frames(3)
 	check(absf(ai.actor_alpha(main.combat.fighter_of(npc), false) - 0.05) < 0.001 and absf(float(model.get_meta("mw_alpha", 1.0)) - 0.05) < 0.001,
 		"Niewidzialność: NPC 0,05 (%s)" % model.get_meta("mw_alpha", 1.0))
+	# 0.52: Niewidzialność/Kameleon nie przygaszają efektów zaklęć na aktorze (tylko zanik z odległości)
+	var fxn := Node3D.new()
+	fxn.add_to_group("mw_vfx")
+	var fxm := MeshInstance3D.new()
+	fxn.add_child(fxm)
+	model.add_child(fxn)
+	ai.apply_alpha(model, 0.25, 0.8)
+	check(absf(fxm.transparency - 0.2) < 0.001 and absf((gi[0] as GeometryInstance3D).transparency - 0.8) < 0.001, "efekt zaklęcia: tylko zanik (%s)" % fxm.transparency)
+	fxn.free()
+	# ori (0.52): części NPC z modelami
+	var ori: String = main.console.beta_comment(npc, [])
+	check(ori.contains(" part: meshes/") and ori.contains(".nif"), "ori: części NPC (%s)" % ori.replace("\n", " | ").substr(0, 300))
 	check(absf(ai.actor_alpha({"kind": "npc", "sid": "x_none", "rec": {}}, true) - 1.0) < 0.001, "bez efektów – 1")
 	_finish()
 

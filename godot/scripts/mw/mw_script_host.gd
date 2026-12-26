@@ -445,7 +445,7 @@ func actors_standing_on(obj: Node) -> Array:
 ## Kontakt aktora z obiektem w ostatnim ruchu: standing – podłoże (normalna w górę), inaczej każde zderzenie
 ## (MovementSolver: Object::addCollision – GetCollidingPC/GetCollidingActor).
 func _touching(a: CharacterBody3D, obj: Node, standing: bool) -> bool:
-	if standing and not a.is_on_floor():
+	if standing and (not a.is_on_floor() or _flying(a)):
 		return false
 	for i in a.get_slide_collision_count():
 		var k := a.get_slide_collision(i)
@@ -457,6 +457,11 @@ func _touching(a: CharacterBody3D, obj: Node, standing: bool) -> bool:
 				return true
 			col = col.get_parent()
 	return false
+
+## MovementSolver (0.52): aktor w locie (Lewitacja, latające stworzenia, TCL) nie „stoi” na obiekcie, nawet gdy go dotyka
+## – np. lawa nie rani lewitującego.
+static func _flying(a: Node) -> bool:
+	return bool(a.get("levitate")) or bool(a.get("fly")) or bool(a.get("no_gravity"))
 
 ## GetCollidingPC/GetCollidingActor: gracz / któryś inny aktor zderzył się z obiektem w ostatnim ruchu.
 func colliding(t: Dictionary, player_only: bool) -> bool:
@@ -837,7 +842,7 @@ func change_weather(region: String, idx: int) -> void:
 func player_standing_on(t: Dictionary) -> bool:
 	var n := _node(t)
 	var p: CharacterBody3D = main.player
-	if n == null or p == null or not p.is_on_floor():
+	if n == null or p == null or not p.is_on_floor() or _flying(p):
 		return false
 	for i in p.get_slide_collision_count():
 		var col := p.get_slide_collision(i).get_collider() as Node

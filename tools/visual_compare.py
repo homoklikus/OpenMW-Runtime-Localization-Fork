@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Porównanie wizualne OpenMW 0.51 i portu na danych gry, w ukrytym ekranie (gamescope --backend headless albo Xvfb).
+"""Porównanie wizualne OpenMW 0.52 i portu na danych gry, w ukrytym ekranie (gamescope --backend headless albo Xvfb).
 
   shots   – lista ujęć: plik MCP (openmw_capture_plan) i/lub wnętrza z danych portu (--interior NAZWA …) + warianty
   omw     – zrzuty OpenMW: scenariusz Lua z MCP-openMW (rlf_capture), klawisz F12 przez XTest w ukrytym ekranie
@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MCP = ROOT / "tools/MCP-openMW"
 sys.path[:0] = [str(MCP / "src"), str(ROOT / "tools/openmw-xvfb")]
-# ustawienia portu jak domyślne OpenMW 0.51: bez cieni, shadera wody i trawy, zasięg 7168 j.
+# ustawienia portu jak domyślne OpenMW: bez cieni, shadera wody i trawy, zasięg 7168 j.
 PORT = {"shadows": "off", "water_shader": False, "grass": False, "view_distance": 7168 / 70.0, "resolution": "1280x720"}
 SIZE = (1280, 720)
 
@@ -82,6 +82,16 @@ def start_xvfb(display: int) -> subprocess.Popen:
     raise SystemExit(f"Xvfb :{display} nie wystartował")
 
 
+def extra_settings(items) -> str:
+    """--set „Sekcja/nazwa=wartość” → wpisy settings.cfg."""
+    out = ""
+    for it in items or []:
+        k, v = it.split("=", 1)
+        sec, name = k.split("/", 1)
+        out += f"[{sec}]\n{name} = {v}\n"
+    return out
+
+
 def cmd_omw(a):
     from openmw_mcp import capture
     from mwscript_compare import KeySender
@@ -101,12 +111,14 @@ def cmd_omw(a):
     (cfg / "openmw/openmw.cfg").write_text("\n".join(src + [f'data="{data}"', "content=rlf_capture.omwscripts"]) + "\n", encoding="utf-8")
     (cfg / "openmw/settings.cfg").write_text(
         f"[Video]\nresolution x = {SIZE[0]}\nresolution y = {SIZE[1]}\nwindow mode = 2\nvsync mode = 0\n[General]\nscreenshot format = png\n"
-        "[Camera]\nfield of view = 60\n[Input]\ngrab cursor = false\n", encoding="utf-8")
-    rel = Path(a.omw) / "openmw-0.51.0-Linux-64Bit"
+        "[Camera]\nfield of view = 60\n[Input]\ngrab cursor = false\n" + extra_settings(a.set), encoding="utf-8")
+    # najnowszy OpenMW w katalogu (jak tools/openmw-xvfb/run.sh)
+    rel = sorted((d for d in Path(a.omw).glob("openmw-0.*-Linux-64Bit") if (d / "openmw.x86_64").exists()), key=lambda d: [int(x) for x in d.name.split("-")[1].split(".")])[-1]
     env = dict(os.environ, DISPLAY=f":{a.display}", XDG_CONFIG_HOME=str(cfg), XDG_DATA_HOME=str(cfg / "data"), XDG_RUNTIME_DIR=str(out / "run"),
                LD_LIBRARY_PATH=str(rel / "lib"), OSG_LIBRARY_PATH=str(rel / "lib"), SDL_VIDEODRIVER="x11")
     x = start_xvfb(a.display)
     log, done, res = out / "openmw.log", 0, []
+    ids = {x.id for x in shots}
     shots_dir = cfg / "data/openmw/screenshots"
     try:
         keys = KeySender(a.display, a.omw)
@@ -117,7 +129,8 @@ def cmd_omw(a):
             while time.time() < end and p.poll() is None:
                 time.sleep(0.2)
                 text = log.read_text(errors="replace")
-                ready = [ln.split(capture.READY, 1)[1].strip() for ln in text.splitlines() if capture.READY in ln]
+                # każde ujęcie raz; niepełny (jeszcze zapisywany) wiersz pomijany
+                ready = list(dict.fromkeys(i for i in (ln.split(capture.READY, 1)[1].strip() for ln in text.splitlines() if capture.READY in ln) if i in ids))
                 for sid in ready[done:]:
                     before = set(shots_dir.glob("*"))
                     keys.press("F12")
@@ -148,7 +161,7 @@ def cmd_port(a):
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     f = out / "shots.json"
-    f.write_text(json.dumps({"shots": [{**s, "port_settings": {**PORT, **(s.get("port_settings") or {})}} for s in raw]}), encoding="utf-8")
+    f.write_text(json.dumps({"shots": [{**s, "port_settings": {**PORT, **(s.get("port_settings") or {}), **{k: json.loads(v) for k, v in (x.split("=", 1) for x in a.set)}}} for s in raw]}), encoding="utf-8")
     x = start_xvfb(a.display)
     try:
         subprocess.run([sys.executable, str(ROOT / "tools/capture_godot.py"), "--shots", str(f), "--out", str(out), "--godot", a.godot, "--project",
@@ -199,9 +212,9 @@ def main():
     s = sp.add_parser("shots"); s.add_argument("--plan"); s.add_argument("--data", required=True); s.add_argument("--interior", nargs="*", default=[])
     s.add_argument("--variant", nargs="*", default=[]); s.add_argument("--out", required=True); s.set_defaults(f=cmd_shots)
     s = sp.add_parser("omw"); s.add_argument("--shots", required=True); s.add_argument("--omw", required=True); s.add_argument("--cfg", required=True)
-    s.add_argument("--display", type=int, default=171); s.add_argument("--out", required=True); s.set_defaults(f=cmd_omw)
+    s.add_argument("--set", action="append", default=[]); s.add_argument("--display", type=int, default=171); s.add_argument("--out", required=True); s.set_defaults(f=cmd_omw)
     s = sp.add_parser("port"); s.add_argument("--shots", required=True); s.add_argument("--godot", required=True); s.add_argument("--data", required=True)
-    s.add_argument("--display", type=int, default=173); s.add_argument("--out", required=True); s.set_defaults(f=cmd_port)
+    s.add_argument("--set", action="append", default=[]); s.add_argument("--display", type=int, default=173); s.add_argument("--out", required=True); s.set_defaults(f=cmd_port)
     s = sp.add_parser("compare"); s.add_argument("--shots", required=True); s.add_argument("--a", required=True); s.add_argument("--b", required=True)
     s.add_argument("--out"); s.set_defaults(f=cmd_compare)
     a = ap.parse_args()

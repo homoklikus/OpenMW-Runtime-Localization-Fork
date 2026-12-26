@@ -148,6 +148,36 @@ func _run() -> void:
 	check(absf(wide - 27.7) <= 2.5, "gamma: billboard z zachowaniem skali – szerokość %d px (≈ 28)" % wide)
 	bq.queue_free()
 	await _frames(1)
+	# NiBillboardNode: kwadrat modelu leży w płaszczyźnie XY osi NIF (Godot XZ) – przodem do kamery obraca się ta
+	# płaszczyzna, a oś y węzła NIF (−Z) wyznacza górę obrazu (0.52, AutoTransform::AlwaysFaceCamera / RotateAboutUp)
+	for mode in [4, 5]:
+		var nb := _std(Color(1, 1, 1))
+		nb.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		nb.billboard_keep_scale = true
+		nb.set_meta("mw_node_billboard", mode)
+		var np := MeshInstance3D.new()
+		var pm2 := PlaneMesh.new()
+		pm2.size = Vector2(1.0, 0.5)
+		np.mesh = pm2
+		np.material_override = MWLit.gamma_material(nb)
+		np.position = Vector3(0, 0, -4)
+		root.add_child(np)
+		var got := []
+		for rot in [Vector3(PI / 2, 0, 0), Vector3(PI / 2, 1.1, 0)]:      # oś y węzła w górę, obrót wokół pionu bez znaczenia
+			np.rotation_order = EULER_ORDER_YXZ
+			np.rotation = rot
+			await _frames(3)
+			var bi := root.get_texture().get_image()
+			var w := 0
+			var h := 0
+			for x in 128:
+				w += 1 if bi.get_pixel(x, 64).r > 0.5 else 0
+				h += 1 if bi.get_pixel(64, x).r > 0.5 else 0
+			got.append([w, h])
+			check(absi(w - 28) <= 2 and absi(h - 14) <= 2, "NiBillboardNode (tryb %d): %d × %d px (≈ 28 × 14)" % [mode, w, h])
+		report["node_billboard_%d" % mode] = got
+		np.queue_free()
+		await _frames(1)
 	# cząsteczki CPUParticles3D (materiał quadu jak MWControllers._particles): kolor cząsteczki w gamma
 	var cp := CPUParticles3D.new()
 	var quad := QuadMesh.new()

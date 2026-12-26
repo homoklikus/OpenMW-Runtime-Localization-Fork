@@ -278,13 +278,12 @@ func set_fog(color: Color, begin: float, end: float) -> void:
 		fog_fx.far = fog_distance
 		fog_fx.exponential = fog_exponential
 		fog_fx.radial = fog_radial
-		fog_fx.sky_blending = fog_sky_blending
+		fog_fx.sky_blending = fog_sky_blending and not underwater
 		fog_fx.sky_blending_start = fog_sky_blending_start
 	_fog_uniforms = {"fog_disp": Vector3(disp.r, disp.g, disp.b),
 		"fog_range": Vector4(begin, end, fog_distance, fog_distance * fog_sky_blending_start),
 		"fog_flags": Vector4(1.0 if fog_exponential else 0.0, 1.0 if fog_radial else 0.0,
-			1.0 if fog_sky_blending else 0.0, 1.0)}      # woda: zawsze własna mgła (fog_disabled w shaderze)
-	_fog_uniforms["fog_unfog"] = fog_fx != null
+			1.0 if fog_sky_blending and not underwater else 0.0, 1.0)}      # woda: zawsze własna mgła (fog_disabled w shaderze)
 	# MWLit przezroczyste (mw_apply_fog): te same parametry jako zmienne globalne shaderów
 	RenderingServer.global_shader_parameter_set("mw_fog_disp", Vector4(disp.r, disp.g, disp.b, 1.0))
 	RenderingServer.global_shader_parameter_set("mw_fog_range", _fog_uniforms["fog_range"])
@@ -360,16 +359,55 @@ func _ready() -> void:
 const SHADOW_PRESETS := {"low": [1024, 60.0, 2], "medium": [2048, 120.0, 4], "high": [4096, 220.0, 4]}
 var shadow_quality := "medium"
 
+## [Shadows] (0.52 – także w oknie opcji): rzucający cienie (warstwy MWWaterReflection), cienie we wnętrzach,
+## rozdzielczość jednej mapy i zasięg w j. MW (0 – bez ograniczenia; −1 – z poziomu jakości SHADOW_PRESETS).
+var shadow_casters := {"actors": true, "player": true, "terrain": true, "objects": true}
+var indoor_shadows := true
+var shadow_resolution := -1
+var shadow_distance := -1.0
+
+const _L_ACTOR := 1 << 11
+const _L_PLAYER := 1 << 15
+const _L_TERRAIN := 1 << 13
+
+## getOutdoorShadowCastingMask / getIndoorShadowCastingMask: we wnętrzach tylko aktorzy i gracz.
+func shadow_mask(indoor: bool) -> int:
+	var m := 0
+	if bool(shadow_casters.actors):
+		m |= _L_ACTOR
+	if bool(shadow_casters.player):
+		m |= _L_PLAYER
+	if indoor:
+		return m
+	if bool(shadow_casters.terrain):
+		m |= _L_TERRAIN
+	if bool(shadow_casters.objects):
+		m |= 0xFFFFF & ~(_L_ACTOR | _L_PLAYER | _L_TERRAIN)
+	return m
+
+## Wartość ustawienia cieni wynikająca z poziomu jakości (okno opcji, gdy gracz jej nie zmienił).
+func shadow_value(key: String) -> float:
+	var p: Array = SHADOW_PRESETS.get(shadow_quality, SHADOW_PRESETS.medium)
+	return float(p[0]) / 2.0 if key == "shadow_map_resolution" else roundf(float(p[1]) * MWCoords.UNITS_PER_METER)
+
 func configure_shadows(q: String) -> void:
 	shadow_quality = q
 	if sun == null:
 		return
-	sun.shadow_enabled = q != "off" and SHADOW_PRESETS.has(q)
+	var mask := shadow_mask(interior)
+	sun.shadow_enabled = q != "off" and SHADOW_PRESETS.has(q) and mask != 0 and (not interior or indoor_shadows)
 	if not sun.shadow_enabled:
 		return
+	sun.shadow_caster_mask = mask
 	var p: Array = SHADOW_PRESETS[q]
-	RenderingServer.directional_shadow_atlas_set_size(int(p[0]), true)
-	sun.directional_shadow_max_distance = minf(float(p[1]), maxf(fog_distance, 30.0))
+	# kaskady w atlasie 2 × 2: bok atlasu = 2 × rozdzielczość jednej mapy
+	RenderingServer.directional_shadow_atlas_set_size(shadow_resolution * 2 if shadow_resolution > 0 else int(p[0]), true)
+	var dist := float(p[1])
+	if shadow_distance == 0.0:
+		dist = fog_distance
+	elif shadow_distance > 0.0:
+		dist = shadow_distance / MWCoords.UNITS_PER_METER
+	sun.directional_shadow_max_distance = minf(dist, maxf(fog_distance, 30.0))
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if int(p[2]) == 4 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_blend_splits = q == "high"
 	sun.directional_shadow_fade_start = 0.85
@@ -426,8 +464,6 @@ func _process_perf_impl(delta: float) -> void:
 		apply()
 
 func advance(hours: float) -> void:
-	# SkyManager::update: mAtmosphereNightRoll += timeScale × duration × 360° / (3600 × 96) – obrót z upływem czasu gry
-	night_roll = fmod(night_roll + hours * 3600.0 * TAU / (3600.0 * 96.0), TAU)
 	game_hour += hours
 	while game_hour >= 24.0:
 		game_hour -= 24.0
@@ -532,7 +568,7 @@ func apply() -> void:
 	# SkyManager::updateWeather: nextStarsOpacity = mNightFade × mGlareView (węzeł nocy tylko w nocy)
 	var night_op := float(r.night_fade) * float(r.get("glare", 0.0)) if wm.is_night(game_hour) else 0.0
 	sky_mat.set_shader_parameter("night_opacity", night_op)
-	sky_mat.set_shader_parameter("night_roll", night_roll)
+	sky_mat.set_shader_parameter("night_roll", current_night_roll())
 	if night_op > 0.0 and _night_state == 0:
 		bake_night_sky()
 	_apply_moons(r)
@@ -791,8 +827,8 @@ func _apply_moons(r: Dictionary) -> void:
 		dirs.append(_mw_to_godot(axes[0]))
 		us.append(_mw_to_godot(axes[1]))
 		vs.append(_mw_to_godot(axes[2]))
-		# CelestialBody: bok 450 × Size / 125 w odległości 1000
-		halfs.append(0.5 * 450.0 * ms[i].size / 125.0 / 1000.0)
+		# CelestialBody: bok 450 × Size / 115 w odległości 1000 (do 0.51: / 125)
+		halfs.append(0.5 * 450.0 * ms[i].size / 115.0 / 1000.0)
 		atmo.append(Vector4(sky_c.r, sky_c.g, sky_c.b, float(st.alpha) * float(r.get("glare", 0.0))))
 		var mc := wm.colour("Moons_Script_Color") if i == 1 and moon_red else Color.WHITE
 		blend.append(Vector3(mc.r, mc.g, mc.b) * float(st.shadow_blend))
@@ -815,6 +851,25 @@ var underwater := false
 ## Kamera pod wodą: mgła jak FogManager – kolor Water_UnderwaterColor × waga + mgła × (1 − waga), koniec =
 ## min(odległość widzenia, 7168 j.), początek = koniec × (1 − gęstość) (Water_Underwater*Fog wg pory dnia albo
 ## Water_UnderwaterIndoorFog we wnętrzach; gęstość > 1 daje mgłę już przy kamerze).
+## Poziom i widoczność wody bieżącej komórki, otoczenie – dla mgły podwodnej (0.52: SceneUtil::StateUpdater
+## waterHeight / waterEnabled, fog.glsl computeFog) i obiektów przezroczystych za powierzchnią. Co klatkę; zmiany
+## wysyłane tylko, gdy coś się zmieniło.
+var _water_state := Vector4(INF, 0, 0, 0)
+
+func set_water(level: float) -> void:
+	var on := level > -1e6 and water_visible
+	var amb: Color = env.ambient_light_color * env.ambient_light_energy
+	var opacity := -1.0 if water_mode != "simple" else wm.num("Water_World_Alpha", 0.75)
+	var st := Vector4(level if on else 0.0, 1.0 if on else 0.0, Vector3(amb.r, amb.g, amb.b).length(), opacity)
+	if st == _water_state:
+		return
+	_water_state = st
+	RenderingServer.global_shader_parameter_set("mw_water", st)
+	if fog_fx != null:
+		fog_fx.water_y = st.x
+		fog_fx.water_on = on
+		fog_fx.water_ambient = st.z
+
 func set_underwater(on: bool) -> void:
 	if on == underwater:
 		return
@@ -958,7 +1013,7 @@ func set_interior(cell: Dictionary) -> void:
 		else:
 			set_fog(fog_c, fog_distance * (1.0 - dens), fog_distance)
 		sun.visible = true
-		sun.shadow_enabled = false
+		configure_shadows(shadow_quality)
 		_update_water({}, Vector3.UP)
 		_apply_underwater()
 	else:
@@ -969,8 +1024,8 @@ func set_interior(cell: Dictionary) -> void:
 
 # --- woda -----------------------------------------------------------------------------------------
 ## Woda jak OpenMW (apps/openmw/mwrender/water.cpp):
-## * „shader” – port files/shaders/compatibility/water.frag: 6 warstw mapy normalnych (water_nm z OpenMW) przesuwanych
-##   wiatrem, Fresnel, załamanie (tekstura ekranu) z barwą głębi (VISIBILITY 2500 j.), rozpraszanie światła słońca,
+## * „shader” – port files/shaders/compatibility/water.frag (OpenMW 0.52): 6 warstw mapy normalnych (water_nm z OpenMW) przesuwanych
+##   wiatrem, Fresnel, obraz dna (tekstura ekranu – z mgłą podwodną z efektu mgły), rozpraszanie światła słońca,
 ##   odblask słońca (kolor słońca × Glare_View), „chwiejne brzegi”; deszcz wzmacnia fale. Odbicie: tekstura kamery
 ##   odbicia (mw_water_reflection.gd, [Water] reflection detail i rtt size); bez niej (pod wodą) – niebo i mgła.
 ## * „simple” – domyślna woda OpenMW: animowane tekstury textures/water/water00–31 (Water_SurfaceFPS), jedno
@@ -991,7 +1046,6 @@ uniform vec3 fog_color = vec3(0.8, 0.88, 1.0);
 uniform vec3 fog_disp = vec3(0.5);       // kolor mgły wyświetlany (gamma) – set_fog
 uniform vec4 fog_range = vec4(0.0, 1e6, 468.0, 374.0);   // start, koniec, far, start sky blending (m)
 uniform vec4 fog_flags = vec4(0.0);     // wykładnicza, radialna, sky blending, włączona (efekt kompozytora)
-uniform bool fog_unfog = false;     // dno w teksturze ekranu z mgłą efektu – odwrócić
 // wartość sceny ↔ wartość wyświetlana (gamma, jak w water.frag OpenMW) – MWGamma: w trybie gamma bufor zawiera
 // wartości gamma (bez zmian), w buforze liniowym potęga 2,2 (port wyświetla L^(1/2,2) – LUT apply_gamma_space;
 // nie krzywa sRGB – ta przy czerni podnosiła kolor wody nocą: 0,09 × słońce wody wyświetlane 29/255 zamiast
@@ -999,19 +1053,6 @@ uniform bool fog_unfog = false;     // dno w teksturze ekranu z mgłą efektu �
 global uniform float mw_gamma;
 vec3 to_srgb(vec3 c) { return mw_gamma > 0.5 ? max(c, vec3(0.0)) : pow(max(c, vec3(0.0)), vec3(1.0 / 2.2)); }
 vec3 to_linear(vec3 c) { return mw_gamma > 0.5 ? max(c, vec3(0.0)) : pow(max(c, vec3(0.0)), vec3(2.2)); }
-vec3 apply_fog_disp(vec3 x, vec3 vpos) {
-	if (fog_flags.w < 0.5) return x;
-	float dist = fog_flags.y > 0.5 ? length(vpos) : abs(vpos.z);
-	float s = fog_range.x, e = fog_range.y;
-	float f = fog_flags.x > 0.5 ? 1.0 - exp(-2.0 * max(0.0, dist - s / 2.0) / max(e - s / 2.0, 1e-6))
-		: clamp((dist - s) / max(e - s, 1e-6), 0.0, 1.0);
-	vec3 g = mix(to_srgb(x), fog_disp, f);
-	if (fog_flags.z > 0.5) {
-		float fade = clamp((fog_range.z - dist) / max(fog_range.z - fog_range.w, 1e-6), 0.0, 1.0);
-		g = mix(fog_disp, g, fade * fade);
-	}
-	return to_linear(g);
-}
 uniform float rain = 0.0;               // rainIntensity: przezroczystość opadów × kręgi pogody (Weather_Rain_Ripples)
 uniform int rain_detail = 1;            // [Water] rain ripple detail: 0 – same pierścienie, 1 – rzadkie, 2 – gęste
 uniform vec2 cell_origin = vec2(0.0);   // środek komórki gracza (j. MW) – position.xy w water.vert (węzeł wody komórki)
@@ -1023,13 +1064,14 @@ uniform bool scattering_on = true;
 uniform bool wobbly_on = true;
 uniform sampler2D reflection_tex : filter_linear, repeat_disable;
 uniform bool reflection_on = false;
+uniform sampler2D frame_tex : repeat_enable, filter_linear_mipmap;   // klatka zwykłej wody – mapa okolicy
+uniform float has_tex = 0.0;
+uniform float map_alpha = 1.0;          // Water_Map_Alpha
 uniform bool debug_solid = false;       // diagnostyka (--water-flicker): woda jednolita, bez przezroczystości
 uniform bool debug_depth = false;       // diagnostyka: R = głębokość wody wzdłuż osi widoku / 64 j., G = brzeg (wobbly), B = 1
 uniform float depth_bias = 0.00005;     // względne przesunięcie głębokości wody (wygrywa z terenem w tej samej płaszczyźnie)
 varying vec3 wpos;
 const float VISIBILITY = 2500.0;
-const float VISIBILITY_DEPTH = VISIBILITY * 1.5;
-const float DEPTH_FADE = 0.15;
 const vec2 BIG_WAVES = vec2(0.1, 0.1);
 const vec2 MID_WAVES = vec2(0.1, 0.1);
 const vec2 MID_WAVES_RAIN = vec2(0.2, 0.2);
@@ -1048,7 +1090,6 @@ const float SPEC_HARDNESS = 256.0;
 const float SPEC_BUMPINESS = 5.0;
 const float SPEC_BRIGHTNESS = 1.5;
 const float BUMP_SUPPRESS_DEPTH = 300.0;
-const float REFR_FOG_DISTORT_DISTANCE = 3000.0;
 const vec2 WIND_DIR = vec2(0.5, -0.8);
 const float WIND_SPEED = 0.2;
 const vec3 WATER_COLOR = vec3(0.090195, 0.115685, 0.12745);
@@ -1146,6 +1187,14 @@ float lin_depth(vec2 uv, mat4 inv_proj) {
 	vec4 v = inv_proj * vec4(ndc, 1.0);
 	return -v.z / v.w * upm;
 }
+// water.frag 0.52 hasOpaqueGeometry: cała okolica 3×3 z geometrią (głębia ≠ tło; odwrócone Z – tło 0)
+bool has_opaque(vec2 uv, vec2 px) {
+	for (int y = -1; y <= 1; y++)
+		for (int x = -1; x <= 1; x++)
+			if (texture(depth_tex, uv + vec2(float(x), float(y)) * px).r <= 0.0)
+				return false;
+	return true;
+}
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	POSITION = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0));
@@ -1161,7 +1210,7 @@ void fragment() {
 	vec3 p = mw(wpos) * upm;
 	vec3 cam = mw(CAMERA_POSITION_WORLD) * upm;
 	float water_z = MODEL_MATRIX[3].y * upm;
-	bool above = cam.z > water_z;
+	bool above = cam.z >= water_z;
 	vec2 wuv = p.xy / (8192.0 * 5.0) * 3.0;
 	float t = TIME;
 	vec3 n0 = nm(normal_coords(wuv, 0.05, 0.04, t, -0.015, -0.005, vec3(0.0, 0.0, 1.0)));   // water.frag: previousNormal (0, 0, 1) – nie 0/0
@@ -1192,15 +1241,21 @@ void fragment() {
 	vec2 off = n.xy * REFL_BUMP;
 	float surf = -VERTEX.z * upm;
 	float real_depth = lin_depth(SCREEN_UV, INV_PROJECTION_MATRIX) - surf;
-	float ddist = max(lin_depth(SCREEN_UV - off, INV_PROJECTION_MATRIX) - surf, 0.0);
-	if (refraction_on)
-		off *= clamp(real_depth / BUMP_SUPPRESS_DEPTH, 0.0, 1.0);
+	float fog_scale;
+	vec3 fog_off;
+	mw_surface_fog(VERTEX, fog_disp, fog_range, fog_flags, fog_scale, fog_off);
+	// [Water] refraction (0.52): tylko zniekształcenie obrazu pod wodą; nie z punktu nad wodą, na płyciźnie słabsze
+	vec2 roff = vec2(0.0);
+	if (refraction_on && lin_depth(SCREEN_UV - off, INV_PROJECTION_MATRIX) > surf)
+		roff = off * clamp(real_depth / BUMP_SUPPRESS_DEPTH, 0.0, 1.0);
 	// odbicie: niebo w kierunku odbitym (mgła przy horyzoncie → kolor nieba)
 	vec3 rdir = reflect(view_dir, n);
 	vec3 reflection = mix(fog_color, sky_color, smoothstep(-0.02, 0.35, abs(rdir.z)));
 	// water.frag: sampleReflectionMap(screenCoords + screenCoordsOffset), screenCoords.y = 1 − y
 	if (reflection_on && above)
 		reflection = texture(reflection_tex, clamp(vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + off, vec2(0.0), vec2(1.0))).rgb;
+	// obraz kamery odbicia ma własną mgłę, a mgła na drodze do powierzchni – jak w water.frag
+	reflection = reflection * fog_scale + fog_off;
 	vec3 water_color = WATER_COLOR * sun_fade;
 	vec4 ss = sun_spec;
 	ss.a = min(1.0, ss.a / SUN_SPEC_FADING_THRESHOLD);
@@ -1210,62 +1265,43 @@ void fragment() {
 	// sztuczny połysk kręgów deszczu (rainSpecular), wygaszany przezroczystością wody
 	vec3 rain_spec = abs(rain_ripple.w) * mix(vec3(max(0.0, mix(-0.3, 1.0, sun_fade))), vec3(1.0), 0.05) * 0.5;
 	rain_spec *= clamp(fresnel * 6.0 + specular, 0.0, 1.0);
-	vec3 col;
-	float alpha_out = 1.0;
-	// [Water] refraction (@waterRefraction): bez załamania – kolor wody z odbiciem i przezroczystość waterTransparency
-	if (refraction_on) {
-		if (above && real_depth <= VISIBILITY_DEPTH && ddist > VISIBILITY_DEPTH)
-			off = vec2(0.0);
-		ddist = max(lin_depth(SCREEN_UV - off, INV_PROJECTION_MATRIX) - surf, 0.0);
-		ddist = mix(ddist, real_depth, min(surf / REFR_FOG_DISTORT_DISTANCE, 1.0));
-		vec3 scr = textureLod(screen_tex, SCREEN_UV - off, 0.0).rgb;
-		if (fog_unfog && above) {
-			// OpenMW: kamera załamania bez mgły (water.cpp – fog start/end 10⁷), mgła raz na powierzchni wody;
-			// w porcie dno w teksturze ekranu ma już mgłę efektu kompozytora – odwrócenie jej dla dna
-			float lz = lin_depth(SCREEN_UV - off, INV_PROJECTION_MATRIX) / upm;
-			float bd = fog_flags.y > 0.5 ? lz * length(VERTEX) / max(-VERTEX.z, 1e-4) : lz;
-			float s0 = fog_range.x, e0 = fog_range.y;
-			float fb = fog_flags.x > 0.5 ? 1.0 - exp(-2.0 * max(0.0, bd - s0 / 2.0) / max(e0 - s0 / 2.0, 1e-6))
-				: clamp((bd - s0) / max(e0 - s0, 1e-6), 0.0, 1.0);
-			if (fb < 0.98) {
-				vec3 gd = (to_srgb(scr) - fog_disp * fb) / (1.0 - fb);
-				scr = to_linear(clamp(gd, 0.0, 1.0));
-			}
-		}
-		vec3 raw_refr = to_srgb(scr);
-		vec3 refraction = raw_refr;
-		if (!above) {
-			refraction = clamp(refraction * 1.5, 0.0, 1.0);
-		} else {
-			float dc = sqrt(1.0 + 4.0 * DEPTH_FADE * DEPTH_FADE);
-			float factor = DEPTH_FADE * DEPTH_FADE / (-0.5 * dc + 0.5 - ddist / VISIBILITY) + 0.5 * dc + 0.5;
-			refraction = mix(refraction, water_color, clamp(factor, 0.0, 1.0));
-		}
-		if (scattering_on) {
+	// Kolor pod powierzchnią – zawsze obraz geometrii nieprzezroczystej, już z mgłą podwodną i zwykłą (0.52:
+	// opaqueColorTex); powyżej 2 · VISIBILITY głębokości i nad tłem (niebo, koniec terenu) – kolor głębokiej wody
+	vec2 ruv = SCREEN_UV - roff;
+	vec3 raw_refr = to_srgb(textureLod(screen_tex, ruv, 0.0).rgb);
+	vec3 refraction = raw_refr;
+	if (!above) {
+		refraction = clamp(refraction * 1.5, 0.0, 1.0);
+	} else {
+		vec3 deep = water_color * fog_scale + fog_off;
+		refraction = has_opaque(ruv, 1.0 / VIEWPORT_SIZE) ? mix(refraction, deep, clamp(real_depth / VISIBILITY - 1.0, 0.0, 1.0)) : deep;
+	}
+	if (scattering_on) {
 		vec3 sn = n0 * BIG_WAVES.x * 0.5 + n1 * BIG_WAVES.y * 0.5 + n2 * mid_w.x * 0.2 + n3 * mid_w.y * 0.2 + n4 * small_w.x * 0.1 + n5 * small_w.y * 0.1 + ripple_add;
 		sn = normalize(vec3(-sn.xy * bump, sn.z));
 		float sun_h = sun_w.z;
 		vec3 scol = mix(SCATTER_COLOUR * vec3(1.0, 0.4, 0.0), SCATTER_COLOUR, max(1.0 - exp(-sun_h * SUN_EXT), 0.0));
 		float sl = max(dot(sun_w, sn) * 0.7 + 0.3, 0.0);
 		float sra = max(dot(reflect(sun_w, sn), view_dir) * 2.0 - 1.2, 0.0);
-		refraction = mix(refraction, scol, sl * sra * SCATTER_AMOUNT * sun_fade * ss.a * max(1.0 - exp(-sun_h), 0.0));
-		}
-		col = mix(refraction, reflection, fresnel) + specular * ss.rgb + rain_spec;
-		// chwiejne brzegi: na płyciźnie przejście w czyste załamanie
-		if (wobbly_on) {
+		refraction = mix(refraction, scol * fog_scale + fog_off, sl * sra * SCATTER_AMOUNT * sun_fade * ss.a * max(1.0 - exp(-sun_h), 0.0));
+	}
+	vec3 col = mix(refraction, reflection, fresnel) + (specular * ss.rgb + rain_spec) * fog_scale;
+	// chwiejne brzegi: na płyciźnie przejście w czysty obraz dna
+	if (wobbly_on) {
 		vec3 sr = texture(normal_map, normal_coords(wuv, 2.0, 2.7, -t, 0.05, 0.1, n3)).rgb - 0.5 + texture(normal_map, normal_coords(wuv, 2.0, 2.7, t, 0.04, -0.13, n4)).rgb - 0.5;
 		float vf = mix(abs(view_dir.z), 1.0, 0.2);
 		float shore = real_depth * vf - (n2.r + mix(0.0, sr.r, rain) + 0.15) * 8.0;
 		shore *= min(1.0, 1000.0 / max(surf, 1.0)) * vf;
 		shore = clamp(mix(shore, 1.0, clamp(surf / WOBBLY_SHORE_FADE_DISTANCE, 0.0, 1.0)), 0.0, 1.0);
 		col = mix(raw_refr, col, shore);
-		}
-	} else {
-		col = mix(water_color, reflection, (1.0 + fresnel) * 0.5) + specular * ss.rgb + rain_spec;
-		alpha_out = clamp(fresnel * 6.0 + specular, 0.0, 1.0);
 	}
-	ALBEDO = mw_display(apply_fog_disp(to_linear(clamp(col, 0.0, 1.0)), VERTEX));   // fog.glsl w water.frag
-	ALPHA = alpha_out;
+	ALBEDO = mw_display(to_linear(clamp(col, 0.0, 1.0)));
+	ALPHA = 1.0;
+	if (MW_MAP_PASS) {                     // Water::Water: druga geometria Mask_SimpleWater tylko dla mapy okolicy
+		vec4 mc = has_tex > 0.5 ? texture(frame_tex, vec2(wpos.x, -wpos.z) * upm / (8192.0 * 150.0 / 900.0)) : vec4(0.12, 0.25, 0.3, 1.0);
+		ALBEDO = mw_display(to_linear(mc.rgb));
+		ALPHA = mc.a * map_alpha;
+	}
 	if (debug_solid) {
 		ALBEDO = vec3(1.0, 0.0, 1.0);
 		ALPHA = 1.0;
@@ -1315,6 +1351,7 @@ vec3 mw_tex(vec3 s) {
 }
 uniform float has_tex = 0.0;
 uniform float alpha = 0.75;
+uniform float map_alpha = 1.0;          // Water_Map_Alpha
 uniform float upm = 70.0;
 uniform float depth_bias = 0.00005;
 varying vec2 uvw;
@@ -1334,11 +1371,21 @@ void fragment() {
 		// woda pozioma (normalna w górę): otoczenie + słońce × max(n·l, 0), obcięte jak lighting OpenMW
 		float nl = mw_sun_dir.w > 0.5 ? max(mw_sun_dir.y, 0.0) : 0.0;
 		ALBEDO = vec3(0.0);
-		EMISSION = mw_display(c.rgb * clamp(mw_ambient.rgb + mw_sun_diffuse.rgb * nl, 0.0, 1.0));
+		vec3 g = c.rgb * clamp(mw_ambient.rgb + mw_sun_diffuse.rgb * nl, 0.0, 1.0);
+		if (MW_MAP_PASS) {
+			g = c.rgb;
+			ALPHA = c.a * map_alpha;
+		} else {
+			float fs;
+			vec3 fo;
+			mw_surface_fog(VERTEX, fog_disp, fog_range, fog_flags, fs, fo);
+			g = g * fs + fo;
+		}
+		EMISSION = mw_display(g);
 	} else {
 		ALBEDO = mw_tex(c.rgb);
 	}
-	if (fog_flags.w > 0.5) {               // mgła środowiska wyłączona – po oświetleniu przez FOG (przybliżenie)
+	if (fog_flags.w > 0.5 && mw_gamma < 0.5) {   // mgła środowiska wyłączona – po oświetleniu przez FOG (przybliżenie)
 		float dist = fog_flags.y > 0.5 ? length(VERTEX) : abs(VERTEX.z);
 		FOG = vec4(to_linear(fog_disp), clamp((dist - fog_range.x) / max(fog_range.y - fog_range.x, 1e-6), 0.0, 1.0));
 	}
@@ -1352,11 +1399,20 @@ static var _simple_frames: Array = []
 static var _simple_fps := 12.0
 static var _nm_tex: Texture2D
 
+## Zwykła woda w trybie gamma (gra): kolor liczony w całości w shaderze – wariant unshaded. Wariant oświetlany przez
+## Godota (bufor liniowy) z zapisem FOG gubił EMISSION – powierzchnia wychodziła czarna.
+static func simple_water_code() -> String:
+	if not MWGamma.active():
+		return SIMPLE_WATER_SHADER
+	return SIMPLE_WATER_SHADER.replace("diffuse_lambert, specular_disabled;", "unshaded, fog_disabled;") \
+		.replace("\tROUGHNESS = 1.0;\n", "").replace("\t\tALBEDO = vec3(0.0);\n", "") \
+		.replace("EMISSION = mw_display(g);", "ALBEDO = mw_display(g);").replace("\t\tFOG = ", "\t\tvec4 unused_fog = ")
+
 static func _water_material() -> ShaderMaterial:
 	if water_mode == "simple":
 		if _simple_mat == null:
 			var sh := Shader.new()
-			sh.code = SIMPLE_WATER_SHADER
+			sh.code = simple_water_code()
 			_simple_mat = ShaderMaterial.new()
 			_simple_mat.shader = sh
 			_simple_mat.render_priority = -1
@@ -1475,13 +1531,14 @@ func set_water_mode(mode: String) -> void:
 
 func _update_water(r: Dictionary, to_sun: Vector3) -> void:
 	var m := _water_material()
+	if _simple_frames.is_empty() and not data_root.is_empty():
+		_load_simple_frames()
+	if not _simple_frames.is_empty():
+		var f := int(Time.get_ticks_msec() / 1000.0 * _simple_fps) % _simple_frames.size()
+		m.set_shader_parameter("frame_tex", _simple_frames[f])
+	m.set_shader_parameter("has_tex", 1.0 if not _simple_frames.is_empty() else 0.0)
+	m.set_shader_parameter("map_alpha", wm.num("Water_Map_Alpha", 1.0))
 	if water_mode == "simple":
-		if _simple_frames.is_empty() and not data_root.is_empty():
-			_load_simple_frames()
-		if not _simple_frames.is_empty():
-			var f := int(Time.get_ticks_msec() / 1000.0 * _simple_fps) % _simple_frames.size()
-			m.set_shader_parameter("frame_tex", _simple_frames[f])
-		m.set_shader_parameter("has_tex", 1.0 if not _simple_frames.is_empty() else 0.0)
 		m.set_shader_parameter("alpha", wm.num("Water_World_Alpha", 0.75))
 		_update_simple_ripples()
 		return
@@ -1662,7 +1719,15 @@ func setup_cloud_dome() -> void:
 
 # --- nocne niebo: model kopuły OpenMW wyrenderowany do map sześciennych ------------------------------------------
 
-var night_roll := 0.0                  # SkyManager::mAtmosphereNightRoll (rad)
+## SkyManager::update (0.52): obrót kopuły gwiazd wprost z czasu gry – 360° na 4 dni, przeciwnie do ruchu wskazówek
+## zegara dla gracza (−): (DaysPassed × 24 + godzina) × 3600 × −360° / (3600 × 96). Do 0.51 obrót rósł z upływem czasu
+## sesji od zera. night_roll – wartość wymuszona (--star-roll, porównania zrzutów); NAN – z czasu gry.
+var night_roll := NAN
+
+func current_night_roll() -> float:
+	if not is_nan(night_roll):
+		return night_roll
+	return fmod((float(time_day()) * 24.0 + game_hour) * -TAU / 96.0, TAU)
 var _night_state := 0                  # 0 – nie zaczęte, 1 – w toku, 2 – gotowe, −1 – niedostępne (brak modelu/okna)
 const NIGHT_CUBE := 1024
 ## Współrzędne tekstury kopuły gwiazd: part 0 – (cos 2πu, sin 2πu, cos 2πv), part 1 – (sin 2πv, alfa wierzchołka, 1);

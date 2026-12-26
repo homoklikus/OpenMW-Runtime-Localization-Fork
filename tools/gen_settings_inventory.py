@@ -17,8 +17,11 @@ ALIAS = {
     "Input/camera sensitivity": "mouse_sensitivity", "Input/invert x axis": "invert_x", "Input/invert y axis": "invert_y",
     "Video/resolution x": "resolution", "Video/resolution y": "resolution", "Video/vsync mode": "vsync", "Video/framerate limit": "max_fps",
     "Water/shader": "water_shader", "Water/refraction": "water_refraction", "Water/rtt size": "water_rtt_size", "Water/reflection detail": "water_reflection_detail",
-    "Shadows/enable shadows": "shadows", "Groundcover/enabled": "grass", "Groundcover/density": "grass_density",
-    "Groundcover/rendering distance": "grass_distance", "Shaders/lighting method": "lighting_model", "Shaders/classic falloff": "lighting_model",
+    "Shadows/enable shadows": "shadows", "Shadows/actor shadows": "shadow_actors", "Shadows/player shadows": "shadow_player",
+    "Shadows/terrain shadows": "shadow_terrain", "Shadows/object shadows": "shadow_objects", "Shadows/enable indoor shadows": "indoor_shadows",
+    "Shadows/shadow map resolution": "shadow_map_resolution", "Shadows/maximum shadow map distance": "shadow_distance",
+    "HUD/mouse emulation cursor": "mouse_emulation_cursor", "Groundcover/enabled": "grass", "Groundcover/density": "grass_density",
+    "Groundcover/rendering distance": "grass_distance", "Shaders/classic falloff": "lighting_model",
     "Post Processing/enabled": "post_processing", "Saves/character": "saves_character", }
 # B – port robi to samo własnym mechanizmem albo stale, wartości nie da się zmienić bez zmiany kodu
 B = {
@@ -32,9 +35,9 @@ B = {
     "Terrain/object paging min size cost multiplier": "jw.", "Terrain/water culling": "odrzucanie zasłoniętych przez Godota",
     "Input/joystick dead zone": "stała 0,1 (wartość domyślna)", "Input/grab cursor": "mysz przechwycona w grze, zwalniana w oknach i po utracie fokusu",
     "Input/gamepad cursor speed": "stała prędkość domyślna", "GUI/keyboard navigation": "zawsze włączona",
-    "Shadows/number of shadow maps": "podział PSSM Godota", "Shadows/maximum shadow map distance": "stałe 8192 j. przez światło kierunkowe Godota",
+    "Shadows/number of shadow maps": "podział PSSM Godota",
     "Shadows/shadow fade start": "Godot", "Shadows/split point uniform logarithmic ratio": "Godot", "Shadows/split point bias": "Godot",
-    "Shadows/shadow map resolution": "ustawienie projektu Godota", "Shadows/minimum lispsm near far ratio": "Godot nie używa LiSPSM",
+    "Shadows/minimum lispsm near far ratio": "Godot nie używa LiSPSM",
     "Shadows/polygon offset factor": "shadow_bias Godota", "Shadows/polygon offset units": "shadow_bias Godota",
     "Shadows/normal offset distance": "shadow_normal_bias Godota", "Shadows/use front face culling": "Godot", "Shadows/compute scene bounds": "Godot",
     "Lua/instruction limit per call": "stały limit równy domyślnemu", "Lua/memory limit": "stały limit równy domyślnemu",
@@ -42,8 +45,9 @@ B = {
     "Lua/lua profiler": "pomiar czasu skryptów przez --perf=1", "Lua/lua num threads": "skrypty w wątku gry (wynik jak przy 0)",
     "Sound/buffer cache min": "bufory dźwięku Godota", "Sound/buffer cache max": "bufory dźwięku Godota",
     "General/log buffer size": "dziennik Godota", "General/console history buffer size": "historia konsoli bez limitu bajtów",
-    "Shaders/apply lighting to environment maps": "stała wartość domyślna", "Shaders/max lights": "klastry świateł Godota (bez limitu 8)",
-    "Shaders/light bounds multiplier": "stała 1,65", "Shaders/force per pixel lighting": "oświetlenie zawsze na piksel",
+    "Shaders/apply lighting to environment maps": "stała wartość domyślna", "Shaders/max lights": "wszystkie światła bez limitu (MWLit)",
+    "Shaders/clustered lighting": "wynik jak przy włączonym: bez limitu świateł na obiekt", "Sound/head cache size": "całe pliki dźwięku w pamięci (MWAudio)",
+    "Sound/warm sounds": "dźwięk wczytywany przy pierwszym użyciu, potem w pamięci", "Shaders/force per pixel lighting": "oświetlenie zawsze na piksel",
     "Shaders/clamp lighting": "stała wartość domyślna", "Map/global map cell size": "stała 18 pikseli", "Map/local map resolution": "stała wartość domyślna",
     "Map/local map widget size": "stała wartość domyślna", "Map/max local viewing distance": "stała wartość domyślna",
     "Camera/near clip": "stała bliska płaszczyzna", "Camera/reverse z": "Godot zawsze używa odwróconej głębi",
@@ -66,10 +70,8 @@ C |= {"Map/global": "okno mapy otwiera się na mapie lokalnej", "GUI/font size":
     "Sound/device": "domyślne urządzenie systemu",
     "Map/local map hud fog of war": "mgła mapy na HUD", "Cells/preload fast travel": "celów podróży nie wczytuje się z wyprzedzeniem",
     "Input/camera y multiplier": "mnożnik osi Y", "Video/minimize on focus loss": "okno nie jest minimalizowane", "Video/antialiasing": "bez MSAA (0)",
-    "Video/contrast": "kontrast ekranu", "Video/gamma": "gamma ekranu", "Water/refraction scale": "siła załamania",
+    "Video/contrast": "kontrast ekranu", "Video/gamma": "gamma ekranu",
     "Groundcover/stomp mode": "deptanie roślin", "Groundcover/stomp intensity": "siła deptania", "Groundcover/point lighting": "światła punktowe na roślinach",
-    "Shadows/actor shadows": "wybór obiektów rzucających cień", "Shadows/player shadows": "jw.", "Shadows/terrain shadows": "jw.",
-    "Shadows/object shadows": "jw.", "Shadows/enable indoor shadows": "cienie we wnętrzach",
     "General/texture mag filter": "filtrowanie liniowe", "General/texture min filter": "filtrowanie liniowe", "General/texture mipmap": "wybór mipmap",
     "Shaders/antialias alpha test": "wygładzanie krawędzi alfa", "Shaders/adjust coverage for alpha test": "jw.",
     "Terrain/vertex lod mod": "gęstość siatki dalekiego terenu", "Sound/doppler factor": "efekt Dopplera", "Sound/camera listener": "słuchacz w głowie postaci",
@@ -133,9 +135,9 @@ def main():
     if bad:
         sys.exit("bez opisu: " + "; ".join(bad))
     cnt = collections.Counter(r[3] for r in rows)
-    out = ["# Ustawienia OpenMW 0.51.0 a port", "",
+    out = ["# Ustawienia OpenMW 0.52.0 a port", "",
            "Plik generowany: `python3 tools/gen_settings_inventory.py ŚCIEŻKA/settings-default.cfg`. Źródło: `files/settings-default.cfg` "
-           f"z OpenMW 0.51.0 ({len(rows)} ustawień).", "", "| Kategoria | Znaczenie | Liczba |", "|---|---|---|"]
+           f"z OpenMW 0.52.0 ({len(rows)} ustawień).", "", "| Kategoria | Znaczenie | Liczba |", "|---|---|---|"]
     out += [f"| {c} | {NAMES[c]} | {cnt[c]} |" for c in "ABCDE"]
     out += ["", "Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenMW nie ma w porcie odpowiednika.", ""]
     for c in "CDBAE":

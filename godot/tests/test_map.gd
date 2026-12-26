@@ -127,7 +127,7 @@ func _run() -> void:
 			break
 		mwin.zoom_map(false, mwin._view.custom_minimum_size / 2.0)
 	await _frames(2)
-	check(mwin.world_mode and is_equal_approx(mwin._zoom, 4.0), "oddalanie poniżej minimum – mapa świata ×4")
+	check(not mwin.world_mode and mwin.local_zoom < 1.0, "oddalanie do minimum – zostaje mapa okolicy (0.52), %s" % mwin.local_zoom)
 	mwin._zoom = 1.0
 	main.settings["allow_zooming"] = false
 	mwin.local_zoom = 1.0

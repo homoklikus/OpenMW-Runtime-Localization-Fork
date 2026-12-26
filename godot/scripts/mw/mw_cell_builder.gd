@@ -407,7 +407,7 @@ func rebuild_npc(n: Node3D) -> bool:
 ## OpenMW liczy oświetlenie w przestrzeni gamma (wartości z tekstur i rekordów bez linearyzacji), a Godot liniowo
 ## z kodowaniem sRGB na końcu. Ten sam udział na ekranie daje w Godocie natężenie I^2,2 – stąd zanik
 ## d^-2,2 (omni_attenuation 2,2) i energia (r/3)^2,2 [m]; okno zanikania Godota przy zasięgu R.
-const LIGHT_RADIUS_MULT := 1.75
+static var light_radius_mult := 1.75       # [Shaders] light radius multiplier
 const CONTROLLED_LIGHTS := "mw_controlled_lights"
 const GAMMA := 2.2
 
@@ -486,11 +486,24 @@ static func update_light_controller(ol: Light3D, time: float) -> void:
 	ol.set_meta("mw_flicker", b)
 	apply_light_energy(ol)
 
+## LightManager::processChangedSettings: nowy mnożnik promienia istniejących świateł.
+static func set_radius_mult(tree: SceneTree, k: float) -> void:
+	if is_equal_approx(k, light_radius_mult):
+		return
+	light_radius_mult = k
+	for l in tree.get_nodes_in_group("mw_point_lights"):
+		if l is OmniLight3D and l.has_meta("mw_radius"):
+			var ru := float(l.get_meta("mw_radius"))
+			(l as OmniLight3D).omni_range = k * ru / MWCoords.UNITS_PER_METER
+			l.set_meta("mw_radius_lit", ru * k)
+
 static func configure_light(ol: OmniLight3D, radius_units: float, color: Color, flags := 0) -> void:
 	apply_light_fade(ol)
 	var r := maxf(radius_units, 16.0) / MWCoords.UNITS_PER_METER
 	ol.light_color = color
-	ol.omni_range = LIGHT_RADIUS_MULT * r
+	# w edytorze (wtyczka mw_cs2) zmienne statyczne skryptu bez @tool nie są inicjowane
+	var rm: float = 1.75 if att_fallback.is_empty() else light_radius_mult
+	ol.omni_range = rm * r
 	ol.omni_attenuation = GAMMA
 	ol.light_energy = pow(r / 3.0, GAMMA)
 	ol.light_specular = 0.0
@@ -499,7 +512,8 @@ static func configure_light(ol: OmniLight3D, radius_units: float, color: Color, 
 	# z mnożnikiem, tłumienie configureLight (stałe, liniowe, kwadratowe – na jednostkę MW)
 	var ru := maxf(radius_units, 16.0)
 	ol.set_meta("mw_color", color)
-	ol.set_meta("mw_radius_lit", ru * LIGHT_RADIUS_MULT)
+	ol.set_meta("mw_radius", ru)
+	ol.set_meta("mw_radius_lit", ru * rm)
 	ol.set_meta("mw_attenuation", attenuation(ru))
 	ol.set_meta("mw_base_energy", ol.light_energy)
 	ol.add_to_group("mw_point_lights")
@@ -514,12 +528,14 @@ static func configure_light(ol: OmniLight3D, radius_units: float, color: Color, 
 
 ## lightutil.cpp configureLight z wartościami LightAttenuation (Morrowind.ini: UseConstant 0, UseLinear 1,
 ## LinearMethod 1, LinearValue 3, LinearRadiusMult 1, UseQuadratic 0): (stałe, liniowe, kwadratowe).
-static var att_fallback := {"use_constant": false, "constant": 0.0, "use_linear": true, "linear": 3.0,
+const ATT_DEFAULT := {"use_constant": false, "constant": 0.0, "use_linear": true, "linear": 3.0,
 	"linear_method": 1, "linear_radius_mult": 1.0, "use_quadratic": false, "quadratic": 0.0,
 	"quadratic_method": 2, "quadratic_radius_mult": 1.0, "out_quad_in_lin": false}
+static var att_fallback := ATT_DEFAULT.duplicate()
 
 static func attenuation(radius_units: float, exterior := true) -> Vector3:
-	var f := att_fallback
+	# w edytorze (wtyczka mw_cs2) zmienne statyczne skryptu bez @tool nie są inicjowane
+	var f: Dictionary = att_fallback if not att_fallback.is_empty() else ATT_DEFAULT
 	var c := float(f.constant) if bool(f.use_constant) else 0.0
 	var l := 0.0
 	var q := 0.0

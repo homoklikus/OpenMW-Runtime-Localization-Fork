@@ -54,6 +54,7 @@ def test_hard_nodes_conversion():
     assert node(doc, "tri switch0")["extras"].get("mw_hidden") is True
     assert len(node(doc, "LOD")["extras"]["mw_lod_levels"]) == 2
     assert node(doc, "Billboard")["extras"]["mw_billboard"] is True
+    assert node(doc, "tri lod1")["extras"]["mw_lod_child"] == 1
     assert "matrix" in node(doc, "Shear")
     # tekstura wewnętrzna osadzona, dwa zestawy UV
     assert any("bufferView" in im for im in doc["images"])

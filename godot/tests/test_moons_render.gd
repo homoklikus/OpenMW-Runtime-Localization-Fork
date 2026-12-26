@@ -1,7 +1,7 @@
 extends SceneTree
 const MWG := preload("res://scripts/mw/mw_gamma.gd")
 ## Etap 10: renderowanie księżyca w niebie (sky.frag paintMoon): maska w kolorze nieba zakrywa tło i gwiazdy,
-## faza dodawana (kolor × mieszanie cienia), przezroczystość = alfa × Glare_View; kwadrat o boku 450 × Size/125
+## faza dodawana (kolor × mieszanie cienia), przezroczystość = alfa × Glare_View; kwadrat o boku 450 × Size/115
 ## w odległości 1000 zwrócony do kamery; TurnMoonRed barwi fazę. Wymaga okna (Xvfb), nie --headless.
 ## DISPLAY=:78 godot --path godot -s res://tests/test_moons_render.gd
 
@@ -84,7 +84,7 @@ func _run() -> void:
 	var dir := MWEnvironment._mw_to_godot(ax[0])
 	var u := MWEnvironment._mw_to_godot(ax[1])
 	cam.look_at_from_position(Vector3.ZERO, dir, Vector3.UP)
-	var half := 0.5 * 450.0 * 55.0 / 125.0 / 1000.0
+	var half := 0.5 * 450.0 * 55.0 / 115.0 / 1000.0
 	mat.set_shader_parameter("moon0_phase", _disc(Color.WHITE, true))
 	mat.set_shader_parameter("moon0_mask", _disc(Color.WHITE))
 	mat.set_shader_parameter("moon1_phase", _disc(Color.WHITE))

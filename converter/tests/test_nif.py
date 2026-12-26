@@ -410,3 +410,44 @@ def test_uv_sets_of_texture_slots():
     assert "texCoord" not in doc["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"]
     assert ex["glow"]["texCoord"] == 1 and ex["detail"]["texCoord"] == 2
     assert ex["decal0"]["texCoord"] == 1 and ex["decal0"]["clamp"] == 0
+
+
+def test_compat_020_and_rootcollision():
+    """Wersja 0.3.0 (OpenMW 0.52): ponowna konwersja tylko modeli, których dotyczą zmiany; wybór RootCollisionNode."""
+    from mwconv import pipeline as P
+    from mwconv.nif.reader import parse
+    from mwconv.nif.writer import NifBuilder
+    from mwconv.nif2gltf import collision_nodes
+
+    class V:
+        def __init__(self, d):
+            self.d = d
+
+        def read(self, _k):
+            return self.d
+
+    def build(rcn=False, mode=0, extra=None):
+        nb = NifBuilder()
+        deep = nb.add("RootCollisionNode", name="deep", children=[])
+        mid = nb.add("NiNode", name="mid", children=[deep])
+        ch = [mid]
+        if not rcn and extra != "deep":
+            ch += [nb.add("RootCollisionNode", name="a", children=[]), nb.add("RootCollisionNode", name="b", children=[])]
+        ch.append(nb.add("NiBillboardNode", name="bb", flags=mode << 5, children=[]))
+        kw = {"extra": nb.add("NiStringExtraData", string="RCN")} if rcn else {}
+        root = nb.add("NiNode", name="root", children=ch, **kw)
+        nb.set_roots([root]) if hasattr(nb, "set_roots") else nb.roots.append(root)
+        return nb.to_bytes()
+
+    def names(raw):
+        nif = parse(raw, "t.nif")
+        return {nif.block(i).get("name") for i in collision_nodes(nif)}
+    assert names(build()) == {"b"}                       # ostatnie dziecko korzenia
+    assert names(build(rcn=True)) == {"deep"}            # „RCN” – całe drzewo
+    assert names(build(extra="deep")) == set()           # głębiej bez „RCN” – zwykła geometria
+    new, old = P.MODEL_CONVERTER, "nif2gltf-0.2.0"
+    assert P._converter_ok(old, new, V(make_hut()), "meshes/hut.nif")
+    assert P._converter_ok(old, new, V(build(rcn=True)), "meshes/rcn.nif")
+    assert not P._converter_ok(old, new, V(build()), "meshes/two.nif")
+    assert not P._converter_ok(old, new, V(build(rcn=True, mode=1)), "meshes/bb.nif")
+    assert P._converter_ok("nif2gltf-0.2.1", P.VFX_CONVERTER, V(make_hut()), "meshes/e/hut.nif")

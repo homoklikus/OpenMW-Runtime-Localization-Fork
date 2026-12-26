@@ -146,6 +146,14 @@ static func _lit_with_texture(sm: ShaderMaterial, tex: Texture2D) -> ShaderMater
 static func _unshaded(n: Node) -> void:
 	if n is GeometryInstance3D:
 		(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if n is CPUParticles3D and (n as CPUParticles3D).mesh is PrimitiveMesh:
+		var q := (n as CPUParticles3D).mesh as PrimitiveMesh
+		var pv := preload("res://scripts/mw/mw_lit.gd").vfx_material(q.material)
+		if pv != q.material:                        # siatka wspólna sceny modelu – kopia
+			q = q.duplicate() as PrimitiveMesh
+			q.material = pv
+			(n as CPUParticles3D).mesh = q
+		return
 	if not (n is MeshInstance3D) or (n as MeshInstance3D).mesh == null:
 		return
 	var mi := n as MeshInstance3D
@@ -155,10 +163,11 @@ static func _unshaded(n: Node) -> void:
 			var mm := (m as StandardMaterial3D).duplicate() as StandardMaterial3D
 			mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			mi.set_surface_override_material(s, mm)
-		elif m is ShaderMaterial and m.has_meta("mw_lit") \
-				and not bool((m.get_meta("mw_lit_opts", {}) as Dictionary).get("unshaded", false)):
-			# MWGamma: model efektu spoza meshes/e/ z materiałem MWLit – wariant bez cieniowania
-			mi.set_surface_override_material(s, preload("res://scripts/mw/mw_lit.gd").with_opts(m as ShaderMaterial, {"unshaded": true}))
+		elif m is ShaderMaterial and m.has_meta("mw_lit"):
+			# MWGamma: model efektu spoza meshes/e/ z materiałem MWLit – wariant z otoczeniem 1
+			var vm := preload("res://scripts/mw/mw_lit.gd").vfx_material(m)
+			if vm != m:
+				mi.set_surface_override_material(s, vm)
 
 func _process(dt: float) -> void:
 	advance(dt)

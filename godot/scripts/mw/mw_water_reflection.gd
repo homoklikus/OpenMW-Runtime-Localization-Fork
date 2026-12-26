@@ -15,7 +15,8 @@ extends Node
 
 const LAYER_DEFAULT := 1                 # statyczne, przedmioty, drzwi… (Mask_Static / Mask_Object)
 const LAYER_WATER := 1 << 10
-const LAYER_ACTOR := 1 << 11             # Mask_Actor / Mask_Player
+const LAYER_ACTOR := 1 << 11             # Mask_Actor
+const LAYER_PLAYER := 1 << 15            # Mask_Player (cienie gracza osobno)
 const LAYER_GROUNDCOVER := 1 << 12       # Mask_Groundcover
 const LAYER_TERRAIN := 1 << 13           # Mask_Terrain
 const LAYER_SUBMERGED := 1 << 14        # statyczne całkiem pod wodą (ClipCullNode – kamera odbicia ich nie widzi)
@@ -103,7 +104,7 @@ static func node_mask(reflection_detail: int, interior: bool) -> int:
 	if d >= 2:
 		m |= LAYER_DEFAULT
 	if d >= 4:
-		m |= LAYER_ACTOR
+		m |= LAYER_ACTOR | LAYER_PLAYER
 	if d >= 5:
 		m |= LAYER_GROUNDCOVER
 	return m

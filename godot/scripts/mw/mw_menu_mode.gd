@@ -362,6 +362,9 @@ func world_pick(screen: Vector2, mods := {}) -> bool:
 	var me: Dictionary = main.combat.player_fighter()
 	if main.combat.magic_effect(me, 45) > 0.0 or main.combat.knocked_down(me) or main.combat.is_dead(me):
 		return true
+	if bool(main.player_stats().get("werewolf", false)):       # getWerewolfRefusalAction (0.52)
+		main._werewolf_refusal("WolfItem", node)
+		return true
 	var r: Dictionary = main.interaction.take_ref(c)
 	var id := String(r.get("item", ""))
 	var n := int(r.get("count", 0))
@@ -500,6 +503,13 @@ func refresh() -> void:
 
 func is_suspended_gui() -> bool:
 	return bool(get_meta("gui_suspended", false))
+
+## Kliknięcie poza polem wyszukiwania zdejmuje z niego fokus (0.52, #5887).
+func _input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and (e as InputEventMouseButton).pressed and visible:
+		var f := get_viewport().gui_get_focus_owner()
+		if f is LineEdit and String(f.name).begins_with("FilterEdit") and not f.get_global_rect().has_point((e as InputEventMouseButton).position):
+			f.release_focus()
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not visible or is_suspended_gui():
@@ -1879,13 +1889,26 @@ func held_drop(target: String, screen = null) -> void:
 				return
 			put_item(id, n)
 		"avatar":
+			# InventoryWindow::useItem: mikstura albo składnik – stos zostaje przy kursorze, ubywa zużyta sztuka
+			# (0.52: DragAndDrop::onItemConsumed); składnik bez efektów – bez zmian
+			var consumable := String(main.interaction.inventory.item(id).get("kind", "")) in ["potion", "ingredient"]
+			var before := _own_count(id)
 			main.use_item_dragged(id)
+			if consumable:
+				var after := _own_count(id)
+				n = mini(n - 1 if after < before else n, after)
+				if n > 0:
+					held = {"id": id, "count": n, "worn": false}
+					_show_held()
 		"world":
 			_drop_count(id, n, screen)
 		_:
 			if main.get("audio") != null:
 				main.audio.play(main.interaction.item_sound(id, false))  # getDownSoundId
 	refresh()
+
+func _own_count(id: String) -> int:
+	return main.interaction.inventory.count_of("player", {}, id)
 
 func _show_held() -> void:
 	if _held_layer == null:

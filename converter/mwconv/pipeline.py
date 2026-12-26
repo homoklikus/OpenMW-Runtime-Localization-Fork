@@ -40,7 +40,7 @@ from .world import (ContentError, cell_file_rel, cell_to_json, content_fingerpri
 
 # Wersje konwerterów zasobów – zmiana wymusza ponowną konwersję modeli/tekstur, więc są niezależne od wersji
 # pakietu. Eksport świata ma własną wersję (WORLD_EXPORT_VERSION): nowe dane świata bez ponownej konwersji zasobów.
-MODEL_CONVERTER = "nif2gltf-0.2.0"     # 0.2.0: mapy otoczenia NiTextureEffect, parametry bump, normalne/UV/kolory NaN (_compat_018); 0.1.8: materiał cząstek we wszystkich modelach (_compat_016); 0.1.6: krzywe kwadratowe/TBC i kąty Eulera próbkowane jak OpenMW, stany NiSwitchNode; 0.1.3: extras.mw_bounding_box (węzeł „Bounding Box” – kolizja aktora)
+MODEL_CONVERTER = "nif2gltf-0.3.0"     # 0.3.0: OpenMW 0.52 – tryb kolorów cząsteczek, tryb NiBillboardNode, dzieci NiLODNode, NiLookAtController, wybór RootCollisionNode (_compat_020); 0.2.0: mapy otoczenia NiTextureEffect, parametry bump, normalne/UV/kolory NaN (_compat_018); 0.1.8: materiał cząstek we wszystkich modelach (_compat_016); 0.1.6: krzywe kwadratowe/TBC i kąty Eulera próbkowane jak OpenMW, stany NiSwitchNode; 0.1.3: extras.mw_bounding_box (węzeł „Bounding Box” – kolizja aktora)
 # Starsze wersje, których wynik jest identyczny dla danego modelu (bez ponownej konwersji całej instalacji):
 # 0.1.0 zerowało transformację każdego korzenia (poza Bip01) – identyczne, gdy korzeń jest jednostkowy albo silnik
 # też go zeruje (NiNode o numerze 0); 0.1.1 stosowało transformację każdego korzenia – identyczne, gdy korzeń jest
@@ -129,28 +129,57 @@ def _compat_013(vfs, key: str) -> bool:
     return True
 
 
-COMPAT_CONVERTERS = {"nif2gltf-0.1.0": lambda v, k: _compat_010(v, k) and _compat_013(v, k),
-                     "nif2gltf-0.1.1": lambda v, k: _compat_011(v, k) and _compat_013(v, k),
-                     "nif2gltf-0.1.3": _compat_013,
-                     "nif2gltf-0.1.6": _compat_016,
-                     "nif2gltf-0.1.8": _compat_018}
+def _compat_020(vfs, key: str) -> bool:
+    """0.3.0 daje ten sam wynik, gdy model nie ma cząsteczek z kolorem innym niż AmbientAndDiffuse, billboardów w trybie
+    innym niż AlwaysFaceCamera, NiLODNode, NiLookAtController ani RootCollisionNode, który nie jest dziś wybrany
+    (findRootCollisionNode: ostatnie dziecko korzenia albo dowolne z napisem RCN)."""
+    try:
+        nif = parse(vfs.read(key), key)
+    except Exception:
+        return False
+    types = {b.type for b in nif.blocks}
+    if types & {"NiLODNode", "NiLookAtController"}:
+        return False
+    if any(b.type == "NiBillboardNode" and (int(b.get("flags", 0)) >> 5) & 3 for b in nif.blocks):
+        return False
+    if types & set(PARTICLE_TYPES) and any(
+            b.type == "NiVertexColorProperty" and (int(b.get("vertex_mode", 2)) != 2 or int(b.get("lighting_mode", 1)) == 0) for b in nif.blocks):
+        return False
+    rc = {i for i, b in enumerate(nif.blocks) if b.type == "RootCollisionNode"}
+    if rc:
+        from .nif2gltf import collision_nodes
+        return rc == collision_nodes(nif)
+    return True
+
+
+# Starsza wersja zgodna z 0.2.0 dla danego modelu (None – 0.2.0 / 0.2.1)
+_TO_020 = {"nif2gltf-0.1.0": lambda v, k: _compat_010(v, k) and _compat_013(v, k),
+           "nif2gltf-0.1.1": lambda v, k: _compat_011(v, k) and _compat_013(v, k),
+           "nif2gltf-0.1.3": _compat_013,
+           "nif2gltf-0.1.6": _compat_016,
+           "nif2gltf-0.1.8": _compat_018,
+           "nif2gltf-0.2.0": None}
+_VFX_TO_021 = {"nif2gltf-0.1.5": _compat_013, "nif2gltf-0.1.7": _compat_016, "nif2gltf-0.1.9": _compat_018,
+               "nif2gltf-0.2.1": None}
 
 
 def _converter_ok(prev_conv: str, converter: str, vfs, key: str) -> bool:
     if prev_conv == converter:
         return True
-    if converter == VFX_CONVERTER:
-        return (prev_conv == "nif2gltf-0.1.5" and _compat_013(vfs, key)) or (prev_conv == "nif2gltf-0.1.7" and _compat_016(vfs, key)) \
-            or (prev_conv == "nif2gltf-0.1.9" and _compat_018(vfs, key))
-    chk = COMPAT_CONVERTERS.get(prev_conv)
-    return converter == MODEL_CONVERTER and chk is not None and chk(vfs, key)
+    table = {MODEL_CONVERTER: _TO_020, VFX_CONVERTER: _VFX_TO_021}.get(converter, {})
+    if prev_conv not in table:
+        return False
+    chk = table[prev_conv]
+    return (chk is None or chk(vfs, key)) and _compat_020(vfs, key)
+
+
 TEXTURE_CONVERTER = "tex2png-0.1.0"
 # Animacje .kf (rodzaj „model”) mają własną wersję – zmiana nie wymusza konwersji wszystkich modeli.
 KF_CONVERTER = "kf2anim-0.3.0"          # 0.3.0: krzywe kwadratowe/TBC próbkowane co 1/30 s (np. prędkość lotu skrzekacza); 0.2.0: grupy bez kluczy „start”/„stop” (broń, czary: Equip Start, Chop Start…)
 
 
 # Modele efektów magii (meshes/e/) mają własną wersję – zmiana nie wymusza konwersji wszystkich modeli.
-VFX_CONVERTER = "nif2gltf-0.2.1"        # 0.2.1: jak model 0.2.0; 0.1.9: jak model 0.1.8; 0.1.7: jak model 0.1.6; 0.1.5: mw_particles.initial (cząsteczki zapisane w NIF – handleParticleInitialState); 0.1.4: extras.mw_override_fx (tekstura cząsteczek efektu – overrideFirstRootTexture)
+VFX_CONVERTER = "nif2gltf-0.3.1"        # 0.3.1: jak model 0.3.0; 0.2.1: jak model 0.2.0; 0.1.9: jak model 0.1.8; 0.1.7: jak model 0.1.6; 0.1.5: mw_particles.initial (cząsteczki zapisane w NIF – handleParticleInitialState); 0.1.4: extras.mw_override_fx (tekstura cząsteczek efektu – overrideFirstRootTexture)
 
 
 # Modele efektów spoza meshes/e/ (pociski WEAP VFX_*Bolt w meshes/w/) – ustawiane przy planowaniu konwersji świata.

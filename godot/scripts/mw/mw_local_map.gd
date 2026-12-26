@@ -141,6 +141,7 @@ func _render(s: Vector2i, k: String, cam_y: float) -> void:
 	vp.debug_draw = Viewport.DEBUG_DRAW_UNSHADED
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.cull_mask = 0xFFFFF & ~((1 << 17) | (1 << 19))   # MW_MAP_PASS (mw_compat.gdshaderinc)
 	cam.size = seg_m
 	cam.keep_aspect = Camera3D.KEEP_HEIGHT
 	var u := 1.0 / MWCoords.UNITS_PER_METER

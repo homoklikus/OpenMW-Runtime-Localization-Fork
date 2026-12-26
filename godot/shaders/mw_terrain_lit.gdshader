@@ -61,7 +61,7 @@ void fragment() {
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	SPECULAR = 0.0;
 	METALLIC = 0.0;
-	EMISSION = mw_display(mw_apply_fog(lit, VERTEX, false));
+	EMISSION = mw_display(MW_MAP_PASS ? lit : mw_apply_fog(lit, VERTEX, false, vec4(VIEW_MATRIX[1].xyz, INV_VIEW_MATRIX[3].y)));
 	f_sun = vec3(0.0);
 #else
 	if (mw_sun_dir.w > 0.5) {

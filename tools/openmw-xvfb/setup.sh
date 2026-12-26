@@ -1,11 +1,12 @@
 #!/bin/bash
-# Pobiera oficjalne OpenMW 0.51.0 (Linux) oraz glibc 2.39 i libstdc++ 14 z Ubuntu 24.04 do katalogu podręcznego.
+# Pobiera oficjalne OpenMW 0.52.0 (Linux; inna wersja: OPENMW_VERSION) oraz glibc 2.39 i libstdc++ 14 z Ubuntu 24.04 do katalogu podręcznego.
 set -euo pipefail
 DIR="${1:-$HOME/.cache/openmwgodot/openmw-xvfb}"
 mkdir -p "$DIR" && cd "$DIR"
-OMW=openmw-0.51.0-Linux-64Bit
+VER="${OPENMW_VERSION:-0.52.0}"
+OMW=openmw-$VER-Linux-64Bit
 if [ ! -x "$OMW/openmw.x86_64" ]; then
-  curl -fsSL -o omw.tgz "https://github.com/OpenMW/openmw/releases/download/openmw-0.51.0/$OMW.tar.gz"
+  curl -fsSL -o omw.tgz "https://github.com/OpenMW/openmw/releases/download/openmw-$VER/$OMW.tar.gz"
   tar xzf omw.tgz && rm -f omw.tgz
 fi
 deb() {  # $1 = katalog puli, $2 = wzorzec pakietu, $3 = katalog docelowy

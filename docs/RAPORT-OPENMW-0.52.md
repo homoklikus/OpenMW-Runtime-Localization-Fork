@@ -98,6 +98,57 @@ Nowe przypadki i testy: `tools/lua_compare/cases/det_ai052.json`, `test_v052_com
 * Wyniki losowe (trafienia, wielkości efektów, broń z list) porównywane są jako rozkłady, nie wartości.
 * Prędkość 10 z 376 pomiarów ruchu stworzeń różni się o 2–4 %.
 
-## Dalej
+## Etap C – obraz i ustawienia (2026-12-26)
 
-* **Etap C** – obraz i ustawienia.
+### Zmiany zgodne z 0.52
+* **Woda**: osobny przełącznik załamania (`refraction`) wpływa tylko na zniekształcenie; barwa głębi, rozproszenie i
+  „wobbly shores” działają także bez niego. Mgła pod wodą liczona z głębokości, przezroczyste obiekty za powierzchnią
+  wody są przyciemniane wg współczynnika Fresnela.
+* **Niebo**: gwiazdy obracają się w przeciwną stronę, 360° na 4 dni gry, z położeniem zależnym od daty; rozmiar księżyców.
+* **Cienie**: przełączniki aktorów, gracza, terenu, obiektów i wnętrz, rozdzielczość mapy i zasięg. We wnętrzach cień
+  rzucają tylko aktorzy i gracz.
+* **Światła**: mnożnik promienia; ukrywanie aktora z zanikaniem obejmuje jego efekty i światło.
+* **Modele**: tryby `NiBillboardNode`, `NiLookAtController`, `NiRollController`, LOD, wybór `RootCollisionNode`, barwy
+  wierzchołków cząstek, oświetlenie efektów.
+* **Mapa lokalna**: własny przebieg wody i kamera bez trawy i cząstek; zmiana skali nie przełącza map.
+* **Okno ustawień**: karty Lights i Shadows, filtrowanie anizotropowe, kursor emulacji myszy, podpowiedzi, Reset, teksty
+  z 0.52 we wszystkich językach.
+* **Interfejs**: kursor skalowany z GUI, podpowiedzi efektów („min to max”), odmowa wilkołaka przy przedmiotach w świecie,
+  przeciągana porcja składnika, konsola: Shift + klawisz konsoli, `ori` wypisuje części NPC.
+* `USTAWIENIA-OPENMW.md` – spis przeliczony dla 482 ustawień z 0.52.
+
+### Błędy portu znalezione przy porównaniach
+* Prosta woda (bez shadera) była czarna albo niewidoczna w trybie gamma.
+* Efekty z `NiBillboardNode` ustawiały się krawędzią do kamery, więc nie było ich widać.
+* Aktor lewitujący był traktowany jak stojący na obiekcie lub lawie.
+* Wtyczka edytora `mw_cs2` zgłaszała błąd przy światłach otwartej komórki.
+* Narzędzie `visual_compare.py` mogło przypisać zrzut OpenMW do sąsiedniego ujęcia; każde ujęcie jest robione raz.
+
+### Porównanie obrazu na danych gry (RTX 5090, 1280×720, ukryty ekran)
+
+Średnia różnica na kanał w skali 0–255, OpenMW 0.52.0 i port, te same ujęcia:
+
+| Ujęcia | Różnica |
+|---|---|
+| 4 wnętrza | 1,2–1,3 |
+| Balmora: dzień, wieczór, noc, deszcz, burza popiołowa | 0,8–2,6 |
+| Balmora i wnętrza z cieniami | 1,2–2,6 |
+| nocne niebo bez chmur, 5 ujęć w różnych dniach | 0,2–0,4 |
+
+Dla wody miarą są średnie barwy w siatce 4×4, bo fale mają losową fazę: z shaderem 0,5–1,5, prosta 0,6–2,7, widok z góry
+4,0. Na samym niebie z chmurami różnica pikseli wynosi 6–9, bo chmury mają inną fazę ruchu.
+
+### Dane gry
+Około 80 modeli (cząstki, billboardy) konwerter odświeży przy następnej konwersji z programu startowego. Gra działa też
+bez tego.
+
+### Czego nie ma
+* `NiPlanarCollider` – używa go tylko model iskier `light_sotha_sparks`.
+* Miękkie cząstki, `clustered lighting` i inne ustawienia z grup C–E spisu, które zależą od silnika OSG.
+
+### Sprawdzenie
+Pełna regresja: 238 kroków; 237 zaliczonych za pierwszym razem. `test_weather` oczekiwał wnętrz bez cieni, a w 0.52
+domyślnie rzucają tam cień aktorzy i gracz; po uwzględnieniu tego test przechodzi. Objazd 9 komórek na RTX 5090: 0 błędów
+i wycieków. Balmora na RTX 5090, 1920×1080 z modem testowym Lua: najlepszy wynik 15,2 ms
+na klatkę, przed etapem C 14,7 ms. Komputer był wtedy zajęty innymi programami, a rozrzut między przebiegami sięgał
+kilku ms, więc pomiar nie rozstrzyga, czy różnica jest prawdziwa.

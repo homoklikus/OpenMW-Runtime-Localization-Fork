@@ -882,10 +882,10 @@ func update_actor(n: CharacterBody3D, dt: float) -> void:
 		_far[sid] = 0.0
 	if in_range:
 		# updateVisibility: od 90 % zasięgu aktor znika liniowo; CharacterController::setVisibility – Niewidzialność,
-		# Kameleon (min z obu)
+		# Kameleon (0.52: iloczyn obu)
 		var pr := processing_range()
 		var ratio := minf(1.0, 1.0 - maxf(0.0, (mw_pos(n).distance_to(mw_pos(main.player)) - pr * 0.9) / (pr * 0.1)))
-		apply_alpha(n.get_node_or_null("Model"), minf(ratio, actor_alpha(main.combat.fighter_of(n), false)))
+		apply_alpha(n.get_node_or_null("Model"), actor_alpha(main.combat.fighter_of(n), false), ratio)
 
 const FX_CHAMELEON := 40
 
@@ -902,24 +902,32 @@ func actor_alpha(f: Dictionary, is_player: bool) -> float:
 		a *= clampf(1.0 - ch / 100.0, 0.25, 0.75)
 	return a
 
-## Animation::setAlpha: przezroczystość całego modelu (GeometryInstance3D.transparency) i osłabienie światła
-## niesionego przez aktora (setActorFade).
-static func apply_alpha(model: Node, alpha: float) -> void:
+## Animation::setAlpha(actorFade, alpha) (0.52): przezroczystość modelu = zanik z odległości × Niewidzialność/Kameleon;
+## efekty zaklęć na aktorze (alpha = 1 w addEffect) i światło niesione przez aktora – tylko zanik z odległości
+## (do 0.51 Kameleon przygaszał też efekty rzucania i pochodnię).
+static func apply_alpha(model: Node, alpha: float, fade := 1.0) -> void:
 	if model == null:
 		return
-	if is_equal_approx(float(model.get_meta("mw_alpha", 1.0)), alpha):
+	var st := Vector2(alpha, fade)
+	if st.is_equal_approx(model.get_meta("mw_alpha_state", Vector2.ONE)):
 		return
-	model.set_meta("mw_alpha", alpha)
+	model.set_meta("mw_alpha_state", st)
+	model.set_meta("mw_alpha", alpha * fade)
+	var vfx := []
+	for v in model.find_children("*", "Node3D", true, false):
+		if v.is_in_group("mw_vfx"):
+			vfx.append(v)
 	for g in model.find_children("*", "GeometryInstance3D", true, false):
-		(g as GeometryInstance3D).transparency = 1.0 - alpha
+		var on_vfx := vfx.any(func(v): return v == g or v.is_ancestor_of(g))
+		(g as GeometryInstance3D).transparency = 1.0 - fade * (1.0 if on_vfx else alpha)
 	for l in model.find_children("*", "Light3D", true, false):
 		if l.has_meta("mw_base_energy"):              # MWCellBuilder.configure_light: zanikanie tylko z kontrolerem
-			l.set_meta("mw_fade", alpha)
+			l.set_meta("mw_fade", fade)
 			MWCellBuilder.apply_light_energy(l)
 			continue
 		if not l.has_meta("mw_fade_energy"):
 			l.set_meta("mw_fade_energy", (l as Light3D).light_energy)
-		(l as Light3D).light_energy = float(l.get_meta("mw_fade_energy")) * alpha
+		(l as Light3D).light_energy = float(l.get_meta("mw_fade_energy")) * fade
 
 ## Stan aktora wg zasięgu: nieaktywny – PROCESS_MODE_DISABLED (CollisionObject3D poza symulacją, animacje stoją),
 ## poza zasięgiem – model ukryty.

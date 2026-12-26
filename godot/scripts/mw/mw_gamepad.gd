@@ -223,7 +223,53 @@ func _click() -> void:
 		e.global_position = pos
 		vp.push_input(e)
 
+## WindowManager::updateMouseEmulationCursor (0.52, [HUD] mouse emulation cursor): okrąg 15 × 15 wokół kursora
+## sterowanego padem (HUD_MouseEmulationCursor – warstwa Notification).
+var pad_last := false                 # joystickLastUsed
+var _ring_layer: CanvasLayer = null
+var _ring: TextureRect = null
+
+func _note_input(e: InputEvent) -> void:
+	if e is InputEventJoypadButton:
+		pad_last = true
+	elif e is InputEventJoypadMotion:
+		pad_last = pad_last or dead((e as InputEventJoypadMotion).axis_value) != 0.0
+	elif e is InputEventMouseMotion:
+		if (e as InputEventMouseMotion).position.distance_to(_cursor) > 2.0:      # nie z przestawienia kursora padem
+			pad_last = false
+	elif e is InputEventKey or e is InputEventMouseButton:
+		pad_last = false
+
+func update_ring() -> void:
+	var cm = main.get("controller_menus") if main != null else null
+	var on: bool = main != null and enabled and pad_last and gui_cursor and _gui_mode() \
+		and bool(main.settings.get("mouse_emulation_cursor", true)) \
+		and (cm == null or not cm.enabled or cm.cursor_allowed())
+	if not on:
+		if _ring != null:
+			_ring.visible = false
+		return
+	if _ring == null:
+		_ring_layer = CanvasLayer.new()
+		_ring_layer.name = "MouseEmulationCursor"
+		_ring_layer.layer = 90               # Notification (openmw_layers.xml) – nad oknami, pod przeciąganym przedmiotem
+		_ring = TextureRect.new()
+		const TEX := "res://ui/omw/omw_mouse_emulation_cursor.png"
+		if ResourceLoader.exists(TEX):
+			_ring.texture = load(TEX)
+		else:                                # bez importu projektu (nowy plik)
+			_ring.texture = ImageTexture.create_from_image(Image.load_from_file(ProjectSettings.globalize_path(TEX)))
+		_ring.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_ring_layer.add_child(_ring)
+		add_child(_ring_layer)
+	var sz := 15.0 * float(preload("res://scripts/mw/mw_ui.gd").ui_scale())
+	_ring.size = Vector2(sz, sz)
+	_ring.position = (get_viewport().get_mouse_position() - _ring.size / 2.0).round()
+	_ring.visible = true
+
 func _input(e: InputEvent) -> void:
+	_note_input(e)
 	if not (e is InputEventJoypadButton or e is InputEventJoypadMotion):
 		return
 	if not enabled or e.device != device:
@@ -247,6 +293,7 @@ func _input(e: InputEvent) -> void:
 	get_viewport().set_input_as_handled()            # w trybie GUI pad nie steruje akcjami gry
 
 func _process(dt: float) -> void:
+	update_ring()
 	if main == null or not enabled or device == NO_DEVICE:
 		return
 	var lx := dead(_axis(JOY_AXIS_LEFT_X))

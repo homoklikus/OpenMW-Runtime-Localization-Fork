@@ -33,13 +33,31 @@ static func door_destination(ref: Node) -> Dictionary:
 static func pick(camera: Camera3D, max_dist := 3.0) -> Node3D:
 	return pick_hit(camera, max_dist).get("node")
 
+## [Game] terrain obstructs focus (0.52, domyślnie false): czy teren zasłania obiekt pod celownikiem lub kursorem.
+static var terrain_obstructs := false
+
+## Promień World::getFocusObject: bez terenu (ignoreTerrain), chyba że terrain_obstructs.
+static func focus_ray(space: PhysicsDirectSpaceState3D, q: PhysicsRayQueryParameters3D) -> Dictionary:
+	for i in 8:
+		var hit := space.intersect_ray(q)
+		if hit.is_empty() or terrain_obstructs or not _is_terrain(hit.collider):
+			return hit
+		var ex := q.exclude
+		ex.append(hit.rid)
+		q.exclude = ex
+	return {}
+
+static func _is_terrain(n) -> bool:
+	return n is Node and (String((n as Node).name).begins_with("Terrain") or ((n as Node).get_parent() != null
+		and String((n as Node).get_parent().name).begins_with("Terrain")))
+
 ## Jak pick, z odległością do punktu trafienia ({"node", "dist"}; brak trafienia – node = null).
 static func pick_hit(camera: Camera3D, max_dist := 3.0, exclude: Array[RID] = []) -> Dictionary:
 	var space := camera.get_world_3d().direct_space_state
 	var from := camera.global_position
 	var to := from - camera.global_transform.basis.z * max_dist
 	var q := PhysicsRayQueryParameters3D.create(from, to, MWCoords.MASK_RENDER, exclude)
-	var hit := space.intersect_ray(q)
+	var hit := focus_ray(space, q)
 	if hit.is_empty():
 		return {"node": null, "dist": INF}
 	return {"node": ref_of(hit.collider), "dist": from.distance_to(hit.position)}

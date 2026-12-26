@@ -406,6 +406,11 @@ func _console_only(name: String, args: Array, ref, who: Dictionary) -> void:
 ## OpBetaComment (BetaComment / bc / ori – OutputRefInfo): czas zgłoszenia (UTC), plik treści i RefNum (z sid
 ## „<plik>#<refnum>”), RefID, komórka, siatka, współrzędne, model, skrypt, notatki. Bez listy tekstur modelu
 ## (TextureFetchVisitor i archiwa VFS – port czyta przekonwertowane modele, nie BSA).
+const PART_NAMES := ["Head", "Hair", "Neck", "Cuirass", "Groin", "Skirt", "Right Hand", "Left Hand", "Right Wrist",
+	"Left Wrist", "Shield", "Right Forearm", "Left Forearm", "Right Upperarm", "Left Upperarm", "Right Foot", "Left Foot",
+	"Right Ankle", "Left Ankle", "Right Knee", "Left Knee", "Right Leg", "Left Leg", "Right Pauldron", "Left Pauldron",
+	"Weapon", "Tail"]
+
 func beta_comment(n: Node, notes: Array) -> String:
 	var it = main.interaction
 	var sid := String(n.get_meta("mw_sid", ""))
@@ -433,6 +438,11 @@ func beta_comment(n: Node, notes: Array) -> String:
 	out += "Coordinates: %s %s %s\n" % [_num_str(mw.x), _num_str(mw.y), _num_str(mw.z)]
 	var model := String(it.base_of(n).get("model", ""))
 	out += "Model: %s\n" % ("meshes/" + model.to_lower() if not model.is_empty() else "")
+	var mdl := n.get_node_or_null("Model")
+	var pts: Dictionary = mdl.get_meta("mw_parts", {}) if mdl != null else {}
+	for prt in PART_NAMES.size():                        # reportTextures (0.52): części NPC z modelami
+		if pts.has(prt):
+			out += "%s part: %s.nif\n" % [PART_NAMES[prt], String(pts[prt]).get_basename()]
 	var scr := String(main.tooltips._record_of(n).get("script", "")) if main.get("tooltips") != null else ""
 	if not scr.is_empty():
 		out += "Script: %s\n" % scr
@@ -462,7 +472,7 @@ func _show_vars(who) -> void:
 func _command_key(e: InputEvent) -> void:
 	if not (e is InputEventKey) or not e.pressed:
 		return
-	if e.is_action_pressed("console"):
+	if e.is_action_pressed("console") and not (e as InputEventKey).shift_pressed:    # z Shiftem – znak klawisza (0.52)
 		close()                                          # A_Console zamyka konsolę także z fokusem w wierszu
 		command.accept_event()
 		return

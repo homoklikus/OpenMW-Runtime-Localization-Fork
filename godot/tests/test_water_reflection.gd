@@ -54,9 +54,9 @@ func _run() -> void:
 	check(actor_ok, "siatki aktorów na warstwie aktorów")
 	var body_ok: bool = main.player_body.model != null
 	for g in main.player_body.model.find_children("*", "GeometryInstance3D", true, false):
-		if (g as GeometryInstance3D).layers != WR.LAYER_ACTOR:
+		if (g as GeometryInstance3D).layers != WR.LAYER_PLAYER:
 			body_ok = false
-	check(body_ok, "postać gracza na warstwie aktorów (Mask_Player)")
+	check(body_ok, "postać gracza na własnej warstwie (Mask_Player)")
 	# woda w komórce gracza – kamera odbicia
 	var h := waters[0].global_position.y as float if not waters.is_empty() else 0.0
 	pl.fly = true

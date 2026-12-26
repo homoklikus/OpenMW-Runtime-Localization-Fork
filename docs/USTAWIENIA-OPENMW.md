@@ -1,14 +1,14 @@
-# Ustawienia OpenMW 0.51.0 a port
+# Ustawienia OpenMW 0.52.0 a port
 
-Plik generowany: `python3 tools/gen_settings_inventory.py ŚCIEŻKA/settings-default.cfg`. Źródło: `files/settings-default.cfg` z OpenMW 0.51.0 (483 ustawień).
+Plik generowany: `python3 tools/gen_settings_inventory.py ŚCIEŻKA/settings-default.cfg`. Źródło: `files/settings-default.cfg` z OpenMW 0.52.0 (482 ustawień).
 
 | Kategoria | Znaczenie | Liczba |
 |---|---|---|
-| A | obsługiwane | 233 |
+| A | obsługiwane | 243 |
 | B | ten sam skutek innym mechanizmem albo stała równa domyślnej | 58 |
-| C | działa tylko wartość domyślna OpenMW (brak przełącznika) | 68 |
+| C | działa tylko wartość domyślna OpenMW (brak przełącznika) | 62 |
 | D | brak funkcji | 28 |
-| E | wewnętrzny parametr silnika OpenMW, nie dotyczy portu | 96 |
+| E | wewnętrzny parametr silnika OpenMW, nie dotyczy portu | 91 |
 
 Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenMW nie ma w porcie odpowiednika.
 
@@ -72,12 +72,6 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | Video | antialiasing | 0 | bez MSAA (0) |
 | Video | contrast | 1.0 | kontrast ekranu |
 | Video | gamma | 1.0 | gamma ekranu |
-| Water | refraction scale | 1.0 | siła załamania |
-| Shadows | actor shadows | false | wybór obiektów rzucających cień |
-| Shadows | player shadows | false | jw. |
-| Shadows | terrain shadows | false | jw. |
-| Shadows | object shadows | false | jw. |
-| Shadows | enable indoor shadows | true | cienie we wnętrzach |
 | Groundcover | stomp mode | 2 | deptanie roślin |
 | Groundcover | stomp intensity | 1 | siła deptania |
 | Groundcover | point lighting | true | światła punktowe na roślinach |
@@ -151,20 +145,20 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | Shaders | force per pixel lighting | false | oświetlenie zawsze na piksel |
 | Shaders | clamp lighting | true | stała wartość domyślna |
 | Shaders | apply lighting to environment maps | false | stała wartość domyślna |
-| Shaders | light bounds multiplier | 1.65 | stała 1,65 |
-| Shaders | max lights | 8 | klastry świateł Godota (bez limitu 8) |
+| Shaders | clustered lighting | false | wynik jak przy włączonym: bez limitu świateł na obiekt |
+| Shaders | max lights | 16 | wszystkie światła bez limitu (MWLit) |
 | Input | grab cursor | true | mysz przechwycona w grze, zwalniana w oknach i po utracie fokusu |
 | Input | gamepad cursor speed | 1.0 | stała prędkość domyślna |
 | Input | joystick dead zone | 0.1 | stała 0,1 (wartość domyślna) |
+| Sound | head cache size | 96 | całe pliki dźwięku w pamięci (MWAudio) |
+| Sound | warm sounds | true | dźwięk wczytywany przy pierwszym użyciu, potem w pamięci |
 | Sound | buffer cache min | 56 | bufory dźwięku Godota |
 | Sound | buffer cache max | 64 | bufory dźwięku Godota |
 | Shadows | number of shadow maps | 3 | podział PSSM Godota |
-| Shadows | maximum shadow map distance | 8192 | stałe 8192 j. przez światło kierunkowe Godota |
 | Shadows | shadow fade start | 0.9 | Godot |
 | Shadows | split point uniform logarithmic ratio | 0.5 | Godot |
 | Shadows | split point bias | 0.0 | Godot |
 | Shadows | compute scene bounds | bounds | Godot |
-| Shadows | shadow map resolution | 1024 | ustawienie projektu Godota |
 | Shadows | minimum lispsm near far ratio | 0.25 | Godot nie używa LiSPSM |
 | Shadows | polygon offset factor | 1.1 | shadow_bias Godota |
 | Shadows | polygon offset units | 4.0 | shadow_bias Godota |
@@ -208,6 +202,7 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | GUI | hit fader | true | `hit_fader` |
 | GUI | werewolf overlay | true | `werewolf_overlay` |
 | HUD | crosshair | true | `crosshair` |
+| HUD | mouse emulation cursor | true | `mouse_emulation_cursor` |
 | Game | show enchant chance | false | `show_enchant_chance` |
 | Game | best attack | false | `best_attack` |
 | Game | difficulty | 0 | `difficulty` |
@@ -221,14 +216,16 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | Game | day night switches | true | `day_night_switches` |
 | Game | actor collision shape type | 0 | `actor_collision_shape_type` |
 | Game | player movement ignores animation | false | `player_movement_ignores_animation` |
+| Game | terrain obstructs focus | false | `terrain_obstructs_focus` |
 | General | anisotropy | 4 | `anisotropy` |
 | General | screenshot format | png | `screenshot_format` |
 | General | notify on saved screenshot | false | `notify_on_saved_screenshot` |
 | General | preferred locales | en | `preferred_locales` |
 | General | gmst overrides l10n | true | `gmst_overrides_l10n` |
-| Shaders | lighting method | shaders compatibility | `lighting_model` |
+| Shaders | particle point lighting | true | `particle_point_lighting` |
 | Shaders | classic falloff | false | `lighting_model` |
 | Shaders | match sunlight to sun | false | `match_sunlight_to_sun` |
+| Shaders | light radius multiplier | 1.75 | `light_radius_multiplier` |
 | Shaders | maximum light distance | 8192 | `maximum_light_distance` |
 | Shaders | light fade start | 0.85 | `light_fade_start` |
 | Shaders | minimum interior brightness | 0.08 | `minimum_interior_brightness` |
@@ -259,6 +256,13 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | Water | sunlight scattering | true | `sunlight_scattering` |
 | Water | wobbly shores | true | `wobbly_shores` |
 | Shadows | enable shadows | false | `shadows` |
+| Shadows | maximum shadow map distance | 8192 | `shadow_distance` |
+| Shadows | shadow map resolution | 1024 | `shadow_map_resolution` |
+| Shadows | actor shadows | false | `shadow_actors` |
+| Shadows | player shadows | false | `shadow_player` |
+| Shadows | terrain shadows | false | `shadow_terrain` |
+| Shadows | object shadows | false | `shadow_objects` |
+| Shadows | enable indoor shadows | true | `indoor_shadows` |
 | Groundcover | enabled | false | `grass` |
 | Groundcover | density | 1.0 | `grass_density` |
 | Groundcover | rendering distance | 6144.0 | `grass_distance` |
@@ -286,5 +290,5 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | Stereo | use custom view | false | tryb VR |
 | Stereo | use custom eye resolution | false | tryb VR |
 | Navigator | 32 ustawień | – | parametr Recast/Detour; port: stałe w MWNavmesh |
-| Models | 24 ustawień | – | ścieżki modeli wbudowanych (port: stałe domyślne) |
+| Models | 19 ustawień | – | ścieżki modeli wbudowanych (port: stałe domyślne) |
 | Stereo View | 24 ustawień | – | tryb VR |

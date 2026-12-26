@@ -2,7 +2,7 @@ class_name MWFogEffect
 extends CompositorEffect
 const MWGamma := preload("res://scripts/mw/mw_gamma.gd")
 const RenderThread := preload("res://scripts/mw/mw_render_thread.gd")
-## Mgła jak OpenMW 0.51 (files/shaders/compatibility/fog.glsl, applyFogAtDist) jako efekt kompozytora po niebie
+## Mgła jak OpenMW 0.52 (files/shaders/compatibility/fog.glsl, computeFog) jako efekt kompozytora po niebie
 ## (przed obiektami przezroczystymi – woda ma mgłę we własnym shaderze):
 ##   odległość: radialna (length(pos), [Fog] radial fog) albo wzdłuż osi widoku (|pos.z|),
 ##   liniowa: clamp((d − start) / (end − start)), wykładnicza ([Fog] exponential fog):
@@ -13,6 +13,8 @@ const RenderThread := preload("res://scripts/mw/mw_render_thread.gd")
 ##   w kolor horyzontu nieba (w porcie: kolor mgły – horyzont nieba portu ma kolor mgły).
 ## Przestrzeń wyświetlana portu: w trybie gamma (MWGamma) bufor zawiera wartości wyświetlane, w buforze liniowym
 ## wartość wewnętrzna x jest pokazywana jako x^(1/2,2) (LUT apply_gamma_space).
+## Od 0.52 geometria pod wodą widziana znad wody ma mgłę podwodną w kolorze wody na odcinku od powierzchni (także przy
+## zwykłej wodzie i bez załamania) – woda nie dolicza jej już sama (mw_environment.gd, WATER_SHADER).
 ## Piksele nieba (głębia 0 – odwrócona Z) bez mgły, jak w OpenMW (niebo poza fog.glsl).
 
 var fog_color := Color(0.5, 0.5, 0.5):    # kolor wyświetlany (gamma)
@@ -52,6 +54,20 @@ var active := true:
 		active = v
 		_touch()
 
+# Woda komórki (fog.glsl computeFog 0.52): poziom (m), widoczna, length(otoczenie)
+var water_y := 0.0:
+	set(v):
+		water_y = v
+		_touch()
+var water_on := false:
+	set(v):
+		water_on = v
+		_touch()
+var water_ambient := 0.0:
+	set(v):
+		water_ambient = v
+		_touch()
+
 # Parametry dla wątku rysowania – raz na klatkę, po wszystkich zmianach (mw_render_thread.gd)
 var _box := RenderThread.Mailbox.new()
 var _touched := false
@@ -63,8 +79,8 @@ func _touch() -> void:
 
 func _commit() -> void:
 	_touched = false
-	_box.post([active, PackedFloat32Array([fog_color.r, fog_color.g, fog_color.b, 1.0, fog_start, fog_end, far, far * sky_blending_start,
-		1.0 if exponential else 0.0, 1.0 if radial else 0.0, 1.0 if sky_blending else 0.0, 0.0])])
+	_box.post([active, PackedFloat32Array([fog_color.r, fog_color.g, fog_color.b, water_ambient, fog_start, fog_end, far, far * sky_blending_start,
+		1.0 if exponential else 0.0, 1.0 if radial else 0.0, 1.0 if sky_blending else 0.0, 1.0 if water_on else 0.0]), water_y])
 
 var _rd: RenderingDevice
 var _shader: RID
@@ -77,10 +93,12 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 layout(rgba16f, set = 0, binding = 0) uniform image2D color_image;
 layout(set = 0, binding = 1) uniform sampler2D depth_tex;
 layout(push_constant, std430) uniform Params {
-	mat4 inv_proj;
-	vec4 fog_color;       // rgb – kolor wyświetlany, a – nieużywane
+	vec4 proj_a;          // P00, P11, P20, P21 (rzutowanie sceny Godota)
+	vec4 proj_b;          // P22, P32, 1 – rzutowanie prostokątne, wysokość kamery nad wodą (m)
+	vec4 up;              // kierunek „w górę” świata w przestrzeni widoku
+	vec4 fog_color;       // rgb – kolor wyświetlany, a – length(otoczenie) (kolor wody)
 	vec4 range;           // start, end, far, sky blending start (m)
-	vec4 flags;           // exponential, radial, sky blending, szerokość
+	vec4 flags;           // exponential, radial, sky blending, woda
 	vec4 size;            // szerokość, wysokość, 1 – bufor w wartościach gamma (MWGamma), nieużywane
 } p;
 void main() {
@@ -89,10 +107,29 @@ void main() {
 	vec2 uv = (vec2(px) + 0.5) / p.size.xy;
 	float depth = texture(depth_tex, uv).r;
 	if (depth <= 0.0) return;               // niebo (odwrócona głębia: 0 – nieskończoność)
-	vec4 ndc = vec4(uv * 2.0 - 1.0, depth, 1.0);
-	vec4 view = p.inv_proj * ndc;
-	vec3 pos = view.xyz / view.w;
+	vec2 ndc = uv * 2.0 - 1.0;
+	vec3 pos;
+	if (p.proj_b.z > 0.5) {
+		pos.z = (depth - p.proj_b.y) / p.proj_b.x;
+		pos.xy = ndc / p.proj_a.xy;
+	} else {
+		pos.z = -p.proj_b.y / (depth + p.proj_b.x);
+		pos.xy = -pos.z * (ndc + p.proj_a.zw) / p.proj_a.xy;
+	}
 	float dist = p.flags.y > 0.5 ? length(pos) : abs(pos.z);
+	// część drogi pod wodą: mgła w kolorze wody (kamera nad wodą, punkt pod wodą); reszta – zwykła mgła
+	float u = 0.0;
+	float cam_h = p.proj_b.w;
+	if (p.flags.w > 0.5 && cam_h >= 0.0) {
+		float h = cam_h + dot(p.up.xyz, pos);
+		if (h < 0.0) {
+			float wd = dist * clamp(-h / (cam_h - h), 0.0, 1.0);
+			const float FADE = 0.25;
+			float dc = sqrt(1.0 + 4.0 * FADE * FADE);
+			u = clamp(FADE * FADE / (-0.5 * dc + 0.5 - wd * 69.99125 / 2500.0) + 0.5 * dc + 0.5, 0.0, 1.0);
+			dist -= wd;
+		}
+	}
 	float s = p.range.x, e = p.range.y;
 	float f;
 	if (p.flags.x > 0.5)
@@ -101,8 +138,9 @@ void main() {
 		f = clamp((dist - s) / max(e - s, 1e-6), 0.0, 1.0);
 	vec4 c = imageLoad(color_image, px);
 	vec3 g = p.size.z > 0.5 ? max(c.rgb, vec3(0.0)) : pow(max(c.rgb, vec3(0.0)), vec3(1.0 / 2.2));
+	g = mix(g, vec3(0.090195, 0.115685, 0.12745) * p.fog_color.a, u);
 	g = mix(g, p.fog_color.rgb, f);
-	if (p.flags.z > 0.5) {
+	if (p.flags.z > 0.5 && (p.flags.w < 0.5 || cam_h >= 0.0)) {
 		float fade = clamp((p.range.z - dist) / max(p.range.z - p.range.w, 1e-6), 0.0, 1.0);
 		fade *= fade;
 		g = mix(p.fog_color.rgb, g, fade);
@@ -204,11 +242,12 @@ func _render_callback(callback_type: int, render_data: RenderData) -> void:
 		u1.add_id(_sampler)
 		u1.add_id(depth)
 		var set := UniformSetCacheRD.get_cache(_shader, 0, [u0, u1])
-		var proj: Projection = scene.get_view_projection(view).inverse()
-		var pc := PackedFloat32Array()
-		for c in 4:
-			var col: Vector4 = proj[c]
-			pc.append_array([col.x, col.y, col.z, col.w])
+		var proj: Projection = scene.get_view_projection(view)
+		var ct := scene.get_cam_transform()
+		var ub := ct.basis.orthonormalized()
+		var pc := PackedFloat32Array([proj.x.x, proj.y.y, proj.z.x, proj.z.y,
+			proj.z.z, proj.w.z, 1.0 if proj.w.w > 0.5 else 0.0, ct.origin.y - float(p[2]),
+			ub.x.y, ub.y.y, ub.z.y, 0.0])
 		pc.append_array(p[1])
 		pc.append_array([float(size.x), float(size.y), 1.0 if MWGamma.active() else 0.0, 0.0])
 		var bytes := pc.to_byte_array()

@@ -7,6 +7,8 @@ extends RefCounted
 ##   pliki .anim.json (z .kf)    – biblioteka animacji z klipami wg kluczy tekstowych
 ## Każdy kontroler dostaje własny AnimationPlayer (różne okresy i tryby cyklu).
 
+const NifNode := preload("res://scripts/mw/mw_nif_node.gd")
+
 static var _tex_cache := {}
 
 static func apply(root: Node, base_dir: String) -> Dictionary:
@@ -20,6 +22,14 @@ static func apply(root: Node, base_dir: String) -> Dictionary:
 			by_name[String(ex["mw_name"])] = n
 	for n in nodes:
 		var ex := MWModelCache.extras_of(n)
+		if ex.has("mw_lod_levels"):
+			var ln := NifNode.new()
+			ln.name = "MWLod"
+			ln.kind = "lod"
+			ln.levels = ex["mw_lod_levels"]
+			var lc: Array = ex.get("mw_lod_center", [0, 0, 0])
+			ln.center = Vector3(float(lc[0]), float(lc[1]), float(lc[2]))
+			n.add_child(ln)
 		for c in ex.get("mw_controllers", []):
 			if _node_controller(root, n, c, base_dir, by_name):
 				st.controllers += 1
@@ -169,8 +179,26 @@ static func _node_controller(root: Node, n: Node, c: Dictionary, base_dir: Strin
 				a.track_insert_key(tr, _t(c, t), Vector3(_sample(ku, t, 0.0), _sample(kv, t, 0.0), 0))
 			_player(root, root, a, "uv")
 			return true
-		"roll", "lookat":
-			return false  # TODO: rzadkie w Morrowindzie – opisane w extras
+		"lookat":
+			var tn: Node = by_name.get(String(c.get("target", "")))
+			if not (n is Node3D) or not (tn is Node3D):
+				return false
+			var la := NifNode.new()
+			la.name = "MWLookAt"
+			la.kind = "lookat"
+			la.flags = int(c.get("look_flags", 0))
+			la.target = n.get_path_to(tn)
+			n.add_child(la)
+			return true
+		"roll":
+			if not (n is Node3D) or not (c.get("keys") is Dictionary):
+				return false
+			var ro := NifNode.new()
+			ro.name = "MWRoll"
+			ro.kind = "roll"
+			ro.roll = c
+			n.add_child(ro)
+			return true
 	return false
 
 static func _sample(k: Dictionary, t: float, def: float) -> float:
@@ -347,6 +375,8 @@ static func _particles(n: Node, p: Dictionary, base_dir: String, by_name: Dictio
 	var tex := _load_tex(base_dir, p.get("texture"))
 	if tex:
 		mat.albedo_texture = tex
+	if p.has("material"):
+		mat.set_meta("mw_particle", {"material": p["material"], "vc_mode": String(p.get("vc_mode", "amb_diff"))})
 	quad.material = mat
 	if local:
 		n.add_child(cp)

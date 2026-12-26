@@ -410,8 +410,8 @@ func shift_map(d: Vector2) -> void:
 		dm[1] += d
 
 ## MapWindow::onMapZoomed (+ zoomOnCursor): przybliżenie × 1,08 wokół kursora; mapa okolicy – od
-## max(18 × 4 / 512, widok / (512 × 3)) do 4, mniej – przełączenie na mapę świata (×4); mapa świata – od
-## dopasowania do widoku do 4, więcej – przełączenie na mapę okolicy (najmniejsze przybliżenie).
+## max(18 × 4 / 512, widok / (512 × 3)) do 4; mapa świata – od
+## dopasowania do widoku do 4. Na granicy nic się nie dzieje (0.52; do 0.51 zmieniał się rodzaj mapy).
 func zoom_map(zoom_in: bool, cursor: Vector2) -> void:
 	var sd := ZOOM_SPEED if zoom_in else 1.0 / ZOOM_SPEED
 	var vsz: Vector2 = _view.custom_minimum_size / scale_ui
@@ -424,8 +424,6 @@ func zoom_map(zoom_in: bool, cursor: Vector2) -> void:
 		_zoom *= sd
 		if zoom_in and _zoom > 4.0:
 			_zoom = cur_g
-			local_zoom = min_local
-			set_world(false)
 			return
 		if not zoom_in and _zoom < min_g:
 			_zoom = cur_g
@@ -439,10 +437,6 @@ func zoom_map(zoom_in: bool, cursor: Vector2) -> void:
 			return
 		if not zoom_in and local_zoom < min_local:
 			local_zoom = cur_l
-			var ratio := 4.0 / _zoom
-			_zoom = 4.0
-			set_world(true)
-			_zoom_global_on.call_deferred(cursor, ratio, false)
 			return
 		# zoomOnCursor: punkt pod kursorem zostaje na miejscu
 		var vc: Vector2 = _view.custom_minimum_size / 2.0

@@ -80,6 +80,7 @@ func _run() -> void:
 	root.add_child(we)
 	var cam := Camera3D.new()
 	cam.fov = 60.0
+	cam.cull_mask = 0xFFFFF & ~(1 << 19)      # jak kamera gry (warstwa 20 – przebieg odbicia wody)
 	root.add_child(cam)
 	cam.current = true
 	var sun := DirectionalLight3D.new()
@@ -231,8 +232,8 @@ func _run() -> void:
 	RenderingServer.global_shader_parameter_set("mw_fog_range", Vector4(0.0, 10.0, 1000.0, 800.0))
 	RenderingServer.global_shader_parameter_set("mw_fog_flags", Vector4(1.0, 0.0, 0.0, 1.0))
 	var f := 1.0 - exp(-2.0 * 3.0 / 10.0)
-	check(MW.shader_code("blend", "back", true).contains("mw_apply_fog(lit, VERTEX, false)"), "blend: mgła w shaderze")
-	check(MW.shader_code("add", "back", true).contains("mw_apply_fog(lit, VERTEX, true)"), "add: mgła addytywna")
+	check(MW.shader_code("blend", "back", true).contains("mw_apply_fog(lit, VERTEX, false, mw_cam)"), "blend: mgła w shaderze")
+	check(MW.shader_code("add", "back", true).contains("mw_apply_fog(lit, VERTEX, true, mw_cam)"), "add: mgła addytywna")
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
 		# Compatibility: bez efektu kompozytora – mgła fog.glsl w shaderze także dla nieprzezroczystych
 		check(MW.shader_code("opaque", "back", true).contains("mw_apply_fog"), "opaque (Compatibility): mgła w shaderze")
@@ -263,6 +264,68 @@ func _run() -> void:
 	var ea: float = t * 60.0 / 255.0 * (1.0 - f)
 	report["fog_add"] = [snappedf(ca.r, 0.003), snappedf(ea, 0.003)]
 	check(absf(ca.r - ea) < 0.012, "add z mgłą: %.3f / OpenMW %.3f" % [ca.r, ea])
+	# 3-. cząsteczki NIF (0.52, objects.vert z @particle): NiMaterialProperty, kolor cząsteczki jako kolor wierzchołka,
+	# normalna (1, 1, 1)/√3 MW, światło punktowe (particle point lighting); efekt zaklęcia – otoczenie 1
+	RenderingServer.global_shader_parameter_set("mw_fog_flags", Vector4(0.0, 0.0, 0.0, 0.0))
+	mi.visible = false
+	sun.light_color = Color8(128, 128, 128)
+	sun.look_at_from_position(Vector3.ZERO, Vector3(0, -1, 0), Vector3.FORWARD)     # słońce z góry: N·L = 1/√3
+	for t3 in [["scene", {"material": {"ambient": [1, 1, 1], "diffuse": [1, 1, 1], "emissive": [0, 0, 0]}}, 0.5 * (60.0 / 255.0 + 128.0 / 255.0 * 0.57735)],
+			["emisja", {"material": {"ambient": [1, 1, 1], "diffuse": [1, 1, 1], "emissive": [0.4, 0.4, 0.4]}}, 0.4 + 0.5 * (60.0 / 255.0 + 128.0 / 255.0 * 0.57735)],
+			["bez kolorów", {"material": {"ambient": [0.5, 0.5, 0.5], "diffuse": [0, 0, 0], "emissive": [0.1, 0.1, 0.1]}, "vc_mode": "off"}, 0.1 + 0.5 * 60.0 / 255.0],
+			["vfx", {"material": {"ambient": [1, 1, 1], "diffuse": [1, 1, 1], "emissive": [0, 0, 0]}}, 0.5 * (1.0 + 128.0 / 255.0 * 0.57735)]]:
+		var pm := StandardMaterial3D.new()
+		pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pm.vertex_color_use_as_albedo = true
+		pm.set_meta("mw_particle", t3[1])
+		var pq := QuadMesh.new()
+		pq.size = Vector2(1, 1)
+		var pmat: Material = MWLit.unlit(pm, false)
+		if t3[0] == "vfx":
+			pmat = MWLit.vfx_material(pmat)
+		pq.material = pmat
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = MultiMesh.new()
+		mmi.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		mmi.multimesh.use_colors = true
+		mmi.multimesh.mesh = pq
+		mmi.multimesh.instance_count = 1
+		mmi.multimesh.set_instance_transform(0, Transform3D(Basis.IDENTITY, Vector3(0, 0, -3)))
+		mmi.multimesh.set_instance_color(0, Color(0.5, 0.5, 0.5, 1.0))
+		root.add_child(mmi)
+		await _frames(4)
+		var cpx := await _px(64, 64)
+		report["particle_" + String(t3[0])] = [snappedf(cpx.r, 0.003), snappedf(t3[2], 0.003)]
+		check(absf(cpx.r - float(t3[2])) < 0.015, "cząsteczki (%s): %.3f / OpenMW %.3f" % [t3[0], cpx.r, t3[2]])
+		mmi.queue_free()
+	mi.visible = true
+	RenderingServer.global_shader_parameter_set("mw_fog_flags", Vector4(1.0, 0.0, 0.0, 1.0))
+	sun.light_color = Color(0, 0, 0)
+	await _frames(1)
+	# 3a. obiekt przezroczysty pod wodą widziany znad wody (0.52, WaterAwareTransparentBin i computeFog): mgła podwodna
+	# na odcinku pod wodą, zwykła na odcinku nad wodą, krycie × (1 − Fresnel powierzchni); tło czarne
+	am.surface_set_material(0, MWLit.from_material(bb, bm.get_meta("extras"), false, true))
+	var wcam: Camera3D = root.get_camera_3d()
+	var wy := wcam.global_position.y - 0.2
+	RenderingServer.global_shader_parameter_set("mw_water", Vector4(wy, 1.0, 1.2, -1.0))
+	await _frames(4)
+	var ray := wcam.project_ray_normal(Vector2(64.5, 100.5))
+	var hit := ray * (3.0 / -ray.z)
+	var cw := await _px(64, 100)
+	var wd := 3.0 * (-0.2 - hit.y) / -hit.y
+	var dc := sqrt(1.25)
+	var uu := clampf(0.0625 / (-0.5 * dc + 0.5 - wd * MWCoords.UNITS_PER_METER / 2500.0) + 0.5 * dc + 0.5, 0.0, 1.0)
+	var fw := 1.0 - exp(-2.0 * (3.0 - wd) / 10.0)
+	var cc := absf(ray.normalized().y)
+	var gg := sqrt(1.333 * 1.333 - 1.0 + cc * cc)
+	var aa := (gg - cc) / (gg + cc)
+	var bbb := (cc * (gg + cc) - 1.0) / (cc * (gg - cc) + 1.0)
+	var fres := 0.5 * aa * aa * (1.0 + bbb * bbb)
+	var ew: float = lerpf(lerpf(t * 60.0 / 255.0, 0.090195 * 1.2, uu), fogd.x, fw) * (1.0 - fres if preload("res://scripts/mw/mw_gamma.gd").active() else pow(1.0 - fres, 1.0 / 2.2))
+	report["underwater_blend"] = [snappedf(cw.r, 0.003), snappedf(ew, 0.003), snappedf(fres, 0.003)]
+	check(hit.y < -0.25 and fres > 0.1 and absf(cw.r - ew) < 0.015, "przezroczysty pod wodą: %.3f / OpenMW %.3f (Fresnel %.3f)" % [cw.r, ew, fres])
+	RenderingServer.global_shader_parameter_set("mw_water", Vector4(0.0, 0.0, 0.0, 0.0))
 	RenderingServer.global_shader_parameter_set("mw_fog_flags", Vector4(0.0, 0.0, 0.0, 0.0))
 	# 4. tryby kolorów wierzchołków (applyMaterialProperties): Emission – kolor wierzchołka jako emisja;
 	# LightMode Emissive – diffuse i ambient 0 (tylko emisja materiału); brak kolorów w trybie AmbDif – diffuse 1

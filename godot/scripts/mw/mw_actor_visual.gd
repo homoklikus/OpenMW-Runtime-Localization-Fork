@@ -1076,6 +1076,7 @@ func build_npc_rec(npc: Dictionary, npc_id: String, seed: int = 0, sid := "", it
 	var glows := last_glow.duplicate()
 	for prt in keys:
 		_attach_part(sk, int(prt), String(parts[prt]), glows.get(prt))
+	root.set_meta("mw_parts", parts)                    # ori: części NPC z modelami (0.52, reportTextures)
 	if last_slots.has(17) and last_slots[17].kind == "light":
 		_add_held_light(sk, last_slots[17].rec)
 	if last_slots.has(16) and String(last_slots[16].kind) == "weapon":

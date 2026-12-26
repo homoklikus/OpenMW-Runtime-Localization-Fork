@@ -3104,7 +3104,7 @@ func apply_live_settings() -> void:
 				envr.fog_distance = cam.far
 	Engine.max_fps = int(settings.get("max_fps", 0))
 	if envr != null:
-		envr.configure_shadows(String(settings.get("shadows", "medium")))
+		_apply_shadow_settings()
 		envr.env.fog_enabled = bool(settings.get("fog", true))
 		if envr.has_method("set_water_mode"):
 			envr.set_water_mode("shader" if bool(settings.get("water_shader", true)) else "simple")
@@ -3125,10 +3125,24 @@ func apply_live_settings() -> void:
 		DisplayServer.window_set_vsync_mode(vsync_mode_value())
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, not bool(settings.get("window_border", true)))
 
+## [Shadows]: poziom z programu startowego („shadows”) i ustawienia szczegółowe (zakładka Shadows okna opcji).
+func _apply_shadow_settings() -> void:
+	envr.shadow_casters = {"actors": bool(settings.get("shadow_actors", true)), "player": bool(settings.get("shadow_player", true)),
+		"terrain": bool(settings.get("shadow_terrain", true)), "objects": bool(settings.get("shadow_objects", true))}
+	envr.indoor_shadows = bool(settings.get("indoor_shadows", true))
+	envr.shadow_resolution = int(settings.get("shadow_map_resolution", -1))
+	envr.shadow_distance = float(settings.get("shadow_distance", -1))
+	envr.configure_shadows(String(settings.get("shadows", "medium")))
+
 ## [Shaders] maximum light distance, light fade start, minimum interior brightness (ustawienia gry
-## „maximum_light_distance”, „light_fade_start”, „minimum_interior_brightness”; zakładki Lights w oknie opcji nie ma –
-## połowa jej pól zależy od potoku oświetlenia OpenMW).
+## „maximum_light_distance”, „light_fade_start”, „minimum_interior_brightness”), od 0.52 light radius multiplier
+## i particle point lighting – zakładka Lights w oknie opcji.
 func _apply_light_settings() -> void:
+	MWCellBuilder.set_radius_mult(get_tree(), clampf(float(settings.get("light_radius_multiplier", 1.75)), 0.0, 100.0))
+	MWTravel.terrain_obstructs = bool(settings.get("terrain_obstructs_focus", false))   # [Game] terrain obstructs focus
+	RenderingServer.global_shader_parameter_set("mw_particle_points", 1.0 if bool(settings.get("particle_point_lighting", true)) else 0.0)
+	if envr != null:
+		envr.match_sunlight_to_sun = bool(settings.get("match_sunlight_to_sun", false))
 	var fe := clampf(float(settings.get("maximum_light_distance", 8192.0)), 0.0, 8192.0)
 	var fs := clampf(float(settings.get("light_fade_start", 0.85)), 0.0, 1.0)
 	var mb := clampf(float(settings.get("minimum_interior_brightness", 0.08)), 0.0, 1.0)
@@ -3264,7 +3278,7 @@ func _apply_settings() -> void:
 		DisplayServer.window_set_vsync_mode(vsync_mode_value())
 	Engine.max_fps = int(settings.get("max_fps", 0))
 	get_viewport().scaling_3d_scale = float(settings.get("scale_3d", 1.0))
-	envr.configure_shadows(String(settings.get("shadows", "medium")))
+	_apply_shadow_settings()
 	envr.set_water_mode("shader" if bool(settings.get("water_shader", true)) else "simple")
 	envr.env.fog_enabled = bool(settings.get("fog", true))
 	var cam := player.get_node_or_null("Camera3D") as Camera3D
@@ -4803,7 +4817,7 @@ func gui_focus_object(screen: Vector2) -> Node:
 	var q := PhysicsRayQueryParameters3D.create(from, to)
 	q.collision_mask = MWCoords.MASK_RENDER
 	q.exclude = [player.get_rid()]
-	var hit := player.get_world_3d().direct_space_state.intersect_ray(q)
+	var hit := MWTravel.focus_ray(player.get_world_3d().direct_space_state, q)
 	if hit.is_empty():
 		return null
 	var n: Node = hit.collider
@@ -5552,6 +5566,7 @@ func _update_sound_world(delta: float) -> void:
 	audio.ambient_tick(envr.wm.result if envr != null and not envr.interior else {}, exterior, head_y < float(player.water_level))
 	if envr != null:
 		envr.set_underwater(head_y < float(player.water_level))
+		envr.set_water(float(player.water_level))
 
 func _player_step_sound(left: bool) -> String:
 	if anim_sounds == null:

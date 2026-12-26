@@ -1,5 +1,5 @@
 #include "res://shaders/mw_compat.gdshaderinc"
-// Oświetlenie jak OpenMW 0.51 (objects.vert, lib/light/util.glsl, lighting_vertex_impl.glsl): na wierzchołek,
+// Oświetlenie jak OpenMW 0.52 (objects.vert, lib/light/util.glsl, lighting_vertex_impl.glsl): na wierzchołek,
 // w przestrzeni gamma (wartości tekstur, kolorów i świateł bez linearyzacji), obcięcie do [0, 1] („clamp lighting”).
 //   shaded = diffuse × Σ światła punktowe + ambient × otoczenie + emisja;  lit = shaded + diffuse × słońce
 // Światła punktowe: 1 / (c + l·d + q·d²) × (1 − fade((d/r − 0,75)/0,25)), poza promieniem r – brak (classic falloff
@@ -15,6 +15,9 @@ global uniform int mw_light_count;
 global uniform vec4 mw_fog_disp;
 global uniform vec4 mw_fog_range;
 global uniform vec4 mw_fog_flags;
+// Woda komórki (MWEnvironment.set_water): poziom (m), 1 – woda widoczna, length(otoczenie), krycie powierzchni:
+// < 0 – woda z shaderem (Fresnel), ≥ 0 – zwykła woda (Water_World_Alpha)
+global uniform vec4 mw_water;
 // MWGamma: 1 – bufor sceny w wartościach gamma (jak OpenMW), 0 – bufor liniowy (wyświetlany jako L^(1/2,2))
 global uniform float mw_gamma;
 
@@ -69,6 +72,23 @@ void mw_groundcover_lighting(vec3 wpos, vec3 wnrm, vec3 view_dir, out vec3 shade
 	lit = clamp(s + mw_sun_diffuse.rgb * mw_lambert(wnrm, normalize(mw_sun_dir.xyz), view_dir, true), 0.0, 1.0);
 }
 
+// [Shaders] particle point lighting (0.52): 0 – cząsteczki bez świateł punktowych
+global uniform float mw_particle_points;
+
+// objects.vert dla cząsteczek i efektów zaklęć: amb – światło otoczenia, points – udział świateł punktowych.
+void mw_vertex_lighting_ex(vec3 amb, float points, vec3 wpos, vec3 wnrm, vec3 dcol, vec3 acol, vec3 ecol, out vec3 shaded, out vec3 lit) {
+	if (dcol == vec3(0.0) && acol == vec3(0.0)) {
+		shaded = clamp(ecol, 0.0, 1.0);
+		lit = shaded;
+		return;
+	}
+	vec3 s = acol * amb + ecol;
+	if (points > 0.5)
+		s += dcol * mw_point_diffuse(wpos, wnrm);
+	shaded = clamp(s, 0.0, 1.0);
+	lit = clamp(s + dcol * mw_sun_diffuse.rgb * max(dot(wnrm, normalize(mw_sun_dir.xyz)), 0.0), 0.0, 1.0);
+}
+
 // shaded (bez słońca) i lit (ze słońcem), oba obcięte do [0, 1].
 void mw_vertex_lighting(vec3 wpos, vec3 wnrm, vec3 dcol, vec3 acol, vec3 ecol, out vec3 shaded, out vec3 lit) {
 	if (dcol == vec3(0.0) && acol == vec3(0.0)) {       // skipLighting (specular zawsze 0 w Morrowindzie)
@@ -104,22 +124,62 @@ vec3 mw_from_scene(vec3 x) {
 	return mw_gamma > 0.5 ? max(x, vec3(0.0)) : pow(max(x, vec3(0.0)), vec3(1.0 / 2.2));
 }
 
-// fog.glsl applyFogAtDist dla wartości sceny x (mw_from_scene – wartość wyświetlana); vpos – przestrzeń widoku (m).
-// additive – ADDITIVE_BLENDING (objects.frag): kolor × (1 − mgła) zamiast mieszania z kolorem mgły; sky blending –
-// zanik w kolor mgły (horyzont nieba portu), jak efekt kompozytora.
-vec3 mw_apply_fog(vec3 x, vec3 vpos, bool additive) {
+// fog.glsl computeFog (OpenMW 0.52) dla wartości sceny x (mw_from_scene – wartość wyświetlana); vpos – przestrzeń
+// widoku (m); cam – xyz: kierunek „w górę” świata w przestrzeni widoku, w: wysokość kamery w świecie (m).
+// Część drogi pod wodą (kamera nad wodą, punkt pod wodą) ma mgłę podwodną w kolorze wody i nie liczy się do zwykłej
+// mgły. additive – ADDITIVE_BLENDING (objects.frag): kolor × przepuszczalność bez dodawania koloru mgły; sky
+// blending – zanik w kolor mgły (horyzont nieba portu), nie pod wodą i nie w odbiciu.
+const vec3 MW_WATER_COLOR = vec3(0.090195, 0.115685, 0.12745);
+vec3 mw_apply_fog(vec3 x, vec3 vpos, bool additive, vec4 cam) {
 	if (mw_fog_flags.w < 0.5)
 		return x;
 	float dist = mw_fog_flags.y > 0.5 ? length(vpos) : abs(vpos.z);
+	float u = 0.0;
+	float cam_h = cam.w - mw_water.x;                       // kamera względem wody
+	if (mw_water.y > 0.5 && cam_h >= 0.0) {
+		float h = cam_h + dot(cam.xyz, vpos);
+		if (h < 0.0) {
+			float wd = dist * clamp(-h / (cam_h - h), 0.0, 1.0);
+			const float FADE = 0.25;
+			float dc = sqrt(1.0 + 4.0 * FADE * FADE);
+			u = clamp(FADE * FADE / (-0.5 * dc + 0.5 - wd * MW_UPM / 2500.0) + 0.5 * dc + 0.5, 0.0, 1.0);
+			dist -= wd;
+		}
+	}
 	float s = mw_fog_range.x, e = mw_fog_range.y;
 	float f = mw_fog_flags.x > 0.5 ? 1.0 - exp(-2.0 * max(0.0, dist - s / 2.0) / max(e - s / 2.0, 1e-6))
 		: clamp((dist - s) / max(e - s, 1e-6), 0.0, 1.0);
 	vec3 g = mw_from_scene(x);
-	g = additive ? g * (1.0 - f) : mix(g, mw_fog_disp.rgb, f);
-	if (mw_fog_flags.z > 0.5) {
+	vec3 off = mw_fog_disp.rgb * f + MW_WATER_COLOR * mw_water.z * u * (1.0 - f);
+	g = g * (1.0 - f) * (1.0 - u) + (additive ? vec3(0.0) : off);
+	if (mw_fog_flags.z > 0.5 && (mw_water.y < 0.5 || cam_h >= 0.0)) {
 		float fade = clamp((mw_fog_range.z - dist) / max(mw_fog_range.z - mw_fog_range.w, 1e-6), 0.0, 1.0);
 		fade *= fade;
 		g = additive ? g * fade : mix(mw_fog_disp.rgb, g, fade);
 	}
 	return mw_to_scene(g);
+}
+
+// Obiekt przezroczysty po drugiej stronie lustra wody niż kamera (OpenMW 0.52, WaterAwareTransparentBin: najpierw
+// obiekty za wodą, potem woda, potem obiekty przed wodą). Godot rysuje przezroczyste po wodzie, a tekstura ekranu
+// wody ich nie zawiera – zamiast kolejności: część światła przechodząca przez powierzchnię w punkcie przecięcia
+// promienia widzenia (1 − Fresnel dla gładkiej wody; zwykła woda – 1 − krycie). Wynik – mnożnik alfy.
+float mw_behind_water(vec3 vpos, vec4 cam) {
+	if (mw_water.y < 0.5)
+		return 1.0;
+	float cam_h = cam.w - mw_water.x;
+	float h = cam_h + dot(cam.xyz, vpos);
+	if ((cam_h >= 0.0) == (h >= 0.0))
+		return 1.0;
+	if (mw_water.w >= 0.0)
+		return 1.0 - mw_water.w;
+	float c = abs(dot(normalize(vpos), cam.xyz));
+	float eta = cam_h >= 0.0 ? 1.333 : 1.0 / 1.333;
+	float g = eta * eta - 1.0 + c * c;
+	if (g <= 0.0)
+		return 0.0;                                          // całkowite wewnętrzne odbicie
+	g = sqrt(g);
+	float a = (g - c) / (g + c);
+	float b = (c * (g + c) - 1.0) / (c * (g - c) + 1.0);
+	return 1.0 - clamp(0.5 * a * a * (1.0 + b * b), 0.0, 1.0);
 }

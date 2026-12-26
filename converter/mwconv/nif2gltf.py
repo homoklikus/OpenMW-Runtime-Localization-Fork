@@ -42,6 +42,34 @@ C4[:3, :3] = coords.M * coords.SCALE
 C4_INV = np.linalg.inv(C4)
 
 
+def collision_nodes(nif) -> set:
+    """NiNode::findRootCollisionNode (OpenMW 0.52): kolizją jest ostatnie dziecko korzenia typu RootCollisionNode;
+    przy napisie „RCN” w danych korzenia – szukane w całym drzewie (od ostatniego dziecka). Inne węzły tego typu
+    są zwykłą widoczną geometrią."""
+    def find(b, recursive, seen):
+        for c in reversed(b.get("children", []) or []):
+            cb = nif.block(c) if c >= 0 else None
+            if cb is None:
+                continue
+            if cb.type == "RootCollisionNode":
+                return c
+            if recursive and cb.type in NODE_TYPES and c not in seen:
+                r = find(cb, True, seen | {c})
+                if r is not None:
+                    return r
+        return None
+    out = set()
+    for r in nif.roots:
+        b = nif.block(r)
+        if b is None or b.type not in NODE_TYPES:
+            continue
+        rcn = any(e.type == "NiStringExtraData" and e.get("string") == "RCN" for e in extra_chain(nif, b.get("extra", -1)))
+        c = find(b, rcn, {r})
+        if c is not None:
+            out.add(c)
+    return out
+
+
 def vertex_color_mode(prop: Optional[dict], has_colors: bool) -> dict:
     """NiVertexColorProperty → tryb jak applyMaterialProperties OpenMW 0.51: bez właściwości – AMBIENT_AND_DIFFUSE,
     gdy siatka ma kolory; SrcIgnore – OFF; SrcEmissive – EMISSION; SrcAmbDif – AMBIENT_AND_DIFFUSE albo (tryb
@@ -193,6 +221,7 @@ class NifToGltf:
         self._embedded: dict[int, int] = {}
         self.pending_channels: list[tuple] = []  # (gltf node, path, times, values, interp)
         self.aabb = [np.full(3, np.inf), np.full(3, -np.inf)]
+        self._coll_nodes = collision_nodes(self.nif)
         self._no_coll = 0            # > 0: poddrzewo dalszych dzieci przełącznika (bez kolizji)
         self._uv_map: dict = {}      # numer zestawu UV w NIF → w glTF (uv_order), bieżący kształt
         self._env: list = []         # stos map otoczenia (NiTextureEffect) węzłów nad bieżącym
@@ -292,16 +321,19 @@ class NifToGltf:
             else:
                 self.rep.note("lossy", "nieprawidłowe granice węzła Bounding Box – kolizja aktora z siatki")
                 extras["mw_bounding_box"] = None
-        if t == "RootCollisionNode":
+        if t == "RootCollisionNode" and bi in self._coll_nodes:
             collision = True
         if collision:
             extras["mw_collision"] = True
         if t == "NiBillboardNode":
             extras["mw_billboard"] = True
+            if (flags >> 5) & 3:         # NiBillboardNode::mMode: 0 AlwaysFaceCamera, 1 RotateAboutUp, 2 RigidFaceCamera
+                extras["mw_billboard_mode"] = (flags >> 5) & 3
             self.rep.note("lossy", "NiBillboardNode – obrót do kamery realizuje loader Godota (extras.mw_billboard)")
         if t == "NiSwitchNode":
             extras["mw_switch_initial"] = b.get("initial_index", 0)
         if t == "NiLODNode":
+            extras["mw_lod_center"] = [float(x) for x in coords.pos_to_godot(b.get("lod_center", (0, 0, 0)))]
             extras["mw_lod_levels"] = [[float(a) * coords.SCALE, float(c) * coords.SCALE] for a, c in b.get("lod_levels", [])]
         if t in ("NiBSAnimationNode", "NiBSParticleNode"):
             extras["mw_bs_flags"] = flags
@@ -351,6 +383,8 @@ class NifToGltf:
                 cg = self._visit(c, world, props, False, collision, child_hidden)
                 self._no_coll -= skip
                 if cg is not None:
+                    if t == "NiLODNode":
+                        self.g.doc["nodes"][cg].setdefault("extras", {})["mw_lod_child"] = ci
                     if t == "NiSwitchNode":
                         cex = self.g.doc["nodes"][cg].setdefault("extras", {})
                         if cex.get("mw_hidden"):
@@ -438,6 +472,10 @@ class NifToGltf:
             # składową rozproszoną: kolor = otoczenie × ambient + emissive)
             out["material"] = {k: [float(x) for x in mat[k]] for k in ("ambient", "diffuse", "emissive")}
             out["material"]["alpha"] = float(mat.get("alpha", 1.0))
+        # kolor cząsteczki jako kolor wierzchołka (handleParticleSystem: applyDrawableProperties z hasVertexColors)
+        vc = vertex_color_mode(props.get("NiVertexColorProperty"), True)
+        if vc["mode"] != "amb_diff" or vc["light_emissive"]:
+            out["vc_mode"] = "emissive_light" if vc["light_emissive"] else vc["mode"]
         return out
 
     def _unique_name(self, n: str) -> str:
@@ -919,8 +957,8 @@ class NifToGltf:
                         j = ctl.uv(c, d)
                     elif c.type == "NiLookAtController":
                         tb = self.nif.block(c.get("lookat", -1))
-                        j = {"type": "lookat", **ctl.timing(c), "target": tb.get("name", "") if tb else ""}
-                        self.rep.note("lossy", "NiLookAtController – zapisany w extras (loader: look_at co klatkę)")
+                        j = {"type": "lookat", **ctl.timing(c), "target": tb.get("name", "") if tb else "",
+                             "look_flags": (int(c.get("flags", 0)) >> 4) & 7}      # 1 – odwrócenie, 2 – oś y, 4 – oś z
                     else:
                         j = {"type": "roll", **ctl.timing(c), "keys": ctl.keys_json(d.get("keys")) if d else None}
                         self.rep.note("lossy", "NiRollController – zapisany w extras (loader: obrót wokół osi X)")

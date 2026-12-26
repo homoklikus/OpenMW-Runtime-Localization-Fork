@@ -2246,7 +2246,7 @@ func _camera_op(op: String, args: Array) -> Variant:
 		var fq := PhysicsRayQueryParameters3D.create(frm, frm - fc.global_basis.z * fdist)
 		fq.collision_mask = MWCoords.MASK_RENDER
 		fq.exclude = [main.player.get_rid()]
-		var fh: Dictionary = main.player.get_world_3d().direct_space_state.intersect_ray(fq)
+		var fh: Dictionary = MWTravel.focus_ray(main.player.get_world_3d().direct_space_state, fq)
 		if fh.is_empty():
 			return [false]
 		var fhp := MWCoords.godot_to_mw(fh.position)

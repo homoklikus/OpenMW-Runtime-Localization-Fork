@@ -33,9 +33,20 @@ static func apply(data_root: String) -> int:
 		var img := pointer_image(data_root, String(p[1]), float(p[3]))
 		if img == null:
 			continue
-		Input.set_custom_mouse_cursor(ImageTexture.create_from_image(img), int(p[4]), p[2])
+		var d := scaled(img, p[2])
+		Input.set_custom_mouse_cursor(ImageTexture.create_from_image(d[0]), int(p[4]), d[1])
 		applied[String(p[0])] = int(p[4])
 	return applied.size()
+
+## WindowManager::createCursors (0.52): rozmiar i punkt aktywny × [GUI] scaling factor. Granica 256 px – większych
+## kursorów Godot nie przyjmuje.
+static func scaled(img: Image, hot: Vector2) -> Array:
+	var k := clampf(float(preload("res://scripts/mw/mw_ui.gd").gui_scaling), 0.5, 256.0 / maxf(img.get_width(), img.get_height()))
+	if is_equal_approx(k, 1.0):
+		return [img, hot]
+	var out := img.duplicate() as Image
+	out.resize(maxi(int(img.get_width() * k), 1), maxi(int(img.get_height() * k), 1), Image.INTERPOLATE_BILINEAR)
+	return [out, (hot * k).floor()]
 
 ## Obraz wskaźnika: tekstura przeskalowana do 32 × 32 (filtr liniowy – SDL_HINT_RENDER_SCALE_QUALITY 1) i obrócona
 ## zgodnie z ruchem wskazówek zegara o −rot stopni (SDL_RenderCopyEx: kąt −Rotation).

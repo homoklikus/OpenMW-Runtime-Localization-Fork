@@ -126,3 +126,11 @@ mw_fog_flags={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+mw_particle_points={
+"type": "float",
+"value": 1.0
+}
+mw_water={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
