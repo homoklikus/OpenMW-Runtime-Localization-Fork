@@ -361,6 +361,12 @@ Tamriel Rebuilt, po 25 minut, jedna gra naraz, 9 miast i 7 wnętrz:
 
 Pamięć Godota rosła przez pierwsze 13 minut, gdy wczytywały się kolejne miasta, potem stała (5,2–5,6 GB). Pamięć karty: ok. 1,0 GB.
 
+Sesja z Lua otworzyła 24 rozmowy i tylko 1 temat, bez Lua 25 rozmów i 46 tematów. To losowość, nie błąd: w osobnej próbie 12 postaci
+z dwóch wnętrz miało w obu trybach tyle samo tematów, a to, które gracz zna, zależy od wylosowanego powitania. Tematy były więc w sesji z Lua słabo sprawdzone.
+
+Zgodność zapisów powtórzona na ostatecznym kodzie: 3 kopie zapisów użytkownika, 2 zapisy starego kodu bez modów i 1 z modami, ten ostatni także
+wczytany bez modów i ponownie z nimi. Bez błędów. W drugim cyklu różnią się tylko dane dwóch skryptów Lua z modów, jak w poprzednim sprawdzeniu.
+
 **Nierozwiązane:** komunikat silnika „Invalid navigation index” pojawił się raz podczas czarów (wcześniej też raz). Pochodzi z wyszukiwania drogi w
 Godocie; tamto jedno pytanie o drogę zostaje bez pełnego wyniku. Próba odtworzenia, 120 000 losowych pytań w Firewatch i Narsis, nie dała
 żadnego błędu, więc przyczyna nie jest znana.
