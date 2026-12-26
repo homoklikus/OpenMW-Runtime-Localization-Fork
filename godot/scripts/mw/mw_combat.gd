@@ -98,12 +98,15 @@ func knocked_down(f: Dictionary) -> bool:
 	return f.has("sid") and bool(_actor_state(f).get("knocked_down", false))
 
 func _actor_state(f: Dictionary) -> Dictionary:
-	if not main.state.get("actors") is Dictionary:
-		main.state.actors = {}
-	var a: Dictionary = main.state.actors
-	if not a.has(f.sid):
-		a[f.sid] = {}
-	return a[f.sid]
+	var a = main.state.actors
+	if not a is Dictionary:
+		a = {}
+		main.state.actors = a
+	var st = a.get(f.sid)
+	if st == null:
+		st = {}
+		a[f.sid] = st
+	return st
 
 ## Statystyki bazowe NPC/stworzenia: z rekordu (autoobliczane) albo zmienione skryptem (state.actors[sid]:
 ## "attributes", "skills" – kopia przy pierwszej zmianie, jak NpcStats po utworzeniu CustomData).

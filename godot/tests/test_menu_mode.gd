@@ -194,7 +194,7 @@ func _run() -> void:
 	var sw: Control = mm.windows["spells"]
 	var reg := Rect2(sw.position, sw.size)
 	mm.toggle_maximized("spells")
-	var mr: Rect2 = mm.MAX_RECTS["spells"]
+	var mr: Rect2 = mm.WR.max_rect("spells")
 	check(absf(sw.size.y - maxf(floorf(mr.size.y * vp.y), sw.get_combined_minimum_size().y)) < 1.5 and absf(sw.position.x - floorf(mr.position.x * vp.x)) < 1.5,
 		"maksymalizacja okna magii (%s)" % [Rect2(sw.position, sw.size)])
 	mm.toggle_maximized("spells")

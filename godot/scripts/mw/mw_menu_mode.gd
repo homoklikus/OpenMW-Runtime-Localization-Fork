@@ -18,18 +18,7 @@ const UI := preload("res://scripts/mw/mw_ui.gd")
 signal closed
 
 var main
-const DEFAULT_RECTS := {        # OpenMW files/settings-default.cfg [Windows]
-	"stats": Rect2(0.015, 0.015, 0.4275, 0.45),
-	"inventory": Rect2(0.015, 0.54, 0.45, 0.38),
-	"spells": Rect2(0.63, 0.39, 0.36, 0.51),
-	"map": Rect2(0.63, 0.015, 0.36, 0.37),
-}
-const MAX_RECTS := {            # [Windows] <okno> maximized x/y/w/h
-	"stats": Rect2(0.255, 0.275, 0.4275, 0.45),
-	"inventory": Rect2(0.015, 0.02, 0.97, 0.875),
-	"spells": Rect2(0.32, 0.02, 0.36, 0.88),
-	"map": Rect2(0.015, 0.02, 0.97, 0.875),
-}
+const WR := preload("res://scripts/mw/mw_window_rect.gd")
 var _pin_layer: CanvasLayer = null      # przypięte okna poza trybem GUI (WindowManager::updateVisible)
 var _pin_t := 0.0
 const CATEGORIES := [["all", "sAllTab", "All"], ["weapon", "sWeaponTab", "Weapon"], ["apparel", "sApparelTab", "Apparel"],
@@ -177,33 +166,28 @@ func close() -> void:
 	_set_hud(true)
 	closed.emit()
 
-## [Windows] <okno> x/y/w/h – globalnie (main.window_store), nie w zapisie gry.
-func _layout_store() -> Dictionary:
-	if main == null or not main.has_method("window_store"):
-		return {}
-	return main.window_store("ui_windows")
+## Nazwa okna w sekcji [Windows]: ekwipunek ma osobne ustawienia przy pojemniku, handlu i towarzyszu
+## (InventoryWindow::getModeSettings), a okno „container” trybu towarzysza to „companion”.
+func _wkey(n: String) -> String:
+	if n == "inventory" and windows.has("barter"):
+		return "inventory barter"
+	if n in ["inventory", "container"] and not companion.is_empty():
+		return "companion" if n == "container" else "inventory companion"
+	return "inventory container" if n == "inventory" and not cont_sid.is_empty() else n
 
 func _rect(name: String, vp: Vector2) -> Rect2:
-	var r: Rect2 = DEFAULT_RECTS[name]
-	var saved = _layout_store().get(name)
-	if saved is Array and saved.size() == 4:
-		r = Rect2(float(saved[0]), float(saved[1]), float(saved[2]), float(saved[3]))
-	return Rect2(r.position * vp, r.size * vp)
+	return WR.pixels(main, name, vp)
 
 func _save_layout() -> void:
-	var vp := get_viewport().get_visible_rect().size
-	var store := _layout_store()
 	for n in windows:
-		var w: Control = windows[n]
-		store[n] = [w.position.x / vp.x, w.position.y / vp.y, w.size.x / vp.x, w.size.y / vp.y]
-	if main != null and main.has_method("save_window_settings"):
-		main.save_window_settings()
+		WR.commit(main, _wkey(n), windows[n])
 
 func _window(name: String, rect: Rect2) -> PanelContainer:
 	var w := PanelContainer.new()
 	w.name = name.capitalize() + "Window"
 	w.position = rect.position.floor()
 	w.size = rect.size.floor()
+	WR.mark(w)
 	w.custom_minimum_size = Vector2(160, 120) * scale_ui
 	_root.add_child(w)
 	var box := VBoxContainer.new()
@@ -213,7 +197,7 @@ func _window(name: String, rect: Rect2) -> PanelContainer:
 	tl.name = "Text"
 	var head := UI.add_head(box, tl, scale_ui)
 	head.name = "Title"
-	head.gui_input.connect(_drag_window.bind(w))
+	head.gui_input.connect(_drag_window.bind(name, w))
 	head.gui_input.connect(_title_input.bind(name))
 	# MW_Window_Pinnable: przycisk pinezki przy prawym końcu paska tytułu
 	var pin := UI.pin_button(scale_ui, is_pinned(name))
@@ -223,38 +207,7 @@ func _window(name: String, rect: Rect2) -> PanelContainer:
 	body.name = "Body"
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(body)
-	# zmiana rozmiaru krawędziami okna jak skórka MW_Window (openmw_windows.skin.xml, widżety „Action”): krawędzie
-	# 4 px (TB_T/L/R/B, od 14 px od rogów), rogi z trzech części (4 × 4 i dwa odcinki 10 × 4 / 4 × 10); Scale –
-	# przesunięcie lewej/górnej krawędzi i zmiana rozmiaru; kursory hresize/vresize/dresize/dresize2. W nakładce nad
-	# treścią (Body wypełnia obszar Client).
-	var over := Control.new()
-	over.name = "Overlay"
-	over.set_anchors_preset(Control.PRESET_FULL_RECT)
-	over.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	w.add_child(over)
-	# nakładka leży w obszarze treści panelu – strefy wysunięte o marginesy skórki do zewnętrznej krawędzi okna
-	var sb: StyleBox = w.get_theme_stylebox("panel")
-	var ml := sb.get_margin(SIDE_LEFT) if sb != null else 0.0
-	var mt := sb.get_margin(SIDE_TOP) if sb != null else 0.0
-	var mr := sb.get_margin(SIDE_RIGHT) if sb != null else 0.0
-	var mb := sb.get_margin(SIDE_BOTTOM) if sb != null else 0.0
-	var hx := func(anchor: float, off: float) -> float: return off * scale_ui + (mr if anchor > 0.5 else -ml)
-	var vy := func(anchor: float, off: float) -> float: return off * scale_ui + (mb if anchor > 0.5 else -mt)
-	for a in WINDOW_ACTIONS:
-		var z := Control.new()
-		z.name = "Resize_" + String(a[0])
-		var r: Array = a[1]                        # [anchor_l, off_l, anchor_t, off_t, anchor_r, off_r, anchor_b, off_b]
-		z.anchor_left = r[0]
-		z.offset_left = hx.call(float(r[0]), float(r[1]))
-		z.anchor_top = r[2]
-		z.offset_top = vy.call(float(r[2]), float(r[3]))
-		z.anchor_right = r[4]
-		z.offset_right = hx.call(float(r[4]), float(r[5]))
-		z.anchor_bottom = r[6]
-		z.offset_bottom = vy.call(float(r[6]), float(r[7]))
-		z.mouse_default_cursor_shape = int(a[3])
-		z.gui_input.connect(_resize_window.bind(w, a[2]))
-		over.add_child(z)
+	WR.add_edges(w, scale_ui, func(e, sc): _resize_window(e, w, sc))
 	return w
 
 # --- przypinanie, ukrywanie, maksymalizacja (WindowPinnableBase, WindowManager) -----------------------------
@@ -316,25 +269,13 @@ func _apply_shown() -> void:
 
 ## WindowManager::toggleMaximized: zamiana na prostokąt „maximized” z ustawień i z powrotem.
 func toggle_maximized(n: String) -> void:
-	var vp := get_viewport().get_visible_rect().size
-	var mx := _ui("ui_max")
-	var to_max := not bool(mx.get(n, false))
-	var r: Rect2 = MAX_RECTS[n] if to_max else _rect_frac(n)
-	var w: Control = windows.get(n) if n != "map" else (main.map_window._win if main != null and main.get("map_window") != null else null)
-	if w != null:
-		w.position = (r.position * vp).floor()
-		w.size = (r.size * vp).floor()
-		if n == "map":
-			w.custom_minimum_size = w.size
-	mx[n] = to_max
-	_ui_changed()
-
-## Prostokąt zwykły (zapamiętany albo domyślny) w ułamkach ekranu.
-func _rect_frac(n: String) -> Rect2:
-	var saved = _layout_store().get(n)
-	if saved is Array and saved.size() == 4:
-		return Rect2(float(saved[0]), float(saved[1]), float(saved[2]), float(saved[3]))
-	return DEFAULT_RECTS[n]
+	if n == "map":
+		if main != null and main.get("map_window") != null:
+			WR.toggle_max(main, n, main.map_window._win)
+			main.map_window.relayout()
+		return
+	WR.toggle_max(main, _wkey(n), windows.get(n))
+	_layout_grid.call_deferred()
 
 ## HUD::on*Clicked w trybie Interface: paski – statystyki, broń – ekwipunek, czar – magia, minimapa – mapa
 ## (tło trybu menu leży nad HUD, więc kliknięcie przychodzi tutaj).
@@ -451,47 +392,20 @@ func _title(name: String, text: String) -> void:
 func _body(name: String) -> VBoxContainer:
 	return windows[name].get_node("Box/Body") as VBoxContainer
 
-func _drag_window(e: InputEvent, w: Control) -> void:
+func _drag_window(e: InputEvent, n: String, w: Control) -> void:
 	if e is InputEventMouseMotion and (e.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
-		var vp := get_viewport().get_visible_rect().size
-		w.position = (w.position + e.relative).clamp(Vector2.ZERO, vp - Vector2(40, 20))
+		WR.drag(w, e.relative)
+	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
+		WR.commit(main, _wkey(n), w)
 
-## Widżety „Action” skórki MW_Window: [nazwa, kotwice/przesunięcia (px okna 256 × 256 → kotwice), Scale (x, y, w, h),
-## kursor]. Kotwica 0 – od lewej/górnej, 1 – od prawej/dolnej krawędzi.
-const WINDOW_ACTIONS := [
-	["T", [0, 14, 0, 0, 1, -14, 0, 4], [0, 1, 0, -1], Control.CURSOR_VSIZE],
-	["L", [0, 0, 0, 14, 0, 4, 1, -14], [1, 0, -1, 0], Control.CURSOR_HSIZE],
-	["R", [1, -4, 0, 14, 1, 0, 1, -14], [0, 0, 1, 0], Control.CURSOR_HSIZE],
-	["B", [0, 14, 1, -4, 1, -14, 1, 0], [0, 0, 0, 1], Control.CURSOR_VSIZE],
-	["TL_T", [0, 4, 0, 0, 0, 14, 0, 4], [1, 1, -1, -1], Control.CURSOR_FDIAGSIZE],
-	["TL", [0, 0, 0, 0, 0, 4, 0, 4], [1, 1, -1, -1], Control.CURSOR_FDIAGSIZE],
-	["TL_B", [0, 0, 0, 4, 0, 4, 0, 14], [1, 1, -1, -1], Control.CURSOR_FDIAGSIZE],
-	["TR_T", [1, -14, 0, 0, 1, -4, 0, 4], [0, 1, 1, -1], Control.CURSOR_BDIAGSIZE],
-	["TR", [1, -4, 0, 0, 1, 0, 0, 4], [0, 1, 1, -1], Control.CURSOR_BDIAGSIZE],
-	["TR_B", [1, -4, 0, 4, 1, 0, 0, 14], [0, 1, 1, -1], Control.CURSOR_BDIAGSIZE],
-	["BL_T", [0, 0, 1, -14, 0, 4, 1, -4], [1, 0, -1, 1], Control.CURSOR_BDIAGSIZE],
-	["BL", [0, 0, 1, -4, 0, 4, 1, 0], [1, 0, -1, 1], Control.CURSOR_BDIAGSIZE],
-	["BL_B", [0, 4, 1, -4, 0, 14, 1, 0], [1, 0, -1, 1], Control.CURSOR_BDIAGSIZE],
-	["BR_T", [1, -4, 1, -14, 1, 0, 1, -4], [0, 0, 1, 1], Control.CURSOR_FDIAGSIZE],
-	["BR", [1, -4, 1, -4, 1, 0, 1, 0], [0, 0, 1, 1], Control.CURSOR_FDIAGSIZE],
-	["BR_B", [1, -14, 1, -4, 1, -4, 1, 0], [0, 0, 1, 1], Control.CURSOR_FDIAGSIZE],
-]
-
-## Window::notifyMouseDrag (MyGUI) dla widżetu „Action”: przesunięcie myszy × Scale – lewa/górna krawędź i rozmiar,
-## z minimalnym rozmiarem okna (krawędź przeciwna stoi w miejscu).
 func _resize_window(e: InputEvent, w: Control, sc := [0, 0, 1, 1]) -> void:
 	if e is InputEventMouseMotion and (e.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
-		var d: Vector2 = e.relative
-		var new_size := w.size + Vector2(d.x * float(sc[2]), d.y * float(sc[3]))
-		var clamped := new_size.max(w.custom_minimum_size)
-		var pos := w.position
-		if float(sc[0]) != 0.0:
-			pos.x += w.size.x - clamped.x             # lewa krawędź: prawa zostaje
-		if float(sc[1]) != 0.0:
-			pos.y += w.size.y - clamped.y
-		w.position = pos
-		w.size = clamped
+		WR.resize(w, e.relative, sc)
 		_layout_grid.call_deferred()
+	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
+		for n in windows:
+			if windows[n] == w:
+				WR.commit(main, _wkey(n), w)
 
 func refresh() -> void:
 	if not visible:
@@ -1324,11 +1238,11 @@ func open_container(sid: String, rec: Dictionary, name: String, corpse := false,
 	_root.menu = self
 	add_child(_root)
 	visible = true
-	windows["inventory"] = _window("inventory", _rect("inventory", vp))
+	windows["inventory"] = _window("inventory", _rect("inventory container", vp))
 	_build_inventory()
 	# openmw_container_window.layout: ItemView od 5 px, pod nim (po 5 px) HBox do prawej: sDisposeofCorpse (tylko
 	# przy łupieniu ciała), sTakeAll, Close (l10n Interface)
-	windows["container"] = _window("container", Rect2(Vector2(0.49, 0.54) * vp, Vector2(0.39, 0.38) * vp))
+	windows["container"] = _window("container", _rect("container", vp))
 	(windows["container"].get_node("Box/CaptionArea/Title/Pin") as Control).visible = false    # MW_Window – bez pinezki
 	var cbody := _body("container")
 	var cm := MarginContainer.new()
@@ -1413,9 +1327,9 @@ func open_companion(a: Dictionary) -> void:
 	_root.menu = self
 	add_child(_root)
 	visible = true
-	windows["inventory"] = _window("inventory", _rect("inventory", vp))
+	windows["inventory"] = _window("inventory", _rect("inventory companion", vp))
 	_build_inventory()
-	windows["container"] = _window("container", Rect2(Vector2(200, 0) * scale_ui, Vector2(600, 300) * scale_ui))
+	windows["container"] = _window("container", _rect("companion", vp))
 	(windows["container"].get_node("Box/CaptionArea/Title/Pin") as Control).visible = false   # MW_Window
 	windows["container"].name = "CompanionWindow"
 	var cbody := _body("container")
@@ -1522,7 +1436,6 @@ var barter_total: SpinBox = null
 var barter_total_label: Label = null
 var barter_player_gold: Label = null
 var barter_merchant_gold: Label = null
-const BARTER_RECT := Rect2(0.6, 0.27, 0.38, 0.63)     # [Windows] barter
 
 func open_barter(tw) -> void:
 	if visible:
@@ -1539,9 +1452,9 @@ func open_barter(tw) -> void:
 	add_child(_root)
 	visible = true
 	cont_sid = "#barter"
-	windows["inventory"] = _window("inventory", _rect("inventory", vp))
+	windows["inventory"] = _window("inventory", _rect("inventory barter", vp))
 	_build_inventory()
-	var bw := _window("barter", Rect2(BARTER_RECT.position * vp, BARTER_RECT.size * vp))
+	var bw := _window("barter", _rect("barter", vp))
 	windows["barter"] = bw
 	(bw.get_node("Box/CaptionArea/Title/Pin") as Control).visible = false        # MW_Window – bez pinezki
 	# openmw_trade_window.layout (Client 584 × 324 przy oknie 600 × 360): Categories (8, 8, …, 24), ItemView

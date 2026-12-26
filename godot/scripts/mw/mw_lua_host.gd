@@ -877,6 +877,12 @@ func _resolve_arg(a: Variant) -> Variant:
 		return d
 	return a
 
+const _ROUTES := {"input": 1, "weather": 2, "camera": 3, "actorx": 4, "magic": 5, "debug": 6, "stats": 9, "anim": 10,
+	"sound": 11, "music": 11}
+var _route := {"quests.list": 7, "quests.get": 7, "quests.setStage": 7, "quests.setFinished": 7, "quests.addEntry": 7,
+	"mws.global": 8, "mws.local": 8, "mws.vars": 8, "mws.get": 8, "mws.set": 8, "mws.running": 8, "mws.object": 8, "mws.target": 8,
+	"mws.exists": 8}
+
 func lua_call(op: String, args: Array) -> Variant:
 	var orig := String(args[0]) if not args.is_empty() and args[0] is String else ""
 	for i in args.size():
@@ -884,6 +890,29 @@ func lua_call(op: String, args: Array) -> Variant:
 		if (v is String and (v.begins_with("inv|") or v.begins_with("lua#") or (not inv_alias.is_empty() and inv_alias.has(v)))) \
 				or (v is Array and op == "actor.setEquipment"):
 			args[i] = _resolve_arg(v)
+	# operacje z obszarów obsługiwanych tylko przez mw_lua_host_ext: od razu do właściwej funkcji – match niżej porównuje
+	# nazwę po kolei z ponad stu innymi (wbudowane skrypty gracza robią ok. 120 takich pytań na klatkę)
+	var way = _route.get(op)
+	if way == null:
+		way = int(_ROUTES.get(op.get_slice(".", 0), 0)) if ext != null else 0
+		_route[op] = way
+	if way != 0:
+		var q
+		match way:
+			1: q = ext._input_op(op, args)
+			2: q = ext._weather_op(op, args)
+			3: q = ext._camera_op(op, args)
+			4: q = ext._actorx_op(op, args)
+			5: q = ext._magic_op(op, args)
+			6: q = ext._debug_op(op, args)
+			7: q = ext._journal_op(op, args)
+			8: q = ext._mws_op(op, args)
+			9: q = ext._stats_op(op, args)
+			10: q = ext._anim_op(op, args)
+			11: q = ext._sound_op(op, args)
+		if q is Dictionary and (q as Dictionary).has("__nope"):
+			return _err("MWGodot: operation not implemented in the port: " + op)
+		return q
 	match op:
 		"active.list": return ext._spells_op(op, args)        # najczęstsze – przed resztą listy
 		"active.tokens": return ext.active_tokens(args[0])
@@ -1516,28 +1545,40 @@ func _actor_flags() -> Dictionary:
 	if main.ai == null or main.player == null:
 		return out
 	_rebuild_nodes()
+	if _fl_ver != Vector2i(_nodes_version, _active_version) or _fl_alias != placed_alias.size():
+		# lista aktorów sceny raz na jej zmianę, nie co klatkę (w Narsis 230 aktorów wśród tysięcy obiektów)
+		_fl_ver = Vector2i(_nodes_version, _active_version)
+		_fl_alias = placed_alias.size()
+		_fl_list.clear()
+		for sid in _active:
+			var ty = _active[sid]
+			if (ty == "NPC" or ty == "Creature") and is_instance_valid(_nodes.get(sid)) and _nodes[sid] is CharacterBody3D:
+				_fl_list.append([sid, _nodes[sid], placed_alias.get(sid, sid)])
 	var pp: Vector3 = main.player.global_position
 	var pr: float = main.ai.processing_range() / MWCoords.UNITS_PER_METER
+	pr *= pr
 	var acts: Dictionary = main.state.actors
 	var rt: Dictionary = main.ai.rt
-	for sid in _active:
-		var ty = _active[sid]
-		if ty != "NPC" and ty != "Creature":
+	for e in _fl_list:
+		var n = e[1]
+		if not is_instance_valid(n):
 			continue
-		var n = _nodes.get(sid)
-		if not is_instance_valid(n) or not n is CharacterBody3D:
-			continue
-		var b := 1 if (n as Node3D).global_position.distance_to(pp) <= pr else 0
-		var st = acts.get(sid)
-		if st is Dictionary and bool(st.get("dead", false)) and not bool(st.get("death_pending", false)):
+		var b := 32
+		if (n as Node3D).global_position.distance_squared_to(pp) <= pr:
+			# postawa tylko w zasięgu (poza nim skrypty o nią nie pytają); bit 32 – brak, Lua pyta osobno
+			b = 1 | (_npc_stance(n) << 3)
+		var st = acts.get(e[0])
+		if st != null and bool(st.get("dead", false)) and not bool(st.get("death_pending", false)):
 			b |= 2
-		var r = rt.get(sid)
-		if r is Dictionary and bool(r.get("flee", false)):
+		var r = rt.get(e[0])
+		if r != null and bool(r.get("flee", false)):
 			b |= 4
-		# postawa tylko w zasięgu (poza nim skrypty o nią nie pytają); bit 32 – brak, Lua pyta osobno
-		b |= (_npc_stance(n) << 3) if b & 1 else 32
-		out[placed_alias.get(sid, sid)] = b
+		out[e[2]] = b
 	return out
+
+var _fl_ver := Vector2i(-1, -1)
+var _fl_alias := -1
+var _fl_list := []
 
 ## CreatureStats::getDrawState NPC i stworzeń: 0 Nothing, 1 Weapon, 2 Spell.
 func _npc_stance(nd: Node) -> int:

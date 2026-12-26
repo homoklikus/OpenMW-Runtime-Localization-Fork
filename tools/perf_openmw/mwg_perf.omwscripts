@@ -1,0 +1,2 @@
+GLOBAL: scripts/mwg_perf/global.lua
+PLAYER: scripts/mwg_perf/player.lua

@@ -10,15 +10,40 @@ class Rec extends "res://scripts/mw/mw_scripts.gd":
 	func _call(ref, fname: String, args: Array, c: Ctx):
 		if ref == null and _QUICK.has(fname) and int(_QUICK[fname]) <= 3:      # w kodzie GDScript bez wywołania
 			return [0.0, 0.0 if game.main.interior.is_empty() else 1.0, delta][int(_QUICK[fname]) - 1]
+		if ref == null and fname == "dontsaveobject":                          # pusta funkcja – w kodzie pominięta
+			return null
 		var vals := []
-		for a in args:
+		var named := ref == null and fname in ["getjournalindex", "rotate", "playgroup"] and not args.is_empty()
+		for a in args if not named else []:
 			vals.append(_eval(a, c) if String(a[0]) in ["num", "id", "bin", "neg", "member"] else str(a))
+		if named:
+			vals = [_str(args, 0).to_lower()] + ([_num(args, 1, c)] if args.size() > 1 else [])
 		log.append([str(ref), fname, vals])
 		var r := rng.randi() % 12
+		if fname in ["random", "cellchanged", "getjournalindex", "getcurrentweather"]:      # nigdy nie przerywają skryptu
+			return [0.0, 1.0, 2.0, 3.0][r % 4]
 		if r == 11 and rng.randi() % 4 == 0:
 			_fail(c, "błąd próbny")
 			return null
 		return [0.0, 1.0, 2.0, -1.0, 0.5, 100.0, null, 1.0, 0.0, 3.0, 10.0, null][r]
+	# skróty kodu przetłumaczonego: ten sam zapis w dzienniku i ten sam wynik losowy co wywołanie z interpretera
+	func _val(e: Array, c: Ctx) -> float:
+		var r = _call(e[1], String(e[2]), e[3], c)
+		return float(r) if r != null else 0.0
+	func _c_weather() -> float:
+		return _val(["call", null, "getcurrentweather", []], null)
+	func _c_random(n: float) -> float:
+		return _val(["call", null, "random", [["num", n]]], null)
+	func _c_cell() -> float:
+		return _val(["call", null, "cellchanged", []], null)
+	func _c_journal(id: String) -> float:
+		return _val(["call", null, "getjournalindex", [["id", id]]], null)
+	func _c_dist(e: Array, c: Ctx) -> float:
+		return _val(e, c)
+	func _c_rotate(st: Array, axis: String, v: float, c: Ctx) -> void:
+		_call(null, "rotate", [[st[3][0][0], axis], ["num", v]], c)
+	func _c_play(st: Array, group: String, mode: float, c: Ctx) -> void:
+		_call(null, "playgroup", [[st[3][0][0], group]] + ([["num", mode]] if (st[3] as Array).size() > 1 else []), c)
 	func _quick(_q: int, _e: Array, _c: Ctx):
 		return null
 	func _menu_mode() -> bool:

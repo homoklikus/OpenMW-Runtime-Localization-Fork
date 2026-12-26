@@ -549,14 +549,19 @@ func warm_libraries() -> void:
 				else ResourceLoader.load_threaded_get_status(String(t[0])) != ResourceLoader.THREAD_LOAD_IN_PROGRESS):
 			_take_warm(k)
 	if _warm_todo == null:
-		_warm_todo = ["male", "female", "beast"] if available() else []
+		_warm_todo = ["male", "female", "beast", "argonian"] if available() else []
 	if (_warm_todo as Array).is_empty():
 		return
 	var kind: String = _warm_todo.pop_front()
+	var extra := npc_extra_anims(kind, kind == "argonian", "")
+	if kind == "argonian":
+		kind = "beast"
+		if extra.is_empty():
+			return
 	var actor: Dictionary = records_index().get("actor", {})
 	var skels: Dictionary = actor.get("skeletons", {})
 	var glb := String(skels.get(kind, skels.get("male", "")))
-	var setup := npc_library_setup(kind, glb, actor.get("anims", {}), false)
+	var setup := npc_library_setup(kind, glb, actor.get("anims", {}), false, extra)
 	var key: String = setup[0]
 	if glb.is_empty() or _libs.has(key) or _warm.has(key):
 		return
@@ -651,16 +656,39 @@ func finish_warm() -> void:
 		_take_warm(k)
 
 ## [klucz biblioteki, dokumenty .anim.json]: baza + (żeńskie | zwierzęce) z pierwszeństwem.
-func npc_library_setup(kind: String, skel_glb: String, anims: Dictionary, fp: bool) -> Array:
+## extra – źródła NpcAnimation po szkielecie domyślnym (npc_extra_anims).
+func npc_library_setup(kind: String, skel_glb: String, anims: Dictionary, fp: bool, extra: Array = []) -> Array:
 	var lib_key := kind + "|" + skel_glb + ("|1st" if fp else "")
 	var doc_paths := [String(anims.get("base", ""))]
 	if kind != "male" and anims.has(kind) and not (fp and kind == "female"):
 		doc_paths.append(String(anims[kind]))
+	for e in extra:
+		doc_paths.append(e)
+		lib_key += "|" + String(e).get_file()
 	var n_docs := doc_paths.size()
 	doc_paths = with_additional(doc_paths)
 	if doc_paths.size() != n_docs:
 		lib_key += "|add"
 	return [lib_key, doc_paths]
+
+## isDefaultActorSkeleton
+const DEFAULT_SKELETONS := ["base_anim.nif", "base_anim_female.nif", "base_animkna.nif"]
+const ARGONIAN_SWIM := "meshes/xargonian_swimkna.anim.json"
+
+## NpcAnimation::updateNpcBase, tylko 3. osoba: animacje własnego modelu NPC (isCustomModel – np. taniec idle9
+## z anim_dancinggirl) i pływanie Argonian ([Models] xargonianswimkna), każde z pierwszeństwem przed wcześniejszymi.
+func npc_extra_anims(race_id: String, beast: bool, custom_glb: String) -> Array:
+	var out := []
+	if not custom_glb.is_empty():
+		var own := custom_glb.get_base_dir().path_join("x" + custom_glb.get_file().get_basename() + ".anim.json")
+		if _has_file(own):
+			out.append(own)
+	if beast and race_id.to_lower().contains("argonian") and _has_file(ARGONIAN_SWIM):
+		out.append(ARGONIAN_SWIM)
+	return out
+
+func _has_file(rel: String) -> bool:
+	return FileAccess.file_exists(MWModelCache.resolve_root(db.data_root, rel).path_join(rel))
 
 ## Modele NPC (szkielet i części ciała z ekwipunkiem z rekordu) do wczytania w tle przed wejściem do komórki. Bez
 ## identyfikatora obiektu: nie tworzy inwentarza w stanie gry; zmieniony ekwipunek doczytuje się jak dotąd.
@@ -1064,11 +1092,14 @@ func build_npc_rec(npc: Dictionary, npc_id: String, seed: int = 0, sid := "", it
 	var wolf := not head_only and is_werewolf(npc, sid)
 	if wolf:
 		return _build_werewolf(npc, sid, seed, fp, race, female)
+	var custom := ""
 	if fp:
 		skel_glb = {"beast": "meshes/base_animkna.1st.glb", "female": "meshes/base_anim_female.1st.glb"}.get(kind, "meshes/xbase_anim.1st.glb")
 		anims = {"base": "meshes/xbase_anim.1st.anim.json", "beast": "meshes/xbase_animkna.1st.anim.json"}
-	elif String(obj.get("glb", "")) != "" and not String(obj.get("model", "")).to_lower().contains("base_anim"):
-		skel_glb = String(obj["glb"])                                   # własny model NPC jako szkielet
+	elif String(obj.get("glb", "")) != "":
+		skel_glb = String(obj["glb"])                                   # model z rekordu NPC jako szkielet
+		if not String(obj.get("model", "")).to_lower().replace("\\", "/").trim_prefix("meshes/") in DEFAULT_SKELETONS:
+			custom = skel_glb                                           # isCustomModel
 	var tp := Time.get_ticks_usec()
 	var src: Node3D = models.instantiate(skel_glb) if not skel_glb.is_empty() else null
 	if src == null:
@@ -1116,7 +1147,7 @@ func build_npc_rec(npc: Dictionary, npc_id: String, seed: int = 0, sid := "", it
 	# animacje: baza + (żeńskie | zwierzęce) z pierwszeństwem
 	# dokumenty .anim.json (xbase_anim ~6 MB) czytane tylko przy budowie biblioteki – wcześniej przy każdym NPC
 	# (~0,5 s na postać przy pierwszym wczytaniu komórki, profil wczytywania § 20)
-	var setup := npc_library_setup(kind, skel_glb, anims, fp)
+	var setup := npc_library_setup(kind, skel_glb, anims, fp, [] if fp else npc_extra_anims(String(npc.get("race", "")), beast, custom))
 	var lib_key: String = setup[0]
 	var doc_paths: Array = setup[1]
 	var lib := cached_library(lib_key, doc_paths + [skel_glb], func():

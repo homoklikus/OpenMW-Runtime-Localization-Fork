@@ -340,6 +340,15 @@ func to_dict(header: Dictionary) -> Dictionary:
 			"time": time, "player": player, "dyn_next": dyn_next, "inventories": inventories, "dynamic": dynamic,
 			"seed": seed, "scripts": scripts, "journal": journal, "dialogue": dialogue, "actors": actors,
 			"created": created, "created_next": created_next}, true)
+	# puste zmienne lokalne (skrypt przetłumaczony na GDScript zakłada słownik przy pierwszym odczycie) – nie do zapisu
+	var lo: Dictionary = scripts.get("locals", {})
+	if lo.values().any(func(v): return v is Dictionary and v.is_empty()):
+		d["scripts"] = scripts.duplicate()
+		var full := {}
+		for k in lo:
+			if not (lo[k] is Dictionary and (lo[k] as Dictionary).is_empty()):
+				full[k] = lo[k]
+		d["scripts"]["locals"] = full
 	if not lua.is_empty():
 		d["lua"] = lua
 	# setSaveState(false): zmiany obiektu nie trafiają do zapisu, o ile od tej chwili nic się w nim nie zmieniło
@@ -351,7 +360,7 @@ func to_dict(header: Dictionary) -> Dictionary:
 			if (d[k] as Dictionary).has(sid):
 				cur[k] = d[k][sid]
 		var loc: Dictionary = scripts.get("locals", {})
-		if loc.has(sid):
+		if not (loc.get(sid, {}) as Dictionary).is_empty():
 			cur["locals"] = loc[sid]
 		if cur.hash() != int(save_override[sid]):
 			continue

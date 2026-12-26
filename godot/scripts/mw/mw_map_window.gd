@@ -39,6 +39,7 @@ const ZOOM_SPEED := 1.08                 # MapWindow: speed
 var _refresh_t := 0.0
 var _waiting := false
 
+const WR := preload("res://scripts/mw/mw_window_rect.gd")
 const WIN := Vector2(600, 560)
 const UI := preload("res://scripts/mw/mw_ui.gd")
 var embedded := false                    # część trybu menu (okna jak w OpenMW: mapa obok ekwipunku, statystyk, magii)
@@ -84,7 +85,7 @@ func open(rect := Rect2(), menu = null) -> void:
 	_win = PanelContainer.new()
 	var wsize: Vector2 = rect.size.floor() if embedded else WIN * scale_ui     # MyGUI: współrzędne całkowite
 	_win.position = rect.position.floor() if embedded else ((vp - wsize) / 2.0).floor()
-	_win.custom_minimum_size = wsize
+	_win.custom_minimum_size = Vector2(40, 40) * scale_ui if embedded else wsize      # MinSize
 	_win.size = wsize
 	_root.add_child(_win)
 	var box := VBoxContainer.new()
@@ -109,7 +110,9 @@ func open(rect := Rect2(), menu = null) -> void:
 	_view.clip_contents = true
 	_view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_view.gui_input.connect(_view_input)
-	_view.custom_minimum_size = (wsize - Vector2(16, 36) * scale_ui).max(Vector2(64, 64)) if embedded else Vector2(WIN.x - 20, WIN.y - 60) * scale_ui
+	_vsize = (wsize - Vector2(16, 36) * scale_ui).max(Vector2(64, 64)) if embedded else Vector2(WIN.x - 20, WIN.y - 60) * scale_ui
+	if not embedded:
+		_view.custom_minimum_size = _vsize
 	area.add_child(_view)
 	_toggle = Button.new()
 	_toggle.name = "WorldButton"
@@ -135,6 +138,9 @@ func open(rect := Rect2(), menu = null) -> void:
 		close_b.offset_left = 10.0 * scale_ui
 		close_b.offset_bottom = -9.0 * scale_ui
 		area.add_child(close_b)
+	if embedded:
+		WR.mark(_win)
+		WR.attach(main, "map", _win, head, scale_ui, func(_end): relayout(), false)
 	visible = true
 	pinned_mode = false
 	if not embedded:
@@ -147,9 +153,17 @@ var pinned_mode := false             # przypięta mapa poza trybem GUI (bez obs�
 func _title_input(e: InputEvent) -> void:
 	if _menu != null:
 		_menu._title_input(e, "map")
-	if e is InputEventMouseMotion and (e.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0 and embedded and not pinned_mode:
-		var vp := get_viewport().get_visible_rect().size
-		_win.position = (_win.position + e.relative).clamp(Vector2.ZERO, vp - Vector2(40, 20))
+
+var _vsize := Vector2.ZERO           # rozmiar widoku mapy (Client okna)
+
+## Zmieniony rozmiar okna: widok mapy na całe wnętrze.
+func relayout() -> void:
+	if not embedded or _win == null:
+		return
+	var v := (_win.size - Vector2(16, 36) * scale_ui).max(Vector2(64, 64))
+	if v != _vsize:
+		_vsize = v
+		set_world(world_mode)
 
 func set_window_visible(on: bool) -> void:
 	if _win != null:
@@ -188,7 +202,7 @@ func _build_local() -> void:
 	if not _offset_anchor.is_finite() or pp.distance_to(_offset_anchor) > 0.001:
 		local_offset = Vector2.ZERO
 		_offset_anchor = pp
-	var center: Vector2 = _view.custom_minimum_size / 2.0 + local_offset
+	var center: Vector2 = _vsize / 2.0 + local_offset
 	var L: Dictionary = lmap.locate(pp)
 	var pf: Vector2 = L.f
 	var top_y: float = pp.y + 60.0
@@ -414,7 +428,7 @@ func shift_map(d: Vector2) -> void:
 ## dopasowania do widoku do 4. Na granicy nic się nie dzieje (0.52; do 0.51 zmieniał się rodzaj mapy).
 func zoom_map(zoom_in: bool, cursor: Vector2) -> void:
 	var sd := ZOOM_SPEED if zoom_in else 1.0 / ZOOM_SPEED
-	var vsz: Vector2 = _view.custom_minimum_size / scale_ui
+	var vsz: Vector2 = _vsize / scale_ui
 	var min_local := maxf(18.0 * 4.0 / LOCAL_MAP_WIDGET_SIZE, maxf(vsz.x / (LOCAL_MAP_WIDGET_SIZE * 3.0), vsz.y / (LOCAL_MAP_WIDGET_SIZE * 3.0)))
 	if world_mode:
 		var cur_g := _zoom
@@ -439,7 +453,7 @@ func zoom_map(zoom_in: bool, cursor: Vector2) -> void:
 			local_zoom = cur_l
 			return
 		# zoomOnCursor: punkt pod kursorem zostaje na miejscu
-		var vc: Vector2 = _view.custom_minimum_size / 2.0
+		var vc: Vector2 = _vsize / 2.0
 		var c0 := vc + local_offset
 		local_offset = (cursor + (c0 - cursor) * sd) - vc
 		_offset_anchor = main.player.global_position
@@ -563,7 +577,7 @@ func _build_world() -> void:
 		l.text = "No world map – click \"Update\" in the launcher."
 		_view.add_child(l)
 		return
-	var avail: Vector2 = _view.custom_minimum_size
+	var avail: Vector2 = _vsize
 	var z := _zoom * scale_ui                 # resizeGlobalMap: obraz mapy świata × mGlobalMapZoom (domyślnie 1)
 	_scroll = ScrollContainer.new()
 	_scroll.gui_input.connect(_drag_input)

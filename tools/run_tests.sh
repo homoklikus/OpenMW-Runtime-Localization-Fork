@@ -184,6 +184,7 @@ step "6d. Aktorzy (NPC z części ciała, skinning, lustro lewej strony, animacj
    --content mwg_synthtown.esm --content mwg_synthtown_patch.esp --content mwg_actors.esp \
    --cell Synthville --out "$WORK/actors_out" | grep -E "Gotowe")
 run_gd test_actors.gd --data="$WORK/actors_out"
+run_gd test_npc_anim_sources.gd --data="$WORK/actors_out" --project="$WORK/project_npcsrc" --pos=2300,2400,900 --scripts=0
 # etap 11: dodatkowe źródła animacji; profil z modami bez zasobów (tylko świat) – zasoby z katalogu bazy
 rm -rf "$WORK/actors_profile" && mkdir -p "$WORK/actors_profile" && cp -r "$WORK/actors_out/world" "$WORK/actors_profile/"
 run_gd test_equipped_light.gd --data="$WORK/actors_out"
@@ -237,6 +238,7 @@ run_gd test_small_feature_cull.gd --data="$WORK/actors_out" --project="$WORK/pro
 run_gd test_mwscript_functions.gd --data="$WORK/actors_out" --project="$WORK/project_mwscript_fn" --pos=2300,2400,900
 run_gd test_mwscript_functions.gd --data="$WORK/actors_out" --project="$WORK/project_mwscript_fnc" --mws-compile=1 --pos=2300,2400,900
 run_gd test_script_compile.gd --data="$WORK/actors_out" --project="$WORK/project_script_compile" --pos=2300,2400,900 --rounds=40
+run_gd test_script_live.gd --data="$WORK/actors_out" --project="$WORK/project_script_live" --pos=2300,2400,900 --mws-compile=0
 run_gd test_dialogue.gd --data="$WORK/actors_out" --project="$WORK/project_dialogue" --pos=2300,2400,900
 run_gd test_progress.gd --data="$WORK/actors_out" --project="$WORK/project_progress" --pos=2300,2400,900 --scripts=0
 run_gd test_trade.gd --data="$WORK/actors_out" --project="$WORK/project_trade" --pos=2300,2400,900 --scripts=0
@@ -303,6 +305,7 @@ run_gd test_thunder.gd --data="$WORK/actors_out" --project="$WORK/project_thunde
 run_gd test_menu_mode.gd --data="$WORK/actors_out" --project="$WORK/project_menu_mode" --pos=2300,2400,900 --scripts=0
 run_gd test_ui_geometry.gd --data="$WORK/actors_out" --project="$WORK/project_ui_geometry" --pos=2300,2400,900 --scripts=0
 run_gd test_window_settings.gd --data="$WORK/actors_out" --project="$WORK/project_window_settings" --pos=2300,2400,900 --scripts=0 --window-settings="$WORK/window_settings_test.json"
+run_gd test_window_rects.gd --data="$WORK/actors_out" --project="$WORK/project_window_rects" --pos=2300,2400,900 --scripts=0
 run_gd test_messagebox.gd --data="$WORK/actors_out" --project="$WORK/project_messagebox" --pos=2300,2400,900 --scripts=0
 run_gd test_gui_modes.gd --data="$WORK/actors_out" --project="$WORK/project_gui_modes" --pos=2300,2400,900 --scripts=0
 run_gd test_language.gd --data="$WORK/actors_out" --project="$WORK/project_language" --pos=2300,2400,900 --scripts=0

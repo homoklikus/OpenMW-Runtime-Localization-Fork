@@ -603,18 +603,36 @@ func _compose(dt: float) -> void:
 		return
 	if not _overrides():
 		if _tree_on:
-			tree.active = false
+			for tr in [tree, _solo]:
+				if tr != null:
+					tr.active = false
 			ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 			_tree_on = false
 		return
-	if tree == null:
+	# jeden stan we wszystkich grupach kości (bezczynność idle2–9, PlayGroup – w mieście prawie wszyscy NPC): ta sama
+	# poza z jednej animacji zamiast czterech składanych filtrami; zwykłe drzewo powstaje dopiero, gdy jest potrzebne
+	var solo: bool = active[0] != "" and active[1] == active[0] and active[2] == active[0] and active[3] == active[0]
+	if not solo and tree == null:
 		_build_tree()
+	if solo and _solo == null:
+		_build_solo()
 	if not _tree_on:
 		ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-		tree.active = true
 		_tree_on = true
-	else:
+	elif ap.is_playing():
 		ap.advance(dt)                    # podstawa dalej płynie (ruch, bezczynność)
+	var now := _solo if solo else tree
+	if not now.active:
+		var other := tree if solo else _solo
+		if other != null:
+			other.active = false
+		now.active = true
+	if solo:
+		if _solo_anim.animation != StringName(active[0]):
+			_solo_anim.animation = StringName(active[0])
+		_solo.set("parameters/seek/seek_request", float(states[active[0]].time))
+		_solo.advance(0.0)
+		return
 	var root := tree.tree_root as AnimationNodeBlendTree
 	var base_anim := String(ap.current_animation if ap.current_animation != "" else ap.assigned_animation)
 	for m in NUM_MASKS:
@@ -627,14 +645,33 @@ func _compose(dt: float) -> void:
 		tree.set("parameters/seek%d/seek_request" % m, t)
 	tree.advance(0.0)
 
-func _build_tree() -> void:
-	tree = AnimationTree.new()
-	tree.name = "MWAnimLayers"
-	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+var _solo: AnimationTree = null
+var _solo_anim: AnimationNodeAnimation = null
+
+func _new_tree(name: String) -> AnimationTree:
+	var t := AnimationTree.new()
+	t.name = name
+	t.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	for lib_name in ap.get_animation_library_list():
-		tree.add_animation_library(lib_name, ap.get_animation_library(lib_name))
-	ap.add_sibling(tree)
-	tree.root_node = tree.get_path_to(ap.get_node(ap.root_node))
+		t.add_animation_library(lib_name, ap.get_animation_library(lib_name))
+	ap.add_sibling(t)
+	t.root_node = t.get_path_to(ap.get_node(ap.root_node))
+	t.active = false
+	return t
+
+func _build_solo() -> void:
+	_solo = _new_tree("MWAnimSolo")
+	var bt := AnimationNodeBlendTree.new()
+	_solo_anim = AnimationNodeAnimation.new()
+	_solo_anim.animation = StringName(active[0])
+	bt.add_node("anim", _solo_anim)
+	bt.add_node("seek", AnimationNodeTimeSeek.new())
+	bt.connect_node("seek", 0, "anim")
+	bt.connect_node("output", 0, "seek")
+	_solo.tree_root = bt
+
+func _build_tree() -> void:
+	tree = _new_tree("MWAnimLayers")
 	var bt := AnimationNodeBlendTree.new()
 	var prev := ""
 	for m in NUM_MASKS:
@@ -705,6 +742,18 @@ func _node_paths(m: int) -> Array:
 static var _all: Array = []      # aktywne warstwy (z co najmniej jednym stanem albo włączonym drzewem)
 
 ## Warstwy AnimationPlayera aktora (tworzone przy pierwszym użyciu, w meta „mw_layers”).
+## Warstwy i kolejka animacji trzymają się nawzajem (kolejka w metadanych warstw, warstwy w polu kolejki), więc po
+## zwolnieniu modelu zostawały w pamięci na zawsze. Strażnik ginie razem z AnimationPlayerem i rozłącza parę.
+class Guard extends RefCounted:
+	var la
+	func _init(layers) -> void:
+		la = layers
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_PREDELETE and la != null:
+			if la.has_meta("mw_anim_queue"):
+				la.remove_meta("mw_anim_queue")
+			la.text_key_listener = Callable()
+
 static func of(player: AnimationPlayer) -> RefCounted:
 	if player == null:
 		return null
@@ -717,6 +766,7 @@ static func of(player: AnimationPlayer) -> RefCounted:
 		sk = found[0] if not found.is_empty() else null
 	var la: RefCounted = load("res://scripts/mw/mw_anim_layers.gd").new(player, sk)
 	player.set_meta("mw_layers", la)
+	player.set_meta("mw_layers_guard", Guard.new(la))
 	return la
 
 ## Co klatkę (main._process): warstwy ze stanami; usuwa warstwy usuniętych aktorów.

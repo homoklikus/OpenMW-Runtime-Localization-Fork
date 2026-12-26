@@ -9,6 +9,7 @@ signal closed
 
 const Loc := preload("res://scripts/mw/mw_localization.gd")
 # kolory jak OpenMW (Fallback FontColor_color_header/link/answer/notify)
+const WR := preload("res://scripts/mw/mw_window_rect.gd")
 var HEADER := "#dfc99f"
 var LINK := "#707ecf"
 var ANSWER := "#96321e"
@@ -44,7 +45,7 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 0)
 	panel.add_child(box)
 	title = Label.new()
-	UI.add_head(box, title, s)
+	var head := UI.add_head(box, title, s)
 	var body := MarginContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	for side in ["margin_left", "margin_top", "margin_right", "margin_bottom"]:
@@ -108,6 +109,7 @@ func _ready() -> void:
 	right.add_child(bye_btn)
 	_build_persuasion()
 	visible = false
+	WR.attach(main, "dialogue", panel, head, s)
 
 func _build_persuasion() -> void:
 	persuasion = preload("res://scripts/mw/mw_persuasion_dialog.gd").new(main, dialogue)
@@ -138,11 +140,7 @@ func open(node: Node) -> bool:
 		set_meta("controller_new_actor", true)
 	_last_actor = asid
 	refresh()
-	# położenie i rozmiar jak OpenMW ([Windows] dialogue: 0,15; 0,5; 0,7 × 0,45 ekranu)
-	var vp := get_viewport().get_visible_rect().size
-	panel.custom_minimum_size = Vector2(0.7, 0.45) * vp
-	panel.size = panel.custom_minimum_size
-	panel.position = (Vector2(0.15, 0.5) * vp).floor()
+	WR.place(main, "dialogue", panel)          # [Windows] dialogue (domyślnie 0,15; 0,5; 0,7 × 0,45 ekranu)
 	HEADER = "#" + UI.color("header").to_html(false)
 	LINK = "#" + UI.color("link").to_html(false)
 	ANSWER = "#" + UI.color("answer").to_html(false)

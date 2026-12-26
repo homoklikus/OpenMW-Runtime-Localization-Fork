@@ -33,6 +33,7 @@
 #include <filesystem>
 #include <iostream>
 #include <map>
+#include <unordered_map>
 #include <set>
 #include <sstream>
 #include <variant>
@@ -402,6 +403,8 @@ namespace mwlua
         std::string storageDir; // katalog global_storage.bin / player_storage.bin (userConfigPath OpenMW)
         std::unique_ptr<L10n::Manager> l10n;
         std::map<std::string, std::string, std::less<>> gmstStrings; // GMST dla l10n (trwałe wskaźniki)
+        std::unordered_map<std::string, String> opNames; // nazwy operacji gospodarza jako String Godota
+        const StringName luaCall = "lua_call";
         LuaUtil::InputAction::Registry inputActions;
         LuaUtil::InputTrigger::Registry inputTriggers;
         InputContext inputCtx;
@@ -897,7 +900,11 @@ namespace mwlua
             Array args;
             for (auto v : va)
                 args.push_back(fromLua(v));
-            Variant r = cp->host->call("lua_call", gstr(op), args);
+            // nazwa metody i operacji utworzone raz (każde pytanie do gospodarza tworzyło je od nowa)
+            auto it = cp->opNames.find(op);
+            if (it == cp->opNames.end())
+                it = cp->opNames.emplace(op, gstr(op)).first;
+            Variant r = cp->host->call(cp->luaCall, it->second, args);
             if (r.get_type() == Variant::DICTIONARY)
             {
                 Dictionary d = r;
@@ -1000,6 +1007,13 @@ namespace mwlua
             return ls->interfaceCall(iface, fn, a, b);
         };
         n["newProxy"] = [](sol::table impl) { return PortProxy{ sol::main_table(impl) }; };
+        // types.cpp addType: makeReadOnly z __tostring = nazwa typu – odczyt pól prosto z tabeli (bez wywołania z C++)
+        n["makeTypeTable"] = [](sol::table t, std::string name) {
+            sol::table ro = LuaUtil::makeReadOnly(t);
+            sol::table meta = ro[sol::metatable_key];
+            meta[sol::meta_function::to_string] = [name]() { return name; };
+            return ro;
+        };
         n["isCallback"] = [](const sol::object& o) { return LuaUtil::Callback::isLuaCallback(o); };
         // KeyEvent (SDL_Keysym) dla zdarzeń klawiatury widżetów UI
         n["makeKeyEvent"] = [](int sym, int scancode, int mod) {
@@ -1799,9 +1813,15 @@ namespace mwlua
         std::map<std::string, int> sProfile;
         void profileCallback(void*, lua_State* L, int samples, int vmstate)
         {
-            size_t len = 0;
-            const char* s = luaJIT_profile_dumpstack(L, "pF:l < ", 3, &len);
-            sProfile[std::string(1, char(vmstate)) + " " + std::string(s, len)] += samples;
+            std::string key(1, char(vmstate));
+            lua_Debug ar;
+            for (int i = 0; i < 4 && lua_getstack(L, i, &ar); ++i)
+            {
+                lua_getinfo(L, "Sl", &ar);
+                const std::string src = ar.source != nullptr ? ar.source : "?";
+                key += " < " + src.substr(src.size() > 46 ? src.size() - 46 : 0) + ":" + std::to_string(ar.currentline);
+            }
+            sProfile[key] += samples;
         }
     }
 

@@ -17,7 +17,10 @@ var envr:
 var interaction:
 	get: return main.interaction
 
+var scripted_ver := 0        # numer przebudowy listy (MWScripts trzyma do niej gotowe opisy skryptów)
+
 func _rebuild() -> void:
+	scripted_ver += 1
 	_scripted.clear()
 	_by_base.clear()
 	for key in main.loaded:
@@ -913,6 +916,18 @@ func script_rotate(t: Dictionary, axis: String, deg: float, world := false) -> v
 		if main.get("look_diag") != null:
 			main.look_diag.mark("script")
 		return
+	# zwykły obiekt, już obracany (szyldy co klatkę): ten sam wynik bez wielokrotnego szukania stanu
+	if n != null and not actor:
+		var ov = main.state.refs.get(String(t.sid))
+		var m = ov.get("mw") if ov is Dictionary else null
+		if m is Dictionary and not n.get_meta("mw_disabled", false) and axis in ["x", "y", "z"]:
+			var r := Vector3(m.rot[0], m.rot[1], m.rot[2])
+			r["xyz".find(axis)] += a
+			var sc0 := float(m.get("scale", 1.0))
+			_node_rot(n, r, sc0)
+			var pp := MWCoords.godot_to_mw(n.global_position)
+			ov["mw"] = {"pos": [pp.x, pp.y, pp.z], "rot": [r.x, r.y, r.z], "scale": sc0}
+			return
 	var p = _mw_pos(t)
 	if p == null:
 		return
@@ -939,7 +954,12 @@ func play_group(t: Dictionary, group: String, mode: int, _loop: bool, count: int
 	var n := _node(t)
 	if n == null or mode < 0 or mode > 2:
 		return
-	for ap in n.find_children("*", "AnimationPlayer", true, false):
+	# odtwarzacze obiektu zapamiętane (szyldy i chorągwie wołają PlayGroup co chwilę); wymieniony model – od nowa
+	var aps = n.get_meta("mw_aps") if n.has_meta("mw_aps") else null
+	if aps == null or not aps.all(func(x): return is_instance_valid(x) and n.is_ancestor_of(x)) or (aps as Array).is_empty():
+		aps = n.find_children("*", "AnimationPlayer", true, false)
+		n.set_meta("mw_aps", aps)
+	for ap in aps:
 		var a := ap as AnimationPlayer
 		if a.has_animation(group):
 			var la = preload("res://scripts/mw/mw_anim_layers.gd").of(a)

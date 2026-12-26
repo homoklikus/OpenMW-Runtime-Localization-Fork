@@ -603,7 +603,8 @@ ACTOR_ANIMS = {"base": "meshes/xbase_anim.kf", "female": "meshes/xbase_anim_fema
 # NpcAnimation::VM_FirstPerson (getActorSkeleton(firstPerson)): [Models] xbaseanim1st / baseanimfemale1st /
 # baseanimkna1st i animacje 1. osoby (xbase_anim.1st.kf, dla ras zwierzęcych także xbase_animkna.1st.kf)
 FIRST_PERSON_MODELS = ("meshes/xbase_anim.1st.nif", "meshes/base_anim_female.1st.nif", "meshes/base_animkna.1st.nif",
-                       "meshes/xbase_anim.1st.kf", "meshes/xbase_animkna.1st.kf")
+                       "meshes/xbase_anim.1st.kf", "meshes/xbase_animkna.1st.kf",
+                       "meshes/xargonian_swimkna.kf")      # [Models] xargonianswimkna (pływanie Argonian, 3. osoba)
 # [Models] wolfskin / wolfskin1st (getActorSkeleton dla wilkołaka) z wariantem „x” (correctActorModelPath) – skóra
 # wilkołaka z animacjami (.kf obok)
 WEREWOLF_MODELS = ("meshes/wolf/skin.nif", "meshes/wolf/xskin.nif", "meshes/wolf/skin.1st.nif",

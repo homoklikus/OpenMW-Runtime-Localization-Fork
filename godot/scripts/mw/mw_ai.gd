@@ -112,6 +112,23 @@ var _an_refs := []                     # wszystkie odniesienia z mw_actor (kolej
 func invalidate_actors() -> void:
 	_an_sig = []
 
+## Aktorzy (włączeni) z pakietem walki – jak in_combat, jednym przebiegiem.
+func fighting_now() -> Array:
+	if combat_ai != null and combat_ai._roster_frame == Engine.get_process_frames() and enabled:
+		return combat_ai._fighting                    # przegląd z tej klatki już jest (strony walki)
+	var out := []
+	var acts: Dictionary = main.state.actors
+	for n in actor_nodes():
+		var a = acts.get(String(n.get_meta("mw_sid", "")))
+		var st = a.get("ai") if a != null else null
+		if st == null:
+			st = ai_state(n)
+		for p in st.packages:
+			if String(p.get("type", "")) == "combat":
+				out.append(n)
+				break
+	return out
+
 func _refresh_actor_lists() -> void:
 	var sig := []
 	for key in main.loaded:
@@ -157,6 +174,11 @@ func _record(n: Node) -> Dictionary:
 ## Stan AI aktora w GameState (tworzony z rekordu przy pierwszym użyciu – AiSequence::fill).
 func ai_state(n: Node) -> Dictionary:
 	var sid := String(n.get_meta("mw_sid", ""))
+	var known = main.state.actors.get(sid) if main.state.actors is Dictionary else null      # najczęściej: stan już jest
+	if known != null:
+		var s = known.get("ai")
+		if s is Dictionary:
+			return s
 	var a: Dictionary = main.combat._actor_state({"sid": sid})
 	if not a.get("ai") is Dictionary:
 		var pk := []
@@ -837,6 +859,9 @@ func _sec(name: String, since: int) -> int:
 func processing_range() -> float:
 	return float(main.settings.get("actors_processing_range", 7168.0)) if main.get("settings") != null else 7168.0
 
+var _pr := 0.0
+var _pr_frame := -1
+
 const FAR_EVERY := 8
 ## Pierwszy pakiet to podróż (alwaysActive) – taki aktor idzie także poza zasięgiem.
 func _travels(sid: String) -> bool:
@@ -850,42 +875,48 @@ var _out_of_range := false             # bieżący aktor poza zasięgiem przetwa
 ## potem część ruchu/animacji: aktywny w zasięgu albo z aktywnym AiTravel (przytomny, niesparaliżowany); poza
 ## zasięgiem niewidoczny (updateVisibility – maska węzła 0), nieaktywny – bez fizyki i animacji (setActorActive).
 func update_actor(n: CharacterBody3D, dt: float) -> void:
-	var in_range := n.global_position.distance_to(main.player.global_position) * UNITS <= processing_range()
+	var fr := Engine.get_process_frames()
+	if fr != _pr_frame or not enabled:
+		_pr_frame = fr
+		_pr = processing_range()
+	var in_range := n.global_position.distance_to(main.player.global_position) * UNITS <= _pr
 	var sid := String(n.get_meta("mw_sid", ""))
 	var far = _far.get(sid)
 	if far != null:
 		# aktor poza zasięgiem, bez podróży (nieaktywny, niewidoczny): sprawdzany co FAR_EVERY klatek z sumą czasu –
 		# w OpenMW też nic się z nim nie dzieje poza listą pakietów (AiSequence::execute outOfRange)
-		if not in_range and (Engine.get_process_frames() + n.get_index()) % FAR_EVERY != 0 and not _travels(sid):
+		if not in_range and (fr + n.get_index()) % FAR_EVERY != 0 and not _travels(sid):
 			_far[sid] = float(far) + dt
 			return
 		dt += float(far)
 		_far.erase(sid)
 	_out_of_range = not in_range
 	var lrt = _lua_rt()
-	if lrt != null and lrt.actor_ai_disabled(main.lua_host._alias(sid)):
+	var al: String = main.lua_host._alias(sid) if lrt != null else ""
+	if lrt != null and lrt.actor_ai_disabled(al):
 		_update_awareness(n, dt)             # self:enableAI(false): bez AiSequence::execute
 		lua_ai_skipped += 1
 	else:
 		_update_actor_ai(n, dt)
 	_out_of_range = false
 	if lrt != null and in_range:
-		var ai_off: bool = lrt.actor_ai_disabled(main.lua_host._alias(sid))
+		var ai_off: bool = lrt.actor_ai_disabled(al)
 		if _update_lua_controls(n, sid, lrt) or ai_off:
 			_lua_movement(n)
 		_lua_stance_weapon(n)
 	var active := in_range
-	if not active and _alive(n) and not main.combat.knocked_down(main.combat.fighter_of(n)) \
-			and not (main.magic != null and main.magic.magnitude_of(main.combat.fighter_of(n), main.magic.FX_PARALYZE) > 0.0):
+	if not active:
 		var pk: Array = ai_state(n).packages
-		active = not pk.is_empty() and String((pk[0] as Dictionary).get("type", "")) == "travel"
+		active = not pk.is_empty() and String((pk[0] as Dictionary).get("type", "")) == "travel" \
+				and _alive(n) and not main.combat.knocked_down(main.combat.fighter_of(n)) \
+				and not (main.magic != null and main.magic.magnitude_of(main.combat.fighter_of(n), main.magic.FX_PARALYZE) > 0.0)
 	set_range_state(n, active, in_range)
 	if not in_range and not active:
 		_far[sid] = 0.0
 	if in_range:
 		# updateVisibility: od 90 % zasięgu aktor znika liniowo; CharacterController::setVisibility – Niewidzialność,
 		# Kameleon (0.52: iloczyn obu)
-		var pr := processing_range()
+		var pr := _pr
 		var ratio := minf(1.0, 1.0 - maxf(0.0, (mw_pos(n).distance_to(mw_pos(main.player)) - pr * 0.9) / (pr * 0.1)))
 		apply_alpha(n.get_node_or_null("Model"), actor_alpha(main.combat.fighter_of(n), false), ratio)
 
@@ -897,9 +928,12 @@ func actor_alpha(f: Dictionary, is_player: bool) -> float:
 	var a := 1.0
 	if main.magic == null or f.is_empty():
 		return a
-	if main.magic.magnitude_of(f, main.magic.FX_INVISIBILITY) > 0.0:
+	var fx: Dictionary = main.magic.effects(f)
+	if fx.is_empty():
+		return a
+	if float(fx.get(str(main.magic.FX_INVISIBILITY), 0.0)) > 0.0:
 		a = 0.25 if is_player else 0.05
-	var ch: float = main.magic.magnitude_of(f, FX_CHAMELEON)
+	var ch := float(fx.get(str(FX_CHAMELEON), 0.0))
 	if ch != 0.0:
 		a *= clampf(1.0 - ch / 100.0, 0.25, 0.75)
 	return a
@@ -971,7 +1005,7 @@ func _update_actor_ai(n: CharacterBody3D, dt: float) -> void:
 	var react: bool = float(r.reaction) <= 0.0
 	if react:
 		r.reaction = REACTION
-	if not in_combat(n) or _out_of_range:
+	if (_out_of_range or not combat_ai.hit_attempt.is_empty()) and (_out_of_range or not in_combat(n)):
 		combat_ai.forget_hits(n)
 	# Actor::updateEngageCombatTimer: DeviatingPeriodicTimer – pierwszy raz do 0,25 s, potem co 1 ± 0,25 s
 	var engage_t := float(r.get("engage_t", rng.randf_range(-0.25, 0.25)))
@@ -1128,7 +1162,8 @@ func _update_greeting(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: floa
 ## playIdleDialogue: kwestia „Idle” – gdy Hello > 0, poza walką/eskortą/podążaniem, bliżej niż 3000 jedn.,
 ## nie pływa; szansa los × 10000 < fVoiceIdleOdds × (czas klatki × 6) i linia wzroku z graczem.
 func _idle_voice(n: CharacterBody3D, dt: float) -> void:
-	if main.dialogue == null or main.audio == null or main.player == null or n.swimming:
+	if main.dialogue == null or main.audio == null or main.player == null or n.swimming \
+			or mw_pos(n).distance_to(mw_pos(main.player)) >= 3000.0:      # najtańszy warunek pierwszy
 		return
 	var a: Dictionary = main.dialogue.make_actor(n)
 	if a.rec.is_empty() or main.audio.say_active(a.sid):
@@ -1138,8 +1173,6 @@ func _idle_voice(n: CharacterBody3D, dt: float) -> void:
 	for p in ai_state(n).packages:
 		if String(p.get("type", "")) in ["combat", "follow", "escort"]:
 			return
-	if mw_pos(n).distance_to(mw_pos(main.player)) >= 3000.0:
-		return
 	if rng.randf() * 10000.0 < float(_gmst("fVoiceIdleOdds", 0.0)) * dt * 6.0 and _los(main.player, n):
 		main.dialogue.say_voice(n, "idle")
 

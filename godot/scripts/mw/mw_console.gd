@@ -29,6 +29,7 @@ const CONSOLE_ONLY := ["coc", "centeroncell", "coe", "centeronexterior", "tgm", 
 	"toggleworld", "togglescripts", "tfh", "togglefullhelp", "user1", "user2", "user3", "user4", "tfow", "togglefogofwar", "bc", "betacomment", "ori", "tpg", "togglepathgrid", "tcb", "togglecollisionboxes", "tcg",
 	"togglecollisiongrid", "tb", "toggleborders", "menutest", "testcells", "testinteriorcells", "t3d", "testmodels"]
 
+const WR := preload("res://scripts/mw/mw_window_rect.gd")
 var main
 var win: Control = null
 var history: RichTextLabel = null
@@ -88,13 +89,10 @@ func close() -> void:
 
 func _build() -> void:
 	var s: float = UI.ui_scale()
-	var vp := get_viewport().get_visible_rect().size
 	win = PanelContainer.new()
 	win.name = "Console"
 	win.add_theme_stylebox_override("panel", UI.window_box_mw(s))
 	win.theme = UI.theme(s)
-	win.position = (Vector2(0.255, 0.215) * vp).floor()
-	win.size = (Vector2(0.49, 0.3125) * vp).floor()
 	win.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(win)
 	var box := VBoxContainer.new()
@@ -102,7 +100,7 @@ func _build() -> void:
 	win.add_child(box)
 	title = Label.new()
 	title.name = "Caption"
-	UI.add_head(box, title, s)                         # pasek tytułu skórki MW_Window
+	var head := UI.add_head(box, title, s)             # pasek tytułu skórki MW_Window
 	var bar := HBoxContainer.new()                        # HBox: <, >, pole wyszukiwania, Aa, .*
 	bar.name = "SearchBar"
 	bar.add_theme_constant_override("separation", roundi(4 * s))   # HBox Spacing 4
@@ -150,6 +148,8 @@ func _build() -> void:
 	command.gui_input.connect(_command_key)
 	command.custom_minimum_size.y = 26 * s
 	box.add_child(command)
+	WR.place(main, "console", win)
+	WR.attach(main, "console", win, head, s)
 
 func _button(t: String, cb: Callable) -> Button:
 	var b := Button.new()

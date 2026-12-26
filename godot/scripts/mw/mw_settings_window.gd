@@ -121,6 +121,7 @@ const SHADOWS_PAGE := ["Shadows", [
 const STANDARD_RESOLUTIONS := ["1280x720", "1366x768", "1600x900", "1920x1080", "1920x1200", "2560x1080",
 	"2560x1440", "3440x1440", "3840x1600", "3840x2160", "5120x1440"]
 
+const WR := preload("res://scripts/mw/mw_window_rect.gd")
 var main
 var _root: Control = null
 var win: Panel = null
@@ -253,10 +254,14 @@ func _build() -> void:
 	_root.theme = UI.theme(_s)
 	add_child(_root)
 	var vp := get_viewport().get_visible_rect().size
-	var sz := (vp * 0.8).max(Vector2(640, 550) * _s).min(vp)
+	var sz := WR.pixels(main, "settings", vp).size.max(Vector2(640, 550) * _s).min(vp)      # [Windows] settings, MinSize
 	win = Panel.new()
 	win.name = "SettingsWindow"
-	win.position = ((vp - sz) / 2.0).floor()            # [Windows] settings (0,1; 0,1), center()
+	if vp != _placed_vp:                                   # onResChange: center()
+		_placed = Vector2.INF
+		_placed_vp = vp
+	win.custom_minimum_size = (Vector2(640, 550) * _s).min(vp)
+	win.position = ((vp - sz) / 2.0).floor() if not _placed.is_finite() else _placed.min(vp - sz).max(Vector2.ZERO)   # center() w konstruktorze
 	win.size = sz.floor()
 	win.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(win)
@@ -269,7 +274,7 @@ func _build() -> void:
 	win.add_child(box)
 	title = Label.new()
 	title.text = _t("SettingsWindow", "Options")
-	UI.add_head(box, title, _s)
+	var head := UI.add_head(box, title, _s)
 	box.offset_left = 8 * _s
 	box.offset_right = -8 * _s
 	box.offset_top = 4 * _s
@@ -311,6 +316,19 @@ func _build() -> void:
 	var okw := _text_w(ok_button, ok_button.text) + 24.0  # AutoSizedButton: napis + 24, ExpandDirection Left
 	ok_button.position = Vector2(cw - 8.0 - okw, ch - 5.0 - 24.0) * _s
 	ok_button.size = Vector2(okw, 24) * _s
+	WR.mark(win)
+	WR.attach(main, "settings", win, head, _s, func(end): if end: _resized.call_deferred())
+	head.gui_input.connect(func(e):
+		if e is InputEventMouseButton and not e.pressed:
+			_placed = win.position)
+
+var _placed_vp := Vector2.ZERO
+var _placed := Vector2.INF               # miejsce nadane przez gracza w tej sesji
+
+func _resized() -> void:
+	_placed = win.position
+	_build()
+	show_page(current_page)
 
 var _page_w := 360.0
 var _page_h := 369.0

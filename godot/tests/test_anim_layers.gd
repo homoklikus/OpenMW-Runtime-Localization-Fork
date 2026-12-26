@@ -90,7 +90,23 @@ func _run() -> void:
 	la.update(0.016)
 	await process_frame
 	await process_frame
-	check(la.tree != null and not la.tree.active and _near(_angle(sk, "Bip01 R UpperArm"), 0.1), "po końcu – znów sam AnimationPlayer")
+	check((la.tree == null or not la.tree.active) and (la._solo == null or not la._solo.active) and _near(_angle(sk, "Bip01 R UpperArm"), 0.1), "po końcu – znów sam AnimationPlayer")
+	# jeden stan w całym ciele: skrócona ścieżka (jedna animacja) daje tę samą pozę co drzewo czterech grup
+	check(la.play("knockout", L.PRIORITY_KNOCKDOWN, L.MASK_ALL, false, 1.0, "start", "stop"), "play: całe ciało")
+	la.update(0.25)
+	var pose := func(): return range(sk.get_bone_count()).map(func(i): return [sk.get_bone_pose_position(i), sk.get_bone_pose_rotation(i), sk.get_bone_pose_scale(i)])
+	var ps: Array = pose.call()
+	check(la._solo != null and la._solo.active and not la.tree.active and _near(_angle(sk, "Bip01 Neck"), 0.9), "całe ciało: skrócona ścieżka")
+	for m in 4:
+		(la.tree.tree_root as AnimationNodeBlendTree).get_node("anim%d" % m).animation = &"knockout"
+		la.tree.set("parameters/seek%d/seek_request" % m, la.states["knockout"].time)
+	la._solo.active = false
+	la.tree.active = true
+	la.tree.advance(0.0)
+	var pt: Array = pose.call()
+	check(range(ps.size()).all(func(i): return ps[i][0].is_equal_approx(pt[i][0]) and ps[i][1].is_equal_approx(pt[i][1]) and ps[i][2].is_equal_approx(pt[i][2])), "poza jak z drzewa grup")
+	la.disable("knockout")
+	la.update(0.016)
 	# bez autowyłączania – stan zostaje, poza ostatniej klatki odcinka
 	la.play("weapon", pw, L.MASK_ALL, false, 1.0, "chop start", "chop max attack")
 	for i in 40:
@@ -181,6 +197,14 @@ func _run() -> void:
 	check(sk.get_node_or_null("MWAnimBlend") != null and _near(a0, 0.1) and a1 < 0.4 and _near(a2, 0.7),
 		"płynne przejście: %.3f → %.3f → %.3f (idle 0,1 → spell 0,7)" % [a0, a1, a2])
 	L.smooth_transitions = false
+	# zwolniony model: warstwy i kolejka (trzymające się nawzajem) znikają z pamięci
+	var ap2 := AnimationPlayer.new()
+	root.add_child(ap2)
+	var lr: WeakRef = weakref(L.of(ap2))
+	var qr: WeakRef = weakref(load("res://scripts/mw/mw_anim_queue.gd").of(L.of(ap2)))
+	check(lr.get_ref() != null and qr.get_ref() != null, "warstwy i kolejka utworzone")
+	ap2.free()
+	check(lr.get_ref() == null and qr.get_ref() == null, "warstwy i kolejka zwolnione z modelem")
 	print("RESULT ", JSON.stringify({"test": "anim_layers", "checks": checks, "failures": failures}))
 	quit(0 if failures.is_empty() else 1)
 

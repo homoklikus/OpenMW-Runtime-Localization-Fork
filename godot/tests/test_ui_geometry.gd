@@ -123,8 +123,8 @@ func _run() -> void:
 		main.window_store("ui_windows").clear()      # bez układu zapamiętanego przy innej rozdzielczości
 		mm.open()
 		await _frames(3)
-		for wn in mm.DEFAULT_RECTS:
-			var wr: Rect2 = mm.DEFAULT_RECTS[wn]
+		for wn in ["stats", "inventory", "spells", "map"]:
+			var wr: Rect2 = mm.WR.RECTS[wn]
 			var wc: Control = mm.windows.get(wn)
 			if wc == null:
 				continue

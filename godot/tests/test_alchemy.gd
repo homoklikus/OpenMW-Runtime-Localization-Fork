@@ -58,7 +58,11 @@ func _run() -> void:
 	var aw = main.alchemy_window
 	aw.open()
 	await _frames(2)
-	var vp: Vector2 = aw.get_viewport().get_visible_rect().size
+	root.size = Vector2i(1280, 720)
+	aw.close()
+	aw.open()
+	await _frames(2)
+	var vp := Vector2(1280, 720)
 	check(aw.win.position == (Vector2(0.25, 0.25) * vp).floor() and aw.win.size == (Vector2(0.5, 0.5) * vp).floor(),
 		"prostokąt okna z [Windows] alchemy (%s %s)" % [aw.win.position, aw.win.size])
 	check(aw.tools.has(0) and aw.slots == ["", "", "", ""] and aw.name_edit.text == "" and aw.brew_count() == 1, "stan po otwarciu")

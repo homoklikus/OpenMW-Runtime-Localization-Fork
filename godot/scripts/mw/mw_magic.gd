@@ -903,9 +903,11 @@ func effects(f: Dictionary) -> Dictionary:
 	var sid := String(f.get("sid", ""))
 	# w klatce: działające czary i ekwipunek zmieniane w miejscu (applied/invalid w _tick_entry, przeniesienia
 	# przedmiotów) – wpis ważny tylko przy tych samych wartościach (zwykle oba puste – porównanie tanie)
-	var vol := _fx_volatile(sid)
-	if not sid.is_empty() and _fx_cache.has(sid) and _fx_cache[sid][1] == vol:
-		return _fx_cache[sid][0]
+	var e = _fx_cache.get(sid)
+	if e != null:
+		var st = main.state.actors.get(sid)
+		if (st.get("active_spells") if st != null else null) == e[1] and main.state.inventories.get(sid) == e[2]:
+			return e[0]
 	var key := _fx_key(f)
 	var m = _fx_memo.get(sid)
 	var fx: Dictionary
@@ -918,13 +920,9 @@ func effects(f: Dictionary) -> Dictionary:
 				_fx_memo.clear()
 			_fx_memo[sid] = [key.duplicate(true), fx, null, null]
 	if not sid.is_empty():
-		_fx_cache[sid] = [fx, vol.duplicate(true)]
+		var kc: Array = _fx_memo[sid][0]           # kopie z klucza (bez drugiego kopiowania ekwipunku co klatkę)
+		_fx_cache[sid] = [fx, kc[5] if kc.size() > 5 else null, kc[2]]
 	return fx
-
-func _fx_volatile(sid: String) -> Array:
-	var st = main.state.actors.get(sid) if main.state.get("actors") is Dictionary else null
-	return [st.get("active_spells") if st is Dictionary else null,
-		main.state.inventory(sid) if main.state.has_inventory(sid) else null]
 
 ## Między klatkami mapa efektów NPC zapamiętana z pełnym kluczem wejść (_effects_impl: rekord, własne czary,
 ## magazyn czarów, działające czary, podstawy efektów, ekwipunek – zawartość, Equip ze skryptu, wilkołak, śmierć):
@@ -2324,6 +2322,17 @@ const CONSTANT_TICK := [14, 15, 16, 23, 24, 25, 27, 75, 76, 77, 135]
 
 ## Czy aktor ma stałe źródło efektu działającego co klatkę (zdolność, stałe zaklęcie ekwipunku – np. regeneracja,
 ## obrażenia od słońca wampira): wtedy tick także bez działających czarów (Actors::updateActor dla każdego aktora).
+## has_constant_tick lub has_spell_store jednym sprawdzeniem mapy efektów (NPC i stworzenia, co klatkę).
+func needs_tick(f: Dictionary) -> bool:
+	if not f.is_empty() and f.kind != "player":
+		effects(f)
+		var m = _fx_memo.get(String(f.get("sid", "")))
+		var st = main.state.actors.get(f.get("sid"))
+		var ss = st.get("spell_store") if st != null else null
+		if m != null and m[2] != null and m[3] != null and (ss == null or ss.is_empty()):
+			return bool(m[2]) or bool(m[3])
+	return has_constant_tick(f) or has_spell_store(f)
+
 func has_constant_tick(f: Dictionary) -> bool:
 	if f.is_empty() or f.kind == "player":
 		return false

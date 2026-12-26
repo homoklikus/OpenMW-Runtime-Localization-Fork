@@ -41,12 +41,16 @@ local function lev(r, field)
 end
 local t, stage = 0, 0
 local npc, chest, door, plant, aid, aid2, wait
+local fr, sf, ls = 0, 0, 0
 return {
   eventHandlers = { Api052 = function(d) out(d.kind, d.v) end },
   engineHandlers = {
     onUpdate = function(dt)
       t = t + dt
       local p = world.players[1]
+      -- opóźnione zdarzenia i akcje potrzebują kilku klatek: przy wolnych klatkach (zajęty komputer) sam czas nie wystarcza
+      fr = fr + 1
+      if stage ~= ls then ls, sf = stage, fr end
       if stage == 0 and t > 1 then
         stage = 1
         for _, o in ipairs(p.cell:getAll()) do
@@ -132,22 +136,22 @@ return {
         I.SpellCasting.inflict({ id = 'synth_potion', caster = p }, npc, core.magic.RANGE.Self)
         I.SpellCasting.inflict({ id = 'mwg_lock_spell', caster = p }, chest, core.magic.RANGE.Touch)
         out('inflict_ingr', { err(I.SpellCasting.inflict, { id = types.Ingredient.records[1].id }, npc, 0) })
-      elseif stage == 2 and t > 1.6 then
+      elseif stage == 2 and t > 1.6 and fr - sf >= 8 then
         stage = 3
         out('mws_stopped', { on = world.mwscript.getGlobalScript('mwg_cmp_target') ~= nil and world.mwscript.getGlobalScript('mwg_cmp_target').isRunning })
         out('chest_lock', { locked = types.Lockable.isLocked(chest), level = types.Lockable.getLockLevel(chest) })
         I.SpellCasting.inflict({ id = 'mwg_open_spell', caster = p }, chest, core.magic.RANGE.Touch)
-      elseif stage == 3 and t > 2 then
+      elseif stage == 3 and t > 2 and fr - sf >= 8 then
         stage = 4
         out('chest_open', { locked = types.Lockable.isLocked(chest), crime = types.Player.getCrimeLevel(p) })
         I.SpellCasting.explodeSpell({ id = 'mwg_area_spell', caster = p }, { position = npc.position, range = core.magic.RANGE.Target })
-      elseif stage == 4 and t > 2.6 then
+      elseif stage == 4 and t > 2.6 and fr - sf >= 8 then
         stage = 5
         local l = {}
         for k, s in pairs(types.Actor.activeSpells(npc)) do if k == 'mwg_area_spell' then l[#l + 1] = #s.effects end end
         out('explode', { n = #l, fx = l[1] or 0, self = types.Actor.activeSpells(p):isSpellActive('mwg_area_spell') })
         p:sendEvent('Api052Done', {})
-      elseif stage == 5 and t > 4 then
+      elseif stage == 5 and t > 4 and fr - sf >= 8 then
         stage = 6
         print('RLF_LUA DONE')
       end

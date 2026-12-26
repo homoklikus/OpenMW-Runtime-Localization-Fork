@@ -13,7 +13,7 @@ extends CanvasLayer
 const UI := preload("res://scripts/mw/mw_ui.gd")
 const L10n := preload("res://scripts/mw/mw_l10n.gd")
 const CU := preload("res://scripts/mw/mw_chargen_ui.gd")
-const RECT := Rect2(0.25, 0.25, 0.5, 0.5)
+const WR := preload("res://scripts/mw/mw_window_rect.gd")
 const BASE := Vector2(588, 444)
 const APP_TITLES := ["sMortar", "sAlembic", "sCalcinator", "sRetort"]
 
@@ -80,21 +80,19 @@ func close() -> void:
 func _build() -> void:
 	if win != null:
 		win.queue_free()
-	var vp := get_viewport().get_visible_rect().size
-	var r := Rect2((RECT.position * vp).floor(), (RECT.size * vp).floor())
 	win = Panel.new()
 	win.name = "AlchemyWindow"
 	win.theme = UI.theme(_s)
 	win.add_theme_stylebox_override("panel", UI.window_box())
-	win.position = r.position
-	win.size = r.size
+	win.custom_minimum_size = Vector2(425, 360) * _s              # MinSize
 	add_child(win)
+	WR.place(main, "alchemy", win)
+	var r := Rect2(win.position, win.size)
 	# MW_Window_NoCaption: jednolity pasek HB_ALL (4, 4, szer. − 8, 20), wewnętrzna ramka od (4, 24), Client (8, 28)
 	var head := Panel.new()
 	head.add_theme_stylebox_override("panel", UI.head_box())
 	head.position = Vector2(4, 4) * _s
 	head.size = Vector2(r.size.x - 8 * _s, 20 * _s)
-	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	win.add_child(head)
 	var inner: StyleBox = UI.inner_frame_thick()
 	win.draw.connect(func(): win.draw_style_box(inner, Rect2(Vector2(4, 24) * _s, win.size - Vector2(8, 28) * _s)))
@@ -176,6 +174,16 @@ func _build() -> void:
 			[Vector2.ZERO, Vector2(96, 25) * _s, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], 0, 4)
 	for b3 in [dec, count_edit, inc, cr, cn]:
 		(b3 as Control).size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	WR.attach(main, "alchemy", win, head, _s, func(end): if end: _rebuild.call_deferred())
+
+## Nowy rozmiar okna (układ liczony z rozmiaru): ta sama nazwa, liczba, składniki i filtr.
+func _rebuild() -> void:
+	var nm := name_edit.text
+	var cnt := count_edit.text
+	_build()
+	name_edit.text = nm
+	count_edit.text = cnt
+	refresh()
 
 ## MW_ItemIconBox 50 × 50 (ramka MW_Box_Overlay, ikona od 9, 9 – tło 42 × 42 od 4, 4).
 func _icon_slot(parent: Control, x: float, y: float) -> Control:

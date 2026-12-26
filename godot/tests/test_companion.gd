@@ -31,6 +31,7 @@ func _ref(main, base: String) -> Node3D:
 func _run() -> void:
 	var main := (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
+	root.size = Vector2i(1280, 720)
 	await _frames(5)
 	var sc = main.scripts
 	sc._scripts["synth_companion_test"] = {"id": "synth_companion_test", "locals": {"companion": "short", "minimumprofit": "long"}, "body": []}
@@ -59,7 +60,9 @@ func _run() -> void:
 		"GM_Companion nad rozmową: okno towarzysza i ekwipunek (%s)" % [main.gui.modes()])
 	var cw: Control = mm.windows["container"]
 	var s: float = preload("res://scripts/mw/mw_ui.gd").ui_scale()
-	check(cw.position == Vector2(200, 0) * s and cw.size == Vector2(600, 300) * s, "setCoord(200, 0, 600, 300): %s %s" % [cw.position, cw.size])
+	# WindowManager::trackWindow po konstruktorze (setCoord 200, 0, 600, 300) nadaje prostokąt [Windows] companion
+	var cr: Rect2 = mm.WR.pixels(main, "companion", cw.get_viewport_rect().size)
+	check(cw.position == cr.position.floor() and cw.size == cr.size.floor().max(cw.get_combined_minimum_size()), "[Windows] companion: %s %s" % [cw.position, cw.size])
 	check(cw.find_child("FilterEdit", true, false) != null and cw.find_child("EncumbranceBar", true, false) != null
 		and cw.find_child("CloseButton", true, false) != null, "filtr, pasek obciążenia, Close")
 	check(mm.comp_profit_label.text.begins_with(main.dialogue.gmst_text("sProfitValue", "Profit:")) and mm.comp_profit_label.text.ends_with(" 0"),

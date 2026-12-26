@@ -2176,25 +2176,12 @@ local function makeTypes()
     end
     local proxyOf = {}
     for name, t in pairs(types) do
-        local n = name
-        types[name] = native.newProxy({
-            index = function(k)
-                local v = t[k]
-                if k == 'baseType' and v ~= nil then return proxyOf[v] or v end
-                return v
-            end,
-            len = function() return #t end,
-            pairs = function()
-                local key
-                return function()
-                    local v
-                    key, v = next(t, key)
-                    return key, v
-                end, nil, nil
-            end,
-            tostring = function() return n end,
-        })
+        types[name] = native.makeTypeTable(t, name)
         proxyOf[t] = types[name]
+    end
+    for t in pairs(proxyOf) do
+        local b = rawget(t, 'baseType')
+        if b ~= nil then t.baseType = proxyOf[b] or b end
     end
     -- obiekty zwracają w `type` te same (tylko do odczytu) tabele
     for name, t in pairs(types) do typePackages[name] = t end

@@ -191,14 +191,21 @@ func tick(dt: float, local_refs: Array) -> void:
 	_tick_impl(local_refs)
 	_in_tick = false
 
-func _tick_impl(local_refs: Array) -> void:
-	# kolejność jak Engine::frame: najpierw skrypty lokalne (obiekty, ekwipunek gracza), potem globalne
+## Opisy skryptów lokalnych: [Ctx, klucz inactive, wpis _prog, węzeł], zbudowane raz na zmianę listy obiektów (w miastach
+## Tamriel Rebuilt ponad 400 obiektów ze skryptem co klatkę). Lista bez numeru (testy) – budowana za każdym razem.
+var _ents := []
+var _ents_ver := -1
+
+func _entries(local_refs: Array) -> Array:
+	var ver: int = game.scripted_ver if game != null and "scripted_ver" in game and is_same(local_refs, game._scripted) else -1
+	if ver >= 0 and ver == _ents_ver:
+		return _ents
+	var out := []
 	for n in local_refs:
 		if not is_instance_valid(n):
 			continue
 		var base := String(n.get_meta("mw_base", "")).to_lower()
-		var o: Dictionary = db.get_object(base)
-		var sid := String(o.get("script", "")).to_lower()
+		var sid := String(db.get_object(base).get("script", "")).to_lower()
 		if sid.is_empty():
 			continue
 		var c := Ctx.new()
@@ -207,11 +214,31 @@ func _tick_impl(local_refs: Array) -> void:
 		c.scr = sid
 		c.key = c.sid
 		c.node = n
-		if inactive.has(sid + "|" + c.sid):
+		out.append([c, sid + "|" + c.sid, null, n])
+	_ents = out
+	_ents_ver = ver
+	return out
+
+func _tick_impl(local_refs: Array) -> void:
+	# kolejność jak Engine::frame: najpierw skrypty lokalne (obiekty, ekwipunek gracza), potem globalne
+	for e in _entries(local_refs):
+		if not is_instance_valid(e[3]):
 			continue
-		_run_timed(c)
+		if not inactive.is_empty() and inactive.has(e[1]):
+			continue
+		var c: Ctx = e[0]
+		c.stop = false
+		var p = e[2]
+		if p != null and not _perf_on:
+			p.run(c)                               # przetłumaczony na GDScript (run niżej ustawia to po kompilacji)
+		else:
+			_run_timed(c)
+			var pr = _prog.get(c.scr)
+			if pr != null:
+				e[2] = pr[1]
 		if c.failed:
-			inactive[sid + "|" + c.sid] = true
+			c.failed = false
+			inactive[e[1]] = true
 	# skrypty przedmiotów w ekwipunku gracza (OpenMW: LocalScripts dla zawartości gracza); OnPCAdd przy przybyciu
 	var now := {}
 	var scr_of := {}
@@ -254,7 +281,7 @@ func _tick_impl(local_refs: Array) -> void:
 ## Przedmiot przeszedł ze świata do gracza: zmienne lokalne skryptu idą z nim (RefData przenoszone z obiektem).
 func item_to_player(from_sid: String, item_id: String) -> void:
 	var src: Dictionary = _sc().locals.get(from_sid, {})
-	if not src.is_empty() and not _sc().locals.has("inv:" + item_id.to_lower()):
+	if not src.is_empty() and (_sc().locals.get("inv:" + item_id.to_lower(), {}) as Dictionary).is_empty():
 		_sc().locals["inv:" + item_id.to_lower()] = src.duplicate()
 
 ## Zmienne zdarzeń ustawiane przez silnik (OpenMW: Locals::setVarByInt – tylko gdy skrypt ją deklaruje; skrypt sam
@@ -354,6 +381,40 @@ var _compiled_frame := -1
 
 func _loop_limit(c: Ctx) -> void:
 	_err("%s: pętla while przerwana po %d obiegach" % [c.scr, MAX_LOOP])
+
+# --- skróty dla kodu przetłumaczonego (mw_script_compile.gd): te same działania co w _call_impl, bez ogólnej ścieżki
+# (liczniki wywołań, unieważnianie efektów, szukanie nazwy na liście kilkuset funkcji)
+
+func _c_weather() -> float:
+	return float(game.envr.wm.current) if game.envr != null and game.envr.get("wm") != null else 0.0
+
+func _c_random(n: float) -> float:
+	return float(randi() % maxi(1, int(n)))
+
+func _c_cell() -> float:
+	return 1.0 if cell_changed else 0.0
+
+func _c_journal(id: String) -> float:
+	return float(int(state.journal.get(id, 0)))
+
+## GetDistance player na scenie zewnętrznej; pozostałe przypadki – interpreter.
+func _c_dist(e: Array, c: Ctx) -> float:
+	var n = c.node
+	if n == null or not is_instance_valid(n) or game.player == null or not game.main.interior.is_empty():
+		return float(_eval(e, c))
+	return (n as Node3D).global_position.distance_to(game.player.global_position) * MWCoords.UNITS_PER_METER
+
+func _c_rotate(st: Array, axis: String, v: float, c: Ctx) -> void:
+	if c.sid.is_empty():
+		_callk(st, c)
+	else:
+		game.script_rotate(_target(null, c), axis, v * delta, false)
+
+func _c_play(st: Array, group: String, mode: float, c: Ctx) -> void:
+	if c.sid.is_empty():
+		_callk(st, c)
+	else:
+		game.play_group(_target(null, c), group, int(mode), false, 4294967295)
 
 func _callk(st: Array, c: Ctx) -> void:
 	_call(st[1], String(st[2]), st[3], c)

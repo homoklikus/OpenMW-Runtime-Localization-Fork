@@ -2251,7 +2251,29 @@ func _apply_dead_poses() -> void:
 var _recharge_acc := 0.0
 
 ## Co klatkę: działające czary gracza i aktorów we wczytanych komórkach (śmierć od czarów), ładowanie przedmiotów.
-var _far_magic := {}                   # sid → czas (s) od ostatniego przetworzenia aktora poza zasięgiem
+var _far_magic := {}                   # sid → [czas (s) od ostatniego przetworzenia, _magic_inputs, czy co klatkę]
+
+## Dane aktora, od których zależą jego efekty (tani skrót: liczby elementów i podstawy ze skryptów).
+func _magic_inputs(sid: String, a) -> int:
+	var inv = state.inventories.get(sid)
+	var r: int = inv.size() + 1 if inv != null else 0
+	if a == null:
+		return r
+	r = r * 64 + a.size()
+	var sp = a.get("spells")
+	if sp != null:
+		r = r * 1021 + sp.size() + 1
+	var eo = a.get("equip_override")
+	if eo != null:
+		r = r * 61 + eo.size() + 1
+	var ac = a.get("active_spells")
+	if ac != null:
+		r = r * 251 + ac.size() + 1
+	var eb = a.get("effect_base")
+	if eb != null:
+		r = r * 31 + hash(eb)
+	return r * 2 + 1 if a.get("werewolf", false) else r * 2
+
 
 func _update_magic(fdt: float) -> void:
 	if magic == null or combat == null or player_stats().is_empty():
@@ -2276,23 +2298,25 @@ func _update_magic(fdt: float) -> void:
 		var a = state.actors.get(asid)
 		if _pf: _t0 = Time.get_ticks_usec()
 		# Actors::update: poza zasięgiem przetwarzania (nieaktywny – MWAi.set_range_state) działają tylko efekty czarów;
-		# bez tonięcia, ruchu, ciosów i broni. Bez działających czarów wystarczy co 8. klatkę z sumą czasu.
+		# bez tonięcia, ruchu, ciosów i broni. Aktor z działającymi czarami, chorobą albo stałym zaklęciem liczącym się w
+		# czasie – co klatkę. Bez nich nie dzieje się nic poza odnową kondycji (liniowa – suma czasu daje to samo), więc
+		# wystarczy co 8. klatkę, a zmiana danych (AddSpell, Equip, Set… ze skryptu) działa od razu (_magic_inputs).
 		var far: bool = n.process_mode == Node.PROCESS_MODE_DISABLED
 		var dt := fdt
-		if far:
-			dt += float(_far_magic.get(asid, 0.0))
-			if not (a is Dictionary and not (a.get("active_spells", []) as Array).is_empty()) \
-					and _far_magic.has(asid) and (Engine.get_process_frames() + n.get_index()) % 8 != 0:
-				_far_magic[asid] = dt
+		var fm = _far_magic.get(asid)
+		if fm != null:
+			dt += float(fm[0])
+			if far and not bool(fm[2]) and fm[1] == _magic_inputs(asid, a) and (Engine.get_process_frames() + n.get_index()) % 8 != 0:
+				fm[0] = dt
 				continue
-			_far_magic[asid] = 0.0
-		elif _far_magic.has(asid):
-			dt += float(_far_magic[asid])
-			_far_magic.erase(asid)
 		var fa: Dictionary = combat.fighter_of(n)
+		if far:
+			_far_magic[asid] = [0.0, _magic_inputs(asid, a), (a is Dictionary and not (a.get("active_spells", []) as Array).is_empty())
+				or magic.needs_tick(fa)]
+		elif fm != null:
+			_far_magic.erase(asid)
 		if _pf: _ps.fighter += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
-		if (a is Dictionary and not (a.get("active_spells", []) as Array).is_empty()) or magic.has_constant_tick(fa) \
-				or magic.has_spell_store(fa):
+		if (a is Dictionary and not (a.get("active_spells", []) as Array).is_empty()) or magic.needs_tick(fa):
 			magic.tick(fa, dt)
 			if not is_instance_valid(n):
 				continue
@@ -5630,8 +5654,8 @@ func _update_sound_world(delta: float) -> void:
 		return
 	var fighting := false
 	if ai != null:
-		for n in ai.actor_nodes():
-			if ai.in_combat(n) and combat.health(combat.fighter_of(n)) > 0.0:
+		for n in ai.fighting_now():
+			if combat.health(combat.fighter_of(n)) > 0.0:
 				fighting = true
 				break
 	_perf_mark("sound.fighting")
@@ -6028,11 +6052,18 @@ func _on_ref_changed(sid: String) -> void:
 	if ai != null:
 		ai.invalidate_actors()               # przebudowany węzeł ma to samo miejsce i liczbę dzieci – podpis listy by go nie zauważył
 	var dyn: bool = state.dynamic.has(sid)
-	for key in loaded:
+	# węzeł znany z listy hosta Lua (skrypty modów włączają i wyłączają setki obiektów naraz) – bez przeglądu komórek
+	var known: Node = null
+	if lua_host != null and lua_host.enabled and not lua_host._dirty:
+		var kn = lua_host._nodes.get(sid)
+		if is_instance_valid(kn) and kn.get_parent() != null and loaded.has(lua_host._node_cell.get(sid, "")) \
+				and kn.get_parent() == loaded[lua_host._node_cell[sid]].get_node_or_null("Refs"):
+			known = kn
+	for key in loaded if known == null else [lua_host._node_cell[sid]]:
 		var refs_node: Node = loaded[key].get_node_or_null("Refs")
 		if refs_node == null:
 			continue
-		for n in refs_node.get_children():
+		for n in (refs_node.get_children() if known == null else [known]):
 			if String(n.get_meta("mw_sid", "")) == sid:
 				if navmesh != null:
 					navmesh.invalidate(String(key))
@@ -6054,7 +6085,8 @@ func _on_ref_changed(sid: String) -> void:
 				refs_node.move_child(nn, n.get_index())
 				_cell_levels(nn, n)
 				n.free()
-				_apply_dead_poses()
+				if nn.has_meta("mw_actor"):
+					_apply_dead_poses()
 				_ref_replaced = [sid, nn, String(key)]
 				return
 	if dyn:
@@ -6070,15 +6102,27 @@ var _ref_replaced := []
 func _data_ref(sid: String, key: String) -> Dictionary:
 	if state.dynamic.has(sid):
 		return state.dynamic_ref(sid)
-	for r in db.get_cell(key).get("refs", []):
-		if String(r.get("sid", "")) == sid:
-			return r
+	var rs: Array = db.get_cell(key).get("refs", [])
+	var ix = _ref_ix.get(key)
+	if ix == null or not is_same(ix[0], rs) or ix[2] != rs.size():
+		var m := {}
+		for i in range(rs.size() - 1, -1, -1):
+			m[String(rs[i].get("sid", ""))] = i
+		if _ref_ix.size() > 32:
+			_ref_ix.clear()
+		ix = [rs, m, rs.size()]
+		_ref_ix[key] = ix
+	var at = ix[1].get(sid)
+	if at != null:
+		return rs[at]
 	var mr = state.refs.get(sid, {}).get("ref")
 	if mr is Dictionary:
 		var out: Dictionary = (mr as Dictionary).duplicate(true)
 		out["sid"] = sid
 		return out
 	return {}
+
+var _ref_ix := {}                      # klucz komórki → [lista referencji, {sid: numer}, długość] (_data_ref)
 
 ## Poziom wody i terenu komórki dla przebudowanego aktora (ustawia je budowa komórki).
 func _cell_levels(nn: Node, old: Node) -> void:

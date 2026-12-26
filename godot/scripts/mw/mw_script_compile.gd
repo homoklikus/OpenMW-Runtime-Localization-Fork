@@ -87,7 +87,7 @@ func _block(body: Array, d: int) -> void:
 				_line(d, "return")
 				return
 			"call":
-				_line(d, "I._callk(K[%d], c)" % _node(st))
+				_line(d, _call_stmt(st))
 			_:
 				_line(d, "pass")
 
@@ -100,6 +100,25 @@ func _store(t: Array, v: String, d: int) -> void:
 			_line(d, "L[%s] = %s" % [_q(k), v if ty == "float" else "float(int(%s))" % v])
 			return
 	_line(d, "I._assign(K[%d], %s, c)" % [_node(t), v])
+
+## Wywołanie bez wyniku: częste funkcje prosto, reszta przez interpreter.
+func _call_stmt(st: Array) -> String:
+	var a: Array = st[3] if st.size() > 3 and st[3] is Array else []
+	if st[1] == null and not _i._perf_fn_on:
+		match String(st[2]):
+			"dontsaveobject":
+				return "pass"
+			"rotate":
+				if a.size() == 2 and _simple(a[1]) and String(a[0][0]) in ["id", "str"]:
+					return "I._c_rotate(K[%d], %s, %s, c)" % [_node(st), _q(String(a[0][1]).to_lower()), _num(a[1])]
+			"playgroup":
+				if a.size() in [1, 2] and String(a[0][0]) in ["id", "str"] and (a.size() == 1 or _simple(a[1])):
+					return "I._c_play(K[%d], %s, %s, c)" % [_node(st), _q(String(a[0][1]).to_lower()), _num(a[1]) if a.size() == 2 else "0.0"]
+	return "I._callk(K[%d], c)" % _node(st)
+
+## Argument, który _num interpretera liczy tak samo jak kod (nieznana nazwa dałaby tam wartość domyślną).
+func _simple(e) -> bool:
+	return e is Array and (String(e[0]) in ["num", "neg", "bin"] or String(e[0]) == "id" and _kind(String(e[1])) != 0)
 
 static func _q(s: String) -> String:
 	return "\"" + s.c_escape() + "\""
@@ -114,7 +133,7 @@ func _cond(e: Array) -> String:
 
 func _is_num(e: Array) -> bool:
 	return String(e[0]) == "id" and _kind(String(e[1])) != 0 or String(e[0]) == "member" \
-		or String(e[0]) == "call" and e[1] == null and int(_i._QUICK.get(e[2], 0)) in [1, 2, 3]
+		or String(e[0]) == "call" and e[1] == null and (int(_i._QUICK.get(e[2], 0)) in [1, 2, 3] or _num(e).begins_with("I._c_"))
 
 func _kind(name: String) -> int:
 	var k := name.to_lower()
@@ -143,6 +162,21 @@ func _num(e: Array) -> String:
 					1: return "(1.0 if I._menu_mode() else 0.0)"
 					2: return "(0.0 if I.game.main.interior.is_empty() else 1.0)"
 					3: return "I.delta"
+					4: return "I._c_weather()"
+					5:
+						var da: Array = e[3]
+						if da.size() == 1 and String(da[0][0]) in ["id", "str"] and String(da[0][1]).to_lower() == "player":
+							return "I._c_dist(K[%d], c)" % _node(e)
+				var a: Array = e[3] if e.size() > 3 and e[3] is Array else []
+				match String(e[2]):
+					"cellchanged":
+						return "I._c_cell()"
+					"random":
+						if a.size() == 1 and _simple(a[0]):
+							return "I._c_random(%s)" % _num(a[0])
+					"getjournalindex":
+						if a.size() == 1 and String(a[0][0]) in ["id", "str"]:
+							return "I._c_journal(%s)" % _q(String(a[0][1]).to_lower())
 		"neg":
 			return "(-%s)" % _num(e[1])
 		"bin":

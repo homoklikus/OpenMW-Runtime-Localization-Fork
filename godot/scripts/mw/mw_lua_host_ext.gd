@@ -3017,14 +3017,14 @@ func active_tokens(ids: Array) -> Dictionary:
 		if out.has(id):
 			continue
 		var sid := String(host._resolve_arg(id)) if String(id).begins_with("lua#") else String(id)
-		# aktor poza zasięgiem przetwarzania (nieaktywny): magia portu przetwarza go co 8. klatkę (main._update_magic),
-		# więc i numer listy sprawdzany jest co 8. klatkę; działające czary – zawsze
+		# aktor poza zasięgiem przetwarzania (nieaktywny), bez działających czarów i chorób: numer listy bez zmian, dopóki
+		# nie zmienią się dane, z których powstaje (main._magic_inputs); pełne sprawdzenie i tak co 8. klatkę
 		var c = _act_tok.get(sid)
 		if c != null and (fr + i) % 8 != 0:
 			var n = host._nodes.get(sid)
-			var st = main.state.actors.get(sid)
-			if is_instance_valid(n) and (n as Node).process_mode == Node.PROCESS_MODE_DISABLED \
-					and not (st is Dictionary and not (st.get("active_spells", []) as Array).is_empty()):
+			var fm = main._far_magic.get(sid)
+			if fm != null and not bool(fm[2]) and is_instance_valid(n) and (n as Node).process_mode == Node.PROCESS_MODE_DISABLED \
+					and fm[1] == main._magic_inputs(sid, main.state.actors.get(sid)):
 				out[id] = c[4]
 				continue
 		var f: Dictionary = host._fighter(sid)
@@ -3569,7 +3569,7 @@ func _state_entries(sid: String) -> Dictionary:
 		if d.has(sid):
 			out[k] = d[sid]
 	var loc: Dictionary = st.scripts.get("locals", {})
-	if loc.has(sid):
+	if not (loc.get(sid, {}) as Dictionary).is_empty():
 		out["locals"] = loc[sid]
 	return out
 

@@ -4,6 +4,7 @@
 # SEED=N – ziarno losowania obu silników (OpenMW --random-seed, port --seed); etap stats: RUNS przebiegów (domyślnie 8)
 # z ziarnami 1…RUNS, jeden powtórzony z ziarnem 1 i porównanie statystyczne (tools/compare_stats.py)
 # BASE – konwersja bazowa, gdy DATA to nakładka profilu z modami; CFG – katalog openmw.cfg z tymi modami
+# MWS_COMPILE=1 – skrypty portu od razu przetłumaczone na GDScript (0 – tylko interpreter)
 # Zmienne: OMW=/tmp/omwx  DATA=/tmp/s9_out  GODOT=…/Godot_v4.8-stable_linux.x86_64  OUT=/tmp/mwcmp
 set -euo pipefail
 CASE="$1"; STEP="$2"; DISP="${3:-71}"
@@ -27,7 +28,8 @@ case "$STEP" in
     INT="$(python3 -c 'import json,sys; print(1 if json.load(open(sys.argv[1])).get("interior") else 0)' "$C")"
     WHERE=(--start="$CELL"); [ "$INT" = 1 ] && WHERE=(--cell="$CELL")
     "$GODOT" --headless --path "$REPO/godot" -s res://tests/probe_mwscript.gd -- --data="$DATA" ${BASE:+--base="$BASE"} \
-      --project="$OUT/proj_$N" "${WHERE[@]}" --case="$C" --out="$S" ${SEED:+--seed="$SEED"} 2>&1 | grep -E "^RESULT|^MWDBG|MWGODOT_SCRIPT|SCRIPT ERROR|Parse Error" || true
+      --project="$OUT/proj_$N" "${WHERE[@]}" --case="$C" --out="$S" ${SEED:+--seed="$SEED"} \
+      ${MWS_COMPILE:+--mws-compile="$MWS_COMPILE"} 2>&1 | grep -E "^RESULT|^MWDBG|MWGODOT_SCRIPT|SCRIPT ERROR|Parse Error" || true
     test -s "$S" ;;
   godot-ui)
     # porównania wizualne: Godot z obrazem (Xvfb, renderer zgodności) w rozdzielczości przypadku, zrzuty do $OUT/shots_$N/godot
