@@ -72,6 +72,9 @@ func _run() -> void:
 		_finish()
 		return
 	await _frames(40)
+	while main.loading != null and main.loading.visible:       # szybka karta: 40 klatek mija, zanim zniknie ekran wczytywania
+		await _frames(5)
+	await _frames(10)
 	# --- load i pola
 	var d = L("local s=pp.load('mwg_invert'); return s.name .. '|' .. s.description .. '|' .. s.author .. '|' .. s.version .. '|' .. tostring(s) .. '|' .. tostring(s:isEnabled())")
 	check(str(d) == "mwg_invert|Invert test|MWGodot|1.0|Shader(mwg_invert, shaders/mwg_invert.omwfx)|false", "load: pola techniki (%s)" % [d])

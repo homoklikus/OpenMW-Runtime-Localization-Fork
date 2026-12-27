@@ -25,9 +25,7 @@ func _process(dt: float) -> void:
 	if n == null or not n.is_inside_tree():
 		return
 	if kind == "lod":
-		var cam := get_viewport().get_camera_3d()
-		if cam != null:
-			update_lod(n, levels, center, (n.global_transform.affine_inverse() * cam.global_position).distance_to(center))
+		MWNative.update_lod(n, levels, center, get_viewport().get_camera_3d())
 	elif kind == "roll":
 		_time += dt
 		var v: float = MWControllers._sample(roll.keys, MWControllers.controller_time(roll, _time), 0.0)
@@ -42,24 +40,6 @@ func _process(dt: float) -> void:
 				if p != null:
 					rot = p.global_basis.orthonormalized().inverse() * rot
 				n.basis = rot * Basis.from_scale(n.basis.get_scale())
-
-## Indeks widocznego dziecka NiLODNode dla odległości (−1 – żadne).
-static func lod_child(lv: Array, dist: float) -> int:
-	for i in range(lv.size() - 1, -1, -1):
-		if dist >= float(lv[i][0]) and dist < float(lv[i][1]):
-			return i
-	return -1
-
-static func update_lod(n: Node3D, lv: Array, _c: Vector3, dist: float) -> void:
-	var on := lod_child(lv, dist)
-	var i := 0
-	for ch in n.get_children():
-		if not (ch is Node3D):
-			continue
-		var idx := int(MWModelCache.extras_of(ch).get("mw_lod_child", i))
-		i += 1
-		if not MWModelCache.extras_of(ch).get("mw_hidden", false):
-			(ch as Node3D).visible = idx == on
 
 ## Obrót w świecie (osie Godota) dla kierunku do celu; null – kierunek pionowy albo zerowy.
 static func look_basis(dir: Vector3, fl: int) -> Variant:

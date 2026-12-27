@@ -26,11 +26,11 @@ func _frames(n: int) -> void:
 
 func _run() -> void:
 	# emitery: stopy pod wodą, głowa nad – tak; całkiem zanurzony – nie; na lądzie – nie; chodzący po wodzie – tak
-	check(RP.actor_emits(-1.0, 1.9, 0.9, 0.0, false), "w wodzie, głowa nad – kręgi")
-	check(not RP.actor_emits(-3.0, 1.9, 0.9, 0.0, false), "całkiem zanurzony – bez kręgów")
-	check(not RP.actor_emits(0.5, 1.9, 0.9, 0.0, false), "na lądzie – bez")
-	check(RP.actor_emits(0.0, 1.9, 0.9, 0.0, true), "chodzenie po wodzie – kręgi")
-	check(not RP.actor_emits(-1.0, 1.9, 0.9, -INF, false), "bez wody – bez")
+	check(MWActorAI.emits_ripples(-1.0, 1.9, 0.9, 0.0, false), "w wodzie, głowa nad – kręgi")
+	check(not MWActorAI.emits_ripples(-3.0, 1.9, 0.9, 0.0, false), "całkiem zanurzony – bez kręgów")
+	check(not MWActorAI.emits_ripples(0.5, 1.9, 0.9, 0.0, false), "na lądzie – bez")
+	check(MWActorAI.emits_ripples(0.0, 1.9, 0.9, 0.0, true), "chodzenie po wodzie – kręgi")
+	check(not MWActorAI.emits_ripples(-1.0, 1.9, 0.9, -INF, false), "bez wody – bez")
 	var r = RP.new()
 	root.add_child(r)
 	await _frames(2)
@@ -129,8 +129,8 @@ func _run() -> void:
 	main.add_child(pl)
 	pl.global_position = Vector3(0, 500, 0)
 	pl.water_level = 499.0
-	pl._fall_start = 503.0
-	pl._air_time = 0.5
+	pl.fall_start = 503.0
+	pl.air_time = 0.5
 	pl.global_position.y = 497.0
 	for i in 4:
 		await physics_frame

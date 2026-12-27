@@ -137,13 +137,3 @@ func step(dt: float, player_mw: Vector2, time: float) -> bool:
 	_positions.clear()
 	steps += 1
 	return true
-
-## Aktor emituje kręgi (RippleSimulation::update): w wodzie i nie całkiem zanurzony albo chodzi po wodzie.
-static func actor_emits(feet_y: float, height: float, swim_scale: float, water_y: float, on_water: bool) -> bool:
-	if on_water:
-		return true
-	if water_y <= -1e20:
-		return false
-	var under := feet_y < water_y                               # World::isUnderwater (heightRatio 0)
-	var submerged := feet_y + height / maxf(swim_scale, 0.01) < water_y   # isSubmerged: 1 / fSwimHeightScale
-	return under and not submerged

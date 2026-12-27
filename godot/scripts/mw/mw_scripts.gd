@@ -51,8 +51,8 @@ func _init(records_source, game_state, game_main, world_db) -> void:
 	db = world_db
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--mws-compile="):
-			var v := int(a.get_slice("=", 1))
-			compile_after = v if v > 0 else 0x7fffffff
+			native_programs = a.get_slice("=", 1) != "0"
+	_runner.setup(self)
 
 # --- dane --------------------------------------------------------------------------------------------------
 
@@ -191,54 +191,60 @@ func tick(dt: float, local_refs: Array) -> void:
 	_tick_impl(local_refs)
 	_in_tick = false
 
-## Opisy skryptów lokalnych: [Ctx, klucz inactive, wpis _prog, węzeł], zbudowane raz na zmianę listy obiektów (w miastach
-## Tamriel Rebuilt ponad 400 obiektów ze skryptem co klatkę). Lista bez numeru (testy) – budowana za każdym razem.
-var _ents := []
+## Skrypty lokalne wczytanych obiektów: wpisy [Ctx, klucz inactive, id skryptu, sid, węzeł] zbudowane raz na zmianę listy obiektów
+## (w miastach Tamriel Rebuilt ponad 400 obiektów ze skryptem co klatkę), wykonuje je MWScriptRunner. Lista bez numeru
+## (testy) – budowana za każdym razem.
+var _runner := MWScriptRunner.new()
 var _ents_ver := -1
 
-func _entries(local_refs: Array) -> Array:
+func _entries(local_refs: Array) -> void:
 	var ver: int = game.scripted_ver if game != null and "scripted_ver" in game and is_same(local_refs, game._scripted) else -1
 	if ver >= 0 and ver == _ents_ver:
-		return _ents
+		return
 	var out := []
 	for n in local_refs:
 		if not is_instance_valid(n):
 			continue
 		var base := String(n.get_meta("mw_base", "")).to_lower()
-		var sid := String(db.get_object(base).get("script", "")).to_lower()
-		if sid.is_empty():
+		var scr := String(db.get_object(base).get("script", "")).to_lower()
+		if scr.is_empty():
 			continue
 		var c := Ctx.new()
 		c.sid = String(n.get_meta("mw_sid", ""))
 		c.base = base
-		c.scr = sid
+		c.scr = scr
 		c.key = c.sid
 		c.node = n
-		out.append([c, sid + "|" + c.sid, null, n])
-	_ents = out
+		out.append([c, scr + "|" + c.sid, scr, c.sid, n])
+	_runner.set_entries(out)
 	_ents_ver = ver
-	return out
+
+## Pierwsze wykonanie wpisu: sprawdzenie skryptu i budowa programu (zostaje przy wpisie).
+func _run_first(c: Ctx) -> MWScriptProgram:
+	run(c)
+	var p = _prog.get(c.scr)
+	return p[1] if p is Array else null
+
+func _entry_failed(c: Ctx, inactive_key: String) -> void:
+	c.failed = false
+	inactive[inactive_key] = true
+
+## Dane przebiegu dla MWScriptProgram.
+func _script_env() -> Dictionary:
+	return {"locals": _sc().locals, "globals": state.globals, "journal": state.journal, "delta": delta,
+		"cell_changed": cell_changed, "player": game.player if game != null else null}
+
+func _in_interior() -> bool:
+	return not game.main.interior.is_empty()
 
 func _tick_impl(local_refs: Array) -> void:
 	# kolejność jak Engine::frame: najpierw skrypty lokalne (obiekty, ekwipunek gracza), potem globalne
-	for e in _entries(local_refs):
-		if not is_instance_valid(e[3]):
-			continue
-		if not inactive.is_empty() and inactive.has(e[1]):
-			continue
-		var c: Ctx = e[0]
-		c.stop = false
-		var p = e[2]
-		if p != null and not _perf_on:
-			p.run(c)                               # przetłumaczony na GDScript (run niżej ustawia to po kompilacji)
-		else:
-			_run_timed(c)
-			var pr = _prog.get(c.scr)
-			if pr != null:
-				e[2] = pr[1]
-		if c.failed:
-			c.failed = false
-			inactive[e[1]] = true
+	_entries(local_refs)
+	_runner.run(inactive, _perf_on)
+	if _perf_on:
+		var times: Dictionary = _runner.take_times()
+		for k in times:
+			perf_scr[k] = int(perf_scr.get(k, 0)) + int(times[k])
 	# skrypty przedmiotów w ekwipunku gracza (OpenMW: LocalScripts dla zawartości gracza); OnPCAdd przy przybyciu
 	var now := {}
 	var scr_of := {}
@@ -356,53 +362,28 @@ func run(c: Ctx) -> void:
 		return
 	if not _refs_known(c.scr, sc):
 		return
+	if not native_programs or _perf_fn_on:                # --perf-fn liczy każdą funkcję osobno
+		_exec(sc.get("body", []), c)
+		return
 	var p = _prog.get(c.scr)
 	if not (p is Array and is_same(p[0], sc)):
-		p = [sc, null, 0]
+		p = [sc, MWScriptProgram.build(self, c.scr, sc)]
 		_prog[c.scr] = p
-	if p[1] != null:
-		p[1].run(c)
-		return
-	p[2] += 1
-	if int(p[2]) >= compile_after and _compiled_frame != frame:
-		_compiled_frame = frame if compile_after > 1 else -1     # najwyżej jeden skrypt na klatkę (bez zacięć)
-		p[1] = Compile.build(self, c.scr, sc)
-		if p[1] == null:
-			p[2] = -0x3fffffff
-			print("MWGODOT_SCRIPT_COMPILE ", c.scr, " – zostaje interpreter")
-	_exec(sc.get("body", []), c)
+	p[1].run(c)
 
-## Skrypty wykonywane co klatkę: po tylu przebiegach interpretera tłumaczone na GDScript (mw_script_compile.gd);
-## --mws-compile=1 – od razu (testy), 0 – nigdy.
-const Compile := preload("res://scripts/mw/mw_script_compile.gd")
-var compile_after := 90
-var _prog := {}                        # id skryptu → [rekord, obiekt z run(c) | null, liczba przebiegów]
-var _compiled_frame := -1
+## Skrypty wykonywane co klatkę: MWScriptProgram (mw_native). Interpreter (_exec, _eval) wykonuje wyniki rozmów, polecenia konsoli
+## i węzły, które program mu oddaje. --mws-compile=0 – sam interpreter (porównanie w testach).
+var native_programs := true
+var _prog := {}                        # id skryptu → [rekord, MWScriptProgram]
 
 func _loop_limit(c: Ctx) -> void:
 	_err("%s: pętla while przerwana po %d obiegach" % [c.scr, MAX_LOOP])
 
-# --- skróty dla kodu przetłumaczonego (mw_script_compile.gd): te same działania co w _call_impl, bez ogólnej ścieżki
+# --- skróty dla MWScriptProgram: te same działania co w _call_impl, bez ogólnej ścieżki
 # (liczniki wywołań, unieważnianie efektów, szukanie nazwy na liście kilkuset funkcji)
 
 func _c_weather() -> float:
 	return float(game.envr.wm.current) if game.envr != null and game.envr.get("wm") != null else 0.0
-
-func _c_random(n: float) -> float:
-	return float(randi() % maxi(1, int(n)))
-
-func _c_cell() -> float:
-	return 1.0 if cell_changed else 0.0
-
-func _c_journal(id: String) -> float:
-	return float(int(state.journal.get(id, 0)))
-
-## GetDistance player na scenie zewnętrznej; pozostałe przypadki – interpreter.
-func _c_dist(e: Array, c: Ctx) -> float:
-	var n = c.node
-	if n == null or not is_instance_valid(n) or game.player == null or not game.main.interior.is_empty():
-		return float(_eval(e, c))
-	return (n as Node3D).global_position.distance_to(game.player.global_position) * MWCoords.UNITS_PER_METER
 
 func _c_rotate(st: Array, axis: String, v: float, c: Ctx) -> void:
 	if c.sid.is_empty():
@@ -418,9 +399,6 @@ func _c_play(st: Array, group: String, mode: float, c: Ctx) -> void:
 
 func _callk(st: Array, c: Ctx) -> void:
 	_call(st[1], String(st[2]), st[3], c)
-
-static func _div(a: float, b: float) -> float:
-	return a / b if b != 0.0 else 0.0
 
 ## Compiler::LineParser/ExprParser: „obiekt->…” z identyfikatorem spoza danych gry (CompilerContext::isId) – błąd
 ## kompilacji całego skryptu („Unexpected name”), skrypt się nie wykonuje. Sprawdzane raz na skrypt (zależy od
@@ -1309,7 +1287,7 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 					return 1.0 if want == "player" else 0.0
 				var tn: Node = game.main.ai._target_of({"target": cur})
 				return 1.0 if tn != null and String(tn.get_meta("mw_base", "")).to_lower() == want else 0.0
-			return 1.0 if want == "player" and String(game.main.ai._rt(nt).get("greet", "")) == "progress" else 0.0
+			return 1.0 if want == "player" and game.main.ai._rt(nt).greet == "progress" else 0.0
 		"getdeadcount":
 			return float(int(_dlg()._ds().deaths.get(_str(args, 0).to_lower(), 0)))
 		"activate":

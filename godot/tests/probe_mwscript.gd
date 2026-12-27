@@ -531,7 +531,7 @@ func _run() -> void:
 				if tn != null:
 					tn.global_position = MWCoords.mw_to_godot(Vector3(float(tp[2]), float(tp[3]), float(tp[4])))
 					tn.velocity = Vector3.ZERO
-					tn.set("_fall_start", NAN)
+					tn.set("fall_start", NAN)
 		for rm in case.get("remove", []):
 			if frame == delay + int(rm[0]):
 				var tf: Dictionary = vm._fighter(vm._target(String(rm[1]), _ctx()))

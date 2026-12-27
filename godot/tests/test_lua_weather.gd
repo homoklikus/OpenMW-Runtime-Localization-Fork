@@ -157,7 +157,7 @@ func _run() -> void:
 	# --- uniformy postprocessingu z pogody (configureFog / setSunColour)
 	var pp = preload("res://scripts/mw/mw_postprocessing.gd")
 	if lh.ext != null and lh.ext.get("postprocessing") == null:
-		lh.ext.postprocessing = pp.new(lh)
+		lh.ext.postprocessing = pp.new(main)
 	var post = lh.ext.postprocessing if lh.ext != null else null
 	check(post != null and post.has_method("frame_values"), "postprocessing – frame_values")
 	if post != null and post.has_method("frame_values"):

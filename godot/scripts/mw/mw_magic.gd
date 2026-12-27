@@ -37,6 +37,7 @@ var unsupported := {}               # efekty bez implementacji (etap 8 i dalej) 
 func _init(records_source, game_main = null) -> void:
 	records = records_source
 	main = game_main
+	fx_cache.setup(self)
 
 func _gmst(id: String, def: float) -> float:
 	var g: Dictionary = records.record("gmst", id.to_lower())
@@ -209,13 +210,16 @@ func has_spell_store(f: Dictionary) -> bool:
 		return _pl_store
 	# NPC: zależy od tych samych danych co mapa efektów – zapamiętane przy jej wpisie
 	effects(f)
-	var m = _fx_memo.get(String(f.get("sid", "")))
-	if m is Array and m[3] != null:
-		return bool(m[3])
+	var sid := String(f.get("sid", ""))
+	var known := fx_cache.flag(sid, FLAG_STORE)
+	if known >= 0:
+		return known == 1
 	var r := not _permanent_sources(f).is_empty()
-	if m is Array:
-		m[3] = r
+	fx_cache.set_flag(sid, FLAG_STORE, r)
 	return r
+
+const FLAG_TICK := 0      # MWEffectCache.flag: stałe źródło efektu co klatkę (has_constant_tick)
+const FLAG_STORE := 1     # magazyn czarów niepusty (has_spell_store)
 
 var _pl_store_key := []
 var _pl_store := false
@@ -867,16 +871,12 @@ func default_spells(f: Dictionary) -> Array:
 ## Mapa efektów NPC raz na klatkę (Actors::updateActor → ActiveSpells::update: MagicEffects przeliczane raz na
 ## klatkę, odczyty w tej klatce widzą tę samą mapę). Zmiany czarów i ekwipunku w trakcie klatki unieważniają wpis
 ## (invalidate_effects). Wcześniej liczona przy każdym pytaniu – kilkadziesiąt razy na klatkę na aktora.
-var _fx_cache := {}
-var _fx_frame := -1
+## Między klatkami wpis jest ważny, póki nie zmieni się któreś z wejść _effects_impl (rekord, własne czary, magazyn czarów,
+## działające czary, podstawy efektów, ekwipunek, Equip ze skryptu, wilkołak, śmierć) – MWEffectCache porównuje wartości.
+var fx_cache := MWEffectCache.new()
 
 func invalidate_effects(sid := "") -> void:
-	if sid.is_empty():
-		_fx_cache.clear()
-		_fx_memo.clear()
-	else:
-		_fx_cache.erase(sid)
-		_fx_memo.erase(sid)
+	fx_cache.invalidate(sid)
 
 ## ActiveSpells::update działa tylko dla aktorów w aktywnych komórkach: zdolności, choroby i ekwipunek aktora, który
 ## nigdy nie był aktywny, nie dają jeszcze efektów (mana i udźwig z cell:getAll, MWScript na dalekim obiekcie). Po
@@ -896,47 +896,7 @@ func effects(f: Dictionary) -> Dictionary:
 		if ist is Dictionary:
 			_add_effect_base(none, ist)
 		return none
-	var fr := Engine.get_process_frames()
-	if fr != _fx_frame:
-		_fx_cache.clear()
-		_fx_frame = fr
-	var sid := String(f.get("sid", ""))
-	# w klatce: działające czary i ekwipunek zmieniane w miejscu (applied/invalid w _tick_entry, przeniesienia
-	# przedmiotów) – wpis ważny tylko przy tych samych wartościach (zwykle oba puste – porównanie tanie)
-	var e = _fx_cache.get(sid)
-	if e != null:
-		var st = main.state.actors.get(sid)
-		if (st.get("active_spells") if st != null else null) == e[1] and main.state.inventories.get(sid) == e[2]:
-			return e[0]
-	var key := _fx_key(f)
-	var m = _fx_memo.get(sid)
-	var fx: Dictionary
-	if not sid.is_empty() and m is Array and m[0] == key:
-		fx = m[1]
-	else:
-		fx = _effects_impl(f)
-		if not sid.is_empty():
-			if _fx_memo.size() > 2048:
-				_fx_memo.clear()
-			_fx_memo[sid] = [key.duplicate(true), fx, null, null]
-	if not sid.is_empty():
-		var kc: Array = _fx_memo[sid][0]           # kopie z klucza (bez drugiego kopiowania ekwipunku co klatkę)
-		_fx_cache[sid] = [fx, kc[5] if kc.size() > 5 else null, kc[2]]
-	return fx
-
-## Między klatkami mapa efektów NPC zapamiętana z pełnym kluczem wejść (_effects_impl: rekord, własne czary,
-## magazyn czarów, działające czary, podstawy efektów, ekwipunek – zawartość, Equip ze skryptu, wilkołak, śmierć):
-## przeliczana tylko przy zmianie któregoś z nich (porównanie wartości, nie skrót – bez kolizji).
-var _fx_memo := {}
-
-func _fx_key(f: Dictionary) -> Array:
-	var sid := String(f.get("sid", ""))
-	var st = main.state.actors.get(sid) if main.state.get("actors") is Dictionary else null
-	var inv = main.state.inventory(sid) if main.state.has_inventory(sid) else null
-	if not st is Dictionary:
-		return [f.kind, String(f.get("base", "")), inv]
-	return [f.kind, String(f.get("base", "")), inv, st.get("spells"), st.get("spell_store"), st.get("active_spells"),
-		f.get("rec", {}).get("spells"), st.get("effect_base"), st.get("effect_left"), st.get("equip_override"), st.get("werewolf"), st.get("dead"), st.get("skills"), st.get("item_fx")]
+	return fx_cache.effects(f, main.state.actors if main.state.get("actors") is Dictionary else {}, main.state.inventories)
 
 func _effects_impl(f: Dictionary) -> Dictionary:
 	var fx := {}
@@ -1602,16 +1562,8 @@ func apply_movement(f: Dictionary, n: Node) -> void:
 	var para := float(fx.get(str(FX_PARALYZE), 0.0)) > 0.0 and not god(f)
 	var lev := float(fx.get(str(FX_LEVITATE), 0.0))
 	n.levitate = lev > 0.0 and levitation_enabled() and not para and not dead
-	if "can_fly" in n:
-		# World::isFlying: martwy albo sparaliżowany nie leci (spada pod wpływem grawitacji)
-		n.no_gravity = bool(n.can_fly) and not para and not dead
-	if "inert" in n:
-		n.inert = dead or para
-	if "move_scale" in n:
-		n.move_scale = race_weight(f) * (n as Node3D).basis.get_scale().x
+	MWActorAI.movement_flags(n, fx, dead, para, race_weight(f))
 	n.levitate_speed = fly_speed(f, lev, fx) * werewolf_run_mult(f, n) / MWCoords.UNITS_PER_METER if n.levitate else 0.0
-	n.slow_fall = 1.0 - clampf(float(fx.get(str(FX_SLOW_FALL), 0.0)) * 0.005, 0.0, 1.0)
-	n.water_walk = float(fx.get(str(FX_WATER_WALKING), 0.0)) > 0.0 and bool(n.get("collide"))
 	# Światło (Animation::setLightEffect): 1 pkt = 1 stopa promienia (22 j.), zasięg × 3, tylko światło otoczenia
 	_light_effect(n, 0.0 if dead else float(fx.get(str(FX_LIGHT), 0.0)))
 	# Widzenie w ciemności gracza (setNightEyeFactor)
@@ -2326,11 +2278,13 @@ const CONSTANT_TICK := [14, 15, 16, 23, 24, 25, 27, 75, 76, 77, 135]
 func needs_tick(f: Dictionary) -> bool:
 	if not f.is_empty() and f.kind != "player":
 		effects(f)
-		var m = _fx_memo.get(String(f.get("sid", "")))
-		var st = main.state.actors.get(f.get("sid"))
+		var sid := String(f.get("sid", ""))
+		var tick := fx_cache.flag(sid, FLAG_TICK)
+		var store := fx_cache.flag(sid, FLAG_STORE)
+		var st = main.state.actors.get(sid)
 		var ss = st.get("spell_store") if st != null else null
-		if m != null and m[2] != null and m[3] != null and (ss == null or ss.is_empty()):
-			return bool(m[2]) or bool(m[3])
+		if tick >= 0 and store >= 0 and (ss == null or ss.is_empty()):
+			return tick == 1 or store == 1
 	return has_constant_tick(f) or has_spell_store(f)
 
 func has_constant_tick(f: Dictionary) -> bool:
@@ -2339,12 +2293,11 @@ func has_constant_tick(f: Dictionary) -> bool:
 	# wynik zależy od tych samych wejść co mapa efektów – zapamiętany przy jej wpisie
 	var sid := String(f.get("sid", ""))
 	effects(f)
-	var m = _fx_memo.get(sid)
-	if m is Array and m[2] != null:
-		return bool(m[2])
+	var known := fx_cache.flag(sid, FLAG_TICK)
+	if known >= 0:
+		return known == 1
 	var r := _has_constant_tick_impl(f)
-	if m is Array:
-		m[2] = r
+	fx_cache.set_flag(sid, FLAG_TICK, r)
 	return r
 
 func _has_constant_tick_impl(f: Dictionary) -> bool:

@@ -86,7 +86,7 @@ func _run() -> void:
 	for i in 30:
 		same = same and ai.awareness(main.player, v) == first
 	check(same and ai.awareness_roll(v) == roll0, "rzut spostrzegawczości trzymany (rzut %d)" % roll0)
-	ai._update_awareness(v, 5.0)
+	ai.native.update_awareness(v, 5.0)
 	check(int(ai._aw[String(v.get_meta("mw_sid"))].roll) == -1, "po 5 s rzut losowany od nowa")
 	main.player.want_sneak = false
 	# getHitChance: unik ofiary (tu Schronienie 50) pomijany przy paraliżu ofiary
@@ -131,7 +131,7 @@ func _run() -> void:
 	ai.start_combat(g, main.player)
 	await _frames(60)
 	# FleeState_Idle: aktor rusza dopiero, gdy wróg może go dosięgnąć (getMaxAttackDistance gracza bez broni – 128 j.)
-	check(bool(ai._rt(g).get("flee", false)) and ai.mw_pos(g).distance_to(ai.mw_pos(main.player)) < 230.0, "Flee 100 – ucieczka, poza zasięgiem wroga czeka")
+	check(ai._rt(g).flee and ai.mw_pos(g).distance_to(ai.mw_pos(main.player)) < 230.0, "Flee 100 – ucieczka, poza zasięgiem wroga czeka")
 	_near(main, g, 100.0)
 	await _frames(2)
 	var d0: float = ai.mw_pos(g).distance_to(ai.mw_pos(main.player))

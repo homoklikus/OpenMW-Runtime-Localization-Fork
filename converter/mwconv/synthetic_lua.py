@@ -308,6 +308,7 @@ def write_luacmp(data_dir: Path, default_gmsts: Path) -> Path:
                       "if ( done == 0 )\r\nset done to 1\r\n\"mwg_cmp_door\"->StartScript mwg_cmp_target\r\nendif\r\n"))
     recs.append(_scpt("mwg_cmp_target", "y", "set y to 2\r\n"))
     recs.append(W.record("SSCR", [W.sub("DATA", b"987655"), W.sub("NAME", W.zs("mwg_cmp_starter"))]))
+    recs += _luacmp_dialogue()
     # core.dialogue (blok D): wszystkie typy DIAL, pola filtrów INFO, warunki (funkcje, zmienne, FLTV), zadania
     recs += [
         W.dial("Zeta Topic", 0),
@@ -349,6 +350,71 @@ def write_luacmp(data_dir: Path, default_gmsts: Path) -> Path:
     esm = data_dir / "mwg_luacmp.esm"
     esm.write_bytes(W.header([], len(recs), desc="synthetic Lua comparison", is_master=True) + b"".join(recs))
     return esm
+
+
+DLG_NPC = "mwg_cmp_talker"
+
+
+def _luacmp_dialogue() -> list:
+    """Etap 12 (przypadek dialogue): rozmówca z rozbudowanym zadaniem – powitania wg stanu zadania, pytania z wynikami
+    skryptów (dziennik, przedmioty, frakcja, zmienne lokalne i globalne, tematy), odmowa z postawy i odmowa usługi."""
+    from .synthetic_actor import _aidt
+    n = DLG_NPC
+    src = "Begin mwg_cmp_talker_s\r\nshort helped\r\nshort seen\r\nset seen to 1\r\nEnd mwg_cmp_talker_s\r\n"
+    var = b"helped\0seen\0"
+    recs = [W.record("GLOB", [W.sub("NAME", W.zs("mwg_dg")), W.sub("FNAM", b"s"), W.sub("FLTV", struct.pack("<f", 0.0))]),
+            W.record("SCPT", [W.sub("SCHD", W.zs("mwg_cmp_talker_s").ljust(32, b"\0") + struct.pack("<5i", 2, 0, 0, 0, len(var))),
+                              W.sub("SCVR", var), W.sub("SCTX", src.encode("cp1252"))]),
+            _npc(n, False, START_INVENTORY, faction="Morag Tong", rank=3, script="mwg_cmp_talker_s",
+                 ai=[_aidt(hello=0, fight=0, flee=0, alarm=0)], cls="mwg_cmp_trader"),
+            # usługi NPC z automatycznymi statystykami pochodzą z klasy (handel ubraniami)
+            W.record("CLAS", [W.sub("NAME", W.zs("mwg_cmp_trader")), W.sub("FNAM", W.zs("Trader")),
+                              W.sub("CLDT", struct.pack("<15i", 0, 1, 0, *range(10), 0, 0x08))])]
+    q = "mwg_dq"
+    recs += [
+        W.dial("Greeting 1", 2),
+        W.info("dg1", "", "dg2", "All is done. We may speak of the epilogue.", typ=2, actor=n, conditions=[("04JX3" + q, 100)]),
+        W.info("dg2", "dg1", "dg3", "You carry the letter, I see. Ask about the errand.", typ=2, actor=n,
+               conditions=[("04JX3" + q, 20), ("15IX3misc_soulgem_synth", 1)]),
+        W.info("dg3", "dg2", "dg4", "Hello again, member.", typ=2, actor=n, conditions=[("01630", 1)], pcfaction="Morag Tong", pcrank=0),
+        W.info("dg4", "dg3", "dg5", "Hello again.", typ=2, actor=n, conditions=[("01630", 1)]),
+        W.info("dg5", "dg4", "", "First meeting. There is an errand, a trust and a rumour.", typ=2, actor=n,
+               result="Journal %s 1\nset mwg_dg to mwg_dg + 1" % q),
+        W.dial("a rumour", 0),
+        W.info("dr1", "", "dr2", "The global is set. The rumour is true.", actor=n, conditions=[("02sX3mwg_dg", 2)]),
+        W.info("dr2", "dr1", "", "Nobody knows.", actor=n, result="set mwg_dg to 2"),
+        W.dial("a trust", 0),
+        W.info("dt1", "", "", "You have my trust.", actor=n, disposition=95),
+        W.dial("Info Refusal", 0),
+        W.info("dx1", "", "", "I will not speak of that.", actor=n),
+        W.dial("an epilogue", 0),
+        W.info("de1", "", "", "The end.", actor=n, conditions=[("04JX3" + q, 100)], result="Journal mwg_dq2 5\nGoodbye"),
+        W.dial("errand", 0),
+        W.info("dn1", "", "dn2", "Thank you for the errand. Speak of an epilogue.", actor=n,
+               conditions=[("04JX3" + q, 20), ("15IX3misc_soulgem_synth", 1)],
+               result="Journal %s 100\nPlayer->RemoveItem misc_soulgem_synth 1\nPlayer->AddItem gold_001 250\n"
+                      "PCJoinFaction \"Morag Tong\"\nPCRaiseRank \"Morag Tong\"\nModPCFacRep 7 \"Morag Tong\"\nModDisposition 50\nset helped to 2" % q),
+        W.info("dn2", "dn1", "dn3", "Good. Take it.", actor=n, conditions=[("01500", 1)],
+               result="Journal %s 20\nPlayer->AddItem misc_soulgem_synth 1\nset helped to 1" % q),
+        W.info("dn3", "dn2", "dn4", "A pity. Think again: yes or no?", actor=n, conditions=[("01500", 2)],
+               result="Journal %s 10\nChoice \"Fine\" 1 \"Never\" 3" % q),
+        W.info("dn4", "dn3", "dn5", "Then go away.", actor=n, conditions=[("01500", 3)], result="Journal %s 15\nGoodbye" % q),
+        W.info("dn5", "dn4", "dn6", "We already spoke of it.", actor=n, conditions=[("03sX3helped", 1)]),
+        W.info("dn6", "dn5", "", "Will you run it?", actor=n, result="Choice \"Yes\" 1 \"No\" 2"),
+        W.dial("Service Refusal", 0),
+        W.info("ds1", "", "", "No barter for you.", actor=n, disposition=0, conditions=[("01500", 1), ("14JX4" + q, 100)]),
+        W.dial(q, 4),
+        W.info("dq0", "", "dq1", "The Errand", typ=4, quest="name"),
+        W.info("dq1", "dq0", "dq10", "Met.", typ=4, disposition=1),
+        W.info("dq10", "dq1", "dq15", "Refused once.", typ=4, disposition=10),
+        W.info("dq15", "dq10", "dq20", "Refused for good.", typ=4, disposition=15),
+        W.info("dq20", "dq15", "dq100", "Took %PCName's letter.", typ=4, disposition=20),
+        W.info("dq100", "dq20", "", "Finished.", typ=4, disposition=100, quest="finished"),
+        W.dial("mwg_dq2", 4),
+        W.info("d2n", "", "d2a", "The Epilogue", typ=4, quest="name"),
+        W.info("d2a", "d2n", "", "It began.", typ=4, disposition=5),
+    ]
+    return recs
 
 
 # Etap 11B: zasoby testowe porównań okien i dźwięku modów (PCP, mwui) – własne, generowane (bez plików gry).

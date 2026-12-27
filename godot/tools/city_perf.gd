@@ -41,12 +41,21 @@ func _visit(line: String, _secs: float) -> Dictionary:
 	var c0 := _cpu(mainp)
 	var a0 := _cpu_all()
 	var last := t0
+	# --gpu=1: czas karty i wątku rysującego (pomiar widoku Godota)
+	var gpu: bool = str(main.arg("gpu", "0")) != "0"
+	var vp := root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, gpu)
+	var gsum := [0.0, 0.0, 0.0]
 	var secs := float(main.arg("measure", "20"))
 	while last - t0 < secs * 1e6:
 		await process_frame
 		var now := Time.get_ticks_usec()
 		fr.append((now - last) / 1000.0)
 		last = now
+		if gpu:
+			gsum[0] += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+			gsum[1] += RenderingServer.viewport_get_measured_render_time_cpu(vp)
+			gsum[2] += RenderingServer.get_frame_setup_time_cpu()
 	var n := fr.size()
 	var c1 := _cpu(mainp)
 	var a1 := _cpu_all()
@@ -55,5 +64,10 @@ func _visit(line: String, _secs: float) -> Dictionary:
 		"p25": snappedf(fr[n / 4], 0.01), "p50": snappedf(fr[n / 2], 0.01), "p95": snappedf(fr[int(n * 0.95)], 0.01), "p99": snappedf(fr[int(n * 0.99)], 0.01),
 		"main_cpu_ms": snappedf((c1 - c0) / n, 0.01), "all_cpu_ms": snappedf((a1 - a0) / n, 0.01),
 		"draws": r.get("draws", 0), "mem_mb": r.get("mem_mb", 0), "vram_mb": r.get("vram_mb", 0)}
+	if gpu:
+		out["gpu_ms"] = snappedf(gsum[0] / n, 0.01)
+		out["render_cpu_ms"] = snappedf(gsum[1] / n, 0.01)
+		out["setup_cpu_ms"] = snappedf(gsum[2] / n, 0.01)
+		RenderingServer.viewport_set_measure_render_time(vp, false)
 	print("MWGODOT_CITY ", JSON.stringify(out))
 	return r

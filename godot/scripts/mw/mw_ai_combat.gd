@@ -2,7 +2,7 @@ extends RefCounted
 ## AiCombat: wybór akcji i walka aktora sterowanego przez AI (OpenMW: mwmechanics/aicombat.cpp, aicombataction.cpp,
 ## spellpriority.cpp, weaponpriority.cpp). Akcja: {"kind": "melee"|"ranged"|"spell"|"enchant"|"potion"|"flee",
 ## "spell", "item", "weapon" (opis broni), "ranged" (isRanged – cofanie i celowanie z wyprzedzeniem), "range", "cooldown"}.
-## Stan (AiCombatStorage) – w słowniku aktora ai._rt(n). Położenia i odległości w jednostkach Morrowinda.
+## Stan (AiCombatStorage) – w MWActorRt (ai._rt(n)). Położenia i odległości w jednostkach Morrowinda.
 
 const UNITS := MWCoords.UNITS_PER_METER
 const RT_SELF := 0
@@ -699,7 +699,7 @@ func can_fight(n: Node3D, target: Node3D, f: Dictionary, ef: Dictionary) -> bool
 # --- przebieg walki (AiCombat::execute) --------------------------------------------------------------------------
 
 ## Klatka pakietu walki; → true, gdy pakiet się kończy.
-func execute(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react: bool) -> bool:
+func execute(n: CharacterBody3D, r: MWActorRt, p: Dictionary, dt: float, react: bool) -> bool:
 	var cb = main.combat
 	var target: Node3D = ai._target_of(p)
 	if target == null or target == n or not is_instance_valid(target) or not target.is_inside_tree():
@@ -713,22 +713,22 @@ func execute(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react:
 		r.flee_state = FLEE_IDLE                 # Class::isMobile – stworzenia nieruchome nic nie robią
 		r.flee = false
 		return false
-	r.busy = maxf(0.0, float(r.get("busy", 0.0)) - dt)
+	r.busy = maxf(0.0, r.busy - dt)
 	if cb.knocked_down(f):                       # czas powalenia – main._update_knockdown
 		ai._stop(n)
 		return false
-	var act: Dictionary = r.get("action", {}) if r.get("action") is Dictionary else {}
-	if int(r.get("flee_state", FLEE_NONE)) == FLEE_NONE:
+	var act: Dictionary = r.action if r.action is Dictionary else {}
+	if r.flee_state == FLEE_NONE:
 		var rotating := false
 		var yaw := n.rotation.y
 		if not act.is_empty():
 			_update_los(n, target, r, dt)
-			if ai.path_to(n, r.custom_dest if r.get("custom_dest") is Vector3 else _pos(target), dt,
-					float(r.get("range", 0.0)) if bool(r.get("los", false)) and not r.get("custom_dest") is Vector3 else 0.0, true):
+			if ai.path_to(n, r.custom_dest if r.custom_dest is Vector3 else _pos(target), dt,
+					r.range if r.los and not r.custom_dest is Vector3 else 0.0, true):
 				r.ready = true
 			_approach(n, target, r, act)
 		_update_combat_move(r, dt)
-		if bool(r.get("ready", false)) and not act.is_empty():
+		if r.ready and not act.is_empty():
 			# rotateActorOnAxis zeruje mRotation ustawione przez pathTo: w gotowości liczy się tylko obrót bojowy.
 			# Oba naraz ciągnęły aktora w dwie strony (ścieżka i cel) – strażnik stał przy wrogu i nie atakował
 			n.rotation.y = yaw
@@ -738,42 +738,42 @@ func execute(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react:
 			return false
 	else:
 		_update_fleeing(n, target, r, dt)
-	r.cooldown = float(r.get("cooldown", 0.0)) - dt
+	r.cooldown = r.cooldown - dt
 	if not react:
 		return false
 	return _attack(n, target, f, tf, r)
 
 ## Broń albo czar w ręku przez całą walkę (CharacterController: DrawState).
-func _draw(n: Node, f: Dictionary, r: Dictionary) -> void:
+func _draw(n: Node, f: Dictionary, r: MWActorRt) -> void:
 	if not main.has_method("npc_weapon_anim"):
 		return
-	var act: Dictionary = r.get("action", {}) if r.get("action") is Dictionary else {}
+	var act: Dictionary = r.action if r.action is Dictionary else {}
 	if String(act.get("kind", "")) in ["spell", "enchant"] or (n.has_meta("mw_weapon_anim") and int(n.get_meta("mw_weapon_anim").state) == 7):
 		main.npc_weapon_anim(n, -2)
 	else:
 		var w: Dictionary = main.combat.weapon(f)
 		main.npc_weapon_anim(n, int(w.rec.get("weapon_type", -3)) if not w.is_empty() else -3)
 
-func _update_los(n: Node3D, target: Node3D, r: Dictionary, dt: float) -> void:
-	if float(r.get("los_t", 0.0)) <= 0.0:
+func _update_los(n: Node3D, target: Node3D, r: MWActorRt, dt: float) -> void:
+	if r.los_t <= 0.0:
 		r.los = ai._los(n, target)
 		r.los_t = 0.5
 	else:
 		r.los_t = float(r.los_t) - dt
 
-func _update_combat_move(r: Dictionary, dt: float) -> void:
-	if bool(r.get("cmove", false)):
+func _update_combat_move(r: MWActorRt, dt: float) -> void:
+	if r.cmove:
 		r.cmove_t = float(r.cmove_t) - dt
 		if float(r.cmove_t) <= 0.0:
 			r.cmove = false
-			r.mv = Vector2(0.0, float((r.get("mv", Vector2.ZERO) as Vector2).y))
+			r.mv = Vector2(0.0, float(r.mv.y))
 
 ## updateActorsMovement: ruch bojowy (krok w bok, cofanie) względem kierunku celowania i obrót; → mRotateMove. OpenMW
 ## obraca oś Z, potem X, a drugie wywołanie rotateActorOnAxis nadpisuje mRotateMove – atak czeka więc tylko na
 ## pochylenie (oś X), nie na dokładne ustawienie się przodem do celu.
-func _movement(n: CharacterBody3D, r: Dictionary, dt: float, act: Dictionary) -> bool:
-	var aim: Vector3 = r.get("aim", Vector3.ZERO)
-	var mv: Vector2 = r.get("mv", Vector2.ZERO)
+func _movement(n: CharacterBody3D, r: MWActorRt, dt: float, act: Dictionary) -> bool:
+	var aim: Vector3 = r.aim
+	var mv: Vector2 = r.mv
 	if aim == Vector3.ZERO:
 		return false
 	var want := atan2(aim.x, aim.y)
@@ -789,14 +789,14 @@ func _movement(n: CharacterBody3D, r: Dictionary, dt: float, act: Dictionary) ->
 	var eps := deg_to_rad(0.5 if bool(act.get("ranged", false)) else 3.0)
 	ai._pitch_to(n, at, dt)
 	ai._turn_to(n, at, dt, eps)
-	var diff := asin(clampf(aim.normalized().z, -1.0, 1.0)) - float(r.get("aim_pitch", 0.0))
+	var diff := asin(clampf(aim.normalized().z, -1.0, 1.0)) - r.aim_pitch
 	if absf(diff) < eps:
 		return false
-	r.aim_pitch = float(r.get("aim_pitch", 0.0)) + clampf(diff, -ai.turn_step(n, diff, dt), ai.turn_step(n, diff, dt))
+	r.aim_pitch = r.aim_pitch + clampf(diff, -ai.turn_step(n, diff, dt), ai.turn_step(n, diff, dt))
 	return true
 
-func _ready_to_prepare(n: Node, r: Dictionary) -> bool:
-	if bool(main.combat._actor_state({"sid": String(n.get_meta("mw_sid", ""))}).get("hit_recovery", false)) or float(r.get("busy", 0.0)) > 0.0:
+func _ready_to_prepare(n: Node, r: MWActorRt) -> bool:
+	if bool(main.combat._actor_state({"sid": String(n.get_meta("mw_sid", ""))}).get("hit_recovery", false)) or r.busy > 0.0:
 		return false
 	if n.has_meta("mw_weapon_anim") and (int(n.get_meta("mw_weapon_anim").state) > 2 or bool(n.get_meta("mw_attack", false))):
 		return false                             # ≤ EQUIPPED
@@ -804,7 +804,7 @@ func _ready_to_prepare(n: Node, r: Dictionary) -> bool:
 		return not main.creature_attacking(n)
 	return true
 
-func _attack(n: CharacterBody3D, target: Node3D, f: Dictionary, tf: Dictionary, r: Dictionary) -> bool:
+func _attack(n: CharacterBody3D, target: Node3D, f: Dictionary, tf: Dictionary, r: MWActorRt) -> bool:
 	if _helpless(f):
 		return false
 	var force_flee := false
@@ -825,28 +825,28 @@ func _attack(n: CharacterBody3D, target: Node3D, f: Dictionary, tf: Dictionary, 
 		r.action = {"kind": "flee", "range": 0.0, "cooldown": 3.0, "ranged": false}
 		r.cooldown = 3.0
 	else:
-		if float(r.get("cooldown", 0.0)) > 0.0:
+		if r.cooldown > 0.0:
 			return false
 		if _ready_to_prepare(n, r):
 			r.action = choose(n, target)
 			_prepare(n, f, r.action)
 			r.cooldown = float(r.action.cooldown)
-	var act: Dictionary = r.get("action", {}) if r.get("action") is Dictionary else {}
+	var act: Dictionary = r.action if r.action is Dictionary else {}
 	if act.is_empty():
 		return false
 	var fleeing: bool = act.kind == "flee"
-	if (int(r.get("flee_state", FLEE_NONE)) != FLEE_NONE) != fleeing:
+	if (r.flee_state != FLEE_NONE) != fleeing:
 		r.mv = Vector2.ZERO
 		r.flee_state = FLEE_IDLE if fleeing else FLEE_NONE
 		r.flee = fleeing
 		if fleeing:
-			ai.reset_path(r)
+			r.reset_path()
 			if main.dialogue != null:
 				main.dialogue.say_voice(n, "flee")
 			return false
 	r.range = float(act.range)
 	var dist := _distance(n, target)
-	r.ready = not fleeing and act.kind != "potion" and dist <= float(act.range) and bool(r.get("los", false))
+	r.ready = not fleeing and act.kind != "potion" and dist <= float(act.range) and r.los
 	r.aim = _aim(n, target, act)
 	if bool(r.ready):
 		_start_combat_move(n, target, f, tf, r, act, dist)
@@ -859,17 +859,17 @@ func _attack(n: CharacterBody3D, target: Node3D, f: Dictionary, tf: Dictionary, 
 
 ## Koniec AiCombat::attack: bez drogi do celu – próba dojścia do punktu na odcinku do celu (rzut po siatce), z którego
 ## cel jest w zasięgu; gdy i tam nie ma drogi – ucieczka.
-func _check_path(n: Node3D, target: Node3D, r: Dictionary, act: Dictionary) -> void:
+func _check_path(n: Node3D, target: Node3D, r: MWActorRt, act: Dictionary) -> void:
 	var goal := _pos(target)
-	var custom = r.get("custom_dest")
-	if not ((not bool(r.ready) and not bool(r.get("path_built", false)) and not bool(r.get("shortcut", false)))
+	var custom = r.custom_dest
+	if not ((not bool(r.ready) and not r.path_built and not r.shortcut)
 			or (custom is Vector3 and (custom as Vector3).distance_to(goal) > float(act.range))):
 		return
 	var here := _pos(n)
 	var key: String = ai.cell_key_at(here)
 	ai.build_path_for(r, here, goal, key, n)
 	if bool(r.path_built):
-		r.erase("custom_dest")
+		r.custom_dest = null
 		return
 	var nm = main.get("navmesh")
 	if nm != null:
@@ -883,17 +883,17 @@ func _check_path(n: Node3D, target: Node3D, r: Dictionary, act: Dictionary) -> v
 				if bool(r.path_built):
 					r.custom_dest = MWCoords.godot_to_mw(hit)
 					return
-	r.erase("custom_dest")
+	r.custom_dest = null
 	_stop_attack(n, r)
 	r.action = {"kind": "flee", "range": 0.0, "cooldown": 3.0, "ranged": false}
 	r.cooldown = 3.0
 	r.flee_state = FLEE_IDLE
 	r.flee = true
-	ai.reset_path(r)
+	r.reset_path()
 	if main.dialogue != null:
 		main.dialogue.say_voice(n, "flee")
 
-func _stop_attack(n: Node, r: Dictionary) -> void:
+func _stop_attack(n: Node, r: MWActorRt) -> void:
 	r.mv = Vector2.ZERO
 	r.ready = false
 	n.set_meta("mw_attack", false)
@@ -911,8 +911,8 @@ const APPROACH_DIST := 64.0
 
 ## AiCombat 0.52 (mShouldApproach): w zasięgu broni białej, ale dalej niż 64 j. od celu – aktor idzie dalej do przodu,
 ## bez kroków w bok; wróg wychodzi z zasięgu – podejście od nowa (_attack).
-func _approach(n: Node3D, target: Node3D, r: Dictionary, act: Dictionary) -> void:
-	if bool(act.get("ranged", false)) or not bool(r.get("approach", true)) or not bool(r.get("ready", false)):
+func _approach(n: Node3D, target: Node3D, r: MWActorRt, act: Dictionary) -> void:
+	if bool(act.get("ranged", false)) or not r.approach or not r.ready:
 		return
 	if _distance(n, target) > APPROACH_DIST:
 		r.cmove = false
@@ -920,17 +920,17 @@ func _approach(n: Node3D, target: Node3D, r: Dictionary, act: Dictionary) -> voi
 		r.mv = Vector2(0.0, 1.0)
 	else:
 		r.approach = false
-		r.mv = Vector2((r.get("mv", Vector2.ZERO) as Vector2).x, 0.0)
+		r.mv = Vector2(r.mv.x, 0.0)
 
 ## startCombatMove: unik w bok (dwunożni, walka wręcz) i cofanie się przed wrogiem w walce na odległość.
-func _start_combat_move(n: CharacterBody3D, target: Node3D, f: Dictionary, tf: Dictionary, r: Dictionary, act: Dictionary, dist: float) -> void:
+func _start_combat_move(n: CharacterBody3D, target: Node3D, f: Dictionary, tf: Dictionary, r: MWActorRt, act: Dictionary, dist: float) -> void:
 	var tw: Dictionary = main.combat.weapon(tf) if _has_inventory(tf) and _draw_state(tf) == 1 else {}
 	var t_ranged := false
 	var t_range := _g("fHandToHandReach", 1.0) * _g("fCombatDistance", 128.0)
 	if not tw.is_empty():
 		t_ranged = _weapon_class(int(tw.rec.get("weapon_type", 0))) != "melee"
 		t_range = _g("fProjectileMaxSpeed", 3000.0) if t_ranged else float(tw.rec.get("reach", 1.0)) * _g("fCombatDistance", 128.0)
-	var mv: Vector2 = r.get("mv", Vector2.ZERO)
+	var mv: Vector2 = r.mv
 	var distant := bool(act.get("ranged", false))
 	if mv.x != 0.0:
 		r.cmove_t = 0.1 + 0.1 * ai.rng.randf()
@@ -970,7 +970,7 @@ func _shout(n: Node3D) -> void:
 		main.dialogue.say_voice(n, "attack")
 
 ## startAttackIfReady: atak, gdy broń albo czar w gotowości i minął odstęp (fCombatDelayNPC/Creature + 0,01 × los).
-func _start_attack(n: CharacterBody3D, target: Node3D, f: Dictionary, tf: Dictionary, r: Dictionary, act: Dictionary) -> void:
+func _start_attack(n: CharacterBody3D, target: Node3D, f: Dictionary, tf: Dictionary, r: MWActorRt, act: Dictionary) -> void:
 	if not _ready_to_prepare(n, r):
 		return
 	var wa = null
@@ -982,7 +982,7 @@ func _start_attack(n: CharacterBody3D, target: Node3D, f: Dictionary, tf: Dictio
 		return                                   # readyToStartAttack: UpperBodyState::WeaponEquipped
 	if wa == null and n.has_meta("mw_weapon_anim") and int(n.get_meta("mw_weapon_anim").state) != 0:
 		return                                   # stworzenie kończy postawę czaru
-	if float(r.get("atk_cd", 0.0)) > 0.0:
+	if r.atk_cd > 0.0:
 		r.atk_cd = float(r.atk_cd) - REACTION
 		return
 	var strength: float = ai.rng.randf()
@@ -1025,7 +1025,7 @@ func _start_attack(n: CharacterBody3D, target: Node3D, f: Dictionary, tf: Dictio
 ## Kierunek, w który celuje aktor w walce na odległość (układ Godota) albo zero poza taką akcją.
 func aim_dir(n: Node) -> Vector3:
 	var r = ai.rt.get(String(n.get_meta("mw_sid", "")))
-	if not r is Dictionary or not r.get("aim") is Vector3 or not r.get("action") is Dictionary \
+	if not r is Dictionary or not r.aim is Vector3 or not r.action is Dictionary \
 			or not String(r.action.get("kind", "")) in ["spell", "enchant", "ranged"] or r.aim == Vector3.ZERO:
 		return Vector3.ZERO
 	return _godot_dir(r.aim)
@@ -1034,7 +1034,7 @@ static func _godot_dir(mw: Vector3) -> Vector3:
 	return Vector3(mw.x, mw.z, -mw.y).normalized()
 
 ## Czar (CharacterController → World::startSpellCast, castSpell na kluczu „<zasięg> release”).
-func _start_cast(n: Node3D, target: Node3D, f: Dictionary, tf: Dictionary, r: Dictionary, act: Dictionary, effs: Array, wa) -> void:
+func _start_cast(n: Node3D, target: Node3D, f: Dictionary, tf: Dictionary, r: MWActorRt, act: Dictionary, effs: Array, wa) -> void:
 	var cst: int = main.spell_cast_state(f, String(act.spell)) if main.has_method("spell_cast_state") else 0
 	if cst == 2:
 		return                                   # moc już użyta – bez animacji
@@ -1065,19 +1065,19 @@ func _touched(n: Node3D, target: Node3D, tf: Dictionary, effs: Array) -> Diction
 			return tf if _distance(n, target) < _g("fCombatDistance", 128.0) else {}
 	return {}
 
-func _use_item(n: Node3D, target: Node3D, f: Dictionary, tf: Dictionary, r: Dictionary, act: Dictionary) -> void:
+func _use_item(n: Node3D, target: Node3D, f: Dictionary, tf: Dictionary, r: MWActorRt, act: Dictionary) -> void:
 	var res: Dictionary = main.magic.use_item(f, String(act.item), _touched(n, target, tf, act.get("effects", [])))
 	if bool(res.get("success", false)) and not (res.get("bolt", []) as Array).is_empty() and main.has_method("launch_bolt_from"):
 		main.launch_bolt_from(n, target, f, res.bolt, res.source, {})
 
 ## updateFleeing: bieg do losowego połączonego punktu siatki ścieżek, bez siatki – 1 s prosto od wroga.
-func _update_fleeing(n: CharacterBody3D, target: Node3D, r: Dictionary, dt: float) -> void:
+func _update_fleeing(n: CharacterBody3D, target: Node3D, r: MWActorRt, dt: float) -> void:
 	_update_los(n, target, r, dt)
-	match int(r.get("flee_state", FLEE_NONE)):
+	match r.flee_state:
 		FLEE_IDLE:
 			ai._stop(n)
 			var trigger := max_attack_distance(main.combat.fighter_of(target))
-			if bool(r.get("los", false)) and (trigger >= 1000.0 or _distance(n, target) <= trigger):
+			if r.los and (trigger >= 1000.0 or _distance(n, target) <= trigger):
 				r.flee_state = FLEE_BLIND
 				r.flee_t = 0.0
 				if not ai.is_pure_water_creature(n):
@@ -1091,10 +1091,10 @@ func _update_fleeing(n: CharacterBody3D, target: Node3D, r: Dictionary, dt: floa
 					if not pts.is_empty():
 						r.flee_dest = g.points[pts[ai.rng.randi() % pts.size()]]
 						r.flee_state = FLEE_DEST
-						ai.reset_path(r)
+						r.reset_path()
 		FLEE_BLIND:
-			if float(r.get("flee_t", 0.0)) < 1.0:
-				r.flee_t = float(r.get("flee_t", 0.0)) + dt
+			if r.flee_t < 1.0:
+				r.flee_t = r.flee_t + dt
 				var away := _pos(n) - _pos(target)
 				r.aim = Vector3(away.x, away.y, 0.0)
 				r.mv = Vector2(0.0, 1.0)
@@ -1103,7 +1103,7 @@ func _update_fleeing(n: CharacterBody3D, target: Node3D, r: Dictionary, dt: floa
 				r.mv = Vector2.ZERO
 				r.flee_state = FLEE_IDLE
 		FLEE_DEST:
-			if (_pos(n).distance_to(_pos(target)) > _g("fFleeDistance", 3000.0) and not bool(r.get("los", false))) \
+			if (_pos(n).distance_to(_pos(target)) > _g("fFleeDistance", 3000.0) and not r.los) \
 					or ai.path_to(n, r.flee_dest, dt, ai.DEFAULT_TOLERANCE, true):
 				r.flee_state = FLEE_IDLE
 
@@ -1142,23 +1142,9 @@ func _update_roster() -> void:
 	if fr == _roster_frame:
 		return
 	_roster_frame = fr
-	_escorts.clear()
-	_fighting.clear()
-	for a in ai.actor_nodes():
-		if not is_instance_valid(a):
-			continue
-		var fights := false
-		var leads := false
-		for p in ai.ai_state(a).packages:
-			match String(p.get("type", "")):
-				"combat":
-					fights = true
-				"follow", "escort":
-					leads = true
-		if fights:
-			_fighting.append(a)
-		if leads:
-			_escorts.append(a)
+	var r: Array = ai.native.roster(ai.actor_nodes())
+	_fighting = r[0]
+	_escorts = r[1]
 
 ## getActorsSidingWith(aktor): on sam, towarzysze (Follow/Escort jako bieżący pakiet albo tylko po Wander) i ten,
 ## komu sam towarzyszy; exclude – bez walczących ze sobą.

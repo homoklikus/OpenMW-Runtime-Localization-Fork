@@ -302,6 +302,11 @@ func skill_level_up(actor: String, skill_id: String, source: String) -> void:
 func jail_time_served(actor: String, days: int) -> void:
 	runtime.jail_time_served(actor, days)
 
+## LuaManager::onDialogueResponse: zdarzenie „DialogueResponse” gracza (powitanie, temat, perswazja, odmowa usługi, głos)
+func dialogue_response(sid: String, dial: Dictionary, info: Dictionary) -> void:
+	if enabled:
+		runtime.dialogue_response(_alias(sid), String(dial.get("type", "")), String(dial.get("id", "")), String(info.get("id", "")))
+
 ## LuaManager::actorDied: zdarzenie lokalne „Died”
 func actor_died(sid: String) -> void:
 	if enabled:
@@ -488,8 +493,6 @@ func frame_begin() -> void:
 		_flush_log()
 
 func frame_end(dt: float, paused: bool) -> void:
-	if ext != null and ext.postprocessing != null:
-		ext.postprocessing.update_frame(dt)
 	if not enabled:
 		return
 	if ext != null:
@@ -1541,9 +1544,8 @@ func _create_object(rec_id: String, count: int) -> Variant:
 
 ## api.lua flagsOf: stan aktorów sceny (bez gracza) jednym pytaniem na klatkę.
 func _actor_flags() -> Dictionary:
-	var out := {}
 	if main.ai == null or main.player == null:
-		return out
+		return {}
 	_rebuild_nodes()
 	if _fl_ver != Vector2i(_nodes_version, _active_version) or _fl_alias != placed_alias.size():
 		# lista aktorów sceny raz na jej zmianę, nie co klatkę (w Narsis 230 aktorów wśród tysięcy obiektów)
@@ -1554,27 +1556,7 @@ func _actor_flags() -> Dictionary:
 			var ty = _active[sid]
 			if (ty == "NPC" or ty == "Creature") and is_instance_valid(_nodes.get(sid)) and _nodes[sid] is CharacterBody3D:
 				_fl_list.append([sid, _nodes[sid], placed_alias.get(sid, sid)])
-	var pp: Vector3 = main.player.global_position
-	var pr: float = main.ai.processing_range() / MWCoords.UNITS_PER_METER
-	pr *= pr
-	var acts: Dictionary = main.state.actors
-	var rt: Dictionary = main.ai.rt
-	for e in _fl_list:
-		var n = e[1]
-		if not is_instance_valid(n):
-			continue
-		var b := 32
-		if (n as Node3D).global_position.distance_squared_to(pp) <= pr:
-			# postawa tylko w zasięgu (poza nim skrypty o nią nie pytają); bit 32 – brak, Lua pyta osobno
-			b = 1 | (_npc_stance(n) << 3)
-		var st = acts.get(e[0])
-		if st != null and bool(st.get("dead", false)) and not bool(st.get("death_pending", false)):
-			b |= 2
-		var r = rt.get(e[0])
-		if r != null and bool(r.get("flee", false)):
-			b |= 4
-		out[e[2]] = b
-	return out
+	return main.ai.native.lua_flags(_fl_list)
 
 var _fl_ver := Vector2i(-1, -1)
 var _fl_alias := -1
@@ -1582,12 +1564,7 @@ var _fl_list := []
 
 ## CreatureStats::getDrawState NPC i stworzeń: 0 Nothing, 1 Weapon, 2 Spell.
 func _npc_stance(nd: Node) -> int:
-	# NPC/stworzenie z warstwą broni (MWWeaponAnim – CharacterController): stan dobycia jak getDrawState
-	if nd.has_meta("mw_weapon_anim"):
-		var wa = nd.get_meta("mw_weapon_anim")
-		if int(wa.weapon_type) != -1 and int(wa.state) != 0 and int(wa.state) != 6:   # dobyta (nie NONE/UNEQUIPPING)
-			return 2 if int(wa.weapon_type) == -2 else 1
-	return main.ai.draw_state(nd) if main.ai != null else 0
+	return main.ai.native.stance(nd) if main.ai != null else 0
 
 func _active_actors() -> Array:
 	var out := ["player"]

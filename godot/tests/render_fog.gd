@@ -213,4 +213,8 @@ func _run() -> void:
 	inst.free()
 	check(flags == [true, true, false], "mgła środowiska: wyłączona dla nieprzezroczystych i alfa-testu, zostaje dla przezroczystych %s" % [flags])
 	print("RESULT ", JSON.stringify({"test": "render_fog", "checks": checks, "failures": failures, "report": report}))
+	# koniec jak w grze (main._exit_tree): wątek rysowania nie może wołać efektu, gdy skrypty są już zwalniane
+	comp.compositor_effects = []
+	await process_frame
+	RenderingServer.force_sync()
 	quit(0 if failures.is_empty() else 1)

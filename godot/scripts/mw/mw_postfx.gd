@@ -41,6 +41,9 @@ class Technique:
 	var lights := false
 	var error := ""
 	var valid := false
+	var debug := false             # ShaderManager::Mode::Debug (otwarty panel F2): uniformy statyczne też w bloku – zmiana bez kompilacji
+	func constant(u: Dictionary) -> bool:
+		return bool(u.static) and not debug
 	# zasoby RD (wątek renderowania)
 	var shaders: Array = []        # RID shadera (wierzchołki + fragmenty) na przebieg
 	var pipelines: Array = []      # na przebieg: {format framebuffera → RID potoku}
@@ -256,6 +259,19 @@ static func _value(type: String, v: String) -> Variant:
 		f.append(f[0] if f.size() == 1 else 0.0)
 	return f.slice(0, nn)
 
+## widget_type = choice("Nazwa" = wartość, …) → [[nazwa, wartość]]; błąd – napis (Technique::parseWidgetType).
+static func _choices(type: String, v: String) -> Variant:
+	if v.is_empty():
+		return []
+	var p := v.find("(")
+	if p < 0 or v.substr(0, p).strip_edges() != "choice":
+		return "unrecognized widget type '%s'" % v.substr(0, maxi(p, 0)).strip_edges()
+	var out := []
+	var re := RegEx.create_from_string("\"([^\"]*)\"\\s*=\\s*([A-Za-z0-9_]*\\([^)]*\\)|[^,)]+)")
+	for m in re.search_all(v.substr(p + 1)):
+		out.append([m.get_string(1), _value(type, m.get_string(2))])
+	return out
+
 ## Argumenty nagłówka bloku „(target=x, rt1=y, blend=(add, one, one))” → [[klucz, wartość]].
 static func _header_args(args: String) -> Array:
 	var out := []
@@ -320,8 +336,17 @@ static func parse(name: String, file: String, src: String) -> Technique:
 				val = []
 				for k in size:
 					val.append(dv)
+			var choices: Variant = _choices(ty, String(f.get("widget_type", "")))
+			if choices is String:
+				t.error = choices
+				return t
 			t.uniforms[b.name] = {"type": ty, "default": dv, "value": val, "size": size,
-				"static": size == 0 and String(f.get("static", "true")).to_lower() != "false"}
+				"static": size == 0 and String(f.get("static", "true")).to_lower() != "false",
+				# panel F2 (Fx::Types::UniformBase): zakres, krok, opis i lista wyboru
+				"min": _value(ty, String(f.min)) if f.has("min") else null, "max": _value(ty, String(f.max)) if f.has("max") else null,
+				"step": float(f.get("step", "1.0")), "header": _str(String(f.get("header", ""))),
+				"display_name": _str(String(f.get("display_name", ""))), "description": _str(String(f.get("description", ""))),
+				"choices": choices}
 			t.uniform_order.append(b.name)
 		elif kind == "render_target":
 			if t.targets.has(b.name):
@@ -650,7 +675,7 @@ static func _uniform_glsl(t: Technique) -> String:
 	for n in t.uniform_order:
 		var u: Dictionary = t.uniforms[n]
 		var ty := String(u.type)
-		if bool(u.static):
+		if t.constant(u):
 			consts += "const %s %s = %s;\n" % [ty, n, _glsl_literal(ty, u.value)]
 		elif int(u.size) > 0:
 			block += "\t%s %s[%d];\n" % [ty if ty != "bool" else "int", n, int(u.size)]
@@ -682,7 +707,7 @@ static func _ubo_bytes(t: Technique) -> PackedByteArray:
 	var out := PackedByteArray()
 	for n in t.uniform_order:
 		var u: Dictionary = t.uniforms[n]
-		if bool(u.static):
+		if t.constant(u):
 			continue
 		var ty := String(u.type)
 		var arr := int(u.size) > 0

@@ -374,11 +374,11 @@ func _add_paths() -> void:
 	st.begin(Mesh.PRIMITIVE_LINES)
 	var n := 0
 	for sid in ai.rt:
-		var r: Dictionary = ai.rt[sid]
-		if not bool(r.get("path_built", false)) or (r.get("path", []) as Array).is_empty():
+		var r: MWActorRt = ai.rt[sid]
+		if not r.path_built or r.path.is_empty():
 			continue
-		var start := _mw(r.get("path_start", r.path[0]))
-		var end := _mw(r.dest) if r.dest is Vector3 and r.dest != Vector3.INF else _mw(r.path.back())
+		var start := _mw(r.path_start)
+		var end := _mw(r.dest) if r.dest.is_finite() else _mw(r.path.back())
 		_cylinder_wire(st, start, radius, height, Color8(128, 25, 0, 192))
 		_cylinder_wire(st, end, radius, height, Color8(51, 102, 0, 129))
 		var pts: Array = [start]

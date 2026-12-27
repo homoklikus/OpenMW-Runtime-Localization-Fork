@@ -48,7 +48,7 @@ B = {
     "Shadows/normal offset distance": "shadow_normal_bias Godota", "Shadows/use front face culling": "Godot", "Shadows/compute scene bounds": "Godot",
     "Lua/instruction limit per call": "stały limit równy domyślnemu", "Lua/memory limit": "stały limit równy domyślnemu",
     "Lua/small alloc max size": "stała równa domyślnej", "Lua/gc steps per frame": "stała równa domyślnej",
-    "Lua/lua profiler": "pomiar czasu skryptów przez --perf=1", "Lua/lua num threads": "skrypty w wątku gry (wynik jak przy 0)",
+    "Lua/lua profiler": "pomiar pamięci i czasu skryptów w oknie F10 (zakładka Lua Profiler) i przez --perf=1", "Lua/lua num threads": "skrypty w wątku gry (wynik jak przy 0)",
     "Sound/buffer cache min": "bufory dźwięku Godota", "Sound/buffer cache max": "bufory dźwięku Godota",
     "General/log buffer size": "dziennik Godota", "General/console history buffer size": "stała 4096 bajtów (wartość domyślna)",
     "Shaders/apply lighting to environment maps": "stała wartość domyślna", "Shaders/max lights": "wszystkie światła bez limitu (MWLit)",
@@ -66,7 +66,7 @@ C = {f"Game/{k}": "zmienia rozgrywkę albo opisy" for k in C_GAME}
 C |= {f"GUI/{k}": "kolory i wygląd okien" for k in ["stretch menu background", "color background owned", "color crosshair owned", "color topic enable",
     "color topic specific", "color topic specific over", "color topic specific pressed", "color topic exhausted", "color topic exhausted over",
     "color topic exhausted pressed"]}
-C |= {"Map/global": "okno mapy otwiera się na mapie lokalnej", "GUI/font size": "stały rozmiar 16", "Post Processing/chain": "łańcuch .omwfx ustawiają tylko mody Lua (openmw.postprocessing), nie zapisana lista",
+C |= {"Map/global": "okno mapy otwiera się na mapie lokalnej", "GUI/font size": "stały rozmiar 16",
     "Cells/preload fast travel": "celów podróży nie wczytuje się z wyprzedzeniem",
     "Groundcover/point lighting": "światła punktowe na roślinach",
     "General/texture mag filter": "filtrowanie liniowe", "General/texture min filter": "filtrowanie liniowe", "General/texture mipmap": "wybór mipmap",
@@ -116,14 +116,14 @@ def classify(sec, key, src):
     if sec == "Models":
         return "B", "ścieżki modeli wbudowanych: port używa stałych ścieżek domyślnych (szkielety, animacje, wilkołak, niebo)"
     if sec == "Windows":
-        if key.split()[0] in ("debug", "postprocessor"):
-            return "D", "okno diagnostyczne F10 (dziennik, profiler Lua) i panel shaderów F2 nie istnieją w porcie"
         if re.search(r" maximized [xywh]$", key):
             return "B", "prostokąt maksymalizacji: stały, równy domyślnemu (OpenMW też nie zmienia go w grze)"
         return "A", "położenie i rozmiar, maksymalizacja, przypięcie i ukrycie (MWWindowRect, window_settings.json)"
+    if k == "Post Processing/chain":
+        return "A", "panel shaderów F2 (window_settings.json, `post_processing`)"
     if k == "Camera/first person field of view" and "first_person_fov" in src:
         return "A", "`first_person_fov`"
-    if re.search(rf'(settings|_setting|_opt|opt)\b[^\n]*"{port}"', src):
+    if re.search(rf'(settings|set|_setting|_opt|opt)\b[^\n]*"{port}"', src):
         return "A", f"`{port}`"
     return None, port
 

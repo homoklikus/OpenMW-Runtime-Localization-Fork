@@ -132,6 +132,16 @@ func open(service: String) -> bool:
 	if service in ["spells", "travel", "training", "repair"] and main.get("service_window") != null:
 		main.service_window.open(service, actor)        # SpellBuyingWindow / TravelWindow / TrainingWindow
 		return true
+	if service == "barter" and main.get("menu_mode") != null:
+		open_barter(actor)
+		return true
+	_reset(service)
+	panel.visible = true
+	refresh()
+	panel.position = (get_viewport().get_visible_rect().size - panel.custom_minimum_size) / 2.0
+	return true
+
+func _reset(service: String) -> void:
 	mode = service
 	buy = {}
 	sell = {}
@@ -140,17 +150,15 @@ func open(service: String) -> bool:
 	merchant_filter = ""
 	trade.restock(actor)
 	visible = true
-	if service == "barter" and main.get("menu_mode") != null:
-		# GM_Barter (updateVisible): okno ekwipunku gracza i okno kupca, okno rozmowy ukryte
-		panel.visible = false
-		merchant_grid = null
-		player_grid = null
-		main.menu_mode.open_barter(self)            # GM_Barter nad GM_Dialogue (rozmowa ukryta przez stos trybów)
-		return true
-	panel.visible = true
-	refresh()
-	panel.position = (get_viewport().get_visible_rect().size - panel.custom_minimum_size) / 2.0
-	return true
+
+## GM_Barter (TradeWindow::setPtr, updateVisible): okno ekwipunku gracza i okno kupca, okno rozmowy ukryte przez stos trybów.
+func open_barter(a: Dictionary) -> void:
+	actor = a
+	_reset("barter")
+	panel.visible = false
+	merchant_grid = null
+	player_grid = null
+	main.menu_mode.open_barter(self)
 
 func refresh() -> void:
 	left.clear()

@@ -926,6 +926,10 @@ func start(node: Node) -> bool:
 	if a.rec.is_empty():
 		return false
 	update_globals()
+	if main.get("combat") != null and main.combat != null:
+		var f: Dictionary = main.combat.fighter_of(node)
+		if not f.is_empty() and main.combat.is_dead(f):
+			return false                # rozmowa z martwym (ze skryptu) niedozwolona
 	actor = a
 	_cand.clear()
 	last_topic = ""
@@ -945,6 +949,8 @@ func start(node: Node) -> bool:
 		_npc_state(a)["talked"] = true
 		var info: Dictionary = r[1]
 		_respond("", info_text(gid, info, a))
+		history.back()["margin"] = false
+		notify_lua(a, gid, info)
 		last_topic = gid
 		_run_result(info)
 		add_topics_from_text(String(info.get("text", "")))
@@ -979,10 +985,16 @@ func say_voice(node: Node, topic: String) -> bool:
 		main.subtitle(text, secs if secs > 0.0 else 1.0 + 0.06 * text.length())
 	if not (info.get("result_body", []) as Array).is_empty() and main.scripts.result_ok(info):
 		main.scripts.run_dialogue(info.get("result_body", []), a)
+	notify_lua(a, topic, info)
 	return true
 
 func _respond(title: String, text: String) -> void:
 	history.append({"kind": "response", "title": title, "text": text})
+
+## LuaManager::onDialogueResponse – rekord pytany (nie grupa odmowy) i wybrana odpowiedź.
+func notify_lua(a: Dictionary, dial_id: String, info: Dictionary) -> void:
+	if main.get("lua_host") != null and main.lua_host != null:
+		main.lua_host.dialogue_response(String(a.sid), dialogue(dial_id), info)
 
 func message(text: String) -> void:
 	history.append({"kind": "message", "text": text})
@@ -1064,6 +1076,7 @@ func _execute_topic(t: String) -> void:
 	if dtype == "persuasion":
 		title = gmst_text("s" + String(dialogue(t).get("id", t)).replace(" ", ""), title)
 	_respond(title, info_text(String(r[0]), info, actor))
+	notify_lua(actor, t, info)
 	if dtype == "topic" and String(r[0]) == t:
 		add_topic_entry(t, info, actor)
 	last_topic = t
@@ -1083,6 +1096,7 @@ func answer(n: int) -> void:
 			add_topics_from_text(String(info.get("text", "")))
 			choice = -1
 			_respond("", info_text(String(r[0]), info, actor))
+			notify_lua(actor, last_topic, info)
 			if String(d.get("type", "")) == "topic" and String(r[0]) == last_topic:
 				add_topic_entry(last_topic, info, actor)
 			_run_result(info)

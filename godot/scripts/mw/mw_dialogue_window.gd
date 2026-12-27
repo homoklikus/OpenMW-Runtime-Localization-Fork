@@ -69,6 +69,7 @@ func _ready() -> void:
 	history_label.name = "History"
 	history_label.bbcode_enabled = true
 	history_label.scroll_following = true
+	history_label.meta_underlined = false         # odnośniki tylko kolorem
 	history_label.meta_clicked.connect(_on_meta)
 	history_label.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	hist_box.add_child(history_label)
@@ -123,7 +124,10 @@ func _t(gm: String, fb: String) -> String:
 
 ## Otwiera rozmowę z aktorem (węzeł referencji). false – brak powitania (okno się nie otwiera, jak w OpenMW).
 func open(node: Node) -> bool:
-	if not dialogue.start(node):
+	var before: Array = dialogue.history if visible else []        # tryb otwarty ponownie: historia zostaje (setPtr)
+	var greeted: bool = dialogue.start(node)
+	dialogue.history = before + dialogue.history
+	if not greeted:
 		# brak powitania: towarzysz – od razu okno towarzysza (BM_bear_be_unique), inaczej bez rozmowy
 		if main != null and main.get("menu_mode") != null and node != null:
 			var a: Dictionary = dialogue.make_actor(node)
@@ -208,23 +212,32 @@ func refresh() -> void:
 		cm.dialogue_refreshed(self, bool(get_meta("controller_new_actor", false)), focused_name)
 		remove_meta("controller_new_actor")
 
+## Wpisy historii jak BookTypesetter: przed wpisem (poza powitaniem) i przed odpowiedziami odstęp 9 px, bez pustych wierszy.
 func _render_history() -> void:
-	var out := ""
+	var lines := PackedStringArray()
+	var gap := _section_gap()
 	for h in dialogue.history:
+		var first: bool = lines.is_empty() or not bool(h.get("margin", true))     # powitanie: ResponseCallback(this, false)
 		if h.kind == "message":
-			out += "\n[color=%s]%s[/color]\n" % [NOTIFY, Loc.escape_bbcode(String(h.text))]
+			lines.append(("" if first else gap) + "[color=%s]%s[/color]" % [NOTIFY, Loc.escape_bbcode(String(h.text))])
 			continue
-		if not String(h.title).is_empty():
-			out += "\n[color=%s]%s[/color]\n" % [HEADER, Loc.escape_bbcode(String(h.title))]
-		out += _linkify(String(h.text)) + "\n"
+		var t := String(h.title)
+		if not t.is_empty():
+			t = "[color=%s]%s[/color]\n" % [HEADER, Loc.escape_bbcode(t)]
+		lines.append(("" if first else gap) + t + _linkify(String(h.text)))
 	# controller menus: wybrana odpowiedź w kolorze aktywnego łącza (BookPage::setFocusItem)
 	var ci := 0
 	for c in dialogue.choices:
-		out += "\n[url=choice:%d][color=%s]%s[/color][/url]" % [int(c[1]), _answer_color(ci), Loc.escape_bbcode(String(c[0]))]
+		lines.append((gap if ci == 0 else "") + "[url=choice:%d][color=%s]%s[/color][/url]" % [int(c[1]), _answer_color(ci), Loc.escape_bbcode(String(c[0]))])
 		ci += 1
 	if dialogue.goodbye_flag:
-		out += "\n[url=goodbye][color=%s]%s[/color][/url]" % [_answer_color(ci), Loc.escape_bbcode(_t("sGoodbye", "Goodbye"))]
-	history_label.text = out
+		lines.append((gap if ci == 0 else "") + "[url=goodbye][color=%s]%s[/color][/url]" % [_answer_color(ci), Loc.escape_bbcode(_t("sGoodbye", "Goodbye"))])
+	history_label.text = "\n".join(lines)
+
+func _section_gap() -> String:
+	var fs := history_label.get_theme_font_size("normal_font_size")
+	var lh: float = history_label.get_theme_font("normal_font").get_height(fs)
+	return "[font_size=%d] \n[/font_size]" % maxi(1, int(round(fs * 9.0 * UI.ui_scale() / maxf(lh, 1.0))))
 
 ## Odpowiedzi do wyboru padem (mChoices; „Żegnaj” po zakończeniu rozmowy jako jedyna).
 var controller_choice := -1

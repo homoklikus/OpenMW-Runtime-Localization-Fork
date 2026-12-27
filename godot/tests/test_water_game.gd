@@ -108,7 +108,8 @@ func _run() -> void:
 	# opadnięcie wody pod ziemię → stworzenie wraca na dno, nie wisi
 	main.set_cell_water(key, (ground - 5.0) * MWCoords.UNITS_PER_METER)
 	await _frames(200)
-	check(not c.swimming and c.global_position.y < ground + 0.3, "po opadnięciu wody stworzenie na ziemi (y %.2f, ziemia %.2f)" % [c.global_position.y, ground])
+	var under: float = main.terrain_height_at(c.global_position)      # w walce odpłynęło – teren pod nim, nie pod startem
+	check(not c.swimming and absf(c.global_position.y - under) < 0.3, "po opadnięciu wody stworzenie na ziemi (y %.2f, ziemia %.2f, start %.2f)" % [c.global_position.y, under, ground])
 	# zapis/odczyt
 	var pos_s: Vector3 = c.global_position
 	await _reload(main, "fish2")

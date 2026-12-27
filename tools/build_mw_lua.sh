@@ -1,5 +1,5 @@
 #!/bin/bash
-# Etap 11B: pobranie przypiętych zależności, kompilacja i instalacja GDExtension mw_lua (rdzeń Lua OpenMW 0.51).
+# Etap 11B: pobranie przypiętych zależności, kompilacja i instalacja GDExtension: mw_lua (rdzeń Lua OpenMW 0.52), mw_native i mw_platform.
 #
 #   bash tools/build_mw_lua.sh [--godot ŚCIEŻKA_DO_GODOTA] [--jobs N] [--release] [--fetch-only]
 #
@@ -116,6 +116,7 @@ if [[ ! -d "$TP/godot-cpp/.git" ]]; then
 fi
 git -C "$TP/godot-cpp" checkout -q "$GODOT_CPP_COMMIT"
 check_commit "$TP/godot-cpp" "$GODOT_CPP_COMMIT"
+python3 "$ROOT/tools/patch_godot_cpp.py" "$TP/godot-cpp"
 
 if [[ ! -d "$TP/icu/.git" ]]; then
   log "pobieranie ICU $ICU_TAG (icu4c)"
@@ -176,8 +177,13 @@ fi
 # różniłyby się od OpenMW
 LJ_STRFMT_COMMIT="8358eb0c"
 git -C "$TP/luajit" checkout -q "$LJ_STRFMT_COMMIT" -- src/lj_strfmt_num.c
+# Profiler Lua OpenMW ma hak licznika włączony stale, a CHECKHOOK jest przewidziany na haki zwykle wyłączone („only useful
+# if hooks are *not* set most of the time”, lj_record.c): każdy skompilowany ślad od razu wracał do interpretera i był
+# kompilowany od nowa. Sprawdzana jest więc osobna flaga lj_mwgodot_stop, ustawiana przez strażnika (HangGuard w mw_lua).
 LJ_FLAGS="-fPIC -DLUAJIT_ENABLE_CHECKHOOK"
-LJ_STAMP="$LJ_FLAGS strfmt:$LJ_STRFMT_COMMIT"
+LJ_STAMP="$LJ_FLAGS strfmt:$LJ_STRFMT_COMMIT stop-flag:1"
+python3 "$ROOT/tools/patch_openmw_lua.py" "$TP/openmw"
+python3 "$ROOT/tools/patch_luajit.py" "$TP/luajit/src/lj_record.c"
 if [[ ! -f "$TP/luajit/src/libluajit.a" || "$(cat "$TP/luajit/src/.mwgodot_flags" 2>/dev/null)" != "$LJ_STAMP" ]]; then
   log "budowanie LuaJIT ($LJ_FLAGS)"
   make -C "$TP/luajit" clean >/dev/null
@@ -200,6 +206,12 @@ fi
 # 3. godot-cpp + mw_lua (scons buduje godot-cpp przy pierwszym przebiegu)
 log "budowanie mw_lua ($TARGET)"
 (cd "$ROOT/gdextension_lua" && "${SCONS[@]}" -j"$JOBS" platform=linux target="$TARGET" GODOT_CPP="$TP/godot-cpp" \
+  build_profile="$ROOT/gdextension/build_profile.json")
+
+# 3a. mw_native – natywne moduły gry (nawigacja, ruch i AI aktorów – etap 12, animacje nif, wzorce wersji strumieniowania);
+# gra bez tej biblioteki się nie uruchomi
+log "budowanie mw_native ($TARGET)"
+(cd "$ROOT/gdextension" && "${SCONS[@]}" -j"$JOBS" platform=linux target="$TARGET" GODOT_CPP="$TP/godot-cpp" \
   build_profile="$ROOT/gdextension/build_profile.json")
 
 # 3b. mw_platform – obejścia błędów platformy/silnika (zawieszenie przy zamykaniu, Godot 4.8 Wayland), osobno od Lua
@@ -235,10 +247,13 @@ if [[ -n "$GODOT" ]]; then
   "$GODOT" --headless --path "$ROOT/godot" --import >/dev/null 2>&1 || true
   grep -q "mw_lua.gdextension" "$ROOT/godot/.godot/extension_list.cfg" \
     || { echo "BŁĄD: Godot nie zarejestrował mw_lua.gdextension"; exit 1; }
+  grep -q "mw_native.gdextension" "$ROOT/godot/.godot/extension_list.cfg" \
+    || { echo "BŁĄD: Godot nie zarejestrował mw_native.gdextension"; exit 1; }
   grep -q "mw_platform.gdextension" "$ROOT/godot/.godot/extension_list.cfg" \
     || { echo "BŁĄD: Godot nie zarejestrował mw_platform.gdextension"; exit 1; }
   log "test"
   "$GODOT" --headless --path "$ROOT/godot" -s res://tests/test_lua_runtime.gd 2>&1 | grep -E "RESULT|FAIL"
   "$GODOT" --headless --path "$ROOT/godot" -s res://tests/test_platform.gd 2>&1 | grep -E "RESULT|FAIL"
+  "$GODOT" --headless --path "$ROOT/godot" -s res://tests/test_native_nav.gd 2>&1 | grep -E "RESULT|FAIL"
 fi
-log "gotowe: $(for f in "$ROOT"/godot/bin/libmw_lua.* "$ROOT"/godot/bin/libmw_platform.*; do basename "$f"; done)"
+log "gotowe: $(for f in "$ROOT"/godot/bin/libmw_lua.* "$ROOT"/godot/bin/libmw_native.* "$ROOT"/godot/bin/libmw_platform.*; do basename "$f"; done)"

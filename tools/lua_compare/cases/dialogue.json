@@ -1,0 +1,9 @@
+{
+ "name": "dialogue",
+ "description": "Etap 12: rozmowa z włączonym Lua – powitania, tematy, pytania, odmowa z postawy i usługi, wieloetapowe zadanie (dziennik, przedmioty, frakcja, zmienne), zdarzenia DialogueResponse i UiModeChanged, onQuestUpdate. Klikane jak przez gracza (xdotool na ekranie Xvfb).",
+ "probe": "dialogue_global.lua",
+ "probe_player": "dialogue_player.lua",
+ "builtin": true,
+ "timeout": 150,
+ "log_absent": ["Can't start", "failed. Lua error", "SCRIPT ERROR"]
+}

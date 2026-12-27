@@ -35,28 +35,29 @@ func _run() -> void:
 	await _frames(10)
 	var ai = main.ai
 	# DeviatingPeriodicTimer::update: czeka, dopóki zostało > 0; mija w aktualizacji po zejściu do ≤ 0
-	var r := {"wreact": 0.05}
+	var r := MWActorRt.new()
+	r.wreact = 0.05
 	var seq := []
 	for i in 4:
-		seq.append(ai._reaction_update(r, "wreact", 0.03))
+		seq.append(ai.native.reaction_update(r, 0.03))
 	check(seq == [false, false, true, false], "timer: 0,05 s – czekanie, czekanie, reakcja, nowy okres (%s)" % [seq])
 	var periods := []
 	for i in 200:
 		r.wreact = 0.0
-		ai._reaction_update(r, "wreact", 0.0)
+		ai.native.reaction_update(r, 0.0)
 		periods.append(float(r.wreact))
 	check(periods.min() >= 0.15 and periods.max() <= 0.35, "okres deviate(0,25, 0,1): %.3f…%.3f" % [periods.min(), periods.max()])
 	var neg := 0
 	var lo := 1.0
 	var hi := -1.0
 	for i in 400:
-		var v: float = ai._reaction_initial()
+		var v: float = ai.native.reaction_initial()
 		lo = minf(lo, v)
 		hi = maxf(hi, v)
 		if v <= 0.0:
 			neg += 1
 	check(lo >= -0.1 and hi <= 0.1 and neg > 120 and neg < 280, "opóźnienie początkowe deviate(0, 0,1): %.3f…%.3f, ≤0: %d/400" % [lo, hi, neg])
-	check(ai._rt(_ref(main, "synth_walker")).has("wreact"), "magazyn wędrówki ma własny timer reakcji")
+	check(absf(ai._rt(_ref(main, "synth_walker")).wreact) <= 0.35, "magazyn wędrówki ma własny timer reakcji")
 
 	# wędrowiec podniesiony o 200 j. i „świeży” (bez adjustPosition, bez startu)
 	var w := _ref(main, "synth_walker")
@@ -68,16 +69,16 @@ func _run() -> void:
 	for case in [[-0.01, "przed"], [0.5, "po"]]:
 		main.player.global_position = w.global_position + Vector3(3000.0 / MWCoords.UNITS_PER_METER, 0, 0)
 		var st: Dictionary = ai.ai_state(w)
-		var rt: Dictionary = ai._rt(w)
+		var rt: MWActorRt = ai._rt(w)
 		w.global_position = MWCoords.mw_to_godot(ground + Vector3(0, 0, 200))
 		w.velocity = Vector3.ZERO
 		w.position_adjusted = false
-		w._adjust_wait = 1
+		w.adjust_wait = 1
 		st.erase("start")
 		rt.wreact = float(case[0])
 		var raised: Vector3 = ai.mw_pos(w)
 		# przed adjustPosition (czekanie na kolizje) AI wędrówki nie reaguje – aktor jeszcze „nieaktualizowany”
-		ai._wander(w, rt, st, ai.ai_state(w).packages[0], 0.2, true)
+		ai.native.wander(w, rt, st, ai.ai_state(w).packages[0], 0.2)
 		check(not st.has("start") and is_equal_approx(float(rt.wreact), float(case[0])), "%s: bez reakcji przed postawieniem" % case[1])
 		for i in 30:
 			await physics_frame

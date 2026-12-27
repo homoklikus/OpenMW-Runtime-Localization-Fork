@@ -93,25 +93,24 @@ func _run() -> void:
 		break
 	var r_in: Dictionary = nav.find_path("int:test", Vector3(-500, -500, 0), Vector3(500, 500, 0))
 	_check(String(r_in.status) == "ok", "droga we wnętrzu: %s" % String(r_in.status))
-	var em: RID = nav._map_for("ext:0,0")
+	var em: MWNavMap = nav._map_for("ext:0,0")
 	# gotowa komórka ⇒ mapa zna jej wielokąty (zapytanie nie trafia w pustą mapę po zmianie regionu)
-	var cp0 := MWCoords.godot_to_mw(NavigationServer3D.map_get_closest_point(em, MWCoords.mw_to_godot(Vector3(1000, 1000, 0))))
+	var cp0 := MWCoords.godot_to_mw(em.closest_point(MWCoords.mw_to_godot(Vector3(1000, 1000, 0))))
 	_check(cp0.distance_to(Vector3(1000, 1000, 0)) < 40.0, "has_cell przed synchronizacją mapy: %s" % str(cp0.round()))
 	var r_ext: Dictionary = nav.find_path("ext:0,0", Vector3(1000, 1000, 0), Vector3(6000, 6000, 0))
 	_check(String(r_ext.status) == "ok", "droga w świecie: %s %s" % [String(r_ext.status), str(r_ext.path.slice(-2))])
 
-	# gotowość bez kolejnych zmian mapy: region potwierdzony w pierwszej iteracji, która go zawiera (wielokąt
-	# regionu jest najbliższy punktowi próbnemu) – duża mapa świata synchronizuje się sekundy, a reguła „dwie
-	# iteracje” czekała na zmianę, która mogła nie nadejść (AI w świecie bez siatki, prosto do celu)
+	# gotowość od razu po wypieku: MWNavMap widzi region w tym samym wywołaniu (mapa Godota synchronizowała się w tle,
+	# w świecie zewnętrznym przez sekundy – AI szło wtedy prosto do celu)
 	var solo := _cell("int:solo")
 	_slab(solo, Vector3(0, 0, -8), Vector3(1500, 1500, 16))
 	nav.bake_cell("int:solo", solo)
 	var ok_s: bool = await _wait_baked(["int:solo"])
-	var sm: RID = nav._map_for("int:solo")
-	_check(ok_s and nav.ready_ok.has("int:solo") and NavigationServer3D.map_get_iteration_id(sm) <= int(nav.ready_iter["int:solo"]) + 1,
-		"gotowość regionu w pierwszej iteracji z regionem (iteracja %d, próg %d)" % [NavigationServer3D.map_get_iteration_id(sm), int(nav.ready_iter.get("int:solo", -1))])
+	var sm: MWNavMap = nav._map_for("int:solo")
+	var solo_r: int = nav.regions.get("int:solo", 0)
+	_check(ok_s and sm.has(solo_r) and sm.closest_owner(Vector3.ZERO) == solo_r, "region wypieczonej komórki od razu w mapie (%s)" % [sm.stats()])
 	nav.clear_cell("int:solo")
-	_check(not nav.has_cell("int:solo") and not nav.ready_ok.has("int:solo"), "zwolniona komórka bez gotowości")
+	_check(not nav.has_cell("int:solo") and not sm.has(solo_r), "zwolniona komórka bez gotowości i bez regionu w mapie")
 
 	# promień agenta jak OpenMW (default actor pathfind half extents, Aabb: max(x, y) · √2 = 41,4 j.): szczelina
 	# 90 j. w ścianie jest za wąska (port z promieniem 34,6 j. przeprowadzał NPC tam, gdzie OpenMW obchodzi)
@@ -151,8 +150,8 @@ func _run() -> void:
 			break
 	_check(ok_n, "ponowny wypiek sąsiadów nie zakończony")
 	var deck_pt := Vector3(7200, 2000, 248)
-	var rid: RID = nav.regions["ext:0,0"]
-	var cp := MWCoords.godot_to_mw(NavigationServer3D.region_get_closest_point(rid, MWCoords.mw_to_godot(deck_pt)))
+	var rid: int = nav.regions["ext:0,0"]
+	var cp := MWCoords.godot_to_mw(nav._map_for("ext:0,0").region_closest_point(rid, MWCoords.mw_to_godot(deck_pt)))
 	var on_deck := cp.distance_to(deck_pt) < 40.0
 	_check(on_deck, "siatka 0,0 bez pomostu z komórki 1,0 (geometria sąsiada pominięta): %s" % str(cp.round()))
 
@@ -188,14 +187,14 @@ func _run() -> void:
 	var edge_pt := Vector3(3 * 8192 - 5, 4000, 0)
 	var cpe := Vector3.INF
 	for rr in [nav.regions["ext:2,0"]] + nav.rim_regions.get("ext:2,0", []):
-		var c := MWCoords.godot_to_mw(NavigationServer3D.region_get_closest_point(rr, MWCoords.mw_to_godot(edge_pt)))
+		var c := MWCoords.godot_to_mw(nav._map_for("ext:2,0").region_closest_point(rr, MWCoords.mw_to_godot(edge_pt)))
 		if c.distance_to(edge_pt) < cpe.distance_to(edge_pt):
 			cpe = c
 	_check(Vector2(cpe.x - edge_pt.x, cpe.y - edge_pt.y).length() < 15.0, "siatka komórki sięga jej krawędzi: %s" % str(cpe.round()))
-	# łączenie wolnych krawędzi tylko w regionach brzegowych (O(n²) w Godocie – mapa świata synchronizowała się minutami)
+	# łączenie wolnych krawędzi tylko w regionach brzegowych
 	var rims: Array = nav.rim_regions.get("ext:2,0", [])
-	_check(not rims.is_empty() and rims.all(func(x): return NavigationServer3D.region_get_use_edge_connections(x))
-			and not NavigationServer3D.region_get_use_edge_connections(nav.regions["ext:2,0"]),
+	_check(not rims.is_empty() and rims.all(func(x): return bool(nav._map_for("ext:2,0").info(x).edge_connections))
+			and not bool(nav._map_for("ext:2,0").info(nav.regions["ext:2,0"]).edge_connections),
 		"regiony brzegowe z łączeniem krawędzi, wewnętrzny bez (%d brzegowych)" % rims.size())
 	ca.queue_free()
 	cb.queue_free()
@@ -289,7 +288,7 @@ func _run() -> void:
 		nav.bake_cell("int:cache", cc)
 		await _wait_baked(["int:cache"])
 		nav.finish_merges()
-		hits.append([nav.cache_hits, nav.regions["int:cache"] != RID(), nav._region_info[nav.regions["int:cache"]][0].get_polygon_count() > 0])
+		hits.append([nav.cache_hits, int(nav.regions["int:cache"]) != 0, nav._region_info[nav.regions["int:cache"]][0].get_polygon_count() > 0])
 		nav.clear_cell("int:cache")
 		cc.free()
 	_check(hits.map(func(h): return h[0]) == [0, 1, 1] and hits.all(func(h): return h[1] and h[2]), "pamięć podręczna siatek %s" % [hits])

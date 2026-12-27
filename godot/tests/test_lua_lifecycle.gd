@@ -114,7 +114,9 @@ func _run() -> void:
 	logbuf.clear()
 	main.lua_host.runtime.send_global_event("mwgtest_heavy", {"n": 1000, "rounds": 600})
 	await _frames(3)
-	check(_has_log("instruction count exceeded"), "przekroczenie limitu powyżej 100 mln instrukcji – przerwanie jak w OpenMW")
+	# pętla skompilowana przez LuaJIT: OpenMW liczy instrukcje tylko w interpreterze i takiego wywołania nie przerywa
+	# (sprawdzone w OpenMW 0.52 – tools/lua_compare/cases/heavy_loop.json); skrypt zawieszony przerywa HangGuard (test_lua_api)
+	check(not _has_log("instruction count exceeded") and _logged("heavy").size() == 1, "skompilowana pętla ponad 100 mln instrukcji kończy się jak w OpenMW (%s)" % [_logged("heavy")])
 	check(G("return 1 + 1") == 2, "Lua działa dalej po przerwaniu")
 
 	# --- zmiana komórki: gracz do wnętrza (onInactive obiektów zewnętrza) ---

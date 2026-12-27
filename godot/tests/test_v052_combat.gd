@@ -47,18 +47,23 @@ func _run() -> void:
 
 	# --- podejście: w zasięgu broni, dalej niż 64 j. → do przodu; ≤ 64 j. → koniec; wyjście z zasięgu → od nowa
 	var act := {"kind": "melee", "ranged": false, "range": 128.0}
-	var r := {"ready": true, "approach": true, "mv": Vector2(1.0, 0.0), "cmove": true, "cmove_t": 0.2}
+	var r := MWActorRt.new()
+	r.ready = true
+	r.mv = Vector2(1.0, 0.0)
+	r.cmove = true
+	r.cmove_t = 0.2
 	var hw: float = ai.half_width(g) + ai.half_width(main.player)
 	main.player.global_position = g.global_position + Vector3((hw + 100.0) / u, 0, 0)
 	ca._approach(g, main.player, r, act)
-	check(r.mv == Vector2(0.0, 1.0) and not r.cmove and r.approach, "100 j. od celu – ruch do przodu bez kroku w bok (%s)" % [r])
+	check(r.mv == Vector2(0.0, 1.0) and not r.cmove and r.approach, "100 j. od celu – ruch do przodu bez kroku w bok (%s)" % [r.mv])
 	main.player.global_position = g.global_position + Vector3((hw + 60.0) / u, 0, 0)
 	ca._approach(g, main.player, r, act)
-	check(not r.approach and (r.mv as Vector2).y == 0.0, "60 j. – podejście zakończone (%s)" % [r])
+	check(not r.approach and r.mv.y == 0.0, "60 j. – podejście zakończone (%s)" % [r.mv])
 	main.player.global_position = g.global_position + Vector3((hw + 100.0) / u, 0, 0)
 	ca._approach(g, main.player, r, act)
-	check((r.mv as Vector2).y == 0.0, "po podejściu bez ponownego ruchu, póki cel w zasięgu")
-	r = {"ready": true, "approach": true, "mv": Vector2.ZERO}
+	check(r.mv.y == 0.0, "po podejściu bez ponownego ruchu, póki cel w zasięgu")
+	r = MWActorRt.new()
+	r.ready = true
 	ca._approach(g, main.player, r, {"kind": "ranged", "ranged": true, "range": 3000.0})
 	check(r.mv == Vector2.ZERO, "walka na odległość – bez podejścia")
 
@@ -229,7 +234,7 @@ func _run() -> void:
 		best = minf(best, ca._distance(g, main.player))
 		if best <= 64.0:
 			break
-	check(best <= 64.0, "strażnik podszedł na %.1f j. (%s)" % [best, ai._rt(g)])
+	check(best <= 64.0, "strażnik podszedł na %.1f j. (%s)" % [best, ai._rt(g).path])
 	ai.stop_combat(g)
 	print("RESULT ", JSON.stringify({"checks": checks, "failures": failures, "test": "v052_combat"}))
 	quit(1 if failures.size() > 0 else 0)

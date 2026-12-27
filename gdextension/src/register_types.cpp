@@ -1,4 +1,7 @@
+#include "actor_ai.h"
+#include "script_program.h"
 #include "mw_native.h"
+#include "nav_map.h"
 #include <gdextension_interface.h>
 #include <godot_cpp/core/defs.hpp>
 #include <godot_cpp/godot.hpp>
@@ -8,6 +11,14 @@ using namespace godot;
 void initialize_mw_native(ModuleInitializationLevel p_level) {
     if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE) return;
     GDREGISTER_CLASS(mwgodot::MWNative);
+    GDREGISTER_CLASS(mwgodot::MWActorBody);
+    GDREGISTER_CLASS(mwgodot::MWActorRt);
+    GDREGISTER_CLASS(mwgodot::MWEffectCache);
+    GDREGISTER_CLASS(mwgodot::MWActorAI);
+    GDREGISTER_CLASS(mwgodot::MWScriptProgram);
+    GDREGISTER_CLASS(mwgodot::MWScriptRunner);
+    GDREGISTER_CLASS(mwgodot::MWNavMeshData);
+    GDREGISTER_CLASS(mwgodot::MWNavMap);
 }
 void uninitialize_mw_native(ModuleInitializationLevel) {}
 

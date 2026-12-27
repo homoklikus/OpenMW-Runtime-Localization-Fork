@@ -119,6 +119,7 @@ run_gd test_step_sound.gd
 run_gd test_ai_mechanics.gd
 run_gd test_water_creatures.gd
 run_gd test_swim_exit.gd
+run_gd test_native_nav.gd
 run_gd test_navmesh.gd
 run_gd test_controllers.gd --data="$OUT"
 run_gd test_nif_nodes.gd --data="$OUT"
@@ -184,6 +185,7 @@ step "6d. Aktorzy (NPC z części ciała, skinning, lustro lewej strony, animacj
    --content mwg_synthtown.esm --content mwg_synthtown_patch.esp --content mwg_actors.esp \
    --cell Synthville --out "$WORK/actors_out" | grep -E "Gotowe")
 run_gd test_actors.gd --data="$WORK/actors_out"
+run_gd test_pose_cull.gd --data="$WORK/actors_out" --project="$WORK/project_pose_cull" --pos=2300,2400,900 --scripts=0
 run_gd test_npc_anim_sources.gd --data="$WORK/actors_out" --project="$WORK/project_npcsrc" --pos=2300,2400,900 --scripts=0
 # etap 11: dodatkowe źródła animacji; profil z modami bez zasobów (tylko świat) – zasoby z katalogu bazy
 rm -rf "$WORK/actors_profile" && mkdir -p "$WORK/actors_profile" && cp -r "$WORK/actors_out/world" "$WORK/actors_profile/"
@@ -314,14 +316,10 @@ run_gd test_chargen_windows.gd --data="$WORK/actors_out" --project="$WORK/projec
 run_gd test_settings.gd --data="$WORK/actors_out" --project="$WORK/project_settings" --settings="$WORK/settings_cfg/runtime_settings.json" --saves="$WORK/settings_saves" --pos=2300,2400,900 --scripts=0
 run_gd test_anim_sounds.gd --data="$WORK/actors_out" --project="$WORK/project_anim_sounds" --pos=2300,2400,900 --scripts=0
 
-if ls "$ROOT/godot/bin/"libmw_native* >/dev/null 2>&1; then
-  run_gd test_gdextension.gd
+run_gd test_gdextension.gd
 run_gd test_engine_settings.gd
 run_gd test_shader_pin.gd
 run_gd test_settings052.gd --data="$WORK/actors_out" --project="$WORK/project_settings052" --pos=2300,2400,900 --scripts=0
-else
-  echo "(GDExtension niezbudowane – pominięto; patrz docs/DEBIAN13.md)"
-fi
 # etap 11B: mw_platform – obejście zawieszenia przy zamykaniu (Godot 4.8, Wayland), niezależne od Lua
 if ls "$ROOT/godot/bin/"libmw_platform* >/dev/null 2>&1; then
   grep -q mw_platform.gdextension "$ROOT/godot/.godot/extension_list.cfg" 2>/dev/null || \
@@ -420,6 +418,17 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
     else
       grep -E "^RESULT" "$log"; echo -e "\033[32m✔ test_lua_postfx.gd\033[0m"
     fi
+    # okno F10 i panel shaderów F2 (kompilacja technik na RenderingDevice)
+    log="$WORK/test_diag_windows.log"; rc=0
+    "${PXV[@]}" "$GODOT" --path "$ROOT/godot" --rendering-driver vulkan -s res://tests/test_diag_windows.gd -- --data="$WORK/lua_out" \
+      --project="$WORK/project_diag_win" --saves="$WORK/diag_win_saves" --pos=2300,2400,900 --lua-data="$LT" \
+      --lua-scripts="$LT/mwgtest.omwscripts" --lua-builtin=1 > "$log" 2>&1 || rc=$?
+    if [[ $rc -ne 0 ]]; then
+      grep -E "FAIL|RESULT|ERROR" "$log" | head -20; echo "BŁĄD: test_diag_windows.gd (kod $rc)"; FAILED+=("test_diag_windows.gd")
+      [[ $KEEP_GOING -eq 1 ]] || exit 1
+    else
+      grep -E "^RESULT" "$log"; echo -e "\033[32m✔ test_diag_windows.gd\033[0m"
+    fi
     log="$WORK/test_lua_postfx_mt.log"; rc=0
     "${PXV[@]}" "$GODOT" --path "$ROOT/godot" --rendering-driver vulkan --render-thread separate -s res://tests/test_lua_postfx.gd -- \
       --data="$WORK/lua_out" --project="$WORK/project_lua_pfx_mt" --saves="$WORK/lua_pfx_mt_saves" --pos=2300,2400,900 \
@@ -495,6 +504,7 @@ if ls "$ROOT/godot/bin/"libmw_lua* >/dev/null 2>&1 && [[ -f "$ROOT/godot/lua/lua
     lua_cmp reload 112 "debug.reloadLua: onSave/onLoad, magazyn, timery"
     command -v xdotool >/dev/null && lua_cmp inputev 113 "zdarzenia klawiatury i myszy, ui.MouseEvent (xdotool na ekranie Xvfb)"
     lua_cmp api052 115 "nowe API 0.52: listy poziomowane, I.SpellCasting, zamki, getObjectsInRange, saveState, MWScript, kursory"
+    command -v xdotool >/dev/null && lua_cmp dialogue 125 "rozmowa klikana jak przez gracza: powitania, tematy, pytania, odmowy, zadanie, DialogueResponse (etap 12)"
     lua_cmp coroutine 114 "API openmw.* z korutyny skryptu (etap 11C)"
     lua_cmp questui 119 "onQuestUpdate i tryby GUI z I.UI (etap 11C)"
     # etap 11C: mody z GitHuba (MIT) – klony w $MODS; testy autorów i sondy w obu silnikach

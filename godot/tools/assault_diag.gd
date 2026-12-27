@@ -127,11 +127,11 @@ func _run() -> void:
 			_ev("dialogue", {"with": _base(main.dialogue.actor.get("node")) if main.dialogue.actor.get("node") is Node else ""})
 		if t >= next_sample:
 			next_sample = t + 0.1
-			var rt: Dictionary = ai._rt(guard)
+			var rt: MWActorRt = ai._rt(guard)
 			samples.append({"t": snappedf(t, 0.01), "frame": Engine.get_process_frames(), "hour": snappedf(float(main.envr.game_hour), 0.0001),
 				"d": snappedf(ai.mw_pos(guard).distance_to(ai.mw_pos(main.player)), 0.1),
 				"dz": snappedf(ai.mw_pos(guard).z - ai.mw_pos(main.player).z, 0.1),
-				"gpk": g, "vpk": v, "path": (rt.get("path", []) as Array).size(),
+				"gpk": g, "vpk": v, "path": rt.path.size(),
 				"los_pg": ai._los(main.player, guard), "los_gp": ai._los(guard, main.player),
 				"in_range": ai.mw_pos(guard).distance_to(ai.mw_pos(main.player)) <= ai.processing_range(),
 				"g_combat": ai.in_combat(guard), "v_combat": ai.in_combat(victim), "dialogue": dlg,

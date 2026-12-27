@@ -480,6 +480,7 @@ func update(dt: float) -> void:
 		return
 	var root_group: String = active[0]      # runAnimation: ruch daje stan aktywny w grupie kości korzenia
 	var shift := Vector3.ZERO
+	var erased := false
 	for g in states.keys():
 		var st: Dictionary = states[g]
 		var keys: Array = ap.get_animation(g).get_meta("mw_text_keys", []) if ap.has_animation(g) else []
@@ -514,7 +515,9 @@ func update(dt: float) -> void:
 			_animation_ended(g, st)
 		if not bool(st.playing) and bool(st.autodisable):
 			states.erase(g)
-	_reset_active()
+			erased = true
+	if erased:
+		_reset_active()                  # runAnimation: resetActiveGroups tylko po wyłączeniu stanu
 	_move_actor(root_group, shift)
 	_compose(dt)
 
@@ -607,6 +610,7 @@ func _compose(dt: float) -> void:
 				if tr != null:
 					tr.active = false
 			ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+			ap.remove_meta("mw_tree_on")
 			_tree_on = false
 		return
 	# jeden stan we wszystkich grupach kości (bezczynność idle2–9, PlayGroup – w mieście prawie wszyscy NPC): ta sama
@@ -618,9 +622,14 @@ func _compose(dt: float) -> void:
 		_build_solo()
 	if not _tree_on:
 		ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		ap.set_meta("mw_tree_on", true)
 		_tree_on = true
 	elif ap.is_playing():
-		ap.advance(dt)                    # podstawa dalej płynie (ruch, bezczynność)
+		# podstawa dalej płynie (ruch, bezczynność); aktor poza kadrem – bez liczenia pozy (MWActorAI::offscreen_animation)
+		if _actor != null and is_instance_valid(_actor) and _actor.offscreen:
+			MWActorAI.advance_unposed(ap, dt)
+			return
+		ap.advance(dt)
 	var now := _solo if solo else tree
 	if not now.active:
 		var other := tree if solo else _solo

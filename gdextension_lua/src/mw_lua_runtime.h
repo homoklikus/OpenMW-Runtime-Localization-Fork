@@ -55,6 +55,8 @@ namespace mwlua
         void object_teleported(const godot::String& sid); // OnTeleported
         void actor_consumed(const godot::String& actor, const godot::String& item); // OnConsume
         void use_item(const godot::String& sid, const godot::String& actor, bool force); // OnUseItem
+        godot::String resource_usage(const godot::String& selected, const godot::String& selected_name) const;
+        int sync_lua_controls(const godot::String& sid, double side, double move, bool jump, bool run, bool sneak, bool attacking);
         godot::Dictionary update_lua_controls(
             const godot::String& sid, bool is_player, const godot::Dictionary& state); // Actors::updateLuaControls
         void reset_lua_jump(const godot::String& sid);
@@ -108,6 +110,9 @@ namespace mwlua
         void skill_used(const godot::String& actor, const godot::String& skill, int use_type, double scale);
         void skill_level_up(const godot::String& actor, const godot::String& skill, const godot::String& source);
         void jail_time_served(const godot::String& actor, int days);
+        // LuaManager::onDialogueResponse: zdarzenie lokalne gracza „DialogueResponse”
+        void dialogue_response(const godot::String& actor, const godot::String& type, const godot::String& record,
+            const godot::String& info);
         void actor_died(const godot::String& actor); // zdarzenie lokalne „Died”
         void game_ended(); // LuaManager::gameEnded – onStateChanged w MENU
         void no_game(); // LuaManager::noGame – clear + onStateChanged

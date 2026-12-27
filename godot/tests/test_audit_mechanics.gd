@@ -126,11 +126,11 @@ func _run() -> void:
 	var y0 := body.global_position
 	body.global_position = Vector3(0, 5000, 0)
 	body.velocity = Vector3(2, 0, 0)
-	body._slide()
+	body.slide()
 	var fwd: float = body.global_position.x
 	body.global_position = Vector3(0, 5000, 0)
 	body.velocity = Vector3(-2, 0, 0)
-	body._slide()
+	body.slide()
 	check(absf(fwd / -body.global_position.x - 1.25 / 0.75) < 0.01 and absf(body.velocity.x + 2.0) < 1e-4, "burza: 1,25 z wiatrem, 0,75 pod wiatr")
 	A.storm = Vector3.ZERO
 	body.global_position = y0
@@ -287,8 +287,8 @@ func _creatures() -> void:
 	check(is_equal_approx(body.anim_move_factor * body.swim_speed, 4.0) and is_equal_approx(ap.speed_scale, 1.0), "w wodzie prędkość animacji, niezależnie od szybkości")
 	ap.free()
 	body.free()
-	check(main.ai.move_dir(Vector2(0, -1)) == "forward" and main.ai.move_dir(Vector2(0, 1)) == "back" and main.ai.move_dir(Vector2(1, -0.4)) == "right"
-		and main.ai.move_dir(Vector2(-1, 0)) == "left" and main.ai.move_dir(Vector2(1, -0.6)) == "forward", "grupa ruchu wg kierunku (przód, tył, boki)")
+	check(MWActorAI.move_dir(Vector2(0, -1)) == "forward" and MWActorAI.move_dir(Vector2(0, 1)) == "back" and MWActorAI.move_dir(Vector2(1, -0.4)) == "right"
+		and MWActorAI.move_dir(Vector2(-1, 0)) == "left" and MWActorAI.move_dir(Vector2(1, -0.6)) == "forward", "grupa ruchu wg kierunku (przód, tył, boki)")
 	# broń zmieniona w grze nie ma kolizji (wypychała postać)
 	var v := _ref("synth_villager")
 	var m: Node = v.get_node("Model")
@@ -342,13 +342,13 @@ func _creatures() -> void:
 	for k in ["walks", "swims", "flies", "bipedal"]:
 		keep[k] = f.rec.get(k, false)
 		f.rec[k] = k == "bipedal"
-	var r := {"flee_state": 0}
+	var r := MWActorRt.new()
 	main.ai.combat_ai.execute(c, r, {"type": "combat", "target": "player"}, 0.0, false)
-	check(r.has("busy"), "stworzenie dwunożne wykonuje walkę (Class::isMobile)")
+	check(r.busy >= 0.0, "stworzenie dwunożne wykonuje walkę (Class::isMobile)")
 	f.rec.bipedal = false
-	r = {"flee_state": 0}
+	r = MWActorRt.new()
 	main.ai.combat_ai.execute(c, r, {"type": "combat", "target": "player"}, 0.0, false)
-	check(not r.has("busy"), "stworzenie nieruchome – nic nie robi")
+	check(r.busy < 0.0, "stworzenie nieruchome – nic nie robi")
 	for k in keep:
 		f.rec[k] = keep[k]
 	main.ai._stop(c)

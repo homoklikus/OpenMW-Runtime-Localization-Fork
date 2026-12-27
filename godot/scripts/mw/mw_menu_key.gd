@@ -19,6 +19,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		if main.get("console") != null and main.console != null and main.console.is_open():
 			main.console.close()                         # WindowManager::toggleMainMenu: najpierw konsola
 			return
+		if main.get("postprocessor_hud") != null and main.postprocessor_hud.is_open():
+			main.postprocessor_hud.close()
+			return
 		if main.get("main_menu") != null and main.main_menu != null and main.main_menu.is_open():
 			main.toggle_pause_menu()
 			return

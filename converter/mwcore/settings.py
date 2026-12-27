@@ -59,6 +59,8 @@ GAME_SCHEMA: list[Opt] = [
     Opt("water_shader", "graphics", "bool", True, "Woda z falami i załamaniem (shader OpenMW)",
         "Shader water (OpenMW waves, refraction)"),
     Opt("fog", "graphics", "bool", True, "Mgła i pogoda (postprocessing)", "Fog and weather"),
+    # [Post Processing] enabled – shadery .omwfx z panelu F2 (Mody → pliki Shaders/)
+    Opt("post_processing", "graphics", "bool", False, "Efekty obrazu .omwfx (panel F2 w grze)", "Post processing (.omwfx, F2 panel in game)"),
     # roślinność wyliczona przez konwerter (Ustawienia → Świat): rysowanie w grze
     Opt("grass", "graphics", "bool", True, "Roślinność (trawa)", "Groundcover (grass)"),
     Opt("grass_distance", "graphics", "int", 90, "Zasięg roślinności [m]", "Groundcover distance [m]", lo=20, hi=400),

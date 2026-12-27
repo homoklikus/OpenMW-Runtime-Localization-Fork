@@ -142,7 +142,7 @@ func tick(dt: float) -> void:
 	if dt <= 0.0 or main.ai == null or main.player == null:
 		return
 	for n in main.ai.actor_nodes():
-		if not is_instance_valid(n) or n.process_mode == Node.PROCESS_MODE_DISABLED or String(n.get_meta("mw_actor", "npc")) == "creature":
+		if not is_instance_valid(n) or n.process_mode == Node.PROCESS_MODE_DISABLED or n.offscreen or String(n.get_meta("mw_actor", "npc")) == "creature":
 			continue
 		_actor(n.get_node_or_null("Model"), String(n.get_meta("mw_sid", "")), n, dt)
 	if main.player_body != null:

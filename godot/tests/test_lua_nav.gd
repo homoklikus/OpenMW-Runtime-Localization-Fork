@@ -130,22 +130,21 @@ func _run() -> void:
 		# AI wstrzymane na czas sprawdzenia – sztuczna droga nie może przesunąć aktora (wpływ na dalsze promienie)
 		var ai_was: bool = main.ai.enabled
 		main.ai.enabled = false
-		var rr: Dictionary = main.ai.rt[asid]
-		var saved_rr := rr.duplicate()
+		var rr: MWActorRt = main.ai.rt[asid]
+		var saved_rr := {}
+		for k in ["path", "path_built", "path_start", "dest"]:
+			saved_rr[k] = rr.get(k)
 		var p0 := MWCoords.godot_to_mw(main.player.global_position)
-		rr["path"] = [p0 + Vector3(100, 0, 0), p0 + Vector3(200, 50, 0)]
-		rr["path_built"] = true
-		rr["path_start"] = p0
-		rr["dest"] = p0 + Vector3(200, 50, 0)
+		rr.path = [p0 + Vector3(100, 0, 0), p0 + Vector3(200, 50, 0)]
+		rr.path_built = true
+		rr.path_start = p0
+		rr.dest = p0 + Vector3(200, 50, 0)
 		await _frames(20)
 		var api = dr.get_node_or_null("ActorsPaths")
 		check(api != null and api.mesh.get_surface_count() > 0 and (api.mesh as ArrayMesh).surface_get_array_len(0) >= 6,
 			"ActorsPaths: droga i walce agenta narysowane")
 		for k in saved_rr:
-			rr[k] = saved_rr[k]
-		for k in ["path_start"]:
-			if not saved_rr.has(k):
-				rr.erase(k)
+			rr.set(k, saved_rr[k])
 		main.ai.enabled = ai_was
 	else:
 		check(false, "aktor z AI w pobliżu")
@@ -224,9 +223,10 @@ func _run() -> void:
 	check((nm.pathgrid_links.get(key, []) as Array).size() == (pg.get("edges", []) as Array).size() and not (pg.get("edges", []) as Array).is_empty(),
 		"połączenia siatki ścieżek = krawędzie PGRD (%d/%d)" % [(nm.pathgrid_links.get(key, []) as Array).size(), (pg.get("edges", []) as Array).size()])
 	var links: Array = nm.pathgrid_links.get(key, [])
-	check(not links.is_empty() and links.all(func(l): return not NavigationServer3D.link_is_bidirectional(l) \
-		and NavigationServer3D.link_get_navigation_layers(l) == nm.LAYER_PATHGRID), "połączenia PGRD: jednokierunkowe, warstwa UsePathgrid")
-	check((nm.door_links.get(key, []) as Array).all(func(l): return is_equal_approx(NavigationServer3D.link_get_travel_cost(l), 2.0)),
+	var kmap: MWNavMap = nm._map_for(key)
+	check(not links.is_empty() and links.all(func(l): return not bool(kmap.info(l).bidirectional) \
+		and int(kmap.info(l).layers) == nm.LAYER_PATHGRID), "połączenia PGRD: jednokierunkowe, warstwa UsePathgrid")
+	check((nm.door_links.get(key, []) as Array).all(func(l): return int(kmap.info(l).layers) == nm.LAYER_DOOR) and nm._cost_list({})[2] == 2.0,
 		"połączenia drzwi: koszt domyślny 2 (AreaCosts::mDoor)")
 	var st_pg = LS(NAV + "return (n.findPath(s.position, %s, {includeFlags=n.NAVIGATOR_FLAGS.Walk + n.NAVIGATOR_FLAGS.UsePathgrid}))" % dst)
 	check(st_pg == 0 or st_pg == 1, "findPath Walk + UsePathgrid (%s)" % [st_pg])
@@ -235,11 +235,7 @@ func _run() -> void:
 	var gb := MWCoords.mw_to_godot(base)
 	var tkey := "ext:mwgnavtest"
 	_inject(nm, tkey, gb)
-	var tm: RID = nm._map_for(tkey)
-	var tw := 0
-	while tw < 600 and NavigationServer3D.map_get_closest_point_owner(tm, gb + Vector3(1, 0, 6)) != nm.regions[tkey]:
-		await _frames(1)
-		tw += 1
+	check((nm._map_for(tkey) as MWNavMap).closest_owner(gb + Vector3(1, 0, 6)) == int(nm.regions[tkey]), "region od razu w mapie")
 	var a_mw := MWCoords.godot_to_mw(gb + Vector3(1, 0, 1))
 	var b_mw := MWCoords.godot_to_mw(gb + Vector3(11, 0, 1))
 	var far_mw := MWCoords.godot_to_mw(gb + Vector3(6, 0, 11))
@@ -294,7 +290,7 @@ func _run() -> void:
 
 ## Dwa regiony (Godot, płaszczyzna y bazy): podłoże w kształcie litery U (długa droga) i woda łącząca jego dolne końce.
 func _inject(nm, key: String, o: Vector3) -> void:
-	var m: RID = nm._map_for(key)
+	var m: MWNavMap = nm._map_for(key)
 	var g := _mesh([[0, 0, 2, 2], [0, 2, 2, 10], [0, 10, 2, 12], [2, 10, 10, 12], [10, 10, 12, 12], [10, 2, 12, 10], [10, 0, 12, 2]], o)
 	var w := _mesh([[2, 0, 10, 2]], o)
 	nm.regions[key] = nm._region(m, nm.LAYER_GROUND, g, false, key)

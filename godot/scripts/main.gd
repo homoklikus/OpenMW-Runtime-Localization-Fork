@@ -58,6 +58,10 @@ var debug_render = null               # mw_debug_render.gd – ToggleBorders / T
 var fog_of_war := true                 # ToggleFogOfWar (LocalMapBase::mFogOfWarToggled)
 var full_help := false                 # ToggleFullHelp (WindowManager::toggleFullHelp) – pełna pomoc w podpowiedziach
 var load_diag = null                  # mw_load_diag.gd – klatki wczytania/przejścia (--load-diag)
+var debug_window = null               # mw_debug_window.gd – okno F10 (log, Lua, wydajność)
+var postprocessor_hud = null          # mw_postprocessor_hud.gd – panel shaderów F2
+var post_processor = null             # mw_postprocessing.gd – techniki .omwfx (Lua i panel F2)
+var vfs_dirs := PackedStringArray()   # katalogi danych VFS (data=) od najniższego – techniki, zasoby Lua
 var console = null                    # mw_console.gd – konsola (MWScript, polecenia tylko konsoli)
 var god_mode := false                 # TGM: bez obrażeń i kosztów (zdrowie, kondycja, magia gracza)
 var tooltips = null                   # mw_tooltips.gd – ToolTips (podpowiedzi w układzie OpenMW)
@@ -406,6 +410,14 @@ func _ready() -> void:
 	console.name = "Console"
 	console.main = self
 	add_child(console)
+	debug_window = preload("res://scripts/mw/mw_debug_window.gd").new()
+	debug_window.name = "DebugWindow"
+	debug_window.main = self
+	add_child(debug_window)
+	postprocessor_hud = preload("res://scripts/mw/mw_postprocessor_hud.gd").new()
+	postprocessor_hud.name = "PostProcessorHud"
+	postprocessor_hud.main = self
+	add_child(postprocessor_hud)
 	tooltips = preload("res://scripts/mw/mw_tooltips.gd").new()
 	tooltips.name = "ToolTips"
 	tooltips.main = self
@@ -810,10 +822,10 @@ func _exit_tree() -> void:
 	if lua_host != null:
 		lua_host.save_permanent_storage()    # OMW::Engine: LuaManager::savePermanentStorage przy wyjściu
 	if navmesh != null:
-		navmesh.clear_all()                   # regiony i mapy NavigationServer (wcześniej „RID … leaked at exit”)
+		navmesh.clear_all()
 	# post-processing Lua: shadery, potoki, bufory i tekstury RenderingDevice (bez tego „RIDs … leaked” przy wyjściu)
-	if lua_host != null and lua_host.ext != null and lua_host.ext.get("postprocessing") != null:
-		lua_host.ext.postprocessing.shutdown()
+	if post_processor != null:
+		post_processor.shutdown()
 	var A := preload("res://scripts/mw/mw_actor.gd")
 	if A.land_sound.is_valid() and A.land_sound.get_object() == self:
 		A.land_sound = Callable()
@@ -2251,29 +2263,6 @@ func _apply_dead_poses() -> void:
 var _recharge_acc := 0.0
 
 ## Co klatkę: działające czary gracza i aktorów we wczytanych komórkach (śmierć od czarów), ładowanie przedmiotów.
-var _far_magic := {}                   # sid → [czas (s) od ostatniego przetworzenia, _magic_inputs, czy co klatkę]
-
-## Dane aktora, od których zależą jego efekty (tani skrót: liczby elementów i podstawy ze skryptów).
-func _magic_inputs(sid: String, a) -> int:
-	var inv = state.inventories.get(sid)
-	var r: int = inv.size() + 1 if inv != null else 0
-	if a == null:
-		return r
-	r = r * 64 + a.size()
-	var sp = a.get("spells")
-	if sp != null:
-		r = r * 1021 + sp.size() + 1
-	var eo = a.get("equip_override")
-	if eo != null:
-		r = r * 61 + eo.size() + 1
-	var ac = a.get("active_spells")
-	if ac != null:
-		r = r * 251 + ac.size() + 1
-	var eb = a.get("effect_base")
-	if eb != null:
-		r = r * 31 + hash(eb)
-	return r * 2 + 1 if a.get("werewolf", false) else r * 2
-
 
 func _update_magic(fdt: float) -> void:
 	if magic == null or combat == null or player_stats().is_empty():
@@ -2287,91 +2276,15 @@ func _update_magic(fdt: float) -> void:
 		player.move_flags = player_stats().get("move_flags", {})
 		magic.apply_movement(combat.player_fighter(), player)
 		magic.update_drowning(combat.player_fighter(), player, fdt)
-	var _pf := perf_enabled()
-	var _pt := Time.get_ticks_usec()
-	var _ps := {"fighter": 0, "tick": 0, "move": 0, "drown": 0, "fatigue": 0, "knock": 0, "hit": 0, "block": 0, "weapon": 0, "scan": 0}
-	var _t0 := 0
-	for n in (ai.actor_refs() if ai != null else _actor_refs_scan()):
-		if not is_instance_valid(n):
-			continue                               # przywołane stworzenie zniknęło w tej pętli (koniec czaru, śmierć)
-		var asid := String(n.get_meta("mw_sid", ""))
-		var a = state.actors.get(asid)
-		if _pf: _t0 = Time.get_ticks_usec()
-		# Actors::update: poza zasięgiem przetwarzania (nieaktywny – MWAi.set_range_state) działają tylko efekty czarów;
-		# bez tonięcia, ruchu, ciosów i broni. Aktor z działającymi czarami, chorobą albo stałym zaklęciem liczącym się w
-		# czasie – co klatkę. Bez nich nie dzieje się nic poza odnową kondycji (liniowa – suma czasu daje to samo), więc
-		# wystarczy co 8. klatkę, a zmiana danych (AddSpell, Equip, Set… ze skryptu) działa od razu (_magic_inputs).
-		var far: bool = n.process_mode == Node.PROCESS_MODE_DISABLED
-		var dt := fdt
-		var fm = _far_magic.get(asid)
-		if fm != null:
-			dt += float(fm[0])
-			if far and not bool(fm[2]) and fm[1] == _magic_inputs(asid, a) and (Engine.get_process_frames() + n.get_index()) % 8 != 0:
-				fm[0] = dt
-				continue
-		var fa: Dictionary = combat.fighter_of(n)
-		if far:
-			_far_magic[asid] = [0.0, _magic_inputs(asid, a), (a is Dictionary and not (a.get("active_spells", []) as Array).is_empty())
-				or magic.needs_tick(fa)]
-		elif fm != null:
-			_far_magic.erase(asid)
-		if _pf: _ps.fighter += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
-		if (a is Dictionary and not (a.get("active_spells", []) as Array).is_empty()) or magic.needs_tick(fa):
-			magic.tick(fa, dt)
-			if not is_instance_valid(n):
-				continue
-		if _pf:
-			if Time.get_ticks_usec() - _t0 > 5000:
-				perf_add("magic.slow(%s)" % n.get_meta("mw_base", ""), (Time.get_ticks_usec() - _t0) / 1000.0)
-			_ps.tick += Time.get_ticks_usec() - _t0
-			_t0 = Time.get_ticks_usec()
-		magic.apply_movement(fa, n)
-		if _pf: _ps.move += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
-		# Actors::update: updateDrowning tylko dla NPC (isNpc) – stworzenia (np. błotne kraby pod wodą) nie toną
-		# nad wodą, bez licznika oddechu, nie na wodzie: updateDrowning nic nie zmienia
-		if not far and String(n.get_meta("mw_actor", "")) == "npc" and ((a is Dictionary and a.has("drown_time")) \
-				or (n as Node3D).global_position.y < float(n.water_level) or n.get("on_water") == true):
-			magic.update_drowning(fa, n, dt)
-		if _pf: _ps.drown += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
-		if a is Dictionary and a.has("fatigue") and not bool(a.get("dead", false)):
-			_restore_actor_fatigue(combat.fighter_of(n), a, dt)
-		if not far:
-			_actor_movement_fatigue(n, fa, dt)
-		if _pf: _ps.fatigue += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
-		if not far and a is Dictionary and not bool(a.get("dead", false)):
-			_update_knockdown(a, dt, n)
-			if _pf: _ps.knock += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
-			_update_hit(a, _death_player(n), n)
-			if _pf: _ps.hit += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
-			_update_block(a, _death_player(n))
-			if _pf: _ps.block += Time.get_ticks_usec() - _t0; _t0 = Time.get_ticks_usec()
-			if not bool(a.get("knocked_down", false)):
-				_update_npc_weapon(n)
-			if _pf: _ps.weapon += Time.get_ticks_usec() - _t0
-		if a is Dictionary and "move_flags" in n:
-			n.move_flags = a.get("move_flags", {})
-	if _pf:
-		var tot := Time.get_ticks_usec() - _pt
-		var sub := 0
-		for k in _ps:
-			sub += int(_ps[k])
-			perf_add("magic.actors." + k, _ps[k] / 1000.0)
-		perf_add("magic.actors.scan_rest", (tot - sub) / 1000.0)
-		perf_add("magic.player", (_pt - _pm0) / 1000.0)
+	var t0 := Time.get_ticks_usec()
+	ai.native.update_magic(ai.actor_refs(), fdt)
+	if perf_enabled():
+		perf_add("magic.player", (t0 - _pm0) / 1000.0)
+		perf_add("magic.actors", (Time.get_ticks_usec() - t0) / 1000.0)
 	_recharge_acc += fdt
 	if _recharge_acc >= 1.0:
 		magic.recharge(player_stats(), _recharge_acc)
 		_recharge_acc = 0.0
-
-func _actor_refs_scan() -> Array:
-	var out := []
-	for key in loaded:
-		var refs: Node = loaded[key].get_node_or_null("Refs")
-		if refs != null:
-			for n in refs.get_children():
-				if n.has_meta("mw_actor"):
-					out.append(n)
-	return out
 
 const KNOCKDOWN_TIME := 2.0     # czas powalenia bez grupy knockdown w szkielecie
 
@@ -3018,7 +2931,7 @@ func save_ingame_settings(changes: Dictionary) -> bool:
 ## atomowy przy każdej zmianie); --window-settings=PLIK wskazuje inny plik; przebiegi testowe (-s) bez pliku
 ## trzymają ustawienia tylko w pamięci. Zgodność: dawne zapisy z kluczami ui_* w postaci – przy pierwszym
 ## wczytaniu, gdy pliku jeszcze nie ma, ustawienia są przejmowane do pliku; klucze usuwane z postaci.
-const WINDOW_KEYS := ["ui_windows", "ui_pins", "ui_hidden", "ui_max"]
+const WINDOW_KEYS := ["ui_windows", "ui_pins", "ui_hidden", "ui_max", "post_processing"]
 var window_settings := {}
 var _window_settings_loaded := false
 
@@ -3948,6 +3861,8 @@ func _process(_d: float) -> void:
 	if scripts != null and player != null and not get_tree().paused and arg("scripts", "1") != "0" and scripts_enabled:
 		scripts.tick(_d, script_host.scripted_refs())
 	_perf_mark("scripts.mws")
+	if post_processor != null:
+		post_processor.update_frame(_d)
 	if lua_host != null and player != null:
 		lua_host.frame_end(_d, get_tree().paused)   # LuaManager::update (pauza okien albo world.pause)
 	_perf_mark("scripts")
@@ -4057,6 +3972,24 @@ func perf_add(label: String, ms: float) -> void:
 	var a: Array = _perf_acc.get(label, [0.0, 0.0])
 	_perf_acc[label] = [a[0] + ms, maxf(a[1], ms)]
 
+## Pomiar podsystemów na żywo dla okna F10 (karta Performance): średnie z ostatniej sekundy.
+var _perf_live := false
+var _perf_live_parts := {}
+
+func perf_live(on: bool) -> void:
+	_perf_live = on
+	if arg("perf", "0") == "0":
+		_perf_on = 1 if on else 0
+		_perf_acc.clear()
+		_perf_live_parts = {}
+		_perf_n = 0
+		_perf_time = 0.0
+		_perf_last_us = 0
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), on or arg("perf", "0") != "0")
+
+func perf_parts() -> Dictionary:
+	return _perf_live_parts
+
 func perf_enabled() -> bool:
 	if _perf_on < 0:
 		_perf_mark("")
@@ -4073,6 +4006,16 @@ func _perf_report(delta: float) -> void:
 	_perf_time += real
 	_perf_worst = maxf(_perf_worst, real * 1000.0)
 	_perf_frames.append(real * 1000.0)
+	if _perf_live and arg("perf", "0") == "0":          # tylko okno F10 – bez raportu w logu
+		if _perf_time >= 1.0:
+			_perf_live_parts = {}
+			for k in _perf_acc:
+				_perf_live_parts[k] = [_perf_acc[k][0] / _perf_n, _perf_acc[k][1]]
+			_perf_acc.clear()
+			_perf_frames.clear()
+			_perf_n = 0
+			_perf_time = 0.0
+		return
 	if _perf_time < 5.0:
 		return
 	var parts := {}
@@ -5000,7 +4943,7 @@ func travel(dest: Dictionary) -> void:
 	_place_on_ground_frames = 2
 	_place_on_ground_snap = not bool(dest.get("no_snap", false))
 	player.set_physics_process(false)
-	player._fall_start = NAN
+	player.fall_start = NAN
 	_begin_reveal(had_cell)
 	if loading != null:
 		loading.loading_off()                 # zostaje zagnieżdżenie odsłonięcia – ekran do gotowości świata
@@ -5147,7 +5090,7 @@ func _place_on_ground_step() -> void:
 	elif not swims and script_host != null:
 		script_host._snap_player()           # cel wysoko nad podłożem: traceDown na wysokość komórki (8192 j.)
 	player.velocity = Vector3.ZERO
-	player._fall_start = NAN
+	player.fall_start = NAN
 	player.set_physics_process(true)
 	# ActionTeleport: Chodzenie po wodzie usuwane, gdy w miejscu celu nie dałoby się go rzucić (za głęboko)
 	if magic != null and magic.magnitude_of(combat.player_fighter(), magic.FX_WATER_WALKING) > 0.0 \
@@ -6877,9 +6820,13 @@ func lua_pause_active() -> bool:
 func release_gui_pause() -> void:
 	get_tree().paused = lua_pause_active()
 
+## MWRender::PostProcessor – tworzony przy pierwszym użyciu (panel F2, openmw.postprocessing, zapamiętany łańcuch).
+func postprocessor():
+	if post_processor == null:
+		post_processor = preload("res://scripts/mw/mw_postprocessing.gd").new(self)
+	return post_processor
+
 func _setup_lua() -> void:
-	if arg("lua") == "0":                    # --lua=0: pomiar i diagnostyka tego samego profilu bez środowiska Lua
-		return
 	var cfg = MWWorldDB._read_json(db.wpath("lua.json"))
 	var dirs := PackedStringArray()
 	var files := PackedStringArray()
@@ -6901,6 +6848,11 @@ func _setup_lua() -> void:
 		else:
 			push_warning("No such dir: %s" % d)
 	dirs = present
+	vfs_dirs = PackedStringArray([ProjectSettings.globalize_path("res://lua/omw")]) + dirs
+	if bool(settings.get("post_processing", false)) and not (window_store("post_processing").get("chain", []) as Array).is_empty():
+		postprocessor().load_chain()                 # [Post Processing] chain
+	if arg("lua") == "0":                    # --lua=0: pomiar i diagnostyka tego samego profilu bez środowiska Lua
+		return
 	# Jak OpenMW: środowisko Lua z modami zawsze ładuje wbudowane skrypty (builtin.omwscripts) – podział mechanik
 	# (mechanics.json) nie zależy wtedy od zestawu modów. --lua-builtin=0 tylko w testach samego rdzenia Lua.
 	var builtin_def := "1" if (cfg is Dictionary and bool(cfg.get("builtin", false))) or not files.is_empty() else "0"

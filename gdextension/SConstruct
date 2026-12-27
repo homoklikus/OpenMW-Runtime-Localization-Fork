@@ -4,6 +4,10 @@ import os
 godot_cpp = ARGUMENTS.get("GODOT_CPP", os.environ.get("GODOT_CPP", "godot-cpp"))
 env = SConscript(os.path.join(godot_cpp, "SConstruct"))
 env.Append(CPPPATH=["src/"])
+env.Append(LINKFLAGS=["-Wl,--no-undefined"])  # brakujący symbol = błąd budowy, nie błąd ładowania w Godocie
+if ARGUMENTS.get("profiling", "no") == "yes":  # próbkowanie natywne (stos po wskaźnikach ramek, nazwy funkcji)
+    env.Append(CCFLAGS=["-fno-omit-frame-pointer", "-g1"])
+    env["LINKFLAGS"] = [f for f in env["LINKFLAGS"] if f != "-s"]
 sources = Glob("src/*.cpp")
 lib = env.SharedLibrary("../godot/bin/libmw_native{}{}".format(env["suffix"], env["SHLIBSUFFIX"]), source=sources)
 Default(lib)

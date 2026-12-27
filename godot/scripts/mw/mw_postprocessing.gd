@@ -10,7 +10,6 @@ extends RefCounted
 const PostFX := preload("res://scripts/mw/mw_postfx.gd")
 
 var main
-var host
 var fx = null                   # MWPostFX (null – brak RenderingDevice, np. tryb bez okna)
 var techniques := {}            # id → Technique (wczytane – Fx::Technique współdzielone przez nazwę)
 var by_name := {}               # nazwa małymi literami → id
@@ -22,9 +21,120 @@ var mtimes := {}                # id → czas modyfikacji pliku przy ostatniej k
 var live_reload := false        # PostProcessor::mEnableLiveReload (debug.setShaderHotReloadEnabled)
 var trigger_reload := false     # PostProcessor::mTriggerShaderReload (debug.triggerShaderReload – jednorazowo)
 
-func _init(h) -> void:
-	host = h
-	main = h.main
+func _init(game_main) -> void:
+	main = game_main
+
+func _dirs() -> PackedStringArray:
+	return main.vfs_dirs if main.get("vfs_dirs") != null else PackedStringArray()
+
+# --- panel F2 (mwgui/postprocessorhud.cpp) i pamięć ustawień ------------------------------------------------------------
+# window_settings["post_processing"]: "chain" – nazwy technik ([Post Processing] chain), "uniforms" – wartości uniformów
+# (shaders.yaml OpenMW, Settings::ShaderManager): technika → {uniform: wartość}
+
+var debug_mode := false         # ShaderManager::Mode::Debug
+var _parsed := {}               # nazwa → Technique sparsowana na potrzeby listy (bez kompilacji)
+
+func _saved() -> Dictionary:
+	return main.window_store("post_processing") if main.has_method("window_store") else {}
+
+func save_settings() -> void:
+	if main.has_method("save_window_settings"):
+		main.save_window_settings()
+
+## Zapamiętane wartości uniformów techniki (Technique::parseUniform: ShaderManager::getValue).
+func _apply_saved(t) -> void:
+	var vals = (_saved().get("uniforms", {}) as Dictionary).get(t.name)
+	if not vals is Dictionary:
+		return
+	for n in vals:
+		if t.uniforms.has(n) and int(t.uniforms[n].size) == 0:
+			var u: Dictionary = t.uniforms[n]
+			var v = vals[n]
+			match String(u.type):
+				"bool": u.value = bool(v)
+				"int": u.value = int(v)
+				"float": u.value = float(v)
+				_:
+					if v is Array and v.size() == (u.default as Array).size():
+						u.value = v.map(func(x): return float(x))
+
+## Wartość zmieniona w panelu (UniformBase::setValue): od razu w bloku uniformów i zapamiętana.
+func edit_uniform(t, name: String, value) -> void:
+	t.uniforms[name].value = value
+	t.ubo_dirty = true
+	var st := _saved()
+	if not st.get("uniforms") is Dictionary:
+		st["uniforms"] = {}
+	if not st.uniforms.has(t.name):
+		st.uniforms[t.name] = {}
+	st.uniforms[t.name][name] = value
+
+## Nazwy technik z VFS (PostProcessor::getTechniqueFiles), alfabetycznie.
+func technique_names() -> Array:
+	var names := {}
+	for dir in _dirs():
+		var d := DirAccess.open(String(dir).path_join("shaders"))
+		if d != null:
+			for f in d.get_files():
+				if String(f).to_lower().ends_with(".omwfx"):
+					names[String(f).to_lower().get_basename()] = true
+	var out := names.keys()
+	out.sort()
+	return out
+
+## Technika do pokazania w panelu: wczytana albo tylko sparsowana (kompilacja dopiero przy włączeniu).
+func technique_for_view(name: String):
+	var k := name.to_lower()
+	if by_name.has(k):
+		return techniques[by_name[k]]
+	if not _parsed.has(k):
+		var path := _find(name)
+		if path.is_empty():
+			return null
+		var t = PostFX.parse(name, "shaders/%s.omwfx" % name, FileAccess.get_file_as_string(path))
+		_apply_saved(t)
+		_parsed[k] = t
+	return _parsed[k]
+
+## PostProcessorHud::toggleTechnique / moveShader: włączenie (pos – pozycja w łańcuchu) i wyłączenie techniki.
+func toggle(name: String, on: bool, pos = null) -> bool:
+	var id = load_technique(name)
+	if id == null:
+		return false
+	var ok := enable(int(id), pos) if on else disable(int(id))
+	if ok:
+		save_chain()
+	return ok
+
+## PostProcessor::saveChain: bez technik sterowanych przez Lua (dynamic).
+func save_chain() -> void:
+	_saved()["chain"] = chain.filter(func(t): return not t.dynamic).map(func(t): return t.name)
+	save_settings()
+
+## PostProcessor::loadChain (start gry z włączonym post-processingiem).
+func load_chain() -> void:
+	for n in _saved().get("chain", []):
+		var id = load_technique(String(n))
+		if id != null:
+			enable(int(id), null)
+
+## PostProcessor::toggleMode: w trybie Debug wszystkie uniformy są w bloku – techniki kompilowane od nowa.
+func set_debug_mode(on: bool) -> void:
+	if debug_mode == on:
+		return
+	debug_mode = on
+	for id in techniques:
+		var t = techniques[id]
+		if not t.valid:
+			continue
+		if fx != null:
+			fx.free_technique(t)
+		t.debug = on
+		t.ubo_dirty = true
+		if fx != null:
+			fx.compile_technique(t)
+	if fx != null:
+		fx.set_chain(fx.chain)                         # setDirtyAttachments
 
 func enabled() -> bool:
 	return main.get("settings") is Dictionary and bool(main.settings.get("post_processing", false))
@@ -67,7 +177,7 @@ func _ensure_fx() -> bool:
 
 ## Plik shaders/<nazwa>.omwfx w VFS Lua (katalogi danych w kolejności OpenMW – późniejszy zasłania wcześniejszy).
 func _find(name: String) -> String:
-	var dirs: PackedStringArray = host.ui_renderer.data_dirs if host.get("ui_renderer") != null and host.ui_renderer != null else PackedStringArray()
+	var dirs := _dirs()
 	var rel := "shaders/%s.omwfx" % name
 	for i in range(dirs.size() - 1, -1, -1):
 		var p := String(dirs[i]).path_join(rel)
@@ -103,6 +213,8 @@ func load_technique(name: String) -> Variant:
 ## Fx::Technique::compile: parsowanie pliku, tekstury, kompilacja przebiegów.
 func _compile_file(name: String, path: String):
 	var t = PostFX.parse(name, "shaders/%s.omwfx" % name, FileAccess.get_file_as_string(path))
+	t.debug = debug_mode
+	_apply_saved(t)
 	if t.valid:
 		for sn in t.samplers:
 			var src := String(t.samplers[sn].source)
@@ -163,7 +275,7 @@ func update_live_reload() -> void:
 ## Plik w VFS Lua (katalogi danych – późniejszy zasłania wcześniejszy, bez rozróżniania wielkości liter).
 func _vfs_path(src: String) -> String:
 	var rel := src.replace("\\", "/").to_lower()
-	var dirs: PackedStringArray = host.ui_renderer.data_dirs if host.get("ui_renderer") != null and host.ui_renderer != null else PackedStringArray()
+	var dirs := _dirs()
 	for i in range(dirs.size() - 1, -1, -1):
 		var cur := String(dirs[i])
 		var ok := true
@@ -379,7 +491,8 @@ func frame_values(dt: float) -> Dictionary:
 	f["isInterior"] = bool(envr2.interior) if envr2 != null else String(main.get("interior")) != ""
 	f["isUnderwater"] = main.player != null and bool(main.player.get("underwater")) if main.player != null and main.player.get("underwater") != null else false
 	f["waterHeight"] = float(main.player.water_level) * MWCoords.UNITS_PER_METER if main.player != null and main.player.get("water_level") != null and float(main.player.water_level) > -1e20 else 0.0
-	f["simulationTime"] = float(host.runtime.get_simulation_time()) if host.runtime != null and host.runtime.has_method("get_simulation_time") else Time.get_ticks_msec() / 1000.0
+	var lrt = main.lua_host.runtime if main.get("lua_host") != null else null
+	f["simulationTime"] = float(lrt.get_simulation_time()) if lrt != null and lrt.has_method("get_simulation_time") else Time.get_ticks_msec() / 1000.0
 	f["deltaSimulationTime"] = dt
 	f["frameNumber"] = Engine.get_frames_drawn()
 	# RenderingManager::setWaterEnabled: komórka z wodą

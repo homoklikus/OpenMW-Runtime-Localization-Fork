@@ -43,6 +43,8 @@ const DEFAULTS := {
 	"cycle_weapon_left": KEY_BRACKETLEFT,  # A_CycleWeaponLeft
 	"cycle_weapon_right": KEY_BRACKETRIGHT,  # A_CycleWeaponRight
 	"screenshot": KEY_F12,                 # A_Screenshot
+	"toggle_debug": KEY_F10,               # A_ToggleDebug – okno diagnostyczne (stały klawisz, jak w OpenMW)
+	"toggle_postprocessor_hud": KEY_F2,    # A_TogglePostProcessorHUD – panel shaderów
 	"toggle_pov": KEY_TAB,                 # A_TogglePOV
 	"zoom_in": -MOUSE_BUTTON_WHEEL_UP,     # A_ZoomIn (defaultMouseWheelBindings)
 	"zoom_out": -MOUSE_BUTTON_WHEEL_DOWN,  # A_ZoomOut
@@ -56,8 +58,6 @@ const PROJECT_DEFAULTS := {
 
 ## Akcje konfigurowalne w kolejności BindingsManager::getActionKeySorting (tylko te, które ma port) i ich opisy
 ## (GMST „#{s…}” albo OMWEngine:…).
-## TogglePostProcessorHUD (post-processing – nieprzeniesiony) pominięte: nie ma działającej funkcji, którą mógłby
-## wywołać.
 const CONFIGURABLE := [
 	["move_forward", "sForward"], ["move_back", "sBack"], ["move_left", "sLeft"], ["move_right", "sRight"],
 	["toggle_pov", "sTogglePOVCmd"], ["zoom_in", "OMWEngine:CameraZoomIn"], ["zoom_out", "OMWEngine:CameraZoomOut"],
@@ -71,7 +71,7 @@ const CONFIGURABLE := [
 	["quick_key_1", "sQuick1Cmd"], ["quick_key_2", "sQuick2Cmd"], ["quick_key_3", "sQuick3Cmd"],
 	["quick_key_4", "sQuick4Cmd"], ["quick_key_5", "sQuick5Cmd"], ["quick_key_6", "sQuick6Cmd"],
 	["quick_key_7", "sQuick7Cmd"], ["quick_key_8", "sQuick8Cmd"], ["quick_key_9", "sQuick9Cmd"],
-	["quick_key_10", "sQuick10Cmd"],
+	["quick_key_10", "sQuick10Cmd"], ["toggle_postprocessor_hud", "OMWEngine:TogglePostProcessorHUD"],
 ]
 const RESERVED := [KEY_F3, KEY_F4, KEY_F10, KEY_META]
 ## getActionControllerSorting (OpenMW 0.51) – akcje obsługiwane przez port, w tej kolejności.

@@ -88,6 +88,7 @@ func refused(service: String) -> bool:
 			dl.add_topics_from_text(String(info.get("text", "")))
 			dl.history.append({"kind": "response", "title": dl.gmst_text("sServiceRefusal", "Refusal"),
 				"text": dl.info_text("service refusal", info, a)})
+			dl.notify_lua(a, "service refusal", info)
 			dl._run_result(info)
 			return true
 	return false

@@ -16,6 +16,9 @@ env.Append(CPPDEFINES=["U_STATIC_IMPLEMENTATION", "YAML_CPP_STATIC_DEFINE"])
 env.Append(CXXFLAGS=["-std=c++20", "-fexceptions", "-frtti"])
 env.Append(LINKFLAGS=["-Wl,--no-undefined"])  # brakujący symbol = błąd budowy, nie błąd ładowania w Godocie
 env["CXXFLAGS"] = [f for f in env["CXXFLAGS"] if f not in ("-fno-exceptions", "-fno-rtti", "-std=c++17")]
+if ARGUMENTS.get("profiling", "no") == "yes":  # próbkowanie natywne (stos po wskaźnikach ramek, nazwy funkcji)
+    env.Append(CCFLAGS=["-fno-omit-frame-pointer", "-g1"])
+    env["LINKFLAGS"] = [f for f in env["LINKFLAGS"] if f != "-s"]
 icu_lib = os.path.join(tp, "icu", "build", "lib")
 env.Append(LIBS=[File(os.path.join(tp, "luajit", "src", "libluajit.a"))]
            + [File(os.path.join(icu_lib, "libicu" + n + ".a")) for n in ("i18n", "uc", "data")] + ["dl", "pthread"])

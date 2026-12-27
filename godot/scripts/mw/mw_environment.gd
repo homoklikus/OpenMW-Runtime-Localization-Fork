@@ -638,23 +638,19 @@ func _update_simple_ripples() -> void:
 	ripple_particles.paused = get_tree().paused                # Water::update(dt, paused)
 	var dt := get_process_delta_time()
 	if not ripple_particles.paused:
-		var emitters: Array = [pl]
+		# RippleSimulation::update: aktor w wodzie emituje co 1,5 s albo po przejściu 10 j.; poza wodą zaczyna od nowa
+		var bodies: Array = [pl]
 		if main.get("ai") != null and main.ai != null:
-			emitters.append_array(main.ai.actor_nodes())
+			bodies.append_array(main.ai.actor_nodes())
 		var seen := {}
-		for a in emitters:
-			if not is_instance_valid(a) or a.get("height") == null:
-				continue
+		for a in MWActorAI.water_emitters(bodies):
 			var id: int = (a as Node).get_instance_id()
 			seen[id] = true
 			var e: Array = _ripple_emitters.get(id, [0.0, Vector3.ZERO])
 			e[0] = float(e[0]) - dt
-			var aw: float = float(a.get("water_level")) if a.get("water_level") != null else wy
 			var pos: Vector3 = (a as Node3D).global_position
 			var cur := MWCoords.godot_to_mw(pos)
-			if not ripples_actor_emits(a, aw):
-				e[0] = 0.0
-			elif float(e[0]) <= 0.0 or cur.distance_to(e[1]) > 10.0:
+			if float(e[0]) <= 0.0 or cur.distance_to(e[1]) > 10.0:
 				e[1] = cur
 				e[0] = 1.5
 				ripple_particles.emit(Vector3(pos.x, ripple_particles.water_y, pos.z))
@@ -664,9 +660,6 @@ func _update_simple_ripples() -> void:
 				_ripple_emitters.erase(id)
 	ripple_particles.tick(dt)
 
-func ripples_actor_emits(a, water_y: float) -> bool:
-	return preload("res://scripts/mw/mw_ripples.gd").actor_emits((a as Node3D).global_position.y, float(a.height),
-		float(a.swim_height_scale), water_y, bool(a.get("on_water")))
 var _ripple_diag_t := 0.0
 
 ## Water::changeCell: węzeł wody zewnętrza w środku komórki gracza (getSceneNodeCoordinates).
@@ -686,15 +679,11 @@ func _update_ripples(m: ShaderMaterial) -> void:
 		ripples.name = "Ripples"
 		add_child(ripples)
 	var pl = main.player
-	var wy: float = float(pl.get("water_level")) if pl.get("water_level") != null else -INF
-	var emitters: Array = [pl]
+	var bodies: Array = [pl]
 	if main.get("ai") != null and main.ai != null:
-		emitters.append_array(main.ai.actor_nodes())
-	for a in emitters:
-		if not is_instance_valid(a) or not (a as Node3D).visible or a.get("height") == null:
-			continue
-		var aw: float = float(a.get("water_level")) if a.get("water_level") != null else wy
-		if ripples.actor_emits((a as Node3D).global_position.y, float(a.height), float(a.swim_height_scale), aw, bool(a.get("on_water"))):
+		bodies.append_array(main.ai.actor_nodes())
+	for a in MWActorAI.water_emitters(bodies):
+		if (a as Node3D).visible:
 			var ap := MWCoords.godot_to_mw((a as Node3D).global_position)
 			ripples.emit(Vector2(ap.x, ap.y))
 	if main.has_method("arg") and main.arg("ripple-diag") == "1":

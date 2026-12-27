@@ -73,30 +73,28 @@ func _run() -> void:
 	# siatka nawigacji komórki aktora gotowa (jak kafelki DetourNavigator po wczytaniu) – najwyżej 120 s
 	var t_nav := Time.get_ticks_msec()
 	var akey: String = main.ai.cell_key_at(main.ai.mw_pos(actor))
-	var iters := []
 	# komórka aktora i komórka celu (droga może prowadzić przez obie), bez wypieków w toku
 	var dkey: String = main.ai.cell_key_at(_v3(R.dest)) if R.has("dest") else akey
 	if R.has("actor_pos"):
 		akey = main.ai.cell_key_at(_v3(R.actor_pos))    # aktor jest przenoszony tam na start każdej próby
 	while main.navmesh != null and (not main.navmesh.has_cell(akey) or not main.navmesh.has_cell(dkey)
 			or not main.navmesh.pending.is_empty()) and Time.get_ticks_msec() - t_nav < 120000:
-		var d := _nav_diag(akey)
-		if iters.is_empty() or int(iters.back()[1]) != int(d.get("iter", -1)):
-			iters.append([Time.get_ticks_msec() - t_nav, int(d.get("iter", -1))])
 		await process_frame
 	_emit("NAV", {"key": akey, "dest_key": dkey, "ready": main.navmesh != null and main.navmesh.has_cell(akey) and main.navmesh.has_cell(dkey),
 		"regions": main.navmesh.regions.keys() if main.navmesh != null else [], "loaded": main.loaded.keys(),
-		"wait_ms": Time.get_ticks_msec() - t_nav, "iters": iters, "diag": _nav_diag(akey)})
+		"wait_ms": Time.get_ticks_msec() - t_nav, "diag": _nav_diag(akey)})
 	# diagnostyka siatki: najbliższe punkty siatki dla punktów próbnych i droga start → cel (warstwy NPC)
 	if main.navmesh != null and not R.get("nav_probe", []).is_empty():
-		var nm_map: RID = main.navmesh._map_for(akey)
+		var nm_map: MWNavMap = main.navmesh._map_for(akey)
 		var pr := []
 		for q in R.get("nav_probe", []):
 			var g := MWCoords.mw_to_godot(_v3(q))
-			var cp := MWCoords.godot_to_mw(NavigationServer3D.map_get_closest_point(nm_map, g))
+			var cp := MWCoords.godot_to_mw(nm_map.closest_point(g))
 			pr.append({"q": q, "closest": [snappedf(cp.x, 0.1), snappedf(cp.y, 0.1), snappedf(cp.z, 0.1)],
 				"d": snappedf(cp.distance_to(_v3(q)), 0.1)})
-		var fp: Dictionary = main.navmesh.find_path(akey, _v3(R.actor_pos), _v3(R.dest), main.ai.nav_layers(actor, {"pkg": {"type": "travel"}}))
+		var trt := MWActorRt.new()
+		trt.pkg = {"type": "travel"}
+		var fp: Dictionary = main.navmesh.find_path(akey, _v3(R.actor_pos), _v3(R.dest), main.ai.nav_layers(actor, trt))
 		var pts := []
 		for p in fp.path:
 			pts.append([snappedf(p.x, 0.1), snappedf(p.y, 0.1), snappedf(p.z, 0.1)])
@@ -173,11 +171,11 @@ func _run() -> void:
 
 ## Diagnostyka drogi: pierwszy punkt, liczba punktów, źródło (siatka nawigacji / siatka ścieżek), licznik reakcji.
 func _ai_diag(actor: Node) -> Dictionary:
-	var r: Dictionary = main.ai._rt(actor)
-	var p: Array = r.get("path", [])
+	var r: MWActorRt = main.ai._rt(actor)
+	var p: Array = r.path
 	var p0 = p[0] if not p.is_empty() else null
 	return {"n": p.size(), "p0": [snappedf(p0.x, 0.1), snappedf(p0.y, 0.1)] if p0 is Vector3 else null,
-		"nav": bool(r.get("path_nav", false)), "react": snappedf(float(r.get("path_react", -1.0)), 0.01),
+		"nav": r.path_nav, "react": snappedf(r.path_react, 0.01),
 		"navmesh": main.navmesh != null and main.navmesh.has_cell(main.ai.cell_key_at(main.ai.mw_pos(actor))),
 		"key": main.ai.cell_key_at(main.ai.mw_pos(actor)),
 		"nav_diag": _nav_diag(main.ai.cell_key_at(main.ai.mw_pos(actor)))}
@@ -186,11 +184,8 @@ func _nav_diag(key: String) -> Dictionary:
 	var nav = main.navmesh
 	if nav == null:
 		return {}
-	var m: RID = nav._map_for(key)
-	return {"region": nav.regions.has(key), "pending": nav.pending.has(key), "ready": int(nav.ready_iter.get(key, -1)),
-		"iter": NavigationServer3D.map_get_iteration_id(m), "active": NavigationServer3D.map_is_active(m),
-		"bakes": nav.bakes, "regions": nav.regions.size(),
-		"owner_ok": nav.probe.has(key) and nav.regions.has(key) and NavigationServer3D.map_get_closest_point_owner(m, nav.probe[key]) == nav.regions[key]}
+	return {"region": nav.regions.has(key), "pending": nav.pending.has(key), "bakes": nav.bakes, "regions": nav.regions.size(),
+		"map": (nav._map_for(key) as MWNavMap).stats()}
 
 ## World::activateDoor(door, stan): aktywacja tylko, gdy drzwi nie zmierzają już do żądanego stanu.
 func _set_door(d: Array, open: bool) -> void:

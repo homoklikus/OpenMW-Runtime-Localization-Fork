@@ -1,6 +1,7 @@
 #include "mw_lua_runtime.h"
 #include <components/lua/util.hpp>
 #include <cmath>
+#include <iomanip>
 #include "mw_lua_objects.h"
 #include "port_input.h"
 #include "port_packages.h"
@@ -29,7 +30,15 @@
 
 #include <luajit.h>
 
+// LuaJIT (tools/build_mw_lua.sh, poprawka lj_record.c): kod skompilowany sprawdza tę flagę na początku śladu i przy ustawionej
+// wraca do interpretera. Hak licznika z LuaState (profiler OpenMW, stale włączony) sam ruchu ze śladów nie wypycha.
+extern "C" volatile unsigned char lj_mwgodot_stop;
+
+#include <atomic>
 #include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 #include <filesystem>
 #include <iostream>
 #include <map>
@@ -364,10 +373,70 @@ namespace mwlua
         std::string name;
     };
 
+    // Strażnik zawieszonych skryptów: hak licznika (limit instrukcji na wywołanie, LuaState::countHook) działa tylko w
+    // interpreterze, więc pętla skompilowana przez JIT trwałaby bez końca (tak jest w OpenMW). Gdy wejście do Lua trwa
+    // dłużej niż LIMIT_MS, ślady wracają do interpretera i liczy się zwykły limit instrukcji. Nic nie jest przerywane wprost.
+    class HangGuard
+    {
+    public:
+        static constexpr int64_t LIMIT_MS = 2000;
+        static int64_t now()
+        {
+            return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        }
+        void enter()
+        {
+            if (mDepth++ == 0)
+            {
+                if (!mThread.joinable())
+                    mThread = std::thread([this] { run(); });
+                mStart.store(now(), std::memory_order_relaxed);
+            }
+        }
+        void leave()
+        {
+            if (--mDepth == 0)
+            {
+                mStart.store(0, std::memory_order_relaxed);
+                lj_mwgodot_stop = 0;
+            }
+        }
+        ~HangGuard()
+        {
+            {
+                std::lock_guard<std::mutex> l(mMutex);
+                mQuit = true;
+            }
+            mCond.notify_all();
+            if (mThread.joinable())
+                mThread.join();
+        }
+
+    private:
+        void run()
+        {
+            std::unique_lock<std::mutex> l(mMutex);
+            while (!mCond.wait_for(l, std::chrono::milliseconds(250), [this] { return mQuit; }))
+            {
+                const int64_t t = mStart.load(std::memory_order_relaxed);
+                if (t != 0 && now() - t > LIMIT_MS)
+                    lj_mwgodot_stop = 1;
+            }
+        }
+        int mDepth = 0; // tylko wątek gry
+        std::atomic<int64_t> mStart{ 0 };
+        std::thread mThread;
+        std::mutex mMutex;
+        std::condition_variable mCond;
+        bool mQuit = false;
+    };
+
     struct Core
     {
+        HangGuard hang;
         std::unique_ptr<VFS::Manager> vfs;
         ESM::LuaScriptsCfg cfg;
+        uint64_t smallAlloc = 1024; // [Lua] small alloc max size
         LuaUtil::ScriptsConfiguration conf;
         std::unique_ptr<LuaUtil::LuaState> lua;
         std::unique_ptr<GlobalScripts> globals;
@@ -394,7 +463,7 @@ namespace mwlua
         double frameDuration = 0.0;
         bool paused = false;
         int gcSteps = 0;
-        double lapMs[5] = {}; // --perf: czas części update_frame (take_perf)
+        double lapMs[8] = {}; // --perf: czas części update_frame (take_perf)
         std::vector<std::string> log;
         // etap 11B: skrypty MENU, magazyn (openmw.storage), l10n, rejestry wejścia (LuaManager)
         std::unique_ptr<MenuScripts> menu;
@@ -424,6 +493,48 @@ namespace mwlua
             auto it = locals.find(id);
             return it == locals.end() ? nullptr : it->second.get();
         }
+
+        // Aktywne kontenery w kolejności `active` (klucze to długie napisy ze wspólnym początkiem – wyszukiwanie co klatkę kilka razy
+        // na aktora było droższe od samych skryptów). Zbudowane od nowa po zmianie zbioru albo kontenerów (rev).
+        struct ActiveLocal
+        {
+            std::string id;
+            LocalScripts* scripts;
+        };
+        std::vector<ActiveLocal> activeList;
+        uint64_t rev = 1, listRev = 0;
+        // fn(LocalScripts&) dla każdego aktywnego; skrypt może w trakcie zmienić zbiór – dalej wtedy zwykłe wyszukiwanie
+        template <class F>
+        void forActive(F&& fn)
+        {
+            if (listRev != rev)
+            {
+                activeList.clear();
+                for (auto it = active.begin(); it != active.end();)
+                {
+                    if (LocalScripts* ls = local(*it))
+                    {
+                        activeList.push_back({ *it, ls });
+                        ++it;
+                    }
+                    else
+                        it = active.erase(it);
+                }
+                listRev = rev;
+            }
+            const uint64_t at = rev;
+            std::vector<ActiveLocal> list;
+            list.swap(activeList); // na czas przebiegu poza polem (zagnieżdżone wywołanie zbuduje własną)
+            listRev = 0;
+            for (const ActiveLocal& a : list)
+                if (LocalScripts* ls = rev == at ? a.scripts : local(a.id))
+                    fn(*ls);
+            if (rev == at)
+            {
+                activeList.swap(list);
+                listRev = at;
+            }
+        }
     };
 
     namespace
@@ -438,9 +549,11 @@ namespace mwlua
                 : core(c)
                 , old(std::cout.rdbuf(buf.rdbuf()))
             {
+                core.hang.enter();
             }
             ~Capture()
             {
+                core.hang.leave();
                 std::cout.rdbuf(old);
                 std::string line;
                 while (std::getline(buf, line))
@@ -700,7 +813,7 @@ namespace mwlua
             mCore->util = sol::main_table();
             mCore->objIndex = mCore->objNewIndex = mCore->objToString = sol::main_protected_function();
             mCore->listIndex = mCore->listPairs = sol::main_protected_function();
-            mCore->locals.clear();
+            { mCore->locals.clear(); ++mCore->rev; }
             mCore->globals.reset();
             mCore->menu.reset();
             mCore->inputActions.clear(true);
@@ -1062,7 +1175,7 @@ namespace mwlua
                 if (cp->objects.count(id))
                 {
                     ls->setActive(true, false);
-                    cp->active.insert(id);
+                    { cp->active.insert(id); ++cp->rev; }
                 }
             }
             ls->addCustomScript(scriptId, initData);
@@ -1097,7 +1210,7 @@ namespace mwlua
                     ls->addPackage(kv.first.as<std::string>(), kv.second);
             }
             res = ls.get();
-            c.locals[id] = std::move(ls);
+            { c.locals[id] = std::move(ls); ++c.rev; }
         });
         return res;
     }
@@ -1110,8 +1223,8 @@ namespace mwlua
         c.util = sol::main_table();
         c.objIndex = c.objNewIndex = c.objToString = sol::main_protected_function();
         c.listIndex = c.listPairs = sol::main_protected_function();
-        c.locals.clear();
-        c.active.clear();
+        { c.locals.clear(); ++c.rev; }
+        { c.active.clear(); ++c.rev; }
         c.objects.clear();
         c.globals.reset();
         c.menu.reset();
@@ -1192,6 +1305,7 @@ namespace mwlua
             st.mMemoryLimit = uint64_t(int64_t(settings.get("memory limit", int64_t(2147483648LL))));
             st.mSmallAllocMaxSize = uint64_t(int64_t(settings.get("small alloc max size", int64_t(1024))));
             st.mLogMemoryUsage = bool(settings.get("log memory usage", false));
+            c.smallAlloc = st.mSmallAllocMaxSize;
             c.gcSteps = int(settings.get("gc steps per frame", 100));
             c.gameMode = true;
             c.host = host;
@@ -1393,7 +1507,7 @@ namespace mwlua
                 ls->setAutoStartConf(c.conf.getPlayerConf());
                 c.queuedAutoStart.push_back(id);
             }
-            c.active.insert(id);
+            { c.active.insert(id); ++c.rev; }
             c.engineEvents.push_back(EvActive{ id });
         }
         catch (const std::exception& e)
@@ -1432,7 +1546,7 @@ namespace mwlua
                 }
             }
             if (ls)
-                c.active.insert(id);
+                { c.active.insert(id); ++c.rev; }
         }
         catch (const std::exception& e)
         {
@@ -1446,7 +1560,7 @@ namespace mwlua
         std::string id = utf8(sid);
         if (c.local(id))
         {
-            c.active.erase(id);
+            { c.active.erase(id); ++c.rev; }
             c.engineEvents.push_back(EvInactive{ id });
         }
     }
@@ -1455,11 +1569,11 @@ namespace mwlua
     {
         Core& c = *mCore;
         std::string id = utf8(sid);
-        c.active.erase(id);
+        { c.active.erase(id); ++c.rev; }
         c.objects.erase(id);
         Capture cap(c);
         if (c.lua)
-            c.lua->protectedCall([&](LuaUtil::LuaView&) { c.locals.erase(id); });
+            c.lua->protectedCall([&](LuaUtil::LuaView&) { c.locals.erase(id); ++c.rev; });
     }
 
     void MWLuaRuntime::object_activated(const String& sid, const String& actor)
@@ -1548,6 +1662,30 @@ namespace mwlua
         out["speedFactor"] = outSpeedFactor;
         out["disableAI"] = controls.mDisableAI;
         return out;
+    }
+
+    // Actors::updateLuaControls (isPlayer = false) dla sterowania niezmienionego przez skrypt: stan ruchu → self.controls.
+    // −1 – aktor bez skryptów, 0 – zapisane, 1 – skrypt zmienił sterowanie (dalej update_lua_controls)
+    int MWLuaRuntime::sync_lua_controls(const String& sid, double side, double move, bool jump, bool run, bool sneak, bool attacking)
+    {
+        LocalScripts* ls = mCore->lua ? mCore->local(utf8(sid)) : nullptr;
+        if (ls == nullptr)
+            return -1;
+        ActorControls& controls = *ls->mControls;
+        if (controls.mChanged)
+            return 1;
+        controls.mSideMovement = float(side);
+        controls.mMovement = float(move);
+        controls.mJump = jump;
+        controls.mRun = run;
+        controls.mSneak = sneak;
+        if (!attacking)
+            controls.mUse = 0;
+        else if (controls.mUse == 0)
+            controls.mUse = 1;
+        controls.mPitchChange = 0.f;
+        controls.mYawChange = 0.f;
+        return 0;
     }
 
     // Actors::update (gracz): luaControls->mJump = false, gdy ruch nie zawiera już skoku
@@ -1733,16 +1871,9 @@ namespace mwlua
                     ls->addAutoStartedScripts();
             c.queuedAutoStart.clear();
             lap(1);
-            for (auto it = c.active.begin(); it != c.active.end();)
-            {
-                if (!c.local(*it))
-                    it = c.active.erase(it);
-                else
-                    ++it;
-            }
             c.globals->statsNextFrame();
-            for (const std::string& id : c.active)
-                c.local(id)->statsNextFrame();
+            c.forActive([](LocalScripts& ls) { ls.statsNextFrame(); });
+            lap(5);
 
             // LuaEvents::finalizeEventBatch – zdarzenia z poprzedniej klatki
             c.events.swap(c.newEvents);
@@ -1752,11 +1883,9 @@ namespace mwlua
                 const double real_time = LuaUtil::getRealTime();
                 c.menu->processTimers(simulation_time, game_time, real_time, paused);
                 c.globals->processTimers(simulation_time, game_time, real_time, paused);
-                std::vector<std::string> act(c.active.begin(), c.active.end());
-                for (const std::string& id : act)
-                    if (LocalScripts* ls = c.local(id))
-                        ls->processTimers(simulation_time, game_time, real_time, paused);
+                c.forActive([&](LocalScripts& ls) { ls.processTimers(simulation_time, game_time, real_time, paused); });
             }
+            lap(6);
             // LuaEvents::callEventHandlers
             std::vector<Event> evs;
             evs.swap(c.events);
@@ -1777,13 +1906,11 @@ namespace mwlua
                     for (auto& [cb, arg] : cbs)
                         cb.tryCall(arg);
                 }
-                callEngineEvents(c, view);
                 lap(2);
+                callEngineEvents(c, view);
+                lap(7);
                 float frame = paused ? 0.f : float(dt);
-                std::vector<std::string> act(c.active.begin(), c.active.end());
-                for (const std::string& id : act)
-                    if (LocalScripts* ls = c.local(id))
-                        ls->update(frame);
+                c.forActive([frame](LocalScripts& ls) { ls.update(frame); });
                 lap(3);
                 c.globals->update(frame);
                 lap(4);
@@ -1797,9 +1924,9 @@ namespace mwlua
 
     Dictionary MWLuaRuntime::take_perf()
     {
-        static const char* names[5] = { "gc", "start", "events", "local", "global" };
+        static const char* names[8] = { "gc", "start", "events", "local", "global", "stats", "timers", "engine_events" };
         Dictionary out;
-        for (int i = 0; i < 5; ++i)
+        for (int i = 0; i < 8; ++i)
         {
             out[names[i]] = mCore->lapMs[i];
             mCore->lapMs[i] = 0;
@@ -1828,6 +1955,16 @@ namespace mwlua
     void MWLuaRuntime::profile_start(int interval_ms)
     {
         sProfile.clear();
+        // zdarzenia kompilatora śladów (start, stop, abort z powodem, flush) – jit.attach
+        luaL_dostring(mCore->lua->unsafeState(),
+            "mwg_jit = {} ; local v, t = nil, mwg_jit "
+            "require('jit').attach(function(what, tr, func, pc, ec, ei) "
+            "  local k = what "
+            "  if what == 'abort' then k = 'abort:' .. tostring(ec) "
+            "    local i = require('jit.util').funcinfo(func, pc) "
+            "    local w = 'at ' .. tostring(i.source):sub(-40) .. ':' .. tostring(i.currentline) .. ' err ' .. tostring(ec) .. ' ' .. tostring(ei) "
+            "    t[w] = (t[w] or 0) + 1 end "
+            "  t[k] = (t[k] or 0) + 1 end, 'trace')");
         luaJIT_profile_start(mCore->lua->unsafeState(), ("li" + std::to_string(interval_ms)).c_str(), profileCallback, nullptr);
     }
 
@@ -1837,6 +1974,13 @@ namespace mwlua
         Dictionary out;
         for (const auto& [k, v] : sProfile)
             out[gstr(k)] = v;
+        lua_State* L = mCore->lua->unsafeState();
+        lua_getglobal(L, "mwg_jit");
+        if (lua_istable(L, -1))
+            for (lua_pushnil(L); lua_next(L, -2) != 0; lua_pop(L, 1))
+                if (lua_type(L, -2) == LUA_TSTRING)
+                    out[gstr("JIT " + std::string(lua_tostring(L, -2)))] = int(lua_tointeger(L, -1));
+        lua_pop(L, 1);
         return out;
     }
 
@@ -2098,8 +2242,8 @@ namespace mwlua
         c.lua->protectedCall([&](LuaUtil::LuaView&) {
             // LuaManager::clear nie czyści kolejki akcji (mActionQueue) – np. „Create UI” skryptów MENU sprzed
             // nowej gry/wczytania wykonuje się w następnej synchronizacji
-            c.locals.clear();
-            c.active.clear();
+            { c.locals.clear(); ++c.rev; }
+            { c.active.clear(); ++c.rev; }
             c.objects.clear();
             c.queuedAutoStart.clear();
             c.events.clear();
@@ -2196,6 +2340,99 @@ namespace mwlua
         }
         d["avg_instructions_per_frame"] = instr;
         return d;
+    }
+
+    // LuaManager::formatResourceUsageStats (okno F10, karta „Lua Profiler”). selected – sid obiektu wybranego w konsoli.
+    String MWLuaRuntime::resource_usage(const String& selected, const String& selected_name) const
+    {
+        Core& c = *mCore;
+        if (!c.lua || !c.globals)
+            return "Lua is disabled";
+        if (!LuaUtil::LuaState::isProfilerEnabled())
+            return "Lua profiler is disabled";
+        std::stringstream out;
+        constexpr unsigned nameW = 50;
+        constexpr int valueW = 12;
+        auto outMemSize = [&](size_t bytes) {
+            constexpr size_t limit = 10000;
+            out << std::right << std::setw(valueW - 3);
+            if (bytes < limit)
+                out << bytes << " B ";
+            else if (bytes < limit * 1024)
+                out << (bytes / 1024) << " KB";
+            else if (bytes < limit * 1024 * 1024)
+                out << (bytes / (1024 * 1024)) << " MB";
+            else
+                out << (bytes / (1024 * 1024 * 1024)) << " GB";
+        };
+        const uint64_t smallAllocSize = c.smallAlloc;
+        out << "Total memory usage:";
+        outMemSize(c.lua->getTotalMemoryUsage());
+        out << "\nLuaUtil::ScriptsContainer count: " << LuaUtil::ScriptsContainer::getInstanceCount() << "\n\n";
+        out << "small alloc max size = " << smallAllocSize << " (section [Lua] in settings.cfg)\n";
+        out << "Smaller values give more information for the profiler, but increase performance overhead.\n";
+        out << "  Memory allocations <= " << smallAllocSize << " bytes:";
+        outMemSize(c.lua->getSmallAllocMemoryUsage());
+        out << " (not tracked)\n  Memory allocations >  " << smallAllocSize << " bytes:";
+        outMemSize(c.lua->getTotalMemoryUsage() - c.lua->getSmallAllocMemoryUsage());
+        out << " (see the table below)\n\n";
+
+        using Stats = LuaUtil::ScriptsContainer::ScriptStats;
+        std::vector<Stats> activeStats, selectedStats;
+        c.globals->collectStats(activeStats);
+        for (const std::string& id : c.active)
+            if (LocalScripts* ls = c.local(id))
+                ls->collectStats(activeStats);
+        LocalScripts* selectedScripts = selected.is_empty() ? nullptr : c.local(utf8(selected));
+        if (!selected.is_empty())
+        {
+            if (selectedScripts)
+                selectedScripts->collectStats(selectedStats);
+            out << "Profiled object (selected in the in-game console): " << utf8(selected_name) << "\n\n";
+        }
+        else
+            out << "No selected object. Use the in-game console to select an object for detailed profile.\n\n";
+        out << "Legend\n  ops:        Averaged number of Lua instruction per frame;\n";
+        out << "  memory:     Aggregated size of Lua allocations > " << smallAllocSize << " bytes;\n";
+        out << "  [all]:      Sum over all instances of each script;\n";
+        out << "  [active]:   Sum over all active (i.e. currently in scene) instances of each script;\n";
+        out << "  [inactive]: Sum over all inactive instances of each script;\n";
+        out << "  [for selected object]: Only for the object that is selected in the console;\n\n";
+        out << std::left << " " << std::setw(nameW + 2) << "*** Resource usage per script" << std::right;
+        for (const char* h : { "ops", "memory", "memory", "ops", "memory" })
+            out << std::setw(valueW) << h;
+        out << "\n" << std::left << " " << std::setw(nameW + 2) << "[name]" << std::right << std::setw(valueW) << "[all]"
+            << std::setw(valueW) << "[active]" << std::setw(valueW) << "[inactive]" << std::setw(valueW * 2)
+            << "[for selected object]" << "\n";
+        for (size_t i = 0; i < c.conf.size(); ++i)
+        {
+            const bool isGlobal = c.conf[i].mFlags & ESM::LuaScriptCfg::sGlobal;
+            const bool isMenu = c.conf[i].mFlags & ESM::LuaScriptCfg::sMenu;
+            const Stats st = i < activeStats.size() ? activeStats[i] : Stats{};
+            const std::string_view path = c.conf[i].mScriptPath.value();
+            out << std::left << " " << std::setw(nameW) << path;
+            if (path.size() > nameW)
+                out << "\n " << std::setw(nameW) << "";
+            out << std::right << std::setw(valueW) << static_cast<int64_t>(st.mAvgInstructionCount);
+            outMemSize(static_cast<size_t>(st.mMemoryUsage));
+            outMemSize(c.lua->getMemoryUsageByScriptIndex(static_cast<unsigned>(i)) - static_cast<uint64_t>(st.mMemoryUsage));
+            const bool has = selectedScripts && selectedScripts->hasScript(static_cast<int>(i));
+            if (isGlobal)
+                out << std::setw(valueW * 2) << "NA (global script)";
+            else if (isMenu && !has)
+                out << std::setw(valueW * 2) << "NA (menu script)";
+            else if (selected.is_empty())
+                out << std::setw(valueW * 2) << "NA (not selected) ";
+            else if (!has)
+                out << std::setw(valueW * 2) << "NA";
+            else
+            {
+                out << std::setw(valueW) << static_cast<int64_t>(selectedStats[i].mAvgInstructionCount);
+                outMemSize(static_cast<size_t>(selectedStats[i].mMemoryUsage));
+            }
+            out << "\n";
+        }
+        return gstr(out.str());
     }
 
     static Variant runSnippet(Core& c, const std::string& code, const std::string& selfId)
@@ -2526,6 +2763,24 @@ namespace mwlua
         return handled;
     }
 
+    void MWLuaRuntime::dialogue_response(
+        const String& actor, const String& type, const String& record, const String& info)
+    {
+        Core& c = *mCore;
+        if (!c.lua || !c.local(c.player))
+            return;
+        std::string bin;
+        c.lua->protectedCall([&](LuaUtil::LuaView& view) {
+            sol::table data = view.newTable();
+            data["actor"] = PortObj{ utf8(actor), ObjKind::Local };
+            data["type"] = utf8(type);
+            data["infoId"] = utf8(info);
+            data["recordId"] = utf8(record);
+            bin = LuaUtil::serialize(data, &c.localSerializer);
+        });
+        c.newEvents.push_back({ c.player, "DialogueResponse", bin });
+    }
+
     void MWLuaRuntime::actor_died(const String& actor)
     {
         Core& c = *mCore;
@@ -2666,6 +2921,8 @@ namespace mwlua
         ClassDB::bind_method(
             D_METHOD("skill_level_up", "actor", "skill", "source"), &MWLuaRuntime::skill_level_up);
         ClassDB::bind_method(D_METHOD("jail_time_served", "actor", "days"), &MWLuaRuntime::jail_time_served);
+        ClassDB::bind_method(
+            D_METHOD("dialogue_response", "actor", "type", "record", "info"), &MWLuaRuntime::dialogue_response);
         ClassDB::bind_method(D_METHOD("actor_died", "actor"), &MWLuaRuntime::actor_died);
         ClassDB::bind_method(D_METHOD("game_ended"), &MWLuaRuntime::game_ended);
         ClassDB::bind_method(D_METHOD("no_game"), &MWLuaRuntime::no_game);
@@ -2693,6 +2950,9 @@ namespace mwlua
         ClassDB::bind_method(D_METHOD("object_teleported", "sid"), &MWLuaRuntime::object_teleported);
         ClassDB::bind_method(D_METHOD("actor_consumed", "actor", "item"), &MWLuaRuntime::actor_consumed);
         ClassDB::bind_method(D_METHOD("use_item", "sid", "actor", "force"), &MWLuaRuntime::use_item);
+        ClassDB::bind_method(D_METHOD("resource_usage", "selected", "selected_name"), &MWLuaRuntime::resource_usage);
+        ClassDB::bind_method(D_METHOD("sync_lua_controls", "sid", "side", "move", "jump", "run", "sneak", "attacking"),
+            &MWLuaRuntime::sync_lua_controls);
         ClassDB::bind_method(
             D_METHOD("update_lua_controls", "sid", "is_player", "state"), &MWLuaRuntime::update_lua_controls);
         ClassDB::bind_method(D_METHOD("reset_lua_jump", "sid"), &MWLuaRuntime::reset_lua_jump);

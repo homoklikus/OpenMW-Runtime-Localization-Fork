@@ -1,4 +1,6 @@
 {
   "type": "build_profile",
-  "enabled_classes": ["Object", "RefCounted", "OS", "Engine", "ClassDBSingleton", "EditorPlugin"]
+  "enabled_classes": ["Object", "RefCounted", "OS", "Engine", "ClassDBSingleton", "EditorPlugin", "Resource", "NavigationMesh",
+    "Node", "Node3D", "CharacterBody3D", "CollisionShape3D", "CollisionObject3D", "PhysicsBody3D", "KinematicCollision3D", "Shape3D", "BoxShape3D", "SceneTree", "World3D", "AnimationPlayer", "Animation", "Skeleton3D",
+    "PhysicsServer3D", "PhysicsDirectSpaceState3D", "PhysicsRayQueryParameters3D", "RenderingServer", "RandomNumberGenerator", "AnimationMixer", "Time", "Camera3D", "GeometryInstance3D", "Light3D", "VisualInstance3D"]
 }

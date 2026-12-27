@@ -165,7 +165,7 @@ func _run() -> void:
 			break
 	if greeter != null:
 		_before(main, greeter, 120.0)
-		var gt := await _until(func(): return String(ai._rt(greeter).get("greet", "none")) != "none", 6.0)
+		var gt := await _until(func(): return ai._rt(greeter).greet != "none", 6.0)
 		_step("powitanie (Hello)", gt >= 0.0, {"npc": _base(greeter), "hello": dl.ai_setting(dl.make_actor(greeter), "hello"), "seconds": gt})
 	else:
 		_step("powitanie (Hello)", false, {"reason": "brak NPC z Hello > 0"})
@@ -241,7 +241,7 @@ func _run() -> void:
 			gtrace.append({"d": snappedf(ai.mw_pos(guard).distance_to(ai.mw_pos(main.player)), 1.0),
 				"dz": snappedf(ai.mw_pos(guard).z - ai.mw_pos(main.player).z, 1.0),
 				"pk": String((ai.ai_state(guard).packages as Array).front().get("type", "")) if not (ai.ai_state(guard).packages as Array).is_empty() else "",
-				"path": (ai._rt(guard).get("path", []) as Array).size(), "combat": ai.in_combat(guard)})
+				"path": ai._rt(guard).path.size(), "combat": ai.in_combat(guard)})
 		var who := _base(dl.actor.get("node")) if talk >= 0.0 and dl.actor.get("node") is Node else ""
 		_step("napaść przy strażniku", b == int(cr._gmst("iCrimeAttack", 40)) and pursue and talk >= 0.0,
 			{"guard": _base(guard), "victim": _base(victim), "bounty": b, "pursue": pursue, "dialogue_after_s": talk, "dialogue_with": who,
@@ -276,11 +276,12 @@ func _run() -> void:
 			# czar może nie zadawać obrażeń – np. Blind, Sound – więc liczy się samo rzucenie, stan animacji 7)
 			var tk := await _until(func(): return cb.hits > h0 or cb.health(cb.player_fighter()) < hp0 - 0.5 \
 					or (fighter.has_meta("mw_weapon_anim") and int(fighter.get_meta("mw_weapon_anim").state) == 7), 1.0)
-			var rr: Dictionary = ai._rt(fighter)
+			var rr: MWActorRt = ai._rt(fighter)
+			var act: Dictionary = rr.action if rr.action is Dictionary else {}
 			trace.append({"d": snappedf(ai.mw_pos(fighter).distance_to(ai.mw_pos(main.player)), 1.0),
-				"act": String((rr.get("action", {}) as Dictionary).get("kind", "")), "spell": String((rr.get("action", {}) as Dictionary).get("spell", "")),
+				"act": String(act.get("kind", "")), "spell": String(act.get("spell", "")),
 				"hp_loss": snappedf(hp0 - cb.health(cb.player_fighter()), 0.1), "los": ai._los(fighter, main.player),
-				"path": (rr.get("path", []) as Array).size()})
+				"path": rr.path.size()})
 			if tk >= 0.0:
 				hit = k + tk
 				break

@@ -18,22 +18,18 @@ const PathgridScript := preload("res://scripts/mw/mw_pathgrid.gd")
 const NavmeshScript := preload("res://scripts/mw/mw_navmesh.gd")
 const TYPE_ID := {"wander": 0, "travel": 1, "escort": 2, "follow": 3, "activate": 4, "combat": 5, "pursue": 6,
 	"avoiddoor": 7, "face": 8, "breathe": 9, "internaltravel": 10, "cast": 11}
-const REACTION := 0.25                  # AiReactionTimer (s)
-const WANDER_REACTION_DEVIATION := 0.1   # AiReactionTimer::sDeviation
-const DESTINATION_TOLERANCE := 64.0     # AiWander
 const DEFAULT_TOLERANCE := 32.0         # pathfinding.hpp: domyślna odległość osiągnięcia celu (3D)
 const MIN_TOLERANCE := 1.0
 const MIN_WANDER := 128.0               # minimumWanderDistance
 const TRAVEL_FINISH := 2.0
 const MAX_TRAVEL := 7168.0
-const IDLE_CHECK := 1.5
-const COUNT_BEFORE_RESET := 10
 const UNITS := MWCoords.UNITS_PER_METER
 
 var main
 var rng := RandomNumberGenerator.new()
 var graphs := {}                        # klucz komórki → MWPathgrid
-var rt := {}                            # sid → stan chwilowy (węzeł, ścieżka, liczniki)
+var rt := {}                            # sid → MWActorRt: stan chwilowy (węzeł, ścieżka, liczniki)
+var native := MWActorAI.new()           # pętla aktorów, powitania, AiWander, chodzenie po drodze, wybór animacji (gdextension/src/actor_ai.*)
 var enabled := true
 
 var combat_ai = null                      # AiCombat (mw_ai_combat.gd)
@@ -41,14 +37,12 @@ var combat_ai = null                      # AiCombat (mw_ai_combat.gd)
 func _init(game_main) -> void:
 	main = game_main
 	combat_ai = preload("res://scripts/mw/mw_ai_combat.gd").new(self)
+	native.setup(self, main.magic.fx_cache if main.get("magic") != null else MWEffectCache.new())
 
 func _gmst(id: String, def) -> Variant:
 	# GMST stałe w trakcie gry (OpenMW: ESMStore) – wartości zapamiętane, póki ten sam magazyn rekordów
 	# (sprawdzany raz na klatkę w tick i przy pierwszym pytaniu w klatce)
-	var fr := Engine.get_process_frames()
-	if fr != _gm_frame:
-		_gm_frame = fr
-		_gm_validate()
+	_gm_check()
 	if _gm.has(id):
 		return _gm[id]
 	var g: Dictionary = main.builder.actors.record("gmst", id.to_lower())
@@ -56,6 +50,12 @@ func _gmst(id: String, def) -> Variant:
 		return def
 	_gm[id] = g.value
 	return g.value
+
+func _gm_check() -> void:
+	var fr := Engine.get_process_frames()
+	if fr != _gm_frame:
+		_gm_frame = fr
+		_gm_validate()
 
 func _gm_validate() -> void:
 	var recs = main.builder.actors
@@ -92,19 +92,16 @@ func graph(key: String):
 static func mw_pos(n: Node3D) -> Vector3:
 	return MWCoords.godot_to_mw(n.global_position)
 
+## Włączeni aktorzy (CharacterBody3D) wczytanych komórek. Przegląd odniesień (tysiące węzłów) tylko przy zmianie ich zestawu:
+## podpis to klucze wczytanych komórek i liczby dzieci Refs (dodanie, usunięcie, przeniesienie aktora go zmienia); kolejność i wynik
+## jak przy pełnym przeglądzie. Wyłączenie (Disable) przebudowuje węzeł (main._on_ref_changed → invalidate_actors).
 func actor_nodes() -> Array:
-	# Przegląd wszystkich odniesień komórek (tysiące węzłów) tylko przy zmianie ich zestawu: podpis to klucze
-	# wczytanych komórek i liczby dzieci Refs (dodanie, usunięcie, przeniesienie aktora go zmienia); kolejność
-	# i wynik jak przy pełnym przeglądzie, wyłączenie (Disable) sprawdzane przy każdym wywołaniu.
 	_refresh_actor_lists()
-	var out := []
-	for n in _an_all:
-		if is_instance_valid(n) and not n.get_meta("mw_disabled", false):
-			out.append(n)
-	return out
+	return MWActorAI.live_nodes(_an_on)
 
 var _an_sig := []
 var _an_all := []                      # aktorzy (CharacterBody3D), także wyłączeni
+var _an_on := []                       # aktorzy włączeni
 var _an_refs := []                     # wszystkie odniesienia z mw_actor (kolejność komórek i dzieci)
 
 ## Węzeł aktora wymieniony w miejscu (main._on_ref_changed): lista do ponownego przeglądu – bez tego nowy węzeł zostawał
@@ -112,22 +109,12 @@ var _an_refs := []                     # wszystkie odniesienia z mw_actor (kolej
 func invalidate_actors() -> void:
 	_an_sig = []
 
-## Aktorzy (włączeni) z pakietem walki – jak in_combat, jednym przebiegiem.
+## Aktorzy (włączeni) z pakietem walki.
 func fighting_now() -> Array:
-	if combat_ai != null and combat_ai._roster_frame == Engine.get_process_frames() and enabled:
-		return combat_ai._fighting                    # przegląd z tej klatki już jest (strony walki)
-	var out := []
-	var acts: Dictionary = main.state.actors
-	for n in actor_nodes():
-		var a = acts.get(String(n.get_meta("mw_sid", "")))
-		var st = a.get("ai") if a != null else null
-		if st == null:
-			st = ai_state(n)
-		for p in st.packages:
-			if String(p.get("type", "")) == "combat":
-				out.append(n)
-				break
-	return out
+	if combat_ai != null and enabled:
+		combat_ai._update_roster()                    # raz na klatkę i po zmianie pakietów walki
+		return combat_ai._fighting
+	return native.roster(actor_nodes())[0]
 
 func _refresh_actor_lists() -> void:
 	var sig := []
@@ -141,6 +128,7 @@ func _refresh_actor_lists() -> void:
 		return
 	_an_sig = sig
 	_an_all.clear()
+	_an_on.clear()
 	_an_refs.clear()
 	for key in main.loaded:
 		var refs: Node = main.loaded[key].get_node_or_null("Refs")
@@ -151,6 +139,8 @@ func _refresh_actor_lists() -> void:
 				_an_refs.append(n)
 				if n is CharacterBody3D:
 					_an_all.append(n)
+					if not n.get_meta("mw_disabled", false):
+						_an_on.append(n)
 
 ## Ciała aktorów (CharacterBody3D) we wczytanych komórkach, także wyłączonych – wykluczenia zapytań kamery.
 func actor_bodies() -> Array:
@@ -173,13 +163,10 @@ func _record(n: Node) -> Dictionary:
 
 ## Stan AI aktora w GameState (tworzony z rekordu przy pierwszym użyciu – AiSequence::fill).
 func ai_state(n: Node) -> Dictionary:
-	var sid := String(n.get_meta("mw_sid", ""))
-	var known = main.state.actors.get(sid) if main.state.actors is Dictionary else null      # najczęściej: stan już jest
-	if known != null:
-		var s = known.get("ai")
-		if s is Dictionary:
-			return s
-	var a: Dictionary = main.combat._actor_state({"sid": sid})
+	return native.ai_state(n)
+
+func _new_ai_state(n: Node) -> Dictionary:
+	var a: Dictionary = main.combat._actor_state({"sid": String(n.get_meta("mw_sid", ""))})
 	if not a.get("ai") is Dictionary:
 		var pk := []
 		for p in (_record(n).get("ai", {}) as Dictionary).get("packages", []):
@@ -246,21 +233,16 @@ func stack(n: Node, pkg: Dictionary, cancel_other := true) -> void:
 		combat_ai._roster_frame = -1            # nowy pakiet walki/podążania – od razu w przeglądzie stron walki
 	st.done = false
 	var r := _rt(n)
-	reset_path(r)
+	r.reset_path()
 	if cancel_other:
 		r.wstate = "choose"                 # mAiState.reset() tylko przy anulowaniu poprzednich
-		r.wreact = _reaction_initial()      # nowy AiWanderStorage – nowy AiReactionTimer
+		r.wreact = native.reaction_initial()      # nowy AiWanderStorage – nowy AiReactionTimer
 	if String(p.get("type", "")) == "wander":
 		ai_state(n).erase("start")
 
-func _rt(n: Node) -> Dictionary:
-	var sid := String(n.get_meta("mw_sid", ""))
-	if not rt.has(sid) or rt[sid].node != n:
-		rt[sid] = {"node": n, "path": [], "dest": Vector3.INF, "reaction": rng.randf() * REACTION, "wreact": _reaction_initial(), "wstate": "choose",
-			"idle_t": 0.0, "idle_anim": "", "check_idle": 0.0, "allowed": null, "stuck_t": 0.0, "evade_t": 0.0,
-			"stuck_count": 0, "last_pos": mw_pos(n), "moving": false, "greet": "none", "greet_timer": 0,
-			"greet_t": 0.0, "follow_moving": false, "travel_t": TRAVEL_FINISH, "anim": "", "run": false}
-	return rt[sid]
+## Stan chwilowy aktora (MWActorRt) – nowy dla nowego węzła.
+func _rt(n: Node) -> MWActorRt:
+	return native.rt_of(n)
 
 # --- ruch --------------------------------------------------------------------------------------------------
 
@@ -306,45 +288,19 @@ func speeds(n: Node) -> Vector2:
 	return Vector2(walk, run)
 
 func _stop(n: CharacterBody3D) -> void:
-	n.move_input = Vector2.ZERO
-	n.want_run = false
-	_rt(n).moving = false
+	native.stop(n)
 
-## steering.hpp getAngularVelocity: 15° na klatkę przy 60 kl./s × max(szybkość / 200, 1), rad/s; [Game] smooth movement –
-## wolniej przy małym kącie.
+## steering.hpp getAngularVelocity (rad na klatkę).
 func turn_step(n: Node3D, diff: float, dt: float) -> float:
-	var step := deg_to_rad(15.0 * 60.0) * maxf(_max_speed(n) / 200.0, 1.0) * dt
-	if main.get("settings") is Dictionary and bool(main.settings.get("smooth_movement", false)):
-		step *= minf(absf(diff) / PI + 0.1, 0.5)
-	return step
+	return native.turn_step(n, diff, dt)
 
-## smoothTurn w osi Z (zTurn): kąt MW (0 = +Y, zgodnie z ruchem wskazówek); w granicach eps – bez obrotu i true.
+## smoothTurn w osi Z (zTurn): w granicach eps – bez obrotu i true.
 func _turn_to(n: Node3D, mw_target: Vector3, dt: float, eps := deg_to_rad(0.5)) -> bool:
-	var here := mw_pos(n)
-	var d := Vector2(mw_target.x - here.x, mw_target.y - here.y)
-	if d.length() < 1.0:
-		return true
-	var want := -atan2(d.x, d.y)                       # Godot: obrót wokół +Y, przód = −Z = MW +Y
-	var diff := wrapf(want - n.rotation.y, -PI, PI)
-	if absf(diff) < eps:
-		return true
-	var step := turn_step(n, diff, dt)
-	n.rotation.y = want if absf(diff) <= step else n.rotation.y + signf(diff) * step
-	return false
+	return native.turn_to(n, mw_target, dt, eps)
 
-## smoothTurn(actor, getXAngleToPoint(...), 0): pochylenie ruchu ku celowi (AiPackage::pathTo, AiCombat) – tylko
-## gdy aktor może się poruszać w osi Z (canActorMoveByZAxis: pływa albo leci); inaczej pochylenie zerowane.
+## smoothTurn w osi X: pochylenie ruchu ku celowi (tylko pływający i latający).
 func _pitch_to(n: Node3D, mw_target: Vector3, dt: float) -> void:
-	if not "ai_pitch" in n:
-		return
-	var want := 0.0
-	if n.has_method("can_move_by_z") and n.can_move_by_z():
-		var d := mw_target - mw_pos(n)
-		if d.length() > 1.0:
-			want = asin(clampf(d.z / d.length(), -1.0, 1.0))
-	var diff := want - float(n.ai_pitch)
-	var step := turn_step(n, diff, dt)
-	n.ai_pitch = want if absf(diff) <= step else float(n.ai_pitch) + signf(diff) * step
+	native.pitch_to(n, mw_target, dt)
 
 ## Class::isPureWaterCreature: canSwim i nie dwunożne, nie lata, nie chodzi (NPC – nigdy).
 func is_pure_water_creature(n: Node) -> bool:
@@ -357,8 +313,8 @@ func is_pure_water_creature(n: Node) -> bool:
 ## AiPackage::getNavigatorFlags → warstwy siatki (mw_navmesh): 1 – podłoże (Flag_walk), 2 – obszar wody
 ## (Flag_swim), 4 – połączenia przez drzwi (Flag_openDoor: aktor otwiera drzwi, pakiet inny niż AiWander). Pływanie: stworzenie tylko wodne albo pakiet inny niż AiWander i aktor umie pływać (NPC zawsze,
 ## stworzenie „swims”); chodzenie: NPC albo stworzenie chodzące / dwunożne. AiWander nie wchodzi do wody.
-func nav_layers(n: Node, r: Dictionary) -> int:
-	var p = r.get("pkg")
+func nav_layers(n: Node, r: MWActorRt) -> int:
+	var p = r.pkg
 	var wander := p is Dictionary and String((p as Dictionary).get("type", "")) == "wander"
 	var is_npc := String(main.db.get_object(String(n.get_meta("mw_base", ""))).get("type", "")) == "NPC_"
 	var rec: Dictionary = {} if is_npc else main.builder.actors.record("creature", String(n.get_meta("mw_base", "")).to_lower())
@@ -385,102 +341,46 @@ func is_pure_flying_creature(n: Node) -> bool:
 	return bool(rec.get("flies", false)) and not bool(rec.get("bipedal", false)) \
 		and not bool(rec.get("swims", false)) and not bool(rec.get("walks", false))
 
-## AiPackage::pathTo: ścieżka po siatce (przebudowa, gdy cel się zmienił), punkty pośrednie, utknięcie
-## i omijanie. → true, gdy cel osiągnięty (odległość ≤ tolerance).
-## AiPackage::pathTo: idzie do celu po drodze z siatki ścieżek; → true po dojściu.
-## * cel osiągnięty, gdy odległość 3D ≤ tolerancji (DEFAULT_TOLERANCE 32 j.),
-## * drogę liczy co reakcję (AI_REACTION_TIME), gdy brak drogi, jej koniec odbiega od celu o > 10 j. (w poziomie)
-##   albo zmieniła się komórka; koniec drogi dalej niż 100 j. od celu → cel dopisany,
-## * skrótu prosto do celu nie ma dla chodzących (OpenMW: tylko latające/pływające – canActorMoveByZAxis),
-## * PathFinder::update: punkty zdejmowane po odległości w poziomie < tolerancji punktu
-##   (2 × prędkość × dt + 1,2 × połowa szerokości), ostatni – < DEFAULT_TOLERANCE; pusta droga = koniec.
-## Kolejność źródeł drogi jak PathFinder::buildPath: siatka nawigacji (mw_navmesh) → siatka ścieżek → prosto.
-## Co reakcję: openDoors (drzwi na drodze otwierane przez NPC/stworzenia dwunożne, poza AiWander).
+## AiPackage::pathTo: idzie do celu po drodze z siatki; → true po dojściu (MWActorAI::path_to).
 func path_to(n: CharacterBody3D, dest: Vector3, dt: float, tolerance := DEFAULT_TOLERANCE, run := false) -> bool:
-	var r := _rt(n)
-	var here := mw_pos(n)
-	if here.distance_to(dest) <= tolerance:
-		r.path = []
-		r.path_built = false
-		_stop(n)
-		return true
+	return native.path_to(n, dest, dt, tolerance, run)
+
+## Reakcja AiPackage::pathTo (co AI_REACTION_TIME): openDoors, skrót i budowa drogi, gdy jej brak, koniec odbiega od celu o > 10 j.
+## (w poziomie) albo zmieniła się komórka.
+func _path_react(n: CharacterBody3D, r: MWActorRt, here: Vector3, dest: Vector3) -> void:
 	var key := cell_key_at(here)
-	var _pt := Time.get_ticks_usec() if _perf_ai else 0
-	r.path_react = float(r.get("path_react", 0.0)) - dt
-	if float(r.path_react) <= 0.0:
-		r.path_react = REACTION
-		if can_open_doors(n):
-			open_doors(n, r)
-		var p0: Array = r.path
-		# AiPackage::shortcutPath: aktor poruszający się w osi Z (pływa/leci) przy wolnej drodze (World | Door)
-		# płynie prosto do celu; po utracie skrótu droga budowana od nowa
-		var was_short := bool(r.get("shortcut", false))
-		r.shortcut = n.has_method("can_move_by_z") and n.can_move_by_z() and _world_clear(here, dest, true)
-		if bool(r.shortcut):
-			r.path = [dest]
-			r.path_built = true
-			r.path_nav = false
-			r.path_cell = key
-		elif was_short or p0.is_empty() or path_distance((p0.back() as Vector3), dest) > 10.0 \
-				or String(r.get("path_cell", "")) != key or not bool(r.get("path_built", false)) \
-				or (not bool(r.get("path_nav", false)) and main.navmesh != null and main.navmesh.has_cell(key)):
-			_pt = _sec("path.react", _pt)
-			build_path_for(r, here, dest, key, n)
-			_pt = _sec("path.build", _pt)
-	_pt = _sec("path.react", _pt)
-	var sp := speeds(n)
-	_pt = _sec("path.speeds", _pt)
-	var speed: float = sp.y if run else sp.x
-	var point_tol := maxf(MIN_TOLERANCE, 2.0 * speed * dt + 1.2 * half_width(n))
-	while (r.path as Array).size() > 1 and _dist2d(r.path[0], here) < point_tol:
-		r.path.pop_front()
-	# UpdateFlag_RemoveLoops (co reakcję, droga z siatki nawigacji): pomija punkty, gdy aktor jest już przy
-	# dalszym odcinku i ma do niego prostą drogę
-	if bool(r.get("path_nav", false)) and float(r.path_react) == REACTION and (r.path as Array).size() > 1:
-		var begin := 0
-		for i in range(1, (r.path as Array).size()):
-			var a2: Vector3 = r.path[i - 1]
-			var b2: Vector3 = r.path[i]
-			if _dist_to_segment(here, a2, b2) < point_tol and main.navmesh.valid_shortcut(key, here, b2):
-				begin = i
-		for i in begin:
-			r.path.pop_front()
-	# UpdateFlag_CanMoveByZ: ostatni punkt zdejmowany po odległości 3D (pływak pod celem nie „dochodzi” do niego)
-	if (r.path as Array).size() == 1:
-		var by_z: bool = n.has_method("can_move_by_z") and n.can_move_by_z()
-		var dl: float = (r.path[0] as Vector3).distance_to(here) if by_z else _dist2d(r.path[0], here)
-		if dl < DEFAULT_TOLERANCE:
-			r.path.pop_front()
-	_pt = _sec("path.prune", _pt)
-	if (r.path as Array).is_empty() and bool(r.get("path_built", false)):
-		r.path_built = false                         # checkPathCompleted
-		_turn_to(n, dest, dt)
-		_pitch_to(n, dest, dt)
-		_stop(n)
-		return true
-	if (r.path as Array).is_empty():
-		_stop(n)
+	if can_open_doors(n):
+		open_doors(n, r)
+	# AiPackage::shortcutPath: aktor poruszający się w osi Z (pływa/leci) przy wolnej drodze (World | Door)
+	# płynie prosto do celu; po utracie skrótu droga budowana od nowa
+	var was_short := r.shortcut
+	r.shortcut = n.can_move_by_z() and _world_clear(here, dest, true)
+	if r.shortcut:
+		r.path = [dest]
+		r.path_built = true
+		r.path_nav = false
+		r.path_cell = key
+	elif was_short or r.path.is_empty() or path_distance(r.path.back(), dest) > 10.0 or r.path_cell != key or not r.path_built \
+			or (not r.path_nav and main.navmesh != null and main.navmesh.has_cell(key)):
+		build_path_for(r, here, dest, key, n)
+
+func _valid_shortcut(here: Vector3, to: Vector3) -> bool:
+	return main.navmesh.valid_shortcut(cell_key_at(here), here, to)
+
+## evadeObstacles: drzwi przed omijającym aktorem – otwiera je zamiast uniku.
+func _evade_door(n: CharacterBody3D, r: MWActorRt) -> bool:
+	if nearby_door(n, float(_gmst("iMaxActivateDist", 192))) == null or not can_open_doors(n):
 		return false
-	var wp: Vector3 = r.path[0]
-	_turn_to(n, wp, dt)
-	_pitch_to(n, wp, dt)
-	n.walk_speed = sp.x / UNITS
-	n.run_speed = sp.y / UNITS
-	n.want_run = run
-	r.moving = true
-	n.move_input = Vector2(0.0, -1.0)
-	_pt = _sec("path.steer", _pt)
-	obstacle_update(n, r, wp, dt, speed)
-	_pt = _sec("path.obstacle", _pt)
-	if is_evading(n):                              # evadeObstacles: najpierw drzwi, potem unik
-		var door := nearby_door(n, float(_gmst("iMaxActivateDist", 192)))
-		if door != null and can_open_doors(n):
-			open_doors(n, r)
-		else:
-			var d: Vector2 = EVADE_DIRS[int(r.ob_dir)]
-			n.move_input = Vector2(d.x, -d.y)
-	r.last_pos = here
-	return false
+	open_doors(n, r)
+	return true
+
+## Droga do wylosowanego punktu wędrówki (setPathToAnAllowedPosition).
+func _wander_path(n: CharacterBody3D, r: MWActorRt, dest: Vector3) -> void:
+	var here := mw_pos(n)
+	build_path_for(r, here, dest, cell_key_at(here), n)
+	if r.path.is_empty():
+		r.path = [dest]
+		r.path_built = true
 
 ## getPathDistance: w poziomie, chyba że różnica wysokości przekracza wzrost aktora (wtedy 3D).
 static func path_distance(a: Vector3, b: Vector3, height := 128.0) -> float:
@@ -488,7 +388,7 @@ static func path_distance(a: Vector3, b: Vector3, height := 128.0) -> float:
 
 ## PathFinder::buildPath: siatka nawigacji (Success) → siatka ścieżek → (brak navmesh) prosto do celu;
 ## koniec drogi dalej niż 100 j. od celu → cel dopisany (AiPackage::pathTo).
-func build_path_for(r: Dictionary, here: Vector3, dest: Vector3, key: String, n: Node = null) -> void:
+func build_path_for(r: MWActorRt, here: Vector3, dest: Vector3, key: String, n: Node = null) -> void:
 	var np: Array = []
 	var status := "not_found"
 	var nav = main.get("navmesh")
@@ -509,24 +409,6 @@ func build_path_for(r: Dictionary, here: Vector3, dest: Vector3, key: String, n:
 	r.path_start = here                        # ActorsPaths::update (debug: początek drogi)
 	r.path_cell = key
 	r.path_built = not np.is_empty()
-
-## Misc::getVectorToLine (długość) – odległość punktu od odcinka.
-static func _dist_to_segment(p: Vector3, a: Vector3, b: Vector3) -> float:
-	var ab := b - a
-	var l2 := ab.length_squared()
-	if l2 <= 0.0001:
-		return p.distance_to(a)
-	var t := clampf((p - a).dot(ab) / l2, 0.0, 1.0)
-	return p.distance_to(a + ab * t)
-
-## Nowa droga (PathFinder::clearPath, ObstacleCheck w stanie początkowym).
-static func reset_path(r: Dictionary) -> void:
-	r.path = []
-	r.path_built = false
-	r.path_react = 0.0
-	r.path_cell = ""
-	r.ob_state = "initial"
-	r.evade_t = 0.0
 
 static func _dist2d(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.y - b.y).length()
@@ -560,112 +442,139 @@ func _world_clear(from_mw: Vector3, to_mw: Vector3, doors_block := false) -> boo
 		ex.append((c as CollisionObject3D).get_rid())
 	return true
 
-func is_evading(n: Node) -> bool:
-	return String(_rt(n).get("ob_state", "")) == "evade"
-
-## ObstacleCheck (obstacle.cpp): stan początkowy → normalny → sprawdzanie utknięcia (zbliżenie do punktu < 0,5 ×
-## prędkość × dt przez 1,5 s) → omijanie przez 1 s w kolejnym z 7 kierunków (prawo-przód, prawo, prawo-tył, tył,
-## lewo-tył, lewo, lewo-przód), potem znowu normalnie. destination – następny punkt drogi.
-const EVADE_DIRS := [Vector2(1, 1), Vector2(1, 0), Vector2(1, -1), Vector2(0, -1), Vector2(-1, -1), Vector2(-1, 0), Vector2(-1, 1)]
-const SAME_SPOT_DIST := 0.5
-const SAME_SPOT_TIME := 1.5
-const EVADE_DURATION := 1.0
-
-func obstacle_update(n: Node, r: Dictionary, destination: Vector3, dt: float, speed: float) -> void:
-	var pos := mw_pos(n)
-	var st := String(r.get("ob_state", "initial"))
-	if st == "initial":
-		r.ob_state = "norm"
-		r.ob_dur = 0.0
-		r.ob_prev = pos
-		r.ob_init = destination.distance_to(pos)
-		r.ob_dest = destination
-		r.evade_t = 0.0
-		return
-	if st != "evade":
-		if (r.ob_dest as Vector3) != destination:
-			r.ob_init = destination.distance_to(r.ob_prev)
-			r.ob_dest = destination
-		var same := SAME_SPOT_DIST * speed * dt
-		var moved: float = destination.distance_to(r.ob_prev) - destination.distance_to(pos)
-		var from_init: float = float(r.ob_init) - destination.distance_to(pos)
-		r.ob_prev = pos
-		if moved >= same and from_init >= same:
-			r.ob_state = "norm"
-			r.ob_dur = 0.0
-			return
-		if st == "norm":
-			r.ob_state = "check"
-			r.ob_dur = dt
-			r.ob_init = destination.distance_to(pos)
-			return
-		r.ob_dur = float(r.ob_dur) + dt
-		if float(r.ob_dur) < SAME_SPOT_TIME:
-			return
-		r.ob_state = "evade"
-		r.ob_dur = 0.0
-		r.ob_dir = (int(r.get("ob_dir", -1)) + 1) % EVADE_DIRS.size()
-		r.evade_t = EVADE_DURATION
-		return
-	r.ob_dur = float(r.ob_dur) + dt
-	r.evade_t = maxf(0.0, EVADE_DURATION - float(r.ob_dur))
-	if float(r.ob_dur) >= EVADE_DURATION:
-		r.ob_state = "norm"
-		r.ob_dur = 0.0
-		r.ob_prev = pos
-
 # --- pętla -------------------------------------------------------------------------------------------------
 
 ## Co klatkę (main._process, poza pauzą): aktorzy we wczytanych komórkach.
 func tick(dt: float) -> void:
 	if not enabled or main.player == null:
+		if _poses_held:                               # AI wyłączone: animacje z powrotem pod zwykłym odtwarzaniem
+			_poses_held = false
+			native.resume_animations(_an_all)
 		return
+	_poses_held = true
 	var perf: bool = main.has_method("perf_enabled") and main.perf_enabled()
-	_perf_ai = perf
 	var t0 := Time.get_ticks_usec()
 	var nodes := actor_nodes()
+	native.tick(nodes, dt)
 	if perf:
-		main.perf_add("ai.actor_nodes(%d)" % nodes.size(), (Time.get_ticks_usec() - t0) / 1000.0)
-	for n in nodes:
-		update_actor(n, dt)
-	if perf:
-		main.perf_add("ai.update_actors", (Time.get_ticks_usec() - t0) / 1000.0)
-		main.perf_add("ai.awareness", _aw_us / 1000.0)
-		main.perf_add("ai.animate", _anim_us / 1000.0)
-		for k in _sec_us:
-			main.perf_add("ai." + k, _sec_us[k] / 1000.0)
-		_sec_us.clear()
-		_aw_us = 0
-		_anim_us = 0
+		main.perf_add("ai.update_actors(%d)" % nodes.size(), (Time.get_ticks_usec() - t0) / 1000.0)
 		t0 = Time.get_ticks_usec()
 	avoid_collisions(nodes, dt)
 	if perf:
 		main.perf_add("ai.avoid_collisions", (Time.get_ticks_usec() - t0) / 1000.0)
 
+## Dane wspólne klatki dla MWActorAI (raz na klatkę).
+func _env() -> Dictionary:
+	_gm_check()
+	var recs = main.builder.actors
+	var set: Dictionary = main.settings if main.get("settings") is Dictionary else {}
+	var gen := [recs, int(recs.rev), bool(set.get("normalise_race_speed", false))]
+	if gen != _rec_gen:                                    # rekordy zmienione w grze albo ustawienie wagi rasy
+		_rec_gen = gen
+		native.records_changed()
+	if not main.state.actors is Dictionary:
+		main.state.actors = {}
+	var envr = main.get("envr")
+	var lrt = _lua_rt()
+	# aktorzy poza kadrem bez liczenia póz (MWActorAI::offscreen_animation); nie, gdy odbijają się w wodzie; --pose-cull=0 – zawsze liczone
+	var cam: Camera3D = main.get_viewport().get_camera_3d() if main is Node and main.is_inside_tree() and _pose_cull() else null
+	if cam != null and main.get("water_reflection") != null and int(main.water_reflection.detail) >= 4:
+		cam = null
+	var sun = envr.get("sun") if envr != null else null
+	return {"camera": cam, "cull_near": float(sun.directional_shadow_max_distance) if sun != null and sun.shadow_enabled else 0.0, "main": main, "magic": main.get("magic"), "player": main.player, "range": processing_range(), "lua": lrt, "alias": main.lua_host.placed_alias if lrt != null else {},
+		"actors": main.state.actors, "inventories": main.state.inventories, "rt": rt, "aw": _aw, "hits": combat_ai.hit_attempt,
+		"smooth": bool(set.get("smooth_movement", false)), "storm": envr != null and envr.is_in_storm(),
+		"voices": main.get("dialogue") != null and main.get("audio") != null, "idle_odds": float(_gmst("fVoiceIdleOdds", 0.0)),
+		"greet_mult": float(_gmst("iGreetDistanceMultiplier", 6)), "greet_reset": float(_gmst("fGreetDistanceReset", 512.0)),
+		"greet_duration": float(_gmst("iGreetDuration", 4)), "activate_dist": float(_gmst("iMaxActivateDist", 192)),
+		"idle_chance": float(_gmst("fIdleChanceMultiplier", 0.75)), "hours": _game_hours(1.0), "rng": rng}
+
+var _rec_gen := []
+var _poses_held := false
+
+# --- wywołania z MWActorAI ------------------------------------------------------------------------------------
+
+func _describe(n: Node) -> Dictionary:
+	return main.combat.fighter_of(n)
+
+func _pose_cull() -> bool:
+	if _pose_cull_on < 0:
+		_pose_cull_on = 0 if main.has_method("arg") and main.arg("pose-cull", "1") == "0" else 1
+	return _pose_cull_on == 1
+
+var _pose_cull_on := -1
+
+func _race_weight(f: Dictionary) -> float:
+	return main.magic.race_weight(f) if main.get("magic") != null else 1.0
+
+func _forget_hits(n: Node) -> void:
+	combat_ai.forget_hits(n)
+
+func _engage(n: CharacterBody3D) -> void:
+	combat_ai.engage(n)
+
+func _pick_target(n: CharacterBody3D, packages: Array) -> void:
+	combat_ai.pick_target(n, packages)
+
+## Pakiety poza AiWander (wykonywany w całości natywnie) – AiPackage::execute; → true: pakiet skończony.
+func _run_package(n: CharacterBody3D, r: MWActorRt, p: Dictionary, dt: float, react: bool) -> bool:
+	match String(p.get("type", "")):
+		"travel", "internaltravel": return _travel(n, r, p, dt)
+		"escort": return _escort(n, r, p, dt)
+		"follow": return _follow(n, r, p, dt)
+		"activate": return _activate(n, p, dt)
+		"combat": return combat_ai.execute(n, r, p, dt, react)
+		"avoiddoor": return _avoid_door(n, r, p, dt)
+		"cast": return _cast(n, r, p, dt)
+		"breathe": return _breathe(n, r, dt)
+		"face":
+			# AiFace (Face x y): obrót do punktu, koniec przy różnicy < 3° (zTurn); priorytet 2, bez anulowania
+			_stop(n)
+			return _turn_to(n, Vector3(float(p.x), float(p.y), 0.0), dt, deg_to_rad(3.0))
+	return main.ai_package(n, p, dt) if main.has_method("ai_package") else false
+
+## Koniec pakietu (AiSequence::execute): zdjęty z kolejki, powtarzany wraca na jej koniec.
+func _package_done(_n: CharacterBody3D, r: MWActorRt, st: Dictionary, p: Dictionary, type_id: int) -> void:
+	var pk: Array = st.packages
+	pk.erase(p)
+	if bool(p.get("repeat", false)) and type_id <= 4:
+		pk.append(_package_from_record(p))
+	st.done = type_id <= 4
+	r.reset_path()
+	r.pkg = null
+	r.wstate = "choose"
+
+## Actors::updateGreetingState: warunki zaczęcia powitania poza odległością.
+func _can_greet(n: CharacterBody3D) -> bool:
+	return main.combat.health(main.combat.player_fighter()) > 0.0 and _los(n, main.player) and awareness(main.player, n)
+
+func _say_hello(n: CharacterBody3D) -> bool:
+	return main.dialogue == null or main.dialogue.say_voice(n, "hello")
+
+## playIdleDialogue – po udanym losie: aktor nie mówi i widzi gracza.
+func _say_idle(n: CharacterBody3D) -> void:
+	if not main.audio.say_active(String(n.get_meta("mw_sid", ""))) and _los(main.player, n):
+		main.dialogue.say_voice(n, "idle")
+
 # --- self.controls aktorów (Actors::updateLuaControls, isPlayer = false) --------------------------------------
 
-var lua_ai_skipped := 0                # klatki aktorów z wyłączonym AI (self:enableAI(false)) – testy
+var lua_ai_skipped: int:               # klatki aktorów z wyłączonym AI (self:enableAI(false)) – testy
+	get: return native.skipped
+	set(v): native.skipped = v
 var lua_controls_applied := 0          # zastosowane sterowania Lua aktorów – testy
 
 func _lua_rt():
 	var lh = main.get("lua_host") if main != null else null
 	return lh.runtime if lh != null and lh.enabled and lh.runtime != null else null
 
-## Przytomny aktor ze skryptami lokalnymi: stan ruchu → self.controls; zmienione przez skrypt sterowanie zastępuje
-## ruch (kierunek × mSpeedFactor), bieg, skradanie, skok, obrót i atak (setAttackingOrSpell).
-func _update_lua_controls(n: CharacterBody3D, sid: String, lrt) -> bool:
-	if sid.is_empty():
-		return false
-	var f: Dictionary = main.combat.fighter_of(n)
-	if f.is_empty() or main.combat.is_dead(f) or main.combat.knocked_down(f) \
-			or (main.magic != null and main.magic.magnitude_of(f, main.magic.FX_PARALYZE) > 0.0):
-		return false                         # isConscious
+## Sterowanie zmienione przez skrypt lokalny aktora zastępuje ruch AI (kierunek × mSpeedFactor), bieg, skradanie, skok, obrót
+## i atak (setAttackingOrSpell). Zapis niezmienionego stanu ruchu do self.controls – MWLuaRuntime.sync_lua_controls.
+func _apply_lua_controls(n: CharacterBody3D, sid: String) -> bool:
 	var mi: Vector2 = n.move_input
 	var r := _rt(n)
 	var st := {"side": mi.x, "move": -mi.y, "jump": bool(n.want_jump), "rotX": 0.0, "rotZ": 0.0,
-		"run": bool(n.want_run), "sneak": bool(n.want_sneak), "attacking": bool(r.get("attacking", false)) or bool(r.get("lua_attacking", false)),
-		"speedFactor": 1.0}
-	var res: Dictionary = lrt.update_lua_controls(main.lua_host._alias(sid), false, st)
+		"run": bool(n.want_run), "sneak": bool(n.want_sneak), "attacking": r.attacking or r.lua_attacking, "speedFactor": 1.0}
+	var res: Dictionary = main.lua_host.runtime.update_lua_controls(main.lua_host._alias(sid), false, st)
 	if res.is_empty() or not bool(res.get("changed", false)):
 		return false
 	lua_controls_applied += 1
@@ -683,7 +592,7 @@ func _update_lua_controls(n: CharacterBody3D, sid: String, lrt) -> bool:
 	if float(res.rotX) != 0.0:
 		n.ai_pitch = clampf(float(n.ai_pitch) + float(res.rotX), -PI / 2.0, PI / 2.0)
 	var att := bool(res.attacking)
-	if att != bool(r.get("lua_attacking", false)):
+	if att != r.lua_attacking:
 		r.lua_attacking = att
 		if main.has_method("npc_lua_use"):
 			main.npc_lua_use(n, att, String(res.attackType))
@@ -702,7 +611,7 @@ func _lua_movement(n: CharacterBody3D) -> void:
 	r.moving = (n.move_input as Vector2) != Vector2.ZERO
 	if r.moving or main.lua_host.runtime.actor_ai_disabled(main.lua_host._alias(String(n.get_meta("mw_sid", "")))):
 		r.idle_anim = ""
-	_animate(n, r)
+	native.animate(n, r)
 
 ## Kąt Z w układzie MW (0 = +Y, zgodnie z ruchem wskazówek) z obrotu węzła Godota.
 static func rot_z(n: Node3D) -> float:
@@ -785,8 +694,8 @@ func avoid_collisions(nodes: Array, dt: float) -> void:
 		var time_check := MAX_T
 		if not give_way and not pk.is_empty():
 			var r := _rt(n)
-			var nxt: Vector3 = (r.path[0] if not (r.path as Array).is_empty() else r.get("dest", base_pos)) if r.get("dest") != null else base_pos
-			if not (nxt as Vector3).is_finite():
+			var nxt: Vector3 = r.path[0] if not r.path.is_empty() else r.dest
+			if not nxt.is_finite():
 				nxt = base_pos
 			var tol := maxf(MIN_TOLERANCE, 2.0 * max_speed * dt + 1.2 * float(c.half))
 			time_check = minf(time_check, (nxt.distance_to(base_pos) - tol) / max_speed)
@@ -841,513 +750,31 @@ func _alive(n: Node) -> bool:
 	var f: Dictionary = main.combat.fighter_of(n)
 	return not f.is_empty() and not main.combat.is_dead(f)
 
-var _aw_us := 0
-var _anim_us := 0
-var _sec_us := {}
-
-## Pomiar podetapu update_actor (--perf): dolicza czas od `since`, zwraca bieżący znacznik.
-var _perf_ai := false
-
-func _sec(name: String, since: int) -> int:
-	if not _perf_ai:
-		return 0
-	var now := Time.get_ticks_usec()
-	_sec_us[name] = int(_sec_us.get(name, 0)) + now - since
-	return now
-
 ## [Game] actors processing range (j.): AI, animacja i ruch tylko w tej odległości od gracza (Actors::update).
 func processing_range() -> float:
 	return float(main.settings.get("actors_processing_range", 7168.0)) if main.get("settings") != null else 7168.0
 
-var _pr := 0.0
-var _pr_frame := -1
-
-const FAR_EVERY := 8
-## Pierwszy pakiet to podróż (alwaysActive) – taki aktor idzie także poza zasięgiem.
-func _travels(sid: String) -> bool:
-	var a = main.state.actors.get(sid)
-	var pk = (a.get("ai", {}) as Dictionary).get("packages") if a is Dictionary else null
-	return pk is Array and not pk.is_empty() and String(pk[0].get("type", "")) in ["travel", "internaltravel"]
-var _far := {}                         # sid → czas (s) od ostatniego przetworzenia aktora poza zasięgiem
-var _out_of_range := false             # bieżący aktor poza zasięgiem przetwarzania (AiSequence::execute outOfRange)
-
-## Actors::update dla aktora: AI w zasięgu przetwarzania (poza nim – tylko pakiety alwaysActive, czyli AiTravel),
-## potem część ruchu/animacji: aktywny w zasięgu albo z aktywnym AiTravel (przytomny, niesparaliżowany); poza
-## zasięgiem niewidoczny (updateVisibility – maska węzła 0), nieaktywny – bez fizyki i animacji (setActorActive).
-func update_actor(n: CharacterBody3D, dt: float) -> void:
-	var fr := Engine.get_process_frames()
-	if fr != _pr_frame or not enabled:
-		_pr_frame = fr
-		_pr = processing_range()
-	var in_range := n.global_position.distance_to(main.player.global_position) * UNITS <= _pr
-	var sid := String(n.get_meta("mw_sid", ""))
-	var far = _far.get(sid)
-	if far != null:
-		# aktor poza zasięgiem, bez podróży (nieaktywny, niewidoczny): sprawdzany co FAR_EVERY klatek z sumą czasu –
-		# w OpenMW też nic się z nim nie dzieje poza listą pakietów (AiSequence::execute outOfRange)
-		if not in_range and (fr + n.get_index()) % FAR_EVERY != 0 and not _travels(sid):
-			_far[sid] = float(far) + dt
-			return
-		dt += float(far)
-		_far.erase(sid)
-	_out_of_range = not in_range
-	var lrt = _lua_rt()
-	var al: String = main.lua_host._alias(sid) if lrt != null else ""
-	if lrt != null and lrt.actor_ai_disabled(al):
-		_update_awareness(n, dt)             # self:enableAI(false): bez AiSequence::execute
-		lua_ai_skipped += 1
-	else:
-		_update_actor_ai(n, dt)
-	_out_of_range = false
-	if lrt != null and in_range:
-		var ai_off: bool = lrt.actor_ai_disabled(al)
-		if _update_lua_controls(n, sid, lrt) or ai_off:
-			_lua_movement(n)
-		_lua_stance_weapon(n)
-	var active := in_range
-	if not active:
-		var pk: Array = ai_state(n).packages
-		active = not pk.is_empty() and String((pk[0] as Dictionary).get("type", "")) == "travel" \
-				and _alive(n) and not main.combat.knocked_down(main.combat.fighter_of(n)) \
-				and not (main.magic != null and main.magic.magnitude_of(main.combat.fighter_of(n), main.magic.FX_PARALYZE) > 0.0)
-	set_range_state(n, active, in_range)
-	if not in_range and not active:
-		_far[sid] = 0.0
-	if in_range:
-		# updateVisibility: od 90 % zasięgu aktor znika liniowo; CharacterController::setVisibility – Niewidzialność,
-		# Kameleon (0.52: iloczyn obu)
-		var pr := _pr
-		var ratio := minf(1.0, 1.0 - maxf(0.0, (mw_pos(n).distance_to(mw_pos(main.player)) - pr * 0.9) / (pr * 0.1)))
-		apply_alpha(n.get_node_or_null("Model"), actor_alpha(main.combat.fighter_of(n), false), ratio)
-
-const FX_CHAMELEON := 40
-
-## CharacterController::setVisibility: Niewidzialność (modyfikator) – 0,05 (gracz 0,25), Kameleon × clamp(1 − k/100,
-## 0,25, 0,75).
+## CharacterController::setVisibility: Niewidzialność i Kameleon (MWActorAI.alpha_of).
 func actor_alpha(f: Dictionary, is_player: bool) -> float:
-	var a := 1.0
-	if main.magic == null or f.is_empty():
-		return a
-	var fx: Dictionary = main.magic.effects(f)
-	if fx.is_empty():
-		return a
-	if float(fx.get(str(main.magic.FX_INVISIBILITY), 0.0)) > 0.0:
-		a = 0.25 if is_player else 0.05
-	var ch := float(fx.get(str(FX_CHAMELEON), 0.0))
-	if ch != 0.0:
-		a *= clampf(1.0 - ch / 100.0, 0.25, 0.75)
-	return a
+	return MWActorAI.alpha_of(main.magic.effects(f), is_player) if main.magic != null and not f.is_empty() else 1.0
 
-## Animation::setAlpha(actorFade, alpha) (0.52): przezroczystość modelu = zanik z odległości × Niewidzialność/Kameleon;
-## efekty zaklęć na aktorze (alpha = 1 w addEffect) i światło niesione przez aktora – tylko zanik z odległości
-## (do 0.51 Kameleon przygaszał też efekty rzucania i pochodnię).
-static func apply_alpha(model: Node, alpha: float, fade := 1.0) -> void:
-	if model == null:
-		return
-	var st := Vector2(alpha, fade)
-	if st.is_equal_approx(model.get_meta("mw_alpha_state", Vector2.ONE)):
-		return
-	model.set_meta("mw_alpha_state", st)
-	model.set_meta("mw_alpha", alpha * fade)
-	var vfx := []
-	for v in model.find_children("*", "Node3D", true, false):
-		if v.is_in_group("mw_vfx"):
-			vfx.append(v)
-	for g in model.find_children("*", "GeometryInstance3D", true, false):
-		var on_vfx := vfx.any(func(v): return v == g or v.is_ancestor_of(g))
-		(g as GeometryInstance3D).transparency = 1.0 - fade * (1.0 if on_vfx else alpha)
-	for l in model.find_children("*", "Light3D", true, false):
-		if l.has_meta("mw_base_energy"):              # MWCellBuilder.configure_light: zanikanie tylko z kontrolerem
-			l.set_meta("mw_fade", fade)
-			MWCellBuilder.apply_light_energy(l)
-			continue
-		if not l.has_meta("mw_fade_energy"):
-			l.set_meta("mw_fade_energy", (l as Light3D).light_energy)
-		(l as Light3D).light_energy = float(l.get_meta("mw_fade_energy")) * fade
+## Animation::setAlpha(actorFade, alpha) – MWActorAI::apply_alpha.
+func apply_alpha(model: Node, alpha: float, fade := 1.0) -> void:
+	native.apply_alpha(model, alpha, fade)
 
-## Stan aktora wg zasięgu: nieaktywny – PROCESS_MODE_DISABLED (CollisionObject3D poza symulacją, animacje stoją),
-## poza zasięgiem – model ukryty.
-func set_range_state(n: Node, active: bool, visible_in_range: bool) -> void:
-	var mode := Node.PROCESS_MODE_INHERIT if active else Node.PROCESS_MODE_DISABLED
-	if n.process_mode != mode:
-		n.process_mode = mode
-	var hidden := not visible_in_range
-	if bool(n.get_meta("mw_range_hidden", false)) != hidden:
-		n.set_meta("mw_range_hidden", hidden)
-		var m := n.get_node_or_null("Model") as Node3D
-		if m != null:
-			m.visible = not hidden
+func _light_energy(l: Light3D) -> void:
+	MWCellBuilder.apply_light_energy(l)
 
-func _update_actor_ai(n: CharacterBody3D, dt: float) -> void:
-	var ta := Time.get_ticks_usec()
-	_update_awareness(n, dt)
-	_aw_us += Time.get_ticks_usec() - ta
-	ta = _sec("awareness_total", ta)
-	var f: Dictionary = main.combat.fighter_of(n)       # jeden opis na klatkę (żywy, paraliż)
-	if f.is_empty() or main.combat.is_dead(f):
-		_stop(n)
-		return
-	var r := _rt(n)
-	var st := ai_state(n)
-	ta = _sec("alive", ta)
-	if main.combat.knocked_down(f) or (main.magic != null and main.magic.magnitude_of(f, main.magic.FX_PARALYZE) > 0.0):
-		_stop(n)                               # isConscious – AiSequence::execute tylko dla przytomnych
-		return
-	ta = _sec("paralyze", ta)
-	var pk: Array = st.packages
-	if pk.is_empty():
-		st.last = -1
-	var p: Dictionary = pk[0] if not pk.is_empty() else {}
-	if _out_of_range and (p.is_empty() or not String(p.get("type", "")) in ["travel", "internaltravel"]):
-		_stop(n)                               # AiSequence::execute(outOfRange): tylko pakiet alwaysActive
-		return
-	r.reaction = float(r.reaction) - dt
-	var react: bool = float(r.reaction) <= 0.0
-	if react:
-		r.reaction = REACTION
-	if (_out_of_range or not combat_ai.hit_attempt.is_empty()) and (_out_of_range or not in_combat(n)):
-		combat_ai.forget_hits(n)
-	# Actor::updateEngageCombatTimer: DeviatingPeriodicTimer – pierwszy raz do 0,25 s, potem co 1 ± 0,25 s
-	var engage_t := float(r.get("engage_t", rng.randf_range(-0.25, 0.25)))
-	r.engage_t = engage_t - dt if engage_t > 0.0 else 1.0 + rng.randf_range(-0.25, 0.25)
-	if engage_t <= 0.0 and not _out_of_range:
-		combat_ai.engage(n)
-	# AiSequence::execute wybiera cel co klatkę; tu co reakcję AI i od razu po zmianie listy przeciwników
-	var foes_n := 0
-	for q in st.packages:
-		if String(q.get("type", "")) != "combat":
-			break
-		foes_n += 1
-	if (react or foes_n != int(r.get("foes_n", 0))) and not _out_of_range:
-		r.foes_n = foes_n
-		pk = st.packages
-		if not pk.is_empty() and String(pk[0].get("type", "")) == "combat":
-			combat_ai.pick_target(n, pk)
-		p = pk[0] if not pk.is_empty() else {}
-	ta = _sec("engage", ta)
-	if not _out_of_range:
-		_update_greeting(n, r, p, dt, react)
-		ta = _sec("greeting", ta)
-		_idle_voice(n, dt)
-		ta = _sec("idle_voice", ta)
-	if p.is_empty():
-		st.last = -1
-		_stop(n)
-		_animate(n, r)
-		return
-	var t := String(p.get("type", ""))
-	if TYPE_ID.get(t, 9) <= 4:
-		st.last = TYPE_ID[t]
-	# każdy pakiet ma własny PathFinder i ObstacleCheck (OpenMW): zmiana aktywnego pakietu = nowa droga
-	if not is_same(r.get("pkg"), p):
-		r.pkg = p
-		reset_path(r)
+## AiPackage::getDestination() pakietu AiFollow (updateMovementSpeed); brak celu – (0, 0, 0) jak w OpenMW.
+func _follow_destination(p: Dictionary) -> Vector3:
+	var t := _target_node(String(p.get("target", "")))
+	return mw_pos(t) if t != null else Vector3.ZERO
 
-	var finished := false
-	ta = _sec("pkg_prep", ta)
-	if r.greet == "progress" and t in ["wander", "travel"]:
-		_stop(n)
-	else:
-		# CreatureStats::setDrawState(Nothing) w execute pakietów wander/travel/escort/follow/pursue/activate
-		if t in ["wander", "travel", "escort", "follow", "pursue", "activate"]:
-			set_draw_state(n, 0)
-		match t:
-			"wander": finished = _wander(n, r, st, p, dt, react)
-			"travel", "internaltravel": finished = _travel(n, r, p, dt)
-			"escort": finished = _escort(n, r, p, dt)
-			"follow": finished = _follow(n, r, p, dt, react)
-			"activate": finished = _activate(n, r, p, dt)
-			"combat": finished = _combat(n, r, p, dt, react)
-			"avoiddoor": finished = _avoid_door(n, r, p, dt)
-			"cast": finished = _cast(n, r, p, dt)
-			"breathe": finished = _breathe(n, r, dt)
-			"face":
-				# AiFace (Face x y): obrót do punktu, koniec przy różnicy < 3° (zTurn); priorytet 2, bez anulowania
-				_stop(n)
-				finished = _turn_to(n, Vector3(float(p.x), float(p.y), 0.0), dt, deg_to_rad(3.0))
-			_:
-				if main.has_method("ai_package") :
-					finished = main.ai_package(n, p, dt)
-	ta = _sec("pkg." + t, ta)
-	if finished:
-		pk.erase(p)
-		if bool(p.get("repeat", false)) and TYPE_ID.get(t, 9) <= 4:
-			var again := _package_from_record(p)
-			again.erase("allowed")
-			pk.append(again)
-		st.done = TYPE_ID.get(t, 9) <= 4
-		reset_path(r)
-		r.pkg = null
-		r.wstate = "choose"
-		_stop(n)
-	elif TYPE_ID.get(t, 9) <= 4:
-		st.done = false
-	if not finished and not _out_of_range:
-		update_movement_speed(n, r, p)
-	_animate(n, r)
-
-## Actors::updateMovementSpeed (po AiSequence::execute, bez [Game] smooth movement): pakiety o zmiennej prędkości
-## (AiTravel, AiEscort, AiFollow, AiWander – mUseVariableSpeed) zwalniają w ostatnich 512 j. przed celem
-## getDestination(): ruch × max(0,7, 0,2 + 0,8 · odległość / 512).
-func update_movement_speed(n: CharacterBody3D, r: Dictionary, p: Dictionary) -> void:
-	if main.get("settings") != null and bool(main.settings.get("smooth_movement", false)):
-		return
-	var dest = package_destination(n, r, p)
-	if dest == null:
-		return
-	var mi: Vector2 = n.move_input
-	if mi == Vector2.ZERO:
-		return
-	n.move_input = mi * movement_speed_coef(mw_pos(n).distance_to(dest))
-
-static func movement_speed_coef(distance: float) -> float:
-	const DECELERATE_DIST := 512.0
-	if distance >= DECELERATE_DIST:
-		return 1.0
-	return maxf(0.7, 0.2 + 0.8 * distance / DECELERATE_DIST)
-
-## AiPackage::getDestination() dla pakietów z mUseVariableSpeed; null – pakiet bez zmiennej prędkości.
-## Brak celu (AiWander bez mHasDestination, AiFollow bez celu) – (0, 0, 0) jak w OpenMW.
-func package_destination(_n: Node, r: Dictionary, p: Dictionary):
-	match String(p.get("type", "")):
-		"travel", "escort":
-			return _vec(p.get("pos"))
-		"follow":
-			var t := _target_node(String(p.get("target", "")))
-			return mw_pos(t) if t != null else Vector3.ZERO
-		"wander":
-			if String(r.get("wstate", "")) == "walk" and (r.get("dest", Vector3.INF) as Vector3).is_finite():
-				return r.dest
-			return Vector3.ZERO
-	return null
-
-# --- powitanie ---------------------------------------------------------------------------------------------
-
-func _update_greeting(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react: bool) -> void:
-	var t := String(p.get("type", "none")) if not p.is_empty() else "none"
-	if in_combat(n):
-		t = "combat"
-	if t not in ["wander", "travel", "none"] or n.swimming:
-		r.greet = "none"
-		r.greet_timer = 0
-		return
-	var pp := mw_pos(main.player)
-	var here := mw_pos(n)
-	if r.greet == "progress":
-		_turn_to(n, pp, dt, 0.087)
-	if not react:
-		return
-	var hello := float((_record(n).get("ai", {}) as Dictionary).get("hello", 0))
-	var dist := here.distance_to(pp)
-	if r.greet == "none":
-		var hd := hello * float(_gmst("iGreetDistanceMultiplier", 6))
-		if hello > 0.0 and dist <= hd and main.combat.health(main.combat.player_fighter()) > 0.0 \
-				and _los(n, main.player) and awareness(main.player, n):
-			r.greet_timer = int(r.greet_timer) + 1
-		if int(r.greet_timer) >= 2:
-			r.greet = "progress"
-			r.greet_timer = 0
-			if main.dialogue != null and not main.dialogue.say_voice(n, "hello"):
-				r.greet = "done"             # bez kwestii „Hello” – bez odwracania się (updateGreetingState)
-	elif r.greet == "progress":
-		r.greet_timer = int(r.greet_timer) + 1
-		if int(r.greet_timer) > int(float(_gmst("iGreetDuration", 4)) / REACTION):
-			r.greet = "done"
-			r.greet_timer = 0
-	if r.greet != "none" and dist >= float(_gmst("fGreetDistanceReset", 512.0)):
-		r.greet = "none"
-		r.greet_timer = 0
-
-
-## playIdleDialogue: kwestia „Idle” – gdy Hello > 0, poza walką/eskortą/podążaniem, bliżej niż 3000 jedn.,
-## nie pływa; szansa los × 10000 < fVoiceIdleOdds × (czas klatki × 6) i linia wzroku z graczem.
-func _idle_voice(n: CharacterBody3D, dt: float) -> void:
-	if main.dialogue == null or main.audio == null or main.player == null or n.swimming \
-			or mw_pos(n).distance_to(mw_pos(main.player)) >= 3000.0:      # najtańszy warunek pierwszy
-		return
-	var a: Dictionary = main.dialogue.make_actor(n)
-	if a.rec.is_empty() or main.audio.say_active(a.sid):
-		return
-	if float((a.rec.get("ai", {}) as Dictionary).get("hello", 0)) <= 0.0:
-		return
-	for p in ai_state(n).packages:
-		if String(p.get("type", "")) in ["combat", "follow", "escort"]:
-			return
-	if rng.randf() * 10000.0 < float(_gmst("fVoiceIdleOdds", 0.0)) * dt * 6.0 and _los(main.player, n):
-		main.dialogue.say_voice(n, "idle")
-
-## PhysicsTaskScheduler::hasLineOfSight: promień na wysokości oczu z maską World | HeightMap | Door – aktorzy
-## (także gracz i inni NPC między nimi) i pociski nie zasłaniają. Godot nie ma tu osobnych warstw, więc trafienia
-## w aktorów są pomijane i promień jest powtarzany.
-## Punkt oczu aktora (PhysicsTaskScheduler::hasLineOfSight): środek kształtu kolizji
-## (getCollisionObjectPosition) + 0,9 × połowa wysokości (halfExtents.z).
-static func eye_point(a: Node3D) -> Vector3:
-	var col := a.get_node_or_null("Capsule") as CollisionShape3D
-	if col != null and col.shape is BoxShape3D:
-		var half := (col.shape as BoxShape3D).size.y * 0.5 * col.global_basis.get_scale().y
-		return col.global_position + Vector3(0, half * 0.9, 0)
-	return a.global_position + Vector3(0, 1.5, 0)
-
-## getLineOfSight: promień między oczami aktorów, tylko świat, teren i drzwi (bez aktorów i wody).
+## getLineOfSight (PhysicsTaskScheduler::hasLineOfSight): promień między oczami aktorów, tylko świat, teren i drzwi.
 func _los(a: Node3D, b: Node3D) -> bool:
-	if a == b:
-		return true
-	var from := eye_point(a)
-	var to := eye_point(b)
-	if from.is_equal_approx(to):
-		return true
-	var ex: Array = []
-	for x in [a, b]:
-		if x is CollisionObject3D:
-			ex.append((x as CollisionObject3D).get_rid())
-	var space := a.get_world_3d().direct_space_state
-	for i in 16:
-		var q := PhysicsRayQueryParameters3D.create(from, to)
-		q.collision_mask = MWCoords.MASK_WORLD
-		q.exclude = ex
-		var hit := space.intersect_ray(q)
-		if hit.is_empty():
-			return true
-		var c = hit.get("collider")
-		if c is CharacterBody3D or (c is Node and (c as Node).has_meta("mw_actor")):
-			ex.append(hit.rid)
-			continue
-		return false
-	return false
+	return native.los(a, b)
 
 # --- AiWander ----------------------------------------------------------------------------------------------
-
-## AiReactionTimer (aitimer.hpp): początkowo Misc::Rng::deviate(0, 0,1) – ujemny/zerowy czas mija w pierwszej
-## aktualizacji; potem okres deviate(AI_REACTION_TIME, 0,1).
-func _reaction_initial() -> float:
-	return rng.randf_range(-WANDER_REACTION_DEVIATION, WANDER_REACTION_DEVIATION)
-
-## DeviatingPeriodicTimer::update: dopóki zostało > 0 – odejmuje i czeka; inaczej losuje nowy okres i „mija”.
-func _reaction_update(r: Dictionary, key: String, dt: float) -> bool:
-	var left := float(r.get(key, 0.0))
-	if left > 0.0:
-		r[key] = left - dt
-		return false
-	r[key] = rng.randf_range(REACTION - WANDER_REACTION_DEVIATION, REACTION + WANDER_REACTION_DEVIATION)
-	return true
-
-func _wander(n: CharacterBody3D, r: Dictionary, st: Dictionary, p: Dictionary, dt: float, _react: bool) -> bool:
-	if not combat_ai._mobile(main.combat.fighter_of(n)):
-		_stop(n)
-		return false                             # 0.52: nieruchome stworzenia nie wędrują
-	var dist := float(p.get("distance", 0))
-	var duration := float(p.get("duration", 0))
-	p.remaining = float(p.get("remaining", duration)) - _game_hours(dt)
-	# AiWander::execute: reakcje z własnego AiReactionTimer magazynu (AiWanderStorage::mReaction), a pozycja
-	# startowa (mInitialActorPosition) zapamiętywana dopiero w pierwszym reactionTimeActions – przed nim tylko
-	# działania co klatkę. AI działa w Actors::update przed adjustPosition, więc start sprzed czy po postawieniu
-	# na podłożu zależy od losowego opóźnienia pierwszej reakcji.
-	# W porcie AI działa w _process po krokach fizyki, a adjustPosition czeka na kolizje Jolt – aktor jeszcze
-	# niepostawiony nie był w OpenMW aktualizowany; pierwsza aktualizacja to klatka adjustPosition, a reakcja
-	# w niej widzi pozycję sprzed postawienia.
-	if not st.has("start") and "position_adjusted" in n and not bool(n.position_adjusted) and bool(n.collide):
-		_wander_state(n, r, p, dt, false, dist)
-		return false
-	var react := _reaction_update(r, "wreact", dt)
-	if not st.has("start"):
-		if not react:
-			_wander_state(n, r, p, dt, false, dist)
-			return false
-		var hp := mw_pos(n)
-		if "adjust_frame" in n and int(n.adjust_frame) == Engine.get_process_frames():
-			hp = n.pre_adjust_mw
-		st["start"] = [hp.x, hp.y, hp.z]
-	var start := Vector3(float(st.start[0]), float(st.start[1]), float(st.start[2]))
-	if react and duration > 0.0 and float(p.remaining) <= 0.0:
-		p.remaining = duration
-		return true
-	if r.allowed == null:
-		r.allowed = _allowed_positions(n, start, dist)
-	# reactionTimeActions: bez punktów siatki w promieniu – co reakcję 4% szans na spacer w pobliżu startu
-	# (wanderNearStart), inaczej bezczynność; spacer kończy się u celu albo na przeszkodzie (completeManualWalking)
-	# canActorMoveByZAxis (pływa/leci): co reakcję 8% szans na wanderNearStart (nie po siatce ścieżek –
-	# mCanWanderAlongPathGrid = false), gdy nie idzie
-	var by_z: bool = dist > 0.0 and n.has_method("can_move_by_z") and n.can_move_by_z()
-	if react and by_z:
-		if rng.randi() % 100 >= 92 and String(r.wstate) != "walk":
-			_wander_near_start(n, r, start, dist)
-		elif String(r.wstate) == "move":
-			r.wstate = "idle"
-			r.idle_t = 0.0 if String(r.idle_anim).is_empty() else float(r.idle_t)
-	elif react and dist > 0.0 and (r.allowed as Array).is_empty() and not bool(r.get("manual", false)):
-		if rng.randi() % 100 >= 96:
-			_wander_near_start(n, r, start, dist)
-		elif String(r.wstate) in ["choose", "move"]:
-			r.wstate = "idle"
-			r.idle_t = 0.0 if String(r.idle_anim).is_empty() else float(r.idle_t)
-	var _w0 := Time.get_ticks_usec()
-	var _ws := String(r.wstate)
-	_wander_state(n, r, p, dt, react, dist)
-	_sec("wander." + _ws, _w0)
-	return false
-
-func _wander_state(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react: bool, dist: float) -> bool:
-	match String(r.wstate):
-		"choose":
-			if n.velocity.length() > 0.01 and r.moving:
-				return false
-			var idle := _random_idle(p)
-			if idle.is_empty() and dist > 0.0:
-				r.wstate = "move"
-			else:
-				r.idle_anim = idle
-				r.idle_t = _anim_length(n, idle) if not idle.is_empty() else 0.0
-				r.wstate = "idle"
-		"idle":
-			_stop(n)
-			r.idle_t = float(r.idle_t) - dt
-			r.check_idle = float(r.check_idle) + dt
-			if float(r.check_idle) >= IDLE_CHECK and dist > 0.0:
-				r.check_idle = 0.0
-				var near := float(_gmst("iMaxActivateDist", 192)) * 1.6
-				if _near_door(n, near) or not _near_allowed(n, r, near):
-					r.wstate = "move"
-					return false
-			if float(r.idle_t) <= 0.0:
-				r.idle_anim = ""
-				r.wstate = "choose" if (r.path as Array).is_empty() else "walk"
-		"move":
-			if not react:
-				return false
-			var allowed: Array = r.allowed
-			if not allowed.is_empty():
-				var i := rng.randi() % allowed.size()
-				var dest: Vector3 = allowed[i]
-				allowed.remove_at(i)
-				if r.has("current"):
-					allowed.append(r.current)
-				r.current = dest
-				build_path_for(r, mw_pos(n), dest, cell_key_at(mw_pos(n)), n)
-				if (r.path as Array).is_empty():
-					r.path = [dest]
-					r.path_built = true
-				r.wstate = "walk"
-				r.stuck_count = 0
-			else:
-				r.wstate = "idle"
-				r.idle_t = 1.0
-		"walk":
-			if float(r.evade_t) > 0.0:
-				r.stuck_count = int(r.stuck_count) + 1      # evadeObstacles: mStuckCount++ w każdej klatce omijania
-			if (r.path as Array).is_empty() or path_to(n, r.dest, dt, DESTINATION_TOLERANCE):
-				reset_path(r)
-				_stop(n)
-				r.wstate = "idle" if bool(r.get("manual", false)) else "choose"
-				r.idle_t = 0.0
-				r.manual = false
-			elif int(r.stuck_count) >= COUNT_BEFORE_RESET or (bool(r.get("manual", false)) and float(r.evade_t) > 0.0):
-				reset_path(r)
-				_stop(n)
-				r.wstate = "idle" if bool(r.get("manual", false)) else "choose"
-				r.idle_t = 0.0
-				r.manual = false
-				r.stuck_count = 0
-	return false
 
 ## fillAllowedPositions: punkty siatki w promieniu wędrówki od startu, osiągalne z punktu najbliższego startowi;
 ## jeden punkt – plus start i punkty na krawędziach (addNonPathGridAllowedPoints).
@@ -1379,15 +806,6 @@ func _allowed_positions(n: Node, start: Vector3, dist: float) -> Array:
 		_rt(n).current = out[bi]
 		out.remove_at(bi)
 	return out
-
-## isNearAllowedPosition: tylko punkty dozwolone – bieżący cel jest z nich usunięty (setPathToAnAllowedPosition),
-## więc po dojściu do punktu bez innego w pobliżu NPC po chwili bezczynności rusza dalej.
-func _near_allowed(n: Node, r: Dictionary, d: float) -> bool:
-	var here := mw_pos(n)
-	for v in (r.allowed as Array):
-		if (v as Vector3).distance_to(here) < d:
-			return true
-	return false
 
 ## proximityToDoor (obstacle.cpp): zamknięte drzwi komórki aktora w odległości d (w poziomie) i w stożku ±60°
 ## przed nim – bezczynny NPC odchodzi spod drzwi.
@@ -1430,8 +848,8 @@ func can_open_doors(n: Node) -> bool:
 
 ## AiPackage::openDoors: drzwi (bez teleportu, nieruchome) na odcinku do następnego punktu drogi – NPC je
 ## aktywuje, gdy nie są zamknięte na zamek ani zabezpieczone pułapką (albo gdy ma klucz). AiWander nie otwiera.
-func open_doors(n: Node3D, r: Dictionary) -> void:
-	var p = r.get("pkg")
+func open_doors(n: Node3D, r: MWActorRt) -> void:
+	var p = r.pkg
 	if p is Dictionary and String((p as Dictionary).get("type", "")) == "wander":
 		return
 	if (r.path as Array).is_empty() or main.doors == null:
@@ -1505,7 +923,7 @@ func avoid_door(n: Node3D, door_sid: String) -> void:
 
 ## AiAvoidDoor::execute: odwrót od drzwi biegiem (kierunek co sekundę zmieniany losowo spośród 4, gdy utknął),
 ## koniec po sekundzie bez utknięcia albo gdy drzwi stanęły; sąsiedzi w promieniu 100 też ustępują.
-func _avoid_door(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float) -> bool:
+func _avoid_door(n: CharacterBody3D, r: MWActorRt, p: Dictionary, dt: float) -> bool:
 	var pos := mw_pos(n)
 	if bool(p.get("first", false)) or float(p.duration) == 1.0:
 		p.last_pos = pos
@@ -1544,7 +962,7 @@ func _avoid_door(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float) ->
 ## AiWander::wanderNearStart: do 10 prób losowego punktu w promieniu (0,2–1) × dystans od startu; odrzuca punkt nad
 ## wodą dla stworzeń niewodnych (destinationIsAtWater), punkt zasłonięty (isDestinationHidden) i zajęty przez
 ## innego aktora (isAreaOccupiedByOtherActor); droga prosta (buildStraightPath – także dla wodnych/latających).
-func _wander_near_start(n: CharacterBody3D, r: Dictionary, start: Vector3, dist: float) -> void:
+func _wander_near_start(n: CharacterBody3D, r: MWActorRt, start: Vector3, dist: float) -> void:
 	var water := is_pure_water_creature(n)
 	var flying := is_pure_flying_creature(n)
 	for attempt in 10:
@@ -1612,26 +1030,12 @@ func _random_point_around(c: Vector3, d: float) -> Vector3:
 	var a := rng.randf() * TAU
 	return c + Vector3(cos(a) * d, sin(a) * d, 0.0)
 
-## getRandomIdle: rzut > fIdleChanceMultiplier → brak; inaczej największy rzut ≤ szansa grupy (idle2…idle9).
-func _random_idle(p: Dictionary) -> String:
-	if rng.randf() > float(_gmst("fIdleChanceMultiplier", 0.75)):
-		return ""
-	var idle: Array = p.get("idle", [])
-	var best := ""
-	var max_roll := 0.0
-	for i in mini(idle.size(), 8):
-		var roll := rng.randf() * 100.0
-		if roll <= float(idle[i]) and roll > max_roll:
-			best = "idle%d" % (i + 2)
-			max_roll = roll
-	return best
-
 # --- AiTravel, AiEscort, AiFollow, AiActivate -------------------------------------------------------------
 
 static func _vec(a) -> Vector3:
 	return Vector3(float(a[0]), float(a[1]), float(a[2])) if a is Array and a.size() >= 3 else Vector3.ZERO
 
-func _travel(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float) -> bool:
+func _travel(n: CharacterBody3D, r: MWActorRt, p: Dictionary, dt: float) -> bool:
 	var dest := _vec(p.get("pos"))
 	var here := mw_pos(n)
 	if here.distance_squared_to(dest) > MAX_TRAVEL * MAX_TRAVEL:
@@ -1655,7 +1059,7 @@ func _target_node(id: String) -> Node3D:
 func _game_hours(dt: float) -> float:
 	return dt * (float(main.envr.TIMESCALE) if main.envr != null else 30.0) / 3600.0
 
-func _escort(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float) -> bool:
+func _escort(n: CharacterBody3D, r: MWActorRt, p: Dictionary, dt: float) -> bool:
 	if float(p.get("duration", 0)) > 0.0:
 		p.remaining = float(p.get("remaining", 0)) - _game_hours(dt)
 		if float(p.remaining) <= 0.0:
@@ -1675,7 +1079,7 @@ func _escort(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float) -> boo
 		p.max_dist = half + 250.0
 	return false
 
-func _follow(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react: bool) -> bool:
+func _follow(n: CharacterBody3D, r: MWActorRt, p: Dictionary, dt: float) -> bool:
 	var t := _target_node(String(p.get("target", "")))
 	if t == null:
 		_stop(n)
@@ -1703,11 +1107,11 @@ func _follow(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react:
 				return true
 		if pos != Vector3.ZERO and here.distance_to(pos) < follow_dist and String(p.get("cell", "")).is_empty():
 			return true
-	if bool(r.get("follow_turn", false)):                  # AiFollow: odchylenie ponad 45° – najpierw obrót aż do celu
+	if r.follow_turn:                  # AiFollow: odchylenie ponad 45° – najpierw obrót aż do celu
 		_stop(n)
 		r.follow_turn = not _turn_to(n, tp, dt)
 		return false
-	var fd := follow_dist - 30.0 if bool(r.follow_moving) else follow_dist + 30.0
+	var fd := follow_dist - 30.0 if r.follow_moving else follow_dist + 30.0
 	if here.distance_to(tp) <= fd:
 		_stop(n)
 		r.follow_moving = false
@@ -1718,10 +1122,10 @@ func _follow(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react:
 		r.run = true
 	elif d < 325.0:
 		r.run = false
-	r.follow_moving = not path_to(n, tp, dt, follow_dist, bool(r.run))
+	r.follow_moving = not path_to(n, tp, dt, follow_dist, r.run)
 	return false
 
-func _activate(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float) -> bool:
+func _activate(n: CharacterBody3D, p: Dictionary, dt: float) -> bool:
 	var t := _target_node(String(p.get("target", "")))
 	if t == null:
 		return true                       # cel nie istnieje – pakiet kończy się (AiActivate)
@@ -1753,13 +1157,6 @@ func _anim_length(n: Node, group: String) -> float:
 		return 2.0
 	return ap.get_animation(group).length
 
-## Chód/bieg – grupy walkforward/runforward z prędkością odtwarzania wg prędkości ruchu; bezczynność – idleN
-## albo idle (OpenMW CharacterController; ruch korzenia usunięty w bibliotece animacji).
-func _animate(n: CharacterBody3D, r: Dictionary) -> void:
-	var ta := Time.get_ticks_usec()
-	_animate_impl(n, r)
-	_anim_us += Time.get_ticks_usec() - ta
-
 ## Czy model ma jakiekolwiek grupy ruchu (dane syntetyczne testów mają samo Idle – tam ruch bez animacji jak dotąd).
 static func _has_movement_groups(ap: AnimationPlayer) -> bool:
 	if not ap.has_meta("mw_move_groups"):
@@ -1769,101 +1166,40 @@ static func _has_movement_groups(ap: AnimationPlayer) -> bool:
 		ap.set_meta("mw_move_groups", any)
 	return bool(ap.get_meta("mw_move_groups"))
 
-func _animate_impl(n: CharacterBody3D, r: Dictionary) -> void:
-	var ap := _player_of(n)
-	if ap == null or n.has_meta("mw_hit_anim"):            # powalenie (main._update_knockdown) ma pierwszeństwo
-		return
-	var want := "idle"
-	var speed := 1.0
-	var swim_now := bool(n.get("swimming")) if n.get("swimming") != null else false
-	var hv := n.velocity.length() if swim_now else Vector2(n.velocity.x, n.velocity.z).length()
-	if n.get("anim_move_factor") != null:
-		if r.moving and n.move_input != Vector2.ZERO:
-			hv = _intended_speed(n)                        # getCurrentSpeed – nie chwilowa z rytmu kroku
-		else:
-			hv /= maxf(float(n.anim_move_factor), 0.2)     # prędkość zamierzona (bez rytmu ruchu z animacji)
-	var swim := bool(n.get("swimming")) if n.get("swimming") != null else false
-	var moving := bool(r.moving) and (hv > 0.05 or float(n.get("anim_move_factor") if n.get("anim_move_factor") != null else 1.0) <= 0.0)
-	var no_group := false
-	if moving:
-		# CharacterController: w wodzie swimwalk/swimrun (bez grupy – nazwa bez „swim”), bieg → chód bez grupy
-		var flies: bool = bool(n.get("can_fly")) or bool(n.get("no_gravity"))
-		var runs: bool = n.want_run and not (flies and not swim)      # CharacterController: w locie bez biegu (isrunning && !flying)
-		want = ("swimrun" if n.want_run else "swimwalk") if swim else ("run" if runs else "walk")
-		want += move_dir(n.move_input)
-		for alt in [want.replace("swim", ""), want.replace("swim", "").replace("run", "walk")]:
-			if ap.has_animation(want):
-				break
-			want = alt
-		if not ap.has_animation(want) and _has_movement_groups(ap):
-			# refreshMovementAnims: brak grupy – resetCurrentMovementState; ruch przejmuje animacja bezczynności
-			# (isMovementAnimationControlled), więc aktor stoi (większość stworzeń nie umie cofać się ani chodzić bokiem)
-			moving = false
-			no_group = true
-	# niedwunożne stworzenie w trakcie ataku, czaru albo dobywania nie ma ani stanu ruchu, ani bezczynności, więc
-	# isMovementAnimationControlled = false: porusza się wprost z zamierzoną prędkością (np. cofanie bez „walkback”)
-	if "anim_free" in n:
-		n.anim_free = no_group and n.has_meta("mw_actor") and AnimLayers.of(ap).upper_busy_creature(n)
-	if moving:
-		r.idle_anim = ""                                  # ruch kasuje kolejkę animacji (clearAnimQueue) – potem zwykłe „idle”
-		var a := ap.get_animation(want) if ap.has_animation(want) else null
-		var anim_speed := float(a.get_meta("mw_speed", 0.0)) if a != null else 0.0
-		if anim_speed > 0.01:
-			speed = clampf(hv / anim_speed, 0.05, 10.0)    # CharacterController::update: najwyżej 10×
-	elif swim and ap.has_animation("idleswim"):
-		want = "idleswim"                                 # CharState_IdleSwim zastępuje bezczynność w wodzie
-	elif not String(r.idle_anim).is_empty():
-		want = String(r.idle_anim)
-	if not ap.has_animation(want):
-		want = "idle" if ap.has_animation("idle") else ""
-	if want.is_empty():
-		return
-	if n.has_meta("mw_weapon_anim"):                     # dobyta broń: idle1h, walkforward1h… (fallbackShortWeaponGroup)
-		var wa = n.get_meta("mw_weapon_anim")
-		if int(wa.weapon_type) != -1:
-			want = WeaponAnim.movement_group(ap, want, int(wa.weapon_type))
-	MWActorVisual.play_movement(ap, want, 0.2)
-	ap.speed_scale = speed
-	r.anim = want
-	_idle_storm(n, ap, swim)
-	if n.get("anim_move_factor") != null:                # ruch z animacji (movementFromAnimation)
-		var playing := String(ap.current_animation)
-		n.anim_move_factor = MWActorVisual.root_motion_factor(ap.get_animation(playing), ap.current_animation_position, -12.0) \
-				if moving and ap.has_animation(playing) else (0.0 if no_group and not n.anim_free else 1.0)
-		if moving and String(n.get_meta("mw_actor", "")) == "creature" and not bool(n.get("can_fly")):
-			_creature_motion(n, ap, want, swim, move_dir(n.move_input))
-		if moving:
-			_root_travel(n, ap, r, playing)
-		else:
-			r.mv_anim = ""
-			n.anim_owed = NAN
-		if not moving:                                   # bezczynność z przesunięciem korzenia (wilki) – aktor idzie za nią
-			var pos := ap.current_animation_position if not playing.is_empty() else 0.0
-			if playing == String(r.get("acc_anim", "")) and ap.has_animation(playing) and AnimLayers.of(ap).active[0] == "" \
-					and not (n.has_meta("mw_actor") and AnimLayers.of(ap).upper_busy_creature(n)):   # bez stanu bezczynności
-				n.anim_shift += AnimLayers.root_shift(ap.get_animation(playing), float(r.get("acc_pos", 0.0)), pos)
-			r.acc_anim = playing
-			r.acc_pos = pos
-		else:
-			r.acc_anim = ""
+## Niedwunożne stworzenie w trakcie ataku, czaru albo dobywania nie ma ani stanu ruchu, ani bezczynności, więc
+## isMovementAnimationControlled = false: porusza się wprost z zamierzoną prędkością (np. cofanie bez „walkback”).
+func _upper_busy(ap: AnimationPlayer, n: Node) -> bool:
+	return AnimLayers.of(ap).upper_busy_creature(n)
 
-## refreshMovementAnims dla stworzeń nielatających: tempo animacji liczone z grupy CHODU, także w biegu – bieg jest
-## więc szybszy od wzoru getWalkSpeed o stosunek prędkości obu animacji (szczur 7,6×, skamp 11,8×). Bez grupy chodu
-## w tym stanie (w wodzie: brak swimwalkforward) – animacja z tempem 1 i ruch wprost z niej, niezależnie od szybkości.
-## CharacterController::update: krok w bok, gdy |x| / 2 > |y|, inaczej przód albo tył (move_input: y do tyłu).
-func _intended_speed(n: Node) -> float:
-	var v := float(n.levitate_speed) if bool(n.get("levitate")) else (float(n.swim_speed) if bool(n.get("swimming")) \
-			else float(n.run_speed if n.want_run else n.walk_speed))
-	return v * minf(n.move_input.length(), 1.0) * (0.75 if absf(n.move_input.x) > absf(n.move_input.y) * 2.0 else 1.0)
+func _weapon_group(n: Node, ap: AnimationPlayer, want: String) -> String:
+	var type := int(n.get_meta("mw_weapon_anim").weapon_type)
+	return WeaponAnim.movement_group(ap, want, type) if type != -1 else want
+
+func _play_movement(ap: AnimationPlayer, group: String) -> void:
+	MWActorVisual.play_movement(ap, group, 0.2)
+
+## Ruch z animacji (movementFromAnimation) – tempo i droga korzenia.
+func _move_from_animation(n: CharacterBody3D, ap: AnimationPlayer, r: MWActorRt, want: String, playing: String, swim: bool) -> void:
+	n.anim_move_factor = MWActorVisual.root_motion_factor(ap.get_animation(playing), ap.current_animation_position, -12.0) \
+			if ap.has_animation(playing) else 1.0
+	if String(n.get_meta("mw_actor", "")) == "creature" and not n.can_fly:
+		_creature_motion(n, ap, want, swim, MWActorAI.move_dir(n.move_input))
+	_root_travel(n, ap, r, playing)
+
+## Bezczynność z przesunięciem korzenia (wilki) – aktor idzie za nią, o ile nie zastępuje jej inna warstwa.
+func _idle_shift(n: CharacterBody3D, ap: AnimationPlayer, playing: String, from: float, to: float) -> void:
+	var la = AnimLayers.of(ap)
+	if la.active[0] == "" and not (n.has_meta("mw_actor") and la.upper_busy_creature(n)):
+		n.anim_shift += AnimLayers.root_shift(ap.get_animation(playing), from, to)
 
 ## Droga aktora = droga korzenia w animacji (movementFromAnimation), niezależnie od liczby klatek: przesunięcie korzenia od
 ## poprzedniej klatki trafia do długu anim_owed, a kroki fizyki go spłacają (MWActor._step). Samo próbkowanie prędkości
 ## przy skokowym rytmie kroku (kwama_worker, nix_hound) dawało przy małej liczbie klatek błąd do 5 %.
-func _root_travel(n: CharacterBody3D, ap: AnimationPlayer, r: Dictionary, playing: String) -> void:
+func _root_travel(n: CharacterBody3D, ap: AnimationPlayer, r: MWActorRt, playing: String) -> void:
 	var a := ap.get_animation(playing) if ap.has_animation(playing) else null
 	var pos := ap.current_animation_position
-	if a != null and a.has_meta("mw_root_t") and String(r.get("mv_anim", "")) == playing:
-		var base := _intended_speed(n)
+	if a != null and a.has_meta("mw_root_t") and r.mv_anim == playing:
+		var base := MWActorAI.intended_speed(n)
 		# postęp animacji od poprzedniej klatki; skok położenia (grupa zaczęta od nowa) to nie droga pętli
 		var expect := ap.speed_scale * n.get_process_delta_time()
 		var adv := pos - float(r.mv_pos)
@@ -1885,11 +1221,6 @@ func _root_travel(n: CharacterBody3D, ap: AnimationPlayer, r: Dictionary, playin
 	r.mv_anim = playing
 	r.mv_pos = pos
 
-static func move_dir(mv: Vector2) -> String:
-	if absf(mv.x) * 0.5 > absf(mv.y):
-		return "right" if mv.x > 0.0 else "left"
-	return "back" if mv.y > 0.0 else "forward"
-
 func _creature_motion(n: CharacterBody3D, ap: AnimationPlayer, want: String, swim: bool, dir := "forward") -> void:
 	var pv := float(ap.get_animation(want).get_meta("mw_speed", 0.0)) if ap.has_animation(want) else 0.0
 	if pv <= 0.01:
@@ -1907,14 +1238,17 @@ func _creature_motion(n: CharacterBody3D, ap: AnimationPlayer, want: String, swi
 		n.anim_move_factor *= pv / wv
 
 ## updateIdleStormState dla NPC/stworzenia (po refreshCurrentAnims).
-func _idle_storm(n: CharacterBody3D, ap: AnimationPlayer, inwater: bool) -> void:
+## → true, dopóki trwa zasłanianie się (stan do obsłużenia także po burzy).
+func _idle_storm(n: CharacterBody3D, ap: AnimationPlayer, inwater: bool) -> bool:
 	var envr = main.get("envr")
 	if envr == null or not ap.has_animation("idlestorm"):
-		return
+		return false
 	var g := -n.global_basis.z                               # +Y MW węzła = −Z Godota
 	var wa = n.get_meta("mw_weapon_anim") if n.has_meta("mw_weapon_anim") else null
 	var busy: bool = wa != null and int(wa.state) != 0
-	AnimLayers.update_idle_storm(AnimLayers.of(ap), ap, Vector3(g.x, -g.z, g.y), inwater, busy, envr.is_in_storm(), envr.storm_dir)
+	var la = AnimLayers.of(ap)
+	AnimLayers.update_idle_storm(la, ap, Vector3(g.x, -g.z, g.y), inwater, busy, envr.is_in_storm(), envr.storm_dir)
+	return la != null and la.is_playing("idlestorm")
 
 # --- zapis -------------------------------------------------------------------------------------------------
 
@@ -2025,7 +1359,7 @@ func store_positions(only_key := "") -> void:
 			if not n.has_meta("mw_actor") or not n is CharacterBody3D:
 				continue
 			var sid := String(n.get_meta("mw_sid", ""))
-			if not rt.has(sid) and not main.state.refs.has(sid):
+			if not (rt.has(sid) and rt[sid].lived) and not main.state.refs.has(sid):
 				continue
 			var mw := mw_pos(n)
 			main.state.store_ref_mw(sid, mw, Vector3(0, 0, -(n as Node3D).rotation.y))
@@ -2040,16 +1374,6 @@ func _roll100() -> int:
 ## CreatureStats::getAwarenessRoll/updateAwareness: rzut spostrzegawczości obserwatora losowany raz i trzymany,
 ## dopóki licznik (co klatkę aktora) nie dojdzie do 5 s – wiele sprawdzeń w tym czasie daje ten sam wynik.
 var _aw := {}
-
-func _update_awareness(n: Node, dt: float) -> void:
-	var sid := String(n.get_meta("mw_sid", ""))
-	var a: Dictionary = _aw.get(sid, {})
-	if a.is_empty():
-		return
-	a.timer = float(a.get("timer", 0.0)) + dt
-	if float(a.timer) >= 5.0:
-		a.timer = 0.0
-		a.roll = -1
 
 func awareness_roll(observer: Node) -> int:
 	var sid := String(observer.get_meta("mw_sid", ""))
@@ -2098,15 +1422,12 @@ func awareness(ptr: Node3D, observer: Node3D, roll := -1, use_cache := true) -> 
 # --- walka (Actors::engageCombat, AiCombat, aicombataction) ------------------------------------------------
 
 func in_combat(n: Node) -> bool:
-	for p in ai_state(n).packages:
-		if String(p.get("type", "")) == "combat":
-			return true
-	return false
+	return native.in_combat(n)
 
 ## AiSequence::isFleeing: bieżąca akcja walki – ucieczka.
 func is_fleeing(n: Node) -> bool:
-	var r = rt.get(String(n.get_meta("mw_sid", "")), {})
-	return r is Dictionary and bool(r.get("flee", false))
+	var r = rt.get(String(n.get_meta("mw_sid", "")))
+	return r != null and r.flee
 
 ## AiSequence::isInCombat(target): pakiet walki z tym celem (sid albo "player").
 func in_combat_with(n: Node, target_sid: String) -> bool:
@@ -2184,7 +1505,7 @@ func _stack_return(n: Node, st: Dictionary) -> void:
 	var dest := mw_pos(n as Node3D)
 	if not pk.is_empty():
 		var r := _rt(n)
-		if String(r.get("wstate", "")) == "walk" and (r.get("dest", Vector3.INF) as Vector3).is_finite():
+		if r.wstate == "walk" and r.dest.is_finite():
 			dest = r.dest
 	stack(n, {"type": "internaltravel", "pos": [dest.x, dest.y, dest.z]}, false)
 
@@ -2237,7 +1558,7 @@ func clear_combat(n: Node) -> void:
 		_stop(n)
 
 ## Nowy pakiet AiCombat (AiCombatStorage): bez akcji, ruchu, odstępów i ucieczki.
-static func _reset_combat(r: Dictionary) -> void:
+static func _reset_combat(r: MWActorRt) -> void:
 	r.action = {}
 	r.cooldown = 0.0
 	r.atk_cd = 0.0
@@ -2249,8 +1570,8 @@ static func _reset_combat(r: Dictionary) -> void:
 	r.los_t = 0.0
 	r.mv = Vector2.ZERO
 	r.cmove = false
-	r.erase("aim")
-	r.erase("custom_dest")
+	r.aim = null
+	r.custom_dest = null
 	r.approach = true
 
 ## getFightTerm: walka + część całkowita (iFightDistanceBase − fFightDistanceMultiplier × odległość) + (50 − postawa) ×
@@ -2288,7 +1609,7 @@ func _target_of(p: Dictionary) -> Node3D:
 	return null
 
 ## AiBreathe::execute: bieg w przód z pochyleniem w górę, dopóki powietrza jest mniej niż połowa.
-func _breathe(n: CharacterBody3D, r: Dictionary, dt: float) -> bool:
+func _breathe(n: CharacterBody3D, r: MWActorRt, dt: float) -> bool:
 	var h: Dictionary = _actor(n)
 	var hold := float(_gmst("fHoldBreathTime", 20.0))
 	if float(h.get("drown_time", hold)) >= hold / 2.0:
@@ -2312,7 +1633,7 @@ func stack_breathe(n: Node) -> void:
 ## AiCast::execute (Cast/ExplodeSpell ze skryptu): obrót do celu (Z i X, 3°; cel = sam rzucający – bez obrotu),
 ## czekanie na koniec innego czaru, castSpell(scripted): przygotowanie czaru i animacja spellcast, rzut na kluczu
 ## „<zasięg> release” (main._npc_cast – zawsze udany, bez magii); koniec pakietu po animacji. Bez animacji – od razu.
-func _cast(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float) -> bool:
+func _cast(n: CharacterBody3D, r: MWActorRt, p: Dictionary, dt: float) -> bool:
 	var tid := String(p.get("target", ""))
 	var target: Node3D = n if tid.is_empty() or tid == String(n.get_meta("mw_sid", "")) else _target_of(p)
 	if target == null or not is_instance_valid(target):
@@ -2350,9 +1671,6 @@ func _cast(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float) -> bool:
 		p["casting"] = true
 		return false
 	return swa.state != swa.CASTING
-
-func _combat(n: CharacterBody3D, r: Dictionary, p: Dictionary, dt: float, react: bool) -> bool:
-	return combat_ai.execute(n, r, p, dt, react)
 
 func _actor(n: Node) -> Dictionary:
 	return main.combat._actor_state({"sid": String(n.get_meta("mw_sid", ""))})
@@ -2411,7 +1729,7 @@ func selected_spell(n: Node) -> String:
 	var sid := String(n.get_meta("mw_sid", ""))
 	if sid.is_empty() or not rt.has(sid):
 		return ""
-	var act = rt[sid].get("action")
+	var act = rt[sid].action
 	if act is Dictionary and String((act as Dictionary).get("kind", "")) in ["spell", "enchant"]:
 		return String((act as Dictionary).get("spell", (act as Dictionary).get("item", "")))
 	return ""

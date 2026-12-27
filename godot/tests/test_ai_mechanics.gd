@@ -296,7 +296,9 @@ func _test_key_door() -> void:
 	var npc := Node3D.new()
 	refs.get_parent().add_child(npc)
 	npc.global_position = MWCoords.mw_to_godot(leaf + perp - Vector3(0, 0, 4))
-	var r := {"pkg": {"type": "travel"}, "path": [leaf - perp - Vector3(0, 0, 4)]}
+	var r := MWActorRt.new()
+	r.pkg = {"type": "travel"}
+	r.path = [leaf - perp - Vector3(0, 0, 4)]
 	ai.open_doors(npc, r)
 	var nd: Node3D = fm.doors.node_of("door#1")
 	check(fm.rebuilt == 1 and fm.state.lock_of("door#1", 50) == -50 and not fm.state.is_locked("door#1", {"lock_level": 50}),

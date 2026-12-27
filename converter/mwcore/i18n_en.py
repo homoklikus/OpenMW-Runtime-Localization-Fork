@@ -248,6 +248,8 @@ EN: dict[str, str] = {
         "Godot 4 not found (set the path in Settings → Advanced).",
     "Nie znaleziono projektu gry (project.godot).":
         "Game project not found (project.godot).",
+    "Brak modułu natywnego (godot/bin/libmw_native). Zbuduj go: tools/build_mw_lua.sh.":
+        "Native module missing (godot/bin/libmw_native). Build it with tools/build_mw_lua.sh.",
     "Nie wskazano poprawnej instalacji Morrowinda.":
         "No valid Morrowind installation selected.",
     "Trwa konwersja – poczekaj na jej zakończenie albo ją przerwij.":

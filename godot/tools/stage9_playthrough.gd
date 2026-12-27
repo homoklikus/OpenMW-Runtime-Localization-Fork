@@ -299,7 +299,13 @@ func _run() -> void:
 					var dir: Vector3 = main.player.global_position - node.global_position
 					dir.y = 0
 					main.player.global_position = node.global_position + (dir.normalized() if dir.length() > 0.01 else Vector3.BACK) * 1.2 + Vector3(0, 0.3, 0)
-					await process_frame
+					# skrypty obiektów reagują na zbliżenie (podpowiedzi samouczka): cel dopiero po zamknięciu okna – aktywacja w pauzie
+					# przepada, gdy obsługuje ją Lua (activationhandlers.lua: world.isWorldPaused)
+					for i in 12:
+						await process_frame
+					if main.scripts.game.menu_mode():
+						calm_t = 0.0
+						continue
 					match String(g[1]):
 						"talk":
 							topics_todo = (g[3] as Array).duplicate() if g.size() > 3 else []

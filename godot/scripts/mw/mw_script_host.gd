@@ -180,7 +180,7 @@ func _move(t: Dictionary, pos: Vector3, rot_z_deg: float, cell := "", snap := fa
 			if main.get("look_diag") != null:
 				main.look_diag.mark("script")
 		main.player.velocity = Vector3.ZERO
-		main.player.set("_fall_start", NAN)       # teleport: wysokość upadku liczona od nowa (bez obrażeń)
+		main.player.set("fall_start", NAN)       # teleport: wysokość upadku liczona od nowa (bez obrażeń)
 		if snap:
 			_snap_player()
 		return

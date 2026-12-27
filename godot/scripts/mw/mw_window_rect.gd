@@ -11,7 +11,7 @@ const RECTS := {
 	"inventory barter": Rect2(0.015, 0.54, 0.45, 0.38), "inventory companion": Rect2(0.015, 0.54, 0.45, 0.38),
 	"container": Rect2(0.49, 0.54, 0.39, 0.38), "barter": Rect2(0.6, 0.27, 0.38, 0.63), "companion": Rect2(0.6, 0.27, 0.38, 0.63),
 	"dialogue": Rect2(0.15, 0.5, 0.7, 0.45), "alchemy": Rect2(0.25, 0.25, 0.5, 0.5), "console": Rect2(0.255, 0.215, 0.49, 0.3125),
-	"settings": Rect2(0.1, 0.1, 0.8, 0.8),
+	"settings": Rect2(0.1, 0.1, 0.8, 0.8), "debug": Rect2(0.7, 0.0, 0.3, 1.0), "postprocessor": Rect2(0.01, 0.02, 0.44, 0.95),
 }
 const MAX := Rect2(0.015, 0.02, 0.97, 0.875)
 const MAX_OTHER := {"stats": Rect2(0.255, 0.275, 0.4275, 0.45), "spells": Rect2(0.32, 0.02, 0.36, 0.88)}

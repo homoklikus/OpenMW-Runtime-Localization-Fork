@@ -195,6 +195,10 @@ class LauncherCore:
         if self.project_dir() is None:
             probs.append(("project", tr('Nie znaleziono projektu gry (project.godot).')))
             action = action or "settings"
+        elif not list((self.project_dir() / "bin").glob("libmw_native.*")):
+            # etap 12: AI, magia, MWScript i nawigacja działają w module C++ – bez niego gra się nie uruchomi
+            probs.append(("native", tr('Brak modułu natywnego (godot/bin/libmw_native). Zbuduj go: tools/build_mw_lua.sh.')))
+            action = action or "settings"
         return Check(not probs, probs, action)
 
     def game_languages(self) -> list[str]:

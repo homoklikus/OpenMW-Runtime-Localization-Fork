@@ -37,10 +37,14 @@ func contains(mode: String) -> bool:
 
 ## isGuiMode: tryb na stosie albo otwarta konsola (isConsoleMode).
 func is_gui_mode() -> bool:
-	return not stack.is_empty() or is_console_mode()
+	return not stack.is_empty() or is_console_mode() or is_postprocessor_hud()
 
 func is_console_mode() -> bool:
 	return main != null and main.get("console") != null and main.console != null and main.console.is_open()
+
+## isPostProcessorHudVisible – panel F2, tak samo pauzuje grę (DateTimeManager::updateIsPaused).
+func is_postprocessor_hud() -> bool:
+	return main != null and main.get("postprocessor_hud") != null and main.postprocessor_hud.is_open()
 
 static func is_suspended(n: Node) -> bool:
 	return n != null and bool(n.get_meta("gui_suspended", false))
@@ -203,9 +207,10 @@ func update_visible() -> void:
 		or (main.get("chargen") != null and main.chargen != null and main.chargen.visible)
 	var lh = main.get("lua_host")
 	var lua_modes: bool = lh != null and lh.uses_lua_ui_modes()
-	if not stack.is_empty() or is_console_mode():
+	var forced := is_console_mode() or is_postprocessor_hud()
+	if not stack.is_empty() or forced:
 		# z wbudowanym scripts/omw/ui.lua pauzę w trybach GUI włącza Lua (Pause 'ui' → world.pause), nie silnik
-		main.get_tree().paused = main.lua_pause_active() if lua_modes and not is_console_mode() else true
+		main.get_tree().paused = main.lua_pause_active() if lua_modes and not forced else true
 		cursor = "visible"
 		if DisplayServer.get_name() != "headless":
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

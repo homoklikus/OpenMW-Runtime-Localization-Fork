@@ -1,0 +1,9 @@
+{
+ "name": "heavy_loop",
+ "description": "Etap 12: wywołanie dłuższe niż [Lua] instruction limit per call (100 mln) – pętla licząca, którą LuaJIT kompiluje: OpenMW liczy instrukcje tylko w interpreterze, więc takiego wywołania nie przerywa.",
+ "probe": "mod_noop.lua",
+ "probe_player": "heavy_loop_player.lua",
+ "builtin": true,
+ "timeout": 90,
+ "log_absent": ["Can't start", "SCRIPT ERROR", "instruction count exceeded"]
+}

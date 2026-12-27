@@ -97,7 +97,7 @@ func _pair(sid: String, base: String, scr: String, key: String, variant: String,
 	if rec.is_empty() or not (rec.get("errors", []) as Array).is_empty() or not s._refs_known(scr, rec):
 		return
 	if not _progs.has(scr):
-		_progs[scr] = s.Compile.build(s, scr, rec)
+		_progs[scr] = MWScriptProgram.build(s, scr, rec)
 	var prog = _progs[scr]
 	if prog == null:
 		failures.append("nie przetłumaczony: " + scr)

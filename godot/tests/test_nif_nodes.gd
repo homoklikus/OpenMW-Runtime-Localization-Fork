@@ -32,7 +32,7 @@ func _run() -> void:
 			data = a.substr(7)
 	# zakresy: wygrywa ostatnie dziecko z pasującym zakresem (nakładanie jak NiLODNode, nie osg::LOD)
 	var lv := [[0.0, 20.0], [10.0, 50.0]]
-	check(NifNode.lod_child(lv, 5.0) == 0 and NifNode.lod_child(lv, 15.0) == 1 and NifNode.lod_child(lv, 60.0) == -1, "LOD: ostatni pasujący zakres")
+	check(MWNative.lod_child(lv, 5.0) == 0 and MWNative.lod_child(lv, 15.0) == 1 and MWNative.lod_child(lv, 60.0) == -1, "LOD: ostatni pasujący zakres")
 	# LookAt: bez znaczników oś x od celu; odwrócenie – ku celowi; oś y MW = −Z Godota
 	var d := Vector3(3, 0, 0)
 	check((NifNode.look_basis(d, 0) as Basis).x.distance_to(Vector3(-1, 0, 0)) < 1e-5, "LookAt: oś x od celu")

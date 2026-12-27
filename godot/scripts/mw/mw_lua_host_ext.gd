@@ -50,7 +50,9 @@ func _init(lua_host) -> void:
 	main = lua_host.main
 
 var content = null              # openmw.content / rekordy w układzie Lua (mw_lua_content.gd)
-var postprocessing = null       # openmw.postprocessing (mw_postprocessing.gd)
+var postprocessing:             # openmw.postprocessing (mw_postprocessing.gd) – wspólny z panelem F2 (main.post_processor)
+	get: return host.main.get("post_processor")
+	set(v): host.main.set("post_processor", v)
 
 func call_op(op: String, args: Array) -> Variant:
 	var dot := op.find(".")
@@ -116,7 +118,7 @@ func call_op(op: String, args: Array) -> Variant:
 		"weather": return _weather_op(op, args)
 		"pp":
 			if postprocessing == null:
-				postprocessing = preload("res://scripts/mw/mw_postprocessing.gd").new(host)
+				postprocessing = preload("res://scripts/mw/mw_postprocessing.gd").new(host.main)
 			return postprocessing.call_op(op, args)
 		"records", "content":
 			if content == null:
@@ -500,8 +502,8 @@ func _nav_half(args: Array) -> Vector3:
 	return Vector3(h.x, h.z, h.y) / MWCoords.UNITS_PER_METER
 
 ## Odcinek drogi między punktami siatki: [osiągnięto cel, punkty Godota] – droga z przecięciami krawędzi wielokątów.
-func _nav_segment(nm, m: RID, regions: Array, a: Vector3, b: Vector3, layers: int) -> Array:
-	var pts := NavigationServer3D.map_get_path(m, a, b, true, layers)
+func _nav_segment(nm, m: MWNavMap, regions: Array, a: Vector3, b: Vector3, layers: int, costs: PackedFloat32Array) -> Array:
+	var pts := m.find_path(a, b, layers, costs)
 	if pts.is_empty():
 		return [false, []]
 	var out: Array = [pts[0]]
@@ -518,7 +520,8 @@ func _nav_op(op: String, args: Array) -> Variant:
 	var key: String = host._player_cell_key()
 	var nq: Dictionary = _nav_query(nm, key, args) if nm != null else {"state": "no_navmesh"}
 	var ready: bool = String(nq.state) == "ok"
-	var qmap: RID = nq.get("map", RID())
+	var qmap: MWNavMap = nq.get("map")
+	var qcosts: PackedFloat32Array = nq.get("costs", PackedFloat32Array())
 	var layers := _nav_layers(int(args[2]))
 	match op:
 		"nearby.findPath":
@@ -544,12 +547,12 @@ func _nav_op(op: String, args: Array) -> Variant:
 				var cp: Array = nm.nearest_pos(regions, MWCoords.mw_to_godot(_v(c)), layers, poly_half)
 				if cp.is_empty():
 					continue
-				var seg := _nav_segment(nm, qmap, regions, cur, cp[1], layers)
+				var seg := _nav_segment(nm, qmap, regions, cur, cp[1], layers, qcosts)
 				if not bool(seg[0]):
 					continue
 				path.append_array(seg[1] if path.is_empty() else (seg[1] as Array).slice(1))
 				cur = cp[1]
-			var last := _nav_segment(nm, qmap, regions, cur, ep[1], layers)
+			var last := _nav_segment(nm, qmap, regions, cur, ep[1], layers, qcosts)
 			path.append_array(last[1] if path.is_empty() else (last[1] as Array).slice(1))
 			return [0 if bool(last[0]) else 1, path.map(func(p):
 				var q := MWCoords.godot_to_mw(p)
@@ -937,7 +940,7 @@ func _ai_op(op: String, args: Array) -> Variant:
 					kept.append(st.packages[i])
 			if kept.size() != (st.packages as Array).size():
 				st.packages = kept
-				main.ai.reset_path(main.ai._rt(n))
+				main.ai._rt(n).reset_path()
 			return null
 		"ai.start":
 			var kind := String(args[1])
@@ -1007,7 +1010,7 @@ func _debug_op(op: String, args: Array) -> Variant:
 			return null
 		"debug.shaderReload", "debug.shaderHotReload":
 			if postprocessing == null:
-				postprocessing = preload("res://scripts/mw/mw_postprocessing.gd").new(host)
+				postprocessing = preload("res://scripts/mw/mw_postprocessing.gd").new(host.main)
 			if op == "debug.shaderReload":
 				postprocessing.trigger_reload = true
 			else:
@@ -1767,7 +1770,7 @@ const ACTION_NAMES := {0: "menu", 2: "screenshot", 3: "inventory", 4: "console",
 	14: "journal", 17: "run", 18: "cycle_spell_left", 19: "cycle_spell_right", 20: "cycle_weapon_left",
 	21: "cycle_weapon_right", 23: "always_run", 24: "sneak", 25: "quick_save", 26: "quick_load", 27: "quick_menu",
 	28: "ready_weapon", 29: "ready_magic", 30: "toggle_pov", 41: "quick_keys_menu", 42: "toggle_hud", 43: "toggle_debug",
-	48: "zoom_in", 49: "zoom_out"}
+	48: "zoom_in", 49: "zoom_out", 50: "toggle_postprocessor_hud"}
 
 # akcje portu → MWInput::Actions dla LuaManager::inputEvent (Action) – ActionManager::executeAction; „menu_mode”
 # (prawy przycisk) to A_Inventory OpenMW, „inventory” (I) – dodatkowe przypisanie tej samej akcji
@@ -1777,7 +1780,7 @@ const ACTION_EVENTS := {"menu": 0, "screenshot": 2, "menu_mode": 3, "inventory":
 	"cycle_weapon_right": 21, "always_run": 23, "sneak": 24, "quick_save": 25, "quick_load": 26, "ready_weapon": 28,
 	"ready_magic": 29, "toggle_pov": 30, "quick_key_1": 31, "quick_key_2": 32, "quick_key_3": 33, "quick_key_4": 34,
 	"quick_key_5": 35, "quick_key_6": 36, "quick_key_7": 37, "quick_key_8": 38, "quick_key_9": 39, "quick_key_10": 40,
-	"quick_keys_menu": 41, "toggle_hud": 42, "toggle_debug": 43, "zoom_in": 48, "zoom_out": 49}
+	"quick_keys_menu": 41, "toggle_hud": 42, "toggle_debug": 43, "zoom_in": 48, "zoom_out": 49, "toggle_postprocessor_hud": 50}
 
 ## BindingsManager::actionValueChanged: akcje, które zdarzenie właśnie uaktywniło (z padem Użyj/Skok przy
 ## wciśniętym „broń”/„magia” → Cycle*Right/Left, gdy sterowanie gracza włączone).
@@ -2094,11 +2097,76 @@ func set_mode_stack(new_stack: Array, arg) -> void:
 			main.close_main_menu()
 		else:
 			main.gui.pop_closing()
+	if common == new_stack.size() and common > 0 and arg != null and String(new_stack[-1]) != "MainMenu":
+		_push_mode(String(new_stack[-1]), arg)           # ten sam tryb z nowym celem (setPtr)
 	for i in range(common, new_stack.size()):
 		if String(new_stack[i]) == "MainMenu":
 			main.open_main_menu()
 		else:
 			_push_mode(String(new_stack[i]), arg)
+
+const TARGET_MODES := ["Dialogue", "Barter", "SpellBuying", "Travel", "Training", "MerchantRepair", "SpellCreation", "Enchanting",
+	"Companion", "Container", "Book", "Scroll", "Repair", "Recharge"]
+
+## WindowBase::setPtr – okno trybu z celem: aktor (rozmowa i usługi, bez odmowy jak w OpenMW), pojemnik, książka, narzędzie.
+func _open_with_target(mode: String, sid: String) -> bool:
+	match mode:
+		"Dialogue":
+			var n = host._nodes.get(sid)
+			if n != null and is_instance_valid(n):
+				main.dialogue_window.open(n)                 # bez powitania okno znika (albo okno towarzysza)
+				return true
+		"Barter", "SpellBuying", "Travel", "Training", "MerchantRepair", "SpellCreation", "Enchanting", "Companion":
+			var a := _dlg_actor(sid)
+			if a.is_empty():
+				return false
+			match mode:
+				"Barter": main.trade_window.open_barter(a)
+				"SpellBuying": main.service_window.open("spells", a)
+				"Travel": main.service_window.open("travel", a)
+				"Training": main.service_window.open("training", a)
+				"MerchantRepair": main.service_window.open("repair", a)
+				"SpellCreation": main.spellcreation_window.open(a)
+				"Enchanting": main.enchanting_window.open_for(a)
+				"Companion": main.menu_mode.open_companion(a)
+			return true
+		"Container":
+			var t: String = host._type_of(sid)
+			if t == "Container":
+				var rec: Dictionary = main.interaction.container_record(host._base_of(sid))
+				main.menu_mode.open_container(sid, rec, String(rec.get("name", "")))
+				return true
+			if t in ["NPC", "Creature"]:                         # ContainerWindow::setPtr aktora: łup albo kradzież
+				var f: Dictionary = host._fighter(sid)
+				var a := _dlg_actor(sid)
+				if f.is_empty() or a.is_empty():
+					return false
+				var dead: bool = main.combat.is_dead(f)
+				var knocked: bool = not dead and main.combat.knocked_down(f)
+				main.menu_mode.open_container(String(f.sid), f.rec, main.dialogue.actor_name(a), dead, null if dead else a.node, knocked)
+				return true
+		"Book", "Scroll":
+			if host._type_of(sid) == "Book":
+				var n = host._nodes.get(sid)
+				var br: Dictionary = main.interaction.records.record("book", host._base_of(sid).to_lower())
+				if br.is_empty() or main.book_window == null:
+					return false
+				main._book_node = n if n != null and is_instance_valid(n) else null
+				main.book_window.open(host._base_of(sid).to_lower(), br, main._book_node != null)
+				return true
+		"Repair", "Recharge":
+			if not sid.begins_with("inv|") and not host.inv_alias.has(sid):
+				return false
+			var owner: String = String(host.inv_alias[sid]) if host.inv_alias.has(sid) else sid.get_slice("|", 1)
+			var tok := sid if host.inv_alias.has(sid) else sid.get_slice("|", 2)
+			for e in host._inv_items(owner):
+				if String(host.MWInventory.token_of(e)) == tok or String(e.id) == tok:
+					if mode == "Repair":
+						main.repair_window.open(String(e.id))
+					else:
+						main.recharge_window.open(String(e.id))
+					return true
+	return false
 
 func _push_mode(mode: String, arg) -> void:
 	var port := String(MODE_TO_PORT.get(mode, ""))
@@ -2110,11 +2178,16 @@ func _push_mode(mode: String, arg) -> void:
 	if port != "" and all_disabled:
 		main.gui.push(port, [], func(): main.gui.remove(port))
 		return
+	if arg != null and _open_with_target(mode, String(arg)):
+		return
 	match mode:
 		"Interface":
 			if main.menu_mode != null and not main.menu_mode.visible:
 				main.menu_mode.open()
 				return
+		"Alchemy":
+			main.alchemy_window.open()                       # AlchemyWindow::onOpen – aparat z ekwipunku gracza
+			return
 		"LevelUp":
 			main.levelup_window.open()
 			return
@@ -2130,6 +2203,9 @@ func _push_mode(mode: String, arg) -> void:
 			if main.quick_keys != null and main.quick_keys.has_method("open"):
 				main.quick_keys.open()
 				return
+	if mode in TARGET_MODES and arg == null:
+		host.log_lines.append("[E] UI mode %s needs a target" % mode)
+		return
 	host.log_lines.append("[E] UI mode %s cannot be opened by Lua in the port (no engine window opener)" % mode)
 
 # =============================================================================================================
@@ -3018,13 +3094,11 @@ func active_tokens(ids: Array) -> Dictionary:
 			continue
 		var sid := String(host._resolve_arg(id)) if String(id).begins_with("lua#") else String(id)
 		# aktor poza zasięgiem przetwarzania (nieaktywny), bez działających czarów i chorób: numer listy bez zmian, dopóki
-		# nie zmienią się dane, z których powstaje (main._magic_inputs); pełne sprawdzenie i tak co 8. klatkę
+		# nie zmienią się dane, z których powstaje (MWActorAI.is_dormant); pełne sprawdzenie i tak co 8. klatkę
 		var c = _act_tok.get(sid)
 		if c != null and (fr + i) % 8 != 0:
 			var n = host._nodes.get(sid)
-			var fm = main._far_magic.get(sid)
-			if fm != null and not bool(fm[2]) and is_instance_valid(n) and (n as Node).process_mode == Node.PROCESS_MODE_DISABLED \
-					and fm[1] == main._magic_inputs(sid, main.state.actors.get(sid)):
+			if is_instance_valid(n) and main.ai.native.is_dormant(n):
 				out[id] = c[4]
 				continue
 		var f: Dictionary = host._fighter(sid)

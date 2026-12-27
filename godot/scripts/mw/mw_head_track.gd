@@ -83,7 +83,7 @@ func tick(dt: float) -> void:
 	for n in actors:
 		var sid: String = "player" if n == main.player else String(n.get_meta("mw_sid", ""))
 		seen[sid] = true
-		if n.has_meta("mw_dead"):
+		if n.has_meta("mw_dead") or n.offscreen:
 			continue
 		_turn(sid, n, dt)
 	for s in _mods.keys():

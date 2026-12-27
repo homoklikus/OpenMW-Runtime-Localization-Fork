@@ -104,11 +104,11 @@ func _report() -> void:
 		if d > 1500.0:
 			continue
 		var rec: Dictionary = ai._record(n)
-		var r: Dictionary = ai._rt(n)
+		var r: MWActorRt = ai._rt(n)
 		var pk: Array = ai.ai_state(n).packages
 		rows.append({"base": String(n.get_meta("mw_base", "")), "d": roundi(d),
-			"hello": int((rec.get("ai", {}) as Dictionary).get("hello", 0)), "greet": String(r.get("greet", "")),
-			"gt": int(r.get("greet_timer", 0)), "pkg": String(pk[0].get("type", "")) if not pk.is_empty() else "none",
+			"hello": int((rec.get("ai", {}) as Dictionary).get("hello", 0)), "greet": r.greet,
+			"gt": r.greet_timer, "pkg": String(pk[0].get("type", "")) if not pk.is_empty() else "none",
 			"los": ai._los(n, main.player), "aware": ai.awareness(main.player, n),
 			"talking": main.audio != null and main.audio.say_active(String(n.get_meta("mw_sid", "")))})
 	rows.sort_custom(func(a, b): return int(a.d) < int(b.d))

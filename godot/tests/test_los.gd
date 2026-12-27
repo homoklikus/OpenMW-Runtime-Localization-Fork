@@ -53,10 +53,10 @@ func _run() -> void:
 	# punkt oczu: środek kształtu + 0,9 × połowa wysokości
 	var col := a.get_node("Capsule") as CollisionShape3D
 	var half := (col.shape as BoxShape3D).size.y * 0.5
-	var eye: Vector3 = ai.eye_point(a)
+	var eye: Vector3 = MWActorAI.eye_point(a)
 	check(eye.is_equal_approx(col.global_position + Vector3(0, half * 0.9, 0)), "oczy NPC: środek kształtu + 0,9 × połowa wysokości")
 	check(absf(eye.y - a.global_position.y - 1.5) > 0.02, "oczy NPC nie na stałych 1,5 m (%.2f m)" % (eye.y - a.global_position.y))
-	var ceye: Vector3 = ai.eye_point(cr)
+	var ceye: Vector3 = MWActorAI.eye_point(cr)
 	var ccol := cr.get_node("Capsule") as CollisionShape3D
 	check(ceye.is_equal_approx(ccol.global_position + Vector3(0, (ccol.shape as BoxShape3D).size.y * 0.5 * ccol.global_basis.get_scale().y * 0.9, 0)),
 		"oczy stworzenia z jego kształtu (%.2f m)" % (ceye.y - cr.global_position.y))
@@ -67,8 +67,8 @@ func _run() -> void:
 	a.velocity = Vector3.ZERO
 	b.velocity = Vector3.ZERO
 	await _phys(3)
-	var ya: float = ai.eye_point(a).y
-	var yb: float = ai.eye_point(b).y
+	var ya: float = MWActorAI.eye_point(a).y
+	var yb: float = MWActorAI.eye_point(b).y
 	var top_below := minf(ya, yb) - 0.05
 	var floor_y := minf(a.global_position.y, b.global_position.y) - 1.0
 	var w := _wall(main, Vector3(base.x + 2, (floor_y + top_below) * 0.5, base.z), Vector3(0.2, top_below - floor_y, 3))
