@@ -142,11 +142,12 @@ Edytor: `godot -e --path mwgodot/godot` → panel **MW CS 2.0** (prawy górny do
 
 Ustawienia domyślne są w `project.godot` (`mwgodot/data_root`, `mwgodot/project_root`, `mwgodot/start_cell`).
 
-## 5. GDExtension (opcjonalnie)
+## 5. GDExtension (wymagane)
+
+Gra używa trzech bibliotek natywnych: `mw_lua` (rdzeń Lua OpenMW 0.52 z LuaJIT), `mw_native` (nawigacja, ruch i AI aktorów)
+i `mw_platform` (obejścia błędów platformy). Jeden skrypt pobiera przypięte zależności, kompiluje i sprawdza całość:
 
 ```bash
-git clone -b 4.5 https://github.com/godotengine/godot-cpp ~/src/godot-cpp
-cd mwgodot/gdextension
-scons -j4 platform=linux target=template_debug GODOT_CPP=~/src/godot-cpp build_profile=$PWD/build_profile.json
-# → godot/bin/libmw_native.linux.template_debug.x86_64.so, test: tests/test_gdextension.gd
+bash tools/build_mw_lua.sh --godot ~/godot/Godot_v4.8-stable_linux.x86_64
+# → godot/bin/libmw_{lua,native,platform}.linux.template_debug.x86_64.so
 ```

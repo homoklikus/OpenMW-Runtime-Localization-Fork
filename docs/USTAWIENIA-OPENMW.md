@@ -4,10 +4,10 @@ Plik generowany: `python3 tools/gen_settings_inventory.py ŚCIEŻKA/settings-def
 
 | Kategoria | Znaczenie | Liczba |
 |---|---|---|
-| A | obsługiwane | 207 |
-| B | ten sam skutek innym mechanizmem albo stała równa domyślnej | 134 |
-| C | działa tylko wartość domyślna OpenMW (brak przełącznika) | 30 |
-| D | brak funkcji | 39 |
+| A | obsługiwane | 218 |
+| B | ten sam skutek innym mechanizmem albo stała równa domyślnej | 142 |
+| C | działa tylko wartość domyślna OpenMW (brak przełącznika) | 29 |
+| D | brak funkcji | 21 |
 | E | wewnętrzny parametr silnika OpenMW, nie dotyczy portu | 72 |
 | razem | | 482 |
 
@@ -30,7 +30,7 @@ Rozkład na sekcje pliku ustawień:
 | Sound | 7 | 4 | 1 | 2 | – | 14 |
 | Video | 10 | 1 | – | – | – | 11 |
 | Water | 7 | – | – | 1 | – | 8 |
-| Windows | 78 | 56 | – | 18 | – | 152 |
+| Windows | 88 | 64 | – | – | – | 152 |
 | Navigator | – | 4 | – | – | 32 | 36 |
 | Shadows | 8 | 10 | – | – | 2 | 20 |
 | Physics | – | – | – | – | 2 | 2 |
@@ -39,7 +39,7 @@ Rozkład na sekcje pliku ustawień:
 | Lua | – | 6 | 2 | – | – | 8 |
 | Stereo | – | – | – | – | 6 | 6 |
 | Stereo View | – | – | – | – | 24 | 24 |
-| Post Processing | 1 | – | 1 | 2 | – | 4 |
+| Post Processing | 2 | – | – | 2 | – | 4 |
 
 18 ustawień kategorii A ma w porcie inną wartość początkową niż w OpenMW (zaznaczone w tabeli A).
 
@@ -78,7 +78,6 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | Groundcover | point lighting | true | światła punktowe na roślinach |
 | Lua | lua debug | false | dodatkowe sprawdzanie skryptów |
 | Lua | log memory usage | false | dziennik pamięci Lua |
-| Post Processing | chain | – | łańcuch .omwfx ustawiają tylko mody Lua (openmw.postprocessing), nie zapisana lista |
 
 ## D – brak funkcji
 
@@ -105,7 +104,6 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | Water | small feature culling pixel size | 20.0 | w odbiciu i refrakcji wody obowiązuje próg głównej kamery ([Camera] small feature culling pixel size), więc odbija się więcej drobnych obiektów |
 | Post Processing | auto exposure speed | 0.9 | shadery .omwfx – automatyczna ekspozycja |
 | Post Processing | transparent postpass | true | shadery .omwfx – głębia obiektów przezroczystych |
-| Windows | 18 ustawień | – | okno diagnostyczne F10 (dziennik, profiler Lua) i panel shaderów F2 nie istnieją w porcie |
 
 ## B – ten sam skutek innym mechanizmem albo stała równa domyślnej
 
@@ -161,12 +159,12 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | Shadows | normal offset distance | 1.0 | shadow_normal_bias Godota |
 | Shadows | use front face culling | false | Godot |
 | Lua | lua num threads | 1 | skrypty w wątku gry (wynik jak przy 0) |
-| Lua | lua profiler | false | pomiar czasu skryptów przez --perf=1 |
+| Lua | lua profiler | false | pomiar pamięci i czasu skryptów w oknie F10 (zakładka Lua Profiler) i przez --perf=1 |
 | Lua | small alloc max size | 1024 | stała równa domyślnej |
 | Lua | memory limit | 2147483648 | stały limit równy domyślnemu |
 | Lua | instruction limit per call | 100000000 | stały limit równy domyślnemu |
 | Lua | gc steps per frame | 100 | stała równa domyślnej |
-| Windows | 56 ustawień | – | prostokąt maksymalizacji: stały, równy domyślnemu (OpenMW też nie zmienia go w grze) |
+| Windows | 64 ustawień | – | prostokąt maksymalizacji: stały, równy domyślnemu (OpenMW też nie zmienia go w grze) |
 | Navigator | 4 ustawień | – | nawigacja Godota (MWNavmesh), wątki w tle |
 | Models | 19 ustawień | – | ścieżki modeli wbudowanych: port używa stałych ścieżek domyślnych (szkielety, animacje, wilkołak, niebo) |
 
@@ -303,7 +301,8 @@ Kategorie C i D to ustawienia nieobsługiwane: zmiana ich w `settings.cfg` OpenM
 | Groundcover | stomp mode | 2 | `stomp_mode` |
 | Groundcover | stomp intensity | 1 | `stomp_intensity` |
 | Post Processing | enabled | false | `post_processing` |
-| Windows | 78 ustawień | – | położenie i rozmiar, maksymalizacja, przypięcie i ukrycie (MWWindowRect, window_settings.json) |
+| Post Processing | chain | – | panel shaderów F2 (window_settings.json, `post_processing`) |
+| Windows | 88 ustawień | – | położenie i rozmiar, maksymalizacja, przypięcie i ukrycie (MWWindowRect, window_settings.json) |
 
 ## E – wewnętrzny parametr silnika OpenMW, nie dotyczy portu
 

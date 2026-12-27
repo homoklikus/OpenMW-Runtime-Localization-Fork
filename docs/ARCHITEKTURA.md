@@ -144,6 +144,17 @@ gracza. Zweryfikowane testem: plik `.tscn` nie zawiera siatek ani ścieżek do z
 
 ## GDExtension
 
-`gdextension/` – minimalne rozszerzenie C++ (godot-cpp 4.5) z natywnym dekoderem VHGT. Służy jako
-sprawdzony szkielet pod przyszłe przyspieszenia (np. wczytywanie terenu, ewentualnie warstwa zgodności
-MWScript). Kod OpenMW (GPLv3) nie jest w nim używany — patrz `LICENCJE.md`.
+Trzy moduły C++ (godot-cpp 4.8), budowane przez `tools/build_mw_lua.sh`:
+
+| Moduł | Zawartość |
+|---|---|
+| `mw_native` (`gdextension/`) | wymagany przez grę: AI i ruch aktorów (`MWActorAI`, `MWActorRt`, `MWActorBody`), nawigacja (`MWNavMap`), pętla magii (`MWEffectCache`), MWScript (`MWScriptProgram`, `MWScriptRunner`), LOD modeli, dekoder VHGT |
+| `mw_lua` (`gdextension_lua/`) | rdzeń Lua z plików OpenMW 0.52 (LuaJIT, sol3); bez niego gra działa bez modów Lua |
+| `mw_platform` (`gdextension_platform/`) | fokus okna, urządzenia wejścia |
+
+Podział pracy: C++ liczy to, co dzieje się dla każdego aktora w każdej klatce, a rzadkie decyzje (wybór pakietu AI, rozmowy,
+dźwięki, śmierć) zostają w GDScript i są wołane z C++ jako funkcje zwrotne (`mw_ai.gd`). Każda mechanika ma jedną
+implementację. Moduły nie znają rendererów: czytają widoczność i kamerę, nie dotykają materiałów, świateł ani compositora,
+więc renderer Enhanced może powstać obok.
+Porównania z dotychczasowym zachowaniem: `--mws-compile=0` (interpreter MWScript), `--pose-cull=0` (wszystkie pozy
+liczone), `--lua=0`, a dla całości – dwa katalogi robocze i `tools/city_perf.gd`.

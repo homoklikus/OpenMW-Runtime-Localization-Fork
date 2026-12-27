@@ -35,7 +35,13 @@ Kod napisany w sesjach 1–3 jest implementacją własną, powstałą na podstaw
 | UESP „Mod File Format” (TES3) | CC BY-SA (tekst) | opis formatu ESM/ESP/BSA – fakty, bez kopiowania tekstu |
 | kod OpenMW 0.51 (fork RLF) | GPLv3 | odczyt w celu potwierdzenia konwencji (stała `UnitsPerMeter`, kolejność obrotów referencji, triangulacja „diamond”, zerowanie transformacji korzenia NIF, semantyka skinu, lista ukrytych znaczników). Do sesji 3 żaden fragment nie został skopiowany. |
 
-Przeniesiony kod OpenMW (od sesji 4): *na razie brak* — każdy przeniesiony fragment dopisujemy tutaj.
+Przeniesiony kod OpenMW: mechaniki w `godot/scripts/mw/` i `gdextension/src/` (AI, ruch, magia, walka, MWScript) są
+przepisane na podstawie kodu OpenMW 0.52 (GPLv3, © OpenMW contributors); komentarze podają nazwę klasy i funkcji źródłowej.
+`gdextension_lua` kompiluje pliki `components/lua` OpenMW bez zmian poza łatkami z `tools/patch_openmw_lua.py`.
+
+Kod Godota: `gdextension/src/nav_map.cpp` (wyszukiwanie ścieżki i wygładzanie „funnel”) i `actor_body.cpp` (ruch
+`CharacterBody3D`) powstały na podstawie Godota 4.8 – MIT, © Godot Engine contributors, © 2007-2014 Juan Linietsky, Ariel
+Manzur; tekst licencji: https://godotengine.org/license.
 
 Przeniesione pliki OpenMW (dane, nie kod):
 
@@ -49,6 +55,7 @@ Przeniesione pliki OpenMW (dane, nie kod):
   w czasie działania z danych gry użytkownika.
 * `godot/l10n/OMWCamera/*.yaml`, `godot/l10n/OMWControls/*.yaml` (z `files/data/l10n`) — teksty stron
   ustawień skryptów (zakładka Scripts), GPLv3, © OpenMW contributors, bez zmian.
+* `godot/l10n/OMWShaders/*.yaml` (z `files/data/l10n`) — nazwy i opisy shaderów `.omwfx` w panelu F2, GPLv3, bez zmian.
 * `godot/ui/omw/omw_*_button_*.png` – ikony przycisków pada z `files/data/textures` OpenMW 0.51 (DDS → PNG bez
   zmian), GPLv3, © OpenMW contributors; pasek podpowiedzi trybu controller menus.
 
@@ -56,8 +63,8 @@ Przeniesione pliki OpenMW (dane, nie kod):
 
 | Komponent | Licencja | Dystrybuowany? |
 |---|---|---|
-| Godot 4.5.1 | MIT | tak (silnik/eksport) – wymaga zachowania informacji o licencji (także FreeType, ENet, mbedTLS itd. wg `COPYRIGHT.txt` Godota) |
-| godot-cpp 4.5 | MIT | tak (w GDExtension) |
+| Godot 4.8 | MIT | tak (silnik/eksport) – wymaga zachowania informacji o licencji (także FreeType, ENet, mbedTLS itd. wg `COPYRIGHT.txt` Godota) |
+| godot-cpp 4.8 | MIT | tak (w GDExtension) |
 | OpenMW 0.52 `components/lua` i zależności (etap 11B, GDExtension `mw_lua`, pobierane przez `tools/build_mw_lua.sh`, poza repozytorium) | GPL-3.0 | tak (w `libmw_lua`), zgodne – port na GPL-3.0 |
 | sol3 (z `extern/sol3` OpenMW) | MIT | tak (w `libmw_lua`) |
 | LuaJIT 2.1 | MIT | tak (statycznie w `libmw_lua`) |

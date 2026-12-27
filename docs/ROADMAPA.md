@@ -234,10 +234,15 @@ z `openmw.menu`, własne efekty magiczne z `openmw.content`, komórki poza scen�
 * **Domknięcie stabilizacji – zrobione** (2026-12-26): klasyfikacja 482 ustawień i okna `[Windows]`, pomiar wobec OpenMW 0.52.0
   (port 2,7–4,1× wolniejszy), klatka krótsza o 10–24 %, sprawdzone tłumaczenie MWScript, usunięty wyciek warstw animacji.
 
-Otwarte przed remasterem:
-* wydajność: AI i most Lua w C++ (największy koszt klatki w dużych miastach);
-* rzadki komunikat Godota „Invalid navigation index” (raz na sesję 25 min, bez skutku w stanie gry);
-* okno diagnostyczne F10 i panel shaderów F2.
+## 1f. Etap 12 – natywna optymalizacja (`RAPORT-ETAP12.md`) – **zrobiony** (2026-12-27)
+
+* AI, ruch, nawigacja, pętla magii i MWScript w module C++ `mw_native` (wymagany przez grę); klatka 1,7–2,4 razy krótsza.
+* „Invalid navigation index”: przyczyna usunięta (własna mapa nawigacji).
+* Rozmowy z Lua porównane z OpenMW 0.52 klik po kliku; dodane zdarzenie `DialogueResponse` i okna otwierane z Lua z celem.
+* Okno diagnostyczne F10 i panel shaderów F2.
+
+Otwarte: port z Lua jest nadal 1,5–2,0 raza wolniejszy od OpenMW 0.52; biblioteki natywne tylko dla Linuksa.
+Następny krok według decyzji użytkownika: remaster (renderer Enhanced).
 
 Zostaje poza remasterem (każde według potrzeb): wczytywanie z wyprzedzeniem celów szybkiej podróży, chowanie broni i
 tarczy na plecach, obrót w kierunku ruchu, kolory okien, żyroskop, automatyczna ekspozycja shaderów `.omwfx`.
@@ -268,8 +273,7 @@ Miasta Tamriel Rebuilt z działającym Lua (2026-12-25): RAPORT-ETAP11 § 21.7; 
 
 Wczytywanie komórek i spadki FPS po podróży – zrobione w § 20.5. Pomiar i dwie tury poprawek – RAPORT-ETAP10 7.21x i 7.21y (~62 → ~90 FPS w Seyda Neen na RTX 5090);
 profiler funkcji GDScript: `tools/profile_server.gd`; small feature culling kamery (7.21z). Skrypty MWScript
-wykonywane co klatkę są od 2026-12-26 tłumaczone na GDScript (`mw_script_compile.gd`). Dalsze kandydaty według pomiaru: AI
-(`ai.pkg.wander`, `ai.path.speeds`, `ai.idle_voice`), magia (`magic.actors.tick`), liczba wywołań rysowania
+wykonywane co klatkę są od 2026-12-27 programami w C++ (`MWScriptProgram`). Dalsze kandydaty według pomiaru: warstwy animacji, światła, liczba wywołań rysowania
 (łączenie statycznych siatek; osobne small feature culling odbicia wody – 20 px, jak `[Water]`), skoki pojedynczych klatek (`ai.wander.idle` do ~30 ms, start skryptów).
 
 ## Zrobione w tym audycie
