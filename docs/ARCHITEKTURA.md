@@ -156,7 +156,7 @@ Trzy moduły C++ (godot-cpp 4.8), budowane przez `tools/build_mw_lua.sh`:
 Podział pracy: C++ liczy to, co dzieje się dla każdego aktora w każdej klatce, a rzadkie decyzje (wybór pakietu AI, rozmowy,
 dźwięki, śmierć) zostają w GDScript i są wołane z C++ jako funkcje zwrotne (`mw_ai.gd`). Każda mechanika ma jedną
 implementację. Moduły nie znają rendererów: czytają widoczność i kamerę, nie dotykają materiałów, świateł ani compositora,
-więc renderer Enhanced może powstać obok. Remaster będzie osobną wersją do wyboru, a Classic zostaje bez zmian
+więc dają się użyć z innym rendererem. Remaster będzie osobną grą z własnymi zapisami, a Classic zostaje bez zmian
 (`ROADMAPA.md` § 2a).
 Porównania z dotychczasowym zachowaniem: `--mws-compile=0` (interpreter MWScript), `--pose-cull=0` (wszystkie pozy
 liczone), `--lua=0`, a dla całości – dwa katalogi robocze i `tools/city_perf.gd`.

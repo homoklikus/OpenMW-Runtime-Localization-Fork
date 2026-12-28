@@ -250,16 +250,19 @@ Największe zmiany: przeniesiony `MovementSolver`/`Stepper`, kolizja modeli `NC`
 upadki NPC, pogoda po teleporcie. Wynik ruchu: rozbieżne tory 30 z 40 → 3 z 40 (te same sytuacje). Pozostałe rozbieżności to
 zaczepienia o krawędzie (inny silnik kolizji: Jolt, w OpenMW Bullet), NPC stojący na drodze i trafienia przypadku.
 
-## 2a. Remaster obok wersji Classic (decyzja użytkownika z 2026-12-27) – **nie rozpoczęty**
+## 2a. Remaster – osobna gra obok Classic (decyzja użytkownika z 2026-12-27, doprecyzowana 2026-12-28) – **nie rozpoczęty**
 
-* **Dwie wersje do wyboru przez gracza**: Classic (stan obecny, zgodny z OpenMW 0.52) i Remaster. Wybór będzie w launcherze
-  i w profilu gry; do czasu powstania remastera launcher nie pokazuje takiej kontrolki.
-* **Classic zostaje niezależny**: remaster nie zmienia jego renderera, shaderów, interfejsu, zasobów ani domyślnych
-  ustawień. Testy i porównania z OpenMW dotyczą Classic i muszą przechodzić bez zmian po każdym kroku remastera.
-* **Wspólne pozostaje** to, czego nie widać: dane gry, symulacja (AI, walka, magia, skrypty, Lua) i zapisy – ten sam zapis
-  otwiera się w obu wersjach.
-* **Osobno powstaje** renderer Enhanced, materiały, zasoby i ewentualny nowy interfejs: w osobnych plikach i osobnym
-  katalogu danych, z możliwością usunięcia bez wpływu na Classic.
+* **Dwie oddzielne gry**, między którymi gracz wybiera: Classic (stan obecny, zgodny z OpenMW 0.52) i Remaster. Do czasu
+  powstania remastera launcher nie pokazuje takiej kontrolki.
+* **Zapisy są osobne**: każda gra ma własny katalog i własny format zapisu. Zapis z Classic nie otwiera się w Remasterze
+  ani odwrotnie; nie ma wymogu zgodności ani konwersji.
+* **Remaster nie jest związany ograniczeniami oryginału**: może zmieniać także mechanikę, AI, fizykę, interfejs, świat
+  i formaty danych, nie tylko grafikę. Zgodność z OpenMW nie jest jego kryterium odbioru.
+* **Classic zostaje niezależny**: żadna zmiana remastera nie wpływa na jego kod gry, zasoby, ustawienia ani zapisy. Testy
+  i porównania z OpenMW dotyczą tylko Classic i muszą dalej przechodzić.
+* **Bez zmian obowiązuje**: zasoby Morrowinda pochodzą z lokalnej instalacji użytkownika i nie trafiają do repozytorium.
+* **Do ustalenia przed rozpoczęciem**: osobny projekt Godota czy osobny katalog w tym repozytorium, co przejąć z kodu
+  Classic na start, zakres zmian w mechanice i obsługa modów.
 
 Zostaje poza remasterem (każde według potrzeb): wczytywanie z wyprzedzeniem celów szybkiej podróży, chowanie broni i
 tarczy na plecach, obrót w kierunku ruchu, kolory okien, żyroskop, automatyczna ekspozycja shaderów `.omwfx`.
