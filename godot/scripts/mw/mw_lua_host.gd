@@ -802,7 +802,8 @@ func inv_sid(owner: String, id: String) -> String:
 
 ## Założona sztuka to w OpenMW osobny obiekt (InventoryStore::equip/autoEquip → unstack); port trzyma jeden stos, więc
 ## dla Lua jest dzielony: identyfikator stosu – sztuka założona (liczba 1), „…|e2” – druga założona (dwa takie same
-## pierścienie), „…|r” – reszta stosu. Amunicja i broń miotana zostają całym stosem (getEquipmentSlots: stack).
+## pierścienie), „…|r” – reszta stosu. Przedmioty ze skryptem nigdy nie łączą się w stos: „…|s2”, „…|s3” – kolejne
+## porcje jednego wpisu portu. Amunicja i broń miotana zostają całym stosem (getEquipmentSlots: stack).
 func _worn_single(owner: String, id: String) -> int:
 	var f := _fighter(owner)
 	if f.is_empty() or main.combat == null:
@@ -831,10 +832,32 @@ func _inv_obj_count(sid: String) -> int:
 		return n if part == "" else 0
 	var k := mini(_worn_single(owner, id), n)
 	if k == 0:
+		var parts := _script_stacks(owner, id)
+		if parts.size() > 1:
+			var i := 0 if part == "" else (int(part.substr(1)) - 1 if part.begins_with("s") else -1)
+			return int(parts[i]) if i >= 0 and i < parts.size() else 0
 		return n if part == "" else 0
 	if part == "r":
 		return n - k
 	return 1 if part == "" or int(part.substr(1)) <= k else 0
+
+## Osobne stosy przedmiotu ze skryptem w jednym wpisie ekwipunku ([] – zwykły stos).
+func _script_stacks(owner: String, id: String) -> Array:
+	for e in _inv_items(owner):
+		if String(e.id) == id:
+			return MWInventory.stacks_of(e) if e.has("parts") else []
+	return []
+
+## Zabranie n sztuk obiektu Lua z ekwipunku (przy przedmiocie ze skryptem – z jego własnej porcji).
+func _inv_take(sid: String, n: int) -> void:
+	var owner := sid.get_slice("|", 1)
+	var id := sid.get_slice("|", 2)
+	var part := inv_part(sid)
+	var rec: Dictionary = _owner_rec(owner) if owner != "player" else {}
+	if _script_stacks(owner, id).size() > 1 and (part == "" or part.begins_with("s")) and _worn_single(owner, id) == 0:
+		main.interaction.inventory.remove_part(owner, rec, id, n, 0 if part == "" else int(part.substr(1)) - 1)
+	else:
+		main.interaction.inventory.remove(owner, rec, id, n)
 
 ## Usunięcie albo przeniesienie założonej sztuki ze stosu: slot pusty, reszta stosu zostaje niezałożona.
 func _release_worn(sid: String) -> void:
@@ -1435,10 +1458,7 @@ func _remove_apply(sid: String, n: int) -> void:
 			return
 		_freeze_equipment(owner)
 		_release_worn(sid)
-		if owner == "player":
-			main.interaction.inventory.remove("player", {}, id, n)
-		else:
-			main.interaction.inventory.remove(owner, _owner_rec(owner), id, n)
+		_inv_take(sid, n)
 		return
 	if sid.begins_with("lua#"):
 		var l: Dictionary = loose.get(sid, {})
@@ -1483,7 +1503,7 @@ func _move_into(sid: String, dest: String, count: int, orig := "") -> void:
 		if not _resolve_container(owner):
 			_freeze_equipment(owner)
 			_release_worn(sid)
-			main.interaction.inventory.remove(owner, _owner_rec(owner) if owner != "player" else {}, id, count)
+			_inv_take(sid, count)
 	else:
 		main.state.delete_ref(sid)
 		_dirty = true
@@ -1644,6 +1664,9 @@ func _inv_list(owner: String, tname) -> Array:
 			rest[kind].append("inv|%s|%s|e%d" % [owner, tok, j])
 		if k > 0 and n > k:
 			rest[kind].append("inv|%s|%s|r" % [owner, tok])
+		if k == 0 and e.has("parts"):
+			for j in range(2, MWInventory.stacks_of(e).size() + 1):
+				rest[kind].append("inv|%s|%s|s%d" % [owner, tok, j])
 	var out := []
 	for kind in MWInventory.TYPE_ORDER + [""]:
 		out.append_array(by_kind.get(kind, []))

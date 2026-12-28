@@ -53,6 +53,20 @@ func _init() -> void:
 		n += 1
 		if (body.anim_shift != Vector3.ZERO) != c[4]:
 			fails.append("przesunięcie w grupie %s" % str(c))
+		# cofanie w trakcie ataku/czaru: bez grupy ruchu – prędkość zamierzona, z grupą – ruch z animacji ataku
+		if c[2] == "attack1" and c[0] == "creature" and not c[1]:
+			var lib := AnimationLibrary.new()
+			lib.add_animation("attack1", Animation.new())
+			ap.add_animation_library("", lib)
+			la.active[0] = "attack1"
+			la.states["attack1"] = {"mask": 15}
+			for free in [true, false]:
+				body.anim_free = free
+				body.move_input = Vector2(0, 1)
+				la._move_actor("attack1", Vector3.ZERO)
+				n += 1
+				if (body.move_mult() > 0.0) != free:
+					fails.append("cofanie w trakcie ataku, anim_free = %s: %s" % [free, body.move_mult()])
 		body.free()
 	for f in fails:
 		print("FAIL: ", f)

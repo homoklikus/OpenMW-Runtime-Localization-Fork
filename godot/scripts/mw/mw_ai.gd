@@ -229,6 +229,9 @@ func stack(n: Node, pkg: Dictionary, cancel_other := true) -> void:
 			break
 	if not inserted:
 		st.packages.append(p)
+	if String(p.get("type", "")) == "follow":
+		p.erase("follow_index")
+		_follow_index(p)
 	if combat_ai != null:
 		combat_ai._roster_frame = -1            # nowy pakiet walki/podążania – od razu w przeglądzie stron walki
 	st.done = false
@@ -237,6 +240,9 @@ func stack(n: Node, pkg: Dictionary, cancel_other := true) -> void:
 	if cancel_other:
 		r.wstate = "choose"                 # mAiState.reset() tylko przy anulowaniu poprzednich
 		r.wreact = native.reaction_initial()      # nowy AiWanderStorage – nowy AiReactionTimer
+		r.allowed = null                      # … i nowe dozwolone punkty: inny zasięg wędrówki
+		r.current = null
+		r.manual = false
 	if String(p.get("type", "")) == "wander":
 		ai_state(n).erase("start")
 
@@ -290,8 +296,9 @@ func speeds(n: Node) -> Vector2:
 	return Vector2(walk, run)
 
 ## Class::getWalkSpeed / getRunSpeed (types.Actor): sam wzór – także przeciążony i latający aktor; zero daje dopiero getMaxSpeed.
-func class_speeds(n: Node) -> Vector2:
-	var f: Dictionary = main.combat.fighter_of(n)
+## Także aktor spoza wczytanych komórek (n = null) – wtedy z samego opisu walczącego.
+func class_speeds(n: Node, fighter := {}) -> Vector2:
+	var f: Dictionary = main.combat.fighter_of(n) if n != null else fighter
 	var at: Array = main.combat.attributes(f)
 	var spd := float(at[4]) if at.size() > 4 else 50.0
 	if f.get("kind", "") == "creature":
@@ -301,7 +308,7 @@ func class_speeds(n: Node) -> Vector2:
 	var mn2 := float(_gmst("fMinWalkSpeed", 100.0))
 	var enc: float = main.magic.normalized_encumbrance(f) if main.magic != null else 0.0
 	var walk := maxf(0.0, (mn2 + 0.01 * spd * (float(_gmst("fMaxWalkSpeed", 200.0)) - mn2)) * (1.0 - float(_gmst("fEncumberedMoveEffect", 0.3)) * enc))
-	if main.player_sneaking() if n == main.player else bool(n.get("want_sneak")):
+	if n != null and (main.player_sneaking() if n == main.player else bool(n.get("want_sneak"))):
 		walk *= float(_gmst("fSneakSpeedMultiplier", 0.75))
 	return Vector2(walk, walk * (0.01 * float(main.combat.skill(f, 8)) * float(_gmst("fAthleticsRunBonus", 1.0)) + float(_gmst("fBaseRunMultiplier", 1.75))))
 
@@ -378,9 +385,15 @@ func _path_react(n: CharacterBody3D, r: MWActorRt, here: Vector3, dest: Vector3)
 		r.path_built = true
 		r.path_nav = false
 		r.path_cell = key
-	elif was_short or r.path.is_empty() or path_distance(r.path.back(), dest) > 10.0 or r.path_cell != key or not r.path_built \
-			or (not r.path_nav and main.navmesh != null and main.navmesh.has_cell(key)):
-		build_path_for(r, here, dest, key, n)
+	elif was_short or r.path.is_empty() or path_distance(r.path.back(), dest) > 10.0 or r.path_cell != _path_key(key) or not r.path_built:
+		# AiPursue: PathType::Partial – także droga tylko do najbliższego dostępnego miejsca
+		var pursue := String(current_package(n).get("type", "")) == "pursue"
+		build_path_for(r, here, dest, key, n, here.distance_to(dest) if pursue else 0.0, pursue)
+
+## Komórka drogi: droga sprzed zbudowania siatki nawigacji jest zakładana od nowa, gdy siatka się pojawi. Droga z siatki ścieżek
+## przy gotowej siatce nawigacji zostaje (zakładana co reakcję zawracała aktora do najbliższego punktu).
+func _path_key(key: String) -> String:
+	return key if main.get("navmesh") == null or main.navmesh.has_cell(key) else key + "?"
 
 func _valid_shortcut(here: Vector3, to: Vector3) -> bool:
 	return main.navmesh.valid_shortcut(cell_key_at(here), here, to)
@@ -406,12 +419,15 @@ static func path_distance(a: Vector3, b: Vector3, height := 128.0) -> float:
 
 ## PathFinder::buildPath: siatka nawigacji (Success) → siatka ścieżek → (brak navmesh) prosto do celu;
 ## koniec drogi dalej niż 100 j. od celu → cel dopisany (AiPackage::pathTo).
-func build_path_for(r: MWActorRt, here: Vector3, dest: Vector3, key: String, n: Node = null) -> void:
+func build_path_for(r: MWActorRt, here: Vector3, dest: Vector3, key: String, n: Node = null, end_tol := 0.0, partial_ok := false) -> void:
 	var np: Array = []
 	var status := "not_found"
 	var nav = main.get("navmesh")
-	if nav != null:
-		var res: Dictionary = nav.find_path(key, here, dest, nav_layers(n, r) if n != null else 0xFFFFFFFF)
+	# PathFinder::buildPath: stworzenia tylko wodne i tylko latające nie używają siatki nawigacji (bez punktów siatki ścieżek – prosto do
+	# celu). Ryby głębiej niż zasięg wielokątów wody przy powierzchni „nie miały drogi” i zamiast atakować uciekały
+	if nav != null and not (n != null and (is_pure_water_creature(n) or is_pure_flying_creature(n))):
+		var res: Dictionary = nav.find_path(key, here, dest, nav_layers(n, r) if n != null else 0xFFFFFFFF,
+				nav.agent_bounds_of(n).half, end_tol, partial_ok)
 		status = String(res.status)
 		if status == "ok":
 			np = res.path
@@ -425,7 +441,7 @@ func build_path_for(r: MWActorRt, here: Vector3, dest: Vector3, key: String, n: 
 	r.path = np
 	r.dest = dest
 	r.path_start = here                        # ActorsPaths::update (debug: początek drogi)
-	r.path_cell = key
+	r.path_cell = _path_key(key)
 	r.path_built = not np.is_empty()
 
 static func _dist2d(a: Vector3, b: Vector3) -> float:
@@ -983,8 +999,30 @@ func _avoid_door(n: CharacterBody3D, r: MWActorRt, p: Dictionary, dt: float) -> 
 func _wander_near_start(n: CharacterBody3D, r: MWActorRt, start: Vector3, dist: float) -> void:
 	var water := is_pure_water_creature(n)
 	var flying := is_pure_flying_creature(n)
+	var nav = main.get("navmesh")
+	var walks: bool = not water and not flying and nav != null and nav.enabled
+	var key := cell_key_at(mw_pos(n))
+	if walks and not nav.has_cell(key):
+		return                                       # buildPathByNavMesh bez siatki: brak drogi, stoi
 	for attempt in 10:
-		var dest := _random_point_around(start, (0.2 + rng.randf() * 0.8) * dist)
+		var radius := (0.2 + rng.randf() * 0.8) * dist
+		var way: Array = []
+		var dest := Vector3.ZERO
+		if walks:
+			# findRandomPointAroundCircle: punkt osiągalny po siatce w promieniu, droga po siatce (lądowe chodziły prosto do
+			# przypadkowego punktu – przez krawędzie i przeszkody)
+			for i in 6:
+				var c := start + _random_point_around(Vector3.ZERO, radius * sqrt(rng.randf()))
+				var res: Dictionary = nav.find_path(key, mw_pos(n), c, nav_layers(n, r), nav.agent_bounds_of(n).half)
+				if String(res.status) == "ok" and not (res.path as Array).is_empty() and (res.path.back() as Vector3).distance_to(start) <= dist:
+					way = res.path
+					break
+			if way.is_empty():
+				continue
+			dest = way.back()
+		else:
+			dest = _random_point_around(start, radius)
+			way = [dest]                             # buildStraightPath
 		if not water and _destination_at_water(n, dest):
 			continue
 		if _destination_hidden(n, dest, water or flying):
@@ -992,9 +1030,10 @@ func _wander_near_start(n: CharacterBody3D, r: MWActorRt, start: Vector3, dist: 
 		if _area_occupied(n, dest):
 			continue
 		r.dest = dest
-		r.path = [dest]                              # buildStraightPath
+		r.path = way
+		r.path_nav = walks
 		r.path_built = true
-		r.path_cell = cell_key_at(mw_pos(n))
+		r.path_cell = key
 		r.manual = true
 		r.wstate = "walk"
 		r.stuck_count = 0
@@ -1062,7 +1101,7 @@ func _travel(n: CharacterBody3D, r: MWActorRt, p: Dictionary, dt: float) -> bool
 	if path_to(n, dest, dt):
 		return true
 	var end_tol := maxf(64.0, speeds(n).x * dt)
-	if Vector2(here.x - dest.x, here.y - dest.y).length() - 64.0 > end_tol:
+	if Vector2(here.x - dest.x, here.y - dest.y).length() - _half_extents(n).z > end_tol:
 		r.travel_t = TRAVEL_FINISH
 		return false
 	r.travel_t = float(r.travel_t) - dt
@@ -1083,19 +1122,86 @@ func _escort(n: CharacterBody3D, r: MWActorRt, p: Dictionary, dt: float) -> bool
 		if float(p.remaining) <= 0.0:
 			p.remaining = float(p.duration)
 			return true
+	var cell := String(p.get("cell", ""))
+	if not cell.is_empty() and cell.to_lower() != _cell_name_id(n):
+		_stop(n)                              # nie ta komórka – czeka, aż gracz wróci przez drzwi
+		return false
 	var t := _target_node(String(p.get("target", "")))
-	var half := 64.0
+	var half := _half_extents(n)
+	var most := maxf(half.x, maxf(half.y, half.z))
 	if t != null and mw_pos(t).distance_to(mw_pos(n)) <= float(p.get("max_dist", 450.0)):
 		var dest := _vec(p.get("pos"))
-		if path_to(n, dest, dt, half):
+		if absf(dest.x) > 1e30 or absf(dest.y) > 1e30:      # pakiet z edytora bez celu
 			return true
-		p.max_dist = half + 450.0
+		if absf(dest.z) > 1e30:
+			var here := mw_pos(n)
+			_stop(n)
+			return not (cell.is_empty() and main.interior.is_empty() and floori(here.x / 8192.0) == floori(dest.x / 8192.0)
+					and floori(here.y / 8192.0) == floori(dest.y / 8192.0))
+		if path_to(n, dest, dt, most):
+			p.remaining = float(p.get("duration", 0))
+			return true
+		p.max_dist = most + 450.0
 	else:
 		_stop(n)
-		if t != null:
-			_turn_to(n, mw_pos(t), dt)
-		p.max_dist = half + 250.0
+		var ap := _player_of(n)
+		if ap != null and ap.has_animation("idle3"):
+			r.idle_anim = "idle3"
+		p.max_dist = most + 250.0
 	return false
+
+## World::getHalfExtents w osiach MW (bez kształtu – człowiek).
+func _half_extents(n: Node) -> Vector3:
+	var e = n.get("capsule_extents")
+	if not e is Vector3 or e == Vector3.ZERO:
+		return Vector3(half_width(n), half_width(n), 66.5)
+	return Vector3(e.x, e.z, e.y) * UNITS
+
+## Cell::getNameId: nazwa komórki aktora (małymi literami).
+func _cell_name_id(n: Node3D) -> String:
+	if not main.interior.is_empty():
+		return main.interior.to_lower()
+	return String(main.db.get_cell(cell_key_at(mw_pos(n))).get("name", "")).to_lower()
+
+## aifollow.cpp getHalfExtents: NPC zawsze 64, stworzenie – połowa głębokości kształtu.
+func _follow_extent(n: Node) -> float:
+	if n == main.player or String(n.get_meta("mw_actor", "")) != "creature":
+		return 64.0
+	return _half_extents(n).y
+
+var _follow_count := 0
+
+## AiFollow::mFollowIndex – kolejność powstania pakietu; getActorsFollowingByIndex: idący za tym samym celem.
+func _follow_index(p: Dictionary) -> int:
+	if not p.has("follow_index"):
+		_follow_count += 1
+		p["follow_index"] = _follow_count
+	_follow_count = maxi(_follow_count, int(p.follow_index))
+	return int(p.follow_index)
+
+## floatingDistance: pierwszy towarzysz idzie najbliżej, następni o 128 j. i największą połowę wymiaru dalej.
+func _follow_distance(n: CharacterBody3D, t: Node3D, p: Dictionary) -> float:
+	var out := 64.0 + _follow_extent(t) + _follow_extent(n) * 2.0
+	var mine := _follow_index(p)
+	var first := mine
+	var count := 0
+	var widest := 0.0
+	for x in actor_nodes():
+		if x == t:
+			continue
+		for q in ai_state(x).packages:
+			var ty := String(q.get("type", ""))
+			if ty == "follow" and _target_node(String(q.get("target", ""))) == t:
+				if not main.combat.is_dead(main.combat.fighter_of(x)):
+					first = mini(first, _follow_index(q))
+					widest = maxf(widest, _follow_extent(x))
+					count += 1
+				break
+			if not ty in ["combat", "wander"]:
+				break
+	if count >= 2 and first != mine:
+		out += widest + 128.0
+	return floorf(out)
 
 func _follow(n: CharacterBody3D, r: MWActorRt, p: Dictionary, dt: float) -> bool:
 	var t := _target_node(String(p.get("target", "")))
@@ -1104,7 +1210,11 @@ func _follow(n: CharacterBody3D, r: MWActorRt, p: Dictionary, dt: float) -> bool
 		return false
 	var here := mw_pos(n)
 	var tp := mw_pos(t)
-	var follow_dist := 29.0 + 64.0 + 29.0 * 2.0
+	if r.follow_turn:                  # AiFollow: odchylenie ponad 45° – najpierw obrót aż do celu
+		_stop(n)
+		r.follow_turn = not _turn_to(n, tp, dt)
+		return false
+	var follow_dist := _follow_distance(n, t, p)
 	# AiFollow::execute: pierwsza aktywacja – cel bliżej niż followDistance + 384 i widoczny, sprawdzane co 0,5 s
 	if not bool(p.get("active", false)):
 		p["act_timer"] = float(p.get("act_timer", 0.0)) - dt
@@ -1123,12 +1233,11 @@ func _follow(n: CharacterBody3D, r: MWActorRt, p: Dictionary, dt: float) -> bool
 			if float(p.remaining) <= 0.0:
 				p.remaining = float(p.duration)
 				return true
-		if pos != Vector3.ZERO and here.distance_to(pos) < follow_dist and String(p.get("cell", "")).is_empty():
+		# blisko celu: na zewnątrz – pakiet bez komórki, we wnętrzu – tylko z tą komórką
+		if pos != Vector3.ZERO and here.distance_to(pos) < follow_dist \
+				and String(p.get("cell", "")).to_lower() == main.interior.to_lower():
+			p.remaining = float(p.get("duration", 0))
 			return true
-	if r.follow_turn:                  # AiFollow: odchylenie ponad 45° – najpierw obrót aż do celu
-		_stop(n)
-		r.follow_turn = not _turn_to(n, tp, dt)
-		return false
 	var fd := follow_dist - 30.0 if r.follow_moving else follow_dist + 30.0
 	if here.distance_to(tp) <= fd:
 		_stop(n)

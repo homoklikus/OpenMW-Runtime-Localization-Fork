@@ -316,6 +316,9 @@ void MWNavMap::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_link_radius", "radius"), &MWNavMap::set_link_radius);
     ClassDB::bind_method(D_METHOD("set_costs", "costs"), &MWNavMap::set_costs);
     ClassDB::bind_method(D_METHOD("find_path", "from", "to", "layers", "costs"), &MWNavMap::find_path, DEFVAL(PackedFloat32Array()));
+    ClassDB::bind_method(D_METHOD("get_last_reached"), &MWNavMap::get_last_reached);
+    ClassDB::bind_method(D_METHOD("get_last_begin"), &MWNavMap::get_last_begin);
+    ClassDB::bind_method(D_METHOD("get_last_end"), &MWNavMap::get_last_end);
     ClassDB::bind_method(D_METHOD("closest_point", "point"), &MWNavMap::closest_point);
     ClassDB::bind_method(D_METHOD("closest_owner", "point"), &MWNavMap::closest_owner);
     ClassDB::bind_method(D_METHOD("region_closest_point", "id", "point"), &MWNavMap::region_closest_point);
@@ -731,12 +734,16 @@ PackedVector3Array MWNavMap::find_path(const Vector3 &from, const Vector3 &to, i
     PackedVector3Array out;
     refresh();
     ++n_queries;
+    last_reached = false;
     const uint32_t lay = uint32_t(layers);
     float d1 = FLT_MAX, d2 = FLT_MAX;
     uint32_t bo = 0, bp = 0, eo = 0, ep = 0;
     Vector3 begin_pt, end_pt;
     if (!nearest_poly(from, lay, d1, bo, bp, begin_pt) || !nearest_poly(to, lay, d2, eo, ep, end_pt))
         return out;
+    last_begin = begin_pt;
+    last_end = end_pt;
+    last_reached = true;
     if (bo == eo && bp == ep) {
         out.push_back(begin_pt);
         out.push_back(end_pt);
@@ -764,6 +771,7 @@ PackedVector3Array MWNavMap::find_path(const Vector3 &from, const Vector3 &to, i
     if (!search(begin, begin_pt, goal_gid, end_pt, to, lay, cost_of, MAX_POLYGONS, last, reach)) {
         // cel nieosiągalny: droga do odwiedzonego wielokąta najbliżej celu
         ++n_second;
+        last_reached = false;
         const Vector3 *v;
         uint32_t n;
         float ed = FLT_MAX;

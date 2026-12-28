@@ -72,6 +72,8 @@ func _ready() -> void:
 	# stopni i trapów; walec w fizyce Godota zaczepiał krawędzią dolnej podstawy o brzeg podłogi (zerowy ruch
 	# u szczytu schodów statku więziennego), kapsuła zsuwała się z krawędzi
 	var box := BoxShape3D.new()
+	# Jolt zaokrągla krawędzie o margines (domyślnie ok. 2,5 j.: róg o jednostkę krótszy) – jak w Bullecie 0,04 j.
+	box.margin = 0.04 / MWCoords.UNITS_PER_METER
 	var h := maxf(capsule_height, capsule_radius * 2.0)
 	box.size = Vector3(capsule_radius * 2.0, h, capsule_radius * 2.0)
 	if capsule_extents != Vector3.ZERO:

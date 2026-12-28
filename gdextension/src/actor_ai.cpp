@@ -215,6 +215,8 @@ void MWActorAI::describe(Node *n, const Ref<MWActorRt> &r) {
     // Creature::isMobile: stworzenie bez chodzenia, latania i pływania (dwunożne chodzą) nie rusza się z miejsca
     r->mobile = r->kind != 2 || bool(r->rec.get(N().walks, false)) || bool(r->rec.get(N().flies, false))
         || bool(r->rec.get(N().swims, false)) || bool(r->rec.get(N().bipedal, false));
+    if (MWActorBody *body = Object::cast_to<MWActorBody>(n))
+        body->immobile = !r->mobile;
     r->sp_ok = false;
 }
 
@@ -652,7 +654,7 @@ void MWActorAI::pitch_to(MWActorBody *n, const Vector3 &target, double dt) {
 }
 
 // ObstacleCheck (obstacle.cpp): początkowy → normalny → sprawdzanie utknięcia (zbliżenie do punktu < 0,5 × prędkość × dt przez 1,5 s) →
-// omijanie przez 1 s w kolejnym z 7 kierunków, potem znowu normalnie. destination – następny punkt drogi.
+// omijanie przez 1 s w lewo do przodu, potem znowu normalnie. destination – następny punkt drogi.
 void MWActorAI::obstacle_update(MWActorBody *n, const Ref<MWActorRt> &r, const Vector3 &destination, double dt, double speed) {
     const Vector3 pos = to_mw(n->get_global_position());
     if (r->ob_state == MWActorRt::OB_INITIAL) {
@@ -690,7 +692,8 @@ void MWActorAI::obstacle_update(MWActorBody *n, const Ref<MWActorRt> &r, const V
             return;
         r->ob_state = MWActorRt::OB_EVADE;
         r->ob_dur = 0.0;
-        r->ob_dir = (r->ob_dir + 1) % 7;
+        // 0.52: ObstacleCheck::update liczy następny kierunek, ale nie zapisuje go w mEvadeDirectionIndex – unik zawsze w lewo do przodu
+        r->ob_dir = 6;
         r->evade_t = EVADE_DURATION;
         return;
     }
@@ -977,7 +980,9 @@ void MWActorAI::update_actor_ai(MWActorBody *n, double dt) {
         r->reset_path();
     }
     bool finished = false;
-    if (r->greet == MWActorRt::G_PROGRESS && (t == P_WANDER || t == P_TRAVEL))
+    // AiTravel: w trakcie powitania stoi (nie przy wymuszonym skoku albo skradaniu); AiWander – wander()
+    const bool greets = r->greet == MWActorRt::G_PROGRESS && !bool(n->move_flags.get("force_jump", false)) && !bool(n->move_flags.get("force_sneak", false));
+    if (greets && t == P_TRAVEL)
         stop(n);
     else {
         if ((t >= P_WANDER && t <= P_ACTIVATE) || t == P_PURSUE)
@@ -1004,13 +1009,27 @@ void MWActorAI::greeting(MWActorBody *n, const Ref<MWActorRt> &r, const Dictiona
     bool can = (t == P_NONE || t == P_WANDER || t == P_TRAVEL) && !n->swimming;
     for (int64_t i = 0; can && i < pk.size(); ++i)
         can = pkg_type(pk[i]) != P_COMBAT;
+    if (t != P_WANDER && r->idle_anim == String("idle2")) { // poza wędrówką „idle2” powitania liczone tutaj
+        r->idle_t -= dt;
+        if (r->idle_t <= 0.0 && !(can && r->greet == MWActorRt::G_PROGRESS))
+            r->idle_anim = String();
+    }
     if (!can) {
         r->greet = MWActorRt::G_NONE;
         r->greet_timer = 0;
         return;
     }
-    if (r->greet == MWActorRt::G_PROGRESS)
+    if (r->greet == MWActorRt::G_PROGRESS) {
+        // „Morrowind plays idle2 non-stop when the actor is greeting the player”: w kółko, po powitaniu dogrywa do końca
+        if (r->idle_anim.is_empty() || r->idle_t <= 0.0) {
+            const AnimationPlayer *ap = Object::cast_to<AnimationPlayer>(ai->call("_player_of", n));
+            if (ap != nullptr && ap->has_animation("idle2")) {
+                r->idle_anim = "idle2";
+                r->idle_t = ai->call("_anim_length", n, r->idle_anim);
+            }
+        }
         turn_to(n, env.player_pos, dt, 0.087);
+    }
     if (!react)
         return;
     const double dist = to_mw(n->get_global_position()).distance_to(env.player_pos);
@@ -1218,6 +1237,18 @@ bool MWActorAI::wander(MWActorBody *n, const Ref<MWActorRt> &r, const Dictionary
     const double dist = num(p, N().distance), duration = num(p, N().duration);
     const double remaining = num(p, N().remaining, duration) - dt * env.hours;
     p[N().remaining] = remaining;
+    // powitanie przerywa wędrówkę, aż skończy się ono i jego animacja „idle2”
+    if (r->wstate == MWActorRt::CHOOSE) // nowy magazyn (AiState::reset)
+        r->greeting = false;
+    if (!r->greeting && r->greet == MWActorRt::G_PROGRESS && !bool(n->move_flags.get("force_jump", false)) && !bool(n->move_flags.get("force_sneak", false))) {
+        r->greeting = true;
+        if (r->wstate == MWActorRt::WALK) {
+            stop(n);
+            r->ob_state = MWActorRt::OB_INITIAL;
+            r->evade_t = 0.0;
+        }
+        r->wstate = MWActorRt::IDLE;
+    }
     // AiWander::execute: reakcje z własnego AiReactionTimer magazynu (AiWanderStorage::mReaction), a pozycja startowa
     // (mInitialActorPosition) zapamiętywana dopiero w pierwszym reactionTimeActions – przed nim tylko działania co klatkę. AI działa w
     // Actors::update przed adjustPosition, więc start sprzed czy po postawieniu na podłożu zależy od losowego opóźnienia pierwszej reakcji.
@@ -1307,6 +1338,11 @@ bool MWActorAI::wander_state(MWActorBody *n, const Ref<MWActorRt> &r, const Dict
         case MWActorRt::IDLE: {
             stop(n);
             r->idle_t -= dt;
+            if (r->greeting) {
+                if (r->greet == MWActorRt::G_PROGRESS || (r->idle_anim == String("idle2") && r->idle_t > 0.0))
+                    break;
+                r->greeting = false;
+            }
             r->check_idle += dt;
             if (r->check_idle >= IDLE_CHECK && dist > 0.0) {
                 r->check_idle = 0.0;

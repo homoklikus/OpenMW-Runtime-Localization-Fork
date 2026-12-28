@@ -21,6 +21,21 @@ Vector3 MWActorBody::s_storm;
 
 MWActorBody::MWActorBody() {
     rest_n = uint32_t(UtilityFunctions::randi()) % REST_EVERY; // kroki kontrolne różnych aktorów w różnych klatkach
+    s_bodies.push_back(this);
+    s_spots_frame = ~0ull;
+}
+
+std::vector<MWActorBody *> MWActorBody::s_bodies;
+std::vector<MWActorBody::Spot> MWActorBody::s_spots;
+uint64_t MWActorBody::s_spots_frame = ~0ull;
+
+MWActorBody::~MWActorBody() {
+    const auto it = std::find(s_bodies.begin(), s_bodies.end(), this);
+    if (it != s_bodies.end()) {
+        *it = s_bodies.back();
+        s_bodies.pop_back();
+        s_spots_frame = ~0ull;
+    }
 }
 
 void MWActorBody::_bind_methods() {
@@ -62,6 +77,7 @@ void MWActorBody::_bind_methods() {
     MWP(VECTOR3, capsule_center);
     MWP(VECTOR3, capsule_extents);
     MWP(BOOL, can_fly);
+    MWP(BOOL, immobile);
     MWP(BOOL, no_gravity);
     MWP(BOOL, anim_free);
     MWP(FLOAT, ai_pitch);
@@ -162,12 +178,13 @@ void MWActorBody::adjust_position(bool force) {
 // środkiem („broken door destinations in Morrowind.esm, where the spawn point intersects with other geometry”).
 Vector3 MWActorBody::trace_down(const Vector3 &position, double max_height) {
     prepare_sweep();
+    find_overlaps();
     water_plane = false;
     const Vector3 down(0, real_t(-max_height), 0), up(0, real_t(1.0 / UNITS), 0);
     const Trace t = trace(position + sweep_offset, position + sweep_offset + down, true);
     ground = t.hit;
     slope = false;
-    if (!t.hit)
+    if (!t.hit && !t.excluded)
         return position;
     const Vector3 feet = t.end - sweep_offset;
     TypedArray<RID> ex;
@@ -176,17 +193,21 @@ Vector3 MWActorBody::trace_down(const Vector3 &position, double max_height) {
         const Dictionary hit = ray(position, position + down, ex);
         if (hit.is_empty())
             break;
-        if (Object::cast_to<CharacterBody3D>(hit["collider"])) {
+        const CollisionObject3D *co = Object::cast_to<CollisionObject3D>(hit["collider"]);
+        if (Object::cast_to<CharacterBody3D>(hit["collider"]) || (co && (co->get_collision_layer() & LAYER_DOOR))) {
             ex.append(hit["rid"]);
             continue;
         }
         const Vector3 point = hit["position"];
-        if (point.distance_to(feet) > 35.0 / UNITS || t.normal.y <= std::cos(Math::deg_to_rad(46.0))) {
+        if (!t.hit || point.distance_to(feet) > 35.0 / UNITS || t.normal.y <= std::cos(Math::deg_to_rad(46.0))) {
+            ground = true;
             slope = Vector3(hit["normal"]).y <= std::cos(Math::deg_to_rad(46.0));
             return point + up;
         }
         break;
     }
+    if (!t.hit)
+        return position;
     slope = t.normal.y <= std::cos(Math::deg_to_rad(46.0));
     return feet + up;
 }
@@ -251,20 +272,124 @@ void MWActorBody::prepare_sweep() {
     sweep_offset = sweep_basis.xform(std::isnan(capsule_center.x) ? Vector3(0, real_t(h * 0.5), 0) : capsule_center);
 }
 
+void MWActorBody::box_of(Vector3 &center, Vector2 (&axis)[2], Vector3 &half) const {
+    const Transform3D g = get_global_transform();
+    const Vector3 s = g.basis.get_scale();
+    const bool sized = capsule_extents != Vector3();
+    const double h = sized ? capsule_extents.y * 2.0 : std::max(capsule_height, capsule_radius * 2.0);
+    half = (sized ? capsule_extents : Vector3(real_t(capsule_radius), real_t(h * 0.5), real_t(capsule_radius))) * s;
+    const Basis b = rotating_box ? g.basis : Basis().scaled(s);
+    center = g.origin + b.xform(std::isnan(capsule_center.x) ? Vector3(0, real_t(h * 0.5), 0) : capsule_center);
+    axis[0] = Vector2(b.get_column(0).x, b.get_column(0).z).normalized();
+    axis[1] = Vector2(b.get_column(2).x, b.get_column(2).z).normalized();
+}
+
+// ActorConvexCallback: aktorzy, którzy już się przenikają, zderzają się jak walce – tylko przy ruchu poziomym w swoją stronę (normalna
+// między środkami, zatrzymanie w miejscu). W pionie się nie widzą: nie wypychają się w podłogę ani nie stoją na sobie.
+void MWActorBody::find_overlaps() {
+    overlaps.clear();
+    overlap_rids.clear();
+    if (!collide)
+        return;
+    Vector3 c, h;
+    Vector2 ax[2];
+    box_of(c, ax, h);
+    const double reach = h.length();
+    const Ref<World3D> world = get_world_3d();
+    const uint64_t frame = Engine::get_singleton()->get_physics_frames();
+    if (frame != s_spots_frame) {
+        s_spots_frame = frame;
+        s_spots.clear();
+        for (MWActorBody *b : s_bodies)
+            if (b->collide && b->is_inside_tree()) {
+                const Vector3 p = b->get_global_position();
+                s_spots.push_back({ b, float(p.x), float(p.z) });
+            }
+    }
+    const float limit = float(reach) + 8.f; // największe stworzenie ma ok. 6 m, reszta to zapas na ruch od początku klatki
+    for (const Spot &spot : s_spots) {
+        if (std::abs(spot.x - float(c.x)) > limit || std::abs(spot.z - float(c.z)) > limit)
+            continue;
+        MWActorBody *o = spot.body;
+        if (o == this || !o->is_inside_tree() || (o->get_collision_layer() & get_collision_mask()) == 0)
+            continue;
+        Vector3 c2, h2;
+        Vector2 ax2[2];
+        o->box_of(c2, ax2, h2);
+        const Vector3 d = c - c2;
+        constexpr double EPS = 1e-4;
+        if (std::abs(d.y) > h.y + h2.y - EPS)
+            continue;
+        const Vector2 dd(d.x, d.z);
+        bool apart = false;
+        for (int i = 0; i < 4 && !apart; ++i) {
+            const Vector2 a = i < 2 ? ax[i] : ax2[i - 2];
+            const double r = std::abs(a.dot(ax[0])) * h.x + std::abs(a.dot(ax[1])) * h.z + std::abs(a.dot(ax2[0])) * h2.x
+                + std::abs(a.dot(ax2[1])) * h2.z;
+            apart = std::abs(a.dot(dd)) > r - EPS;
+        }
+        if (apart || o->get_world_3d() != world)
+            continue;
+        const CollisionShape3D *cap = Object::cast_to<CollisionShape3D>(o->get_node_or_null(NodePath("Capsule")));
+        if (cap == nullptr || cap->is_disabled()) // ciało
+            continue;
+        overlaps.push_back({ o->get_rid(), uint64_t(o->get_instance_id()), Vector3(d.x, 0, d.z).normalized() });
+        overlap_rids.append(o->get_rid());
+    }
+}
+
 // ActorTracer::doTrace: przesunięcie środka kształtu z from do to.
+bool MWActorBody::skip_overlapping(const Vector3 &from, TypedArray<RID> &skip) const {
+    CollisionShape3D *col = Object::cast_to<CollisionShape3D>(get_node_or_null(NodePath("Capsule")));
+    if (col == nullptr || col->get_shape().is_null())
+        return false;
+    Ref<PhysicsShapeQueryParameters3D> q;
+    q.instantiate();
+    q->set_shape(col->get_shape());
+    q->set_transform(Transform3D(sweep_basis, from - sweep_offset) * col->get_transform());
+    q->set_collision_mask(MASK_WORLD);
+    TypedArray<RID> ex = skip.duplicate();
+    ex.append(get_rid());
+    q->set_exclude(ex);
+    const TypedArray<Dictionary> hits = get_world_3d()->get_direct_space_state()->intersect_shape(q);
+    for (int i = 0; i < hits.size(); ++i)
+        skip.append(Dictionary(hits[i])["rid"]);
+    return !hits.is_empty();
+}
+
 MWActorBody::Trace MWActorBody::trace(const Vector3 &from, const Vector3 &to, bool no_actors) {
     Trace t;
     t.end = to;
     const Vector3 d = to - from;
     motion->set_from(Transform3D(sweep_basis, from - sweep_offset));
     motion->set_motion(d);
-    TypedArray<RID> skip;
+    if (!no_actors)
+        for (const Overlap &o : overlaps)
+            if (o.normal.dot(d) < 0.0) {
+                t.hit = t.actor = true;
+                t.fraction = 0.0;
+                t.normal = o.normal;
+                t.collider = o.id;
+                t.hit_y = from.y;
+                t.end = from;
+                return t;
+            }
+    TypedArray<RID> skip = overlap_rids.duplicate();
+    motion->set_exclude_bodies(skip);
     Vector3 shift;
     // ActorConvexCallback: zderzenie liczy się tylko wtedy, gdy ruch idzie w stronę przeszkody. Ciało, którego aktor dotyka bokiem
     // (ściana, drugi aktor stojący za blisko), nie zatrzymuje: przemiatanie powtórzone.
     for (int attempt = 0; attempt < 16; ++attempt) {
-        if (!PhysicsServer3D::get_singleton()->body_test_motion(get_rid(), motion, result))
+        if (!PhysicsServer3D::get_singleton()->body_test_motion(get_rid(), motion, result)) {
+            // traceDown: start głęboko w belce pod sufitem (cel drzwi na przechylonym wraku). Bullet pomija ściany, od których
+            // ruch się oddala; Jolt zatrzymuje ruch na takiej belce bez zgłoszenia zderzenia – belka pomijana
+            if (no_actors && !t.excluded && skip_overlapping(from, skip)) {
+                t.excluded = true;
+                motion->set_exclude_bodies(skip);
+                continue;
+            }
             break;
+        }
         const double min_dot = -1e-3 * d.length();
         const int n = result->get_collision_count();
         int best = -1;
@@ -280,6 +405,8 @@ MWActorBody::Trace MWActorBody::trace(const Vector3 &from, const Vector3 &to, bo
             t.hit = true;
             t.fraction = result->get_collision_safe_fraction();
             t.normal = result->get_collision_normal(best);
+            if (t.fraction < 1e-4) // wypchnięcie przez body_test_motion i to, co po nim zostało
+                t.inside = (result->get_travel() - d * real_t(t.fraction)).length() + result->get_collision_depth(best);
             t.collider = result->get_collider_id(best);
             // Bullet podaje jeden punkt; przy płaskim styku to wierzchołek podporowy prostopadłościanu – najwyższy punkt styku.
             // Najniższy sprawiał, że ściana sięgająca podłogi uchodziła za stopień (i np. kasował skok pod ścianą).
@@ -314,8 +441,6 @@ MWActorBody::Trace MWActorBody::trace(const Vector3 &from, const Vector3 &to, bo
             motion->set_from(Transform3D(sweep_basis.scaled(Vector3(0.4f, 1.0f, 0.4f)), from - sweep_offset));
         }
     }
-    if (!skip.is_empty())
-        motion->set_exclude_bodies(TypedArray<RID>());
     if (water_plane && d.y < 0.0) { // powierzchnia wody jako podłoże (CollisionType_Water)
         const double bottom = from.y - half_z - water_level;
         if (bottom >= -1e-4) {
@@ -354,7 +479,7 @@ void MWActorBody::unstuck(const Vector3 &movement) {
     q.instantiate();
     q->set_shape(cs->get_shape());
     q->set_collision_mask(get_collision_mask());
-    TypedArray<RID> ex;
+    TypedArray<RID> ex = overlap_rids.duplicate();
     ex.append(get_rid());
     q->set_exclude(ex);
     PhysicsDirectSpaceState3D *space = get_world_3d()->get_direct_space_state();
@@ -370,8 +495,11 @@ void MWActorBody::unstuck(const Vector3 &movement) {
         q->set_transform(Transform3D(sweep_basis, s.good));
         const TypedArray<Vector3> p = space->collide_shape(q, 8);
         for (int i = 0; i + 1 < p.size(); i += 2) {
-            const Vector3 delta = Vector3(p[i + 1]) - Vector3(p[i]); // od punktu na aktorze do punktu na przeszkodzie
+            Vector3 delta = Vector3(p[i + 1]) - Vector3(p[i]); // od punktu na aktorze do punktu na przeszkodzie
             const double depth = delta.length();
+            // płaska podłoga: wypchnięcie z Jolt ma szum poziomy rzędu 1e-3, który przy marszu dawał przypadkowy znak iloczynu
+            if (Vector2(delta.x, delta.z).length() < 2e-3 * depth)
+                delta = Vector3(0, delta.y, 0);
             if (depth < 1e-5 || delta.dot(velocity) > 0.0)
                 continue;
             s.sum += delta;
@@ -483,6 +611,7 @@ bool MWActorBody::stair_step(Vector3 &position, Vector3 &velocity, double &remai
 void MWActorBody::solve(const Vector3 &movement, bool flying, double time) {
     prepare_sweep();
     contacts.clear();
+    find_overlaps();
     unstuck(movement);
     const Vector3 half(0, real_t(half_z), 0);
     const Vector3 start = get_global_position() + half;
@@ -588,7 +717,9 @@ void MWActorBody::solve(const Vector3 &movement, bool flying, double time) {
                 on_water = t.water;
                 if (t.collider != 0)
                     contacts.push_back({ t.collider, t.normal, true });
-                if (!flying && !now_slope) {
+                // Start głęboko w pochyłości (cel drzwi na skośnej belce): styk z Bulleta nie podnosi stojącego aktora, wypycha go dopiero
+                // ruch (unstuck). W płaskiej podłodze i jej łagodnych brzegach – podnosi po jednostce na krok, aż stanie na wierzchu
+                if (!flying && !now_slope && (t.inside < 2.0 * U || t.normal.y > 0.87)) {
                     if (t.fraction * drop > GROUND_OFFSET)
                         pos.y = real_t(t.end.y + GROUND_OFFSET);
                     else {
@@ -640,6 +771,10 @@ void MWActorBody::do_step(double delta) {
         --adjust_wait; // kolizje Jolt dostępne dla zapytań po kroku fizyki
         if (adjust_wait <= 0)
             adjust_position();
+    }
+    if (immobile) { // PhysicsSystem::prepareSimulation: stworzenie bez chodzenia, latania i pływania stoi (np. królowa kwama)
+        set_velocity(Vector3());
+        return;
     }
     if (collide && has_meta(s_dead)) {
         corpse_step(delta);

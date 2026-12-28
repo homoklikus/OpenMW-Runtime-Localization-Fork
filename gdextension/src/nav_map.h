@@ -83,6 +83,9 @@ public:
     // Droga (punkty jak map_get_path z optymalizacją); costs – koszt przejścia wg bitu warstwy, pusta – domyślne.
     godot::PackedVector3Array find_path(const godot::Vector3 &from, const godot::Vector3 &to, int layers,
         const godot::PackedFloat32Array &costs);
+    bool get_last_reached() const { return last_reached; }
+    godot::Vector3 get_last_begin() const { return last_begin; }
+    godot::Vector3 get_last_end() const { return last_end; }
     godot::Vector3 closest_point(const godot::Vector3 &p) const;
     int64_t closest_owner(const godot::Vector3 &p) const;
     godot::Vector3 region_closest_point(int64_t id, const godot::Vector3 &p) const;
@@ -132,6 +135,8 @@ private:
     bool dirty = true;
     float edge_margin = 0.25f, link_radius = 1.0f;
     std::vector<float> def_costs{ 1.f };
+    bool last_reached = false; // ostatnie find_path: droga dochodzi do wielokąta najbliższego celowi
+    godot::Vector3 last_begin, last_end; // … punkty siatki najbliższe początkowi i celowi
     uint64_t n_queries = 0, n_pops = 0, n_second = 0, n_limit = 0, n_rebuilds = 0;
 
     uint32_t new_slot(int64_t id);

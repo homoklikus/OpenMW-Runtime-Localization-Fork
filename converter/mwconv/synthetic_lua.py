@@ -299,6 +299,9 @@ def write_luacmp(data_dir: Path, default_gmsts: Path) -> Path:
     recs.append(W.record("SCPT", [W.sub("SCHD", W.zs("mwg_cmp_script").ljust(32, b"\0")[:32] + struct.pack("<5i", 1, 0, 0, 0, 2)),
                                   W.sub("SCVR", b"x\0"), W.sub("SCTX", src.encode("cp1252"))]))
     recs.append(W.record("SSCR", [W.sub("DATA", b"987654"), W.sub("NAME", W.zs("mwg_cmp_script"))]))
+    # przedmiot ze skryptem: ContainerStore::stacks nigdy nie łączy go w stos (przypadek inv_stacks)
+    recs.append(W.record("MISC", [W.sub("NAME", W.zs("mwg_cmp_scripted")), W.sub("MODL", W.zs("m\\spoon.nif")), W.sub("FNAM", W.zs("Cmp Scripted")),
+                                  W.sub("MCDT", struct.pack("<fii", 0.5, 3, 0)), W.sub("SCRI", W.zs("mwg_cmp_script"))]))
     # skrypt globalny z obiektem docelowym (StartScript z jawnym odwołaniem – MWScript.object, przypadek types_d)
     def _scpt(name: str, var: str, body: str):
         txt = "Begin %s\r\nshort %s\r\n%sEnd %s\r\n" % (name, var, body, name)

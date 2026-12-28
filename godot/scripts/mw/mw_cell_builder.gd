@@ -156,6 +156,9 @@ func _step_cell(job: Dictionary, t0: int, budget_us: int) -> void:
 			Prof.add("cell.flora", Time.get_ticks_usec() - tp)
 			job.done = true
 
+## Lista stworzeń może wskazywać też NPC (np. db_assassins z Tribunala – zabójcy na dziedzińcu Moril Manor).
+const ACTOR_TYPES := ["CREA", "NPC_"]
+
 ## Punkt pojawiania się stworzenia (CreatureLevList w komórce, OpenMW: CreatureLevList::insertObjectRendering →
 ## getLevelledItem po poziomie gracza): wylosowane stworzenie zastępuje bazę referencji (ten sam sid – stan gry,
 ## AI i zapis odnoszą się do niego). Losowanie deterministyczne wg ziarna zapisu i sid (jak inwentarze).
@@ -190,7 +193,7 @@ func _spawn_leveled(r: Dictionary) -> Dictionary:
 func leveled_candidates(id: String, level: int, depth := 0) -> Array:
 	var list: Dictionary = actors.record("leveledcreature", id.to_lower())
 	if list.is_empty():
-		return [id.to_lower()] if String(db.get_object(id).get("type", "")) == "CREA" else []
+		return [id.to_lower()] if String(db.get_object(id).get("type", "")) in ACTOR_TYPES else []
 	var highest := 0
 	for it in list.get("items", []):
 		if int(it.get("level", 0)) <= level:
@@ -225,7 +228,7 @@ func _leveled_creature(list: Dictionary, rng: RandomNumberGenerator, level: int,
 	var nested: Dictionary = actors.record("leveledcreature", pick)
 	if not nested.is_empty():
 		return _leveled_creature(nested, rng, level, depth + 1)
-	return pick if String(db.get_object(pick).get("type", "")) == "CREA" else ""
+	return pick if String(db.get_object(pick).get("type", "")) in ACTOR_TYPES else ""
 
 const Glow := preload("res://scripts/mw/mw_glow.gd")
 const SwitchNodes := preload("res://scripts/mw/mw_switch_nodes.gd")
@@ -328,6 +331,10 @@ func _build_ref(r: Dictionary) -> Node3D:
 			if btype in NON_SOLID or (btype == "LIGH" and (int((base.get("light", {}) as Dictionary).get("flags", 0)) & 2) != 0):
 				for b in m.find_children("*", "StaticBody3D", true, false):
 					(b as StaticBody3D).collision_layer = MWCoords.LAYER_ITEM
+			elif btype == "DOOR":
+				for b in m.find_children("*", "StaticBody3D", true, false):
+					if (b as StaticBody3D).collision_layer & 1:      # nie model „NC” (bez kolizji ze światem)
+						(b as StaticBody3D).collision_layer |= MWCoords.LAYER_DOOR
 			if not is_actor and not editor_mode:
 				var sk: Array = SwitchNodes.kinds(models.get_scene(glb))
 				if sk[0] or sk[1]:

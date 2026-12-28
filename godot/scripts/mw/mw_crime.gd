@@ -445,13 +445,13 @@ func on_killed(victim: Node) -> void:
 
 ## updateCrimePursuit co 0,25 s: strażnik widzi gracza z grzywną ≥ iCrimeThreshold.
 func tick(dt: float) -> void:
-	_timer += dt
-	if _timer < 0.25 or main.player == null:
-		return
-	_timer = 0.0
-	if bool(st().get("werewolf", false)):
+	if main.player == null or bool(st().get("werewolf", false)):
 		return                      # updateCrimePursuit: wobec wilkołaka bez pościgu i bez uspokajania świadków
-	calm_witnesses()
+	_timer += dt
+	if _timer >= 0.25:
+		_timer = 0.0
+		calm_witnesses()
+	# pościg sprawdzany co klatkę: strażnik, z którym gracz zamknął rozmowę o grzywnie, od razu znów go ściga (bez spaceru pomiędzy)
 	var b := bounty()
 	var cut := int(_gmst("iCrimeThreshold", 1000))
 	if b < cut:

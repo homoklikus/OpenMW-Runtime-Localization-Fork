@@ -129,6 +129,17 @@ func _run() -> void:
 	ll["chance_none"] = 0
 	await _enter(K, 0.0)
 	check(String(st.respawn.lists[LEV].base) == "t_high", "puste losowanie – ponowne przy każdym wejściu")
+	# lista stworzeń może dać NPC (Tribunal: db_assassins)
+	ll["items"] = [{"id": "synth_trader", "level": 1}]
+	st.delete_ref(LEV)
+	await _enter(K, 0.0)
+	var ln := _ref(LEV)
+	check(ln != null and ln.has_meta("mw_actor") and String(ln.get_meta("mw_base", "")).to_lower() == "synth_trader" and ln.kind == "npc",
+		"lista stworzeń z NPC: postać stoi w miejscu listy")
+	check(main.builder.leveled_candidates("synth_lev_creature", 10) == ["synth_trader"], "wczytywanie z wyprzedzeniem zna NPC z listy")
+	ll["items"] = [{"id": "t_high", "level": 1}]
+	st.delete_ref(LEV)
+	await _enter(K, 0.0)
 	ll["items"] = old_items
 	# --- pojemniki: iMonthsToRespawn
 	var chest: Dictionary = main.builder.actors.record("container", "synth_chest")

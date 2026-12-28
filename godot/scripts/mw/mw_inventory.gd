@@ -657,6 +657,25 @@ func remove(sid: String, rec: Dictionary, id: String, count: int) -> int:
 			return n
 	return 0
 
+## Jak remove, ale z porcji index przedmiotu ze skryptem (osobny stos w OpenMW).
+func remove_part(sid: String, rec: Dictionary, id: String, count: int, index: int) -> int:
+	var items := contents(sid, rec)
+	var k := resolve_id(sid, items, id)
+	for e in items:
+		if e.id == k:
+			var parts := stacks_of(e)
+			if index < 0 or index >= parts.size():
+				return 0
+			var n := mini(count, int(parts[index]))
+			parts[index] = int(parts[index]) - n
+			e["count"] = int(e.count) - n
+			if index == 0 and int(parts[0]) <= 0:
+				e.erase("tok")                       # tożsamość wpisu należała do zabranej porcji
+			e["parts"] = parts.filter(func(p): return int(p) > 0)
+			state.set_inventory(sid, items)
+			return n
+	return 0
+
 func count_of(sid: String, rec: Dictionary, id: String) -> int:
 	var items := contents(sid, rec)
 	var k := resolve_id(sid, items, id)

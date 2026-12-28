@@ -250,6 +250,10 @@ Największe zmiany: przeniesiony `MovementSolver`/`Stepper`, kolizja modeli `NC`
 upadki NPC, pogoda po teleporcie. Wynik ruchu: rozbieżne tory 30 z 40 → 3 z 40 (te same sytuacje). Pozostałe rozbieżności to
 zaczepienia o krawędzie (inny silnik kolizji: Jolt, w OpenMW Bullet), NPC stojący na drodze i trafienia przypadku.
 
+Druga seria (2026-12-28) dodała przypadek `random_ai` (walka, podążanie, podróż, wędrówka, przestępstwo). Poprawione m.in.: odwet
+za czary, przenikający się aktorzy, twarda lawa, NPC z list stworzeń, uciekające ryby, cofanie stworzeń w trakcie czaru, szybszy
+pierwszy czar w walce.
+
 ## 2a. Remaster – osobna gra obok Classic (decyzja użytkownika z 2026-12-27, doprecyzowana 2026-12-28) – **nie rozpoczęty**
 
 * **Dwie oddzielne gry**, między którymi gracz wybiera: Classic (stan obecny, zgodny z OpenMW 0.52) i Remaster. Do czasu

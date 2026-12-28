@@ -101,7 +101,7 @@ func _respawn_list(sid: String, now: float, clear: float, delay: float) -> void:
 	if String(e.get("base", "")).is_empty():
 		e.erase("base")                              # poprzednie losowanie puste – następne
 		return
-	_clear_corpse(sid, main.builder.actors.record("creature", String(e.base)), now, clear)
+	_clear_corpse(sid, _actor_record(sid, String(e.base)), now, clear)
 	var a := _corpse(sid)
 	if _deleted(sid) or not a.is_empty() and float(a.death_time) + delay <= now:
 		e.erase("base")

@@ -251,19 +251,30 @@ func _refresh_baked_particles(ps: PackedScene) -> PackedScene:
 static func _refresh_baked_collision(ps: PackedScene) -> PackedScene:
 	var st := ps.get_state()
 	var nc := false
-	for i in mini(st.get_node_count(), 8):               # znacznik jest w węźle głównym albo jego dziecku
+	var avoid := false                                   # AvoidNode – kształty bez kolizji (lawa)
+	for i in mini(st.get_node_count(), 32):
 		for j in st.get_node_property_count(i):
 			if st.get_node_property_name(i, j) == &"metadata/extras":
 				var e = st.get_node_property_value(i, j)
-				for sv in (e as Dictionary).get("mw_strings", []) if e is Dictionary else []:
-					nc = nc or String(sv).to_upper().begins_with("NC")
-	if not nc:
+				if not e is Dictionary:
+					continue
+				avoid = avoid or String((e as Dictionary).get("mw_type", "")) == "AvoidNode"
+				if i < 8:                                # znacznik jest w węźle głównym albo jego dziecku
+					for sv in (e as Dictionary).get("mw_strings", []):
+						nc = nc or String(sv).to_upper().begins_with("NC")
+	if not nc and not avoid:
 		return ps
 	var root := ps.instantiate()
 	var flag := nc_flag(root)
 	var layer: int = {"NC": MWCoords.LAYER_VISUAL_ONLY, "NCC": MWCoords.LAYER_CAMERA_ONLY}.get(flag, 1)
 	var changed := false
 	for b in root.find_children("*", "StaticBody3D", true, false):
+		if avoid and b.get_parent() is MeshInstance3D and _under_avoid(b.get_parent()):
+			_mark_avoid(b.get_parent())
+			b.get_parent().remove_child(b)
+			b.free()
+			changed = true
+			continue
 		if layer != 1 and (b as StaticBody3D).collision_layer == 1:
 			(b as StaticBody3D).collision_layer = layer
 			changed = true
@@ -335,20 +346,39 @@ static func postprocess(root: Node) -> void:
 			var mex := extras_of(mi.mesh)
 			collision = mex.get("mw_collision", false)
 		if collision:
-			_add_static_collision(mi, layer)
+			if _under_avoid(mi):
+				_mark_avoid(mi)
+			else:
+				_add_static_collision(mi, layer)
 			mi.visible = false
 			mi.set_meta("mw_collision_only", true)
 			continue
 		if ex.get("mw_hidden", false):
 			mi.visible = false
 		_fix_materials(mi, ex)
-		if not has_collision and mi.visible and mi.skin == null and not ex.get("mw_no_collision", false):
+		if not has_collision and _under_avoid(mi):
+			_mark_avoid(mi)
+		elif not has_collision and mi.visible and mi.skin == null and not ex.get("mw_no_collision", false):
 			# brak RootCollisionNode ⇒ kolizja z całej widocznej geometrii (jak w grze)
 			_add_static_collision(mi, layer)
 	_walk(root, func(n: Node):
 		if n is Node3D and not (n is MeshInstance3D) and extras_of(n).get("mw_hidden", false):
 			(n as Node3D).visible = false
 	)
+
+## BulletNifLoader: kształty pod węzłem AvoidNode (powierzchnia lawy, wrzący olej) nikogo nie zatrzymują – aktor stoi na dnie pod
+## nimi. Służą tylko siatce nawigacji: NPC omijają to miejsce (MWNavmesh, grupa mw_avoid).
+const AVOID_GROUP := &"mw_avoid"
+
+static func _under_avoid(n: Node) -> bool:
+	while n != null:
+		if String(extras_of(n).get("mw_type", "")) == "AvoidNode":
+			return true
+		n = n.get_parent()
+	return false
+
+static func _mark_avoid(mi: MeshInstance3D) -> void:
+	mi.add_to_group(AVOID_GROUP, true)
 
 static func _walk(n: Node, f: Callable) -> void:
 	f.call(n)

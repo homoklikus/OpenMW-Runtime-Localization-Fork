@@ -1,0 +1,11 @@
+{
+ "name": "random_ai",
+ "description": "Losowe zachowanie NPC i stworzeń: walka z graczem, walka dwóch aktorów, podążanie, podróż, grzywna gracza; przez 12 s co 0,25 s pakiet AI, postawa, broń, odległość, zdrowie. Dane gry (--real-cfg, --scenario), raport: tools/random_report.py.",
+ "probe": "random_ai_global.lua",
+ "probe_player": "random_ai_player.lua",
+ "probe_custom": "random_ai_custom.lua",
+ "probe_vars": {"SCENARIO": 1, "COUNT": 30},
+ "builtin": true,
+ "timeout": 1500,
+ "log_absent": ["Can't start", "SCRIPT ERROR"]
+}

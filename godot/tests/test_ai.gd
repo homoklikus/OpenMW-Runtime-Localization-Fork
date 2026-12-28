@@ -159,6 +159,15 @@ func _run() -> void:
 	var d0: float = ai.mw_pos(tr).distance_to(ai.mw_pos(main.player))
 	var fol := await _until(func(): return ai.mw_pos(tr).distance_to(ai.mw_pos(main.player)) < 260.0, 1500)
 	check(fol >= 0 and d0 > 260.0 and d0 < 535.0, "podąża za graczem (%.0f → blisko; teraz %.0f, %s)" % [d0, ai.mw_pos(tr).distance_to(ai.mw_pos(main.player)), JSON.stringify(ai.ai_state(tr))])
+	# floatingDistance: pierwszy towarzysz 64 + 64 + 2 × 64, każdy następny + 128 i największa połowa wymiaru
+	await _frames(120)
+	var stay: float = ai.mw_pos(tr).distance_to(ai.mw_pos(main.player))
+	check(stay > 220.0 and stay < 290.0, "towarzysz staje ok. 256 j. od gracza (%.0f)" % stay)
+	var second := {"type": "follow", "target": "player"}
+	ai.ai_state(vv).packages.push_front(second)
+	check(ai._follow_distance(vv, main.player, second) == 448.0 and ai._follow_distance(tr, main.player, ai.ai_state(tr).packages[0]) == 256.0,
+			"odległości towarzyszy 256 i 448 (%s, %s)" % [ai._follow_distance(tr, main.player, ai.ai_state(tr).packages[0]), ai._follow_distance(vv, main.player, second)])
+	ai.ai_state(vv).packages.erase(second)
 	# zapis: pozycja i stan AI
 	Engine.time_scale = 1.0
 	var saved: Vector3 = ai.mw_pos(tr)

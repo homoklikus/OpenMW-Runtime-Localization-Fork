@@ -19,6 +19,7 @@ local function content(o)
   return '"res":' .. tostring(c:isResolved()) .. ',"items":"' .. table.concat(l, ' ') .. '"'
 end
 local function chest() box = world.createObject('mwg_cmp_plantbox', 1) box:teleport(pl.cell, util.vector3(0, 700, 0)) end
+local function scripted(n) for _, x in ipairs(types.Container.content(box):getAll()) do if x.recordId == 'mwg_cmp_scripted' and x.count == n then return x end end end
 local STEPS = {
   function() pl = world.players[1]
     for _, a in ipairs(world.activeActors) do if a.recordId == 'synth_mt_none' then npc = a end end
@@ -53,7 +54,12 @@ local STEPS = {
     for _, o in ipairs(pl.cell:getAll(types.Miscellaneous)) do if o.recordId == 'misc_synth_spoon' then n = n + o.count end end
     print('RLF_LUA c5_tele {' .. content(box) .. ',"ground":' .. n .. '}') box:remove() chest() end,
   function() world.createObject('misc_synth_spoon', 2):moveInto(types.Container.content(box)) end,
-  function() print('RLF_LUA c6_add {' .. content(box) .. '}') end,
+  function() print('RLF_LUA c6_add {' .. content(box) .. '}') box:remove() chest() end,
+  function() for i = 1, 3 do world.createObject('mwg_cmp_scripted', i):moveInto(types.Container.content(box)) end end,
+  function() print('RLF_LUA c7_scripted {' .. content(box) .. '}') scripted(2):remove() end,
+  function() print('RLF_LUA c8_removed {' .. content(box) .. '}') scripted(3):remove(1) end,
+  function() print('RLF_LUA c9_part {' .. content(box) .. '}') scripted(1):moveInto(types.Actor.inventory(npc)) end,
+  function() print('RLF_LUA c10_move {' .. content(box) .. ',"npc":' .. types.Actor.inventory(npc):countOf('mwg_cmp_scripted') .. '}') end,
   function() print('RLF_LUA DONE') core.quit() end,
 }
 local last, k = core.getRealTime(), 1

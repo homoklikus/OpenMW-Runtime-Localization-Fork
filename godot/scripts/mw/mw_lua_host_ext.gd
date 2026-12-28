@@ -316,11 +316,11 @@ func _actorx_op(op: String, args: Array) -> Variant:
 				main.trade.set_merchant_gold(main.dialogue.make_actor(n), int(args[1]))
 			return null
 		"actorx.speed":
-			if n == null or main.ai == null:
+			if main.ai == null or n == null and (f.is_empty() or not String(args[1]) in ["walk", "run"]):
 				return 0.0
 			match String(args[1]):
-				"walk": return main.ai.class_speeds(n).x
-				"run": return main.ai.class_speeds(n).y
+				"walk": return main.ai.class_speeds(n, f).x
+				"run": return main.ai.class_speeds(n, f).y
 				_:
 					return _current_speed(n)
 		"actorx.onGround":
@@ -976,7 +976,8 @@ func _ai_op(op: String, args: Array) -> Variant:
 					main.ai.stack(n, {"type": kind, "target": rec, "pos": o.get("dest", [0.0, 0.0, 0.0]), "duration": dur,
 						"cell": String(o.get("cell", "")), "repeat": bool(o.get("isRepeat", false))}, cancel)
 				"wander":
-					var idle: Array = o.get("idle", [])
+					var idv = o.get("idle", [])              # pusta tabela Lua przychodzi jako słownik
+					var idle: Array = idv if idv is Array else []
 					main.ai.stack(n, {"type": "wander", "distance": int(o.get("distance", 0)), "duration": int(o.get("duration", 0)),
 						"time_of_day": 0, "idle": idle, "repeat": bool(o.get("isRepeat", false))}, cancel)
 				"travel":

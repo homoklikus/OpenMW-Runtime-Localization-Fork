@@ -21,8 +21,9 @@ func _actor(at: Vector3) -> CharacterBody3D:
 	a.set_physics_process(false)
 	return a
 
-func _box(size: Vector3, at: Vector3) -> void:
+func _box(size: Vector3, at: Vector3, layer := 1) -> void:
 	var b := StaticBody3D.new()
+	b.collision_layer = layer
 	var c := CollisionShape3D.new()
 	var sh := BoxShape3D.new()
 	sh.size = size
@@ -98,6 +99,99 @@ func _movement() -> void:
 	await _steps(s, 30)
 	check(s.global_position.y > -0.05, "wypchnięty z podłoża (%s)" % s.global_position)
 
+## Stawianie aktora (MovementSolver::traceDown): gdy promień ze środka trafia świat ponad 35 j. niżej niż pudełko, aktor
+## staje tam, gdzie promień; skrzydło drzwi promienia nie zatrzymuje, zwykły obiekt – tak.
+func _placement() -> void:
+	_box(Vector3(2, 0.1, 2), Vector3(-20, 1.0, 0))
+	_box(Vector3(2, 0.1, 2), Vector3(-25, 1.0, 0), 1 | MWCoords.LAYER_DOOR)
+	_box(Vector3(0.2, 0.1, 2), Vector3(-29.75, 1.0, 0))
+	await physics_frame
+	for c in [[-20.0, 1.05, "na obiekcie"], [-25.0, 0.0, "pod drzwiami"], [-30.0, 0.0, "obok krawędzi – punkt promienia"]]:
+		var a := _actor(Vector3(c[0], 1.1, 0))
+		await physics_frame
+		a.adjust_position()
+		check(absf(a.global_position.y - float(c[1])) < 0.03, "ustawiony %s (y %.2f)" % [c[2], a.global_position.y])
+	# głowa pół metra w szerokiej belce pod sufitem (cel drzwi na przechylonym wraku): belka nie trzyma, aktor staje na podłodze
+	_box(Vector3(30, 0.8, 0.3), Vector3(-20, 3.6, 15))
+	var h := _actor(Vector3(-20, 1.5, 15))
+	await physics_frame
+	h.adjust_position()
+	check(absf(h.global_position.y) < 0.03, "ustawiony spod belki (y %.2f)" % h.global_position.y)
+
+	# 14 j. w płaskiej podłodze bez ruchu: podnosi się po jednostce na krok; w pochyłości 40° stoi, wypycha dopiero ruch
+	var e := _actor(Vector3(-20, -0.2, -20))
+	e.position_adjusted = true
+	await _steps(e, 30)
+	check(absf(e.global_position.y) < 0.03 and e.on_ground(), "wydobywa się z płaskiej podłogi (y %.2f)" % e.global_position.y)
+	var ramp := StaticBody3D.new()
+	var rc := CollisionShape3D.new()
+	var rs := BoxShape3D.new()
+	rs.size = Vector3(6, 1, 6)
+	rc.shape = rs
+	ramp.add_child(rc)
+	ramp.position = Vector3(-40, 2.0, -20)
+	ramp.rotation.x = deg_to_rad(40)
+	root.add_child(ramp)
+	var f := _actor(Vector3(-40, 2.0 + 0.5 / cos(deg_to_rad(40)) + 0.02, -20))
+	f.position_adjusted = true
+	var fy: float = f.global_position.y
+	await _steps(f, 20)
+	check(absf(f.global_position.y - fy) < 0.01, "stojący w pochyłości zostaje (%.3f)" % (f.global_position.y - fy))
+	f.walk_speed = 2.0
+	f.move_input = Vector2(0, -1)
+	await _steps(f, 5)
+	check(f.global_position.y - fy > 0.1, "ruch wypycha z pochyłości (%.3f)" % (f.global_position.y - fy))
+	# dwa przenikające się ciała (gracz postawiony na stworzeniu): nie wciskają się w podłogę, a ruch ku sobie zatrzymuje
+	var o1 := _actor(Vector3(-10, 0.05, -20))
+	var o2 := _actor(Vector3(-9.6, 0.05, -20))
+	await _steps(o1, 1)
+	for i in 60:
+		await physics_frame
+		o1.walk_speed = 1.0
+		o1.move_input = Vector2(1, 0)
+		o1.step(1.0 / 60.0)
+		o2.step(1.0 / 60.0)
+	check(absf(o1.global_position.y) < 0.03 and absf(o2.global_position.y) < 0.03 and o1.on_ground() and o2.on_ground(),
+			"przenikający się stoją na podłodze (%.3f, %.3f)" % [o1.global_position.y, o2.global_position.y])
+	# (solver odsuwa jeszcze o margines wzdłuż normalnej, jak movementsolver.cpp – więc może się cofać, nigdy zbliżać)
+	check(o1.global_position.x < -9.99, "ruch ku przenikającemu zatrzymany (%.3f)" % o1.global_position.x)
+	o1.move_input = Vector2(-1, 0)
+	for i in 40:
+		await physics_frame
+		o1.step(1.0 / 60.0)
+	check(o1.global_position.x < -10.4, "odejść może (%.3f)" % o1.global_position.x)
+	# stworzenie nieruchome (Class::isMobile) – postawione na podłożu i poza symulacją
+	var q := _actor(Vector3(-20, 0.1, -15))
+	q.set_meta("mw_actor", "creature")
+	q.immobile = true
+	q.walk_speed = 2.0
+	q.move_input = Vector2(0, -1)
+	await _steps(q, 60)
+	check(absf(q.global_position.y) < 0.03 and absf(q.global_position.z + 15.0) < 0.001, "nieruchome stworzenie stoi (%s)" % q.global_position)
+
+## Ostry róg prostopadłościanu (Jolt domyślnie zaokrągla o margines): ściana pod 45° zatrzymuje róg, nie jego zaokrąglenie.
+func _corner() -> void:
+	var b := StaticBody3D.new()
+	var c := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = Vector3(8, 4, 1)
+	c.shape = sh
+	b.add_child(c)
+	b.position = Vector3(-45, 1, 0)
+	b.rotation.y = PI / 4
+	root.add_child(b)
+	var a := _actor(Vector3(-45, 0.05, 6))
+	await physics_frame
+	a.walk_speed = 3.0
+	await _steps(a, 10)
+	a.move_input = Vector2(0, -1)
+	var least := INF
+	for i in 120:
+		await _steps(a, 1)
+		var q: Vector3 = a.global_position - b.position
+		least = minf(least, (q.x + q.z - 0.6) * sqrt(0.5) - 0.5)
+	check(least < 0.03 and least > -0.004, "róg przy ścianie pod 45° (%.4f)" % least)
+
 func _init() -> void:
 	_run.call_deferred()
 
@@ -137,5 +231,7 @@ func _run() -> void:
 		rider.step(1.0 / 60.0)
 	check(absf(rider.global_position.y) < 0.05 and rider.on_ground(), "… i spadł na podłoże (y %.2f)" % rider.global_position.y)
 	await _movement()
+	await _placement()
+	await _corner()
 	print("RESULT ", JSON.stringify({"test": "actor_stack", "checks": n, "failures": fails}))
 	quit(0 if fails.is_empty() else 1)

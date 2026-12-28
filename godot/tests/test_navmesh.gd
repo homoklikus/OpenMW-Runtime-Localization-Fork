@@ -112,6 +112,32 @@ func _run() -> void:
 	nav.clear_cell("int:solo")
 	_check(not nav.has_cell("int:solo") and not sm.has(solo_r), "zwolniona komórka bez gotowości i bez regionu w mapie")
 
+	# lawa: kształt pod AvoidNode bez kolizji, ale wycięty z siatki – droga omija go z zapasem na promień agenta
+	var lava := _cell("int:lava")
+	_slab(lava, Vector3(0, 0, -8), Vector3(1600, 1600, 16))
+	var av := Node3D.new()
+	av.set_meta("extras", {"mw_type": "AvoidNode", "mw_collision": true})
+	var am := MeshInstance3D.new()
+	var abox := BoxMesh.new()
+	abox.size = Vector3(600, 32, 600) / MWCoords.UNITS_PER_METER
+	am.mesh = abox
+	am.set_meta("extras", {"mw_type": "NiTriShape", "mw_collision": true})
+	av.add_child(am)
+	var holder := Node3D.new()
+	holder.add_child(av)
+	preload("res://scripts/mw/mw_model_cache.gd").postprocess(holder)
+	_check(holder.find_children("*", "StaticBody3D", true, false).is_empty() and am.is_in_group("mw_avoid"), "AvoidNode bez bryły kolizji")
+	lava.add_child(holder)
+	nav.bake_cell("int:lava", lava)
+	var ok_l: bool = await _wait_baked(["int:lava"])
+	var r_l: Dictionary = nav.find_path("int:lava", Vector3(-600, 0, 0), Vector3(600, 0, 0))
+	var wet := false
+	for i in range(1, (r_l.path as Array).size()):
+		for k in 21:
+			var q: Vector3 = (r_l.path[i - 1] as Vector3).lerp(r_l.path[i], k / 20.0)
+			wet = wet or absf(q.x) < 300.0 and absf(q.y) < 300.0
+	_check(ok_l and String(r_l.status) == "ok" and not wet, "droga omija lawę (%s, %s)" % [r_l.status, r_l.path])
+
 	# promień agenta jak OpenMW (default actor pathfind half extents, Aabb: max(x, y) · √2 = 41,4 j.): szczelina
 	# 90 j. w ścianie jest za wąska (port z promieniem 34,6 j. przeprowadzał NPC tam, gdzie OpenMW obchodzi)
 	_check(absf(NavMesh.AGENT_RADIUS * MWCoords.UNITS_PER_METER - 41.41) < 0.05, "promień agenta %.2f j." % (NavMesh.AGENT_RADIUS * MWCoords.UNITS_PER_METER))

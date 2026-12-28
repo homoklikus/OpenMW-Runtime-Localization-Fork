@@ -252,6 +252,7 @@ func bake_cell(key: String, root: Node3D, rebake_neighbors := true) -> void:
 	nm.geometry_source_group_name = _group(key)
 	var src := NavigationMeshSourceGeometryData3D.new()
 	NavigationServer3D.parse_source_geometry_data(nm, src, root)
+	_add_avoid(src, roots)
 	var swim_y := _add_water(key, nm, src, root)
 	var links := _door_link_points(root)
 	pending[key] = [nm, src]                  # zasoby muszą żyć do końca wypieku w tle
@@ -332,6 +333,32 @@ func _part_geometry(part: Node, out: Array) -> bool:
 			out.append([(cs.shape as ConcavePolygonShape3D).get_faces(), cs.global_transform, body.global_position, terrain])
 	return true
 
+## Kształty AvoidNode (NavigatorImpl::addObject z AreaType_null): miejsce wycięte z siatki – NPC nie wchodzą do lawy. Rzut kształtu
+## od wysokości agenta poniżej jego spodu (pod zamkniętą bryłą nie ma miejsca) do jego wierzchu.
+func _add_avoid(src: NavigationMeshSourceGeometryData3D, roots: Array) -> void:
+	if main == null or not main.is_inside_tree():
+		return
+	for mi in main.get_tree().get_nodes_in_group(&"mw_avoid"):
+		if not mi is MeshInstance3D or mi.mesh == null or not roots.any(func(r): return is_instance_valid(r) and (r as Node).is_ancestor_of(mi)):
+			continue
+		var pts := PackedVector2Array()
+		var lo := INF
+		var hi := -INF
+		var xf: Transform3D = mi.global_transform
+		for v in (mi.mesh as Mesh).get_faces():
+			var g: Vector3 = xf * v
+			pts.append(Vector2(g.x, g.z))
+			lo = minf(lo, g.y)
+			hi = maxf(hi, g.y)
+		var hull := Geometry2D.convex_hull(pts)
+		if hull.size() < 4:
+			continue
+		var out := PackedVector3Array()
+		for i in hull.size() - 1:                   # ostatni punkt powtarza pierwszy
+			out.append(Vector3(hull[i].x, 0.0, hull[i].y))
+		lo -= AGENT_HEIGHT
+		src.add_projected_obstruction(out, lo, hi + 0.1 - lo, false)
+
 func _bake_exterior(key: String, root: Node3D) -> void:
 	var nm := _navmesh()
 	var g := key.substr(4).split(",")
@@ -364,12 +391,17 @@ func _bake_exterior(key: String, root: Node3D) -> void:
 		if _tag(key, roots) == 0:
 			return
 		NavigationServer3D.parse_source_geometry_data(nm, src, main)
+		_add_avoid(src, roots)
 		var sw := _add_water(key, nm, src, root)
 		pending[key] = [nm, src]
 		_queue_or_cache(key, nm, src, sw, links)
 		return
 	if (lists[0] as Array).is_empty() and lists.size() == 1:
 		return
+	var cells: Array = [root]
+	for k in _neighbors(key):
+		cells.append(main.loaded[k])
+	_add_avoid(src, cells)
 	var water := NavigationMeshSourceGeometryData3D.new()
 	var swim_y := _add_water(key, nm, water, root)
 	pending[key] = [nm, src]
@@ -395,6 +427,9 @@ static func _cache_key(nm: NavigationMesh, src: NavigationMeshSourceGeometryData
 	var v := src.get_vertices().to_byte_array()
 	if not v.is_empty():
 		h.update(v)
+	var av := src.get_projected_obstructions()
+	if not av.is_empty():
+		h.update(var_to_bytes(av))
 	return h.finish().hex_encode()
 
 static func _cache_load(path: String, nm: NavigationMesh) -> bool:
@@ -875,11 +910,12 @@ func settled(key: String) -> bool:
 func has_cell(key: String) -> bool:
 	return regions.has(key)
 
-## findPath (punkty MW): {"status": "ok" | "partial" | "not_found", "path": [Vector3]}.
-func find_path(cell_key: String, from_mw: Vector3, to_mw: Vector3, layers := 0xFFFFFFFF) -> Dictionary:
+## findPath (punkty MW): {"status": "ok" | "partial" | "no_polygon" | "not_found", "path": [Vector3]}.
+func find_path(cell_key: String, from_mw: Vector3, to_mw: Vector3, layers := 0xFFFFFFFF, half := PATHFIND_HALF, end_tol := 0.0,
+		partial_ok := false) -> Dictionary:
 	if not enabled or not has_cell(cell_key):                # NavMeshNotFound: komórka bez siatki
 		return {"status": "not_found", "path": []}
-	return find_path_on(_map_for(cell_key), from_mw, to_mw, layers)
+	return find_path_on(_map_for(cell_key), from_mw, to_mw, layers, PackedFloat32Array(), half, end_tol, partial_ok)
 
 ## IsValidShortcut: odcinek bez załamań po siatce (droga z dwóch punktów kończąca się w celu).
 func valid_shortcut(cell_key: String, a: Vector3, b: Vector3) -> bool:
@@ -1006,6 +1042,7 @@ func _variant(cell_key: String, shape: int, half: Vector3) -> Dictionary:
 		return {"state": "no_navmesh"}
 	var src := NavigationMeshSourceGeometryData3D.new()
 	NavigationServer3D.parse_source_geometry_data(nm, src, root)
+	_add_avoid(src, [root])
 	var swim_y := _add_water(cell_key, nm, src, root)
 	v = {"state": "pending", "nm": nm, "src": src, "map": null, "region_info": [], "link_info": [],
 		"links": _door_link_points(root), "swim_y": swim_y}
@@ -1051,18 +1088,22 @@ func _drop_variants(cell_key: String) -> void:
 		_variants.erase(vk)
 
 ## findPath na wskazanej mapie (punkty MW) – jak find_path, z warstwami Flag_*.
-func find_path_on(m: MWNavMap, from_mw: Vector3, to_mw: Vector3, layers: int, costs := PackedFloat32Array()) -> Dictionary:
+## findSmoothPath: wielokąty początku i celu w pudełku 4 × półwymiary agenta (+ end_tol przy celu); „ok” – droga dochodzi do wielokąta
+## celu, także gdy ten jest obok samego celu (gracz przy ścianie), „partial” – kończy się wcześniej (partial_ok: PathType::Partial).
+func find_path_on(m: MWNavMap, from_mw: Vector3, to_mw: Vector3, layers: int, costs := PackedFloat32Array(), half := PATHFIND_HALF,
+		end_tol := 0.0, partial_ok := false) -> Dictionary:
 	var pts := m.find_path(MWCoords.mw_to_godot(from_mw), MWCoords.mw_to_godot(to_mw), layers, costs)
 	if pts.is_empty():
 		return {"status": "partial", "path": []}
+	var a := (MWCoords.godot_to_mw(m.get_last_begin()) - from_mw).abs()
+	var b := (MWCoords.godot_to_mw(m.get_last_end()) - to_mw).abs() - Vector3.ONE * end_tol
+	var ext := half * 4.0
+	if a.x > ext.x or a.y > ext.y or a.z > ext.z or b.x > ext.x or b.y > ext.y or b.z > ext.z:
+		return {"status": "no_polygon", "path": []}
 	var out: Array = []
 	for p in pts:
 		out.append(MWCoords.godot_to_mw(p))
-	var last: Vector3 = out.back()
-	var horiz := Vector2(last.x - to_mw.x, last.y - to_mw.y).length()
-	var partial := horiz > 32.0 or absf(last.z - to_mw.z) > AGENT_HEIGHT * UNITS
-	return {"status": "partial" if partial else "ok", "path": out}
-
+	return {"status": "ok" if m.get_last_reached() or partial_ok else "partial", "path": out}
 
 # --- DetourNavigator::raycast (dtNavMeshQuery::raycast po wielokątach siatki) ---------------------------------
 

@@ -761,7 +761,8 @@ func _moving_forward(f: Dictionary) -> bool:
 ## (stats.setAttacked), trafienie towarzysza przez gracza (friendlyHit: do 3 trafień bez reakcji) albo reakcja
 ## (actorAttacked: przestępstwo, walka – z wyjątkiem „pokojowych” z OnPCHitMe i Fight 0). OnPCHitMe = 1 przy
 ## każdym trafieniu/chybieniu przez gracza poza trafieniem towarzysza.
-func _hit_reaction(vic: Dictionary, att: Dictionary) -> void:
+## source (DamageSourceType): „ranged” – bez wyrozumiałości towarzysza, „magic” – bez jego kwestii.
+func _hit_reaction(vic: Dictionary, att: Dictionary, source := "melee") -> void:
 	var ai = main.get("ai")
 	var node = vic.get("node")
 	var live: bool = node != null and is_instance_valid(node) and ai != null
@@ -769,7 +770,7 @@ func _hit_reaction(vic: Dictionary, att: Dictionary) -> void:
 	var set_hit := true
 	if not (live and ai.in_combat_with(node, att_id)):
 		_actor_state(vic)["attacked"] = true
-		if att.kind == "player" and live and ai.sides_with_player(node):
+		if source != "ranged" and att.kind == "player" and live and ai.sides_with_player(node):
 			# friendlyHit: w walce – bez reakcji; poza nią licznik, od 4. trafienia reakcja
 			if ai.in_combat(node):
 				set_hit = false
@@ -778,7 +779,7 @@ func _hit_reaction(vic: Dictionary, att: Dictionary) -> void:
 				st["friendly_hits"] = int(st.get("friendly_hits", 0)) + 1
 				if int(st.friendly_hits) < 4:
 					set_hit = false
-					if main.dialogue != null:
+					if source == "melee" and main.dialogue != null:
 						main.dialogue.say_voice(node, "hit")
 		if set_hit and att.kind == "player":
 			main.on_actor_attacked(vic)
@@ -786,6 +787,15 @@ func _hit_reaction(vic: Dictionary, att: Dictionary) -> void:
 			ai.actor_attacked(node, att.node)
 	if set_hit and att.kind == "player" and main.get("scripts") != null and main.scripts != null:
 		main.scripts.actor_hit_by_player(String(vic.sid), String(vic.base))   # OnPCHitMe = 1
+
+## applyProtections → Class::onHit(…, Magical): szkodliwy efekt czaru od kogokolwiek poza samym celem to trafienie – także
+## gdy cel go odpiera (nie, gdy odbija albo pochłania). Bez obrażeń, więc sama reakcja.
+func magic_hit(vic: Dictionary, att: Dictionary) -> void:
+	if vic.is_empty() or att.is_empty() or is_dead(vic):
+		return
+	if vic.kind != "player":
+		_hit_reaction(vic, att, "magic")
+	_note_hit(vic, att)
 
 ## setHitAttemptActor: napastnik (gracz albo aktor walczący z ofiarą) i ofiara zapamiętują się nawzajem.
 func _note_hit(vic: Dictionary, att: Dictionary) -> void:
@@ -803,7 +813,7 @@ func on_hit(vic: Dictionary, att: Dictionary, damages: Dictionary, successful: b
 	if main != null and main.has_method("mechanic_ran"):
 		main.mechanic_ran("combat_hit", "gdscript")
 	if vic.kind != "player" and not att.is_empty():
-		_hit_reaction(vic, att)
+		_hit_reaction(vic, att, String(info.get("source", "melee")))
 	_note_hit(vic, att)
 	# setLastHitAttemptObject / setLastHitObject (HitAttemptOnMe / HitOnMe): id broni (pocisku, czaru) ataku
 	var obj := String(damages.get("object", ""))
@@ -907,20 +917,24 @@ func _lua_hit(vic: Dictionary, att: Dictionary, damages: Dictionary, successful:
 		"isHealth": health_dmg, "hitPos": hp, "successful": successful, "sourceType": String(info.get("source", "unspecified")),
 		"object": String(damages.get("object", ""))}
 	_pending_objects[vsid] = String(damages.get("object", ""))
+	_pending_source[vsid] = String(info.get("source", ""))
 	d["attacker"] = main.lua_host._alias(asid)
 	main.lua_host.runtime.actor_hit(main.lua_host._alias(vsid), d)
 	return {"success": successful, "lua": true, "damage": float(d.damage), "health": health_dmg, "victim_dead": false}
 
+var _pending_source := {}              # ofiara → rodzaj trafienia (melee/ranged) do Actor._onHit
 var _pending_objects := {}             # ofiara → id obiektu trafienia (pocisk/łuk) do Actor._onHit
 
 ## Actor._onHit (types/actor.cpp → Class::onHit): reakcja, ostatnie trafienie, obrażenia zdrowia/kondycji/magii,
 ## kwestia „Hit”, powalenie albo odrzut, śmierć. weapon_id – id rekordu broni/pocisku (setLastHit*Object).
 func apply_hit(vic: Dictionary, att: Dictionary, damages: Dictionary, weapon_id: String, successful: bool) -> void:
 	lua_hit_applied += 1
-	if vic.kind != "player" and not att.is_empty():
-		_hit_reaction(vic, att)
-	_note_hit(vic, att)
 	var vsid := "player" if vic.kind == "player" else String(vic.get("sid", ""))
+	var source := String(_pending_source.get(vsid, "melee"))
+	_pending_source.erase(vsid)
+	if vic.kind != "player" and not att.is_empty():
+		_hit_reaction(vic, att, source)
+	_note_hit(vic, att)
 	var obj := String(_pending_objects.get(vsid, ""))
 	_pending_objects.erase(vsid)
 	if obj.is_empty():

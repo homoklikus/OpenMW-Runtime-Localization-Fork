@@ -151,5 +151,19 @@ func _run() -> void:
 	cb.set_health(gf, cb.max_health(gf) * 0.1)
 	var hurt: float = ca.rate_effect(heal, gf, cb.player_fighter())
 	check(main.magic.effect(75).is_empty() or (full <= 0.0 and hurt > full), "ocena leczenia: pełne zdrowie %.2f, ranny %.2f" % [full, hurt])
+	# szkodliwy czar NPC na NPC (applyProtections → onHit): trafiony oddaje, jeśli napastnik z nim walczy; pożyteczny – nie
+	for n in [v, vf, g, c]:
+		ai.stop_combat(n)
+	ai.enabled = false
+	var fv: Dictionary = cb.fighter_of(v)
+	var fw: Dictionary = cb.fighter_of(vf)
+	cb.set_health(fw, cb.max_health(fw))
+	ai.add_combat(v, sid.call(vf))
+	main.magic.inflict(fw, fv, {"id": "t_good", "name": "t", "kind": "spell"}, [{"effect": 75, "min": 1, "max": 1, "duration": 1}], {}, true)
+	check(not ai.in_combat_with(vf, sid.call(v)), "pożyteczny czar nie wywołuje walki")
+	main.magic.inflict(fw, fv, {"id": "t_bad", "name": "t", "kind": "spell"}, [{"effect": 23, "min": 1, "max": 1, "duration": 1}], {}, true)
+	check(main.magic.effect(23).is_empty() or ai.in_combat_with(vf, sid.call(v)), "szkodliwy czar NPC: trafiony NPC oddaje")
+	ai.stop_combat(v)
+	ai.enabled = true
 	print("RESULT ", JSON.stringify({"checks": checks, "failures": failures, "auto": auto.size()}))
 	quit(1 if failures.size() > 0 else 0)

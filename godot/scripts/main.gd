@@ -3864,9 +3864,9 @@ func _process(_d: float) -> void:
 		if doors != null:
 			doors.process(_d)                     # World::processDoors
 		if ai != null and arg("screenshot").is_empty():
+			if ai.enabled:                        # Actors::update: updateCrimePursuit przed pakietami AI – strażnik, który w tej klatce
+				crime.tick(_d)                    # zaczął rozmowę, nie dostaje od razu nowego pościgu
 			ai.tick(_d)
-			if ai.enabled:
-				crime.tick(_d)
 		_update_sneaking(_d)
 		_update_notices()
 		MWActorScript.storm = MWCoords.mw_to_godot(envr.storm_dir).normalized() * float(combat._gmst("fStromWalkMult", 0.25)) \
@@ -5318,7 +5318,10 @@ func _prefetch_tick() -> void:
 				_prefetch_creature(String(r0.get("base", "")))
 			elif String(o.get("type", "")) == "LEVC" and builder != null and builder.actors != null:
 				for ci in builder.leveled_candidates(String(r0.get("base", "")), int(player_stats().get("level", 1))):
-					_prefetch_creature(ci)
+					if String(db.get_object(ci).get("type", "")) == "NPC_":
+						_prefetch_npcs.append(ci)
+					else:
+						_prefetch_creature(ci)
 			elif not glb.is_empty() and o.get("glb_ok") != false:
 				models.prefetch(glb)
 	if not c.get("interior", false) and _prefetch_models and builder != null and builder.flora != null:

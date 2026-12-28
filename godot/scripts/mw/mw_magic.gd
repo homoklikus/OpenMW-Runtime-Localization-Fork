@@ -1207,7 +1207,7 @@ func inflict(target: Dictionary, caster: Dictionary, source: Dictionary, list: A
 		entry["lua"] = true
 		entry["temporary"] = true
 		entry["aid"] = String(source.get("aid", ""))
-	var harmful := false
+	var harmful := 0
 	var reflected := []
 	# applyProtections (dla każdego efektu osobno): odbicie i pochłonięcie – czary tymczasowe rzucone na innych;
 	# rzut k100 dla każdego działającego efektu Odbicia/Pochłonięcia celu po kolei
@@ -1262,7 +1262,7 @@ func inflict(target: Dictionary, caster: Dictionary, source: Dictionary, list: A
 			ae.duration = 1.0
 			ae.time_left = 1.0
 		if _flag(mg, "harmful"):
-			harmful = true
+			harmful += 1
 		if id == FX_SOULTRAP and target.kind == "creature" and int(target.rec.get("soul", 0)) == 0 and caster.get("kind", "") == "player":
 			main._toast(_text("sMagicInvalidTarget", "Invalid target."), 2.0)
 		# odporności – zawsze (także bez rzucającego: szansa rzucenia 100)
@@ -1293,9 +1293,9 @@ func inflict(target: Dictionary, caster: Dictionary, source: Dictionary, list: A
 			var src2: Array = spell.get("effects", list) if not spell.is_empty() else list
 			inflict(caster, rc, source, reflected.map(func(x): return (x as Dictionary).merged({"ignore_absorb": true,
 					"source_index": int(x.get("source_index", src2.find(x)))}, true)), spell, temporary, true)
-	if harmful and not caster.is_empty() and not self_cast and caster.kind == "player" and target.kind != "player":
-		_combat()._actor_state(target)["attacked"] = true
-		main.on_actor_attacked(target)
+	if not caster.is_empty() and not self_cast:
+		for i in harmful:
+			_combat().magic_hit(target, caster)
 	if entry.effects.is_empty():
 		return res
 	# ActiveSpells::addSpell: nowy czar trafia do kolejki – aktywny od następnego ActiveSpells::update; usuwanie

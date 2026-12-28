@@ -743,10 +743,14 @@ func execute(n: CharacterBody3D, r: MWActorRt, p: Dictionary, dt: float, react: 
 func _draw(n: Node, f: Dictionary, r: MWActorRt) -> void:
 	if not main.has_method("npc_weapon_anim"):
 		return
-	var act: Dictionary = r.action if r.action is Dictionary else {}
-	if String(act.get("kind", "")) in ["spell", "enchant"] or (n.has_meta("mw_weapon_anim") and int(n.get_meta("mw_weapon_anim").state) == 7):
+	# DrawState ustawia dopiero Action::prepare pierwszej wybranej akcji: do tego czasu ręce puste. Broń dobywana od razu po
+	# rozpoczęciu walki musiała być schowana przed pierwszym czarem (rzut ok. 0,7 s później niż w OpenMW)
+	var ds: int = ai.draw_state(n)
+	if n.has_meta("mw_weapon_anim") and int(n.get_meta("mw_weapon_anim").state) == 7:
+		ds = 2                                   # trwa rzucanie
+	if ds == 2:
 		main.npc_weapon_anim(n, -2)
-	else:
+	elif ds == 1:
 		var w: Dictionary = main.combat.weapon(f)
 		main.npc_weapon_anim(n, int(w.rec.get("weapon_type", -3)) if not w.is_empty() else -3)
 
@@ -863,7 +867,7 @@ func _check_path(n: Node3D, target: Node3D, r: MWActorRt, act: Dictionary) -> vo
 		return
 	var here := _pos(n)
 	var key: String = ai.cell_key_at(here)
-	ai.build_path_for(r, here, goal, key, n)
+	ai.build_path_for(r, here, goal, key, n, float(act.range))
 	if bool(r.path_built):
 		r.custom_dest = null
 		return
@@ -875,7 +879,7 @@ func _check_path(n: Node3D, target: Node3D, r: MWActorRt, act: Dictionary) -> vo
 			var hit = nm.raycast(q.get("regions", []), MWCoords.mw_to_godot(here), MWCoords.mw_to_godot(goal), ai.nav_layers(n, r),
 					Vector3(b.half.x, b.half.z, b.half.y) / UNITS)
 			if hit != null and MWCoords.godot_to_mw(hit).distance_to(goal) <= float(act.range):
-				ai.build_path_for(r, here, MWCoords.godot_to_mw(hit), key, n)
+				ai.build_path_for(r, here, MWCoords.godot_to_mw(hit), key, n, float(act.range))
 				if bool(r.path_built):
 					r.custom_dest = MWCoords.godot_to_mw(hit)
 					return

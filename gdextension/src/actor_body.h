@@ -15,6 +15,7 @@
 namespace mwgodot {
 
 constexpr double UNITS = 69.99125109; // MWCoords.UNITS_PER_METER
+constexpr uint32_t LAYER_DOOR = 1u << 8; // MWCoords.LAYER_DOOR
 constexpr uint32_t MASK_WORLD = 0xFFFFFFFFu & ~((1u << 9) | (1u << 10) | (1u << 11)); // MWCoords.MASK_WORLD
 
 inline godot::Vector3 to_mw(const godot::Vector3 &p) { return godot::Vector3(p.x, -p.z, p.y) * real_t(UNITS); }
@@ -43,6 +44,7 @@ public:
     double capsule_radius = 0.35, capsule_height = 1.8;
     bool offscreen = false; // poza kadrem: pozy szkieletu nie są liczone (Skeleton::SemiActive) – MWActorAI::update_actor
     godot::Vector3 capsule_center{ real_t(NAN), real_t(NAN), real_t(NAN) }, capsule_extents;
+    bool immobile = false; // Class::isMobile = false – poza symulacją fizyki
     bool can_fly = false, no_gravity = false, anim_free = false;
     double ai_pitch = 0.0;
     bool inert = false;
@@ -61,6 +63,7 @@ public:
     static godot::Vector3 s_storm; // kierunek wiatru × fStromWalkMult
 
     MWActorBody();
+    ~MWActorBody();
     void _physics_process(double delta) override;
     void step(double delta);
     double move_mult() const;
@@ -86,7 +89,7 @@ public:
     MWP(double, anim_owed) MWP(godot::Vector3, anim_shift) MWP(bool, anim_root) MWP(double, move_scale) MWP(double, swim_speed)
     MWP(double, swim_up_coef) MWP(bool, swimming) MWP(bool, aquatic) MWP(double, fall_start) MWP(double, air_time) MWP(bool, levitate)
     MWP(double, levitate_speed) MWP(double, slow_fall) MWP(bool, water_walk) MWP(bool, on_water) MWP(double, capsule_radius)
-    MWP(double, capsule_height) MWP(bool, offscreen) MWP(godot::Vector3, capsule_center) MWP(godot::Vector3, capsule_extents) MWP(bool, can_fly)
+    MWP(double, capsule_height) MWP(bool, offscreen) MWP(godot::Vector3, capsule_center) MWP(godot::Vector3, capsule_extents) MWP(bool, can_fly) MWP(bool, immobile)
     MWP(bool, no_gravity) MWP(bool, anim_free) MWP(double, ai_pitch) MWP(bool, inert) MWP(double, terrain_height)
     MWP(bool, position_adjusted) MWP(godot::Vector3, pre_adjust_mw) MWP(int, adjust_frame) MWP(int, adjust_wait) MWP(double, step_height)
     MWP(godot::Vector2, move_input) MWP(bool, want_run) MWP(bool, want_jump) MWP(bool, want_sneak) MWP(bool, jumping)
@@ -101,8 +104,9 @@ private:
     struct Trace {
         double fraction = 1.0;
         godot::Vector3 end, normal{ 0, 1, 0 };
+        double inside = 0.0; // jak głęboko kształt tkwił w przeszkodzie na starcie (m)
         double hit_y = 0.0; // najwyższy punkt styku (y)
-        bool hit = false, actor = false, water = false;
+        bool hit = false, actor = false, water = false, excluded = false; // excluded: pominięte ciała świata, w których aktor tkwił
         uint64_t collider = 0;
     };
     struct Contact {
@@ -129,7 +133,25 @@ private:
     void do_step(double delta);
     void corpse_step(double delta);
     void prepare_sweep();
+    // aktorzy, których bryły zachodzą na bryłę tego aktora na początku kroku (ActorConvexCallback)
+    struct Overlap {
+        godot::RID rid;
+        uint64_t id;
+        godot::Vector3 normal; // poziomo od tamtego do tego aktora
+    };
+    std::vector<Overlap> overlaps;
+    godot::TypedArray<godot::RID> overlap_rids;
+    static std::vector<MWActorBody *> s_bodies;
+    struct Spot {
+        MWActorBody *body;
+        float x, z;
+    };
+    static std::vector<Spot> s_spots; // położenia z początku klatki fizyki – wstępny przesiew par
+    static uint64_t s_spots_frame;
+    void box_of(godot::Vector3 &center, godot::Vector2 (&axis)[2], godot::Vector3 &half) const;
+    void find_overlaps();
     Trace trace(const godot::Vector3 &from, const godot::Vector3 &to, bool no_actors = false);
+    bool skip_overlapping(const godot::Vector3 &from, godot::TypedArray<godot::RID> &skip) const;
     godot::Vector3 trace_down(const godot::Vector3 &position, double max_height);
     void unstuck(const godot::Vector3 &movement);
     void solve(const godot::Vector3 &movement, bool flying, double time);

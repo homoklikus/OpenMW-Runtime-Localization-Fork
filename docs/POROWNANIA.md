@@ -64,6 +64,7 @@ własnym generatorem, więc OpenMW 0.52 i port dostają identyczny ciąg zdarze�
 | `random_state` | wnętrze ze spokojnymi NPC, poziom, atrybuty, umiejętności, gildie, zadania, grzywna, 2–6 przedmiotów, sześć rozmów, trzy czary | statystyki, udźwig, prędkości, działające czary i efekty, ekwipunek, postawa, wybrane powitanie |
 | `random_world` | komórka (wnętrze albo świat), sześć aktywacji | wszystkie obiekty komórki po uruchomieniu skryptów, okna, zabrane rzeczy, zawartość pojemników, grzywna, miejsce gracza |
 | `random_move` | start w celu losowych drzwi, kierunek, bieg, skradanie, skok, skręt, krok w bok, atrybuty | położenie, prędkość, podłoże, pływanie i zdrowie co sekundę przez 4 s |
+| `random_ai` | wnętrze, dwóch aktorów i jedno z poleceń: atak na gracza, bójka, podążanie, podróż, wędrówka, przestępstwo gracza | pakiet AI, cel, broń, czar, postawa, zdrowie, przebyta droga i położenie po 12 s |
 
 * Uruchomienie: `lua_compare.py omw|godot … --case random_state --scenario N --count M --seed S`; scenariusz ustala sytuacje,
   ziarno – losowość silnika. OpenMW uruchamia się trzy razy z różnymi ziarnami.
@@ -90,10 +91,31 @@ własnym generatorem, więc OpenMW 0.52 i port dostają identyczny ciąg zdarze�
 | pogoda | teleport do innego regionu zostawiał poprzednią burzę (i jej wpływ na chód) na czas przejścia; `ChangeWeather` nigdy nie wygasał; komórka bez regionu zmieniała pogodę |
 | NPC | skradający się NPC: prędkość × `fSneakSpeedMultiplier` i animacje `sneak…`/`idlesneak`; udźwig 0 nie zeruje wzoru prędkości |
 
+Druga seria (2026-12-28):
+
+| Obszar | Co było inaczej niż w OpenMW 0.52 |
+|---|---|
+| walka | czar rzucony przez NPC albo stworzenie nie wywoływał odwetu ofiary; teraz każdy szkodliwy efekt liczy się jako trafienie |
+| walka | na początku walki NPC dobywał broni, nawet gdy pierwszą akcją był czar – musiał ją schować i rzucał ok. 0,7 s później |
+| walka | niedwunożne stworzenie bez animacji cofania stało w miejscu, gdy miało odsunąć się w trakcie czaru |
+| listy stworzeń | lista wskazująca NPC nie dawała nikogo (zabójcy Mrocznego Bractwa na dziedzińcu Moril Manor) |
+| AI | ryby i inne stworzenia tylko wodne albo tylko latające szukały drogi po siatce nawigacji; głęboko pod powierzchnią jej nie znajdowały i uciekały zamiast atakować |
+| AI | uniki przy utknięciu szły po kolei w siedmiu kierunkach; w 0.52 zawsze w lewo do przodu (`ObstacleCheck` nie zapisuje nowego kierunku) |
+| strażnicy | po rozpoczęciu rozmowy o grzywnie strażnik w tej samej klatce dostawał nowy pościg |
+| kolizje | lawa i gorący olej (`AvoidNode`) były twardą podłogą; teraz omija je tylko siatka nawigacji |
+| kolizje | nachodzący na siebie aktorzy wciskali się w podłogę i podskakiwali; teraz jak w `ActorConvexCallback`: zatrzymuje tylko ruch poziomy w swoją stronę |
+| kolizje | rogi brył zaokrąglane przez Jolt, start pod belką albo w drzwiach, głębokie zagłębienie w zboczu |
+| AI | podążający stawali za blisko; eskorta bez celu i między komórkami; zasięg wędrówki zostawał z poprzedniego pakietu |
+| AI | powitanie bez animacji `idle2`, wędrówka w trakcie powitania; królowa kwama przesuwana mimo braku ruchu |
+| AI | spacer przy braku siatki ścieżek szedł prosto do przypadkowego punktu; teraz do punktu osiągalnego po siatce nawigacji |
+| Lua | przedmioty ze skryptem są osobnymi obiektami; prędkości niewczytanych aktorów; puste `idle` pakietu Wander |
+
 ### Znane różnice, które zostają
 
-* Przedmioty ze skryptem nigdy nie łączą się w stos. Okna portu pokazują je osobno, ale Lua widzi je jako jeden obiekt
-  z liczbą sztuk (w OpenMW – osobne obiekty).
+* W OpenMW animacja bezczynności przesuwa położenie aktora o kilka–kilkadziesiąt jednostek w tę i z powrotem; w porcie widać to
+  tylko w pozie (poza stworzeniami, których korzeń naprawdę idzie). Dlatego postać postawiona w ścianie jest w OpenMW wypychana
+  od razu, a w porcie przy pierwszym ruchu.
+* Skok przy samej ścianie w OpenMW czasem się nie udaje (inny punkt styku w Bullet).
 * Bryły zderza Jolt, nie Bullet: przy zaczepieniu o krawędź albo szczelinę tor ruchu potrafi się rozejść o kilkadziesiąt jednostek.
 * Zdarzenie okna „Loading” w środku gry pojawia się w OpenMW, gdy silnik czeka na siatkę nawigacji – w innych chwilach niż w porcie.
 
@@ -110,6 +132,20 @@ Dane gry użytkownika, OpenMW 0.52 trzy razy, port raz; po 40 sytuacji na scenar
 | `random_move` 1 | rozbieżne 30 z 40 przed zmianami, 3 z 40 po (jeden z późniejszych przebiegów, z inną pogodą: 7) |
 | `random_move` 2 | 17 z 40 → 5 z 40 |
 | `random_move` 3 | 10 z 40 → 6 z 40 |
+
+Druga seria (nowe zestawy, wynik na końcowym kodzie):
+
+| Przypadek | Wynik |
+|---|---|
+| `random_state` 8 | 19931 zgodnych, 87 różnych: rzuty (składniki, czary, powitania z `Random100`) i prędkość niewczytanego aktora (poprawiona) |
+| `random_state` 9 | 3673 zgodne, 6 różnych: `Random100` i losowe obrażenia miny (jedna sytuacja pominięta – próba nie kończy się też w OpenMW) |
+| `random_world` 7 i 8 | 3823 i 4362 zgodnych, 3 i 1 różna: zdarzenie „Loading” |
+| `random_move` 4, 5, 6 | rozbieżne 4, 9 i 3 z 40: stworzenie na drodze albo trafiające gracza, skok przy ścianie, klin między skałą a zboczem, w którym OpenMW się zatrzymuje |
+| `random_ai` 3, 4, 5 | 1399, 1396 i 1400 pól zgodnych, 40, 42 i 40 różnych |
+
+W `random_ai` walka i wędrówka zależą od rzutów, więc sama liczba różnic niewiele mówi: przed poprawkami było 49, 40 i 34. Błędy
+znajdowało porównanie kilku przebiegów portu z różnymi ziarnami (co jest inne **zawsze**), a potem ślad co 0,25 s. Wydajność w Balmorze, Firewatch
+i Narsis bez pogorszenia (238–253, 123–146 i 85–86 FPS). Losowość sprawdzona osobno: w 193 przypadkach NPC po 25 s od wejścia do komórki ruszyło 70 w OpenMW i 65 w porcie.
 
 `random_move`: tor „rozbieżny” to różnica ponad 25 j. po którejś sekundzie, większa niż rozrzut samego OpenMW. Trasy NPC (`det_routes`):
 czas przejazdów bliżej OpenMW niż przed zmianą, pojedyncze przejazdy kończą się inaczej (4 z 14 miejsc). Prędkości stworzeń

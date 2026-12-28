@@ -56,6 +56,7 @@ public:
     // powitanie (Actors::updateGreetingState)
     Greet greet = G_NONE;
     int greet_timer = 0;
+    bool greeting = false; // AiWanderStorage::mGreeting: wędrówka przerwana powitaniem
     // animacja ruchu
     godot::String anim, acc_anim, mv_anim;
     double acc_pos = 0, mv_pos = 0;

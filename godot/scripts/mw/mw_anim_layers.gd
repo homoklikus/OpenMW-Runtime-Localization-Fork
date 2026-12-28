@@ -554,7 +554,8 @@ func _move_actor(group: String, shift: Vector3) -> void:
 		_actor = p
 	var hit := group.trim_prefix("swim").begins_with("knock") or group.trim_prefix("swim").begins_with("hit")
 	var own: bool = active[0] != "" and (hit or _actor.has_meta("mw_actor"))
-	_actor.anim_root = own and ap.has_animation(group) and int(states.get(group, {}).get("mask", 0)) & 1 != 0
+	# anim_free: niedwunożne bez grupy ruchu w tę stronę (np. cofanie w trakcie czaru) – ruch zamierzony, nie z animacji ataku
+	_actor.anim_root = own and _actor.get("anim_free") != true and ap.has_animation(group) and int(states.get(group, {}).get("mask", 0)) & 1 != 0
 	if group != "" and (hit or _actor.has_meta("mw_actor")) and (hit or not _attack_without_idle(group)):
 		_actor.anim_shift += shift
 

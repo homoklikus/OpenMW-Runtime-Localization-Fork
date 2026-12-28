@@ -60,13 +60,27 @@ for k in sorted(set(a) | set(g)):
             else:
                 out.append((k, f, v, w))
             continue
+        if k.startswith("n"):                                       # random_ai: przebiegi losowe – zakres albo zbiór wartości OpenMW
+            v = [u] + [o.get(f) for o in y]
+            if isinstance(w, (int, float)) and all(isinstance(q, (int, float)) for q in v):
+                m = max(max(v) - min(v), 0.15 * max(abs(q) for q in v), 30)
+                ok = min(v) - m <= w <= max(v) + m
+            else:
+                ok = w in v
+            if ok:
+                same += 1
+            elif len(set(map(str, v))) == len(v) and not isinstance(w, (int, float)):
+                noisy += 1
+            else:
+                out.append((k, f, v, w))
+            continue
         if any(not near(u, o.get(f), tol) for o in y):
             noisy += 1
         elif near(u, w, tol):
             same += 1
         else:
             out.append((k, f, u, w))
-cnt = collections.Counter((k.split("_", 1)[1].rstrip("0123456789"), f.split(".")[0]) for k, f, _, _ in out)
+cnt = collections.Counter((k.split("_", 1)[-1].rstrip("0123456789"), f.split(".")[0]) for k, f, _, _ in out)
 print(json.dumps({"status": [sa, sb, sg], "zgodne": same, "losowe_w_openmw": noisy, "rozne": len(out), "rodzaje": {f"{k}.{f}": n for (k, f), n in cnt.most_common(25)}}, ensure_ascii=False))
 for k, f, u, w in out[:top]:
     print(f"{k} {f}: OpenMW={u} port={w}")

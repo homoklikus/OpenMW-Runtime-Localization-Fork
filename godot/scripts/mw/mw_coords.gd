@@ -12,6 +12,9 @@ const LAYER_VISUAL_ONLY := 1 << 10
 ## Przedmioty (także noszone światła) i części ciała ustawione w świecie: Class::insertObject bez fizyki – nie blokują
 ## postaci, kamery, pocisków ani nawigacji; trafia je tylko promień renderera (celownik, kursor, odkładanie).
 const LAYER_ITEM := 1 << 11
+## Drzwi (CollisionType_Door) – dodatkowy bit obok zwykłej warstwy: zderzają się jak świat, ale ich skrzydło nie jest
+## podłożem przy stawianiu aktora (MovementSolver::traceDown: World | HeightMap).
+const LAYER_DOOR := 1 << 8
 const MASK_WORLD := 0xFFFFFFFF & ~(LAYER_CAMERA_ONLY | LAYER_VISUAL_ONLY | LAYER_ITEM)
 ## Promień renderera (RenderingManager::castRay): widoczna geometria, także obiekty NC (rośliny) i przedmioty.
 const MASK_RENDER := 0xFFFFFFFF

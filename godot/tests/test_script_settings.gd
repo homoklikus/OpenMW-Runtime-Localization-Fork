@@ -277,6 +277,19 @@ func _run() -> void:
 		var fixed: Node = ModelCache._refresh_baked_collision(ops).instantiate()
 		check((fixed.find_child("Collision", true, false) as StaticBody3D).collision_layer == int(cases[tag]), "stary wypiek, NC „%s”" % tag)
 		fixed.free()
+	# AvoidNode (lawa): scena wypieczona ze zwykłą bryłą traci ją przy wczytaniu
+	var hot := _model("", false)
+	hot.get_child(0).set_meta("extras", {"mw_type": "AvoidNode"})
+	var hot_mi := hot.get_child(0).get_child(0) as MeshInstance3D
+	ModelCache._add_static_collision(hot_mi, 1)
+	ModelCache._own(hot, hot)
+	var hps := PackedScene.new()
+	hps.pack(hot)
+	hot.free()
+	var cold: Node = ModelCache._refresh_baked_collision(hps).instantiate()
+	check(cold.find_children("*", "StaticBody3D", true, false).is_empty() and cold.get_child(0).get_child(0).is_in_group("mw_avoid"),
+			"stary wypiek z AvoidNode – bez bryły, z grupą dla nawigacji")
+	cold.free()
 	var m2 := _model("", true)
 	ModelCache.postprocess(m2)
 	var b2 := m2.find_child("Collision", true, false) as StaticBody3D
