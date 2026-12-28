@@ -135,7 +135,7 @@ func _phase_build(db: MWWorldDB, models: MWModelCache) -> void:
 		await physics_frame
 	report["player_y"] = player.global_position.y
 	report["terrain_y"] = expected
-	check(player.is_on_floor() and absf(player.global_position.y - expected) < 0.1, "postać stoi na terenie (y=%.3f, teren %.3f)" % [player.global_position.y, expected])
+	check(player.on_floor() and absf(player.global_position.y - expected) < 0.1, "postać stoi na terenie (y=%.3f, teren %.3f)" % [player.global_position.y, expected])
 
 	# --- CS 2.0: edycja i zapis nadpisań ------------------------------------------------------
 	var ed := MWCellEditing.new(db, models)

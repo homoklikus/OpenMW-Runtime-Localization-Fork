@@ -25,7 +25,8 @@ local function out(name)
   for _, f in pairs(types.NPC.getFactions(self)) do fac[#fac + 1] = f .. ':' .. types.NPC.getFactionRank(self, f) .. ':' .. types.NPC.getFactionReputation(self, f) end
   print(string.format('RLF_LUA %s {"log":%s,"mode":%s,"quests":%s,"journal":%s,"topics":%s,"gold":%d,"gem":%d,"factions":%s,"disp":%d,"base":%d}', name,
     list(log), esc(I.UI.getMode()), list(q), list(texts), list(topics), inv:countOf('gold_001'), inv:countOf('misc_soulgem_synth'), list(fac),
-    npc and types.NPC.getDisposition(npc, self) or -1, npc and types.NPC.getBaseDisposition(npc, self) or -1))
+    -- 'end': zamknięcie ekwipunku NPC to losowy rzut kieszonkowca (Pickpocket::finish) – wykrycie obniża postawę
+    npc and name ~= 'end' and types.NPC.getDisposition(npc, self) or -1, npc and name ~= 'end' and types.NPC.getBaseDisposition(npc, self) or -1))
   log = {}
 end
 local function talk() I.UI.setMode('Dialogue', { target = npc }) end

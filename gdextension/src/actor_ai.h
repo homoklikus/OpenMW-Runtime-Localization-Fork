@@ -82,7 +82,7 @@ public:
     godot::Array sp_key;
     godot::Vector2 sp_value;
     double sp_swim = 0;
-    bool sp_run = false, sp_ok = false;
+    bool sp_run = false, sp_sneak = false, sp_ok = false;
     bool lived = false; // żył w tej sesji (położenie do zapisu: MWAi.store_positions)
     godot::Dictionary f; // opis walczącego (MWCombat.fighter_of)
     double race_weight = 1.0;

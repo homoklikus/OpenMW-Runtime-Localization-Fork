@@ -94,7 +94,7 @@ func _is_creature(n: Node) -> bool:
 ## Npc::getSoundIdFromSndGen / Creature::getSoundIdFromSndGen.
 func sound_for(n: Node3D, gen: String) -> String:
 	var swimming := bool(n.get("swimming"))
-	var on_floor: bool = (n as CharacterBody3D).is_on_floor() if n is CharacterBody3D else true
+	var on_floor: bool = (n as MWActorBody).on_floor() if n is MWActorBody else true
 	var in_water := float(n.get("water_level")) > n.global_position.y if n.get("water_level") != null else false
 	if _is_creature(n):
 		var type := -1

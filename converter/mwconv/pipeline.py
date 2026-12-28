@@ -1080,7 +1080,8 @@ def _assets_only(cfg, opts, vfs, cache, state, stats, run_id, T0, log) -> dict:
 
 # Wersja formatu/algorytmu wypiekania. Zmiana ⇒ jednorazowe ponowne wypieczenie wszystkich modeli.
 # 2: wypiekanie zawsze ze świeżego GLB (wcześniej naprawione tekstury nie trafiały do starych scen).
-BAKE_VERSION = 2
+# 3: kolizja modeli ze znacznikiem NC/NCC na osobnych warstwach (sceny sprzed tej obsługi zatrzymywały aktorów na trawie).
+BAKE_VERSION = 3
 
 
 def _glb_textures(glb: Path) -> list:

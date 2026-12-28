@@ -1601,7 +1601,7 @@ func _state_function(fname: String, ref, args: Array, c: Ctx):
 			if pr == null or not bool(pr.want_run):
 				return 0.0
 			var moving: bool = (pr.move_input as Vector2).length() > 0.0 and not bool(pr.fly)
-			var air: bool = not pr.is_on_floor() and not bool(pr.swimming) and not bool(pr.fly)
+			var air: bool = not pr.on_floor() and not bool(pr.swimming) and not bool(pr.fly)
 			return 1.0 if moving or air else 0.0
 		"getwindspeed":
 			# WeatherManager::getWindSpeed: 0 we wnętrzach, inaczej wynik pogody (Weather_*_Wind_Speed z przejściem)

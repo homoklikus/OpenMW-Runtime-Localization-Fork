@@ -47,7 +47,7 @@ func _state(ev: String) -> Dictionary:
 		"body": b != null and b.model != null, "shown": b != null and b.shown, "anim": b.current if b != null else "", "rebuilds": b.rebuilds if b != null else 0,
 		"changes": b.changes if b != null else 0, "last": b.last_changes if b != null else [],
 		"pos": ap.current_animation_position if ap != null else 0.0, "speed": ap.speed_scale if ap != null else 0.0,
-		"floor": main.player.is_on_floor(),
+		"floor": main.player.on_floor(),
 		"groups": groups, "crosshair": main.mw_hud.crosshair.visible if main.mw_hud != null else null,
 		"listener": pc.listener.is_current(), "fps": Engine.get_frames_per_second(), "state": main.game_state}
 

@@ -35,6 +35,8 @@ var stats := {}                    # etap 4: atrybuty, umiejętności, zdrowie�
 ## CharacterController (lądowanie po skoku/upadku, tylko NPC i gracz): dźwięk „DefaultLandWater” w wodzie albo na
 ## niej, „DefaultLand” na podłożu – (aktor, w wodzie). Ustawia main.
 static var land_sound := Callable()
+## Upadek NPC i stworzeń (gracz – sygnał w main): (aktor, wysokość w j. MW). Ustawia main.
+static var fell := Callable()
 ## MovementSolver::move: w burzy (isInStorm, na zewnątrz) prędkość × (1 + fStromWalkMult × cos kąta do kierunku wiatru):
 ## kierunek wiatru × fStromWalkMult (Godot); zero – bez burzy.
 static var storm: Vector3:
@@ -49,14 +51,21 @@ var controller: Node = null:
 		controlled = c != null and c.has_method("control")
 		controller_changed.emit(c)
 
+## [Game] actor collision shape type: 0 – prostopadłościan w osiach świata, 1 – obracany z aktorem. Ustawia main.
+static var collision_shape_type := 0
+
+## Actor::Actor: w osiach świata tylko przy kwadratowej podstawie bez przesunięcia modelu.
+func _update_rotating() -> void:
+	var e := capsule_extents if capsule_extents != Vector3.ZERO else Vector3.ONE
+	var c := capsule_center if not is_nan(capsule_center.x) else Vector3.ZERO
+	var ratio := e.x / e.z if e.z != 0.0 else 0.0
+	rotating_box = collision_shape_type == 1 or absf(c.x) > 0.0001 or absf(c.z) > 0.0001 or ratio < 1.0 / 1.1 or ratio > 1.1
+
 func _ready() -> void:
-	floor_max_angle = deg_to_rad(46.0)
-	# MovementSolver: aktor stojący na innym aktorze nie jedzie na nim (tylko go nie spycha – „Vanilla allows actors to
-	# float on top of other actors”), a obiekty przesuwane skryptem niosą pasażerów same (MWScriptHost)
-	platform_floor_layers = 0
-	platform_wall_layers = 0
+	_update_rotating()
 	if not collide:
 		return
+	landed.connect(_fell)
 	var col := CollisionShape3D.new()
 	col.name = "Capsule"
 	# prostopadłościan jak w OpenMW (btBoxShape z połówek wymiarów aktora): płaski spód stoi pewnie na krawędziach
@@ -83,6 +92,7 @@ func set_collision_box(half: Vector3, center: Vector3) -> void:
 	capsule_center = center
 	capsule_height = half.y * 2.0
 	capsule_radius = maxf(half.x, half.z)
+	_update_rotating()
 	var col := get_node_or_null("Capsule") as CollisionShape3D
 	if col != null and col.shape is BoxShape3D:
 		(col.shape as BoxShape3D).size = half * 2.0
@@ -93,6 +103,10 @@ func set_collision_box(half: Vector3, center: Vector3) -> void:
 ## Przed krokiem fizyki (MWActorBody, tylko z kontrolerem).
 func _control(delta: float) -> void:
 	controller.control(self, delta)
+
+func _fell(height_mw: float) -> void:
+	if fell.is_valid() and height_mw > 0.0 and has_meta("mw_actor"):
+		fell.call(self, height_mw)
 
 func _landing_sound(in_water: bool) -> void:
 	if land_sound.is_valid():

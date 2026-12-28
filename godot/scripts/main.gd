@@ -190,6 +190,8 @@ func _ready() -> void:
 	events.cell_loaded.connect(native_mods.on_cell_loaded)
 	tree_exiting.connect(native_mods.free_cache)
 	state.ref_changed.connect(_on_ref_changed)
+	state.known_base = func(id: String) -> bool: return not db.get_object(id).is_empty()
+	state.base_scale = func(s: String) -> float: return float((base_ref(s).get("mw", {}) as Dictionary).get("scale", 1.0))
 	state.dynamic_changed.connect(_on_dynamic_changed)
 	state.ref_moved.connect(_on_ref_moved)
 	state.inventory_changed.connect(_on_inventory_changed)
@@ -504,6 +506,7 @@ func _ready() -> void:
 	mw_hud.build()
 	MWCursor.apply(String(data_dir))         # WindowManager::createCursors: kursory z tekstur gry
 	_apply_settings()
+	preload("res://scripts/mw/mw_actor.gd").collision_shape_type = int(settings.get("actor_collision_shape_type", 0))
 	_setup_start_ui()
 	if menu_start_wanted():
 		_enter_nogame()
@@ -531,6 +534,7 @@ func _ready() -> void:
 		_update_streaming(true)
 	player.landed.connect(_on_player_landed)
 	preload("res://scripts/mw/mw_actor.gd").land_sound = _actor_land_sound
+	preload("res://scripts/mw/mw_actor.gd").fell = _on_actor_fell
 	player.jumped.connect(_on_player_jumped)
 	var scripted_start := lp.is_empty() and scripts != null and _scripted_chargen_wanted()
 	if scripted_start:
@@ -829,6 +833,7 @@ func _exit_tree() -> void:
 	var A := preload("res://scripts/mw/mw_actor.gd")
 	if A.land_sound.is_valid() and A.land_sound.get_object() == self:
 		A.land_sound = Callable()
+		A.fell = Callable()
 
 ## Zatrzymanie wszystkich odtwarzanych dźwięków; true – coś grało. AudioServer usuwa odtwarzanie w wątku
 ## miksowania (wygaszenie → usunięcie z listy), a zwalnia je w wątku głównym dopiero w następnym przebiegu pętli
@@ -879,8 +884,11 @@ func _on_player_landed(height: float) -> void:
 	var dd: Dictionary = character.derived(st)
 	var lost0: float = character.fall_damage(st, dd, height)
 	var lost: float = 0.0 if god_mode else character.apply_fall(st, height)     # TGM: bez obrażeń od upadku
-	if lost0 > 0.0 and lost0 <= float(dd.skills[character.SK_ACROBATICS]) * character.fatigue_term(st, dd):
-		skill_used(character.SK_ACROBATICS, "acrobatics_fall")      # bez powalenia – postęp akrobatyki
+	if lost0 > 0.0:
+		if lost0 <= float(dd.skills[character.SK_ACROBATICS]) * character.fatigue_term(st, dd):
+			skill_used(character.SK_ACROBATICS, "acrobatics_fall")      # bez powalenia – postęp akrobatyki
+		elif not god_mode:
+			st["knocked_down"] = true                    # CharacterController::update: za duże obrażenia powalają
 	if lost > 0.0:
 		hit_overlay()
 		if audio != null:
@@ -888,6 +896,29 @@ func _on_player_landed(height: float) -> void:
 		if float(st.health) < 1.0:
 			st["health"] = 0.0
 			_player_died()
+
+## Upadek NPC albo stworzenia (CharacterController::update): te same obrażenia i powalenie co u gracza, bez obrażeń w wodzie.
+func _on_actor_fell(n: Node3D, height: float) -> void:
+	if combat == null or character == null or n == player or bool(n.get("swimming")) or height < float(combat._gmst("fFallDamageDistanceMin", 400.0)):
+		return
+	var f: Dictionary = combat.fighter_of(n)
+	if f.is_empty() or combat.is_dead(f):
+		return
+	var acro: float = combat.skill(f, character.SK_ACROBATICS)
+	var sk := []
+	sk.resize(character.SK_ACROBATICS + 1)
+	sk[character.SK_ACROBATICS] = acro
+	var lost: float = character.fall_damage({}, {"skills": sk, "jump": combat.magic_effect(f, 9)}, height)
+	if lost <= 0.0:
+		return
+	var ft: float = combat.fatigue_term(f)
+	combat.set_health(f, combat.health(f) - lost * (1.0 - 0.25 * ft))
+	if audio != null:
+		audio.play("Health Damage", n.global_position)
+	if lost > acro * ft:
+		combat._actor_state(f)["knocked_down"] = true
+	if magic != null:
+		magic._check_death(f, {})
 
 # --- etap 7: rozwój umiejętności, ruch wg statystyk, kondycja ----------------------------------------------
 
@@ -1500,7 +1531,7 @@ func equipped_slot_of(id: String) -> int:
 ## Załóż przedmiot gracza. Broń dwuręczna zdejmuje tarczę i odwrotnie (okno ekwipunku – InventoryWindow::useItem);
 ## resolve = false – jak sama ActionEquip (przedmioty przywołane): bez zdejmowania kolidującej broni/tarczy.
 ## → komunikat ("" = gotowe)
-func equip_item(id: String, resolve := true, force := false) -> String:
+func equip_item(id: String, force := false) -> String:
 	var k := id.to_lower()
 	if interaction.inventory.count_of("player", {}, k) <= 0 and not k.contains("#"):
 		# identyfikator rekordu: egzemplarz o niepełnym stanie („id#c:N”), jeśli tylko taki jest
@@ -1540,13 +1571,8 @@ func equip_item(id: String, resolve := true, force := false) -> String:
 				eq[str(slots[i])] = eq[str(slots[i + 1])]
 			slot = int(slots[-1])
 			eq.erase(str(slot))
-	var it: Dictionary = interaction.inventory.item(k)
-	if resolve and slot == EQ.SLOT_CARRIED_RIGHT and int(it.rec.get("weapon_type", 0)) in EQ.WEAPON_TWO_HANDED:
-		eq.erase(str(EQ.SLOT_CARRIED_LEFT))
-	if resolve and slot == EQ.SLOT_CARRIED_LEFT and eq.has(str(EQ.SLOT_CARRIED_RIGHT)):
-		var w: Dictionary = interaction.inventory.item(String(eq[str(EQ.SLOT_CARRIED_RIGHT)].id))
-		if not w.is_empty() and int(w.rec.get("weapon_type", 0)) in EQ.WEAPON_TWO_HANDED:
-			eq.erase(str(EQ.SLOT_CARRIED_RIGHT))
+	# broń dwuręczna i tarcza mogą być założone razem: ActionEquip nie zdejmuje drugiej ręki, tarcza jest tylko
+	# niewidoczna i nie blokuje, póki broń jest dobyta (updateCarriedLeftVisible)
 	var prev := equipped_slot_of(k)
 	if prev >= 0 and interaction.inventory.count_of("player", {}, k) <= 1:
 		eq.erase(str(prev))
@@ -2031,7 +2057,7 @@ func hit_overlay(interrupt := true) -> void:
 		mw_hud.hit_overlay(interrupt)
 
 func player_sneaking() -> bool:
-	return player != null and bool(player.get("want_sneak")) and player.is_on_floor()
+	return player != null and bool(player.get("want_sneak")) and player.on_floor()
 
 ## Pocisk czaru NPC (cel: gracz albo aktor) – jak launch_bolt, z głowy rzucającego w stronę celu.
 func launch_bolt_from(n: Node3D, target: Node3D, caster: Dictionary, list: Array, source: Dictionary, spell := {}) -> void:
@@ -2427,7 +2453,7 @@ func _actor_movement_fatigue(n: Node, f: Dictionary, dt: float) -> void:
 		return                                       # chód nie męczy
 	if not swims and (n.levitate or n.can_fly or n.no_gravity):
 		return
-	if (n.swim_speed if swims else (n.run_speed if n.want_run else n.walk_speed)) <= 0.0 or combat.is_dead(f):
+	if (n.swim_speed if swims else (n.run_speed if n.want_run and not n.want_sneak else n.walk_speed)) <= 0.0 or combat.is_dead(f):
 		return
 	var sneaks: bool = n.want_sneak and not swims
 	var enc: float = magic.normalized_encumbrance(f)
@@ -3806,7 +3832,7 @@ func _process(_d: float) -> void:
 		var moved: float = Vector2(player.global_position.x - _last_pos.x, player.global_position.z - _last_pos.z).length()
 		_last_pos = player.global_position
 		if moved < 2.0 and not player.fly:
-			audio.footsteps(player, moved, player.is_on_floor(), player.swimming, _player_step_sound)
+			audio.footsteps(player, moved, player.on_floor(), player.swimming, _player_step_sound)
 	_perf_mark("")
 	_update_torches(_d)
 	_perf_mark("torches")
@@ -3897,13 +3923,9 @@ func _process(_d: float) -> void:
 		var g := MWCoords.cell_of(player.global_position)
 		var c := db.get_cell(db.exterior_key(g))
 		var reg := _str_or(c.get("region"))
-		if reg != current_region:
+		if reg != current_region and not reg.is_empty():      # updateWeatherRegion: komórka bez regionu nic nie zmienia
 			current_region = reg
-			envr.set_region(reg)
-			var wo: Dictionary = state.player.get("weather_override", {})
-			if wo.has(reg.to_lower()):                  # ChangeWeather ze skryptu ma pierwszeństwo przed losowaniem
-				envr.weather = String(wo[reg.to_lower()])
-				envr.apply()
+			envr.set_region(reg)                     # z ChangeWeather dla regionu (pick_weather)
 	SwitchNodes.update(get_tree(), SwitchNodes.night_day_mode(envr.wm, envr.game_hour, interior.is_empty()))
 	_perf_mark("streaming")
 	var hint := ""
@@ -4931,6 +4953,11 @@ func travel(dest: Dictionary) -> void:
 		envr.set_interior(db.get_cell(dest["cell_key"]))
 	else:
 		interior = ""
+		# WeatherManager::playerTeleported: inny region – jego pogoda od razu, bez przejścia (przejścia porzucone)
+		var reg := _str_or(db.get_cell(db.exterior_key(MWCoords.cell_of(t.origin))).get("region"))
+		if not reg.is_empty() and reg != current_region:
+			current_region = reg
+			envr.set_region(reg, true)
 		envr.set_interior({})
 		player.global_position = t.origin
 		_update_streaming(true)
@@ -5074,21 +5101,10 @@ func _place_on_ground_step() -> void:
 	_place_on_ground_frames -= 1
 	if _place_on_ground_frames > 0:
 		return
-	var space := player.get_world_3d().direct_space_state
-	var from: Vector3 = player.global_position + Vector3(0, 0.6, 0)   # nie wyżej – sufit, nadproże
-	var q := PhysicsRayQueryParameters3D.create(from, player.global_position - Vector3(0, 6.0, 0))
-	q.collision_mask = MWCoords.MASK_WORLD
-	q.exclude = [player.get_rid()]
-	var hit: Dictionary = preload("res://scripts/mw/mw_script_host.gd").ray_world(space, q)
 	# stan pływania w nowym miejscu – flaga gracza pochodzi jeszcze sprzed przeniesienia (fizyka stoi)
 	_update_water_level()
-	var swims: bool = player.global_position.y + player.height * player.swim_height_scale < player.water_level
-	if not _place_on_ground_snap:
-		pass
-	elif not hit.is_empty() and not swims:
-		player.global_position.y = float(hit.position.y) + 0.02
-	elif not swims and script_host != null:
-		script_host._snap_player()           # cel wysoko nad podłożem: traceDown na wysokość komórki (8192 j.)
+	if _place_on_ground_snap and script_host != null:
+		script_host._snap_player()
 	player.velocity = Vector3.ZERO
 	player.fall_start = NAN
 	player.set_physics_process(true)
@@ -5629,7 +5645,7 @@ func _player_step_sound(left: bool) -> String:
 		return "FootBareLeft" if left else "FootBareRight"
 	var cam := player.get_node_or_null("Camera3D") as Node3D
 	var feet_in_water: bool = player.global_position.y < float(player.water_level)
-	return anim_sounds.footstep(player, left, player.swimming, feet_in_water, player.is_on_floor())
+	return anim_sounds.footstep(player, left, player.swimming, feet_in_water, player.on_floor())
 
 func _update_water_level() -> void:
 	if player == null or db == null:
@@ -6864,9 +6880,11 @@ func _setup_lua() -> void:
 		push_warning("Lua scripts requested but the mw_lua extension is not available (tools/build_mw_lua.sh)")
 		return
 	lua_host = LuaHost.new(self)
+	interaction.lua_host = lua_host
 	if not lua_host.setup(dirs, files, settings.get("lua", {}), builtin):
 		push_error("Lua setup failed: " + "\n".join(lua_host.take_log()))
 		lua_host = null
+		interaction.lua_host = null
 		return
 	events.cell_loaded.connect(func(_k): lua_host.mark_dirty())
 	events.cell_unloaded.connect(func(_k): lua_host.mark_dirty())

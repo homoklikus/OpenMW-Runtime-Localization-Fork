@@ -172,7 +172,8 @@ local function rawInfo(id)
         i = host('obj.info', id)
         if i == nil then return nil end
         infoCache[id] = i
-        if staticById[id] == nil then
+        local s = staticById[id]
+        if s == nil or s.type ~= i.type then             -- lista stworzeń wylosowała coś przy następnym wejściu
             i.recordId = recordsM.displayId(i.recordId)
             staticById[id] = { recordId = i.recordId, type = i.type, contentFile = i.contentFile, actor = i.actor }
         end
@@ -269,6 +270,12 @@ local function luaObjectId(sid)
     return id
 end
 makeLuaId = function(sid)
+    if string.sub(sid, 1, 4) == 'lev|' then sid = string.sub(sid, 5)      -- lista stworzeń: referencja z pliku
+    else
+        -- stworzenie wylosowane z listy to osobny obiekt utworzony w grze (CreatureLevList::insertObjectRendering)
+        local i = staticById[sid] or rawInfo(sid)
+        if i and i.contentFile == nil then return generatedId(sid) end
+    end
     local file, n = string.match(sid, '^(.+)#(%d+)$')
     if file == nil or file == 'dyn' or file == 'lua' then return generatedId(sid) end
     if contentIndex == nil then
@@ -3384,6 +3391,9 @@ end
 
 -- initLocalPackages; gracz dodatkowo initPlayerPackages (ambient, input, ui, storage gracza)
 function api.localPackages(id, player)
+    infoCache[id] = nil
+    staticById[id] = nil
+    luaIds[id] = nil
     local pkgs = {
         ['openmw.core'] = localCore,
         ['openmw.types'] = typesPkg,

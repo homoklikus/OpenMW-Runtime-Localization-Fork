@@ -488,6 +488,8 @@ func advance(hours: float) -> void:
 		if main != null and main.get("scripts") != null:
 			main.scripts.calendar_add_days(1)
 	if wm.advance_hours(hours):
+		if main != null and main.get("state") != null:
+			main.state.player.erase("weather_override")       # updateWeatherTime: pogody wszystkich regionów wygasają
 		pick_weather()
 	apply()
 
@@ -951,11 +953,11 @@ func restore_weather(st: Dictionary, region_id: String) -> void:
 	_weather_started = true
 	apply()
 
-func set_region(region_id: String) -> void:
+func set_region(region_id: String, at_once := false) -> void:
 	if region_id.to_lower() == region.to_lower():
 		return
 	region = region_id
-	pick_weather()
+	pick_weather(at_once)
 
 ## Pogoda regionu: rzut 0..99 wg szans REGN (deterministyczny dla regionu i numeru zmiany pogody); na początku gry
 ## od razu, potem przejście (addWeatherTransition).
@@ -972,10 +974,13 @@ func mod_region(rid: String, chances: Dictionary) -> void:
 	if not main.state.player.get("region_weather") is Dictionary:
 		main.state.player["region_weather"] = {}
 	main.state.player.region_weather[rid.to_lower()] = chances
+	var set_w := String(main.state.player.get("weather_override", {}).get(rid.to_lower(), ""))
+	if not set_w.is_empty() and int(chances.get(set_w, 0)) <= 0:
+		main.state.player.weather_override.erase(rid.to_lower())
 	if rid.to_lower() == region.to_lower() and forced_weather.is_empty() and int(chances.get(weather, 0)) <= 0:
 		pick_weather()
 
-func pick_weather() -> void:
+func pick_weather(at_once := false) -> void:
 	if not forced_weather.is_empty():
 		weather = forced_weather
 		wm.force(wm.idx(weather))
@@ -986,14 +991,18 @@ func pick_weather() -> void:
 	var total := 0
 	for k in chances:
 		total += int(chances[k])
-	if total <= 0:
+	# RegionWeather::getWeather: pogoda z ChangeWeather zostaje do najbliższej zmiany pogody
+	var set_by_script := String(main.state.player.get("weather_override", {}).get(region.to_lower(), "")) if main != null and main.get("state") != null else ""
+	if not set_by_script.is_empty():
+		weather = set_by_script
+	elif total <= 0:
 		weather = "clear"
 	else:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash("%s|%d" % [region.to_lower(), int(wm.change_index)])
 		var roll := rng.randi_range(0, total - 1)
 		weather = WeatherScript.choose(chances, roll)
-	if not _weather_started:
+	if not _weather_started or at_once:
 		wm.force(wm.idx(weather))
 		_weather_started = true
 	apply()

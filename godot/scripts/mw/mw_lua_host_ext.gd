@@ -15,7 +15,12 @@ const PORT_TO_MODE := {"inventory": "Interface", "map": "Interface", "container"
 	"repair": "Repair", "dialogue": "Dialogue", "barter": "Barter", "rest": "Rest", "spellbuying": "SpellBuying",
 	"travel": "Travel", "spellcreation": "SpellCreation", "enchanting": "Enchanting", "recharge": "Recharge",
 	"training": "Training", "merchantrepair": "MerchantRepair", "levelup": "LevelUp", "jail": "Jail",
-	"quickkeys": "QuickKeysMenu"}
+	"quickkeys": "QuickKeysMenu", "chargenname": "ChargenName", "chargenrace": "ChargenRace", "chargenbirth": "ChargenBirth",
+	"chargenclass": "ChargenClass", "chargenclassgenerate": "ChargenClassGenerate", "chargenclasspick": "ChargenClassPick",
+	"chargenclasscreate": "ChargenClassCreate", "chargenclassreview": "ChargenClassReview"}
+const CHARGEN_STEP := {"ChargenName": "name", "ChargenRace": "race", "ChargenBirth": "birth", "ChargenClass": "class",
+	"ChargenClassGenerate": "class_generate", "ChargenClassPick": "class_pick", "ChargenClassCreate": "class_create",
+	"ChargenClassReview": "statreview"}
 const MODE_TO_PORT := {"Interface": "inventory", "Container": "container", "Companion": "companion",
 	"Journal": "journal", "Scroll": "scroll", "Book": "book", "Alchemy": "alchemy", "Repair": "repair",
 	"Dialogue": "dialogue", "Barter": "barter", "Rest": "rest", "SpellBuying": "spellbuying", "Travel": "travel",
@@ -38,6 +43,7 @@ var host                       # MWLuaHost
 var main
 var disabled_windows := {}     # WindowBase::setDisabledByLua
 var hud_visible := true
+var loading_mode := false      # chwilowo: GM_Loading na wierzchu stosu (host.loading_screen_modes)
 var settings_pages: Array = []
 var ui = null                  # MWLuaUI (renderer widżetów)
 var lua_ui_modes := false      # wbudowany scripts/omw/ui.lua aktywny: pauza GUI pochodzi z Lua (ui.lua → Pause 'ui')
@@ -255,12 +261,14 @@ func _magic_op(op: String, args: Array) -> Variant:
 					continue
 				var parts := String(k).split(":")
 				var idx := int(parts[0])
+				if parts.size() == 1 and (idx in FX_ATTR_IDX or idx in FX_SKILL_IDX):
+					continue                       # suma pomocnicza portu – w OpenMW klucz efektu zawsze ma argument
 				var arg = _fx_arg_name(idx, int(parts[1])) if parts.size() > 1 else null
 				out.append([idx, arg, mag, float(eb.get(String(k), 0.0))])
 			return out
 		"magic.effect":
 			var key := _fx_key(int(args[1]), args[2])
-			if key.is_empty():
+			if key.is_empty() or (args[2] == null and (int(args[1]) in FX_ATTR_IDX or int(args[1]) in FX_SKILL_IDX)):
 				return [0.0, 0.0]
 			var eb: Dictionary = (main.combat._actor_state(f) if f.kind != "player" else main.player_stats()).get("effect_base", {})
 			return [float(main.magic.effects(f).get(key, 0.0)), float(eb.get(key, 0.0))]
@@ -310,14 +318,13 @@ func _actorx_op(op: String, args: Array) -> Variant:
 		"actorx.speed":
 			if n == null or main.ai == null:
 				return 0.0
-			var sp: Vector2 = main.ai.speeds(n)
 			match String(args[1]):
-				"walk": return sp.x
-				"run": return sp.y
+				"walk": return main.ai.class_speeds(n).x
+				"run": return main.ai.class_speeds(n).y
 				_:
 					return _current_speed(n)
 		"actorx.onGround":
-			return n is CharacterBody3D and (n as CharacterBody3D).is_on_floor()
+			return n is MWActorBody and (n as MWActorBody).on_floor()
 		"actorx.swimming":
 			return n != null and bool(n.get("swimming"))
 	return NOPE
@@ -1907,6 +1914,8 @@ func mode_stack() -> Array:
 			out.append("MainMenu")
 	elif at >= 0:
 		out.append("MainMenu")
+	if loading_mode:
+		out.append("Loading")
 	return out
 
 func is_window_disabled(window_id: String) -> bool:
@@ -2179,6 +2188,9 @@ func _push_mode(mode: String, arg) -> void:
 		main.gui.push(port, [], func(): main.gui.remove(port))
 		return
 	if arg != null and _open_with_target(mode, String(arg)):
+		return
+	if CHARGEN_STEP.has(mode):
+		main.open_chargen_step(CHARGEN_STEP[mode])
 		return
 	match mode:
 		"Interface":
@@ -3221,6 +3233,7 @@ func _spells_op(op: String, args: Array) -> Variant:
 					for x in e.get("effects", []):
 						x["time_left"] = 0.0
 					main.magic.invalidate_effects(String(f.get("sid", "")))
+					main.magic._cleanup(f)                   # ActiveSpells::purge działa od razu, także w pauzie
 			return null
 		"active.add":
 			# ActorActiveSpells.add: efekty z indeksami źródła (getNameAndMagicEffects), Flag_Lua | Flag_Temporary

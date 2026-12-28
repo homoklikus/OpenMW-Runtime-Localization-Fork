@@ -140,10 +140,17 @@ func moved_refs(cell_key: String) -> Array:
 		out.append(apply_to_ref(r))
 	return out
 
+const Interaction := preload("res://scripts/mw/mw_interaction.gd")
+var known_base := Callable()           # identyfikator → czy jest taki rekord (main)
+var base_scale := Callable()           # sid → skala referencji w danych komórki (main)
+
 ## Pozycja aktora przesuniętego przez AI (etap 8) – bez sygnału (węzeł już stoi w tym miejscu).
 func store_ref_mw(sid: String, pos: Vector3, rot: Vector3) -> void:
 	var e := _entry(sid)
-	var sc := float((e.get("mw", dynamic.get(sid, {}).get("mw", {})) as Dictionary).get("scale", 1.0))
+	var m0: Dictionary = e.get("mw", dynamic.get(sid, {}).get("mw", {}))
+	var sc := float(m0.get("scale", 1.0))
+	if m0.is_empty() and base_scale.is_valid():           # pierwsza zmiana: skala z danych (CellRef::getScale się nie zmienia)
+		sc = float(base_scale.call(sid))
 	e["mw"] = {"pos": [pos.x, pos.y, pos.z], "rot": [rot.x, rot.y, rot.z], "scale": sc}
 
 ## Zamek i pułapka referencji (etap 3): stan gry nadpisuje wartości z danych (FLTV, TNAM).
@@ -287,6 +294,11 @@ static func _inv_entry(it: Dictionary) -> Dictionary:
 ## Przedmiot położony w świecie (gracz wyrzucił/odłożył): nowy sid dyn#N.
 func add_dynamic(base: String, cell_key: String, pos: Vector3, rot: Vector3, count := 1, scale := 1.0) -> String:
 	var sid := new_dynamic_sid()
+	if Interaction.GOLD.has(base.to_lower()):
+		count = Interaction.gold_amount(base, count)
+		var pile: String = Interaction.gold_pile(count)
+		if not known_base.is_valid() or bool(known_base.call(pile)):
+			base = pile
 	dynamic[sid] = {"base": base.to_lower(), "cell": cell_key, "count": count,
 			"mw": {"pos": [pos.x, pos.y, pos.z], "rot": [rot.x, rot.y, rot.z], "scale": scale}}
 	dynamic_changed.emit(sid)

@@ -39,7 +39,10 @@ func _run() -> void:
 	check(it.kind_of(spoon) == "item" and it.hint(spoon).contains("Lyzka"), "podpowiedź przedmiotu (%s)" % it.hint(spoon))
 	check(it.kind_of(chest) == "container" and it.hint(chest).contains("Skrzynia"), "podpowiedź pojemnika")
 	check(it.kind_of(npc) == "" and it.hint(npc) == "", "NPC bez podpowiedzi (dialogi – etap 6)")
-	check(it.normalize_gold("Gold_025", 2) == ["gold_001", 50], "złoto jak w OpenMW: gold_025 × 2 → 50 × gold_001")
+	# addImp: liczba bez przeliczania (stos gold_025 z danych ma liczbę 25); createGold: rekord według liczby monet
+	check(it.normalize_gold("Gold_025", 25) == ["gold_001", 25], "złoto jak w OpenMW: gold_025 × 25 → 25 × gold_001")
+	check([1, 4, 5, 10, 30, 250].map(it.gold_pile) == ["gold_001", "gold_001", "gold_005", "gold_010", "gold_025", "gold_100"], "wygląd stosu złota")
+	check(it.gold_amount("gold_100", 1) == 100 and it.gold_amount("gold_100", 7) == 7, "wartość złota w świecie")
 	var spoon_sid := String(spoon.get_meta("mw_sid"))
 	var chest_sid := String(chest.get_meta("mw_sid"))
 	var crec: Dictionary = it.container_record("synth_chest")
@@ -186,6 +189,16 @@ func _test_movement(main) -> void:
 	check(ip is Transform3D and (ip as Transform3D).origin.is_equal_approx(first_stat),
 		"pozycja startu we wnętrzu: pierwszy obiekt statyczny (%s / %s)" % [ip.origin if ip is Transform3D else null, first_stat])
 	check(main.find_interior_position("brak takiej komórki") == null, "nieznana komórka – brak pozycji")
+	# obrót ze skryptu (Rotate, SetAngle) i ruch AI zachowują skalę referencji z danych (losowe porównanie: ex_scrapwood03)
+	var any: Node3D = null
+	for key in main.loaded:
+		for n in main.loaded[key].get_node("Refs").get_children():
+			if any == null and not main.base_ref(String(n.get_meta("mw_sid", ""))).is_empty() and not main.state.refs.has(String(n.get_meta("mw_sid"))):
+				any = n
+	var asid := String(any.get_meta("mw_sid"))
+	main.base_ref(asid).mw["scale"] = 2.0
+	main.state.store_ref_mw(asid, Vector3.ZERO, Vector3(0.1, 0, 0))
+	check(float(main.state.refs[asid].mw.scale) == 2.0, "pierwsza zmiana obrotu zachowuje skalę (%s)" % [main.state.refs[asid].mw])
 
 func _finish() -> void:
 	print("RESULT ", JSON.stringify({"checks": checks, "failures": failures}))

@@ -227,6 +227,30 @@ func _run() -> void:
 	cb._stagger(pme, 1.0, true)
 	check(not cb.knocked_down(pme), "słaby cios (≤ zręczność × fKnockDownMult) nie powala gracza")
 	cb.test_roll = -1
+	# CharacterController::update: upadek z obrażeniami większymi niż akrobatyka × kondycja powala (gracz i NPC)
+	var hpf: float = cb.health(pme)
+	pst["health"] = 5000.0
+	main._on_player_landed(450.0 + 1.5 * cb.skill(pme, 20))
+	check(not cb.knocked_down(pme) and cb.health(pme) < 5000.0, "mały upadek: obrażenia bez powalenia")
+	main._on_player_landed(5000.0)
+	check(cb.knocked_down(pme), "duży upadek powala gracza")
+	pst.erase("knocked_down")
+	pst["health"] = hpf
+	var faller: Dictionary = {}
+	for n in main.ai.actor_nodes():
+		var ff: Dictionary = cb.fighter_of(n)
+		if not cb.is_dead(ff) and String(ff.get("kind", "")) == "npc":
+			faller = ff
+			break
+	if faller.is_empty():
+		check(false, "brak żywego NPC do próby upadku")
+	else:
+		var hn: float = cb.health(faller)
+		main._on_actor_fell(faller.node, 300.0)
+		check(cb.health(faller) == hn, "upadek poniżej fFallDamageDistanceMin bez obrażeń")
+		main._on_actor_fell(faller.node, 900.0)
+		check(cb.health(faller) < hn, "upadek NPC zabiera zdrowie")
+		cb.set_health(faller, hn)
 	# ContainerWindow::onDisposeCorpseButtonClicked: weź wszystko, ciało nietrwałego aktora znika ze świata
 	var vbody := _ref(main, "synth_villager")
 	var vsid := String(vbody.get_meta("mw_sid", ""))

@@ -80,7 +80,7 @@ func _process_perf_impl(delta: float) -> void:
 		var s := signature()
 		if s != _sig:
 			rebuild()
-	_air_t = 0.0 if actor.is_on_floor() or actor.swimming or actor.fly else _air_t + delta
+	_air_t = 0.0 if actor.on_floor() or actor.swimming or actor.fly else _air_t + delta
 	if model != null and shown:
 		_animate()
 	elif fp_model != null and not dead:

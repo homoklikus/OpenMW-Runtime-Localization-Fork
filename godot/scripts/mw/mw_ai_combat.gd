@@ -15,7 +15,6 @@ const FLEE_IDLE := 1
 const FLEE_BLIND := 2
 const FLEE_DEST := 3
 const SLOT_RIGHT := 16
-const SLOT_LEFT := 17
 const SLOT_AMMO := 18
 
 var _ai: WeakRef                             # MWAi (właściciel) – słabo, bez cyklu odwołań
@@ -572,9 +571,6 @@ func _equip(n: Node3D, f: Dictionary, weapon_id: String, ammo_id: String) -> voi
 	var want := {SLOT_RIGHT: weapon_id}
 	if not ammo_id.is_empty():
 		want[SLOT_AMMO] = ammo_id
-	if not weapon_id.is_empty() and int(main.interaction.inventory.item(weapon_id).rec.get("weapon_type", 0)) in [2, 4, 5, 6, 8, 9, 10] \
-			and eq.has(SLOT_LEFT) and String(eq[SLOT_LEFT].kind) == "armor":
-		want[SLOT_LEFT] = ""                     # broń dwuręczna – tarcza zdjęta (Weapon::canBeEquipped)
 	var changed := false
 	for s in want:
 		if String((eq.get(s, {}) as Dictionary).get("id", "")) != String(want[s]):

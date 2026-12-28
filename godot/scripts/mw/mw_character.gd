@@ -759,7 +759,7 @@ func normalized_encumbrance(st: Dictionary, weight: float) -> float:
 	if weight == 0.0:
 		return 0.0
 	var c := capacity(st)
-	return weight / c if c > 0.0 else INF
+	return weight / c if c > 0.0 else 1.000001          # Class::getNormalizedEncumbrance: udźwig 0 – „przeciążony”, sam wzór prędkości działa
 
 ## Prędkości w jednostkach MW/s i prędkość skoku (pionowa, jednostki/s).
 func movement(st: Dictionary, weight := 0.0, running := false) -> Dictionary:

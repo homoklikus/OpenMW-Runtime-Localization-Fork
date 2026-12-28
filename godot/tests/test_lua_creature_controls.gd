@@ -81,7 +81,7 @@ func _run() -> void:
 		L.call("s:enableAI(false); s.controls.sideMovement=0; s.controls.movement=1; s.controls.run=true")
 		await _phys(20)
 	var d2 := ((node.global_position - p2) * Vector3(1, 0, 1)).length()
-	print("MOVE3 d=", d2, " mi=", node.move_input, " proc=", node.process_mode, " ws=", node.walk_speed, " floor=", node.is_on_floor(), " ctl=", L.call("return tostring(s.controls.movement)..' '..tostring(s:isActive())"))
+	print("MOVE3 d=", d2, " mi=", node.move_input, " proc=", node.process_mode, " ws=", node.walk_speed, " floor=", node.on_floor(), " ctl=", L.call("return tostring(s.controls.movement)..' '..tostring(s:isActive())"))
 	check(d2 > 0.3, "ruch po teleporcie %.3f m" % d2)
 	# przebudowa węzła w miejscu (zmiana stanu referencji) – nowy węzeł nadal na liście aktorów AI
 	var dsid := String(node.get_meta("mw_sid"))

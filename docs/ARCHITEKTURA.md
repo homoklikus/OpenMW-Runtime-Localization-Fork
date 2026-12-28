@@ -112,6 +112,7 @@ mod) są raportowane jako `override_orphans`. ESM/ESP nigdy nie są zapisywane.
 | `scripts/mw/mw_cell_editing.gd` | logika CS 2.0: otwarcie, dodawanie, różnice, zapis nadpisań |
 | `scripts/main.gd`, `scripts/player.gd` | gra: strumieniowanie komórek wokół gracza; gracz = `MWActor` + kontroler gracza |
 | `scripts/mw/mw_actor.gd`, `mw_player_controller.gd` | etap 0: wspólny aktor (ruch, kolizja, intencje) i kontroler gracza (wejście, kamera); NPC/stworzenia dostaną kontrolery AI |
+| `gdextension/src/actor_body.cpp` | ruch aktora: przeniesiony MovementSolver i Stepper OpenMW 0.52 na `body_test_motion` (Jolt); `trace` = ActorTracer, `solve` = move, `stair_step` = Stepper::step, `unstuck`, `trace_down` |
 | `scripts/mw/mw_game_state.gd` | etap 0: różnice stanu gry względem danych bazowych, zapis v1 (`docs/FORMAT-ZAPISU.md`) |
 | `scripts/mw/mw_events.gd`, `mw_input.gd`, `mw_menu_key.gd` | etap 0: szyna zdarzeń (stabilne id, bez węzłów), akcje wejścia z domyślnymi klawiszami, menu pauzy |
 | `scripts/mw/mw_controllers.gd` | odtwarzanie kontrolerów (osobny AnimationPlayer na kontroler), CPUParticles3D, biblioteki animacji z `.kf` z cięciem na klipy |
@@ -155,6 +156,7 @@ Trzy moduły C++ (godot-cpp 4.8), budowane przez `tools/build_mw_lua.sh`:
 Podział pracy: C++ liczy to, co dzieje się dla każdego aktora w każdej klatce, a rzadkie decyzje (wybór pakietu AI, rozmowy,
 dźwięki, śmierć) zostają w GDScript i są wołane z C++ jako funkcje zwrotne (`mw_ai.gd`). Każda mechanika ma jedną
 implementację. Moduły nie znają rendererów: czytają widoczność i kamerę, nie dotykają materiałów, świateł ani compositora,
-więc renderer Enhanced może powstać obok.
+więc renderer Enhanced może powstać obok. Remaster będzie osobną wersją do wyboru, a Classic zostaje bez zmian
+(`ROADMAPA.md` § 2a).
 Porównania z dotychczasowym zachowaniem: `--mws-compile=0` (interpreter MWScript), `--pose-cull=0` (wszystkie pozy
 liczone), `--lua=0`, a dla całości – dwa katalogi robocze i `tools/city_perf.gd`.

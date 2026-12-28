@@ -481,7 +481,49 @@ func _add_constant_item(fx: Dictionary, slot, it: Dictionary, h: Dictionary) -> 
 	for e in en.get("effects", []):
 		if mags[i] != null:
 			main.character.add_effect(fx, e, float(mags[i]))
+			if int(e.get("effect", -1)) in [FX_FORTIFY_HEALTH, FX_FORTIFY_MAGICKA, FX_FORTIFY_FATIGUE]:
+				var k := "_tmp%d" % int(e.effect)          # jak czary czasowe: maksimum bez zmian (bez Flag_AffectsBaseValues)
+				fx[k] = float(fx.get(k, 0.0)) + float(mags[i])
 		i += 1
+
+## Wzmocnienie zdrowia, magii i kondycji stałym zaklęciem przedmiotu (adjustDynamicStat): założenie dodaje do wartości
+## bieżącej, także ponad maksimum, zdjęcie odejmuje. „item_dyn” – ile już dodano. Gracz ze starszego zapisu nie ma wpisu:
+## wartość bieżąca zostaje.
+func _item_dynamic(f: Dictionary, h: Dictionary, eq: Dictionary) -> void:
+	var sum := {}
+	for slot in eq:
+		var en := item_enchantment(eq[slot])
+		if en.is_empty() or int(en.get("type", -1)) != ENCH_CONSTANT:
+			continue
+		var fl: Array = en.get("effects", [])
+		var mags = null
+		for i in fl.size():
+			var id := int(fl[i].get("effect", -1))
+			if id in [FX_FORTIFY_HEALTH, FX_FORTIFY_MAGICKA, FX_FORTIFY_FATIGUE]:
+				if mags == null:
+					mags = _constant_item_magnitudes(h, slot, eq[slot], en)
+				if mags != null and mags[i] != null:
+					sum[str(id)] = float(sum.get(str(id), 0.0)) + float(mags[i])
+	var had = h.get("item_dyn")
+	if not had is Dictionary:
+		if f.kind == "player":
+			h["item_dyn"] = sum
+			return
+		if sum.is_empty():
+			return
+		had = {}
+	if had == sum:
+		return
+	h["item_dyn"] = sum
+	_registering = true
+	for k in 3:
+		var id := str(FX_FORTIFY_HEALTH + k)
+		var d := float(sum.get(id, 0.0)) - float(had.get(id, 0.0))
+		if d != 0.0:
+			adjust_dynamic(f, k, d, true, true)
+			if k == 0 and d < 0.0:
+				_check_death.call_deferred(f, {})
+	_registering = false
 
 ## Stałe zaklęcia przedmiotów (ActiveSpellParams z Flag_Equipment) powstają przy założeniu i przechodzą przez
 ## odporność noszącego (applyProtections – np. Boots of Blinding Speed założone przy 100% odporności na magię nie
@@ -543,6 +585,8 @@ func _register_items(f: Dictionary, h: Dictionary, eq: Dictionary) -> void:
 				store.erase(k)
 		if store.is_empty():
 			h.erase("item_fx")
+	if not f.is_empty():
+		_item_dynamic(f, h, eq)
 
 ## Wielkości efektów założonego przedmiotu (null – efekt odparty); null – przedmiot jeszcze niezarejestrowany.
 func _constant_item_magnitudes(h: Dictionary, slot, it: Dictionary, en: Dictionary):
@@ -1379,6 +1423,13 @@ func _apply_effect(f: Dictionary, entry: Dictionary, e: Dictionary, dt: float) -
 		e.applied = true
 		e.magnitude = 0.0
 		return
+	if id == 12 or id == 13:
+		# Zamknięcie/Otwarcie na aktorze (canLock = nie): Flag_Invalid bez wielkości
+		e.time_left = 0.0
+		e.magnitude = 0.0
+		e.applied = true
+		e["invalid"] = true
+		return
 	var once := _flag(mg, "applied_once")
 	# applyMagicEffect: Przywołanie, interwencje i Niewidzialność nie działają w chwili nałożenia (dt = 0),
 	# dopiero w pierwszej klatce (Morrowind.exe nie stosuje efektów przy otwartym menu)
@@ -1391,6 +1442,9 @@ func _apply_effect(f: Dictionary, entry: Dictionary, e: Dictionary, dt: float) -
 		e["vfx_played"] = true
 		main.spell_vfx.play_hit(f, mg, true)
 	if bool(e.applied):
+		if id in [FX_RECALL, FX_DIVINE, FX_ALMSIVI]:       # shouldRemoveEffect: po przeniesieniu efekt znika od razu
+			e.time_left = 0.0
+			return
 		if once:
 			e.time_left = float(e.time_left) - dt
 			return
@@ -1493,7 +1547,7 @@ func normalized_encumbrance(f: Dictionary, fx := {}) -> float:
 		return 0.0
 	var strength := float(_combat().attributes(f)[0])
 	var cap := strength * (5.0 if f.kind == "creature" else _gmst("fEncumbranceStrMult", 5.0))
-	return w / cap if cap > 0.0 else INF
+	return w / cap if cap > 0.0 else 1.000001
 
 ## Npc::getSpeed / Creature::getSpeed przy lewitacji (j./s): fMinFlySpeed + 0,01 × (szybkość + wielkość) ×
 ## (fMaxFlySpeed − fMinFlySpeed), × (1 − fEncumberedMoveEffect × obciążenie); przeciążony (> 1) – 0.
@@ -1721,8 +1775,12 @@ func _actor_effect(f: Dictionary, entry: Dictionary, e: Dictionary, amount: floa
 		FX_CURE_COMMON, FX_CURE_BLIGHT, FX_REMOVE_CURSE:
 			_purge_permanent(f, {FX_CURE_COMMON: 3, FX_CURE_BLIGHT: 2, FX_REMOVE_CURSE: 4}[id])
 		FX_DISPEL:
+			# ActiveSpells::purge: całe czary (typ Spell), także ten, który niesie Rozproszenie – jego dalsze efekty nie działają
 			for sp in active(f):
-				if sp != entry and String(sp.get("kind", "")) == "spell" and roll100() < amount:
+				if String(sp.get("kind", "")) == "spell" and int(records.record("spell", String(sp.get("id", "")).to_lower()).get("spell_type", 0)) == 0 \
+						and roll100() < amount:
+					sp["purged"] = true
+					sp.effects = (sp.effects as Array).filter(func(x): return x == e or bool(x.get("applied", false)))
 					for x in sp.effects:
 						x.time_left = 0.0
 		FX_DISINTEGRATE_WEAPON, FX_DISINTEGRATE_ARMOR:
@@ -1769,7 +1827,7 @@ func _actor_effect(f: Dictionary, entry: Dictionary, e: Dictionary, amount: floa
 				main.ai.stack(f.node, {"type": "follow", "target": "player" if c3.kind == "player" else String(c3.base),
 					"duration": 0, "commanded": true}, false)      # AiFollow(…, commanded): bez anulowania innych pakietów
 		FX_CHARM:
-			if f.kind != "npc":
+			if f.kind == "creature":            # isNpc – także gracz
 				e["invalid"] = true
 		126:
 			# ExtraSpell: tylko aktorzy z ekwipunkiem (NPC); gracz – bez zmian (rozbieranie – MWCombat.equipment)
@@ -1779,7 +1837,8 @@ func _actor_effect(f: Dictionary, entry: Dictionary, e: Dictionary, amount: floa
 			e["actor"] = summon_creature(id, f)
 		_:
 			if BOUND_ITEMS.has(id):
-				_bound_item(f, id, true)
+				if not _bound_item(f, id, true):
+					e.time_left = 0.0                   # addBoundItem: rasa nie może założyć – efekt gaśnie
 			elif LATER.has(id):
 				unsupported[LATER[id]] = int(unsupported.get(LATER[id], 0)) + 1
 	if id in [FX_FIRE, FX_SHOCK, FX_FROST, FX_DAMAGE_HEALTH, FX_POISON, FX_DRAIN_HEALTH, FX_ABSORB_HEALTH, FX_SUN_DAMAGE] \
@@ -1827,7 +1886,8 @@ func _remove_effect(f: Dictionary, e: Dictionary) -> void:
 				p3[key3][i3] = maxf(0.0, float(p3[key3][i3]) - m)
 			var csid := String(e.get("caster_sid", ""))
 			if not csid.is_empty():
-				var cf: Dictionary = _combat().player_fighter() if csid == "player" else _combat().fighter_of(_node_by_sid(csid))
+				var cn: Node = _node_by_sid(csid) if csid != "player" else null      # rzucający mógł zostać w innej komórce
+				var cf: Dictionary = _combat().player_fighter() if csid == "player" else (_combat().fighter_of(cn) if cn != null else {})
 				if not cf.is_empty():
 					_mod_adjust(cf, key3, i3, -m)
 		49, 50, 51, 52, 53, 54, 55, 56:
@@ -2165,7 +2225,10 @@ func _disintegrate(f: Dictionary, weapon: bool, amount: float) -> void:
 			main.unequip_slot(s)
 		return
 
-func _bound_item(f: Dictionary, id: int, add: bool) -> void:
+## add: false – przywołanej rzeczy nie da się założyć (addBoundItem). Gracz: broń w prawej ręce = dobyta, a po wygaśnięciu wraca
+## rzecz zdjęta z tego slotu (Player::setPreviousItem).
+func _bound_item(f: Dictionary, id: int, add: bool) -> bool:
+	var ok := true
 	var inv = main.interaction.inventory
 	var sid := "player" if f.kind == "player" else String(f.sid)
 	for g in BOUND_ITEMS[id]:
@@ -2175,7 +2238,20 @@ func _bound_item(f: Dictionary, id: int, add: bool) -> void:
 		if add:
 			inv.add(sid, f.rec, item_id, 1)
 			if f.kind == "player":
-				main.equip_item(item_id, false)      # addBoundItem: ActionEquip (bez rozwiązywania kolizji okna)
+				var pslots: Array = main.item_slots(item_id)
+				var pslot: int = int(pslots[0]) if not pslots.is_empty() else -1
+				var was: String = String((main._equipment().get(str(pslot), {}) as Dictionary).get("id", ""))
+				main.equip_item(item_id)             # addBoundItem: ActionEquip
+				if main.equipped_slot_of(item_id) < 0:
+					ok = BOUND_ITEMS[id].size() > 1          # rękawice (dwie sztuki): wynik pomijany
+					continue
+				if pslot == 16:                          # Slot_CarriedRight
+					main.weapon_drawn = true
+					main.magic_ready = false
+				if not was.is_empty() and was != item_id:
+					if not main.state.player.get("bound_prev") is Dictionary:
+						main.state.player["bound_prev"] = {}
+					main.state.player.bound_prev[item_id] = inv.base_id(was)
 			else:
 				var slots: Array = main.item_slots(item_id) if main.has_method("item_slots") else []
 				if not slots.is_empty():
@@ -2197,10 +2273,21 @@ func _bound_item(f: Dictionary, id: int, add: bool) -> void:
 				var slot: int = main.equipped_slot_of(item_id)
 				if slot >= 0:
 					main.unequip_slot(slot)
+				inv.remove(sid, f.rec, item_id, 1)
+				var prev = main.state.player.get("bound_prev")
+				if prev is Dictionary and prev.has(item_id):
+					var back := String(prev[item_id])
+					prev.erase(item_id)
+					if slot >= 0 and inv.count_of("player", {}, back) > 0:
+						main.equip_item(back)
+				continue
 			inv.remove(sid, f.rec, item_id, 1)
+	return ok
 
 func _tick_entry(f: Dictionary, entry: Dictionary, dt: float) -> void:
 	for e in entry.effects:
+		if entry.has("purged"):
+			break
 		_apply_effect(f, entry, e, dt)
 
 func _cleanup(f: Dictionary) -> void:

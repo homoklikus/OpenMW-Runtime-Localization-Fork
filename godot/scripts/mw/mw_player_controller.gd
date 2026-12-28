@@ -87,8 +87,6 @@ func control(a, _delta: float) -> void:
 	elif sneak_down and not _sneak_down:          # wyzwalacz ToggleSneak przy wciśnięciu
 		a.want_sneak = not a.want_sneak
 	_sneak_down = sneak_down
-	if a.want_sneak:
-		a.want_run = false
 	if Input.is_action_just_pressed("jump") and _ok("jumping") and not pad_cycle_combo():
 		a.want_jump = true
 	if camera != null:
@@ -147,7 +145,7 @@ func _smooth_movement(a) -> Dictionary:
 	if dev == GP.NO_DEVICE:
 		return {}
 	var v := Vector2(GP.dead(Input.get_joy_axis(dev, JOY_AXIS_LEFT_X)), GP.dead(Input.get_joy_axis(dev, JOY_AXIS_LEFT_Y)))
-	return remap_walk_run(v, bool(a.want_sneak) or not a.is_on_floor() or bool(a.swimming),
+	return remap_walk_run(v, bool(a.want_sneak) or not a.on_floor() or bool(a.swimming),
 			float(a.walk_speed) / maxf(float(a.run_speed), 0.001))
 
 ## remapToWalkRun: zawsze bieg przy skradaniu, w powietrzu i w wodzie; poniżej połowy wychylenia chód (×2).

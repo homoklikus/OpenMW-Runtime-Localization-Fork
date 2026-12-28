@@ -39,8 +39,7 @@ Przeniesiony kod OpenMW: mechaniki w `godot/scripts/mw/` i `gdextension/src/` (A
 przepisane na podstawie kodu OpenMW 0.52 (GPLv3, © OpenMW contributors); komentarze podają nazwę klasy i funkcji źródłowej.
 `gdextension_lua` kompiluje pliki `components/lua` OpenMW bez zmian poza łatkami z `tools/patch_openmw_lua.py`.
 
-Kod Godota: `gdextension/src/nav_map.cpp` (wyszukiwanie ścieżki i wygładzanie „funnel”) i `actor_body.cpp` (ruch
-`CharacterBody3D`) powstały na podstawie Godota 4.8 – MIT, © Godot Engine contributors, © 2007-2014 Juan Linietsky, Ariel
+Kod Godota: `gdextension/src/nav_map.cpp` (wyszukiwanie ścieżki i wygładzanie „funnel”) powstał na podstawie Godota 4.8 – MIT, © Godot Engine contributors, © 2007-2014 Juan Linietsky, Ariel
 Manzur; tekst licencji: https://godotengine.org/license.
 
 Przeniesione pliki OpenMW (dane, nie kod):

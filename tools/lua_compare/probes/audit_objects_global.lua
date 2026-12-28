@@ -6,6 +6,7 @@ local core = require('openmw.core')
 local util = require('openmw.util')
 local NPC
 local t, stage, npc, sp, tele = 0, 0, nil, nil, 0
+local pick, was
 local live = world.activeActors                 -- zapamiętana raz lista sceny jest żywa (ObjectLists::updateList)
 local function s(v)
   if type(v) == 'boolean' then return tostring(v) end
@@ -69,6 +70,19 @@ return { engineHandlers = { onUpdate = function(dt)
     npc:remove()
   elseif stage == 5 and t > 6 then
     out('o_removed', { valid = npc:isValid(), cnt = npc.count })
+    p:teleport('Lua Test Annex', util.vector3(0, 0, 10))
+    stage = 6
+  elseif stage == 6 and t > 7.5 then
+    -- podniesiony przedmiot (ActionTake) to nadal ten sam obiekt, teraz w ekwipunku
+    for _, o in ipairs(p.cell:getAll(types.Weapon)) do if o.contentFile and o.count == 1 and (pick == nil or o.id < pick.id) then pick = o end end
+    if pick then was = { id = pick.id, pos = pick.position, file = pick.contentFile } pick:activateBy(p) end
+    stage = 7
+  elseif stage == 7 and t > 8.5 then
+    if pick then
+      local inv = types.Actor.inventory(p):find(pick.recordId)
+      out('o_picked', { valid = pick:isValid(), cnt = pick.count, id = pick.id == was.id, file = pick.contentFile == was.file, pos = (pick.position - was.pos):length() < 0.5,
+        same = inv == pick, rec = pick.recordId, cell = tostring(pick.cell) })
+    else out('o_picked', { none = true }) end
     print('RLF_LUA DONE') core.quit() stage = 9
   end
 end }, eventHandlers = {

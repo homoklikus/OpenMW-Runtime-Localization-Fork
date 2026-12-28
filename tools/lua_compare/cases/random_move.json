@@ -1,0 +1,10 @@
+{
+ "name": "random_move",
+ "description": "Losowy ruch gracza: start w celu losowych drzwi, losowy kierunek, bieg/skradanie/skok/skręt/bok i atrybuty; położenie, prędkość, podłoże i zdrowie co sekundę przez 4 s. Dane gry (--real-cfg, --scenario), raport: tools/random_report.py.",
+ "probe": "random_move_global.lua",
+ "probe_player": "random_move_player.lua",
+ "probe_vars": {"SCENARIO": 1, "COUNT": 30},
+ "builtin": true,
+ "timeout": 1500,
+ "log_absent": ["Can't start", "SCRIPT ERROR"]
+}

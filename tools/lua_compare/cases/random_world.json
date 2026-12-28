@@ -1,0 +1,10 @@
+{
+ "name": "random_world",
+ "description": "Losowe komórki świata po uruchomieniu ich skryptów i losowe aktywacje (drzwi, pojemniki, książki, przedmioty, aktywatory, NPC): stan obiektów, okna, zabrane rzeczy, grzywna, komórka gracza. Dane gry (--real-cfg, --scenario), raport: tools/random_report.py.",
+ "probe": "random_world_global.lua",
+ "probe_player": "random_world_player.lua",
+ "probe_vars": {"SCENARIO": 1, "COUNT": 30},
+ "builtin": true,
+ "timeout": 1500,
+ "log_absent": ["Can't start", "SCRIPT ERROR"]
+}

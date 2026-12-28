@@ -214,6 +214,20 @@ func _run() -> void:
 	check(absf(env.env.fog_depth_begin - fd * 0.25) < 0.5, "wnętrze: mgła z gęstości komórki")
 	env.set_interior({})
 	check(not env.interior and env.sun.visible and env.sun.shadow_enabled, "powrót na zewnątrz (z cieniami)")
+	# regiony: ChangeWeather dla innego regionu zostaje do najbliższej zmiany pogody; teleport – od razu, przejście pieszo – stopniowo
+	env.forced_weather = ""
+	env.regions["reg_a"] = {"weather": {"ash": 100}}
+	env.regions["reg_b"] = {"weather": {"ash": 100}}
+	env.set_region("reg_a", true)
+	check(env.weather == "ash" and env.wm.current == env.wm.idx("ash") and not env.wm.in_transition(), "teleport do regionu burz: burza od razu")
+	main.script_host.change_weather("reg_b", 0)
+	env.set_region("reg_b", true)
+	check(env.weather == "clear" and env.wm.current == env.wm.idx("clear") and not env.is_in_storm(), "teleport: pogoda z ChangeWeather bez przejścia")
+	env.set_region("reg_a")
+	check(env.wm.in_transition(), "przejście pieszo: stopniowa zmiana")
+	env.set_region("reg_b", true)
+	env.advance_hours_for_test(30.0) if env.has_method("advance_hours_for_test") else env.advance(30.0)
+	check(env.weather == "ash", "po zmianie pogody regionu ustawienie skryptu wygasa (%s)" % env.weather)
 	main.queue_free()
 	await _frames(2)
 	report["checks"] = checks

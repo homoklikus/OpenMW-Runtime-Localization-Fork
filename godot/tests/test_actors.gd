@@ -99,6 +99,9 @@ func _initialize() -> void:
 		var shield_att := gn.filter(func(n): return n is BoneAttachment3D and n.bone_name == "Shield Bone")
 		check(shield_att.size() == 1, "tarcza na kości Shield Bone")
 		var eq: Dictionary = builder.actors.equipment.auto_equip(builder.actors.record("npc", "synth_guard"))
+		var rings: Dictionary = builder.actors.equipment.auto_equip(builder.actors.record("npc", "synth_guard"), [{"id": "synth_plain_ring", "count": 2}])
+		var one: Dictionary = builder.actors.equipment.auto_equip(builder.actors.record("npc", "synth_guard"), [{"id": "synth_plain_ring", "count": 1}])
+		check(rings.size() == 2 and one.size() == 1, "dwa takie same pierścienie – na obu dłoniach (%s / %s)" % [rings.keys(), one.keys()])
 		check(eq.has(8) and eq[8].id == "synth_shirt_fine", "najcenniejsza koszula w slocie (%s)" % [eq.get(8, {}).get("id", "")])
 		check(eq.has(16) and eq[16].id == "synth_sword", "miecz w prawej ręce (slot)")
 		# etap 3: hełm z listy poziomowanej (MWInventory), pochodnia po zmroku zamiast tarczy

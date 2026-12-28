@@ -711,7 +711,7 @@ Vector2 MWActorAI::speeds(MWActorBody *n, const Ref<MWActorRt> &r, const Diction
     for (int i = 0; i < 4; ++i)
         part[i] = &v[i];
     const bool wolf = bool(a.get(N().werewolf, false));
-    if (r->sp_ok && !wolf && r->sp_run == n->want_run && UtilityFunctions::is_same(r->sp_fx, fx)) {
+    if (r->sp_ok && !wolf && r->sp_run == n->want_run && r->sp_sneak == n->want_sneak && UtilityFunctions::is_same(r->sp_fx, fx)) {
         bool same = true;
         for (int i = 0; same && i < 4; ++i)
             same = *part[i] == r->sp_key[i];
@@ -721,6 +721,7 @@ Vector2 MWActorAI::speeds(MWActorBody *n, const Ref<MWActorRt> &r, const Diction
         }
     }
     r->sp_run = n->want_run;
+    r->sp_sneak = n->want_sneak;
     r->sp_value = ai->call("speeds", n);
     r->sp_swim = n->swim_speed;
     r->sp_fx = fx;
@@ -1379,7 +1380,7 @@ String MWActorAI::move_dir(const Vector2 &mv) {
 double MWActorAI::intended_speed(MWActorBody *n) {
     ERR_FAIL_NULL_V(n, 0.0);
     const Vector2 mi = n->move_input;
-    return (n->levitate ? n->levitate_speed : (n->swimming ? n->swim_speed : (n->want_run ? n->run_speed : n->walk_speed)))
+    return (n->levitate ? n->levitate_speed : (n->swimming ? n->swim_speed : (n->want_run && !n->want_sneak ? n->run_speed : n->walk_speed)))
         * MIN(double(mi.length()), 1.0) * (Math::abs(mi.x) > Math::abs(mi.y) * 2.0 ? 0.75 : 1.0);
 }
 
@@ -1409,9 +1410,10 @@ void MWActorAI::animate(MWActorBody *n, const Ref<MWActorRt> &r) {
     if (moving) {
         // CharacterController: w wodzie swimwalk/swimrun (bez grupy – nazwa bez „swim”), bieg → chód bez grupy; w locie bez biegu
         const bool flies = n->can_fly || n->no_gravity;
-        const bool runs = n->want_run && !(flies && !swim);
+        const bool sneaks = n->want_sneak && !flies && !swim;
+        const bool runs = n->want_run && !sneaks && !(flies && !swim);
         const String dir = move_dir(mi);
-        const String cand[3] = { String(swim ? (n->want_run ? "swimrun" : "swimwalk") : (runs ? "run" : "walk")) + dir,
+        const String cand[3] = { String(swim ? (n->want_run ? "swimrun" : "swimwalk") : (sneaks ? "sneak" : (runs ? "run" : "walk"))) + dir,
             String(swim ? (n->want_run ? "run" : "walk") : (runs ? "run" : "walk")) + dir, String("walk") + dir };
         int k = 0;
         while (k < 2 && !ap->has_animation(cand[k]))
@@ -1433,6 +1435,8 @@ void MWActorAI::animate(MWActorBody *n, const Ref<MWActorRt> &r) {
             speed = CLAMP(hv / as, 0.05, 10.0); // CharacterController::update: najwyżej 10×
     } else if (swim && ap->has_animation("idleswim"))
         want = "idleswim"; // CharState_IdleSwim zastępuje bezczynność w wodzie
+    else if (n->want_sneak && !swim && !n->no_gravity && ap->has_animation("idlesneak"))
+        want = "idlesneak";
     else if (!r->idle_anim.is_empty())
         want = r->idle_anim;
     else

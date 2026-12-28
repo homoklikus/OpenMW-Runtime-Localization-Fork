@@ -29,14 +29,12 @@ func _trace_actors(dt: float) -> void:
 				if k != "node" and not (a[k] is Object):
 					info[k] = str(a[k]).left(700)
 			var hits := []
-			if n is CharacterBody3D:
-				for i in n.get_slide_collision_count():
-					var k: KinematicCollision3D = n.get_slide_collision(i)
-					var o := k.get_collider() as Node3D
-					hits.append("%s@%s n=%s" % [o.get_path() if o != null else "-", MWCoords.godot_to_mw(k.get_position()).round(), k.get_normal().snappedf(0.01)])
+			if n is MWActorBody:
+				for k in n.get_contacts():
+					hits.append("%s n=%s%s" % [(k[0] as Node).get_path(), (k[1] as Vector3).snappedf(0.01), " floor" if k[2] else ""])
 			info["zderzenia"] = hits
 			print("MWTRACE %s %s v=%s podłoże=%s wejście=%s %s" % [n.get_meta("mw_base"), main.ai.mw_pos(n), n.get("velocity"),
-				n.is_on_floor() if n is CharacterBody3D else "-", n.get("move_input"), info])
+				n.on_floor() if n is MWActorBody else "-", n.get("move_input"), info])
 
 func _diagnose(dt: float) -> void:
 	var hp := float(main.player_stats().get("health", 0.0))
@@ -47,7 +45,7 @@ func _diagnose(dt: float) -> void:
 				if main.ai.in_combat_with(n, "player"):
 					foes.append("%s %d" % [n.get_meta("mw_base", ""), int(main.ai.mw_pos(n).distance_to(main.ai.mw_pos(main.player)))])
 		print("MWHEALTH %.1f → %.1f poz=%s prędkość=%s podłoże=%s pływa=%s walczą=%s" % [_last_health, hp, MWCoords.godot_to_mw(main.player.global_position),
-			main.player.velocity, main.player.is_on_floor(), main.player.swimming, foes])
+			main.player.velocity, main.player.on_floor(), main.player.swimming, foes])
 	_last_health = hp
 	if not get_tree().paused:
 		_paused_for = 0.0

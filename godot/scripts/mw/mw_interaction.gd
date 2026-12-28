@@ -15,6 +15,7 @@ var db
 var state
 var records          # MWActorVisual (record(file, id))
 var inventory        # MWInventory
+var lua_host = null              # MWLuaHost: tożsamość podniesionego przedmiotu
 var main_scripts = null          # MWScripts (etap 9: skrypty przedmiotów w ekwipunku)
 var crime = null     # MWCrime (etap 8): kradzież przy podnoszeniu i wyjmowaniu z cudzych pojemników
 var loc = null       # tłumaczenia nazw (opcjonalnie)
@@ -185,12 +186,24 @@ func hint(node: Node) -> String:
 func _player_items() -> Array:
 	return inventory.contents(PLAYER, {})
 
-## Złoto jak w OpenMW: gold_005 itd. trafia do inwentarza jako gold_001 × wartość.
+## ContainerStore::addImp: złoto każdego nominału to w ekwipunku gold_001, bez przeliczania – liczba monet leży w referencji
+## (NAM9), a rekord wybiera tylko wygląd stosu.
 static func normalize_gold(id: String, count: int) -> Array:
 	var k := id.to_lower()
 	if GOLD.has(k):
-		return ["gold_001", count * int(GOLD[k])]
+		return ["gold_001", count]
 	return [k, count]
+
+## Miscellaneous::getValue × liczba dla złota: pojedyncza sztuka nominału ma wartość z rekordu, stos – jeden za monetę.
+static func gold_amount(id: String, count: int) -> int:
+	return int(GOLD[id.to_lower()]) if count == 1 else count
+
+## Miscellaneous::copyToCell → createGold: złoto kładzione w świecie dostaje rekord według liczby monet.
+static func gold_pile(amount: int) -> String:
+	for v in [100, 25, 10, 5]:
+		if amount >= v:
+			return "gold_%03d" % v
+	return "gold_001"
 
 ## Migawka referencji przed zmianą stanu (zmiana w GameState przebudowuje węzeł – stary zostaje zwolniony).
 func snapshot(node: Node) -> Dictionary:
@@ -264,6 +277,8 @@ static func _join(parts: Array) -> String:
 ## Podniesienie przedmiotu ze świata do inwentarza gracza (ActionTake).
 func take_ref(c: Dictionary) -> Dictionary:
 	var n := int(c.count)
+	if GOLD.has(String(c.base).to_lower()):
+		n = gold_amount(String(c.base), n)               # ActionTake: liczba × getValue (pojedyncze gold_005 – 5 monet)
 	var g := normalize_gold(String(c.base), n)
 	if String(g[0]) == String(c.base).to_lower():
 		# dusza (XSOL, „id@stworzenie”) i stan (INTV, „id#c:N”) – z danych albo zmienione w grze (Lua: setSoul,
@@ -275,11 +290,13 @@ func take_ref(c: Dictionary) -> Dictionary:
 		if ov.has("health"):
 			ex["health"] = ov.health
 		g[0] = inventory.ref_stack_id(g[0], ex)
-	inventory.add(PLAYER, {}, g[0], g[1])
+	var tok: String = lua_host._alias(String(c.sid)) if lua_host != null and lua_host.enabled else ""
+	if inventory.add(PLAYER, {}, g[0], g[1], true, tok) and tok != "":
+		lua_host.item_picked_up(tok, PLAYER)
 	if main_scripts != null:
 		main_scripts.item_to_player(String(c.sid), g[0])     # zmienne skryptu przedmiotu idą z nim
 	if crime != null:
-		crime.item_taken(c.extra, g[0], g[1])
+		crime.item_taken(c.extra, g[0], int(g[1]))
 	if String(c.sid).begins_with("dyn#"):
 		state.remove_dynamic(c.sid)
 	else:

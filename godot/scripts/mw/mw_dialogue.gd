@@ -335,19 +335,20 @@ func derived_disposition(a: Dictionary, clamp := true) -> int:
 	elif not nf.is_empty():
 		var first := true
 		for f in _sorted_keys(pf):
+			var is_first := first                 # playerFactionIt == begin() – także gdy pierwsza frakcja gracza wydalona
+			first = false
 			if expelled(f):
 				continue
 			var r := faction_reaction(nf, f)
-			if first or r < reaction:
+			if is_first or r < reaction:
 				reaction = float(r)
 				rank = int(pf[f].get("rank", 0))
-			first = false
 	x += (float(_gmst("fDispFactionRankMult", 0.5)) * rank + float(_gmst("fDispFactionRankBase", 1.0))) \
 		* float(_gmst("fDispFactionMod", 3.0)) * reaction
 	x -= float(_gmst("fDispCrimeMod", 0.0)) * float(st.get("bounty", 0))
-	if bool(st.get("common_disease", false)) or bool(st.get("blight_disease", false)):
+	if player_has_spell_type(3) or player_has_spell_type(2):          # hasCommonDisease / hasBlightDisease
 		x += float(_gmst("fDispDiseaseMod", -10.0))
-	if bool(st.get("weapon_drawn", false)):
+	if bool(main.get("weapon_drawn")):                                # DrawState::Weapon
 		x += float(_gmst("fDispWeaponDrawn", -5.0))
 	x += charm_of(a)                         # getDerivedDisposition: + Urok (Charm)
 	if clamp:
@@ -466,8 +467,9 @@ func _test_select(c: Dictionary, a: Dictionary) -> bool:
 	var f := String(c.get("func", ""))
 	if f == "choice" and choice == -1:
 		return false
-	if f == "weather" and not main.interior.is_empty():
-		return false
+	if f == "weather" and not main.interior.is_empty() \
+			and not bool(main.db.get_cell("int:" + String(main.interior).to_lower()).get("behave_like_exterior", false)):
+		return false                                # wnętrza poza quasi-zewnętrznymi (isCellQuasiExterior)
 	if f in T_INTEGER:
 		return compare(c, float(_select_int(c, a)))
 	if f in T_NUMERIC:
@@ -509,7 +511,10 @@ func _select_numeric(c: Dictionary, a: Dictionary) -> bool:
 		"pcmagicka", "pcfatigue", "pchealth":
 			return compare(c, float(st.get(String(c.func).substr(2), 0.0)))
 		"health_percent":
-			return compare(c, 100.0)
+			var hf := _speaker(a)
+			if hf.is_empty():
+				return compare(c, 100.0)
+			return compare(c, float(int(main.combat.health(hf) / maxf(main.combat.max_health(hf), 1e-6) * 100.0)))
 	return true
 
 func _select_int(c: Dictionary, a: Dictionary) -> int:
@@ -526,13 +531,25 @@ func _select_int(c: Dictionary, a: Dictionary) -> int:
 		"dead": return int(_ds().deaths.get(name, 0))
 		"choice": return choice
 		"fight", "hello", "alarm", "flee": return ai_setting(a, f)
-		"friendhit": return _partial(f, 0)
+		"friendhit": return mini(int(_astate(a).get("friendly_hits", 0)), 4)
 		"pclevel": return int(st.get("level", 1))
 		"pcgender": return 1 if bool(st.get("female", false)) else 0
-		"pcclothingmodifier": return _partial(f, 0)
+		"pcclothingmodifier":
+			# wartość rekordów w slotach 0–15 (bez rąk i amunicji)
+			var worth := 0
+			var eq: Dictionary = main.player_stats().get("equipment", {}) if main.player_stats().get("equipment") is Dictionary else {}
+			for s in eq:
+				if int(s) <= 15:
+					var v = eq[s]
+					var iid := String(v.get("id", "") if v is Dictionary else v)
+					var it: Dictionary = main.interaction.inventory.item(iid)
+					worth += int((it.get("rec", {}) as Dictionary).get("value", 0)) if not it.is_empty() else 0
+			return worth
 		"pccrimelevel": return int(st.get("bounty", 0))
 		"rankrequirement": return _rank_requirement(a)
-		"level": return int(a.rec.get("level", 1))
+		"level":
+			var lf := _speaker(a)
+			return int(main.scripts.stats().get_level(lf)) if not lf.is_empty() else int(a.rec.get("level", 1))
 		"pcreputation": return int(st.get("reputation", 0))
 		"weather": return maxi(0, WEATHERS.find(String(main.envr.weather).to_lower()))
 		"reputation": return reputation_of(a) if a.npc else 0
@@ -577,12 +594,12 @@ func _select_bool(c: Dictionary, a: Dictionary) -> bool:
 		"notfaction": return faction_of(a) != id
 		"notclass": return not a.npc or String(a.rec.get("class", "")).to_lower() != id
 		"notrace": return not a.npc or String(a.rec.get("race", "")).to_lower() != id
-		"notcell": return not _cell_name().to_lower().begins_with(id)
+		"notcell": return not _actor_cell_name(a).to_lower().begins_with(id)
 		"samesex": return a.npc and bool(st.get("female", false)) == bool(a.rec.get("female", false))
 		"samerace": return a.npc and String(a.rec.get("race", "")).to_lower() == String(st.get("race", "")).to_lower()
 		"samefaction": return in_faction(faction_of(a))
-		"pccommondisease": return bool(st.get("common_disease", false))
-		"pcblightdisease": return bool(st.get("blight_disease", false))
+		"pccommondisease": return player_has_spell_type(3)
+		"pcblightdisease": return player_has_spell_type(2)
 		"pccorprus": return float(_fx(st).get(str(FX_CORPRUS), 0.0)) != 0.0
 		"pcexpelled":
 			var nf := faction_of(a)
@@ -607,6 +624,29 @@ func _select_bool(c: Dictionary, a: Dictionary) -> bool:
 func _astate(a: Dictionary) -> Dictionary:
 	var acts = main.state.get("actors") if main != null else null
 	return acts.get(String(a.get("sid", "")), {}) if acts is Dictionary else {}
+
+## Mówca jako uczestnik walki (statystyki bieżące, nie z rekordu).
+func _speaker(a: Dictionary) -> Dictionary:
+	var n = a.get("node")
+	if main == null or main.get("combat") == null or main.combat == null or not (n is Node) or not is_instance_valid(n):
+		return {}
+	return main.combat.fighter_of(n)
+
+## CreatureStats::hasCommonDisease (3) / hasBlightDisease (2): czar tego typu na liście czarów gracza.
+func player_has_spell_type(type: int) -> bool:
+	for s in _pst().get("spells", []):
+		if int(records.record("spell", String(s).to_lower()).get("spell_type", 0)) == type:
+			return true
+	return false
+
+## World::getCellName komórki mówcy (nie gracza).
+func _actor_cell_name(a: Dictionary) -> String:
+	var n = a.get("node")
+	if not main.interior.is_empty() or not (n is Node3D) or not is_instance_valid(n) or not (n as Node3D).is_inside_tree():
+		return _cell_name()
+	var c: Dictionary = main.db.get_cell(main.db.exterior_key(MWCoords.cell_of((n as Node3D).global_position)))
+	var cn := String(c.get("name", ""))
+	return cn if not cn.is_empty() else String(c.get("region", ""))
 
 func _partial(f: String, v: int) -> int:
 	partial[f] = int(partial.get(f, 0)) + 1

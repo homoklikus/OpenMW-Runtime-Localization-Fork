@@ -242,7 +242,24 @@ z `openmw.menu`, własne efekty magiczne z `openmw.content`, komórki poza scen�
 * Okno diagnostyczne F10 i panel shaderów F2.
 
 Otwarte: port z Lua jest nadal 1,5–2,0 raza wolniejszy od OpenMW 0.52; biblioteki natywne tylko dla Linuksa.
-Następny krok według decyzji użytkownika: remaster (renderer Enhanced).
+
+## 1g. Losowe porównania z OpenMW 0.52 (`POROWNANIA.md`, „Losowe sytuacje”) – **zrobione** (2026-12-27)
+
+Losowa postać, zadania, rozmowy, czary, komórki, aktywacje i ruch w obu silnikach; różnice poprawione na bieżąco.
+Największe zmiany: przeniesiony `MovementSolver`/`Stepper`, kolizja modeli `NC`, zamykanie rozmowy przez Lua, złoto w stosach,
+upadki NPC, pogoda po teleporcie. Wynik ruchu: rozbieżne tory 30 z 40 → 3 z 40 (te same sytuacje). Pozostałe rozbieżności to
+zaczepienia o krawędzie (inny silnik kolizji: Jolt, w OpenMW Bullet), NPC stojący na drodze i trafienia przypadku.
+
+## 2a. Remaster obok wersji Classic (decyzja użytkownika z 2026-12-27) – **nie rozpoczęty**
+
+* **Dwie wersje do wyboru przez gracza**: Classic (stan obecny, zgodny z OpenMW 0.52) i Remaster. Wybór będzie w launcherze
+  i w profilu gry; do czasu powstania remastera launcher nie pokazuje takiej kontrolki.
+* **Classic zostaje niezależny**: remaster nie zmienia jego renderera, shaderów, interfejsu, zasobów ani domyślnych
+  ustawień. Testy i porównania z OpenMW dotyczą Classic i muszą przechodzić bez zmian po każdym kroku remastera.
+* **Wspólne pozostaje** to, czego nie widać: dane gry, symulacja (AI, walka, magia, skrypty, Lua) i zapisy – ten sam zapis
+  otwiera się w obu wersjach.
+* **Osobno powstaje** renderer Enhanced, materiały, zasoby i ewentualny nowy interfejs: w osobnych plikach i osobnym
+  katalogu danych, z możliwością usunięcia bez wpływu na Classic.
 
 Zostaje poza remasterem (każde według potrzeb): wczytywanie z wyprzedzeniem celów szybkiej podróży, chowanie broni i
 tarczy na plecach, obrót w kierunku ruchu, kolory okien, żyroskop, automatyczna ekspozycja shaderów `.omwfx`.

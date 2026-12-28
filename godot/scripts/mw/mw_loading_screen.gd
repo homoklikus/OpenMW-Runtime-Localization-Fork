@@ -188,6 +188,8 @@ func loading_on() -> void:
 				_scene_rect.texture = ImageTexture.create_from_image(img)
 	set_progress_range(1)
 	draw()
+	if not show_wallpaper and main != null and main.get("lua_host") != null:
+		main.lua_host.loading_screen_modes()
 
 ## Zasłonięcie sceny zamrożoną klatką do końca odsłaniania (main._begin_reveal) – także gdy ładowanie było tak
 ## szybkie, że ekranu nie narysowano (bez okienka z paskiem, jeśli nic nie trwało dłużej niż initialDelay).

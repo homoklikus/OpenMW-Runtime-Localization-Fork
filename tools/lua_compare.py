@@ -90,6 +90,11 @@ def _probe_dir(work: Path, case: dict) -> Path:
     if case.get("probe_load"):             # sonda LOAD (openmw.content)
         shutil.copy2(HERE / "probes" / case["probe_load"], d / "scripts" / "rlfprobe" / "load.lua")
         lines += "LOAD: scripts/rlfprobe/load.lua\n"
+    for f in (d / "scripts" / "rlfprobe").glob("*.lua") if case.get("probe_vars") else []:     # @NAZWA@ → wartość
+        t = f.read_text(encoding="utf-8")
+        for k, v in case["probe_vars"].items():
+            t = t.replace(f"@{k}@", str(v))
+        f.write_text(t, encoding="utf-8")
     (d / "rlfprobe.omwscripts").write_text(lines, encoding="utf-8")
     return d
 
@@ -217,6 +222,8 @@ def _wait(proc, log: Path, timeout: float, done_marker: str, display: int = 0, s
 
 
 def parse(text: str) -> dict:
+    # OpenMW dzieli wiersze dziennika dłuższe niż 4 KiB i wstawia w środek ponowny znacznik czasu
+    text = re.sub(r"(?<!\n)\[\d\d:\d\d:\d\d\.\d{3} \*\] ", "", text)
     res = {"actors": {}, "records": []}
     for line in text.splitlines():
         if "RLF_LUA " not in line or "RLF_LUA DONE" in line:
@@ -614,6 +621,8 @@ def main() -> int:
     ap.add_argument("--display", type=int, default=81)
     ap.add_argument("--timeout", type=float, default=150.0)
     ap.add_argument("--seed", type=int, help="ziarno losowania obu silników (OpenMW --random-seed, port --seed)")
+    ap.add_argument("--scenario", type=int, help="przypadki losowe: ziarno scenariusza (to samo w obu silnikach)")
+    ap.add_argument("--count", type=int, help="przypadki losowe: liczba sytuacji")
     ap.add_argument("--runs", type=int, default=1, help="> 1: powtórzenia z ziarnami 1…N i porównanie statystyczne")
     a = ap.parse_args()
     work = Path(a.work)
@@ -624,6 +633,10 @@ def main() -> int:
         case = _case(a.case)
         case["real"] = {"cfg": a.real_cfg, "cell": a.start}
         case["seed"] = a.seed
+        if a.scenario is not None:
+            case.setdefault("probe_vars", {})["SCENARIO"] = a.scenario
+        if a.count is not None:
+            case.setdefault("probe_vars", {})["COUNT"] = a.count
         timeout = max(a.timeout, float(case.get("timeout", 0)))
         if a.runs > 1:
             rep = run_stats(work, case, a, Path(a.port_data), timeout)

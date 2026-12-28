@@ -53,3 +53,64 @@ sprawdzamy liczbowo (np. `openmw_remiros_compare`, porównania rekordów).
   klatki i sprawdzeniem stanu po odczycie.
 * Przypadki Lua: `det_creature_motion`, `det_creature_fly`, `det_routes`, `npc_brawl`, `held_lights`, `inv_stacks`,
   `switches`, `alt_npc_ai`, `alt_save_load`, `alt_sound`, `det_ai052`. MWScript: `det_travel_start`.
+
+## Losowe sytuacje (2026-12-27)
+
+Dotychczasowe przypadki sprawdzały wybrane mechaniki. Losowe łączą je tak, jak gracz: ta sama sonda Lua losuje sytuacje
+własnym generatorem, więc OpenMW 0.52 i port dostają identyczny ciąg zdarzeń na danych gry.
+
+| Przypadek | Co losuje | Co porównuje |
+|---|---|---|
+| `random_state` | wnętrze ze spokojnymi NPC, poziom, atrybuty, umiejętności, gildie, zadania, grzywna, 2–6 przedmiotów, sześć rozmów, trzy czary | statystyki, udźwig, prędkości, działające czary i efekty, ekwipunek, postawa, wybrane powitanie |
+| `random_world` | komórka (wnętrze albo świat), sześć aktywacji | wszystkie obiekty komórki po uruchomieniu skryptów, okna, zabrane rzeczy, zawartość pojemników, grzywna, miejsce gracza |
+| `random_move` | start w celu losowych drzwi, kierunek, bieg, skradanie, skok, skręt, krok w bok, atrybuty | położenie, prędkość, podłoże, pływanie i zdrowie co sekundę przez 4 s |
+
+* Uruchomienie: `lua_compare.py omw|godot … --case random_state --scenario N --count M --seed S`; scenariusz ustala sytuacje,
+  ziarno – losowość silnika. OpenMW uruchamia się trzy razy z różnymi ziarnami.
+* `tools/random_report.py omw_a.json omw_b.json omw_c.json port.json` pokazuje tylko pola, które we wszystkich przebiegach
+  OpenMW są takie same, a w porcie inne. Reszta to losowość samego OpenMW.
+* W raporcie zostają trafienia przypadku: powitania z `Random100`, ekwipunek NPC z list losowych, udane i nieudane
+  zjedzenie składnika. Trzy przebiegi mogą mieć ten sam wynik rzutu, a port inny.
+
+### Różnice znalezione i poprawione
+
+| Obszar | Co było inaczej niż w OpenMW 0.52 |
+|---|---|
+| ruch | własny poślizg i stopień zamiast `MovementSolver`/`Stepper`; teraz przeniesiony cały algorytm (`gdextension/src/actor_body.cpp`): stopnie, szczeliny, `unstuck`, `traceDown`, bryła w osiach świata |
+| ruch | skok nie zachowywał rozpędu poziomego; skradający się mógł skakać; bieg ze skradaniem dawał prędkość biegu; skok w wodzie wynurzał |
+| ruch | trawa, liny i lampiony ze znacznikiem `NC` zatrzymywały aktorów, gdy scena była wypieczona przed obsługą znacznika (907 brył w danych użytkownika) |
+| ruch | gracz zagłębiony bokiem w ścianie po przejściu przez drzwi spadał przez podłogę |
+| obiekty | obiekt obracany skryptem albo prowadzony przez AI tracił skalę z danych |
+| złoto | stos `gold_025` o liczbie 25 dawał 625 monet; upuszczone złoto nie zmieniało wyglądu z liczbą |
+| okna | rozmowa zamknięta przez Lua w trakcie pytania zostawiała `MenuMode = 1`: strażnicy nie zaczynali rozmowy, łóżka nie działały; okna tworzenia postaci nie były trybami GUI |
+| rozmowy | warunki ubioru, trafień przyjaciela, chorób, zdrowia i poziomu rozmówcy, reakcji frakcji, pogody i komórki; kara za dobytą broń |
+| magia | Dispel, Lock/Open na aktorach, broń przywołana, Charm, Recall, stałe Fortify Health/Magicka/Fatigue, usuwanie efektu z Lua |
+| przedmioty | broń dwuręczna i tarcza razem, dwa jednakowe pierścienie, tożsamość podniesionego przedmiotu w Lua |
+| upadek | za duże obrażenia od upadku nie powalały gracza; NPC i stworzenia nie traciły zdrowia od upadku |
+| pogoda | teleport do innego regionu zostawiał poprzednią burzę (i jej wpływ na chód) na czas przejścia; `ChangeWeather` nigdy nie wygasał; komórka bez regionu zmieniała pogodę |
+| NPC | skradający się NPC: prędkość × `fSneakSpeedMultiplier` i animacje `sneak…`/`idlesneak`; udźwig 0 nie zeruje wzoru prędkości |
+
+### Znane różnice, które zostają
+
+* Przedmioty ze skryptem nigdy nie łączą się w stos. Okna portu pokazują je osobno, ale Lua widzi je jako jeden obiekt
+  z liczbą sztuk (w OpenMW – osobne obiekty).
+* Bryły zderza Jolt, nie Bullet: przy zaczepieniu o krawędź albo szczelinę tor ruchu potrafi się rozejść o kilkadziesiąt jednostek.
+* Zdarzenie okna „Loading” w środku gry pojawia się w OpenMW, gdy silnik czeka na siatkę nawigacji – w innych chwilach niż w porcie.
+
+### Wyniki końcowe
+
+Dane gry użytkownika, OpenMW 0.52 trzy razy, port raz; po 40 sytuacji na scenariusz.
+
+| Przypadek | Wynik |
+|---|---|
+| `random_state` 6 | 10838 zgodnych, 15 różnych: wynik rzutu przy zjedzeniu składnika, wzór prędkości przy udźwigu 0 (poprawiony), efekt czaru w zatrzymanym świecie |
+| `random_state` 7 | 3824 zgodne, 1 różna: broń przywołana u NPC w zatrzymanym świecie (3 sytuacje pominięte – próba nie kończy się też w OpenMW) |
+| `random_world` 5 | 4628 zgodnych, 6 różnych: długość kwestii mówionej (OpenMW bez dźwięku kończy ją od razu) i zdarzenie „Loading” |
+| `random_world` 6 | 3840 zgodnych, 15 różnych: złoto o nominale > 1 jako jedna sztuka (poprawione po tym przebiegu), stosy przedmiotów ze skryptem, „Loading” |
+| `random_move` 1 | rozbieżne 30 z 40 przed zmianami, 3 z 40 po (jeden z późniejszych przebiegów, z inną pogodą: 7) |
+| `random_move` 2 | 17 z 40 → 5 z 40 |
+| `random_move` 3 | 10 z 40 → 6 z 40 |
+
+`random_move`: tor „rozbieżny” to różnica ponad 25 j. po którejś sekundzie, większa niż rozrzut samego OpenMW. Trasy NPC (`det_routes`):
+czas przejazdów bliżej OpenMW niż przed zmianą, pojedyncze przejazdy kończą się inaczej (4 z 14 miejsc). Prędkości stworzeń
+(`det_creature_motion`): 1 ze 139 ponad 3 % od OpenMW (wcześniej 3). Wydajność w Balmorze, Firewatch i Narsis bez zmian.

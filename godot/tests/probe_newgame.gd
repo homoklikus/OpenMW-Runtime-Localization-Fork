@@ -98,8 +98,8 @@ func walk_to(dest: Vector3, radius: float) -> bool:
 		path.pop_front()
 	if OS.has_environment("MWDBG_PATH") and int(t * 10) % 30 == 0 and main.player is CharacterBody3D:
 		var cols := []
-		for i in main.player.get_slide_collision_count():
-			var c = main.player.get_slide_collision(i).get_collider()
+		for k in main.player.get_contacts():
+			var c = k[0]
 			var nm := ""
 			var n: Node = c as Node
 			while n != null and nm.length() < 200:

@@ -1,0 +1,10 @@
+{
+ "name": "random_state",
+ "description": "Losowe sytuacje na danych gry (--real-cfg, --scenario): komórka, statystyki, frakcje, zadania, grzywna, przedmioty, czary, mikstury, rozmówcy. Raport: tools/random_report.py (dwa przebiegi OpenMW odsiewają wartości losowane przez silnik).",
+ "probe": "random_state_global.lua",
+ "probe_player": "random_state_player.lua",
+ "probe_vars": {"SCENARIO": 1, "COUNT": 30},
+ "builtin": true,
+ "timeout": 1500,
+ "log_absent": ["Can't start", "SCRIPT ERROR"]
+}

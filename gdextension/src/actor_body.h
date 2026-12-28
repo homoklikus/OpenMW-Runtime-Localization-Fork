@@ -3,10 +3,14 @@
 // lądowania. Reguły: apps/openmw/mwphysics (movementsolver.cpp, stepper.cpp, mtphysics.cpp) – opisy przy funkcjach.
 #pragma once
 #include <godot_cpp/classes/character_body3d.hpp>
+#include <godot_cpp/classes/physics_server3d.hpp>
+#include <godot_cpp/classes/physics_test_motion_parameters3d.hpp>
+#include <godot_cpp/classes/physics_test_motion_result3d.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 
 #include <cmath>
 #include <limits>
+#include <vector>
 
 namespace mwgodot {
 
@@ -51,6 +55,8 @@ public:
     bool want_run = false, want_jump = false, want_sneak = false, jumping = false;
     godot::Dictionary move_flags;
     godot::Vector3 step_velocity;
+    bool rotating_box = false; // kształt obraca się z aktorem (niekwadratowa podstawa albo ustawienie); inaczej osie świata
+    godot::Vector3 inertia; // MovementSolver mInertia (m/s): rozpęd skoku i spadanie
     bool controlled = false; // kontroler (gracz) – _control(delta) skryptu przed krokiem
     static godot::Vector3 s_storm; // kierunek wiatru × fStromWalkMult
 
@@ -60,9 +66,14 @@ public:
     double move_mult() const;
     godot::Basis look_basis() const;
     bool can_move_by_z() const { return swimming || no_gravity || levitate || fly; }
-    void adjust_position();
-    bool on_ground();
+    void adjust_position(bool force = false);
+    // isOnGround (świat, także stromy stok); on_floor – także na głowie innego aktora
+    bool on_ground() const { return ground; }
+    bool on_floor() const { return ground || on_actor; }
+    bool on_slope() const { return slope; }
     void slide();
+    // zderzenia ostatniego kroku: [obiekt, normalna, podłoże] – GetCollidingPC, GetStandingPC
+    godot::Array get_contacts() const;
     static void set_storm(const godot::Vector3 &v) { s_storm = v; }
     static godot::Vector3 get_storm() { return s_storm; }
 
@@ -79,7 +90,7 @@ public:
     MWP(bool, no_gravity) MWP(bool, anim_free) MWP(double, ai_pitch) MWP(bool, inert) MWP(double, terrain_height)
     MWP(bool, position_adjusted) MWP(godot::Vector3, pre_adjust_mw) MWP(int, adjust_frame) MWP(int, adjust_wait) MWP(double, step_height)
     MWP(godot::Vector2, move_input) MWP(bool, want_run) MWP(bool, want_jump) MWP(bool, want_sneak) MWP(bool, jumping)
-    MWP(godot::Dictionary, move_flags) MWP(godot::Vector3, step_velocity) MWP(bool, controlled)
+    MWP(godot::Dictionary, move_flags) MWP(godot::Vector3, step_velocity) MWP(bool, controlled) MWP(bool, rotating_box) MWP(godot::Vector3, inertia)
 #undef MWP
 
 protected:
@@ -87,13 +98,42 @@ protected:
 
 private:
     static constexpr int REST_EVERY = 8;
-    bool on_actor = false;
-    godot::Vector3 rest_pos{ real_t(INFINITY), real_t(INFINITY), real_t(INFINITY) }, rest_vel;
+    struct Trace {
+        double fraction = 1.0;
+        godot::Vector3 end, normal{ 0, 1, 0 };
+        double hit_y = 0.0; // najwyższy punkt styku (y)
+        bool hit = false, actor = false, water = false;
+        uint64_t collider = 0;
+    };
+    struct Contact {
+        uint64_t collider;
+        godot::Vector3 normal;
+        bool standing;
+    };
+    bool ground = true, slope = false, on_actor = false;
+    int stuck_frames = 0;
+    godot::Vector3 last_stuck;
+    std::vector<Contact> contacts;
+    godot::Vector3 last_vel; // prędkość ustawiona przez krok; inna na wejściu – zmieniona z zewnątrz (teleport)
+    godot::Vector3 last_end; // położenie po ostatnim kroku na lądzie
+    godot::Vector3 rest_pos{ real_t(INFINITY), real_t(INFINITY), real_t(INFINITY) };
     uint32_t rest_n = 0;
+    // jeden krok: kształt kolizji w osiach przemiatania
+    godot::Basis sweep_basis;
+    godot::Vector3 sweep_offset; // środek kształtu względem początku ciała po obrocie
+    double half_z = 0.0; // połowa wysokości kształtu
+    bool water_plane = false;
+    godot::Ref<godot::PhysicsTestMotionParameters3D> motion;
+    godot::Ref<godot::PhysicsTestMotionResult3D> result;
 
     void do_step(double delta);
     void corpse_step(double delta);
-    void try_step(const godot::Vector3 &start, const godot::Vector3 &motion);
+    void prepare_sweep();
+    Trace trace(const godot::Vector3 &from, const godot::Vector3 &to, bool no_actors = false);
+    godot::Vector3 trace_down(const godot::Vector3 &position, double max_height);
+    void unstuck(const godot::Vector3 &movement);
+    void solve(const godot::Vector3 &movement, bool flying, double time);
+    bool stair_step(godot::Vector3 &position, godot::Vector3 &velocity, double &remaining, bool on_ground, bool first);
     void land(double fall, bool sound, bool water);
     godot::Dictionary ray(const godot::Vector3 &from, const godot::Vector3 &to, const godot::TypedArray<godot::RID> &exclude) const;
 };

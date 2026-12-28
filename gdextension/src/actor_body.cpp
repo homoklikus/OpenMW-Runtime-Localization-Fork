@@ -1,11 +1,13 @@
-// Ruch z przesuwaniem na podstawie scene/3d/physics/character_body_3d.cpp (Godot 4.8, MIT,
-// Copyright (c) 2014-present Godot Engine contributors, (c) 2007-2014 Juan Linietsky, Ariel Manzur) – docs/LICENCJE.md.
+// Zderzenia i poślizg: przeniesiony MovementSolver i Stepper OpenMW 0.52 (apps/openmw/mwphysics, GPL-3.0) na zapytania
+// body_test_motion Godota – docs/LICENCJE.md.
 #include "actor_body.h"
 
 #include <godot_cpp/classes/engine.hpp>
-#include <godot_cpp/classes/kinematic_collision3d.hpp>
+#include <godot_cpp/classes/collision_shape3d.hpp>
 #include <godot_cpp/classes/physics_direct_space_state3d.hpp>
 #include <godot_cpp/classes/physics_ray_query_parameters3d.hpp>
+#include <godot_cpp/classes/physics_shape_query_parameters3d.hpp>
+#include <godot_cpp/classes/shape3d.hpp>
 #include <godot_cpp/classes/world3d.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
@@ -79,6 +81,8 @@ void MWActorBody::_bind_methods() {
     MWP(DICTIONARY, move_flags);
     MWP(VECTOR3, step_velocity);
     MWP(BOOL, controlled);
+    MWP(BOOL, rotating_box);
+    MWP(VECTOR3, inertia);
 #undef MWP
     ClassDB::bind_method(D_METHOD("step", "delta"), &MWActorBody::step);
     ClassDB::bind_method(D_METHOD("move_mult"), &MWActorBody::move_mult);
@@ -86,7 +90,10 @@ void MWActorBody::_bind_methods() {
     ClassDB::bind_method(D_METHOD("can_move_by_z"), &MWActorBody::can_move_by_z);
     ClassDB::bind_method(D_METHOD("slide"), &MWActorBody::slide);
     ClassDB::bind_method(D_METHOD("on_ground"), &MWActorBody::on_ground);
-    ClassDB::bind_method(D_METHOD("adjust_position"), &MWActorBody::adjust_position);
+    ClassDB::bind_method(D_METHOD("on_floor"), &MWActorBody::on_floor);
+    ClassDB::bind_method(D_METHOD("on_slope"), &MWActorBody::on_slope);
+    ClassDB::bind_method(D_METHOD("get_contacts"), &MWActorBody::get_contacts);
+    ClassDB::bind_method(D_METHOD("adjust_position", "force"), &MWActorBody::adjust_position, DEFVAL(false));
     ClassDB::bind_static_method("MWActorBody", D_METHOD("set_storm", "v"), &MWActorBody::set_storm);
     ClassDB::bind_static_method("MWActorBody", D_METHOD("get_storm"), &MWActorBody::get_storm);
     ADD_SIGNAL(MethodInfo("landed", PropertyInfo(Variant::FLOAT, "fall_height_mw")));
@@ -134,7 +141,7 @@ Dictionary MWActorBody::ray(const Vector3 &from, const Vector3 &to, const TypedA
 }
 
 // World::adjustPosition przy pierwszej aktualizacji aktora: z = max(z, teren) + 20 j., potem na podłoże (traceDown).
-void MWActorBody::adjust_position() {
+void MWActorBody::adjust_position(bool force) {
     position_adjusted = true;
     pre_adjust_mw = to_mw(get_global_position());
     adjust_frame = int(Engine::get_singleton()->get_process_frames());
@@ -143,29 +150,51 @@ void MWActorBody::adjust_position() {
     p.y = real_t(std::max(double(p.y), terrain_height) + 20.0 * u);
     set_global_position(p);
     const bool swims = p.y + height * swim_height_scale < water_level;
-    if (no_gravity || swims)
+    if (!force && (no_gravity || swims)) // gracz po przeniesieniu: zawsze na podłoże (Class::adjustPosition(…, true))
         return;
+    p.y = std::min(p.y, trace_down(p, 8192.0 * u).y);
+    set_global_position(p);
+    set_velocity(last_vel = Vector3());
+    inertia = Vector3();
+}
+
+// MovementSolver::traceDown: podłoże pod kształtem aktora (inni aktorzy pomijani); gdy kształt zaczepia o coś obok – pod
+// środkiem („broken door destinations in Morrowind.esm, where the spawn point intersects with other geometry”).
+Vector3 MWActorBody::trace_down(const Vector3 &position, double max_height) {
+    prepare_sweep();
+    water_plane = false;
+    const Vector3 down(0, real_t(-max_height), 0), up(0, real_t(1.0 / UNITS), 0);
+    const Trace t = trace(position + sweep_offset, position + sweep_offset + down, true);
+    ground = t.hit;
+    slope = false;
+    if (!t.hit)
+        return position;
+    const Vector3 feet = t.end - sweep_offset;
     TypedArray<RID> ex;
     ex.append(get_rid());
-    for (int i = 0; i < 8; ++i) { // tylko świat (inni aktorzy pomijani)
-        const Dictionary hit = ray(p, p - Vector3(0, real_t(8192.0 * u), 0), ex);
+    for (int i = 0; i < 16; ++i) {
+        const Dictionary hit = ray(position, position + down, ex);
         if (hit.is_empty())
-            return;
+            break;
         if (Object::cast_to<CharacterBody3D>(hit["collider"])) {
             ex.append(hit["rid"]);
             continue;
         }
-        p.y = std::min(p.y, Vector3(hit["position"]).y);
-        set_global_position(p);
-        set_velocity(Vector3());
-        return;
+        const Vector3 point = hit["position"];
+        if (point.distance_to(feet) > 35.0 / UNITS || t.normal.y <= std::cos(Math::deg_to_rad(46.0))) {
+            slope = Vector3(hit["normal"]).y <= std::cos(Math::deg_to_rad(46.0));
+            return point + up;
+        }
+        break;
     }
+    slope = t.normal.y <= std::cos(Math::deg_to_rad(46.0));
+    return feet + up;
 }
 
 void MWActorBody::step(double delta) {
     if (!std::isnan(anim_owed) && move_input != Vector2()) {
         // spłata drogi z animacji: najwyżej tyle, ile zostało (kilka kroków fizyki na klatkę obrazu)
-        const double v = (levitate ? levitate_speed : (swimming ? swim_speed : (want_run ? run_speed : walk_speed)))
+        const double v = (levitate ? levitate_speed : (swimming ? swim_speed : (want_run && !want_sneak ? run_speed : walk_speed)))
             * std::min(double(move_input.length()), 1.0) * (Math::abs(move_input.x) > Math::abs(move_input.y) * 2.0 ? 0.75 : 1.0);
         double way = v * anim_move_factor * delta;
         if (std::fabs(way) > std::fabs(anim_owed) && v * delta > 1e-6) {
@@ -177,38 +206,425 @@ void MWActorBody::step(double delta) {
     do_step(delta);
 }
 
-// MovementSolver: podłożem jest tylko świat – na głowie innego aktora isOnGround = false.
-bool MWActorBody::on_ground() {
-    if (!is_on_floor())
-        return false;
-    bool actor = false;
-    const int n = get_slide_collision_count();
-    for (int i = 0; i < n; ++i) {
-        const Ref<KinematicCollision3D> c = get_slide_collision(i);
-        if (c->get_normal().y > 0.69) {
-            if (!Object::cast_to<CharacterBody3D>(c->get_collider())) {
-                on_actor = false;
-                return true;
-            }
-            actor = true;
-        }
-    }
-    on_actor = actor || (on_actor && n == 0); // przyciąganie do podłoża – bez wpisu zderzenia
-    return !on_actor;
+Array MWActorBody::get_contacts() const {
+    Array out;
+    for (const Contact &c : contacts)
+        if (Object *o = ObjectDB::get_instance(c.collider))
+            out.append(Array::make(o, c.normal, c.standing));
+    return out;
 }
 
-// MovementSolver::move: w burzy prędkość × (1 + fStromWalkMult × cos kąta do kierunku wiatru).
+// Ruch z prędkością ustawioną z zewnątrz, jeden krok fizyki, bez grawitacji.
 void MWActorBody::slide() {
     const Vector3 v = get_velocity();
-    const double l = v.length();
-    if (s_storm == Vector3() || l <= 0.0) {
-        move_and_slide();
+    solve(v, true, get_physics_process_delta_time());
+    set_velocity(v);
+}
+
+// --- MovementSolver (OpenMW 0.52) ---------------------------------------------------------------------------------------
+// Stałe w metrach (mwphysics/constants.hpp, components/misc/constants.hpp).
+static constexpr double U = 1.0 / UNITS;
+static constexpr double STEP_DOWN = 62.0 * U, MIN_STEP = 10.0 * U, MIN_STEP2 = 20.0 * U, GROUND_OFFSET = 1.0 * U, MARGIN = 0.2 * U;
+static constexpr int MAX_ITERATIONS = 8;
+
+static inline bool walkable(const Vector3 &n) {
+    static const double cos_max = std::cos(Math::deg_to_rad(46.0)); // sMaxSlope
+    return n.y > cos_max;
+}
+static inline Vector3 project(const Vector3 &u, const Vector3 &v) { return v * u.dot(v); }
+static inline Vector3 reject(const Vector3 &d, const Vector3 &n) { return d - project(d, n); }
+
+void MWActorBody::prepare_sweep() {
+    if (motion.is_null()) {
+        motion.instantiate();
+        motion->set_margin(0.0001f);
+        motion->set_max_collisions(4);
+        result.instantiate();
+    }
+    // Actor (0.52): prostopadłościan w osiach świata (CollisionShapeType::Aabb), obracany tylko przy niekwadratowej podstawie
+    const Basis g = get_global_transform().basis;
+    const Vector3 s = g.get_scale();
+    sweep_basis = rotating_box ? g : Basis().scaled(s);
+    const bool sized = capsule_extents != Vector3();
+    const double h = sized ? capsule_extents.y * 2.0 : std::max(capsule_height, capsule_radius * 2.0);
+    half_z = h * 0.5 * s.y;
+    sweep_offset = sweep_basis.xform(std::isnan(capsule_center.x) ? Vector3(0, real_t(h * 0.5), 0) : capsule_center);
+}
+
+// ActorTracer::doTrace: przesunięcie środka kształtu z from do to.
+MWActorBody::Trace MWActorBody::trace(const Vector3 &from, const Vector3 &to, bool no_actors) {
+    Trace t;
+    t.end = to;
+    const Vector3 d = to - from;
+    motion->set_from(Transform3D(sweep_basis, from - sweep_offset));
+    motion->set_motion(d);
+    TypedArray<RID> skip;
+    Vector3 shift;
+    // ActorConvexCallback: zderzenie liczy się tylko wtedy, gdy ruch idzie w stronę przeszkody. Ciało, którego aktor dotyka bokiem
+    // (ściana, drugi aktor stojący za blisko), nie zatrzymuje: przemiatanie powtórzone.
+    for (int attempt = 0; attempt < 16; ++attempt) {
+        if (!PhysicsServer3D::get_singleton()->body_test_motion(get_rid(), motion, result))
+            break;
+        const double min_dot = -1e-3 * d.length();
+        const int n = result->get_collision_count();
+        int best = -1;
+        double best_dot = min_dot;
+        for (int i = 0; i < n; ++i) {
+            const double k = d.dot(result->get_collision_normal(i));
+            if (k < best_dot && !(no_actors && Object::cast_to<CharacterBody3D>(ObjectDB::get_instance(result->get_collider_id(i))))) {
+                best_dot = k;
+                best = i;
+            }
+        }
+        if (best >= 0) {
+            t.hit = true;
+            t.fraction = result->get_collision_safe_fraction();
+            t.normal = result->get_collision_normal(best);
+            t.collider = result->get_collider_id(best);
+            // Bullet podaje jeden punkt; przy płaskim styku to wierzchołek podporowy prostopadłościanu – najwyższy punkt styku.
+            // Najniższy sprawiał, że ściana sięgająca podłogi uchodziła za stopień (i np. kasował skok pod ścianą).
+            t.hit_y = result->get_collision_point(best).y;
+            for (int i = 0; i < n; ++i)
+                if (result->get_collision_normal(i).dot(t.normal) > 0.999)
+                    t.hit_y = std::max(t.hit_y, double(result->get_collision_point(i).y));
+            t.actor = Object::cast_to<CharacterBody3D>(ObjectDB::get_instance(t.collider)) != nullptr;
+            t.end = from + d * real_t(t.fraction);
+            break;
+        }
+        Vector3 nudge;
+        const int before = skip.size();
+        for (int i = 0; i < n; ++i) {
+            if (Object::cast_to<CharacterBody3D>(ObjectDB::get_instance(result->get_collider_id(i))))
+                skip.append(result->get_collider_rid(i));
+            else
+                nudge += result->get_collision_normal(i);
+        }
+        if (skip.size() > before)
+            motion->set_exclude_bodies(skip);
+        // geometria świata: to samo ciało może dalej zagrodzić drogę – start odsunięty w bok o zagłębienie i ułamek marginesu
+        Vector3 out = result->get_travel() - d * result->get_collision_safe_fraction(); // tyle wypchnęło samo body_test_motion
+        double depth = 0.0;
+        for (int i = 0; i < n; ++i)
+            depth = std::max(depth, double(result->get_collision_depth(i)));
+        out += nudge.normalized() * real_t(depth + 0.05 * U);
+        shift += out - d * (out.dot(d) / d.length_squared());
+        motion->set_from(Transform3D(sweep_basis, from + shift - sweep_offset));
+        if (attempt == 14 && d.y != 0.0 && Vector2(d.x, d.z).length() < Math::abs(d.y)) {
+            // zaklinowany między ścianami (cel drzwi w futrynie): podłoga i sufit pod węższym kształtem
+            motion->set_from(Transform3D(sweep_basis.scaled(Vector3(0.4f, 1.0f, 0.4f)), from - sweep_offset));
+        }
+    }
+    if (!skip.is_empty())
+        motion->set_exclude_bodies(TypedArray<RID>());
+    if (water_plane && d.y < 0.0) { // powierzchnia wody jako podłoże (CollisionType_Water)
+        const double bottom = from.y - half_z - water_level;
+        if (bottom >= -1e-4) {
+            const double f = std::max(0.0, bottom / -double(d.y));
+            if (f < t.fraction || (!t.hit && f <= 1.0)) {
+                t.hit = t.water = true;
+                t.actor = false;
+                t.fraction = f;
+                t.normal = Vector3(0, 1, 0);
+                t.collider = 0;
+                t.hit_y = water_level;
+                t.end = from + d * real_t(f);
+            }
+        }
+    }
+    return t;
+}
+
+// MovementSolver::unstuck: aktor wewnątrz geometrii jest wypychany; po 10 próbach w tym samym miejscu – nie.
+void MWActorBody::unstuck(const Vector3 &movement) {
+    if (movement == Vector3())
+        return;
+    const Vector3 pos = get_global_position();
+    if (stuck_frames >= 10) {
+        if (last_stuck.distance_to(pos) < 10.0 * U)
+            return;
+        stuck_frames = 0;
+    }
+    const CollisionShape3D *cs = Object::cast_to<CollisionShape3D>(get_node_or_null(NodePath("Capsule")));
+    if (cs == nullptr || cs->get_shape().is_null())
+        return;
+    Vector3 velocity = movement;
+    if (!ground || slope)
+        velocity += inertia;
+    Ref<PhysicsShapeQueryParameters3D> q;
+    q.instantiate();
+    q->set_shape(cs->get_shape());
+    q->set_collision_mask(get_collision_mask());
+    TypedArray<RID> ex;
+    ex.append(get_rid());
+    q->set_exclude(ex);
+    PhysicsDirectSpaceState3D *space = get_world_3d()->get_direct_space_state();
+    const Vector3 ref = pos + Vector3(0, real_t(half_z), 0);
+    struct Sum {
+        double distance = 0.0;
+        Vector3 sum, mx;
+        Vector3 good;
+    };
+    auto gather = [&](const Vector3 &offset) {
+        Sum s;
+        s.good = ref + (offset.length_squared() > 0.0 ? offset + offset.normalized() * real_t(MARGIN) : offset);
+        q->set_transform(Transform3D(sweep_basis, s.good));
+        const TypedArray<Vector3> p = space->collide_shape(q, 8);
+        for (int i = 0; i + 1 < p.size(); i += 2) {
+            const Vector3 delta = Vector3(p[i + 1]) - Vector3(p[i]); // od punktu na aktorze do punktu na przeszkodzie
+            const double depth = delta.length();
+            if (depth < 1e-5 || delta.dot(velocity) > 0.0)
+                continue;
+            s.sum += delta;
+            s.mx = s.mx.max(delta.abs());
+            s.distance = std::min(s.distance, -depth);
+        }
+        return s;
+    };
+    Sum a = gather(Vector3());
+    if (a.distance < -MARGIN) { // ContactCollectionCallback: inni aktorzy nie wypychają
+        q->set_transform(Transform3D(sweep_basis, ref));
+        const TypedArray<Dictionary> hits = space->intersect_shape(q, 16);
+        const int n = ex.size();
+        for (int i = 0; i < hits.size(); ++i) {
+            const Dictionary h = hits[i];
+            if (Object::cast_to<CharacterBody3D>(h["collider"]))
+                ex.append(h["rid"]);
+        }
+        if (ex.size() > n) {
+            q->set_exclude(ex);
+            a = gather(Vector3());
+        }
+    }
+    if (a.distance >= -MARGIN) { // dotyk w granicach marginesu
+        stuck_frames = 0;
         return;
     }
-    const real_t k = real_t(1.0 + s_storm.dot(v / real_t(l)));
-    set_velocity(v * k);
-    move_and_slide();
-    set_velocity(get_velocity() / k);
+    ++stuck_frames;
+    last_stuck = pos;
+    Vector3 d = a.sum;
+    for (int i = 0; i < 3; ++i)
+        if (std::abs(d[i]) > a.mx[i])
+            d *= a.mx[i] / std::abs(d[i]);
+    const Vector3 up(0, 1, 0);
+    for (const Vector3 &offset : { d, up * std::abs(d.y), up * real_t(10.0 * U) }) {
+        const Sum b = gather(offset);
+        if (b.distance > a.distance) {
+            set_global_position(b.good - Vector3(0, real_t(half_z), 0));
+            return;
+        }
+    }
+}
+
+// Stepper::step
+bool MWActorBody::stair_step(Vector3 &position, Vector3 &velocity, double &remaining, bool on_ground, bool first) {
+    if (velocity.x == 0.0 && velocity.z == 0.0)
+        return false;
+    const Vector3 up(0, 1, 0);
+    double up_distance = step_height;
+    const Trace ut = trace(position, position + up * real_t(step_height));
+    if (ut.hit) {
+        if (ut.fraction * step_height <= MARGIN)
+            return false;
+        up_distance = ut.fraction * step_height - MARGIN;
+    }
+    const Vector3 to_move = velocity * real_t(remaining);
+    const Vector3 tpos = position + up * real_t(up_distance);
+    const Vector3 normal_move = to_move.normalized();
+    double distance = to_move.length(), down_size = 0.0;
+    Vector3 dest;
+    Trace fwd, down;
+    for (int attempt = 1;; ++attempt) {
+        if (attempt > 1)
+            distance = attempt == 2 ? MIN_STEP : MIN_STEP2;
+        dest = tpos + (attempt == 1 ? to_move : normal_move * real_t(distance));
+        fwd = trace(tpos, dest);
+        if (fwd.hit) {
+            distance *= fwd.fraction;
+            if (distance <= MARGIN)
+                return false;
+            distance -= MARGIN;
+            dest = tpos + normal_move * real_t(distance);
+            const Trace off = trace(dest, dest + fwd.normal * real_t(MARGIN * 2.0));
+            if (off.fraction > 0.5)
+                dest += fwd.normal * real_t(MARGIN * (off.fraction * 2.0 - 1.0));
+        }
+        down_size = attempt > 2 ? up_distance : distance + up_distance + STEP_DOWN;
+        down = trace(dest, dest - up * real_t(down_size));
+        if (down.hit && walkable(down.normal) && !down.actor)
+            break;
+        if (attempt == 2 && distance > up_distance - down.fraction * down_size)
+            return false;
+        if (!first || attempt == 3)
+            return false;
+    }
+    double down_distance = 0.0;
+    if (down.fraction * down_size > MARGIN)
+        down_distance = down.fraction * down_size - MARGIN;
+    if (down_distance - MARGIN - GROUND_OFFSET > up_distance && !on_ground)
+        return false;
+    const Vector3 np = dest - up * real_t(down_distance);
+    if (position.distance_squared_to(np) < MARGIN * MARGIN)
+        return false;
+    if (fwd.hit) {
+        Vector3 n = fwd.normal;
+        if (on_ground && !walkable(n) && n.y != 0.0) {
+            n.y = 0;
+            n.normalize();
+        }
+        velocity = reject(velocity, n);
+    }
+    velocity = reject(velocity, down.normal);
+    position = np;
+    remaining *= 1.0 - fwd.fraction;
+    return true;
+}
+
+// MovementSolver::move. movement – zamierzona prędkość (y – skok), flying – lot, lewitacja i pływanie bez grawitacji.
+void MWActorBody::solve(const Vector3 &movement, bool flying, double time) {
+    prepare_sweep();
+    contacts.clear();
+    unstuck(movement);
+    const Vector3 half(0, real_t(half_z), 0);
+    const Vector3 start = get_global_position() + half;
+    const double swim_level = water_level - height * swim_height_scale + half_z;
+    Vector3 velocity = movement;
+    if (!flying && start.y >= swim_level) {
+        if ((movement.y > 0.0 && ground && !slope) || (movement.y > 0.0 && movement.y + inertia.y <= -movement.y && slope))
+            inertia = velocity;
+        else if (!ground || slope)
+            velocity += inertia;
+    }
+    const double len = velocity.length();
+    if (s_storm != Vector3() && len > 0.0)
+        velocity *= real_t(1.0 + s_storm.dot(velocity / real_t(len)));
+    const Vector3 orig_velocity = velocity;
+    Vector3 pos = start;
+    double remaining = time;
+    int slid = 0;
+    Vector3 last(0, 1, 0), last_fallback(0, 1, 0);
+    bool force_ground_test = false;
+    for (int it = 0; it < MAX_ITERATIONS && remaining > 0.0001; ++it) {
+        const Vector3 next = pos + velocity * real_t(remaining);
+        const bool underwater = pos.y < swim_level;
+        // „If not able to fly, don't allow to swim up into the air”
+        if (!flying && next.y > swim_level && underwater) {
+            velocity = reject(velocity, Vector3(0, -1, 0));
+            continue;
+        }
+        if (pos.distance_squared_to(next) <= 0.0001 * U * U)
+            break;
+        Trace t = trace(pos, next);
+        if (!t.hit) {
+            pos = t.end;
+            break;
+        }
+        const bool seen_ground = !flying && !underwater && ((ground && !slope) || walkable(t.normal));
+        const double hit_height = t.hit_y - t.end.y + half_z;
+        const Vector3 old = pos;
+        bool stepped = false;
+        contacts.push_back({ t.collider, t.normal, false });
+        if (!t.actor && hit_height < step_height)
+            stepped = stair_step(pos, velocity, remaining, seen_ground, it == 0);
+        if (stepped) {
+            if (aquatic && pos.y + half_z > water_level)
+                pos = old;
+            else if (!flying && start.y >= swim_level)
+                force_ground_test = true;
+            continue;
+        }
+        remaining *= 1.0 - t.fraction;
+        Vector3 n = t.normal;
+        const Vector3 orig_n = n;
+        if (seen_ground && !walkable(n) && n.y != 0.0) {
+            n.y = 0;
+            n.normalize();
+        }
+        if (pos.distance_squared_to(t.end) > MARGIN * MARGIN)
+            pos = t.end - velocity.normalized() * real_t(MARGIN);
+        Vector3 nv = velocity.dot(n) <= 0.0 ? reject(velocity, n) : velocity;
+        bool seam = false;
+        if (slid > 0) {
+            const double a = last.dot(orig_n), b = slid <= 1 ? 1.0 : double(last_fallback.dot(orig_n));
+            if (a <= 0.0 || b <= 0.0) {
+                Vector3 best = last;
+                if (b < a) {
+                    best = last_fallback;
+                    last = last_fallback;
+                }
+                const Vector3 c = best.cross(orig_n);
+                if (c.length_squared() > 0.0) {
+                    nv = project(velocity, c.normalized());
+                    const Trace o = trace(pos, pos + (best + orig_n).normalized() * real_t(MARGIN * 2.0));
+                    pos = (pos + o.end) / 2.0;
+                    seam = true;
+                }
+            }
+        }
+        if (!seam) {
+            const Trace o = trace(pos, pos + n * real_t(MARGIN * 2.0));
+            pos = (pos + o.end) / 2.0;
+        }
+        if (seen_ground && nv.dot(orig_velocity) <= 0.0) {
+            const Vector3 p = nv.cross(orig_velocity);
+            if (p.length_squared() > 0.0 && std::abs(p.normalized().y) > 0.7071)
+                break;
+        }
+        if (pos.y >= swim_level && !flying && !walkable(n) && !seam)
+            nv.y = std::min(nv.y, velocity.y);
+        ++slid;
+        last_fallback = last;
+        last = orig_n;
+        velocity = nv;
+    }
+    bool now_ground = false, now_slope = false;
+    on_actor = on_water = false;
+    if (force_ground_test || (inertia.y <= 0.0 && pos.y >= swim_level)) {
+        const double drop = 2.0 * GROUND_OFFSET + (ground ? STEP_DOWN : 0.0);
+        const Trace t = trace(pos, pos - Vector3(0, real_t(drop), 0));
+        if (t.hit) {
+            if (!t.actor) {
+                now_ground = true;
+                now_slope = !walkable(t.normal);
+                on_water = t.water;
+                if (t.collider != 0)
+                    contacts.push_back({ t.collider, t.normal, true });
+                if (!flying && !now_slope) {
+                    if (t.fraction * drop > GROUND_OFFSET)
+                        pos.y = real_t(t.end.y + GROUND_OFFSET);
+                    else {
+                        pos.y = t.end.y;
+                        const Trace o = trace(pos, pos + Vector3(0, real_t(2.0 * GROUND_OFFSET), 0));
+                        pos = (pos + o.end) / 2.0;
+                    }
+                }
+            } else {
+                // „Vanilla allows actors to float on top of other actors. Do not push them off.”
+                on_actor = true;
+                contacts.push_back({ t.collider, t.normal, true });
+                if (!flying && walkable(t.normal) && t.end.y + GROUND_OFFSET <= pos.y)
+                    pos.y = real_t(t.end.y + GROUND_OFFSET);
+            }
+        }
+        if (stuck_frames > 0) {
+            now_ground = true;
+            now_slope = false;
+        }
+    }
+    if ((now_ground && !now_slope) || pos.y < swim_level || flying)
+        inertia = Vector3();
+    else {
+        inertia.y = real_t(inertia.y - time * fall_accel);
+        if (inertia.y < 0.0)
+            inertia.y = real_t(inertia.y * slow_fall);
+        inertia.y = real_t(std::max(double(inertia.y), -max_fall_speed));
+        if (slow_fall < 1.0) {
+            inertia.x = real_t(inertia.x * slow_fall);
+            inertia.z = real_t(inertia.z * slow_fall);
+        }
+    }
+    ground = now_ground;
+    slope = now_slope;
+    set_global_position(pos - half);
 }
 
 void MWActorBody::land(double fall, bool sound, bool water) {
@@ -232,10 +648,8 @@ void MWActorBody::do_step(double delta) {
     // CreatureStats::getStance: postawa = klawisz/AI albo flaga wymuszenia; ForceJump – skok przy każdym kontakcie z podłożem,
     // ForceMoveJump – tylko w ruchu
     if (!move_flags.is_empty()) {
-        if (bool(move_flags.get("force_sneak", false))) {
+        if (bool(move_flags.get("force_sneak", false)))
             want_sneak = true;
-            want_run = false;
-        }
         if (bool(move_flags.get("force_run", false)))
             want_run = true;
         if (bool(move_flags.get("force_jump", false)) || (bool(move_flags.get("force_move_jump", false)) && move_input.length() > 0.5))
@@ -256,12 +670,17 @@ void MWActorBody::do_step(double delta) {
         jumping = swimming = on_water = false;
         fall_start = NaN;
         const Vector3 d = look_basis().xform(input3);
-        set_velocity((d.length() > 0.01 ? d.normalized() * real_t(levitate_speed * move_mult()) : Vector3()) * hscale);
+        const Vector3 v = (d.length() > 0.01 ? d.normalized() * real_t(levitate_speed * move_mult()) : Vector3()) * hscale;
         want_jump = false;
-        slide();
+        water_plane = false;
+        solve(v, true, delta);
+        set_velocity(last_vel = v);
         return;
     }
     Vector3 pos = get_global_position();
+    // przeniesiony między krokami (skrypt, drzwi): wysokość upadku liczona od nowego miejsca
+    if (!std::isnan(fall_start) && pos.distance_to(last_end) > 0.5)
+        fall_start = pos.y;
     if (water_walk && water_level > -INF_ && pos.y < water_level) {
         // PhysicsTaskScheduler: chodzący po wodzie pod powierzchnią → na powierzchnię (canMoveToWaterSurface)
         if (!test_move(get_global_transform(), Vector3(0, real_t(water_level - pos.y), 0))) {
@@ -279,13 +698,11 @@ void MWActorBody::do_step(double delta) {
         fall_start = NaN;
         air_time = 0.0;
         jumping = false;
-        // kierunek ruchu wg patrzenia (także w górę/w dół), skok = w górę; nie wyżej niż powierzchnia
+        // kierunek ruchu wg patrzenia (także w górę/w dół), nie wyżej niż powierzchnia; klawisz skoku w wodzie nic nie robi
         Vector3 mv = input3;
         if (swim_up_coef != 0.0) // CharacterController: swim upward correction
             mv = Vector3(mv.x, real_t(Math::abs(mv.z) * swim_up_coef), real_t(mv.z * std::sqrt(1.0 - swim_up_coef * swim_up_coef)));
         Vector3 d = look_basis().xform(mv);
-        if (want_jump)
-            d += Vector3(0, 1, 0);
         if (inert)
             d = Vector3(); // MovementSolver: bezwładny pod wodą tylko wypływa
         // getSwimSpeedImpl: swim_speed już uwzględnia bieg
@@ -293,35 +710,20 @@ void MWActorBody::do_step(double delta) {
         v *= hscale;
         if (inert)
             v = Vector3(0, real_t(25.0 / UNITS), 0);
-        const double max_y = water_level - height * swim_height_scale - 0.01; // przy powierzchni nadal pływa
-        // MovementSolver: latający może wynurzyć się z wody
-        if (!no_gravity && pos.y + v.y * delta > max_y && v.y > 0.0)
-            v.y = real_t(std::max(0.0, (max_y - pos.y) / std::max(delta, 1e-4)));
         want_jump = false;
-        const double y0 = pos.y;
-        const Vector3 hmove = Vector3(v.x, 0, v.z) * real_t(delta);
-        set_velocity(v);
-        slide();
-        // „If not able to fly, don't allow to swim up into the air” – także po poślizgu po zboczu dna/brzegu
-        Vector3 np = get_global_position();
-        if (!no_gravity && np.y > std::max(y0, max_y)) {
-            np.y = real_t(std::max(y0, max_y));
-            set_global_position(np);
-            v = get_velocity();
-            v.y = std::min(v.y, real_t(0));
-            set_velocity(v);
-        }
-        // zderzenie pod wodą też próbuje stopnia (Stepper::step) – tak pływak wychodzi na brzeg
-        if (!no_gravity && hmove.length() > 1e-6)
-            try_step(pos, hmove);
+        water_plane = false;
+        inertia = Vector3();
+        solve(v, no_gravity, delta); // mFlying: latający może wynurzyć się z wody
+        set_velocity(last_vel = v);
         return;
     }
-    const double speed = (want_run ? run_speed : walk_speed) * move_mult();
+    const double speed = (want_run && !want_sneak ? run_speed : walk_speed) * move_mult();
     const Basis basis = get_transform().basis;
     Vector3 wish = basis.xform(input3).normalized() * real_t(speed) * real_t(move_scale);
-    Vector3 vel = get_velocity();
-    on_water = water_walk && water_level > -INF_ && pos.y <= water_level + 0.005 && vel.y <= 0.0;
-    const bool grounded = on_ground() || on_water;
+    if (get_velocity() != last_vel) // teleport, skrypt: rozpęd od nowa
+        inertia = Vector3(0, get_velocity().y, 0);
+    water_plane = water_walk && water_level > -INF_ && pos.y >= water_level - 0.005;
+    const bool grounded = ground;
     if (!grounded)
         wish *= real_t(air_factor);
     if (anim_shift != Vector3()) {
@@ -329,60 +731,42 @@ void MWActorBody::do_step(double delta) {
             wish += basis.orthonormalized().xform(anim_shift) / real_t(std::max(delta, 1e-4)) * real_t(move_scale);
         anim_shift = Vector3();
     }
-    vel.x = wish.x;
-    vel.z = wish.z;
+    Vector3 movement = wish;
     if (no_gravity) {
-        // MovementSolver (mFlying): prędkość wg obrotu z pochyleniem, bez grawitacji i bez spowolnienia w powietrzu
+        // mFlying: prędkość wg obrotu z pochyleniem, bez grawitacji i bez spowolnienia w powietrzu
         const Vector3 d = look_basis().xform(input3);
-        vel = d.length() > 0.01 ? d.normalized() * real_t(speed) * hscale : Vector3();
-        wish = Vector3(vel.x, 0, vel.z);
-    } else if (!grounded) {
-        vel.y = real_t(std::max(vel.y - fall_accel * delta, -max_fall_speed));
-        if (vel.y < 0.0)
-            vel.y = real_t(vel.y * slow_fall); // MovementSolver: mInertia.z *= mSlowFall
-    } else if (on_water && !want_jump) {
-        vel.y = 0;
-    } else if (want_jump && jump_velocity > 0.0) {
-        // skok w ruchu: wektor (kierunek, 1) × wysokość × 0,707 (character.cpp) – pionowo 0,707 prędkości skoku
-        vel.y = real_t(jump_velocity * (move_input.length() > 0.01 ? 0.707 : 1.0));
+        movement = d.length() > 0.01 ? d.normalized() * real_t(speed) * hscale : Vector3();
+        wish = Vector3(movement.x, 0, movement.z);
+    } else if (grounded && want_jump && !want_sneak && jump_velocity > 0.0) { // skradający się nie skacze (character.cpp)
+        // character.cpp: skok w ruchu – wektor (kierunek, 1) × wysokość × 0,707; rozpęd poziomy zostaje w locie (mInertia)
+        const Vector3 lat = basis.xform(input3).normalized();
+        movement = move_input.length() > 0.01 ? (lat + Vector3(0, 1, 0)) * real_t(jump_velocity * 0.707) : Vector3(0, real_t(jump_velocity), 0);
         jumping = true;
-        set_velocity(vel);
         emit_signal("jumped");
-        vel = get_velocity();
     }
-    // aktor stojący na podłożu: move_and_slide daje to samo położenie – pełny krok co REST_EVERY, od razu po każdej zmianie
-    // położenia, prędkości albo zderzeń
-    if (grounded && !no_gravity && !on_water && !controlled && wish == Vector3() && vel == rest_vel && pos == rest_pos && has_meta(s_actor)) {
+    // aktor stojący na podłożu: krok daje to samo położenie – pełny co REST_EVERY, od razu po każdej zmianie położenia
+    if (grounded && !slope && !no_gravity && !water_plane && !controlled && movement == Vector3() && inertia == Vector3() && pos == rest_pos && has_meta(s_actor)) {
         ++rest_n;
         if (rest_n % REST_EVERY != 0) {
-            set_velocity(vel);
             want_jump = false;
             air_time = 0.0;
             return;
         }
     }
     want_jump = false;
-    set_velocity(vel);
-    slide();
-    Vector3 np = get_global_position();
-    rest_vel = get_velocity();
-    if (grounded && wish == Vector3() && np.distance_squared_to(pos) < 1e-10)
+    solve(movement, no_gravity, delta);
+    const Vector3 np = get_global_position();
+    last_end = np;
+    // krok wybicia: rozpęd to sam skok, bez dodawania go drugi raz
+    const bool launch = movement.y > 0.0;
+    set_velocity(last_vel = no_gravity ? movement : (launch ? inertia : Vector3(movement.x + inertia.x, inertia.y, movement.z + inertia.z)));
+    if (grounded && ground && movement == Vector3() && np.distance_squared_to(pos) < 1e-10)
         rest_pos = np;
     else
         rest_pos = Vector3(real_t(INFINITY), real_t(INFINITY), real_t(INFINITY));
-    if (water_walk && water_level > -INF_ && np.y < water_level && get_velocity().y <= 0.0) {
-        np.y = real_t(water_level); // powierzchnia wody jak podłoże (kolizja z wodą)
-        set_global_position(np);
-        Vector3 v = get_velocity();
-        v.y = 0;
-        set_velocity(v);
-        on_water = true;
-    }
     if (slow_fall < 1.0)
         fall_start = NaN; // PhysicsTaskScheduler: stats.land() przy mSlowFall < 1
-    if (grounded && Vector2(wish.x, wish.z).length() > 0.01)
-        try_step(pos, Vector3(wish.x, 0, wish.z) * real_t(delta));
-    const bool now_ground = on_ground() || on_water;
+    const bool now_ground = ground;
     if (!now_ground) {
         air_time += delta;
         const double y = get_global_position().y;
@@ -392,8 +776,7 @@ void MWActorBody::do_step(double delta) {
         const bool was_jump = jumping;
         jumping = false;
         if (!std::isnan(fall_start))
-            // is_on_floor Godota gubi podłoże na stokach i stopniach na pojedyncze klatki – dźwięk tylko po skoku albo locie
-            // dłuższym niż 0,2 s (OpenMW: mInJump przy stabilnym onGround)
+            // dźwięk po skoku albo locie dłuższym niż 0,2 s (zejście ze stopnia w pełnym biegu to też chwila bez podłoża)
             land(fall_start, was_jump || air_time > 0.2, on_water || (water_level > -INF_ && get_global_position().y < water_level));
         fall_start = NaN;
         air_time = 0.0;
@@ -438,79 +821,4 @@ void MWActorBody::corpse_step(double delta) {
     set_global_position(pos);
 }
 
-// Stopień: gdy ruch poziomy zatrzymała ściana – w górę o step_height, do przodu, w dół na podłoże (Stepper::step, trzy próby
-// jak z sDoExtraStairHacks). Krok przyjmowany, jeśli dalej sięga niż sam ruch z poślizgiem.
-void MWActorBody::try_step(const Vector3 &start, const Vector3 &motion) {
-    Vector3 slid = get_global_position() - start;
-    slid.y = 0;
-    if (slid.length() >= motion.length() * 0.9)
-        return;
-    bool blocked = false;
-    const int n = get_slide_collision_count();
-    for (int i = 0; i < n && !blocked; ++i) {
-        const Ref<KinematicCollision3D> c = get_slide_collision(i);
-        if (Object::cast_to<CharacterBody3D>(c->get_collider()))
-            continue;
-        blocked = c->get_position().y - start.y < step_height;
-    }
-    if (!blocked)
-        return;
-    // w górę o sStepSizeUp (minus margines), do przodu (próba 1: zwykły ruch; 2: sMinStep = 10; 3: sMinStep2 = 20 bez schodzenia
-    // poniżej startu), w dół; zejście tylko na nachylenie ≤ sMaxSlope i nie na aktora
-    const double u = 1.0 / UNITS, margin = 0.2 * u; // sCollisionMargin
-    Ref<KinematicCollision3D> res;
-    res.instantiate();
-    const Basis basis = get_global_transform().basis;
-    double up_d = step_height;
-    if (test_move(Transform3D(basis, start), Vector3(0, real_t(step_height), 0), res)) {
-        up_d = res->get_travel().y - margin;
-        if (up_d <= 0.0)
-            return;
-    }
-    const Vector3 tpos = start + Vector3(0, real_t(up_d), 0);
-    Vector3 dir(motion.x, 0, motion.z);
-    const double mdist = dir.length();
-    if (mdist < 1e-6)
-        return;
-    dir /= real_t(mdist);
-    const double max_slope_cos = std::cos(Math::deg_to_rad(46.0)); // sMaxSlope
-    Vector3 newpos;
-    bool ok = false;
-    for (int attempt = 1; attempt <= 3; ++attempt) {
-        double dist = attempt == 1 ? mdist : (attempt == 2 ? 10.0 * u : 20.0 * u);
-        if (test_move(Transform3D(basis, tpos), dir * real_t(dist), res)) {
-            const double moved = res->get_travel().length();
-            if (moved <= margin)
-                return;
-            dist = moved - margin;
-        }
-        const Vector3 dest = tpos + dir * real_t(dist);
-        const double down_size = attempt > 2 ? up_d : dist + up_d + 62.0 * u; // sStepSizeDown
-        double down_len = down_size;
-        if (test_move(Transform3D(basis, dest), Vector3(0, real_t(-down_size), 0), res)) {
-            down_len = res->get_travel().length();
-            if (res->get_normal().y > max_slope_cos && !Object::cast_to<CharacterBody3D>(res->get_collider())) {
-                newpos = dest - Vector3(0, real_t(std::max(0.0, down_len - margin)), 0);
-                ok = true;
-                break;
-            }
-        }
-        if (attempt == 2 && dist > up_d - down_len)
-            return;
-    }
-    if (!ok || (newpos - start).length() < margin)
-        return;
-    Vector3 stepped = newpos - start;
-    stepped.y = 0;
-    if (stepped.length() <= slid.length())
-        return;
-    // stworzenie wodne nie wychodzi stopniem ponad wodę (mIsAquatic)
-    if (aquatic && water_level > -INF_ && newpos.y + height > water_level)
-        return;
-    set_global_position(newpos);
-    Vector3 v = get_velocity();
-    v.y = 0;
-    set_velocity(v);
-    apply_floor_snap();
-}
 }

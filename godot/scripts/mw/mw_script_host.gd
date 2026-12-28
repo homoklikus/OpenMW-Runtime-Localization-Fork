@@ -209,47 +209,12 @@ func _move(t: Dictionary, pos: Vector3, rot_z_deg: float, cell := "", snap := fa
 	_place_node(t, pos, rot, snap, not is_nan(rot_z_deg))
 
 ## World::adjustPosition(gracz, force): 20 j. nad miejscem (albo terenem) i w dół na podłoże.
-## Promień w świat z pominięciem aktorów (wspólna z nimi warstwa kolizji).
-static func ray_world(space: PhysicsDirectSpaceState3D, q: PhysicsRayQueryParameters3D) -> Dictionary:
-	for i in 16:
-		var hit := space.intersect_ray(q)
-		if hit.is_empty() or not hit.collider is CharacterBody3D:
-			return hit
-		q.exclude = q.exclude + [hit.rid]
-	return {}
-
 func _snap_player() -> void:
-	var p: CharacterBody3D = main.player
+	var p: MWActorBody = main.player
 	if not p.is_inside_tree():
 		return
-	var up := 20.0 / MWCoords.UNITS_PER_METER
-	var from := p.global_position
-	var th: float = main.terrain_height_at(from) if main.has_method("terrain_height_at") else -INF
-	from.y = maxf(from.y, th) + up
-	var xf := Transform3D(p.global_transform.basis, from)
-	var res := KinematicCollision3D.new()
-	var down := Vector3(0, -MWCoords.CELL_SIZE / MWCoords.UNITS_PER_METER, 0)
-	# ActorTracer::findGround pomija innych aktorów – gracz przeniesiony tam, gdzie ktoś stoi, nie ląduje mu na głowie
-	var hit_ground := p.test_move(xf, down, res)
-	var skipped := []
-	while hit_ground and res.get_collider() is CharacterBody3D and skipped.size() < 16:
-		skipped.append(res.get_collider())
-		p.add_collision_exception_with(res.get_collider())
-		hit_ground = p.test_move(xf, down, res)
-	for a in skipped:
-		p.remove_collision_exception_with(a)
-	if hit_ground and res.get_travel().y < -0.02:
-		from += res.get_travel()
-	else:
-		# cel wbity w ścianę albo obiekt: przesunięcie kształtu zatrzymuje się od razu albo nie znajduje podłoża (Bullet
-		# pomija kolizję, w której kształt zaczyna) – podłoże z promienia ze środka postaci, inaczej gracz spadał
-		var q := PhysicsRayQueryParameters3D.create(from + Vector3.UP * p.height * 0.5, from + down, MWCoords.MASK_WORLD, [p.get_rid()])
-		var hit := ray_world(p.get_world_3d().direct_space_state, q)
-		if hit.is_empty():
-			return
-		from.y = float(hit.position.y) + 0.02
-	if from.y < p.global_position.y or p.global_position.y < th:
-		p.global_position = from
+	p.terrain_height = main.terrain_height_at(p.global_position) if main.has_method("terrain_height_at") else -INF
+	p.adjust_position(true)                        # World::adjustPosition → traceDown
 
 ## Klucz komórki, w której stoi węzeł referencji („” – brak węzła).
 func _cell_key_of(n: Node) -> String:
@@ -441,20 +406,19 @@ func actors_standing_on(obj: Node) -> Array:
 	if main.ai != null:
 		cands.append_array(main.ai.actor_nodes())
 	for a in cands:
-		if a != obj and a is CharacterBody3D and _touching(a, obj, true):
+		if a != obj and a is MWActorBody and _touching(a, obj, true):
 			out.append(a)
 	return out
 
 ## Kontakt aktora z obiektem w ostatnim ruchu: standing – podłoże (normalna w górę), inaczej każde zderzenie
 ## (MovementSolver: Object::addCollision – GetCollidingPC/GetCollidingActor).
-func _touching(a: CharacterBody3D, obj: Node, standing: bool) -> bool:
-	if standing and (not a.is_on_floor() or _flying(a)):
+func _touching(a: MWActorBody, obj: Node, standing: bool) -> bool:
+	if standing and (not a.on_floor() or _flying(a)):
 		return false
-	for i in a.get_slide_collision_count():
-		var k := a.get_slide_collision(i)
-		if standing and k.get_normal().y < 0.7:
+	for k in a.get_contacts():
+		if standing and not bool(k[2]):
 			continue
-		var col := k.get_collider() as Node
+		var col := k[0] as Node
 		while col != null:
 			if col == obj:
 				return true
@@ -476,7 +440,7 @@ func colliding(t: Dictionary, player_only: bool) -> bool:
 	if main.ai == null:
 		return false
 	for a in main.ai.actor_nodes():
-		if a != n and a is CharacterBody3D and _touching(a, n, false):
+		if a != n and a is MWActorBody and _touching(a, n, false):
 			return true
 	return false
 
@@ -486,7 +450,7 @@ func actors_colliding_with(n: Node) -> Array:
 	if main.ai != null:
 		cands.append_array(main.ai.actor_nodes())
 	for a in cands:
-		if a != n and a is CharacterBody3D and _touching(a, n, false):
+		if a != n and a is MWActorBody and _touching(a, n, false):
 			out.append(a)
 	return out
 
@@ -844,16 +808,7 @@ func change_weather(region: String, idx: int) -> void:
 ## GetStandingPC: gracz stoi na tym obiekcie (kolizja podłoża po ruchu).
 func player_standing_on(t: Dictionary) -> bool:
 	var n := _node(t)
-	var p: CharacterBody3D = main.player
-	if n == null or p == null or not p.is_on_floor() or _flying(p):
-		return false
-	for i in p.get_slide_collision_count():
-		var col := p.get_slide_collision(i).get_collider() as Node
-		while col != null:
-			if col == n:
-				return true
-			col = col.get_parent()
-	return false
+	return n != null and main.player != null and _touching(main.player, n, true)
 
 var _say_until := {}         # sid → czas gry (MWScripts.clock) końca kwestii
 

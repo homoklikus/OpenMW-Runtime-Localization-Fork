@@ -339,5 +339,54 @@ func _run() -> void:
 	mg.test_roll = -1
 	st.equipment = slots
 	amu.rec["enchant"] = old_en
+	# losowe porównania z OpenMW 0.52: przywołana broń, Rozproszenie, Zamek/Otwarcie na aktorze, Urok na graczu
+	mg.active(pl).clear()
+	mg.test_roll = 99
+	st.equipment = {}
+	inv.add("player", {}, "synth_sword", 1)
+	main.equip_item("synth_sword")
+	mg.records.record("magiceffect", "79")
+	for x in [57, 44, 120]:
+		var mrec: Dictionary = mg.effect(58).duplicate()
+		mrec.merge({"index": x, "harmful": false, "no_magnitude": x == 120, "non_recastable": x == 120}, true)
+		mg.records._records["magiceffect"][str(x)] = mrec
+	mg.records.record("gmst", "smagicbounddaggerid")
+	mg.records._records["gmst"]["smagicbounddaggerid"] = {"value": "synth_cg_dagger"}
+	mg.inflict(pl, {}, {"id": "bound", "name": "b", "kind": "potion"}, [{"effect": 120, "min": 1, "max": 1, "duration": 3}])
+	mg.tick(pl, 0.1)
+	check(main.equipped_slot_of("synth_cg_dagger") == 16 and main.weapon_drawn, "przywołana broń założona i dobyta")
+	mg.tick(pl, 4.0)
+	check(main.equipped_slot_of("synth_sword") == 16 and main.equipped_slot_of("synth_cg_dagger") < 0, "po wygaśnięciu wraca poprzednia broń")
+	main.weapon_drawn = false
+	mg.active(pl).clear()
+	mg.inflict(pl, {}, {"id": "synth_heal", "name": "l", "kind": "spell"}, [{"effect": 79, "attribute": 0, "min": 5, "max": 5, "duration": 30}], {"spell_type": 0})
+	mg.inflict(pl, {}, {"id": "synth_spark", "name": "d", "kind": "spell"}, [{"effect": 57, "min": 100, "max": 100, "duration": 1}, {"effect": 79, "attribute": 1, "min": 5, "max": 5, "duration": 30}], {"spell_type": 0})
+	mg.tick(pl, 0.1)
+	mg.tick(pl, 0.1)
+	check(mg.active(pl).is_empty(), "Rozproszenie usuwa całe czary, także własny (%s)" % [mg.active(pl)])
+	mg.inflict(pl, {}, {"id": "ch", "name": "c", "kind": "potion"}, [{"effect": 44, "min": 10, "max": 10, "duration": 30}])
+	mg.inflict(pl, {}, {"id": "op", "name": "o", "kind": "potion"}, [{"effect": 13, "min": 10, "max": 10, "duration": 30}])
+	mg.tick(pl, 0.1)
+	var ef: Dictionary = mg.effects(pl)
+	check(float(ef.get("44", 0.0)) == 10.0 and float(ef.get("13", 0.0)) == 0.0, "Urok działa na gracza, Otwarcie na aktorze bez wielkości (%s)" % [ef])
+	# stałe zaklęcie Wzmocnienie zdrowia: wartość bieżąca rośnie ponad maksimum, maksimum bez zmian (adjustDynamicStat)
+	mg.active(pl).clear()
+	st.equipment = {}
+	mg.effects(pl)
+	mg.records._records["magiceffect"]["80"] = mg.records._records["magiceffect"]["44"].duplicate()
+	var aen: Dictionary = {"type": mg.ENCH_CONSTANT, "effects": [{"effect": 80, "min": 5, "max": 5, "range": 0}]}
+	mg.records._records["enchantment"]["mwg_fh"] = aen
+	var old2: String = String(amu.rec.get("enchant", ""))
+	amu.rec["enchant"] = "mwg_fh"
+	var mx0: float = float(main.character.derived(st).health.modified)
+	st.health = mx0
+	main.equip_item("synth_amulet")
+	mg.effects(pl)
+	check(near(float(st.health), mx0 + 5.0) and near(float(main.character.derived(st).health.modified), mx0), "wzmocnienie zdrowia z amuletu: %s / %s" % [st.health, main.character.derived(st).health.modified])
+	st.equipment = {}
+	mg.effects(pl)
+	check(near(float(st.health), mx0), "po zdjęciu amuletu zdrowie wraca (%s)" % st.health)
+	amu.rec["enchant"] = old2
+	mg.test_roll = -1
 	print("RESULT ", JSON.stringify({"checks": checks, "failures": failures, "unsupported": mg.unsupported}))
 	quit(1 if failures.size() > 0 else 0)

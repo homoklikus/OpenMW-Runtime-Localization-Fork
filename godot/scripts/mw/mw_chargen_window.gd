@@ -34,6 +34,10 @@ const STEP_OF_MODE := {"name": "name", "race": "race", "class": "class", "class_
 	"class_create": "class", "class_generate": "class", "birth": "birth", "review": "statreview"}
 const MODE_OF_STEP := {"name": "name", "race": "race", "class": "class", "birth": "birth", "statreview": "review"}
 
+## Tryb na stosie GUI (GuiMode; nazwy dla Lua – PORT_TO_MODE).
+const GUI_MODE := {"name": "chargenname", "race": "chargenrace", "class": "chargenclass", "class_pick": "chargenclasspick",
+	"class_create": "chargenclasscreate", "class_generate": "chargenclassgenerate", "birth": "chargenbirth", "review": "chargenclassreview"}
+
 var character          # MWCharacter
 var loc = null
 var main = null
@@ -123,7 +127,7 @@ func is_open() -> bool:
 
 ## pushGuiMode + spawnDialog.
 func _push(m: String) -> void:
-	_close_window()
+	_leave_mode()
 	_make_ui()
 	mode = m
 	step = String(STEP_OF_MODE.get(m, m))
@@ -132,6 +136,8 @@ func _push(m: String) -> void:
 	get_tree().paused = true
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if main != null and main.get("gui") != null:
+		main.gui.push(GUI_MODE[m], [self], func(): pass)      # Esc nie zamyka okien kreatora (WindowBase::exit = false)
 	match m:
 		"name":
 			_spawn_name()
@@ -159,9 +165,20 @@ func _push(m: String) -> void:
 
 ## popGuiMode: zamknięcie okna; gdy nic nie zostaje otwarte – powrót do gry.
 func _pop() -> void:
-	_close_window()
-	mode = ""
+	_leave_mode()
 	step = ""
+
+func _leave_mode() -> void:
+	_close_window()
+	var was := mode
+	mode = ""
+	if not was.is_empty() and main != null and main.get("gui") != null:
+		main.gui.remove(GUI_MODE[was])
+
+## popGuiMode z Lua (I.UI.setMode): okno znika bez zatwierdzenia, jak w OpenMW.
+func close() -> void:
+	_pop()
+	_finish_if_closed()
 
 func _close_window() -> void:
 	if win != null:

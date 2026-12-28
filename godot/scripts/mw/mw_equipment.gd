@@ -135,6 +135,7 @@ func inventory(npc: Dictionary, items = null) -> Dictionary:
 			if not av.record("leveleditem", id).is_empty() or id.begins_with("l_"):
 				stats.leveled_skipped += 1
 			continue
+		it["count"] = absi(int(e.get("count", 1)))      # ujemna liczba – stos uzupełniany kupca
 		by_kind[it.kind].append(it)
 	return by_kind
 
@@ -285,7 +286,11 @@ func _auto_equip_impl(npc: Dictionary, items = null, torches := false) -> Dictio
 	_equip_weapon(slots, inv.weapon, skills)
 	var us := float(skills[SK_UNARMORED])
 	var unarmored := maxf((_gmst("funarmoredbase1", 0.1) * us) * (_gmst("funarmoredbase2", 0.065) * us), 0.0)
-	for it in inv.armor + inv.clothing:
+	var queue: Array = inv.armor + inv.clothing
+	var at := 0
+	while at < queue.size():
+		var it: Dictionary = queue[at]
+		at += 1
 		var is_armor: bool = it.kind == "armor"
 		if is_armor:
 			if armor_rating(it.rec, skills) <= unarmored:
@@ -318,6 +323,11 @@ func _auto_equip_impl(npc: Dictionary, items = null, torches := false) -> Dictio
 					elif ot < nt:
 						continue
 			slots[slot] = it
+			if not is_armor and item_slots.size() > 1 and int(it.get("count", 1)) > 1:
+				# unstack: reszta stosu trafia na koniec listy i też jest sprawdzana – dwa takie same pierścienie
+				var rest := it.duplicate()
+				rest["count"] = int(it.count) - 1
+				queue.append(rest)
 			break
 	if torches:
 		for it in inv.light:

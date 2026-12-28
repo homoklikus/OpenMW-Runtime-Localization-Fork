@@ -69,7 +69,7 @@ func holder_of(f_or_node) -> Node3D:
 		if String(f.get("sid", "")) == "player" or String(f.get("kind", "")) == "player":
 			return main.player
 		var n = f.get("node")
-		if n is Node3D and is_instance_valid(n):
+		if is_instance_valid(n) and n is Node3D:
 			return n
 		if main.magic != null and main.magic.has_method("_node_by_sid"):
 			return main.magic._node_by_sid(String(f.get("sid", "")))

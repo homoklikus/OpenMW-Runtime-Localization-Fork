@@ -167,7 +167,7 @@ func _run() -> void:
 
 	# --- skok: akcja Jump → onInputAction → wyzwalacz Jump (playercontrols.lua) → controls.jump
 	for i in 120:
-		if main.player.is_on_floor():
+		if main.player.on_floor():
 			break
 		await physics_frame
 	var sent0: int = lh.actions_sent
@@ -181,7 +181,7 @@ func _run() -> void:
 			jumped = true
 			break
 	check(lh.actions_sent > sent0, "zdarzenie akcji do Lua (LuaManager::inputEvent Action)")
-	check(jumped, "skok gracza z wyzwalacza Lua (na ziemi: %s, akcje: %d)" % [main.player.is_on_floor(), lh.actions_sent - sent0])
+	check(jumped, "skok gracza z wyzwalacza Lua (na ziemi: %s, akcje: %d)" % [main.player.on_floor(), lh.actions_sent - sent0])
 	await _phys(60)
 
 	# --- ToggleWeapon → Actor.setStance(Weapon); Use → controls.use (zamach i cios)

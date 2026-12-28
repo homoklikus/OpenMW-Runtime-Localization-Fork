@@ -81,7 +81,7 @@ func _run() -> void:
 	# --- założony egzemplarz osobnym stosem (Type_Equipped) ---
 	var s0: int = _total(main, SWORD)
 	inv.add("player", {}, SWORD, 3 - s0 if s0 < 3 else 0)
-	main.equip_item(SWORD, false)
+	main.equip_item(SWORD)
 	var se := _entries(mm, SWORD)
 	var worn := se.filter(func(e): return bool(e.worn))
 	var loose := se.filter(func(e): return not bool(e.worn))
@@ -106,7 +106,7 @@ func _run() -> void:
 	var a0: int = inv.count_of("player", {}, ARROW)
 	if a0 < 20:
 		inv.add("player", {}, ARROW, 20 - a0)
-	main.equip_item(ARROW, false)
+	main.equip_item(ARROW)
 	var ae := _entries(mm, ARROW)
 	if main.equipped_slot_of(ARROW) >= 0:
 		check(ae.size() == 1 and bool(ae[0].worn) and int(ae[0].count) == inv.count_of("player", {}, ARROW), "amunicja: jeden założony stos (%s)" % [ae.map(func(e): return [e.count, e.worn])])
@@ -138,7 +138,7 @@ func _run() -> void:
 	var trader := _ref(main, "synth_trader")
 	if trader != null and main.open_dialogue(trader):
 		var a: Dictionary = main.dialogue.actor
-		main.equip_item(SWORD, false)
+		main.equip_item(SWORD)
 		var pi: Array = main.trade.player_items(a).filter(func(x): return inv.state_key(String(x.id)) == SWORD)
 		check(pi.size() == 2 and pi.filter(func(x): return (x.stacks as Array).size() == 1 and bool(x.stacks[0].worn)).size() == 1, "ekwipunek gracza w handlu: założony stos osobno (%s)" % [pi])
 		# zwłoki / towarzysz: InventoryItemModel aktora – założone egzemplarze NPC osobnym stosem Type_Equipped
@@ -152,14 +152,14 @@ func _run() -> void:
 		check(ok_worn, "założone przedmioty NPC w oknie pojemnika osobno, przed zwykłymi (%s)" % [aw])
 		# sprzedaż sztuki z założonego stosu – zdjęcie (InventoryStore::remove), niezałożone zostają
 		var c0: int = _total(main, SWORD)
-		main.equip_item(SWORD, false)
+		main.equip_item(SWORD)
 		var wi := _worn_id(main, SWORD)
 		var mo: int = main.trade.merchant_offer(a, {}, {wi: 1})
 		var r: Dictionary = main.trade.offer(a, {}, {wi: 1}, mo, 1, {wi: 1})
 		check(bool(r.ok) and _total(main, SWORD) == c0 - 1 and main.equipped_slot_of(SWORD) < 0,
 			"sprzedany założony egzemplarz zdjęty (%s, %d)" % [r, _total(main, SWORD)])
 		inv.add("player", {}, SWORD, 1)
-		main.equip_item(SWORD, false)
+		main.equip_item(SWORD)
 		mo = main.trade.merchant_offer(a, {}, {SWORD: 1})
 		r = main.trade.offer(a, {}, {SWORD: 1}, mo, 1, {})
 		check(bool(r.ok) and main.equipped_slot_of(SWORD) >= 0, "sprzedana sztuka niezałożona – założony egzemplarz zostaje")

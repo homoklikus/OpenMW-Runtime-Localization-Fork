@@ -265,6 +265,18 @@ func _run() -> void:
 		var body := m.find_child("Collision", true, false) as StaticBody3D
 		check(body != null and body.collision_layer == int(cases[tag]), "NC „%s” → warstwa %d (%s)" % [tag, cases[tag], body.collision_layer if body else null])
 		m.free()
+	# scena wypieczona przed obsługą NC: kolizja na zwykłej warstwie – poprawiana przy wczytaniu
+	for tag in cases:
+		var old := _model(tag, false)
+		ModelCache.postprocess(old)
+		(old.find_child("Collision", true, false) as StaticBody3D).collision_layer = 1
+		ModelCache._own(old, old)
+		var ops := PackedScene.new()
+		ops.pack(old)
+		old.free()
+		var fixed: Node = ModelCache._refresh_baked_collision(ops).instantiate()
+		check((fixed.find_child("Collision", true, false) as StaticBody3D).collision_layer == int(cases[tag]), "stary wypiek, NC „%s”" % tag)
+		fixed.free()
 	var m2 := _model("", true)
 	ModelCache.postprocess(m2)
 	var b2 := m2.find_child("Collision", true, false) as StaticBody3D

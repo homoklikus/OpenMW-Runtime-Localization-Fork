@@ -154,6 +154,7 @@ func get_scene(glb_rel: String) -> PackedScene:
 		if ps:
 			stats.baked = stats.get("baked", 0) + 1
 			ps = _refresh_baked_particles(ps)
+			ps = _refresh_baked_collision(ps)
 			_attach_maps_packed(ps, path.get_base_dir())
 			_refresh_baked_materials(ps)
 		Prof.add("model.scn_refresh", Time.get_ticks_usec() - tp)
@@ -242,6 +243,36 @@ func _refresh_baked_particles(ps: PackedScene) -> PackedScene:
 		if fresh.pack(root) == OK:
 			out = fresh
 			stats.particles_refreshed = stats.get("particles_refreshed", 0) + n
+	root.free()
+	return out
+
+## Sceny wypieczone przed obsługą znacznika NC (BulletNifLoader) mają kolizję NC/NCC na zwykłej warstwie: trawa, liny
+## i krzewy zatrzymywały aktorów. Warstwa ustawiana od nowa, bez ponownego wypiekania.
+static func _refresh_baked_collision(ps: PackedScene) -> PackedScene:
+	var st := ps.get_state()
+	var nc := false
+	for i in mini(st.get_node_count(), 8):               # znacznik jest w węźle głównym albo jego dziecku
+		for j in st.get_node_property_count(i):
+			if st.get_node_property_name(i, j) == &"metadata/extras":
+				var e = st.get_node_property_value(i, j)
+				for sv in (e as Dictionary).get("mw_strings", []) if e is Dictionary else []:
+					nc = nc or String(sv).to_upper().begins_with("NC")
+	if not nc:
+		return ps
+	var root := ps.instantiate()
+	var flag := nc_flag(root)
+	var layer: int = {"NC": MWCoords.LAYER_VISUAL_ONLY, "NCC": MWCoords.LAYER_CAMERA_ONLY}.get(flag, 1)
+	var changed := false
+	for b in root.find_children("*", "StaticBody3D", true, false):
+		if layer != 1 and (b as StaticBody3D).collision_layer == 1:
+			(b as StaticBody3D).collision_layer = layer
+			changed = true
+	var out := ps
+	if changed:
+		var fresh := PackedScene.new()
+		_own(root, root)
+		if fresh.pack(root) == OK:
+			out = fresh
 	root.free()
 	return out
 

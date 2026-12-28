@@ -177,5 +177,41 @@ func _run() -> void:
 	check(not str(w).contains("BŁĄD") and dl._ds().entries.size() == n_entries and dl._ds().known.has("synth secret")
 			and dl.base_disposition(dl.make_actor(_ref(main, "synth_villager"))) != 50 and dl.player_factions().has("synth guild"),
 			"odczyt: dziennik, znane tematy, postawa NPC, frakcje gracza")
+	# warunki wykryte w losowych porównaniach z OpenMW 0.52 (tools/lua_compare/cases/random_state.json)
+	var va: Dictionary = dl.make_actor(_ref(main, "synth_villager"))
+	var ps: Dictionary = main.player_stats()
+	ps["equipment"] = {}
+	check(dl._select_int({"func": "pcclothingmodifier"}, va) == 0, "PcClothingModifier bez ubrania = 0")
+	for it in ["synth_shirt_fine", "synth_sword"]:
+		main.interaction.inventory.add("player", {}, it, 1)
+		main.equip_item(it)
+	check(dl._select_int({"func": "pcclothingmodifier"}, va) == 30, "PcClothingModifier: suma wartości założonych rzeczy bez broni w ręce (%d)" % dl._select_int({"func": "pcclothingmodifier"}, va))
+	var d0: int = dl.derived_disposition(va)
+	main.weapon_drawn = true
+	check(dl.derived_disposition(va) == d0 + int(dl._gmst("fDispWeaponDrawn", -5)) and d0 != dl.derived_disposition(va), "dobyta broń obniża postawę (%d → %d)" % [d0, dl.derived_disposition(va)])
+	main.weapon_drawn = false
+	check(not dl._select_bool({"func": "pccommondisease"}, va) and not dl._select_bool({"func": "pcblightdisease"}, va), "zdrowy gracz")
+	ps.spells.append("synth_disease")
+	check(dl._select_bool({"func": "pccommondisease"}, va) and not dl._select_bool({"func": "pcblightdisease"}, va) and dl.derived_disposition(va) < d0, "choroba: warunek i kara do postawy")
+	ps.spells.erase("synth_disease")
+	var vfg: Dictionary = main.combat.fighter_of(va.node)
+	main.combat._actor_state(vfg)["friendly_hits"] = 9
+	check(dl._select_int({"func": "friendhit"}, va) == 4, "FriendHit najwyżej 4")
+	main.combat._actor_state(vfg)["friendly_hits"] = 0
+	main.combat.set_health(vfg, main.combat.max_health(vfg) * 0.5)
+	check(dl._select_numeric({"func": "health_percent", "cmp": "<=", "value": 50}, va), "Health Percent z bieżącego zdrowia rozmówcy")
+	# popGuiMode z Lua (I.UI.setMode) w trakcie wyboru odpowiedzi: okno znika, MenuMode wraca do 0
+	win.open(_ref(main, "synth_villager"))
+	dl.choices = [["Tak", 1]]
+	dl.in_choice = true
+	main.gui.pop_closing()
+	check(not win.visible and not main.gui.contains("dialogue") and not main.script_host.menu_mode(), "Lua zamyka rozmowę mimo pytania")
+	# okna tworzenia postaci są trybami GUI (GM_Name…): widoczne dla Lua, zamykane bez zatwierdzenia
+	main.open_chargen_step("name")
+	check(main.gui.contains("chargenname") and main.script_host.menu_mode(), "EnableNameMenu: tryb na stosie")
+	main.gui.exit_current()
+	check(main.chargen.is_open(), "Esc nie zamyka okna imienia")
+	main.gui.pop_closing()
+	check(not main.chargen.visible and main.gui.stack.is_empty() and not main.script_host.menu_mode() and not main.get_tree().paused, "zamknięte z Lua")
 	print("RESULT ", JSON.stringify({"checks": checks, "failures": failures, "partial": dl.report().partial}))
 	quit(1 if failures.size() > 0 else 0)

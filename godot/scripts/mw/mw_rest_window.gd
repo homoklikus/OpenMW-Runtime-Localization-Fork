@@ -108,7 +108,7 @@ func rest_state(bed: Node = null) -> Dictionary:
 	var p = main.player
 	if p == null:
 		return {"ok": false}
-	if p.swimming or (bed == null and ((not p.is_on_floor() and p.collide) or p.fly)):
+	if p.swimming or (bed == null and ((not p.on_floor() and p.collide) or p.fly)):
 		return {"ok": false, "message": _t("sNotifyMessage1", "You can't rest now.")}
 	if bed != null:
 		return {"ok": true, "sleep": true}

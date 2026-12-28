@@ -105,7 +105,10 @@ func pop_closing() -> void:
 	var e: Dictionary = stack.back()
 	for w in e.windows:
 		if w != null and is_instance_valid(w) and w.has_method("close"):
-			w.close()
+			if w == main.get("dialogue_window"):
+				w.close(true)          # popGuiMode(forceExit): także w trakcie wyboru odpowiedzi – inaczej okno zostaje, MenuMode = 1 na stałe
+			else:
+				w.close()
 	if not stack.is_empty() and stack.back() == e:
 		pop()
 

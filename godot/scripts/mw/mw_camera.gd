@@ -563,7 +563,7 @@ func _head_bobbing(dt: float) -> void:
 	if not bool(_s(g, "enabled")) or mode != "first":
 		_bob_weight = 0.0
 		return
-	if actor.is_on_floor():
+	if actor.on_floor():
 		_bob_weight = minf(1.0, _bob_weight + dt * 5.0)
 	else:
 		_bob_weight = maxf(0.0, _bob_weight - dt * 5.0)

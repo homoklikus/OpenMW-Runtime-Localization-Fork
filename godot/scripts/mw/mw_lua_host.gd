@@ -291,6 +291,24 @@ func on_ui_mode_changed(arg_sid := "") -> void:
 		runtime.ui_mode_changed(arg_sid)
 		_flush_log()
 
+## LoadingScreen::loadingOn/loadingOff: pushGuiMode(GM_Loading), potem removeGuiMode(GM_Loading) i
+## removeGuiMode(GM_LoadingWallpaper). Port odsłania świat jeszcze przez kilka klatek po wczytaniu, a w OpenMW skrypty
+## nigdy nie działają w trakcie ładowania – dlatego cały ciąg idzie od razu.
+func loading_screen_modes() -> void:
+	if not enabled or ext == null:
+		return
+	if _in_sync:
+		# przejście z akcji Lua (teleport, activateBy): zmiany trybu składają się na jedno wywołanie po akcjach, a ekran
+		# ładowania widać dopiero przy czekaniu na siatkę nawigacji (Scene::update → Navigator::wait → ScopedLoad)
+		_loading_modes_due = true
+		on_ui_mode_changed()
+		return
+	ext.loading_mode = true
+	on_ui_mode_changed()
+	ext.loading_mode = false
+	on_ui_mode_changed()
+	on_ui_mode_changed()
+
 ## Class::skillUsageSucceeded → LuaManager::skillUse (I.SkillProgression.skillUsed w skrypcie gracza)
 func skill_used(actor: String, skill_id: String, use_type: int, scale: float) -> void:
 	runtime.skill_used(actor, skill_id, use_type, scale)
@@ -487,9 +505,17 @@ func _rebuild_nodes() -> void:
 	if main.has_method("perf_add"):
 		main.perf_add("lua.rebuild_nodes", (Time.get_ticks_usec() - _t0) / 1000.0)
 
+var _in_sync := false                # trwają akcje opóźnione Lua (applyDelayedActions)
+var _loading_modes_due := false
+
 func frame_begin() -> void:
 	if enabled:
+		if _loading_modes_due:
+			_loading_modes_due = false
+			loading_screen_modes()
+		_in_sync = true
 		runtime.synchronized_update()
+		_in_sync = false
 		_flush_log()
 
 func frame_end(dt: float, paused: bool) -> void:
@@ -829,6 +855,22 @@ func _release_worn(sid: String) -> void:
 						eq.erase(s2)
 				return
 
+## Kopia w ekwipunku ma numer referencji i RefData (położenie, obrót) obiektu, który stał w świecie.
+func _picked_info(i: Dictionary, tok: String) -> void:
+	var r: Dictionary = main.base_ref(tok) if tok.contains("#") and not tok.begins_with("lua#") else {}
+	if r.is_empty():
+		return
+	i["contentFile"] = tok.get_slice("#", 0).to_lower() if not tok.begins_with("dyn#") else null
+	var mw: Dictionary = main.state.refs.get(tok, {}).get("mw", r.get("mw", {}))
+	i.position = mw.get("pos", i.position)
+	i.rotation = mw.get("rot", i.rotation)
+	i.scale = float(mw.get("scale", i.scale))
+
+## Przedmiot podniesiony ze świata (ActionTake: ContainerStore::add kopiuje CellRef z numerem referencji): obiekt Lua
+## zostaje ten sam, teraz w ekwipunku – chyba że dołożono go do istniejącego stosu.
+func item_picked_up(tok: String, owner: String) -> void:
+	inv_alias[tok] = owner
+
 func _alias_owner(sid: String) -> String:
 	var o := String(inv_alias[sid])
 	for e in _inv_items(o):
@@ -920,7 +962,11 @@ func lua_call(op: String, args: Array) -> Variant:
 		"active.list": return ext._spells_op(op, args)        # najczęstsze – przed resztą listy
 		"active.tokens": return ext.active_tokens(args[0])
 		"actors.flags": return _actor_flags()
-		"obj.info": return _obj_info(String(args[0]))
+		"obj.info":
+			var oi = _obj_info(String(args[0]))
+			if oi != null and orig != args[0] and inv_alias.has(orig):
+				_picked_info(oi, orig)
+			return oi
 		"obj.exists": return not _obj_info(String(args[0])) == null
 		"obj.saveState": return ext.save_state(String(args[0]))
 		"obj.setSaveState":
@@ -1303,6 +1349,7 @@ func _obj_info(sid: String):
 		i["startingPosition"] = lr.mw.pos
 		i["startingRotation"] = lr.mw.rot
 		i["cell"] = _cell_id(String(main.base_ref_cell(sid.substr(4))))
+		i["contentFile"] = sid.substr(4).get_slice("#", 0).to_lower()
 		i["deleted"] = false
 		return i
 	if sid.begins_with("inv|"):
@@ -1317,6 +1364,8 @@ func _obj_info(sid: String):
 	var n = _nodes.get(sid)
 	var base_count := 1
 	var r: Dictionary = main.base_ref(sid) if main.has_method("base_ref") else {}
+	if i.actor and String(main.db.get_object(String(r.get("base", ""))).get("type", "")) == "LEVC":
+		i["contentFile"] = null                        # stworzenie wylosowane z listy – obiekt utworzony w grze
 	var se: Dictionary = main.state.refs.get(sid, {})
 	if r.is_empty() and se.has("ref"):
 		r = se["ref"]                                  # przeniesiona referencja z niewczytanej komórki źródłowej
@@ -1381,7 +1430,8 @@ func _remove_apply(sid: String, n: int) -> void:
 	if sid.begins_with("inv|"):
 		var owner := sid.get_slice("|", 1)
 		var id := sid.get_slice("|", 2)
-		if _inv_obj_count(sid) <= 0 or _resolve_container(owner):
+		# część stosu („…|r”, „…|e2”): po zdjęciu założonej sztuki w tej samej klatce podział stosu jest już inny
+		if (_inv_obj_count(sid) <= 0 and (inv_part(sid) == "" or _stack_count(owner, id) <= 0)) or _resolve_container(owner):
 			return
 		_freeze_equipment(owner)
 		_release_worn(sid)

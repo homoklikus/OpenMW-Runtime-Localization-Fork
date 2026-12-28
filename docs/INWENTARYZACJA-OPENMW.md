@@ -967,6 +967,7 @@ Nie wykonano ablacji, która z poprawek 1–4 rozstrzyga wynik konfiguracji A.
 
 **Różnice względem OpenMW 0.51:** OpenMW używa Bullet i nieobracającego się Aabb aktora, kafelków navmesh na
 żądanie i własnego MovementSolver; my – Jolt, obracany prostopadłościan, siatka na komórkę z geometrią sąsiadów.
+(Od 2026-12-27 port ma przeniesiony MovementSolver i Stepper z bryłą w osiach świata – `actor_body.cpp`.)
 Porównania z OpenMW w tym scenariuszu nie wykonano na żywo (brak ekranu X do sond OpenMW); zgodność oceniona
 z kodu źródłowego (DetourNavigator, Stepper, getAgentRadius).
 

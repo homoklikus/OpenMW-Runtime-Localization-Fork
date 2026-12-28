@@ -89,7 +89,7 @@ func _run() -> void:
 	main.player.want_run = false
 	# odpoczynek → awans
 	for i in 60:
-		if main.player.is_on_floor():
+		if main.player.on_floor():
 			break
 		await physics_frame
 	st["health"] = 10.0

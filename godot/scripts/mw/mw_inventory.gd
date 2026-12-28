@@ -633,6 +633,8 @@ func _put_slot(out: Dictionary, slot: int, id: String, have: Dictionary) -> void
 ## Lua (moveInto) dodaje bez autoEquip.
 ## tok – tożsamość dodawanego obiektu; → czy powstał z nią nowy stos (dołożenie do istniejącego – obiekt znika).
 func add(sid: String, rec: Dictionary, id: String, count: int, auto_equip := true, tok := "") -> bool:
+	if id.to_lower().get_slice("#", 0) == "gold_001":
+		tok = ""                                         # addImp: złoto to zawsze nowy obiekt gold_001 (ManualRef)
 	var items := contents(sid, rec)
 	var e := _put(items, id, count, _worn_ids(sid), tok)
 	var kept := not tok.is_empty() and token_of(e) == tok

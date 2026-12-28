@@ -68,7 +68,7 @@ func _run() -> void:
 	var r = G("local w=require('openmw.world'); local util=require('openmw.util'); for _, a in ipairs(w.activeActors) do if a.id == '%s' then a:teleport(a.cell, a.position + util.vector3(0, -150, 0)); return a.position.y end end" % main.lua_host.lua_object_id(npc))
 	await _frames(4)
 	var nx = G("local w=require('openmw.world'); for _, a in ipairs(w.activeActors) do if a.id == '%s' then return a.position.y end end" % main.lua_host.lua_object_id(npc))
-	check(r is float and nx is float and absf(float(nx) - float(r) + 150.0) < 1.0, "teleport NPC (%s → %s)" % [r, nx])
+	check(typeof(r) in [TYPE_INT, TYPE_FLOAT] and typeof(nx) in [TYPE_INT, TYPE_FLOAT] and absf(float(nx) - float(r) + 150.0) < 1.0, "teleport NPC (%s → %s)" % [r, nx])
 	check(_logged("teleported").has(main.lua_host.lua_object_id(npc)), "onTeleported NPC (%s)" % [_logged("teleported")])
 
 	# --- createObject → teleport do świata, remove ---

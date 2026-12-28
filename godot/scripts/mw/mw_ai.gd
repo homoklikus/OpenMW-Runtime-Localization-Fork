@@ -261,6 +261,8 @@ func speeds(n: Node) -> Vector2:
 	var enc: float = main.magic.normalized_encumbrance(f) if main.magic != null else 0.0
 	if not creature:
 		walk = maxf(0.0, walk * (1.0 - float(_gmst("fEncumberedMoveEffect", 0.3)) * enc))
+		if bool(n.get("want_sneak")):          # Npc::getWalkSpeed: fSneakSpeedMultiplier
+			walk *= float(_gmst("fSneakSpeedMultiplier", 0.75))
 	var athl: float = float(main.combat.skill(f, 8))       # atletyka (raz – także do pływania)
 	var run := walk if creature else walk * (0.01 * athl * float(_gmst("fAthleticsRunBonus", 1.0)) + float(_gmst("fBaseRunMultiplier", 1.75)))
 	# Creature::getMaxSpeed: stworzenie latające (canFly) – prędkość lotu (fMin/fMaxFlySpeed), nie chodu
@@ -286,6 +288,22 @@ func speeds(n: Node) -> Vector2:
 		if "swim_speed" in n:
 			n.swim_speed *= wm
 	return Vector2(walk, run)
+
+## Class::getWalkSpeed / getRunSpeed (types.Actor): sam wzór – także przeciążony i latający aktor; zero daje dopiero getMaxSpeed.
+func class_speeds(n: Node) -> Vector2:
+	var f: Dictionary = main.combat.fighter_of(n)
+	var at: Array = main.combat.attributes(f)
+	var spd := float(at[4]) if at.size() > 4 else 50.0
+	if f.get("kind", "") == "creature":
+		var mn := float(_gmst("fMinWalkSpeedCreature", 5.0))
+		var w := mn + 0.01 * spd * (float(_gmst("fMaxWalkSpeedCreature", 300.0)) - mn)
+		return Vector2(w, w)
+	var mn2 := float(_gmst("fMinWalkSpeed", 100.0))
+	var enc: float = main.magic.normalized_encumbrance(f) if main.magic != null else 0.0
+	var walk := maxf(0.0, (mn2 + 0.01 * spd * (float(_gmst("fMaxWalkSpeed", 200.0)) - mn2)) * (1.0 - float(_gmst("fEncumberedMoveEffect", 0.3)) * enc))
+	if main.player_sneaking() if n == main.player else bool(n.get("want_sneak")):
+		walk *= float(_gmst("fSneakSpeedMultiplier", 0.75))
+	return Vector2(walk, walk * (0.01 * float(main.combat.skill(f, 8)) * float(_gmst("fAthleticsRunBonus", 1.0)) + float(_gmst("fBaseRunMultiplier", 1.75))))
 
 func _stop(n: CharacterBody3D) -> void:
 	native.stop(n)
@@ -632,7 +650,7 @@ func _movement(n: Node3D) -> Vector2:
 func _max_speed(n: Node3D) -> float:
 	if n == main.player:
 		return 1.0
-	var w = n.get("run_speed") if bool(n.get("want_run")) else n.get("walk_speed")
+	var w = n.get("run_speed") if bool(n.get("want_run")) and not bool(n.get("want_sneak")) else n.get("walk_speed")
 	return float(w) * UNITS if w != null else speeds(n).x
 
 ## Actors::predictAndAvoidCollisions: idący NPC przewiduje zderzenie z innym aktorem (gracz też) w ciągu do 2 s
@@ -1225,7 +1243,7 @@ func _creature_motion(n: CharacterBody3D, ap: AnimationPlayer, want: String, swi
 	var pv := float(ap.get_animation(want).get_meta("mw_speed", 0.0)) if ap.has_animation(want) else 0.0
 	if pv <= 0.01:
 		return
-	var sp := float(n.swim_speed) if swim else float(n.run_speed if n.want_run else n.walk_speed)
+	var sp := float(n.swim_speed) if swim else float(n.run_speed if n.want_run and not n.want_sneak else n.walk_speed)
 	if dir in ["left", "right"]:
 		sp *= 0.75                               # Actor::getCurrentSpeed – krok w bok
 	var wg := ("swimwalk" if swim else "walk") + dir
@@ -1545,6 +1563,7 @@ func _stop_combat_with(n: Node, targets: Array) -> void:
 	st.packages = (st.packages as Array).filter(func(x): return String(x.get("type", "")) != "combat" or not targets.has(String(x.get("target", ""))))
 	combat_ai._siding_frame = -1
 	if was and not in_combat(n):
+		_reset_friendly_hits(n)
 		_reset_combat(_rt(n))
 		_stop(n)
 
@@ -1554,10 +1573,17 @@ func clear_combat(n: Node) -> void:
 	if in_combat(n):
 		st.packages = (st.packages as Array).filter(func(x): return String(x.get("type", "")) != "combat")
 		combat_ai._siding_frame = -1
+		_reset_friendly_hits(n)
 		_reset_combat(_rt(n))
 		_stop(n)
 
 ## Nowy pakiet AiCombat (AiCombatStorage): bez akcji, ruchu, odstępów i ucieczki.
+## Koniec walki (ostatni AiCombat usunięty: mResetFriendlyHits) i jej początek zerują licznik trafień towarzysza.
+func _reset_friendly_hits(n: Node) -> void:
+	var st = main.state.actors.get(String(n.get_meta("mw_sid", ""))) if main.get("state") != null else null
+	if st is Dictionary:
+		(st as Dictionary).erase("friendly_hits")
+
 static func _reset_combat(r: MWActorRt) -> void:
 	r.action = {}
 	r.cooldown = 0.0

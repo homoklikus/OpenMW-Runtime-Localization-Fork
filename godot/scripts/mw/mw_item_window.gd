@@ -219,7 +219,7 @@ func toggle_equip(i: int, force := false) -> void:
 	if slot >= 0:
 		main.unequip_slot(slot)
 	else:
-		var msg: String = main.equip_item(id, true, force)
+		var msg: String = main.equip_item(id, force)
 		if not msg.is_empty():
 			if not msg.begins_with("sNotifyMessage"):     # komunikat rasy zwierzęcej pokazuje już equip_item
 				info.text = msg
