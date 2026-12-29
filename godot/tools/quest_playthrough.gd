@@ -11,6 +11,14 @@ var dl
 var aids := []
 var notes := []
 
+var died := false
+
+func _close_windows() -> void:
+	if main != null and main.player != null and main.combat.is_dead(main.combat.player_fighter()):
+		died = true                                        # okno po śmierci wczytałoby zapis – to koniec przejścia, nie dalszy krok
+		return
+	await super._close_windows()
+
 func _aid(t: String) -> void:
 	aids.append(t)
 	print("QP pomoc ", t)
@@ -19,14 +27,20 @@ func _note(t: String) -> void:
 	notes.append(t)
 	print("QP uwaga ", t)
 
-func _live(base: String) -> Node3D:
+static func _is(id: String, pat: String) -> bool:            # gwiazdka na końcu – początek identyfikatora
+	return id.to_lower().begins_with(pat.trim_suffix("*").to_lower()) if pat.ends_with("*") else id.to_lower() == pat.to_lower()
+
+## Obiekt we wczytanych komórkach; alive – tylko żywa postać.
+func _live(base: String, alive := false) -> Node3D:
 	var any: Node3D = null
 	for key in main.loaded:
 		var refs: Node = main.loaded[key].get_node_or_null("Refs")
 		if refs == null:
 			continue
 		for n in refs.get_children():
-			if String(n.get_meta("mw_base", "")).to_lower() == base.to_lower():
+			if _is(String(n.get_meta("mw_base", "")), base):
+				if alive and main.combat.is_dead(main.combat.fighter_of(n)):
+					continue
 				if not bool(n.get_meta("mw_disabled", false)):
 					return n
 				any = n
@@ -140,7 +154,33 @@ func _seek(t: String) -> void:
 func _hits(n: Node3D) -> int:
 	return int(main.combat.health(main.combat.fighter_of(n)))
 
-func _fight(n: Node3D, base: String) -> String:
+func _arm() -> String:
+	var best := ""
+	var top := 0.0
+	for e in main.interaction.inventory.contents("player", {}):
+		var it: Dictionary = main.interaction.inventory.item(String(e.id))
+		if String(it.get("kind", "")) != "weapon" or String(it.id) in ["keening", "sunder"] or int(it.rec.get("weapon_type", 0)) >= 9:
+			continue
+		var ch: Array = it.rec.get("chop", [0, 0])
+		if float(ch[0]) + float(ch[1]) > top:
+			top = float(ch[0]) + float(ch[1])
+			best = String(e.id)
+	if best.is_empty():
+		return "brak broni"
+	main.equip_item(best)
+	print("QP broń %s" % best)
+	return ""
+
+func _deaths(base: String) -> int:
+	var k := 0
+	for d in dl._ds().deaths:
+		if _is(String(d), base):
+			k += int(dl._ds().deaths[d])
+	return k
+
+## Walka do śmierci albo (stop) aż zmienna globalna przestanie być zerem – pojedynki przerywane przez skrypt.
+func _fight(n: Node3D, base: String, stop := "") -> String:
+	var dead0 := _deaths(base)
 	main.weapon_drawn = true
 	if not main.ai.in_combat(n) and String(n.get_meta("mw_actor", "")) == "npc":
 		await _close_windows()                             # prowokacja, żeby nie było morderstwa
@@ -163,6 +203,9 @@ func _fight(n: Node3D, base: String) -> String:
 			_note("%s: prowokacja nieudana, walkę zaczyna gracz" % base)
 	var i := 0
 	while is_instance_valid(n) and not main.combat.is_dead(main.combat.fighter_of(n)):
+		if not stop.is_empty() and main.scripts.get_global(stop) != 0.0:
+			print("QP pojedynek %s, ciosów %d" % [base, i])
+			return ""
 		_beside(n, 1.0)
 		var to: Vector3 = n.global_position - main.player.global_position
 		main.player.rotation.y = atan2(-to.x, -to.z)
@@ -170,14 +213,16 @@ func _fight(n: Node3D, base: String) -> String:
 		await _frames(25)
 		await _close_windows()
 		i += 1
-		if i >= 200:
+		if i % 20 == 0 and main.combat.weapon(main.combat.player_fighter()).is_empty():
+			_arm()                                          # zużyta broń – następna
+		if i >= 1000:
 			_aid("SetHealth 0 na %s po %d ciosach (zostało %d)" % [base, i, _hits(n)])
 			main.scripts.run_dialogue([["call", null, "sethealth", [["num", 0.0]]]], _who(n))
 			await _frames(5)
 	print("QP walka %s, ciosów %d" % [base, i])
 	for w in 900:                                          # do końca animacji śmierci (OnDeath, licznik zabitych)
 		await process_frame
-		if int(dl._ds().deaths.get(base, 0)) > 0:
+		if _deaths(base) > dead0:
 			break
 	await _frames(20)
 	await _close_windows()
@@ -240,6 +285,68 @@ func _step(a: Array) -> String:
 				return "%s nie trafił do ekwipunku" % a[1]
 			if main.crime.bounty() > 0:
 				_note("grzywna %d po zabraniu %s" % [main.crime.bounty(), a[1]])
+		"openonly":                                        # pojemnik, którego skrypt czeka na otwarcie
+			var oc: Node3D = await _get_to(a[1], a[2])
+			if oc == null:
+				return "brak %s" % a[1]
+			if main.interaction.is_locked(oc):
+				_aid("Unlock na %s" % a[1])
+				main.scripts.run_dialogue([["call", null, "unlock", []]], _who(oc))
+				await _frames(5)
+				oc = _live(a[1])
+			_beside(oc)
+			await _frames(3)
+			main.activate(oc)
+			await _frames(30)
+			await _close_windows()
+			await _frames(10)
+		"heal":                                            # leczenie czarem gracza zastąpione SetHealth
+			var hn := _live(a[1])
+			if hn == null:
+				return "brak %s" % a[1]
+			_aid("SetHealth %d na %s zamiast czaru leczenia" % [int(a[2]), a[1]])
+			main.scripts.run_dialogue([["call", null, "sethealth", [["num", float(a[2])]]]], _who(hn))
+		"find":                                            # postać, którą gra sama przeniosła
+			var w: Array = a[2].mw
+			var gp := MWCoords.mw_to_godot(Vector3(w[0], w[1], w[2]))
+			await _travel({"key": a[2].key, "name": a[2].name, "pos": [gp.x, gp.y, gp.z]}, "")
+			await _frames(40)
+			var fo := _live(a[1])
+			if fo == null or bool(fo.get_meta("mw_disabled", false)):
+				return "nie ma %s w miejscu, do którego przeniósł go skrypt" % a[1]
+		"drink":
+			var hadp := _count(a[1])
+			if hadp <= 0:
+				return "gracz nie ma %s" % a[1]
+			main.menu_mode.use_item(String(a[1]))
+			await _frames(20)
+			if _count(a[1]) >= hadp:
+				return "%s nie została wypita" % a[1]
+		"hour":                                            # czekanie do godziny
+			var now: float = main.scripts.get_global("gamehour")
+			return await _step(["rest", int(fposmod(float(a[1]) - now, 24.0)) + 1])
+		"escort":                                          # gracz idzie obok, aż dziennik (albo pojawi się postać)
+			for i in int(a[4]) * 2:
+				var es := _live(a[1], true)
+				if es == null:
+					return "brak %s" % a[1]
+				if es.global_position.distance_to(main.player.global_position) > 3.0:
+					_beside(es, 2.0)
+				await _frames(30)
+				await _close_windows()
+				if int(main.state.journal.get(a[2], 0)) >= int(a[3]) or _live(a[2], true) != null:
+					return ""
+			return "%s nie doprowadził do %s" % [a[1], a[2]]
+		"sleepto":                                         # sen, z którego gra przenosi gracza
+			for i in int(a[2]):
+				await _close_windows()
+				if main.interior.to_lower() == String(a[1]).to_lower():
+					return ""
+				if main.rest_window.open():
+					main.rest_window.sleeping = true
+					main.rest_window.rest(6)
+				await _frames(900)
+			return "gracz jest w %s" % main.interior
 		"present":                                         # postać sama przeniesiona przez grę do komórki gracza
 			var pr := _live(a[1])
 			if pr == null or bool(pr.get_meta("mw_disabled", false)):
@@ -261,6 +368,62 @@ func _step(a: Array) -> String:
 			if f == null:
 				return "brak %s" % a[1]
 			return await _fight(f, a[1])
+		"fight_until":
+			var fu: Node3D = await _get_to(a[1], a[3])
+			return "brak %s" % a[1] if fu == null else await _fight(fu, a[1], a[2])
+		"fightall":
+			await _get_to(a[1], a[3])
+			for i in int(a[2]):
+				var v := _live(a[1], true)
+				if v == null or bool(v.get_meta("mw_disabled", false)):
+					await _frames(180)
+					if _deaths(a[1]) >= int(a[2]):               # resztę zabili sojusznicy
+						return ""
+					return "%s: jest %d z %d (zabitych %d)" % [a[1], i, int(a[2]), _deaths(a[1])]
+				var fe: String = await _fight(v, a[1])
+				if not fe.is_empty():
+					return fe
+		"weapon":                                          # najsilniejsza broń biała poza narzędziami Kagrenaka
+			return _arm()
+		"ambush":                                          # sen, aż gracza obudzi napad
+			for i in int(a[2]):
+				await _close_windows()
+				if main.rest_window.open():
+					main.rest_window.sleeping = true
+					main.rest_window.rest(8)
+					for w in 3000:
+						await process_frame
+						if not main.rest_window.is_resting():
+							break
+				await _frames(20)
+				await _close_windows()
+				var am := _live(a[1], true)
+				if am != null:
+					print("QP napad %s po %d próbach snu" % [am.get_meta("mw_base", ""), i + 1])
+					return await _fight(am, a[1])
+			return "nikt nie napadł"
+		"incell":
+			if main.interior.to_lower() != String(a[1]).to_lower():
+				return "gracz jest w %s zamiast %s" % [main.interior, a[1]]
+		"use":
+			var u: Node3D = await _get_to(a[1], a[2])
+			await _close_windows()
+			if u == null:
+				return "brak %s" % a[1]
+			_beside(u)
+			await _frames(5)
+			main.activate(u)
+			await _frames(10)
+			await _close_windows()
+			await _frames(30)
+		"until":
+			for i in int(float(a[3]) * 60.0):
+				await process_frame
+				if i % 20 == 19:
+					await _close_windows()
+				if int(main.state.journal.get(a[1], 0)) >= int(a[2]):
+					return ""
+			return "%s = %d zamiast %d po %d s" % [a[1], int(main.state.journal.get(a[1], 0)), int(a[2]), int(a[3])]
 		"loot":
 			var l := _live(a[1])
 			return "brak ciała %s" % a[1] if l == null else await _loot(l, a[2])
@@ -282,8 +445,16 @@ func _step(a: Array) -> String:
 		"rest":
 			for i in ceili(float(a[1]) / 24.0):
 				await _close_windows()
-				if not main.rest_window.open():
-					return "nie można czekać"
+				var ok_r: bool = main.rest_window.open()
+				var at0: Vector3 = main.player.global_position
+				for t in 24:                               # teleport wcisnął gracza między sprzęty – krok w bok
+					if ok_r:
+						break
+					main.player.global_position = at0 + Vector3(1.0 + t / 8, 0, 0).rotated(Vector3.UP, t * PI / 4.0) + Vector3(0, 0.2, 0)
+					await _frames(40)
+					ok_r = main.rest_window.open()
+				if not ok_r:
+					return "nie można czekać %s" % [main.rest_window.rest_state()]
 				main.rest_window.sleeping = false
 				main.rest_window.rest(mini(24, int(a[1]) - i * 24))
 				for w in 6000:
@@ -308,7 +479,7 @@ func _step(a: Array) -> String:
 		"wait":
 			for i in int(float(a[1]) * 60.0):
 				await process_frame
-				if i % 20 == 19 and not _win():
+				if i % 20 == 19:
 					await _close_windows()
 		_:
 			return await super._step(a)
@@ -335,6 +506,8 @@ func _run() -> void:
 			break
 		var j0: Dictionary = main.state.journal.duplicate()
 		why = await _step(a)
+		if died:
+			why = "gracz zginął (%s)" % main.interior
 		var jd := {}
 		for q in main.state.journal:
 			if int(main.state.journal[q]) != int(j0.get(q, 0)):

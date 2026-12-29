@@ -237,6 +237,27 @@ func _script_env() -> Dictionary:
 func _in_interior() -> bool:
 	return not game.main.interior.is_empty()
 
+var _worn_scripted := {}
+
+## InventoryStore::unequipSlot: zdjęta rzecz gracza ma OnPCEquip = 0 (Keening bez Wraithguarda, Mazed Band…). Jedno miejsce dla
+## wszystkich dróg zdjęcia (podmiana, zużycie, czar, skrypt). PCSkipEquip: OnPCEquip = 1 bez założenia – tylko po zdjęciu.
+func _clear_unequipped(scr_of: Dictionary) -> void:
+	var worn := {}
+	var eq = game.main.player_stats().get("equipment") if game.main.has_method("player_stats") else null
+	if eq is Dictionary:
+		for sl in eq:
+			worn[String(eq[sl].get("id", "")).get_slice("#", 0)] = true
+	for iid in scr_of:
+		var b := String(iid).get_slice("#", 0)
+		if worn.has(b):
+			_worn_scripted[b] = true
+			continue
+		var was: bool = _worn_scripted.erase(b)
+		var l = _sc().locals.get("inv:" + b)
+		if l is Dictionary and float(l.get("onpcequip", 0)) != 0.0 and (was or _var_type(scr_of[iid], "pcskipequip").is_empty()) \
+				and String(game.main.interaction.inventory.item(b).get("kind", "")) in ["weapon", "armor", "clothing"]:
+			l["onpcequip"] = 0.0
+
 func _tick_impl(local_refs: Array) -> void:
 	# kolejność jak Engine::frame: najpierw skrypty lokalne (obiekty, ekwipunek gracza), potem globalne
 	_entries(local_refs)
@@ -254,6 +275,7 @@ func _tick_impl(local_refs: Array) -> void:
 		scr_of[iid] = String(e[1])
 		if int(e[2]) > int(_inv_counts.get(iid, 0)):
 			set_event_var("inv:" + iid, String(e[1]), "onpcadd")
+	_clear_unequipped(scr_of)
 	for iid in now:
 		var c := Ctx.new()
 		c.base = iid

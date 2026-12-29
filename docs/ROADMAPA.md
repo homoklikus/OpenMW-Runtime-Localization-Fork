@@ -260,8 +260,9 @@ wygaśnięciu czaru), przywołana broń u stworzeń bez ekwipunku, kolejność s
 trzy błędy API Lua.
 
 Zadania (2026-12-29, `docs/ZADANIA.md`): każdy krok zadań wykonany w działającej grze. 521 z 530 zadań z wpisem kończącym da się
-doprowadzić do końca, pozostałych 9 nie kończy się też w oryginale. Ciągłe przejście głównego wątku od statku do Dagoth Ura w 12
-procesach połączonych zapisem przechodzi; wykryło i naprawiło `PositionCell` na postaciach z niewczytanych komórek (pojedynek z Bolvynem Venimem na arenie).
+doprowadzić do końca, pozostałych 9 nie kończy się też w oryginale. Ciągłe przejście głównych wątków
+Morrowinda, Tribunala i Bloodmoona jedną postacią, w procesach połączonych zapisem, przechodzi; wykryło i naprawiło `PositionCell` na
+postaciach z niewczytanych komórek oraz `OnPCEquip` po zdjęciu rzeczy (Keening).
 
 ## 2a. Remaster – osobna gra obok Classic (decyzja użytkownika z 2026-12-27, doprecyzowana 2026-12-28) – **nie rozpoczęty**
 

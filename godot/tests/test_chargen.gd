@@ -120,5 +120,13 @@ func _run() -> void:
 	check(main.control_allowed("controls") and main.menu_allowed("inventory") and String(main.player_stats().get("name", "")) == "Testowa",
 		"odczyt: blokady, okna i postać")
 	check(int(sc._locals("inv:synth_cg_dagger").get("state", 0)) == 10, "odczyt: zmienne skryptu przedmiotu")
+	var scr_of := {"synth_cg_dagger": sc._item_script("synth_cg_dagger")}
+	var loc: Dictionary = sc._locals("inv:synth_cg_dagger")
+	loc["onpcequip"] = 1.0
+	sc._clear_unequipped(scr_of)
+	var worn1 := float(loc["onpcequip"])
+	main.unequip_slot(main.equipped_slot_of("synth_cg_dagger"))
+	sc._clear_unequipped(scr_of)
+	check(worn1 == 1.0 and float(loc["onpcequip"]) == 0.0, "OnPCEquip: 1, póki założony, 0 po zdjęciu (%s, %s)" % [worn1, loc["onpcequip"]])
 	print("RESULT ", JSON.stringify({"checks": checks, "failures": failures}))
 	quit(1 if failures.size() > 0 else 0)

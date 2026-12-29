@@ -29,27 +29,40 @@ z nich ma wpis kończący.
 Każdy krok jest tu sprawdzany osobno, z ustawionym stanem, więc nie wykryje błędu, który psuje dalszy ciąg zadania. Takie błędy
 pokazało dopiero ciągłe przejście (niżej).
 
-## Ciągłe przejście głównego wątku
+## Ciągłe przejście głównych wątków
 
-Jedna postać i jeden stan gry: nowa gra, statek, tworzenie postaci, informatorzy Caiusa, corprus, zaginione proroctwa, próby
-Nerevarine, cztery plemiona, trzy rody, Vivec, Sunder i Keening, Dagoth Ur, serce, Azura (`C3_DestroyDagoth` 50). 221 kroków w 12
-kolejnych procesach połączonych zapisem i wczytaniem, na końcu jeszcze wczytanie ostatniego zapisu. Dziennik zmieniały wyłącznie
-rozmowy i skrypty gry, przedmioty zadań pochodziły z ich miejsc w świecie, z ciał, pojemników i od postaci.
+Jedna postać i jeden ciąg zapisów od nowej gry do końca wszystkich trzech wątków:
 
-`tools/main_quest.py BAZA plan.json`, potem `godot/tools/stage9_playthrough.gd` (statek i Seyda Neen, `--goal-end=13`) i
-`godot/tools/quest_playthrough.gd` (każdy proces do kroku `save`). Rozmowa jak u gracza: aktywacja postaci, powitanie, tylko tematy znane i
-dostępne, odpowiedzi tylko z zadanych pytań, perswazja zwykłym mechanizmem.
+| Wątek | Kroków | Koniec |
+|---|---|---|
+| Morrowind: statek, informatorzy Caiusa, corprus, próby Nerevarine, cztery plemiona, trzy rody, Vivec, Dagoth Ur | 221 | `C3_DestroyDagoth` 50 |
+| Tribunal: Mroczne Bractwo, zadania świątyni, napad fabrykantów, pokaz siły, Karrod, Prawdziwy Płomień, Zegarowe Miasto | 179 | `TR_SothaSil` 110, `TR_Champion` 110 |
+| Bloodmoon: Fort Frostmoth, sześć kamieni, próby Skaalów, atak wilkołaków, trzy obrzędy, zamek Karstaaga, Dzikie Łowy | 289 | `BM_WildHunt` 100 |
 
-Ułatwienia sterownika: teleport między miejscami (towarzysze przechodzą tak jak przez drzwi), tryb boga, od wizyty u Sharn
-gra-Muzgob postać na 10. poziomie z atrybutami i umiejętnościami 100, 6000 sztuk złota przed wykupieniem narzeczonej, otwarta skrzynka
-Orvasa Drena. Nie sprawdza to więc balansu, dróg, lochów ani czasu gry.
+Każdy odcinek działa w nowym procesie, połączonym z poprzednim zapisem i wczytaniem. Dziennik zmieniają wyłącznie rozmowy i skrypty gry,
+przedmioty zadań pochodzą z ich miejsc w świecie, z ciał, pojemników i od postaci.
+
+`tools/main_quest.py BAZA plan.json [morrowind|tribunal|bloodmoon]`, potem `godot/tools/stage9_playthrough.gd` (statek i Seyda Neen,
+`--goal-end=13`) i `godot/tools/quest_playthrough.gd` (każdy proces do kroku `save`). Rozmowa jak u gracza: aktywacja postaci, powitanie,
+tylko tematy znane i dostępne, odpowiedzi tylko z zadanych pytań, perswazja zwykłym mechanizmem.
+
+Ułatwienia sterownika: teleport między miejscami (towarzysze przechodzą tak jak przez drzwi), tryb boga, od wizyty u Sharn gra-Muzgob
+postać na 10. poziomie z atrybutami i umiejętnościami 100, 6000 sztuk złota przed wykupieniem narzeczonej, trzy zamki otwarte poleceniem
+(skrzynka Orvasa Drena, biurko Nunciusa, skrzynia z totemem), niedźwiedź uleczony poleceniem zamiast czarem. Nie sprawdza to więc balansu,
+dróg, lochów ani czasu gry.
+
+Każde zadanie ma tu przejść jedną drogą. Nie sprawdzono ciągiem: zadań gildii i rodów, zadań pobocznych, kolonii Raven Rock, drogi
+wilkołaka w Bloodmoonie i drogi zastępczej przez Yagruma Bagarna.
 
 Błędy, które to pokazało (naprawione):
 
 * **`PositionCell` na postaci z niewczytanej komórki nic nie robiło.** Mehra Milo zostawała w bibliotece zamiast trafić do
-  Ministerstwa Prawdy, a Bolvyn Venim nie pojawiłby się na arenie, więc bez drogi zastępczej nie dało się zostać hortatorem Redoran. W danych gry jest 72 takich poleceń z nazwaną postacią.
+  Ministerstwa Prawdy, a Bolvyn Venim nie pojawiłby się na arenie, więc bez drogi zastępczej nie dało się zostać hortatorem Redoran.
+  W danych gry są 72 takie polecenia z nazwaną postacią.
 * Pakiety AI, `StartCombat` i `StopCombat` na postaci z niewczytanej komórki były pomijane; teraz są zapisywane i działają po
   wczytaniu komórki, jak w OpenMW. To samo dotyczy `Lock`, `Unlock` i `GetLocked`.
+* **`OnPCEquip` nie wracało na 0 po zdjęciu rzeczy.** Keening raz wzięty do ręki ranił gracza także po odłożeniu do ekwipunku (aż do
+  śmierci). Dotyczyło każdej rzeczy ze skryptem, także zdjętej przez zużycie, czar lub skrypt; stare zapisy naprawiają się same.
 * `Disable` w skrypcie rzeczy leżącej w ekwipunku (ogłoszenie o Nerevarine) co klatkę zgłaszało błąd skryptu.
 
 ## Poprawione przy okazji
