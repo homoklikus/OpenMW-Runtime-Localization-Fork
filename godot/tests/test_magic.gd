@@ -98,6 +98,23 @@ func _run() -> void:
 	check(near(float(st.fatigue), fm0 + 20.0), "kondycja rośnie z maksimum (%s)" % st.fatigue)
 	mg.tick(me, 2.0)
 	check(near(float(st.fatigue), fm0), "po wygaśnięciu – z powrotem do maksimum (%s)" % st.fatigue)
+	# kilka efektów w jednym czarze: kondycja przeliczana po każdym, w kolejności (szał orka: +200 kondycji, potem wyssana zręczność)
+	var all: Dictionary = mg.records._records["magiceffect"]
+	all["82"] = mg.effect(79).duplicate()
+	for drain_first in [false, true]:
+		var mx0: float = cb.max_fatigue(vic)
+		var ag0: float = float(cb.attributes(vic)[3])
+		main.state.actors[vic.sid].erase("_max_fatigue")
+		main.state.actors[vic.sid]["fatigue"] = mx0
+		var fx2 := [{"effect": 82, "min": 200, "max": 200, "duration": 5}, {"effect": 17, "attribute": 3, "min": 10, "max": 10, "duration": 5}]
+		if drain_first:
+			fx2.reverse()
+		mg.inflict(vic, {}, {"id": "orc", "name": "orc", "kind": "potion"}, fx2)
+		var mx1 := mx0 - minf(ag0, 10.0)
+		var want: float = mx1 + 200.0 if drain_first else (mx0 + 200.0) * mx1 / mx0
+		check(near(float(cb.fatigue(vic)), want), "kondycja po szale, wysysanie %s: %s (oczekiwane %s)" % ["najpierw" if drain_first else "potem", cb.fatigue(vic), want])
+		mg.tick(vic, 6.0)
+	all.erase("82")
 	# moc raz na dobę
 	r = mg.cast_spell(me, "synth_power", {}, 0)
 	check(bool(r.success), "moc – użycie")
@@ -358,6 +375,26 @@ func _run() -> void:
 	mg.tick(pl, 4.0)
 	check(main.equipped_slot_of("synth_sword") == 16 and main.equipped_slot_of("synth_cg_dagger") < 0, "po wygaśnięciu wraca poprzednia broń")
 	main.weapon_drawn = false
+	# stworzenie bez ekwipunku (hasInventoryStore = nie): efekt nieważny, czar znika od razu; z ekwipunkiem – działa
+	for fl in [0, 4]:
+		var fish := {"kind": "creature", "sid": "synth_bound_%d" % fl, "base": "x", "rec": {"spells": [], "flags": fl, "health": 10}}
+		mg.inflict(fish, {}, {"id": "bound", "name": "b", "kind": "enchantment"}, [{"effect": 120, "min": 1, "max": 1, "duration": 30}])
+		mg.tick(fish, 0.1)
+		mg.tick(fish, 0.1)
+		check(mg.active(fish).is_empty() == (fl == 0), "przywołana broń, stworzenie z flagą ekwipunku %d (%s)" % [fl, mg.active(fish)])
+	# podstawa kondycji i magii raz przeliczona z atrybutów nie wraca do rekordu po wygaśnięciu czaru (setAttribute)
+	var queen := {"kind": "creature", "sid": "synth_recalc", "base": "x", "rec": {"spells": [], "flags": 0, "health": 10, "fatigue": 1000,
+			"magicka": 300, "attributes": [50, 50, 50, 50, 50, 50, 50, 50]}}
+	check(main.combat.max_fatigue(queen) == 1000.0 and mg.max_magicka(queen) == 300.0, "bez zmian – wartości z rekordu")
+	mg.inflict(queen, {}, {"id": "q", "name": "q", "kind": "potion"}, [{"effect": 79, "attribute": 0, "min": 5, "max": 5, "duration": 1},
+			{"effect": 79, "attribute": 1, "min": 10, "max": 10, "duration": 1}])
+	mg.tick(queen, 0.1)
+	var qf: Array = [main.combat.max_fatigue(queen), mg.max_magicka(queen)]
+	mg.tick(queen, 2.0)
+	mg.tick(queen, 0.1)
+	var qm: float = float(mg._gmst("fNPCbaseMagickaMult", 2.0))
+	check(qf == [205.0, 60.0 * qm] and main.combat.max_fatigue(queen) == 200.0 and mg.max_magicka(queen) == 50.0 * qm,
+			"po wygaśnięciu suma atrybutów, nie rekord (%s → %s, %s)" % [qf, main.combat.max_fatigue(queen), mg.max_magicka(queen)])
 	mg.active(pl).clear()
 	mg.inflict(pl, {}, {"id": "synth_heal", "name": "l", "kind": "spell"}, [{"effect": 79, "attribute": 0, "min": 5, "max": 5, "duration": 30}], {"spell_type": 0})
 	mg.inflict(pl, {}, {"id": "synth_spark", "name": "d", "kind": "spell"}, [{"effect": 57, "min": 100, "max": 100, "duration": 1}, {"effect": 79, "attribute": 1, "min": 5, "max": 5, "duration": 30}], {"spell_type": 0})

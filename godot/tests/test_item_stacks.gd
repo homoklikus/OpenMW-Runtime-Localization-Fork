@@ -67,6 +67,12 @@ func _run() -> void:
 	inv.remove("player", {}, PAPERS, 2)                 # ubywa od ostatniego stosu
 	pe = _entries(mm, PAPERS)
 	check(pe.size() == 1 and int(pe[0].count) == 1, "po zabraniu 2 sztuk – jeden stos 1 (%s)" % [pe.map(func(e): return e.count)])
+	# zawartość z rekordu (addInitialItem): cztery sztuki ze skryptem to cztery stosy, zwykłe – jeden
+	var init := []
+	inv._add_initial(init, PAPERS, 4, RandomNumberGenerator.new())
+	inv._add_initial(init, ARROW, 4, RandomNumberGenerator.new())
+	check(init.size() == 2 and inv.stacks_of(init[0]) == [1, 1, 1, 1] and int(init[0].count) == 4 and inv.stacks_of(init[1]) == [4],
+		"zawartość z rekordu: rzeczy ze skryptem po jednej (%s)" % [init])
 	inv.add("player", {}, PAPERS, 4)
 	var saved: Dictionary = main.state.to_dict({})
 	var copy = main.state.get_script().new()

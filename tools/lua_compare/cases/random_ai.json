@@ -4,8 +4,15 @@
  "probe": "random_ai_global.lua",
  "probe_player": "random_ai_player.lua",
  "probe_custom": "random_ai_custom.lua",
- "probe_vars": {"SCENARIO": 1, "COUNT": 30},
+ "probe_vars": {
+  "SCENARIO": 1,
+  "COUNT": 30,
+  "OUT": "false"
+ },
  "builtin": true,
  "timeout": 1500,
- "log_absent": ["Can't start", "SCRIPT ERROR"]
+ "log_absent": [
+  "Can't start",
+  "SCRIPT ERROR"
+ ]
 }

@@ -19,6 +19,12 @@ var interaction:
 
 var scripted_ver := 0        # numer przebudowy listy (MWScripts trzyma do niej gotowe opisy skryptów)
 
+## Kolejność typów w CellStore (CellStoreTuple): LocalScripts::addCell dodaje skrypty komórki typ po typie, w typie – kolejność
+## referencji. Widać ją, gdy skrypt jednego obiektu wyłącza drugi, zanim tamten zdąży się wykonać (jaskinia Glenmoril).
+const TYPE_ORDER := {"ACTI": 0, "ALCH": 1, "APPA": 2, "ARMO": 3, "BOOK": 4, "CLOT": 5, "CONT": 6, "CREA": 7, "DOOR": 8,
+	"INGR": 9, "LEVC": 10, "LEVI": 11, "LIGH": 12, "LOCK": 13, "MISC": 14, "NPC_": 15, "PROB": 16, "REPA": 17, "STAT": 18,
+	"WEAP": 19, "BODY": 20}
+
 func _rebuild() -> void:
 	scripted_ver += 1
 	_scripted.clear()
@@ -27,14 +33,23 @@ func _rebuild() -> void:
 		var refs: Node = main.loaded[key].get_node_or_null("Refs")
 		if refs == null:
 			continue
+		var by_type := {}
 		for n in refs.get_children():
 			if bool(main.state.refs.get(String(n.get_meta("mw_sid", "")), {}).get("deleted", false)):
 				continue                         # SetDelete, podniesione: CellStore pomija usunięte referencje
 			var b := String(n.get_meta("mw_base", "")).to_lower()
 			if not _by_base.has(b):
 				_by_base[b] = n
-			if not String(main.db.get_object(b).get("script", "")).is_empty():
-				_scripted.append(n)
+			var o: Dictionary = main.db.get_object(b)
+			if not String(o.get("script", "")).is_empty():
+				var t := int(TYPE_ORDER.get(String(o.get("type", "")), 21))
+				if not by_type.has(t):
+					by_type[t] = []
+				by_type[t].append(n)
+		var ts := by_type.keys()
+		ts.sort()
+		for t in ts:
+			_scripted.append_array(by_type[t])
 	dirty = false
 
 func scripted_refs() -> Array:

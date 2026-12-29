@@ -179,6 +179,13 @@ func _run() -> void:
 			"odczyt: dziennik, znane tematy, postawa NPC, frakcje gracza")
 	# warunki wykryte w losowych porównaniach z OpenMW 0.52 (tools/lua_compare/cases/random_state.json)
 	var va: Dictionary = dl.make_actor(_ref(main, "synth_villager"))
+	# rozmówca spoza wczytanych komórek (tryb Dialogue z Lua) – bez węzła, z opisu: okno i powitanie jak zwykle
+	var far := va.duplicate()
+	far["node"] = null
+	check(main.dialogue_window.open(null, far) and main.dialogue_window.visible and not dl.history.is_empty()
+			and String(dl.actor.get("sid", "")) == String(va.sid), "rozmowa z aktorem z niewczytanej komórki")
+	main.dialogue_window.close()
+	check(not main.dialogue_window.open(null, {}), "brak rozmówcy – okno się nie otwiera")
 	var ps: Dictionary = main.player_stats()
 	ps["equipment"] = {}
 	check(dl._select_int({"func": "pcclothingmodifier"}, va) == 0, "PcClothingModifier bez ubrania = 0")

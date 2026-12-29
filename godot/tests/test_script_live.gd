@@ -154,6 +154,36 @@ func _pair(sid: String, base: String, scr: String, key: String, variant: String,
 var _progs := {}
 var _xf0 := Transform3D()
 
+class OrderDb extends RefCounted:
+	func get_object(b: String) -> Dictionary:
+		return {"type": {"n": "NPC_", "c": "CREA", "d": "DOOR", "a": "ACTI"}[b.left(1)], "script": "s"}
+
+class OrderMain extends RefCounted:
+	var loaded := {}
+	var db := OrderDb.new()
+	var state := {"refs": {}}
+
+## LocalScripts::addCell: komórki po kolei, w komórce typ po typie (aktywatory … stworzenia, drzwi … NPC), w typie – kolejność
+## referencji. Od tego zależy, czy skrypt kruka zdąży wyłączyć wiedźmę, zanim ta zacznie rozmowę (Gloomy Cave).
+func _order() -> void:
+	var m := OrderMain.new()
+	for ids in [["n1", "d1", "c1", "a1", "c2", "n2"], ["d3", "a3"]]:
+		var cell := Node.new()
+		var refs := Node.new()
+		refs.name = "Refs"
+		cell.add_child(refs)
+		for id in ids:
+			var x := Node.new()
+			x.set_meta("mw_base", id)
+			x.set_meta("mw_sid", id)
+			refs.add_child(x)
+		m.loaded[ids[0]] = cell
+	var got: Array = load("res://scripts/mw/mw_script_host.gd").new(m).scripted_refs().map(func(n): return String(n.get_meta("mw_base")))
+	if got != ["a1", "c1", "c2", "d1", "n1", "n2", "a3", "d3"]:
+		failures.append("kolejność skryptów w komórce: %s" % [got])
+	for c in m.loaded.values():
+		c.free()
+
 func _place() -> void:
 	s._entries(main.script_host.scripted_refs())
 	var list := []
@@ -180,6 +210,7 @@ func _place() -> void:
 			_pair("", "", String(g), "global:" + String(g), v, stat.pairs)
 
 func _run() -> void:
+	_order()
 	main = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
 	for i in 30:

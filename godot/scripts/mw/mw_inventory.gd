@@ -492,7 +492,11 @@ func _add_initial(out: Array, id: String, count: int, rng: RandomNumberGenerator
 	if not is_item(k):
 		stats.missing += 1
 		return
-	_put(out, k, absi(count))
+	if is_scripted(k):
+		for i in absi(count):                     # po jednej sztuce, żeby nie powstał stos rzeczy ze skryptem
+			_put(out, k, 1)
+	else:
+		_put(out, k, absi(count))
 	if count < 0:
 		for e in out:
 			if e.id == k:

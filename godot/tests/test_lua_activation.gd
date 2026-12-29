@@ -151,6 +151,13 @@ func _run() -> void:
 			check(float(p[7]) == float(p[0]), "modify(-7) przywraca wartość (%s → %s)" % [p[0], p[7]])
 			check(p[8] == "invisibility" and p[9] == "fortifyattribute", "core.magic.EFFECT_TYPE (%s, %s)" % [p[8], p[9]])
 			check(p[10] == "true", "getEffect nieznanego efektu – błąd")
+	# zdolność + ten sam efekt: jeden wpis z pełną wielkością (część ze zdolności trzymana osobno nie jest efektem)
+	main.magic.records._records["spell"]["t_fort"] = {"id": "t_fort", "spell_type": 1,
+		"effects": [{"effect": 79, "attribute": 0, "skill": -1, "range": 0, "min": 20, "max": 20, "duration": 0}]}
+	main.magic.add_spell({"kind": "player", "sid": "player"}, "t_fort")
+	var fl: Array = lh.ext._magic_op("magic.effects", ["player"])
+	var str_fx := fl.filter(func(e): return e[0] == 79 and e[1] == "strength")
+	check(str_fx.size() == 1 and float(str_fx[0][2]) >= 20.0, "pairs(activeEffects): zdolność bez powtórzeń (%s)" % [fl])
 	_finish()
 
 func _finish() -> void:

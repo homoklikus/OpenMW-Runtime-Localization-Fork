@@ -138,6 +138,7 @@ static func prepare(t: Dictionary, data_root: String, with_collision: bool, imag
 		for k in idx.size():
 			faces[k] = verts[idx[k]]
 		shape = ConcavePolygonShape3D.new()
+		shape.backface_collision = true                   # jak w Bullet – z obu stron
 		shape.set_faces(faces)
 	return {"arrays": arrays, "shape": shape, "images": _layer_images(t, data_root) if images else null}
 

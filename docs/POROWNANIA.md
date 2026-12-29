@@ -65,6 +65,8 @@ własnym generatorem, więc OpenMW 0.52 i port dostają identyczny ciąg zdarze�
 | `random_world` | komórka (wnętrze albo świat), sześć aktywacji | wszystkie obiekty komórki po uruchomieniu skryptów, okna, zabrane rzeczy, zawartość pojemników, grzywna, miejsce gracza |
 | `random_move` | start w celu losowych drzwi, kierunek, bieg, skradanie, skok, skręt, krok w bok, atrybuty | położenie, prędkość, podłoże, pływanie i zdrowie co sekundę przez 4 s |
 | `random_ai` | wnętrze, dwóch aktorów i jedno z poleceń: atak na gracza, bójka, podążanie, podróż, wędrówka, przestępstwo gracza | pakiet AI, cel, broń, czar, postawa, zdrowie, przebyta droga i położenie po 12 s |
+| `random_ai_out` | to samo na zewnątrz, przy bezchmurnej pogodzie | jak wyżej |
+| `random_magic` | aktor w losowym wnętrzu i dwa losowe czary, mikstury albo zaklęcia przedmiotów o stałej sile | atrybuty, umiejętności, zdrowie, magicka, kondycja, efekty, działające czary, ekwipunek po 0,5, 2, 5 i 9 s oraz liczba aktorów (przywołania) |
 
 * Uruchomienie: `lua_compare.py omw|godot … --case random_state --scenario N --count M --seed S`; scenariusz ustala sytuacje,
   ziarno – losowość silnika. OpenMW uruchamia się trzy razy z różnymi ziarnami.
@@ -110,6 +112,20 @@ Druga seria (2026-12-28):
 | AI | spacer przy braku siatki ścieżek szedł prosto do przypadkowego punktu; teraz do punktu osiągalnego po siatce nawigacji |
 | Lua | przedmioty ze skryptem są osobnymi obiektami; prędkości niewczytanych aktorów; puste `idle` pakietu Wander |
 
+Trzecia seria (2026-12-29):
+
+| Obszar | Co było inaczej niż w OpenMW 0.52 |
+|---|---|
+| kolizje | ściany z siatki trójkątów działały tylko z przodu (Jolt); w Bullet zderzają się z obu stron. Od tyłu dało się przez nie przejść, a zasięg wzroku i pociski je mijały – np. kradzież za schodami była widziana (Mournhold, sklep z ubraniami) |
+| magia | maksimum kondycji i magii liczone raz na końcu, a nie po każdym efekcie po kolei: ork po Szale miał 386 zamiast 290,5 kondycji |
+| magia | po wygaśnięciu czaru zmieniającego atrybut podstawa kondycji i magii wracała do wartości z rekordu; w OpenMW zostaje przeliczona z atrybutów (królowa kwama: 200 zamiast 1000 kondycji) |
+| magia | stworzenie bez ekwipunku (ryba, Hircyn) dostawało przywołaną broń; w OpenMW efekt jest nieważny i czar od razu znika |
+| skrypty | skrypty komórki szły w kolejności referencji; w OpenMW typ po typie (aktywatory, … stworzenia, drzwi, … NPC). W Gloomy Cave wiedźma zaczynała rozmowę, zanim skrypt kruka zdążył ją wyłączyć |
+| pojemniki | kilka sztuk rzeczy ze skryptem w jednym wpisie zawartości dawało jeden stos; teraz tyle osobnych, ile sztuk |
+| Lua | tryb `Dialogue` z aktorem z niewczytanej komórki nie otwierał rozmowy |
+| Lua | `nearby.castRay` pomijał tylne strony ścian |
+| Lua | `pairs(activeEffects)` podawał efekt ze zdolności drugi raz, bez części z czaru |
+
 ### Znane różnice, które zostają
 
 * W OpenMW animacja bezczynności przesuwa położenie aktora o kilka–kilkadziesiąt jednostek w tę i z powrotem; w porcie widać to
@@ -143,9 +159,22 @@ Druga seria (nowe zestawy, wynik na końcowym kodzie):
 | `random_move` 4, 5, 6 | rozbieżne 4, 9 i 3 z 40: stworzenie na drodze albo trafiające gracza, skok przy ścianie, klin między skałą a zboczem, w którym OpenMW się zatrzymuje |
 | `random_ai` 3, 4, 5 | 1399, 1396 i 1400 pól zgodnych, 40, 42 i 40 różnych |
 
+Trzecia seria (nowe zestawy; gdzie coś poprawiono, wynik po poprawce):
+
+| Przypadek | Wynik |
+|---|---|
+| `random_state` 10 i 11 | 6123 i 19422 zgodne, 18 i 42 różne: rzuty (składniki, `Random100`), ekwipunek z list losowych, efekt czaru w zatrzymanym świecie |
+| `random_world` 9 i 10 | 4471 i 4825 zgodnych, 2 i 3 różne: zdarzenie „Loading” (w zestawie 9 były jeszcze różnice jednej kradzieży, po poprawce ścian grzywna zgodna) |
+| `random_magic` 1–4 | 10714, 16830, 9830 i 9807 zgodnych, 76, 33, 7 i 17 różnych: zestawy 1 i 2 bez powtórki po poprawkach; reszta to ekwipunek z list losowych, chwila rzutu i dwie sytuacje, których OpenMW nie dokończył (upływ czasu próby) |
+| `random_ai` 6, `random_ai_out` 1 | pola różne we wszystkich trzech przebiegach portu prześledzone; jeden błąd (kolejność skryptów), reszta to losowość i równorzędne trasy |
+| `random_move` 1–7 powtórzone po poprawce ścian | rozbieżne 4, 2, 6, 5, 11, 2 i 6 z 40 (wcześniej 3–7, 5, 6, 4, 9, 3 i 7) |
+| `random_move` 8 | 8 z 40: skok przy ścianie albo krawędzi, który OpenMW przerywa przyciągnięciem do podłoża, a port nie |
+
+Wydajność zmierzona naprzemiennie (Balmora, Firewatch, Narsis): bez różnicy między kodem sprzed serii i po niej.
+
 W `random_ai` walka i wędrówka zależą od rzutów, więc sama liczba różnic niewiele mówi: przed poprawkami było 49, 40 i 34. Błędy
-znajdowało porównanie kilku przebiegów portu z różnymi ziarnami (co jest inne **zawsze**), a potem ślad co 0,25 s. Wydajność w Balmorze, Firewatch
-i Narsis bez pogorszenia (238–253, 123–146 i 85–86 FPS). Losowość sprawdzona osobno: w 193 przypadkach NPC po 25 s od wejścia do komórki ruszyło 70 w OpenMW i 65 w porcie.
+znajdowało porównanie kilku przebiegów portu z różnymi ziarnami (co jest inne **zawsze**), a potem ślad co 0,25 s. Losowość
+sprawdzona osobno: w 193 przypadkach NPC po 25 s od wejścia do komórki ruszyło 70 w OpenMW i 65 w porcie.
 
 `random_move`: tor „rozbieżny” to różnica ponad 25 j. po którejś sekundzie, większa niż rozrzut samego OpenMW. Trasy NPC (`det_routes`):
 czas przejazdów bliżej OpenMW niż przed zmianą, pojedyncze przejazdy kończą się inaczej (4 z 14 miejsc). Prędkości stworzeń

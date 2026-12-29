@@ -960,14 +960,16 @@ func info_text(dial_id: String, info: Dictionary, a: Dictionary) -> String:
 # --- rozmowa (DialogueManager) -------------------------------------------------------------------------
 
 ## startDialogue: powitanie („Greeting 0”…„Greeting 9”, bez fallbacku). false – brak powitania (okno się nie otwiera).
-func start(node: Node) -> bool:
+## who – rozmówca spoza wczytanych komórek (tryb Dialogue z Lua): bez węzła, opis z rekordu.
+func start(node: Node, who := {}) -> bool:
 	_load()
-	var a := make_actor(node)
-	if a.rec.is_empty():
+	var a: Dictionary = make_actor(node) if node != null else who
+	if a.is_empty() or a.rec.is_empty():
 		return false
 	update_globals()
 	if main.get("combat") != null and main.combat != null:
-		var f: Dictionary = main.combat.fighter_of(node)
+		var f: Dictionary = main.combat.fighter_of(node) if node != null \
+				else {"kind": "npc" if a.npc else "creature", "sid": a.sid, "base": a.base, "rec": a.rec}
 		if not f.is_empty() and main.combat.is_dead(f):
 			return false                # rozmowa z martwym (ze skryptu) niedozwolona
 	actor = a

@@ -257,8 +257,8 @@ func _magic_op(op: String, args: Array) -> Variant:
 			keys.sort_custom(func(a, b): return String(a).naturalnocasecmp_to(String(b)) < 0)
 			for k in keys:
 				var mag := float(fx[k])
-				if mag == 0.0:
-					continue
+				if mag == 0.0 or not String(k).left(1).is_valid_int():
+					continue                       # „b83:14” (część ze zdolności), „_tmp80” – klucze pomocnicze portu
 				var parts := String(k).split(":")
 				var idx := int(parts[0])
 				if parts.size() == 1 and (idx in FX_ATTR_IDX or idx in FX_SKILL_IDX):
@@ -667,7 +667,6 @@ func cast_ray(from_a: Array, to_a: Array, ignore: Array, collision_type: int, ra
 		var hit := {}
 		if radius <= 0.0:
 			var q := PhysicsRayQueryParameters3D.create(from, to, mask, exclude)
-			q.hit_back_faces = false
 			hit = space.intersect_ray(q)
 		else:
 			var sph := SphereShape3D.new()
@@ -2125,6 +2124,10 @@ func _open_with_target(mode: String, sid: String) -> bool:
 			var n = host._nodes.get(sid)
 			if n != null and is_instance_valid(n):
 				main.dialogue_window.open(n)                 # bez powitania okno znika (albo okno towarzysza)
+				return true
+			var far := _dlg_actor(sid)                       # aktor z niewczytanej komórki: OpenMW też otwiera rozmowę
+			if not far.is_empty():
+				main.dialogue_window.open(null, far)
 				return true
 		"Barter", "SpellBuying", "Travel", "Training", "MerchantRepair", "SpellCreation", "Enchanting", "Companion":
 			var a := _dlg_actor(sid)

@@ -254,6 +254,11 @@ Druga seria (2026-12-28) dodała przypadek `random_ai` (walka, podążanie, podr
 za czary, przenikający się aktorzy, twarda lawa, NPC z list stworzeń, uciekające ryby, cofanie stworzeń w trakcie czaru, szybszy
 pierwszy czar w walce.
 
+Trzecia seria (2026-12-29) dodała `random_ai_out` (AI na zewnątrz) i `random_magic` (losowe czary, mikstury, zaklęcia przedmiotów).
+Poprawione: ściany jednostronne (przejście i widzenie od tyłu), przeliczanie kondycji i magii (kolejność efektów, podstawa po
+wygaśnięciu czaru), przywołana broń u stworzeń bez ekwipunku, kolejność skryptów komórki, stosy rzeczy ze skryptem w pojemnikach,
+trzy błędy API Lua.
+
 ## 2a. Remaster – osobna gra obok Classic (decyzja użytkownika z 2026-12-27, doprecyzowana 2026-12-28) – **nie rozpoczęty**
 
 * **Dwie oddzielne gry**, między którymi gracz wybiera: Classic (stan obecny, zgodny z OpenMW 0.52) i Remaster. Do czasu

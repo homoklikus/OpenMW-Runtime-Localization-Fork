@@ -1127,6 +1127,7 @@ func max_magicka(f: Dictionary, attrs: Array = []) -> float:
 	# wartość z rekordu (stworzenia, NPC bez autoobliczania)
 	var ra: Array = f.rec.get("attributes", [])
 	var recalc: bool = fortify != 0.0 or (ra.size() > A_INTELLIGENCE and float(ra[A_INTELLIGENCE]) != float(at[A_INTELLIGENCE]))
+	recalc = _combat().base_recalculated(f, "magicka", recalc)
 	if f.kind == "creature" and not recalc:
 		formula = float(f.rec.get("magicka", 0))
 	elif f.kind != "creature" and not bool(f.rec.get("autocalc", false)) and f.rec.has("magicka") and not recalc:
@@ -1328,6 +1329,7 @@ func inflict(target: Dictionary, caster: Dictionary, source: Dictionary, list: A
 				if not bool(x.get("applied", false)):
 					x["applied"] = true
 			break
+	sync_dynamic(target)                          # maksima sprzed czaru (stosunek bieżącej do maksymalnej)
 	active(target).append(entry)
 	invalidate_effects(String(target.get("sid", "")))
 	_tick_entry(target, entry, 0.0)
@@ -1837,7 +1839,9 @@ func _actor_effect(f: Dictionary, entry: Dictionary, e: Dictionary, amount: floa
 			e["actor"] = summon_creature(id, f)
 		_:
 			if BOUND_ITEMS.has(id):
-				if not _bound_item(f, id, true):
+				if f.kind == "creature" and (int(f.rec.get("flags", 0)) & 4) == 0:
+					e["invalid"] = true                 # hasInventoryStore: ryba nie dostanie przywołanego sztyletu
+				elif not _bound_item(f, id, true):
 					e.time_left = 0.0                   # addBoundItem: rasa nie może założyć – efekt gaśnie
 			elif LATER.has(id):
 				unsupported[LATER[id]] = int(unsupported.get(LATER[id], 0)) + 1
@@ -2284,11 +2288,20 @@ func _bound_item(f: Dictionary, id: int, add: bool) -> bool:
 			inv.remove(sid, f.rec, item_id, 1)
 	return ok
 
+## Efekty zmieniające maksimum kondycji albo magii: atrybuty (wysysanie, uszkodzenie, przywracanie, wzmocnienie,
+## pochłanianie) i Wzmocnienie maks. magii.
+const STAT_FX := [17, 22, 74, 79, 84, 85]
+
 func _tick_entry(f: Dictionary, entry: Dictionary, dt: float) -> void:
 	for e in entry.effects:
 		if entry.has("purged"):
 			break
+		var was := bool(e.get("applied", false))
 		_apply_effect(f, entry, e, dt)
+		# CreatureStats::setAttribute przelicza kondycję i magię przy każdym efekcie z osobna, w kolejności w czarze
+		if not was and int(e.effect) in STAT_FX and bool(e.get("applied", false)):
+			invalidate_effects(String(f.get("sid", "")))
+			sync_dynamic(f)
 
 func _cleanup(f: Dictionary) -> void:
 	var list := active(f)
@@ -2299,6 +2312,10 @@ func _cleanup(f: Dictionary) -> void:
 			if bool(e.get("applied", false)) and float(e.time_left) <= 0.0:
 				_remove_effect(f, e)
 				removed[int(e.effect)] = true
+				if int(e.effect) in STAT_FX:
+					e["magnitude"] = 0.0
+					invalidate_effects(String(f.get("sid", "")))
+					sync_dynamic(f)
 			else:
 				keep.append(e)
 		sp.effects = keep

@@ -6,6 +6,7 @@ local util = require('openmw.util')
 local A = types.Actor
 local SEED, COUNT = @SCENARIO@, @COUNT@
 local TIME = 12
+local OUT = @OUT@ -- komórki zewnętrzne zamiast wnętrz
 -- tworzenie postaci: rozmowa i pytania, których Lua nie zamknie
 local CHARGEN = 'Seyda Neen, Census and Excise Office'
 local st = 0
@@ -39,16 +40,22 @@ return {
     local p = world.players[1]
     if not cells and t > 1 then
       cells = {}
-      for _, c in ipairs(world.cells) do if not c.isExterior and c.name ~= '' then cells[#cells + 1] = c.name end end
-      table.sort(cells)
+      if OUT then
+        for _, c in ipairs(world.cells) do if c.isExterior then cells[#cells + 1] = { c.gridX, c.gridY } end end
+        table.sort(cells, function(x, y) if x[1] ~= y[1] then return x[1] < y[1] end return x[2] < y[2] end)
+      else
+        for _, c in ipairs(world.cells) do if not c.isExterior and c.name ~= '' then cells[#cells + 1] = c.name end end
+        table.sort(cells)
+      end
       stage = 1
     elseif stage == 1 then
       i = i + 1
       if i > COUNT then stage = 9 print('RLF_LUA DONE') return end
       reseed(i)
       local l, cell
-      for _ = 1, 60 do
-        cell = world.getCellByName(cells[rnd(#cells)])
+      for _ = 1, OUT and 400 or 60 do
+        local c = cells[rnd(#cells)]
+        cell = OUT and world.getExteriorCell(c[1], c[2]) or world.getCellByName(c)
         l = actors(cell)
         if #l >= 2 and cell.name ~= CHARGEN then break end
       end
@@ -56,8 +63,9 @@ return {
       b = table.remove(l, rnd(#l))
       mode = ({ 'player', 'player', 'brawl', 'brawl', 'follow', 'travel', 'crime', 'wander' })[rnd(8)]
       goal = b.startingPosition
-      print(string.format('RLF_CASE n%03d %s %s %s %s', i, cell.name, mode, a.recordId, b.recordId))
+      print(string.format('RLF_CASE n%03d %s %s %s %s', i, OUT and string.format('%s [%d,%d]', cell.name, cell.gridX, cell.gridY) or cell.name, mode, a.recordId, b.recordId))
       types.Player.setCrimeLevel(p, 0)
+      if OUT and cell.region then core.weather.changeWeather(cell.region, core.weather.records['Clear']) end
       p:sendEvent('RaiReset')
       -- połowa sytuacji z bliska: gracz obok A; bijący się obok siebie
       local close = rnd(2) == 1

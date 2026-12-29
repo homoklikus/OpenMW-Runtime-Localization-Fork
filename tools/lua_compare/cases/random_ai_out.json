@@ -1,0 +1,18 @@
+{
+ "name": "random_ai_out",
+ "description": "Jak random_ai, ale na zewnątrz: aktorzy z losowej komórki świata.",
+ "probe": "random_ai_global.lua",
+ "probe_player": "random_ai_player.lua",
+ "probe_custom": "random_ai_custom.lua",
+ "probe_vars": {
+  "SCENARIO": 1,
+  "COUNT": 30,
+  "OUT": "true"
+ },
+ "builtin": true,
+ "timeout": 2400,
+ "log_absent": [
+  "Can't start",
+  "SCRIPT ERROR"
+ ]
+}

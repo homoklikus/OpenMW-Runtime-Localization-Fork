@@ -123,9 +123,9 @@ func _t(gm: String, fb: String) -> String:
 	return dialogue.gmst_text(gm, fb) if dialogue != null else fb
 
 ## Otwiera rozmowę z aktorem (węzeł referencji). false – brak powitania (okno się nie otwiera, jak w OpenMW).
-func open(node: Node) -> bool:
+func open(node: Node, who := {}) -> bool:
 	var before: Array = dialogue.history if visible else []        # tryb otwarty ponownie: historia zostaje (setPtr)
-	var greeted: bool = dialogue.start(node)
+	var greeted: bool = dialogue.start(node, who)
 	dialogue.history = before + dialogue.history
 	if not greeted:
 		# brak powitania: towarzysz – od razu okno towarzysza (BM_bear_be_unique), inaczej bez rozmowy

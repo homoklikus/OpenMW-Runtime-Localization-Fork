@@ -262,6 +262,15 @@ static func _refresh_baked_collision(ps: PackedScene) -> PackedScene:
 				if i < 8:                                # znacznik jest w węźle głównym albo jego dziecku
 					for sv in (e as Dictionary).get("mw_strings", []):
 						nc = nc or String(sv).to_upper().begins_with("NC")
+	# btBvhTriangleMeshShape zderza się z obu stron trójkąta, Jolt domyślnie tylko z przodu: przez ścianę dało się przejść od tyłu,
+	# a promień (zasięg wzroku, pocisk) ją mijał
+	for i in st.get_node_count():
+		if st.get_node_type(i) == &"CollisionShape3D":
+			for j in st.get_node_property_count(i):
+				if st.get_node_property_name(i, j) == &"shape":
+					var sh = st.get_node_property_value(i, j)
+					if sh is ConcavePolygonShape3D and not (sh as ConcavePolygonShape3D).backface_collision:
+						(sh as ConcavePolygonShape3D).backface_collision = true
 	if not nc and not avoid:
 		return ps
 	var root := ps.instantiate()
@@ -412,6 +421,7 @@ static func _add_static_collision(mi: MeshInstance3D, layer := 1) -> void:
 	var shape := mi.mesh.create_trimesh_shape()
 	if shape == null or not _has_area(shape):
 		return
+	shape.backface_collision = true                  # Bullet: trójkąt zderza się z obu stron
 	var body := StaticBody3D.new()
 	body.name = "Collision"
 	body.collision_layer = layer

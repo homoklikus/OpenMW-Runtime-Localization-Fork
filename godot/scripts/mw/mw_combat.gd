@@ -239,11 +239,23 @@ func max_fatigue(f: Dictionary, attrs: Array = []) -> float:
 	var ra: Array = f.rec.get("attributes", [])
 	var changed: bool = ra.size() >= 6 and (float(ra[0]) != float(at[0]) or float(ra[2]) != float(at[2])
 		or float(ra[3]) != float(at[3]) or float(ra[5]) != float(at[5]))
+	changed = base_recalculated(f, "fatigue", changed)
 	if f.kind == "creature":
 		formula = maxf(0.0, formula) if changed else float(f.rec.get("fatigue", 1))
 	elif not bool(f.rec.get("autocalc", false)) and f.rec.has("fatigue") and not changed:
 		formula = float(f.rec.fatigue)
 	return main.character.dyn_base_override(_actor_state(f), "fatigue", key, formula) + ability_dyn(f, 82) + lua_dyn_mod(_actor_state(f), "fatigue")
+
+## Raz przeliczona podstawa magii/kondycji (setAttribute, recalculateMagicka) nie wraca do wartości z rekordu, gdy czar minie:
+## królowa kwama po Wzmocnieniu siły ma już 200 kondycji, nie 1000. Zapisywane ze stanem aktora, jak DynamicStat::mBase.
+func base_recalculated(f: Dictionary, stat: String, now: bool) -> bool:
+	var a = main.state.actors
+	var st = a.get(f.sid) if a is Dictionary else null
+	if st is Dictionary and (st as Dictionary).has("recalc_" + stat):
+		return true
+	if now:
+		_actor_state(f)["recalc_" + stat] = true
+	return now
 
 func health(f: Dictionary) -> float:
 	if f.kind == "player":

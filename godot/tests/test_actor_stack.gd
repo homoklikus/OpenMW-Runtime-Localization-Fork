@@ -4,6 +4,16 @@ extends SceneTree
 ## zatrzymuje, dotyk w bok nie. Bez danych gry.
 const Actor := preload("res://scripts/mw/mw_actor.gd")
 
+class RayMain extends RefCounted:
+	var player: Node3D
+
+class RayHost extends RefCounted:
+	var main := RayMain.new()
+	func _init(p: Node3D) -> void:
+		main.player = p
+	func _rebuild_nodes() -> void:
+		pass
+
 var fails := []
 var n := 0
 
@@ -141,6 +151,28 @@ func _placement() -> void:
 	f.move_input = Vector2(0, -1)
 	await _steps(f, 5)
 	check(f.global_position.y - fy > 0.1, "ruch wypycha z pochyłości (%.3f)" % (f.global_position.y - fy))
+	# ściana z pojedynczych trójkątów (kolizja modelu) zatrzymuje z obu stron, jak w Bullet
+	for side in [1.0, -1.0]:
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(4, 4)
+		pm.orientation = PlaneMesh.FACE_Z
+		var mi := MeshInstance3D.new()
+		mi.mesh = pm
+		mi.position = Vector3(-20, 1.0, -20)
+		root.add_child(mi)
+		preload("res://scripts/mw/mw_model_cache.gd")._add_static_collision(mi)
+		var w := _actor(Vector3(-20, 0.05, -20 + side * 1.5))
+		w.walk_speed = 3.0
+		w.move_input = Vector2(0, -side)
+		await _steps(w, 60)
+		check((w.global_position.z + 20.0) * side > 0.25, "ściana zatrzymuje od strony %s (%.2f)" % [side, w.global_position.z + 20.0])
+		# nearby.castRay (Lua) także widzi ścianę z obu stron
+		var ext = load("res://scripts/mw/mw_lua_host_ext.gd").new(RayHost.new(w))
+		var ends := [MWCoords.godot_to_mw(Vector3(-20, 1, -20 + side)), MWCoords.godot_to_mw(Vector3(-20, 1, -20 - side))].map(
+				func(v: Vector3): return [v.x, v.y, v.z])
+		check(ext.cast_ray(ends[0], ends[1], [], 1, 0.0) != null, "castRay trafia ścianę od strony %s" % side)
+		mi.free()
+		w.free()
 	# dwa przenikające się ciała (gracz postawiony na stworzeniu): nie wciskają się w podłogę, a ruch ku sobie zatrzymuje
 	var o1 := _actor(Vector3(-10, 0.05, -20))
 	var o2 := _actor(Vector3(-9.6, 0.05, -20))

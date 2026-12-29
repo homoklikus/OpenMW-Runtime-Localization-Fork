@@ -102,6 +102,13 @@ func _run() -> void:
 	Engine.time_scale = 0.0
 	await _frames(3)
 	var before := await _shot()
+	for i in 20:                                    # pod obciążeniem komórki i siatki potrafią się jeszcze dokładać: czekamy na stały obraz
+		await _frames(5)
+		var again := await _shot()
+		var same := POINTS.all(func(p): return _px(before, p).is_equal_approx(_px(again, p)))
+		before = again
+		if same:
+			break
 	var q = L("local s=pp.load('mwg_invert'); s:enable(); return tostring(s:isEnabled())")
 	check(str(q) == "true", "isEnabled z akcją w kolejce")
 	await _frames(5)
@@ -204,9 +211,15 @@ func _run() -> void:
 	check(ground.g > 0.02 and ground.g < 0.5, "omw_GetWorldPosFromUV: teren poniżej oka w jednostkach MW (%.3f)" % ground.g)
 	check(absf(ground.b * 40.0 - float(ppf.lights_count)) < 0.6, "pass_lights: liczba świateł przebiegu (%.1f / %d)" % [ground.b * 40.0, ppf.lights_count])
 	L("pp.load('mwg_depth'):disable(); pp.load('debug'):enable()")
-	await _frames(5)
-	var dbg := await _shot()
-	var nrm := _px(dbg, Vector2(0.25, 0.97))       # lewa połowa – normalne widoku terenu
+	# osobny wątek rysowania pod obciążeniem potrafi oddać pierwsze klatki sprzed przebiegu normalnych – czekamy najwyżej 60
+	var dbg: Image
+	var nrm := Color()
+	for i in 12:
+		await _frames(5)
+		dbg = await _shot()
+		nrm = _px(dbg, Vector2(0.25, 0.97))       # lewa połowa – normalne widoku terenu
+		if nrm.g > 0.75:
+			break
 	var dep := _px(dbg, Vector2(0.75, 0.05))       # prawa – głębia (niebo)
 	check(nrm.g > 0.75 and absf(nrm.r - 0.5) < 0.25 and dep.r > 0.99, "debug.omwfx: normalne widoku (pass_normals) i głębia (%s / %s)" % [nrm, dep])
 	L("pp.load('debug'):disable(); pp.load('bloomlinear'):enable(); pp.load('adjustments'):enable()")

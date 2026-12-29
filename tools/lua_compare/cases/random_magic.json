@@ -1,0 +1,17 @@
+{
+ "name": "random_magic",
+ "description": "Losowe czary, mikstury i zaklęcia przedmiotów o stałej sile na losowym aktorze: statystyki, efekty, ekwipunek i przyzwani po 0,5, 2, 5 i 9 s. Dane gry (--real-cfg, --scenario), raport: tools/random_report.py.",
+ "probe": "random_magic_global.lua",
+ "probe_player": "random_ai_player.lua",
+ "probe_custom": "random_magic_custom.lua",
+ "probe_vars": {
+  "SCENARIO": 1,
+  "COUNT": 30
+ },
+ "builtin": true,
+ "timeout": 1500,
+ "log_absent": [
+  "Can't start",
+  "SCRIPT ERROR"
+ ]
+}
