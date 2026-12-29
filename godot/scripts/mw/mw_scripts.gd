@@ -601,33 +601,53 @@ func _ai_function(fname: String, t: Dictionary, args: Array, c: Ctx):
 	var m = game.main
 	var n = t.get("node")
 	var is_get := fname.begins_with("get")
-	if m.get("ai") == null or n == null or not is_instance_valid(n) or not n.has_meta("mw_actor"):
+	if m.get("ai") == null:
 		return 0.0 if is_get else null
+	var st: Dictionary
+	var put: Callable
+	if n == null or not is_instance_valid(n):              # aktor z niewczytanej komórki
+		var f := _fighter(t)
+		if f.is_empty() or String(f.sid) == "player":
+			return 0.0 if is_get else null
+		st = m.ai.far_state(f.sid, f.rec)
+		put = func(p: Dictionary): m.ai.stack_far(f.sid, f.rec, p)
+	elif not n.has_meta("mw_actor"):
+		return 0.0 if is_get else null
+	else:
+		st = m.ai.ai_state(n)
+		put = func(p: Dictionary): m.ai.stack(n, p)
 	match fname:
 		"getaipackagedone":
-			return 1.0 if bool(m.ai.ai_state(n).get("done", false)) else 0.0
+			return 1.0 if bool(st.get("done", false)) else 0.0
 		"getcurrentaipackage":
-			return float(m.ai.current_type(n))
+			return float(int(st.get("last", -1)))
 		"aiwander":
 			var idle := []
 			for i in 8:
 				idle.append(int(_num(args, 3 + i, c, 0)))
-			m.ai.stack(n, {"type": "wander", "distance": _num(args, 0, c), "duration": _num(args, 1, c),
+			put.call({"type": "wander", "distance": _num(args, 0, c), "duration": _num(args, 1, c),
 				"time_of_day": _num(args, 2, c), "idle": idle, "repeat": _num(args, 11, c, 0) != 0.0})
 		"aitravel":
-			m.ai.stack(n, {"type": "travel", "pos": [_num(args, 0, c), _num(args, 1, c), _num(args, 2, c)],
+			put.call({"type": "travel", "pos": [_num(args, 0, c), _num(args, 1, c), _num(args, 2, c)],
 				"repeat": _num(args, 3, c, 0) != 0.0})
 		"aiescort", "aifollow":
-			m.ai.stack(n, {"type": "escort" if fname == "aiescort" else "follow", "target": _str(args, 0).to_lower(),
+			put.call({"type": "escort" if fname == "aiescort" else "follow", "target": _str(args, 0).to_lower(),
 				"duration": _num(args, 1, c), "pos": [_num(args, 2, c), _num(args, 3, c), _num(args, 4, c)],
 				"repeat": _num(args, 5, c, 0) != 0.0})
 		"aiescortcell", "aifollowcell":
-			m.ai.stack(n, {"type": "escort" if fname == "aiescortcell" else "follow", "target": _str(args, 0).to_lower(),
+			put.call({"type": "escort" if fname == "aiescortcell" else "follow", "target": _str(args, 0).to_lower(),
 				"cell": _str(args, 1), "duration": _num(args, 2, c),
 				"pos": [_num(args, 3, c), _num(args, 4, c), _num(args, 5, c)], "repeat": _num(args, 6, c, 0) != 0.0})
 		"aiactivate":
-			m.ai.stack(n, {"type": "activate", "target": _str(args, 0).to_lower(), "repeat": _num(args, 1, c, 0) != 0.0})
+			put.call({"type": "activate", "target": _str(args, 0).to_lower(), "repeat": _num(args, 1, c, 0) != 0.0})
 	return null
+
+## Dane referencji (zamek, klucz, pułapka) – z węzła albo z niewczytanej komórki (World::searchPtr).
+func _ref_extra(t: Dictionary) -> Dictionary:
+	if t.get("node") != null and is_instance_valid(t.node):
+		return game.interaction.extra_of(t.node)
+	var e = game.main.script_host._start_ref(String(t.get("sid", "")), String(t.get("cell", ""))).get("extra")
+	return e if e is Dictionary else {}
 
 func _fighter(t: Dictionary) -> Dictionary:
 	var m = game.main
@@ -1239,6 +1259,8 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 			var t := _target(ref, c)
 			return 0.0 if t.is_empty() else (0.0 if state.is_enabled(String(t.sid)) else 1.0)
 		"enable", "disable":
+			if ref == null and c.sid.is_empty() and c.key.begins_with("inv:"):
+				return null                                  # World::enable/disable: nic dla rzeczy w ekwipunku (!isInCell)
 			var t2 := _target(ref, c)
 			if t2.is_empty() or String(t2.sid) == "player":
 				_err("%s: %s bez obiektu" % [c.scr, fname]); return null
@@ -1299,13 +1321,13 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 			return null
 		"getlocked":
 			var t5 := _target(ref, c)
-			return 1.0 if not t5.is_empty() and t5.get("node") != null and game.interaction.is_locked(t5.node) else 0.0
+			return 1.0 if not t5.is_empty() and state.is_locked(String(t5.sid), _ref_extra(t5)) else 0.0
 		"lock":
 			# OpLock: poziom bieżący (0 – nigdy nie ustawiony → 100), argument go zastępuje; drzwi obrotowe od razu
 			# zamknięte (activateDoor(Idle) – tylko polecenie skryptu, nie czar)
 			var t6 := _target(ref, c)
 			if not t6.is_empty():
-				var base6 := int(game.interaction.extra_of(t6.node).get("lock_level", 0)) if t6.get("node") != null else 0
+				var base6 := int(_ref_extra(t6).get("lock_level", 0))
 				var lv6: int = state.lock_of(String(t6.sid), base6)
 				if lv6 == 0:
 					lv6 = 100
@@ -1320,8 +1342,8 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 			# OpUnlock: tylko zamknięte – CellRef::unlock (poziom −poziom)
 			var t7 := _target(ref, c)
 			if not t7.is_empty():
-				var base7 := int(game.interaction.extra_of(t7.node).get("lock_level", 0)) if t7.get("node") != null else 0
-				if state.is_locked(String(t7.sid), game.interaction.extra_of(t7.node) if t7.get("node") != null else {}):
+				var base7 := int(_ref_extra(t7).get("lock_level", 0))
+				if state.is_locked(String(t7.sid), _ref_extra(t7)):
 					state.unlock(String(t7.sid), base7)
 			return null
 		# --- przedmioty
@@ -1441,8 +1463,21 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 				game.main.crime.go_to_jail()         # World::goToJail – okno rozmowy zostaje do końca odpowiedzi
 			return null
 		"startcombat", "stopcombat":
-			var tn = _target(ref, c).get("node")
-			if game.main.get("ai") == null or tn == null or not is_instance_valid(tn) or not tn.has_meta("mw_actor"):
+			var ct := _target(ref, c)
+			var tn = ct.get("node")
+			if game.main.get("ai") == null:
+				return null
+			if tn == null or not is_instance_valid(tn):          # aktor z niewczytanej komórki
+				var ff := _fighter(ct)
+				if not ff.is_empty() and String(ff.sid) != "player" and not game.main.combat.is_dead(ff):
+					if fname == "stopcombat":
+						game.main.ai.stop_combat_far(ff.sid, ff.rec)
+					else:
+						var ft := resolve(_str(args, 0))
+						if not ft.is_empty() and String(ft.sid) != String(ff.sid):
+							game.main.ai.stack_far(ff.sid, ff.rec, {"type": "combat", "target": String(ft.sid), "priority": 1}, game.main.script_host._mw_pos(ct))
+				return null
+			if not tn.has_meta("mw_actor"):
 				return null
 			if fname == "stopcombat":
 				game.main.ai.stop_combat(tn)

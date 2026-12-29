@@ -156,6 +156,36 @@ func _run() -> void:
 	main.god_mode = true
 	check(main.magic.god(pf) and not main.magic.god(vf), "tryb boga dotyczy gracza")
 	main.god_mode = false
+
+	# --- skrypt działa na aktorach z niewczytanej komórki (World::searchPtr): PositionCell do wnętrza gracza (np. Mehra Milo
+	# przenoszona odpowiedzią Caiusa), pakiety AI i walka zapisane i wykonywane po wczytaniu
+	main.travel({"cell_key": "int:synthville, test house", "cell_name": "Synthville, Test House", "transform": Transform3D(Basis(), Vector3(0, 0.3, 0)), "no_snap": true})
+	await _frames(20)
+	main._base_ref_cache.clear()
+	check(vm.resolve("synth_villager_f").get("node") == null and vm.resolve("synth_guard").get("node") == null, "postacie w niewczytanej komórce")
+	ex("synth_villager_f->PositionCell 10 20 0 90 \"Synthville, Test House\"")
+	await _frames(5)
+	var far: Dictionary = vm.resolve("synth_villager_f")
+	check(far.get("node") != null and _cell_of(far.get("node")) == "int:synthville, test house" and String(main.state.refs[far.sid].get("from", "")) == "ext:0,0", "PositionCell postaci z niewczytanej komórki (%s)" % [far])
+	ex("synth_guard->AiTravel 100 200 300")
+	ex("synth_guard->StartCombat player")
+	var gs: Dictionary = main.state.actors[String(vm.resolve("synth_guard").sid)].ai
+	check(gs.packages[0].type == "combat" and gs.packages[1].type == "travel" and near(gs.packages[1].pos[1], 200), "AiTravel i StartCombat na postaci z niewczytanej komórki (%s)" % [gs.packages.map(func(x): return x.type)])
+	ex("synth_guard->StopCombat")
+	ex("synth_guard->AiWander 64 5 0")
+	check(gs.packages[0].type == "wander" and not gs.packages.any(func(x): return x.type in ["combat", "travel"]), "StopCombat i AiWander tamże (%s)" % [gs.packages.map(func(x): return x.type)])
+	ex("synth_lever->Lock 30")
+	var lk := float(vm._call("synth_lever", "getlocked", [], _ctx()))
+	ex("synth_lever->Unlock")
+	check(lk == 1.0 and float(vm._call("synth_lever", "getlocked", [], _ctx())) == 0.0, "Lock, GetLocked i Unlock na obiekcie z niewczytanej komórki (%s)" % lk)
+	# Disable/Enable w skrypcie rzeczy leżącej w ekwipunku (World::disable: !isInCell) – nic i bez błędu
+	var ic = _ctx()
+	ic.scr = "synth_inv"
+	ic.key = "inv:synth_helm"
+	var e0: int = vm.errors.size()
+	vm._call(null, "disable", [], ic)
+	vm._call(null, "enable", [], ic)
+	check(vm.errors.size() == e0, "Disable rzeczy z ekwipunku bez błędu (%s)" % [vm.errors])
 	_finish()
 
 func _ctx():

@@ -166,13 +166,43 @@ func ai_state(n: Node) -> Dictionary:
 	return native.ai_state(n)
 
 func _new_ai_state(n: Node) -> Dictionary:
-	var a: Dictionary = main.combat._actor_state({"sid": String(n.get_meta("mw_sid", ""))})
+	return far_state(String(n.get_meta("mw_sid", "")), _record(n))
+
+## Pakiety aktora wg sid – także z niewczytanej komórki (AiSequence w RefData, World::searchPtr).
+func far_state(sid: String, rec: Dictionary) -> Dictionary:
+	var a: Dictionary = main.combat._actor_state({"sid": sid})
 	if not a.get("ai") is Dictionary:
 		var pk := []
-		for p in (_record(n).get("ai", {}) as Dictionary).get("packages", []):
+		for p in (rec.get("ai", {}) as Dictionary).get("packages", []):
 			pk.append(_package_from_record(p))
 		a["ai"] = {"packages": pk, "done": false, "last": -1}
 	return a.ai
+
+## AiSequence::stack ze skryptu na aktorze z niewczytanej komórki ("Emul-ran"->AiWander, StartCombat): sam zapis
+## pakietu, wykonywany po wczytaniu komórki. pos – miejsce aktora (powrót po walce, AiInternalTravel).
+func stack_far(sid: String, rec: Dictionary, pkg: Dictionary, pos = null) -> void:
+	var st := far_state(sid, rec)
+	var p := _package_from_record(pkg)
+	var pk: Array = st.packages
+	if String(p.get("type", "")) == "combat":
+		if pk.any(func(x): return String(x.get("type", "")) == "combat" and x.get("target") == p.target):
+			return
+		if pos is Vector3 and (pk.is_empty() or String(pk[0].get("type", "")) == "wander") and not pk.any(func(x): return String(x.get("type", "")) == "internaltravel"):
+			pk.push_front({"type": "internaltravel", "pos": [pos.x, pos.y, pos.z]})
+	else:
+		pk = pk.filter(func(x): return int(TYPE_ID.get(String(x.get("type", "")), 9)) > 4 and String(x.get("type", "")) != "combat")
+	pk.push_front(p)
+	st.packages = pk
+	st.done = false
+	if String(p.get("type", "")) == "follow":
+		p.erase("follow_index")
+		_follow_index(p)
+	if String(p.get("type", "")) == "wander":
+		st.erase("start")
+
+func stop_combat_far(sid: String, rec: Dictionary) -> void:
+	var st := far_state(sid, rec)
+	st.packages = (st.packages as Array).filter(func(x): return String(x.get("type", "")) != "combat")
 
 func _package_from_record(p: Dictionary) -> Dictionary:
 	var d: Dictionary = p.duplicate(true)

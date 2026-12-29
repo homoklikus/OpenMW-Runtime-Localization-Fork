@@ -6308,10 +6308,16 @@ func move_ref_to_cell(sid: String, cell_key: String, pos: Vector3, rot: Vector3,
 	if key.is_empty() or key.begins_with("ext:"):
 		key = "ext:%d,%d" % [int(floor(pos.x / 8192.0)), int(floor(pos.y / 8192.0))]
 	var base := base_ref(sid)
-	if base.is_empty() and not state.refs.get(sid, {}).has("ref"):
-		push_warning("move_ref_to_cell: brak referencji %s" % sid)
-		return
 	var from := base_ref_cell(sid)                     # komórka z danych, w której stoi referencja
+	if base.is_empty() and not state.refs.get(sid, {}).has("ref"):
+		# PositionCell na obiekcie z niewczytanej komórki (np. "Mehra Milo"->PositionCell w odpowiedzi Caiusa):
+		# World::searchPtr znajduje go w danych całego świata
+		if script_host != null:
+			base = script_host._start_ref(sid)
+			from = String(script_host.refindex_entry(sid).get("cell", ""))
+		if base.is_empty():
+			push_warning("move_ref_to_cell: brak referencji %s" % sid)
+			return
 	state.move_ref(sid, key, base, pos, rot, scale, from)
 
 ## Menu pauzy (Esc): wróć, szybki zapis/odczyt, wyjście. Szkielet UI etapu 0.
