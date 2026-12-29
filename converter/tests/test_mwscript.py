@@ -83,3 +83,10 @@ def test_stray_explicit_reference_like_openmw():
     assert r["body"][0][1][0][0] == ["bin", "==", ["id", "fakeiswere"], ["num", 0.0]]
     assert r["warnings"] and "fakeiswere" not in r["functions"]
 
+
+
+def test_syntax_errors_like_openmw():
+    """Skrypty, których OpenMW 0.52 nie kompiluje: niezamknięty tekst, kropka bez zmiennej."""
+    assert len(compile_script('Choice "Give it\' 1 "Keep it" 2')["errors"]) == 1
+    assert len(compile_script('if ("Some One". == 2)\nEnable\nendif')["errors"]) == 1
+    assert compile_script('Choice "Give it" 1 "Keep it" 2 ; it"s\nif ("Some One".var == 2)\nEnable\nendif')["errors"] == []

@@ -357,6 +357,12 @@ func compile(src: String, name := "", locals_in := {}) -> Dictionary:
 		p.locals = locals_
 		p.used = used
 		_err = null
+		# błędy składni, po których OpenMW odrzuca cały skrypt (jak converter/mwconv/mwscript.py)
+		if line.count("\"") % 2 != 0:
+			errors.append("%s:%d: niezamknięty tekst | %s" % [sname, ln, raw.strip_edges().left(80)])
+		for ti in toks.size() - 1:
+			if (toks[ti] as Tok).kind == "other" and (toks[ti] as Tok).text == "." and (toks[ti + 1] as Tok).kind == "op":
+				errors.append("%s:%d: kropka bez nazwy zmiennej | %s" % [sname, ln, raw.strip_edges().left(80)])
 		var first: Tok = toks[0]
 		var kw := first.text.to_lower() if first.kind == "id" else ""
 		var cur := _stmts_ref(stack.back())

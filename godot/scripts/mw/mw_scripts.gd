@@ -552,7 +552,9 @@ func _assign(target: Array, v, c: Ctx) -> void:
 		elif not _global_rec(k).is_empty():
 			set_global(k, fv)
 		else:
-			_err("%s: nieznana zmienna %s" % [c.scr, k])
+			# LineParser: „Unknown variable” to ostrzeżenie, instrukcja pominięta (AhniaNote: set done to 1)
+			var w := "%s: nieznana zmienna %s" % [c.scr, k]
+			warnings[w] = int(warnings.get(w, 0)) + 1
 	elif target[0] == "member":
 		var tc := _member_ctx(String(target[1]))
 		if tc == null:

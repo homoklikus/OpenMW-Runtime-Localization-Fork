@@ -259,6 +259,9 @@ Poprawione: ściany jednostronne (przejście i widzenie od tyłu), przeliczanie 
 wygaśnięciu czaru), przywołana broń u stworzeń bez ekwipunku, kolejność skryptów komórki, stosy rzeczy ze skryptem w pojemnikach,
 trzy błędy API Lua.
 
+Zadania (2026-12-29, `docs/ZADANIA.md`): każdy krok zadań wykonany w działającej grze. 521 z 530 zadań z wpisem kończącym da się
+doprowadzić do końca, pozostałych 9 nie kończy się też w oryginale.
+
 ## 2a. Remaster – osobna gra obok Classic (decyzja użytkownika z 2026-12-27, doprecyzowana 2026-12-28) – **nie rozpoczęty**
 
 * **Dwie oddzielne gry**, między którymi gracz wybiera: Classic (stan obecny, zgodny z OpenMW 0.52) i Remaster. Do czasu

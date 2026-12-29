@@ -258,6 +258,7 @@ func _run_statement(st: Array, who: Dictionary) -> void:
 	c.node = who.get("node")
 	var fn0 := String(st[2]) if String(st[0]) == "call" else ""
 	var unsup_before := int((sc.unsupported as Dictionary).get(fn0, 0))
+	var unknown_before := _unknown_vars(sc)
 	var errs_before := 0
 	for k in sc.errors:
 		errs_before += int(sc.errors[k])
@@ -273,8 +274,17 @@ func _run_statement(st: Array, who: Dictionary) -> void:
 	var errs_after := 0
 	for k in sc.errors:
 		errs_after += int(sc.errors[k])
+	if _unknown_vars(sc) > unknown_before:
+		print_error("warning: Unknown variable")          # Console::report (LineParser)
 	if c.failed or errs_after > errs_before:
 		print_error("Error: script execution failed")
+
+static func _unknown_vars(sc) -> int:
+	var n := 0
+	for k in sc.warnings:
+		if String(k).contains(": nieznana zmienna "):
+			n += int(sc.warnings[k])
+	return n
 
 static func _num_str(v: float) -> String:
 	if v == floorf(v) and absf(v) < 1e9:

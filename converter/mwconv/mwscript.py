@@ -24,7 +24,7 @@ from .mwscript_sig import SIG
 
 # zmiana wyniku kompilacji → ponowny eksport świata (klucz eksportu w pipeline.py)
 # 4: argumenty według sygnatur OpenMW (mwscript_sig.py), OnPCAdd/OnPCEquip/OnPCDrop/OnPCHitMe jako zmienne lokalne
-COMPILER_VERSION = 4
+COMPILER_VERSION = 5
 
 _ATTRS = ["strength", "intelligence", "willpower", "agility", "speed", "endurance", "personality", "luck"]
 _SKILLS = ["block", "armorer", "mediumarmor", "heavyarmor", "bluntweapon", "longblade", "axe", "spear", "athletics",
@@ -425,6 +425,12 @@ def compile_script(src: str, name: str = "") -> dict:
         if not toks:
             continue
         p = _P(toks, used=used, locals=locals_, warnings=[])
+        # błędy składni, po których OpenMW odrzuca cały skrypt: tekst bez zamykającego cudzysłowu („incomplete string or
+        # name”) i kropka bez nazwy zmiennej („Unexpected special token”)
+        if line.count('"') % 2:
+            errors.append(f"{sname or name}:{ln}: niezamknięty tekst | {raw.strip()[:80]}")
+        if any(t.kind == "other" and t.text == "." and i + 1 < len(toks) and toks[i + 1].kind == "op" for i, t in enumerate(toks)):
+            errors.append(f"{sname or name}:{ln}: kropka bez nazwy zmiennej | {raw.strip()[:80]}")
         first = toks[0]
         kw = first.text.lower() if first.kind == "id" else ""
         cur = _stmts_ref(stack[-1])

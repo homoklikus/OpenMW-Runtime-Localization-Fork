@@ -84,7 +84,7 @@ func _run() -> void:
 	main.scripts.set_global("synthstate", 0.0)
 	var b0: int = con.plain_log.length()
 	con.execute("set nosuchglobal to 1")
-	check("Error" in con.plain_log.substr(b0), "nieznana zmienna – błąd wykonania")
+	check("warning: Unknown variable" in con.plain_log.substr(b0), "nieznana zmienna – ostrzeżenie jak w konsoli OpenMW")
 	var hp := float(main.player_stats().get("health", 0.0))
 	con.execute("player->GetHealth")
 	check(("%d\n" % int(hp)) in con.plain_log or (str(hp) + "\n") in con.plain_log, "wynik funkcji wypisany (%s)" % hp)

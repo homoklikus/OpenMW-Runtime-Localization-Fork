@@ -394,6 +394,7 @@ def run_omw(work: Path, case: dict, omw: Path, display: int, timeout: float) -> 
         env["LD_LIBRARY_PATH"] = str(rel / "lib")
         cmd = [str(rel / "openmw.x86_64")]
     cmd += ["--skip-menu", "--start", real["cell"] if real else CELL]
+    cmd += case.get("omw_args", [])        # np. --script-all: kompilacja wszystkich skryptów na starcie
     if case.get("seed") is not None:
         cmd += ["--random-seed", str(case["seed"])]
     wav = work / f"{case['name']}.omw.wav"
