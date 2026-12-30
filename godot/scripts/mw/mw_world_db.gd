@@ -99,8 +99,9 @@ var _index_by_key_size := -1
 
 var _ext_names = null
 
-## WorldModel::findCell dla świata zewnętrznego: klucz pierwszej komórki o nazwie (albo nazwie regionu) name; „” – brak.
-func find_exterior_by_name(name: String) -> String:
+## WorldModel::findCell dla świata zewnętrznego: klucz pierwszej komórki o nazwie (albo wyświetlanej nazwie regionu, jak
+## „Solstheim, Hirstaang Forest” dla „Hirstaang Forest Region”) name; „” – brak. regions: id małymi literami → {name}.
+func find_exterior_by_name(name: String, regions := {}) -> String:
 	if _ext_names == null:
 		_ext_names = {}
 		for c in _index:
@@ -109,6 +110,8 @@ func find_exterior_by_name(name: String) -> String:
 				continue
 			var nm = c.get("name")
 			var rg = c.get("region")
+			if rg is String and not String((regions.get((rg as String).to_lower(), {}) as Dictionary).get("name", "")).is_empty():
+				rg = String(regions[(rg as String).to_lower()].name)
 			for x in ([nm] if nm is String and not (nm as String).is_empty() else ([rg] if rg is String else [])):
 				if not _ext_names.has(String(x).to_lower()):
 					_ext_names[String(x).to_lower()] = k

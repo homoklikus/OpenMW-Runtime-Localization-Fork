@@ -356,6 +356,24 @@ func _item_script(item_id: String) -> String:
 			return String(e[1])
 	return String(db.get_object(b.get_slice("@", 0)).get("script", "")).to_lower()
 
+## InventoryWindow::useItem przed akcją rzeczy: PCSkipEquip = 1 – akcji nie ma, skrypt dostaje OnPCEquip = 1 i sam decyduje
+## (Scroll of the Wolf Ender, zapieczętowane listy); inaczej OnPCEquip od zera, a książka dostaje PCSkipEquip = 1.
+## Broni, zbroi, ubraniom i narzędziom OnPCEquip ustawia equip_item po sprawdzeniu, czy wolno je założyć.
+func begin_use(item_id: String, kind: String) -> bool:
+	var scr := _item_script(item_id)
+	if scr.is_empty():
+		return true
+	var key := "inv:" + item_id.to_lower().get_slice("#", 0)
+	if not _var_type(scr, "pcskipequip").is_empty() and int(float(_locals(key).get("pcskipequip", 0))) == 1:
+		set_event_var(key, scr, "onpcequip")
+		return false
+	set_event_var(key, scr, "onpcequip", 0.0)
+	if kind == "book":
+		set_event_var(key, scr, "pcskipequip")
+	elif kind in ["potion", "misc", "apparatus"]:
+		set_event_var(key, scr, "onpcequip")
+	return true
+
 ## Gracz założył przedmiot: OnPCEquip = 1.
 func item_equipped(item_id: String) -> void:
 	set_event_var("inv:" + item_id.to_lower().get_slice("#", 0), _item_script(item_id), "onpcequip")
@@ -1870,12 +1888,7 @@ func _world_function(fname: String, ref, args: Array, c: Ctx):
 			var key2 := "int:" + cell.to_lower()
 			var pos := Vector3(_num(args, 2, c), _num(args, 3, c), _num(args, 4, c))
 			if m.db.get_cell(key2).is_empty():
-				var ext := false
-				for ci in m.db.cell_index():
-					if not bool(ci.get("interior", false)) and String(ci.get("name", "")).to_lower() == cell.to_lower():
-						ext = true
-						break
-				if not ext:
+				if not m.script_host._known_cell(cell):         # także nazwa regionu (WorldModel::findCell)
 					_err("%s: PlaceItemCell – nieznana komórka (%s)" % [c.scr, cell])
 					return null
 				key2 = m.db.exterior_key(MWCoords.cell_of(MWCoords.mw_to_godot(pos)))
@@ -2149,9 +2162,12 @@ func _equip(t: Dictionary, item: String):
 		pick = item
 	var it: Dictionary = inv.item(pick)
 	if f.kind == "player":
+		if not begin_use(pick, String(it.get("kind", ""))):
+			return null
 		match String(it.get("kind", "")):
 			"potion": m.magic.drink(f, pick)
 			"ingredient": m.magic.eat(f, pick)
+			"book": m.read_book(pick)
 			_: m.equip_item(pick)
 		return null
 	# NPC: Class::use(item)->execute – mikstura wypita, składnik zjedzony (ActionApply)

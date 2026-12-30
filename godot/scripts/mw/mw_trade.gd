@@ -587,7 +587,7 @@ func travel_offers(a: Dictionary) -> Array:
 		var name := cell
 		if cell.is_empty():
 			var c: Dictionary = main.db.get_cell(main.db.exterior_key(MWCoords.cell_of(MWCoords.mw_to_godot(pos))))
-			name = String(c.get("name", "")) if not String(c.get("name", "")).is_empty() else String(c.get("region", ""))
+			name = main.script_host.exterior_cell_name(c)
 		out.append({"index": i, "name": name, "cell": cell, "pos": pos, "rot": t.get("rot", [0, 0, 0]), "price": price, "hours": hours})
 		i += 1
 	return out

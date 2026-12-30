@@ -234,7 +234,7 @@ func _count(id: String) -> int:
 	return main.interaction.inventory.count_of("player", {}, id.to_lower())
 
 func _loot(n: Node3D, item: String) -> String:
-	var base := String(n.get_meta("mw_base", ""))
+	var base := String(n.get_meta("mw_base", "")).to_lower()
 	var had := _count(item)
 	var mm = main.menu_mode
 	for k in 3:                                             # pierwsza próba może uruchomić pułapkę

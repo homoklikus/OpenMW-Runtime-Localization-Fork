@@ -264,6 +264,9 @@ doprowadzić do końca, pozostałych 9 nie kończy się też w oryginale. Ciąg�
 Morrowinda, Tribunala i Bloodmoona jedną postacią, w procesach połączonych zapisem, przechodzi; wykryło i naprawiło `PositionCell` na
 postaciach z niewczytanych komórek oraz `OnPCEquip` po zdjęciu rzeczy (Keening).
 
+Zadania ciągiem (2026-12-30): gildie, rody, wampiry, wilkołak, Raven Rock obiema stronami i zadania poboczne (`quest_solver.gd`,
+`quest_werewolf.gd`). Naprawione m.in.: `PCSkipEquip`, nazwa komórki zewnętrznej z nazwy regionu, przejmowanie aktywacji przez skrypt.
+
 ## 2a. Remaster – osobna gra obok Classic (decyzja użytkownika z 2026-12-27, doprecyzowana 2026-12-28) – **nie rozpoczęty**
 
 * **Dwie oddzielne gry**, między którymi gracz wybiera: Classic (stan obecny, zgodny z OpenMW 0.52) i Remaster. Do czasu

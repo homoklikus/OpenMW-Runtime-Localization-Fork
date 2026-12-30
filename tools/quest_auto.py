@@ -412,6 +412,10 @@ for q, l in jset.items():
     r = [n for n in r if any(m > n and m not in r for m in fin)]
     if r:
         odm[q] = r
+# zakończenia będące porażką, których nie widać po odpowiedziach do wyboru (wykryty śledzący, zabity podopieczny, spóźniony raport)
+for q, l in {"co_5": [200, 210], "co_6": [100, 200], "co_8": [100, 150], "co_9": [100, 110], "co_12": [200], "co_12a": [150],
+             "bm_meadhall": [110, 120], "bm_ingmar": [35], "ms_lookout": [30], "ms_warlords": [200, 210]}.items():
+    odm[q] = sorted(set(odm.get(q, []) + l))
 print("odmowy", len(odm))
 json.dump({"odm": odm, "sets": sets, "scripts": plan["scripts"], "where": where, "hold": hold, "src": src, "enab": enab, "boot": boot, "sstart": sstart, "spawn": spawn, "varset": varset, "quests": quests, "kind": {k: REC[k] for k in where}}, open(sys.argv[2], "w"))
 print("odpowiedzi ze skutkami", len(sets), "skrypty", len(plan["scripts"]), "miejsca", len(where), "posiadacze", len(hold), "źródła tematów", len(src), "zadania", len(quests),

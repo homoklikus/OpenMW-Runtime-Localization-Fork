@@ -796,6 +796,19 @@ if ( OnPCEquip == 1 )
   set OnPCEquip to 0
 endif
 End""",
+    "synth_sealed": """Begin synth_sealed
+short state
+short OnPCEquip
+short PCSkipEquip
+if ( state == 1 )
+  set PCSkipEquip to 0
+  return
+endif
+set PCSkipEquip to 1
+if ( OnPCEquip == 1 )
+  set state to 1
+endif
+End""",
 }
 
 
@@ -805,6 +818,10 @@ def _stage9_records() -> list:
     recs = [_script_rec(k, v) for k, v in STAGE9_SCRIPTS.items()]
     recs.append(W.record("MISC", [W.sub("NAME", W.zs("synth_papers")), W.sub("FNAM", W.zs("Papiery testowe")),
                                   W.sub("MCDT", struct.pack("<fii", 0.1, 1, 0)), W.sub("SCRI", W.zs("synth_paper"))]))
+    # książka ze skryptem PCSkipEquip (Scroll of the Wolf Ender, zapieczętowane listy)
+    recs.append(W.record("BOOK", [W.sub("NAME", W.zs("synth_sealed")), W.sub("MODL", W.zs("m\\misc_synth_spoon.nif")),
+                                  W.sub("FNAM", W.zs("List zapieczetowany")), W.sub("BKDT", struct.pack("<fiiii", 0.1, 1, 0, -1, 0)),
+                                  W.sub("SCRI", W.zs("synth_sealed")), W.sub("TEXT", W.zs("<DIV ALIGN=\"LEFT\">List.<BR>"))]))
     wpdt = struct.pack("<fiHHffH", 3.0, 5, 0, 300, 2.5, 1.0, 10) + bytes([1, 4, 1, 4, 1, 4]) + struct.pack("<i", 0)
     recs.append(W.record("WEAP", [W.sub("NAME", W.zs("synth_cg_dagger")), W.sub("FNAM", W.zs("Sztylet CharGen")),
                                   W.sub("WPDT", wpdt), W.sub("SCRI", W.zs("synth_paper"))]))

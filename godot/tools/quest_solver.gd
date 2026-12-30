@@ -303,6 +303,39 @@ func _infect(clan: String) -> String:
 	print("QS wampir: PCVampire %s klan %s czary %s" % [main.scripts.get_global("pcvampire"), main.scripts.get_global("vampclan"), (main.player_stats().spells as Array).filter(func(x): return String(x).to_lower().begins_with("vampire"))])
 	return "" if main.scripts.get_global("pcvampire") == 1.0 else "nie został wampirem"
 
+## Zarażenie likantropią: czar-choroba ze skutkiem po trzech dobach, potem przemiana co noc.
+func _lycan() -> String:
+	_aid("AddSpell werewolf blood zamiast ugryzienia")
+	main.scripts.run_dialogue([["call", "player", "addspell", [["str", "werewolf blood"]]]], {"sid": "player", "base": "player", "script": "", "node": main.player})
+	for i in 10:
+		await _close_windows()
+		if main.scripts.get_global("pcwerewolf") == 1.0:
+			break
+		await _step(["rest", 24])
+		for k in 300:
+			await process_frame
+			if k % 30 == 29:
+				await _close_windows()
+	await _human()
+	print("QS wilkołak: PCWerewolf %s, postać %s" % [main.scripts.get_global("pcwerewolf"), main.player_stats().get("werewolf", false)])
+	return "" if main.scripts.get_global("pcwerewolf") == 1.0 else "nie został wilkołakiem"
+
+## W nocy gracz jest wilkołakiem i nikt z nim nie rozmawia – przeczekać do rana.
+const HIDE := "Dagoth Ur, Facility Cavern"
+func _human() -> void:
+	if main.scripts.get_global("pcwerewolf") != 1.0 and not bool(main.player_stats().get("werewolf", false)):
+		return
+	for i in 30:                                           # z zapasem przed 21, żeby przemiana nie zaskoczyła w rozmowie
+		var h: float = main.scripts.get_global("gamehour")
+		if h >= 7.0 and h < 17.0 and not bool(main.player_stats().get("werewolf", false)):
+			return
+		await _close_windows()
+		if i == 0 and main.interior != HIDE:                  # noc z dala od ludzi – kto zobaczy wilkołaka, ten potem walczy
+			await _travel(_place_of((db.where["azura spirit"] as Array)[0]), "")
+			await _frames(30)
+		await _step(["rest", 1])
+		await _frames(60)
+
 func _follows(b: String) -> bool:
 	for sid in main.followers(true, false) + main.followers(false, false):
 		var n := _node(String(sid))
@@ -334,6 +367,12 @@ func _script_atoms(conds: Array) -> Array:
 		pre.append(["j", q, js[q]])
 	return pre
 
+## Licznik fazy: skrypt idzie dalej tylko z poprzedniej wartości tej samej zmiennej globalnej.
+func _state_atoms(v: Dictionary, timer: bool) -> Array:
+	if not timer:
+		return []
+	return (v.conds as Array).filter(func(c): return String(c.k) == "var" and "g:" + String(c.name) == String(v["var"])).map(func(c): return ["var", v["var"], {"cmp": c.op, "value": c.v, "func": "script"}])
+
 func _build() -> void:
 	db = JSON.parse_string(FileAccess.get_file_as_string(_arg("db")))
 	for t in dl._data:
@@ -359,7 +398,7 @@ func _build() -> void:
 		for s in db.src[t]:
 			var k := "%s/%s/%s" % [s[0], s[1], s[2]]
 			if not have.has(k):
-				if cnt >= 30:
+				if cnt >= 30 and not String(s[0]).begins_with("greeting"):
 					continue
 				var side := {}                                   # skutki uboczne: wstąpienie, wydalenie, walka, cudze zadania
 				var ef: Dictionary = effs.get("%s/%s" % [s[0], s[1]], {})
@@ -391,16 +430,19 @@ func _build() -> void:
 		for c in s.conds:
 			if String(c.k) == "other" or (String(c.k) == "var" and not String(c.name) in ["doonce", "done", "button", "timer", "dream", "questionstate", "messageon"]):
 				odd += 6.0
-		_index({"k": "s", "odd": odd, "s": s, "pre": ([["item", String(s.base), {"cmp": ">=", "value": 1, "func": "item"}]] if String(s.kind) == "item" else []) + _script_atoms(s.conds) + ([["on", s.base], ["follow", s.base]] if (s.conds as Array).any(func(c): return String(c.name) == "getcurrentaipackage" and String(c.op) == "==" and int(c.v) == 3 and String(c.ref) == "") else [["on", s.bring[0]], ["follow", s.bring[0]]] if s.has("bring") else []) + ([["run", s.script]] if String(s.kind) == "global" else []), "e": {"topic": s.topics} if s.has("topics") else {}, "who": []}, {"j": [[s.q, s.n]]})
+		_index({"k": "s", "odd": odd, "s": s, "pre": ([["item", String(s.base), {"cmp": ">=", "value": 1, "func": "item"}]] if String(s.kind) == "item" else []) + _script_atoms(s.conds) + ([["on", s.base], ["follow", s.base]] if (s.conds as Array).any(func(c): return String(c.name) == "getcurrentaipackage" and String(c.op) == "==" and int(c.v) == 3 and String(c.ref) == "") else [["on", s.bring[0]], ["follow", s.bring[0]]] if s.has("bring") else []) + ([["run", s.script]] if String(s.kind) == "global" else []), "who": []}, {"j": [[s.q, s.n]], "topic": s.get("topics", [])})
 	for v in db.varset:                                    # zmienne z warunków rozmów ustawiane skryptami
-		if v.cell == null and not String(v.kind) in ["item", "soul"]:
+		var timer := String(v.kind) == "global" and String(v.script) in ["colonytimer", "colonyservtimer", "colonyestatetimer"] and String(v["var"]).begins_with("g:colony")      # Raven Rock: fazy budowy po kilku dobach
+		if timer and v.cell == null:
+			v["cell"] = db.where["caius cosades"][0]          # czekać z dala od kolonii
+		if v.cell == null and not String(v.kind) in ["item", "soul"] and not timer:
 			continue
 		var od := 6.0
 		for c in v.conds:
 			if String(c.k) == "other" or (String(c.k) == "var" and not String(c.name) in ["doonce", "done", "button", "timer", "messageon"]):
 				od += 4.0
 		var own_item := [["item", String(v.base), {"cmp": ">=", "value": 1, "func": "item"}]] if String(v.kind) == "item" else []
-		_index({"k": "s", "odd": od, "s": v, "goal": v["var"], "pre": own_item + _script_atoms((v.conds as Array).filter(func(c): return String(c.name) != "getitemcount" or String(c.ref) == "player" or v.rec != "container")) + _inserts(v).map(func(x): return x.slice(0, 3)), "who": []}, {"vx": [[v["var"], v.val]]})
+		_index({"k": "s", "odd": od, "s": v, "goal": v["var"], "pre": own_item + ([["run", String(v.script)]] if timer else []) + _state_atoms(v, timer) + _script_atoms((v.conds as Array).filter(func(c): return String(c.name) != "getitemcount" or String(c.ref) == "player" or v.rec != "container")) + _inserts(v).map(func(x): return x.slice(0, 3)), "who": []}, {"vx": [[v["var"], v.val]]})
 	for v in KITS:                                          # licznik ze skryptu: kilka czarów albo dusz naraz
 		var kp := []
 		var kv := 1.0
@@ -592,7 +634,7 @@ func _plan_costs() -> void:
 				if x[0] in near and x[0] != goal_q and int(x[1]) > _j(x[0]) and (db.quests[x[0]].fin as Array).any(func(f): return int(f) == int(x[1])):
 					c += _poor(x[0], int(x[1]))               # nie kończyć cudzego zadania porażką
 				if int(x[1]) > _j(x[0]) and (db.odm.get(x[0], []) as Array).any(func(f): return int(f) == int(x[1])):
-					c += 400.0                                  # odmowa zamyka zadanie
+					c += 400.0 if not near.has(x[0]) else 1.0e6           # odmowa albo porażka zamyka zadanie
 				if trap.has("%s/%d" % [x[0], int(x[1])]) and x[0] in near:
 					c += 400.0
 				if x[0] != goal_q and before.has(x[0]) and int(x[1]) > _j(x[0]):
@@ -855,6 +897,7 @@ func _clear_way(a: Dictionary) -> bool:
 func _do_talk(a: Dictionary) -> String:
 	var why := "nikogo z %s" % [(a.who as Array).slice(0, 3)]
 	var tried := 0
+	await _human()
 	for w in a.who:
 		if used.has("w|%d|%s" % [a.n, w]):
 			continue
@@ -879,6 +922,12 @@ func _do_talk(a: Dictionary) -> String:
 
 func _ask(n: Node3D, a: Dictionary) -> String:
 	var base := String(n.get_meta("mw_base", "")).to_lower()
+	if bool(main.player_stats().get("werewolf", false)):
+		await _human()
+		if not is_instance_valid(n):
+			n = await _reach(base)
+			if n == null:
+				return "%s zniknął" % base
 	if main.ai.in_combat(n) and _peaceful(n):
 		await _law()
 		await _frames(30)
@@ -1043,7 +1092,7 @@ func _greeting() -> Array:
 			return r
 	return []
 
-const ONE_TALK := ["mastrius"]             # przerwana rozmowa kończy się walką (powitanie dla wampirów) – wszystko w jednej
+const ONE_TALK := ["mastrius", "sinyaramen"]             # przerwana rozmowa kończy się walką (powitanie dla wampirów) – wszystko w jednej
 func _finish_talk() -> void:
 	if _win() and not dl.in_choice and String(dl.actor.get("base", "")).to_lower() in ONE_TALK:
 		await _frames(5)
@@ -1131,6 +1180,7 @@ func _learn(t: String) -> String:                         # od kogo gracz dowiad
 	learning.erase(t)
 	return "temat %s nieznany, źródeł %d z %d" % [t, l.size(), db.src.get(t, []).size()]
 
+var spare := {}
 func _get_item(i: String, want: int) -> String:
 	var why := "brak źródła %s" % i
 	for turn in 24:
@@ -1153,6 +1203,11 @@ func _get_item(i: String, want: int) -> String:
 		best.sort_custom(func(x, y): return x[0] < y[0])
 		var b: Array = best[0]
 		var had := _count(i)
+		if b[1] == "npc" and float(b[0]) >= 300.0 and not spare.has(i):
+			spare[i] = true                                     # rozmówca tego zadania – najpierw spróbować bez zabijania
+			used[i + "|" + String(b[2])] = true
+			prim.erase(i)
+			return "%s ma jeszcze coś do powiedzenia" % b[2]
 		if b[1] == "ref":
 			used[b[2].sid] = true
 			why = await _pick_up(i, b[2])
@@ -1551,6 +1606,130 @@ func _script_steps(s: Dictionary, q: String, n: int, names: Dictionary) -> Strin
 		if await _cast_on(o, "rilm's gift", func(): return _j(q) >= n):
 			return ""
 		return "" if await _until(q, n, 10.0) else "leczenie %s bez skutku (martwy %s)" % [base, main.combat.is_dead(fo)]
+	if String(s.script) == "gadaynscript":                    # ukochana przychodzi do sklepu po ponad dziesięciu dobach, gdy gracza tam nie ma
+		if not _j("eb_unrequited") in [80, 95]:
+			return "jeszcze nie ten etap"
+		await _travel(db.where["caius cosades"][0], "")
+		for k in 13:
+			await _step(["rest", 24])
+			await _frames(20)
+		await _reach(base)
+		return "" if await _until(q, n, 10.0) else "nikt nie przyszedł do sklepu"
+	if String(s.script) in ["wolfinnocent", "wolfenderinnocent"] and _j("bm_wolfgiver") < 80:
+		return "ofiara rytuału pojawia się później"
+	if String(s.script) == "wolfenderinnocent":                # wilcze serce w miejsce wyciętego
+		if _j(q) != 100 or _count("ingred_wolf_heart") <= 0:
+			return "bez wilczego serca"
+		var vb := await _reach(base, false)
+		if vb == null:
+			return "nie ma %s" % base
+		if not main.combat.is_dead(main.combat.fighter_of(vb)):
+			await _fight(vb, base)
+			vb = _live(base, false)
+		_beside(vb, 0.8)
+		await _frames(5)
+		main.activate(vb)
+		await _frames(15)
+		var mw = main.menu_mode
+		if not mw.visible or String(mw.get("cont_sid")).is_empty():
+			return "zwłoki się nie otwierają"
+		main.interaction.move("player", {}, mw.cont_sid, mw.cont_rec, "ingred_wolf_heart", 1)
+		mw.close()
+		return "" if await _until(q, n, 15.0) else "serce włożone bez skutku"
+	if String(s.script) == "barassscript":                    # zasadzka w komnatach Barenziah: po zmroku następnego dnia, za parawanem
+		await _step(["rest", 24])
+		for k in 24:
+			if main.scripts.get_global("gamehour") >= 20.0 or main.scripts.get_global("gamehour") <= 3.0:
+				break
+			await _step(["rest", 1])
+		o = _node(s.sid)
+		if o != null:
+			_beside(o, 0.8)
+		return "" if await _until(q, n, 20.0) else "nikt nie przyszedł"
+	if names.has("getweapondrawn") and names.has("hasitemequipped") and String(s.kind) == "ref" and not base.is_empty():      # pokazać komuś broń
+		var wpn := String(names.hasitemequipped.args[0]).to_lower()
+		if _count(wpn) <= 0:
+			return "bez %s" % wpn
+		o = await _reach(base)
+		if o == null:
+			return "nie ma %s" % base
+		main.menu_mode.use_item(wpn)
+		await _close_windows()
+		main.weapon_drawn = true
+		_beside(o, 2.5)
+		return "" if await _until(q, n, 8.0) else "pokazanie %s bez skutku" % wpn
+	if String(s.script) == "treestumpscript":                 # noc na wieży: obserwować Fargotha, aż schowa pieniądze
+		if _j("ms_lookout") < 20:
+			return "jeszcze nie ten etap"
+		for k in 24:
+			if main.scripts.get_global("gamehour") >= 22.0:
+				break
+			await _step(["rest", 1])
+		var lo := await _reach("active_lookout_unique", false)
+		if lo == null:
+			return "nie ma wieży"
+		main.player.global_position = lo.global_position + Vector3(0, 0.3, 0)
+		for k in 300:
+			if main.scripts.get_global("fargothwalk") >= 2.0:
+				break
+			await _until(q, n, 2.0)
+		o = await _reach("flora_treestump_unique", false)
+		if o == null:
+			return "nie ma pnia"
+		_beside(o)
+		await _frames(5)
+		main.activate(o)
+		await _frames(10)
+		print("QS Fargoth %s, dziennik %d" % [main.scripts.get_global("fargothwalk"), _j(q)])
+		return "" if await _until(q, n, 5.0) else "pień bez skutku"
+	if String(s.script) == "colonyspriggan4":                  # każdy z czterech wstaje dwa razy
+		if _j("co_10") < 10:
+			return "jeszcze nie ten etap"
+		for k in 24:
+			if _j(q) >= n:
+				return ""
+			var got := false
+			for sb in ["bm_spriggan_co1", "bm_spriggan_co2", "bm_spriggan_co3", "bm_spriggan_co4"]:
+				var sn := _live(sb, true)
+				if sn == null and k == 0:
+					sn = await _reach(sb)
+				if sn != null and not bool(sn.get_meta("mw_disabled", false)):
+					await _fight(sn, sb)
+					got = true
+			await _until(q, n, 4.0 if got else 8.0)
+		return "" if _j(q) >= n else "drzewce bez skutku"
+	if String(s.script) == "colonyuryn":                      # śledzenie z daleka: gracz podchodzi na chwilę, potem czeka na uboczu
+		if _j("co_6") != 40 and _j("co_6a") != 40:
+			return "jeszcze nie idzie"
+		o = await _reach(base)
+		if o == null:
+			return "nie ma %s" % base
+		var usid := String(o.get_meta("mw_sid", ""))
+		var goal := 13 if _j("co_6") == 40 else 21
+		var far: Vector3 = main.player.global_position
+		_beside(o, 4.0)
+		await _until(q, n, 3.0)
+		main.player.global_position = far
+		for k in 240:
+			if int(main.scripts._locals(usid).get("urynmove", 0)) >= goal or _j("co_6") >= 100:
+				break
+			var un := _node(usid)
+			if un != null and un.global_position.distance_to(main.player.global_position) < 15.0:      # trzymać się z dala
+				var az: Vector3 = main.player.global_position - un.global_position
+				az.y = 0.0
+				main.player.global_position += az.normalized() * 12.0 if az.length() > 0.1 else Vector3(12, 0, 0)
+			await _until(q, n, 2.0)
+		print("QS śledzenie %s: urynmove %s, MarynDetect %s, dziennik %d" % [base, main.scripts._locals(usid).get("urynmove", 0), main.scripts.get_global("maryndetect"), _j(q)])
+		o = _node(usid)
+		if o != null:
+			_beside(o, 1.5)
+		return "" if await _until(q, n, 15.0) else "śledzenie bez skutku"
+	if String(s.script) == "helsassscript":
+		if _j(q) < 85:
+			return "zabójców jeszcze nie ma"
+		for hx in ["hels_assassin1", "hels_assassin2", "hels_assassin3"]:
+			await _kill(hx)
+		return "" if await _until(q, n, 10.0) else "zabójcy bez skutku"
 	if names.has("onpchitme") and not base.is_empty():          # skrypt czeka na cios gracza
 		var hv := await _reach(base)
 		if hv == null:
@@ -1567,6 +1746,15 @@ func _script_steps(s: Dictionary, q: String, n: int, names: Dictionary) -> Strin
 				return ""
 		return "cios w %s bez skutku" % base
 	if names.has("ondeath") or (names.has("gethealth") and String(names.gethealth.op) in ["<", "<="] and not names.has("getcurrentaipackage")):
+		var hrs: Array = (s.conds as Array).filter(func(c): return String(c.name) == "gamehour")
+		for k in 24 if not hrs.is_empty() else 0:                # śmierć o właściwej porze (OnDeath znika po pierwszym odczycie)
+			var gh: float = main.scripts.get_global("gamehour")
+			if hrs.all(func(c): return dl.compare({"cmp": c.op, "value": c.v}, gh) and dl.compare({"cmp": c.op, "value": c.v}, fposmod(gh + 0.7, 24.0))):
+				break
+			if main.interior != HIDE:                             # tu nikt nie przeszkodzi w czekaniu
+				await _travel(_place_of((db.where["azura spirit"] as Array)[0]), "")
+				await _frames(30)
+			await _step(["rest", 1])
 		var vic := String(names.gethealth.ref) if names.has("gethealth") and not String(names.gethealth.ref) in ["", "player"] else base
 		if s.has("dest") and names.has("getpccell") and (s.dest as Dictionary).get("pos") != null:
 			for cl in s.get("cells", [s.dest]):                 # skrypt żąda śmierci w tej komórce (pojedynek)
@@ -1581,7 +1769,9 @@ func _script_steps(s: Dictionary, q: String, n: int, names: Dictionary) -> Strin
 			v = await _reach(vic)
 		if v == null:
 			return "nie ma żywego %s" % vic
+		var gh0: float = main.scripts.get_global("gamehour")
 		var fe: String = await _fight(v, vic)
+		print("QS śmierć %s godz. %.1f–%.1f, dziennik %d" % [vic, gh0, main.scripts.get_global("gamehour"), _j(q)])
 		await _law()
 		if not fe.is_empty():
 			return fe
@@ -1723,6 +1913,7 @@ func _sig() -> String:                                     # czy coś się zmien
 ## Wykonanie jednego działania planu; zwraca powód niepowodzenia.
 func _act(q: String, r: Array) -> String:
 	var why := ""
+	await _human()
 	var j0: Dictionary = main.state.journal.duplicate()
 	var sig0 := _sig()
 	var fac1 := str(dl.player_factions())
@@ -1818,7 +2009,8 @@ var backs := 0
 var speakers := {}                 # rozmówcy bieżącego zadania → najdalszy wpis, który od nich zależy (nie zabijać po drodze)
 var ban := {}                      # po wczytaniu zapisu: wpisy, które prowadziły w ślepy zaułek (zadanie/indeks)
 var flip := false                  # druga próba: tematy przed dziennikiem (źródło tematu bywa tylko na wcześniejszym etapie)
-func _solve(q: String, secs: int) -> String:
+## to > 0 – dojść dokładnie do tego wpisu (--steps), zamiast do najtańszego zakończenia.
+func _solve(q: String, secs: int, to := 0) -> String:
 	var t0 := Time.get_ticks_msec()
 	var why := ""
 	goal_q = q
@@ -1832,9 +2024,11 @@ func _solve(q: String, secs: int) -> String:
 		for w in acts[x[1]].who:
 			if (acts[x[1]].who as Array).size() < 3:
 				speakers[w] = maxi(int(speakers.get(w, 0)), int(x[0]))
+	for b in keep:                                         # postacie potrzebne w dalszych krokach
+		speakers[b] = 9999
 	var many := 3 if q == "ms_jobashaabolitionist" else 1                    # ponad 30 uwolnionych niewolników
 	for step in 120 * many:
-		if _done(q):
+		if _done(q) if to == 0 else _j(q) >= to:
 			return ""
 		if died:
 			return "gracz zginął"
@@ -1844,9 +2038,9 @@ func _solve(q: String, secs: int) -> String:
 			_aid("złoto 20000")
 			main.interaction.inventory.add("player", {}, "gold_001", 20000)
 		_plan_costs()
-		var goal := -1
+		var goal := to if to > 0 else -1
 		var best := INF
-		if _j(q) == 0 and not used.has("start|" + q):          # najpierw zadanie trzeba dostać – jak gracz
+		if to == 0 and _j(q) == 0 and not used.has("start|" + q):          # najpierw zadanie trzeba dostać – jak gracz
 			for n in by_q[q].map(func(x): return x[0]):
 				if n > 0 and not (db.quests[q].fin as Array).any(func(f): return int(f) == n) and float(jc.get(q, {}).get(n, INF)) < LIMIT:
 					goal = n if goal < 0 else mini(goal, n)
@@ -1855,6 +2049,8 @@ func _solve(q: String, secs: int) -> String:
 				if starts > 12:
 					used["start|" + q] = true
 		for n in db.quests[q].fin if goal < 0 else []:
+			if (db.odm.get(q, []) as Array).any(func(f): return int(f) == int(n)):
+				continue                                        # nie odmawiać tylko po to, żeby wpis się zamknął
 			var c: float = float(jc.get(q, {}).get(int(n), INF)) + _poor(q, int(n))
 			if int(n) > _j(q) and c < minf(best, LIMIT):
 				best = c
@@ -1882,6 +2078,15 @@ func _solve(q: String, secs: int) -> String:
 			return "brak pierwszego kroku do %d %s; ostatnio: %s" % [goal, opts.slice(0, 3), why]
 		var j0: Dictionary = main.state.journal.duplicate()
 		why = await _act(q, r)
+		if not why.is_empty() and why.contains("dayspassed") and why.contains("\"l:") and r[0] == "act" and int(waits.get(r[1], 0)) < 2:
+			waits[r[1]] = int(waits.get(r[1], 0)) + 1            # postać liczy dni sama – poczekać przy niej
+			for d in 8:
+				await _step(["rest", 24])
+				await _frames(90)
+			fails.erase(r[1])
+			for k in used.keys():
+				if String(k).begins_with("w|%d|" % r[1]):
+					used.erase(k)
 		if _j(q) != int(j0.get(q, 0)):
 			jumps.append(_j(q))
 		if _j(q) != int(j0.get(q, 0)):                         # dziennik poszedł dalej – wcześniejsze niepowodzenia mogą się już udać
@@ -1893,6 +2098,160 @@ func _solve(q: String, secs: int) -> String:
 		if veil.is_empty():
 			veils = 0
 	return "za dużo kroków; ostatnio: " + why
+
+## CO_12a: łuk i strzała zostawione na dachu, zamachowiec odciąga strażników, Falco ma zginąć od tej jednej strzały.
+func _snipe() -> String:
+	var rug: Dictionary = db.where["ac_furn_rug_colony2"][0]
+	await _close_windows()
+	await _travel(_place_of(rug), "")
+	await _frames(120)
+	for it in ["steel longbow_carnius", "steel arrow_carnius"]:
+		var e: String = await _pick_up(it, db.where[it][0])
+		if not e.is_empty():
+			return "%s: %s" % [it, e]
+		main.menu_mode.use_item(it)
+		await _close_windows()
+	main.weapon_drawn = true
+	var rn := _node(rug.sid)
+	var top: Vector3 = rn.global_position if rn != null else Vector3(rug.pos[0], rug.pos[1], rug.pos[2])
+	main.player.global_position = top + Vector3(0, 0.3, 0)
+	if not await _until("co_12a", 30, 40.0):
+		return "zamachowiec nie ruszył (strzał %d)" % _count("steel arrow_carnius")
+	await _until("co_12a", 40, 3.0)
+	for k in 40:
+		if _j("co_12a") >= 40:
+			return ""
+		var f := _live("falco galenus", true)
+		if f == null:
+			return "nie ma Falca"
+		if _count("steel arrow_carnius") <= 0:
+			await _until("co_12a", 40, 10.0)
+			return "" if _j("co_12a") >= 40 else "strzała chybiła"
+		var cam: Camera3D = main.player.get_node("Camera3D")
+		var d: Vector3 = f.global_position + Vector3(0, 1.1, 0) - cam.global_position
+		var t := d.length() / (3000.0 / MWCoords.UNITS_PER_METER)
+		d.y += 0.5 * 9.8 * 64.0 * 0.1 / MWCoords.UNITS_PER_METER * t * t
+		main.player.rotation.y = atan2(-d.x, -d.z)
+		cam.rotation.x = atan2(d.y, Vector2(d.x, d.z).length())
+		if k == 0:
+			print("QS strzał z %.1f m, widać %s" % [d.length(), main._line_of_sight(cam.global_position, f.global_position + Vector3(0, 1.1, 0), f)])
+		main.player_attack(-1, 1.0, 0)
+		await _until("co_12a", 40, 4.0)
+	return "bez skutku"
+
+## Postać albo pojemnik, także włączane dopiero przez własny skrypt po wejściu do komórki.
+func _come(b: String) -> Node3D:
+	var n := _live(b, false)
+	if n == null:
+		await _close_windows()
+		await _travel(_place_of((db.where[b] as Array)[0]), "")
+		await _frames(120)
+		await _close_windows()
+		n = _live(b, false)
+	return n
+
+var keep := {}
+var waits := {}
+## --steps=zadanie/indeks,…: wpisy po kolei jak w opisie zadania (Raven Rock), bez szukania najkrótszej drogi.
+func _story(secs: int) -> String:
+	var list := []
+	for x in _arg("steps").split(",", false):
+		list.append([x.get_slice("/", 0), int(x.get_slice("/", 1))])
+	for x in list:
+		if not db.quests.has(x[0]):
+			continue
+		near[x[0]] = true
+		for y in by_q.get(x[0], []):
+			if (acts[y[1]].who as Array).size() < 3:
+				for w in acts[y[1]].who:
+					keep[w] = true
+	for x in list:
+		if String(x[0]).begins_with("kill:"):                 # kill:postać+postać/1
+			for kb in String(x[0]).substr(5).replace("~", " ").split("+"):
+				var kn: Node3D = await _come(kb)
+				if _live(kb, true) != null:                      # kilka takich samych – następny żywy
+					kn = _live(kb, true)
+				var ke: String = "brak" if kn == null else await _fight(kn, kb)
+				await _law()
+				print("QS krok kill %s: %s, zabitych %d" % [kb, ke, _deaths(kb)])
+			continue
+		if String(x[0]).begins_with("say:"):                  # say:postać:temat+odpowiedź+…/1 („~” to odstęp)
+			var sp := String(x[0]).replace("~", " ").split(":")
+			var si := []
+			for w in sp[2].split("+"):
+				si.append(int(w) if w.is_valid_int() else w)
+			var sn: Node3D = await _come(sp[1])
+			print("QS krok say %s: %s" % [sp[1], "brak" if sn == null else await _converse(sn, si)])
+			continue
+		if String(x[0]).begins_with("idz:"):                  # idz:postać:zadanie/indeks – iść za przewodnikiem (AiEscort)
+			var ip := String(x[0]).replace("~", " ").split(":")
+			await _come(ip[1])
+			print("QS krok idz %s: %s %d" % [ip[1], await _step(["escort", ip[1], ip[2], x[1], 300]), _j(ip[2])])
+			continue
+		if String(x[0]).begins_with("get:"):
+			print("QS krok get %s: %s" % [x[0], await _get_item(String(x[0]).substr(4).replace("~", " "), _count(String(x[0]).substr(4).replace("~", " ")) + x[1])])
+			continue
+		if x[0] == "godzina":
+			for k in 24:
+				if int(main.scripts.get_global("gamehour")) == x[1]:
+					break
+				await _step(["rest", 1])
+			continue
+		if x[0] == "strzal":
+			print("QS krok strzał: %s, dziennik %d" % [await _snipe(), _j("co_12a")])
+			continue
+		if x[0] == "czekaj":                                  # tyle dni poza osadą
+			await _close_windows()
+			await _travel(_place_of((db.where["azura spirit"] as Array)[0]), "")
+			for d in x[1]:
+				await _step(["rest", 24])
+				await _frames(60)
+			continue
+		if String(x[0]).begins_with("take:"):                 # take:rzecz@pojemnik albo zwłoki/ile
+			var ti := String(x[0]).substr(5).get_slice("@", 0)
+			var tb := String(x[0]).get_slice("@", 1)
+			var tn: Node3D = await _come(tb)
+			print("QS krok take %s: %s, mam %d" % [ti, "brak" if tn == null else await _empty(tn, ti, _count(ti) + x[1]), _count(ti)])
+			await _until("", 1, 3.0)
+			continue
+		if x[0] == "zamach":                                # CO_12: trzej zamachowcy na Falca, gracz go broni
+			await _reach("falco galenus")
+			for k in 60:
+				if _j("co_12") >= 100:
+					break
+				for kb in ["baslod", "capiton popillius", "cimber valerius"]:
+					var kn := _live(kb, true)
+					if kn != null and not bool(kn.get_meta("mw_disabled", false)):
+						await _fight(kn, kb)
+				await _until("co_12", 100, 3.0)
+			await _law()
+			print("QS zamach: dziennik %d, etap %s" % [_j("co_12"), str(main.scripts._locals("global:colonyassassin").get("falcoguard"))])
+			continue
+		if x[0] == "zaklad":                                # MS_BattleBots1: postawić 50 i obejrzeć walkę
+			var ig: Node3D = await _come("ignatius_flaccus")
+			var be: String = await _converse(ig, ["friendly wager", 1, 3, 5])
+			print("QS zakład %s, FightStart %s" % [be, _var_now("l:ignatius_flaccus:fightstart")])
+			for k in 400:
+				if _j("ms_battlebots1") >= 70:
+					break
+				await _until("ms_battlebots1", 70, 2.0)
+				if k % 15 == 0:
+					print("QS boty ", ["centurion_sphere_bbot1", "centurion_steam_bbot2"].map(func(b): return [_hits(_live(b)) if _live(b) != null else -1, main.ai.combat_target(_live(b)) if _live(b) != null else "", _live(b).global_position if _live(b) != null else ""]), " fs ", _var_now("l:ignatius_flaccus:fightstart"))
+			print("QS zakład: %s, dziennik %d" % [be, _j("ms_battlebots1")])
+			continue
+		if _j(x[0]) >= x[1]:
+			print("QS krok %s %d już jest (%d)" % [x[0], x[1], _j(x[0])])
+			continue
+		fails.clear()
+		used = {}
+		veil.clear()
+		var e: String = await _solve(x[0], secs, x[1])
+		print("QS krok %s %d → %d %s" % [x[0], x[1], _j(x[0]), e])
+		if not e.is_empty():
+			return "%s %d: %s" % [x[0], x[1], e]
+		await _close_windows()
+		main.save_game(_arg("save") + ".mwsave")
+	return ""
 
 func _run() -> void:
 	main = (load("res://main.tscn") as PackedScene).instantiate()
@@ -1940,6 +2299,10 @@ func _run() -> void:
 		var ve: String = await _infect(_arg("vamp"))
 		if not ve.is_empty():
 			print("QS -- %s" % ve)
+	if _arg("were") == "1":
+		var le: String = await _lycan()
+		if not le.is_empty():
+			print("QS -- %s" % le)
 	await _join_home()
 	if not _arg("why").is_empty():                          # --why=zadanie,…: koszty działań i brakujące warunki
 		for wq in _arg("why").split(","):
@@ -1952,6 +2315,14 @@ func _run() -> void:
 		return
 	main.save_game(_arg("save") + ".mwsave")
 	ckpt = _arg("save") + ".mwsave"
+	if not _arg("steps").is_empty():
+		var se: String = await _story(secs)
+		for g in goals:
+			state[g] = "ok" if _done(g) else se
+		_write(state)
+		print("QUEST DONE kroki %s błędy %s" % ["ok" if se.is_empty() else se, main.scripts.errors])
+		quit(0 if se.is_empty() else 4)
+		return
 	for round in 4:                                        # zadanie z brakującą rangą wraca po innych
 		var any := false
 		var todo := left.duplicate()
@@ -1974,7 +2345,7 @@ func _run() -> void:
 				continue
 			var why: String = await _solve(q, secs)
 			for retry in 4:                                    # jak gracz: zadanie zepsute po drodze – wczytać zapis i iść inaczej
-				if q.ends_with("stronghold"):                     # fazy budowy czekają na rangę – to nie ślepy zaułek
+				if q.ends_with("stronghold") or q == "colony_update":                     # fazy budowy czekają na rangę – to nie ślepy zaułek
 					break
 				if why.is_empty() or died or (jumps as Array).is_empty() or _j(q) == jump0:
 					break

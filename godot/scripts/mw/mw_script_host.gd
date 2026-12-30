@@ -287,7 +287,7 @@ func script_set_transform(t: Dictionary, fname: String, args: Array, c, vm) -> v
 func _known_cell(name: String) -> bool:
 	if not main.db.find_cell("int:" + name.to_lower()).is_empty():
 		return true
-	return main.db.has_method("find_exterior_by_name") and not String(main.db.find_exterior_by_name(name)).is_empty()
+	return main.db.has_method("find_exterior_by_name") and not String(main.db.find_exterior_by_name(name, main.envr.regions if main.get("envr") != null else {})).is_empty()
 
 ## SetAngle (OpSetAngle → World::rotateObject): kąt osi w stopniach. Osie x/y/z – odwrócona kolejność obrotu
 ## węzła jak SetAngle oryginału (RotationFlag_inverseOrder), u/v/w – zwykła (ZYX jak TESCS i reszta gry); inna oś
@@ -524,9 +524,19 @@ func _space(t: Dictionary) -> String:
 func player_cell_name() -> String:
 	if not main.interior.is_empty():
 		return main.interior
-	var c: Dictionary = main.db.get_cell(main.db.exterior_key(MWCoords.cell_of(main.player.global_position)))
-	var n := String(c.get("name", ""))
-	return n if not n.is_empty() else String(c.get("region", ""))
+	return exterior_cell_name(main.db.get_cell(main.db.exterior_key(MWCoords.cell_of(main.player.global_position))))
+
+## World::getCellName komórki zewnętrznej: nazwa komórki, wyświetlana nazwa regionu („Solstheim, Hirstaang Forest”, nie id
+## „Hirstaang Forest Region”), sDefaultCellname. Z tego korzystają GetPCCell i warunek komórki w rozmowach.
+func exterior_cell_name(c: Dictionary) -> String:
+	var n: String = c.get("name") if c.get("name") is String else ""
+	if not n.is_empty():
+		return n
+	var reg: String = c.get("region") if c.get("region") is String else ""
+	if not reg.is_empty():
+		var r = main.envr.regions.get(reg.to_lower()) if main.get("envr") != null else null
+		return String(r.name) if r is Dictionary and not String(r.get("name", "")).is_empty() else reg
+	return main.dialogue.gmst_text("sDefaultCellname", "Wilderness") if main.get("dialogue") != null else "Wilderness"
 
 ## Dźwięk ze skryptu: t – obiekt (PlaySound3D…; pusty = PlaySound bez pozycji), owner – obiekt, do którego
 ## dźwięk należy (GetSoundPlaying/StopSound), vol/pitch z wariantów VP, loop z PlayLoopSound3D….

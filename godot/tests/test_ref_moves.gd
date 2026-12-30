@@ -157,6 +157,18 @@ func _run() -> void:
 	check(main.magic.god(pf) and not main.magic.god(vf), "tryb boga dotyczy gracza")
 	main.god_mode = false
 
+	# --- nazwa komórki zewnętrznej bez nazwy to wyświetlana nazwa regionu, nie jego id (GetPCCell "Solstheim", PositionCell
+	# "Solstheim, Hirstaang Forest", warunek komórki w rozmowie)
+	var rgn := String(main.envr.regions.get("synthetic region", {}).get("name", ""))
+	check(rgn == "Kraina Syntetyczna" and main.script_host.exterior_cell_name({"name": "", "region": "Synthetic Region"}) == rgn
+			and main.script_host.exterior_cell_name({"name": "Synthville", "region": "Synthetic Region"}) == "Synthville"
+			and main.script_host.exterior_cell_name({"name": null, "region": null}) == "Wilderness", "nazwa komórki zewnętrznej (%s)" % rgn)
+	var idx: Array = [{"key": "ext:5,5", "name": "", "region": "Synthetic Region"}, {"key": "ext:6,5", "name": "Synthville", "region": "Synthetic Region"}]
+	var wdb = main.db.get_script().new(main.db.data_root)
+	wdb._index = idx
+	check(wdb.find_exterior_by_name("kraina syntetyczna", main.envr.regions) == "ext:5,5" and wdb.find_exterior_by_name("SYNTHVILLE", main.envr.regions) == "ext:6,5"
+			and wdb.find_exterior_by_name("synthetic region", main.envr.regions) == "", "findCell po nazwie regionu")
+
 	# --- skrypt działa na aktorach z niewczytanej komórki (World::searchPtr): PositionCell do wnętrza gracza (np. Mehra Milo
 	# przenoszona odpowiedzią Caiusa), pakiety AI i walka zapisane i wykonywane po wczytaniu
 	main.travel({"cell_key": "int:synthville, test house", "cell_name": "Synthville, Test House", "transform": Transform3D(Basis(), Vector3(0, 0.3, 0)), "no_snap": true})

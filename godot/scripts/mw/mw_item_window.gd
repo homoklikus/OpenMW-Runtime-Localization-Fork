@@ -174,6 +174,8 @@ func use_item(i: int, force := false) -> void:
 	var id: String = _right_ids[i]
 	var it: Dictionary = interaction.inventory.item(id)
 	var me: Dictionary = main.combat.player_fighter()
+	if main.get("scripts") != null and not main.scripts.begin_use(id, String(it.get("kind", ""))):
+		return
 	match String(it.get("kind", "")):
 		"potion":
 			main.magic.drink(me, id)

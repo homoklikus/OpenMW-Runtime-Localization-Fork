@@ -128,5 +128,18 @@ func _run() -> void:
 	main.unequip_slot(main.equipped_slot_of("synth_cg_dagger"))
 	sc._clear_unequipped(scr_of)
 	check(worn1 == 1.0 and float(loc["onpcequip"]) == 0.0, "OnPCEquip: 1, póki założony, 0 po zdjęciu (%s, %s)" % [worn1, loc["onpcequip"]])
+	# PCSkipEquip = 1: użycie książki jej nie otwiera, skrypt dostaje OnPCEquip = 1; potem czyta się ją zwyczajnie
+	inv.add("player", {}, "synth_sealed", 1)
+	await _frames(3)
+	main.menu_mode.use_item("synth_sealed")
+	var open1: bool = main.book_window.visible
+	var eq1 := float(sc._locals("inv:synth_sealed").get("onpcequip", 0))
+	await _frames(3)
+	var st1 := int(sc._locals("inv:synth_sealed").get("state", 0))
+	check(not open1 and eq1 == 1.0 and st1 == 1, "PCSkipEquip: użycie przejmuje skrypt (okno %s, OnPCEquip %s, stan %d)" % [open1, eq1, st1])
+	main.menu_mode.use_item("synth_sealed")
+	check(main.book_window.visible and float(sc._locals("inv:synth_sealed").get("pcskipequip", 0)) == 1.0,
+		"PCSkipEquip = 0: książka otwarta, zmienna ustawiona na 1")
+	main.book_window.close()
 	print("RESULT ", JSON.stringify({"checks": checks, "failures": failures}))
 	quit(1 if failures.size() > 0 else 0)

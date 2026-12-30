@@ -51,8 +51,7 @@ postać na 10. poziomie z atrybutami i umiejętnościami 100, 6000 sztuk złota 
 (skrzynka Orvasa Drena, biurko Nunciusa, skrzynia z totemem), niedźwiedź uleczony poleceniem zamiast czarem. Nie sprawdza to więc balansu,
 dróg, lochów ani czasu gry.
 
-Każde zadanie ma tu przejść jedną drogą. Nie sprawdzono ciągiem: zadań gildii i rodów, zadań pobocznych, kolonii Raven Rock, drogi
-wilkołaka w Bloodmoonie i drogi zastępczej przez Yagruma Bagarna.
+Każde zadanie ma tu przejść jedną drogą. Gildie, rody, wampiry, zadania poboczne, Raven Rock i droga wilkołaka: następna sekcja.
 
 Błędy, które to pokazało (naprawione):
 
@@ -65,6 +64,63 @@ Błędy, które to pokazało (naprawione):
   śmierci). Dotyczyło każdej rzeczy ze skryptem, także zdjętej przez zużycie, czar lub skrypt; stare zapisy naprawiają się same.
 * `Disable` w skrypcie rzeczy leżącej w ekwipunku (ogłoszenie o Nerevarine) co klatkę zgłaszało błąd skryptu.
 
+## Pozostałe zadania ciągiem (2026-12-30)
+
+`godot/tools/quest_solver.gd` sam planuje drogę z danych (`tools/quest_auto.py`) i wykonuje ją w grze: rozmowy, rzeczy, walka, sen,
+towarzysze. Dziennika nie ustawia nigdy sam. Zadania szły w osobnych przebiegach od zapisów z głównych wątków, bo rody,
+klany wampirów, strony konfliktu w Raven Rock i niektóre zakończenia się wykluczają. Nie jest to więc jedna postać ze wszystkim.
+
+| Grupa | Doprowadzone ciągiem do końca | Reszta |
+|---|---|---|
+| Gildia Złodziei | 30 z 31 | `TG_MissionReport` |
+| Gildia Wojowników (obie strony: Percius i Sjoring) | 31 z 32 | `FG_Sanit` |
+| Gildia Magów | 32 z 33 | `MG_Telvanni` |
+| Hlaalu, Redoran, Telvanni | 31 z 31, 37 z 38, 29 z 30 | `HR_OrethiSisters`, `HT_KillNeloth` |
+| Morag Tong | 22 z 23 | `MT_WritNeloth` |
+| Legion Cesarski | 19 z 22 | `IL_Blueprints`, `IL_TaxesBaladas`, `IL_TraitorCoven` |
+| Świątynia, Kult Cesarski | 30 z 30, 25 z 25 | |
+| Wampiry (Aundae, Berne, Quarra, wyleczenie) | 11 z 13 | `VA_VampAmulet`, `VA_VampCurse` |
+| Wilkołak i zadania poboczne Bloodmoona | 41 z 41 | |
+| Raven Rock, strona Falca i strona Carniusa | 23 z 23 | |
+| Zadania poboczne Tribunala | 18 z 18 | |
+| Zadania poboczne Morrowinda (`MS`, `MV`, miasta, daedry, `EB`) | 93 z 94 | `MS_Umbra` |
+| Pozostałe wątki i informatorzy | 27 z 27 | |
+
+Razem z 530 zadań z wpisem kończącym: 499 doprowadzonych do końca, 12 niemożliwych w danych gry, 19 znaczników porażki.
+
+Droga wilkołaka: `godot/tools/quest_werewolf.gd` (ugryzienie, sny i przemiany co noc, 12 łowców Skaalów, 10 tropicieli i Duch
+Niedźwiedzia, Dulk i trolle w zamku Karstaaga, porwanie na Dzikie Łowy: `BM_WildHunt` 25). Dalszy ciąg Łowów sprawdzono tylko
+w głównym wątku, jako człowiek. Raven Rock i kilka innych zadań potrzebuje opisu krok po kroku (`--steps`), bo planer nie
+wie, że np. za Uryn Maren trzeba iść z daleka.
+
+**Nie kończy się także w oryginale** (nic w danych nie ustawia wpisu końcowego albo dane blokują drogę): `FG_Sanit`,
+`HR_OrethiSisters`, `HT_KillNeloth`, `IL_TaxesBaladas`, `IL_TraitorCoven`, `MG_Telvanni`, `MT_WritNeloth`, `TG_MissionReport`; `IL_Blueprints`
+(wyłączone w danych); `HR_Archmaster` staje na 70, `VA_VampCurse` na 90 (dalej tylko walka), `MS_Umbra` na 40 przy walce (wpis 50 to odmowa);
+`VA_VampAmulet` (temat „raw materials” wymaga indeksu poniżej 10, a poprzednia odpowiedź go ustawia; znany błąd gry). Wpisy
+`*_not` (19) to znaczniki porażki, nie zadania.
+
+**Kolejność ma znaczenie, jak w oryginale:** `HH_TwinLamps3` zamyka dwa wcześniejsze zadania, stopień mistrza kończy zlecenia Morag Tong,
+arcymag zamyka `MS_Apologies`, a Kurapli mówi o zemście tylko przed próbami Nerevarine.
+
+Ułatwienia, oprócz tych z głównych wątków: złoto (100 000 i dopłaty), grzywny spłacane poleceniem `PayFineThief`, `StopCombat` po
+przestępstwie przy świadkach, `Unlock` pojemników, zarażenie wampiryzmem i likantropią przez `AddSpell` (atak wampira nie zawsze zaraża),
+czary dodane zamiast kupionych (Rilm's Gift, Soul Trap, lewitacja, kula ognia), `PCClearExpelled` po wydaleniu, `SetHealth 0` po
+1000 ciosach albo pod Soul Trapem, wczytanie zapisu po ślepym zaułku. Teleport w miejsce drogi oznacza, że nie sprawdzono dojścia.
+
+Błędy, które to pokazało (naprawione):
+
+* **`PCSkipEquip` nie działało.** Scroll of the Wolf Ender użyty z ekwipunku tylko się otwierał i nie leczył likantropii; tak samo list
+  wiedźm, zapieczętowane listy skarbowe i księga z Sovngarde.
+* **Komórka zewnętrzna bez nazwy nazywała się identyfikatorem regionu** („Hirstaang Forest Region”), a nie jego nazwą („Solstheim,
+  Hirstaang Forest”). `GetPCCell "Solstheim"` i rozmowy ograniczone do Solstheim nie działały w terenie, a `PositionCell` do takiej komórki
+  nic nie robił (Carnius w `CO_9`).
+* **Skrypt z warunkowym `OnActivate` blokował aktywację.** Przejmuje ją teraz dopiero po wykonaniu `OnActivate` (83 z 261 skryptów);
+  np. z Dovorem Orenem nie dało się rozmawiać.
+* Postać, której skrypt obniżył atrybuty, traciła przytomność na stałe (Mastrius).
+* Pełne kamienie dusz, rzeczy założone i użyte liczyły się osobno w `GetItemCount` i w rozmowach.
+* Skrypt nie widział końca pakietu AI, gdy następny zaczynał się w tej samej klatce.
+* Indeks referencji nie znał obiektów wymienianych tylko w rozmowach (281). Następna konwersja wyeksportuje świat od nowa (wersja 35).
+
 ## Poprawione przy okazji
 
 * Skrypt z błędem składni, którego OpenMW nie uruchamia (niezamknięty tekst, kropka bez nazwy zmiennej), w porcie działał
@@ -73,8 +129,7 @@ Błędy, które to pokazało (naprawione):
 
 ## Nie sprawdzone wpisy skryptów (nie blokują zakończenia zadań)
 
-`anoscript` 60 i 70, `bittercup` 30, `bonescript` 40, `colonyassassin` 20–150, `colonyspriggan4` 30, `colonytimer` 10, `colonywolfkill` 60,
-`da_forkscript` 55, `drerel_indaren` 70, `fonus_rathryon` 120, `hunter2script` 105, `jeannedoorscript` 50, `nunciusstashscript` 80,
-`paur_maston` 95, `ragashscript` 70, `reeh_jahscript` 103, `sanvynscript` 65, `scrollsales` 40, `swimmerscript` 60, `teris` 90 i 110,
-`valbrandrdraugr` 40, `viatrix_petilia` 130. To głównie poboczne zakończenia: śmierć eskortowanej postaci albo obrażenia w walce.
+`bittercup` 30, `bonescript` 40, `da_forkscript` 55, `drerel_indaren` 70, `fonus_rathryon` 120, `hunter2script` 105, `jeannedoorscript` 50,
+`nunciusstashscript` 80, `paur_maston` 95, `ragashscript` 70, `reeh_jahscript` 103, `sanvynscript` 65, `scrollsales` 40, `swimmerscript` 60,
+`teris` 90 i 110, `viatrix_petilia` 130. To głównie poboczne zakończenia: śmierć eskortowanej postaci albo obrażenia w walce.
 Skrypty czytające `OnDeath` razem z `GetCurrentAiPackage` nie zapiszą dziennika także w OpenMW (po śmierci pakiet AI to −1).

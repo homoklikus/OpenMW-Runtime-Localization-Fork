@@ -644,9 +644,7 @@ func _actor_cell_name(a: Dictionary) -> String:
 	var n = a.get("node")
 	if not main.interior.is_empty() or not (n is Node3D) or not is_instance_valid(n) or not (n as Node3D).is_inside_tree():
 		return _cell_name()
-	var c: Dictionary = main.db.get_cell(main.db.exterior_key(MWCoords.cell_of((n as Node3D).global_position)))
-	var cn := String(c.get("name", ""))
-	return cn if not cn.is_empty() else String(c.get("region", ""))
+	return main.script_host.exterior_cell_name(main.db.get_cell(main.db.exterior_key(MWCoords.cell_of((n as Node3D).global_position))))
 
 func _partial(f: String, v: int) -> int:
 	partial[f] = int(partial.get(f, 0)) + 1
