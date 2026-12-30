@@ -438,11 +438,10 @@ func run_standard_activation(sid: String, actor: String) -> void:
 	var a = _actor_node(actor)
 	if a == null:
 		return
-	# RefData::activate: obiekt ze skryptem OnActivate – tylko flaga (skrypt sam decyduje)
+	# RefData::activate: aktywację przejął skrypt (OnActivate) – tylko flaga
 	var scr := String(main.db.get_object(String((n as Node).get_meta("mw_base", ""))).get("script", ""))
-	if main.scripts != null and not scr.is_empty() and main.scripts.uses(scr, "onactivate"):
+	if main.scripts != null and not scr.is_empty() and not main.scripts.ref_activate(sid):
 		main.mechanic_ran("activation", "default")
-		main.scripts.activated[sid] = true
 		return
 	if main.doors != null and main.doors.node_of(sid) != null:
 		main.ai.door_activated_by(a, n)          # Door::activate dla aktora

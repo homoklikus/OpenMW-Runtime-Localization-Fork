@@ -122,9 +122,11 @@ def chains(t, info, k, limit=30):
             continue
         if len(ch) > 8:
             continue
-        for p in infos:
-            if n in offers(p) and fits(p, k) and all(p["id"] != x["id"] for x in ch):
-                q.append([p] + ch)
+        at = next(j for j, x in enumerate(infos) if x["id"] == ch[0]["id"])
+        ps = [(j < at, abs(j - at), p) for j, p in enumerate(infos)            # pytanie stoi zwykle tuż za swoimi odpowiedziami
+              if n in offers(p) and fits(p, k) and all(p["id"] != x["id"] for x in ch)]
+        for _, _, p in sorted(ps, key=lambda x: x[:2]):
+            q.append([p] + ch)
     return out
 
 
@@ -264,14 +266,18 @@ def walk(body, conds, scr):
                          cell={"key": loc[0], "name": loc[1], "pos": loc[2]})
             # miejsce, do którego trzeba dojść (z towarzyszem): komórka z warunku albo obiekt, od którego liczona jest odległość
             far = next((first[x] for x in sorted(named) if x in first and x not in bases[s["cell"]["key"]]), None)
-            if pc and not s["cell"]["name"].lower().startswith(pc):
-                v = next((v for n, v in cellpos.items() if n.startswith(pc)), None)
+            no = [str(c["args"][0]).lower() for c in cs if c["name"] == "getpccell" and c["args"] and (c["op"] == "==") == (c["v"] == 0)]
+            fit = sorted((n for n in cellpos if pc and n.startswith(pc) and not any(n.startswith(x) for x in no)), key=lambda n: (n != pc, len(n)))
+            if pc and not s["cell"]["name"].lower() in fit:
+                v = cellpos[fit[0]] if fit else None
                 far = {"key": v[0], "name": v[1], "pos": v[2]} if v else far
             leave = [str(c["args"][0]).lower() for c in cs if c["name"] == "getpccell" and c["args"] and (c["op"] == "==") == (c["v"] == 0)]
             if not far and any(s["cell"]["name"].lower().startswith(x) for x in leave):
                 far = {"key": "", "name": "Seyda Neen", "mw": [-11200, -71000, 300], "pos": None}      # wyjść z tej komórki
             if far:
                 s["dest"] = far
+            if pc:                               # wszystkie komórki o tej nazwie (pojedynek na dnie areny, nie na jej tarasie)
+                s["cells"] = [{"key": v[0], "name": v[1], "pos": v[2]} for v in (cellpos[n] for n in fit)][:10]
             if scr == "sleepers":                # sny: miasto zależy od zmiennej dream
                 city = {1: "balmora, caius cosades' house", 2: "ald-ruhn, ald skar inn", 3: "vivec, black shalk cornerclub"}
                 v = cellpos[city[next((int(c["v"]) for c in cs if c["name"] == "dream" and c["op"] == "=="), 1)]]

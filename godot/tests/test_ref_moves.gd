@@ -186,6 +186,24 @@ func _run() -> void:
 	vm._call(null, "disable", [], ic)
 	vm._call(null, "enable", [], ic)
 	check(vm.errors.size() == e0, "Disable rzeczy z ekwipunku bez błędu (%s)" % [vm.errors])
+	# koniec pakietu AI, po którym w tej samej klatce otwiera się okno: skrypt i tak go zobaczy (Engine::frame – skrypty przed mechaniką)
+	var fn: Node = vm.resolve("synth_villager_f").get("node")
+	var ai_st: Dictionary = main.ai.ai_state(fn)
+	main.set_process(false)
+	var pk := {"type": "follow", "target": "player"}
+	ai_st.packages = [pk]
+	ai_st.last = 3
+	main.ai._package_done(fn, main.ai.rt.get(String(fn.get_meta("mw_sid", "")), MWActorRt.new()), ai_st, pk, 3)
+	paused = true
+	vm.tick(0.016, [])                                      # okno: skrypty z MenuMode = 1
+	paused = false
+	ai_st.last = -1                                          # następna aktualizacja AI bez pakietów
+	ai_st.done = false
+	var dn := [float(vm._call("synth_villager_f", "getaipackagedone", [], _ctx())), float(vm._call("synth_villager_f", "getcurrentaipackage", [], _ctx()))]
+	vm.tick(0.016, [])
+	var dn2 := [float(vm._call("synth_villager_f", "getaipackagedone", [], _ctx())), float(vm._call("synth_villager_f", "getcurrentaipackage", [], _ctx()))]
+	check(dn == [1.0, 3.0] and dn2 == [0.0, -1.0], "GetAIPackageDone po oknie: %s, potem %s" % [dn, dn2])
+	main.set_process(true)
 	_finish()
 
 func _ctx():

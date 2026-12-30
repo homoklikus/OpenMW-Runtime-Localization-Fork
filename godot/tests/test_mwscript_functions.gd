@@ -97,6 +97,15 @@ func _run() -> void:
 	vf = main.combat.fighter_of(vil)
 	check(not main.combat.is_dead(vf) and near(S.dyn_current(vf, 0), S.dyn_modified(vf, 0)), "Resurrect: żywy, pełne zdrowie")
 
+	# --- CreatureStats::setAttribute: podstawa kondycji ≤ 0 (ModFatigue) → stosunek 0, po zmianie atrybutu bieżąca = 0
+	var fb: float = S.dyn_base(vf, 2)
+	call_("synth_villager", "modfatigue", [n_(-fb - 70.0)])
+	check(near(S.dyn_base(vf, 2), -70), "ModFatigue: podstawa może być ujemna (%s)" % S.dyn_base(vf, 2))
+	call_("synth_villager", "setstrength", [n_(S.base_value(vf, "attributes", 0) + 5.0)])
+	check(S.dyn_base(vf, 2) > 0.0 and near(S.dyn_current(vf, 2), 0), "zmiana siły: podstawa z atrybutów, bieżąca 0 (%s/%s)" % [S.dyn_current(vf, 2), S.dyn_base(vf, 2)])
+	call_("synth_villager", "setfatigue", [n_(S.dyn_base(vf, 2))])
+	await create_timer(main.KNOCKDOWN_TIME + 0.4).timeout
+
 	# --- Lock / Unlock / GetLocked (OpLock, OpUnlock, CellRef::lock/unlock)
 	var chest := _ref("synth_chest")
 	if chest != null:

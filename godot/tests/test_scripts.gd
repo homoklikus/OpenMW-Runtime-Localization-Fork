@@ -57,6 +57,19 @@ func _run() -> void:
 	check(int(st.journal.get("synth_q", 0)) == 20 and st.is_enabled(bsid), "dziennik 20, chorągiew włączona przez swój skrypt")
 	await _frames(2)
 	check(int(st.scripts.locals.get(lsid, {}).get("uses", 0)) == 1, "OnActivate tylko w klatce aktywacji")
+	# RefData (refdata.cpp): przejęcie aktywacji dopiero po wykonaniu OnActivate; samo słowo w skrypcie nie wystarcza
+	check(vm.act_suppress.has(lsid) and vm._buffered().has(lsid), "OnActivate wykonane – aktywacja przejęta, buforowana")
+	vm.act_suppress.erase(lsid)
+	check(vm.ref_activate(lsid) and not vm.activated.has(lsid), "skrypt jeszcze nie wykonał OnActivate – akcja domyślna")
+	var lctx = vm.Ctx.new()
+	lctx.sid = lsid
+	lctx.scr = "test"
+	check(vm._call(null, "onactivate", [], lctx) == 0.0 and not vm.ref_activate(lsid) and vm._call(null, "onactivate", [], lctx) == 1.0
+			and vm._call(null, "onactivate", [], lctx) == 0.0, "OnActivate: przejmuje, prawda raz do odczytu")
+	vm._call("synth_lever", "activate", [], lctx)
+	check(vm.ref_activate(lsid), "Activate zdejmuje przejęcie do następnego OnActivate")
+	vm.activated.clear()
+	await _frames(2)
 	# zapis → zmiany → odczyt
 	var path := ProjectSettings.globalize_path("user://test_saves/skrypty.mwsave")
 	check(main.save_game(path) == "", "zapis")

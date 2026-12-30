@@ -527,7 +527,7 @@ func _select_int(c: Dictionary, a: Dictionary) -> int:
 		return int(_pderived().skills[SKILLS.find(f.substr(2))])
 	match f:
 		"journal": return int(state.journal.get(name, 0))
-		"item": return int(main.interaction.inventory.count_of("player", {}, name))
+		"item": return int(main.interaction.inventory.count_record("player", {}, name))
 		"dead": return int(_ds().deaths.get(name, 0))
 		"choice": return choice
 		"fight", "hello", "alarm", "flee": return ai_setting(a, f)

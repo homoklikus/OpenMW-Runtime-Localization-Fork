@@ -688,6 +688,17 @@ func count_of(sid: String, rec: Dictionary, id: String) -> int:
 			return int(e.count)
 	return 0
 
+## ContainerStore::count(RefId): suma wszystkich stosów rekordu – także zużytych, założonych i kamieni z duszą.
+func count_record(sid: String, rec: Dictionary, id: String) -> int:
+	var b := id.to_lower()
+	if b.contains("@") or b.contains("#"):
+		return count_of(sid, rec, id)
+	var n := 0
+	for e in contents_ro(sid, rec):
+		if int(e.count) > 0 and base_id(String(e.id)) == b:
+			n += int(e.count)
+	return n
+
 func total_weight(items: Array) -> float:
 	var w := 0.0
 	for e in items:

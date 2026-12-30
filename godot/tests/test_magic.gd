@@ -210,6 +210,18 @@ func _run() -> void:
 	vctx.scr = "console"
 	var gic = main.scripts._call("player", "getitemcount", [["str", "misc_soulgem_synth"]], vctx)
 	check(float(gic) == 1.0, "GetItemCount liczy kamień z duszą (%s)" % [gic])
+	# warunek Item w rozmowie (filter.cpp Function_Item → ContainerStore::count): tak samo
+	check(main.dialogue._select_int({"func": "item", "name": "misc_soulgem_synth"}, {}) == 1, "warunek rozmowy liczy kamień z duszą")
+	# stos założonego egzemplarza („#s:N”) bez zwykłego obok – jedna sztuka, nie dwie
+	inv.add("player", {}, "synth_dagger_fire#s:7", 1)
+	var plain: int = inv.count_of("player", {}, "synth_dagger_fire")
+	var others := 0
+	for e in inv.contents("player", {}):
+		if inv.base_id(String(e.id)) == "synth_dagger_fire":
+			others += int(e.count)
+	gic = main.scripts._call("player", "getitemcount", [["str", "synth_dagger_fire"]], vctx)
+	check(int(gic) == others and plain >= 1, "GetItemCount liczy każdy stos raz (%s z %d)" % [gic, others])
+	inv.remove("player", {}, "synth_dagger_fire#s:7", 1)
 	# zaklinanie: ((5+5) × 10 + 1) × 1 × 0,5 × 0,05 = 2,525; szansa (50 − 7,575 + 8 + 4) × 1,25 = 68
 	st.fatigue = main.character.derived(st).fatigue.modified
 	var fx := [{"effect": 75, "skill": -1, "attribute": -1, "range": 0, "area": 0, "duration": 10, "min": 5, "max": 5}]

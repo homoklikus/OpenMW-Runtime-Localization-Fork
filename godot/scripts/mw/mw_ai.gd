@@ -604,6 +604,8 @@ func _package_done(_n: CharacterBody3D, r: MWActorRt, st: Dictionary, p: Diction
 	if bool(p.get("repeat", false)) and type_id <= 4:
 		pk.append(_package_from_record(p))
 	st.done = type_id <= 4
+	if st.done and main.get("scripts") != null:
+		main.scripts.ai_hold[String(_n.get_meta("mw_sid", ""))] = type_id
 	r.reset_path()
 	r.pkg = null
 	r.wstate = "choose"
@@ -1295,7 +1297,7 @@ func _activate(n: CharacterBody3D, p: Dictionary, dt: float) -> bool:
 			main.lua_host.on_activated(String(t.get_meta("mw_sid", "")), String(n.get_meta("mw_sid", "")))
 		elif main.scripts != null:
 			_main_ran("activation", "default")
-			main.scripts.activated[String(t.get_meta("mw_sid", ""))] = true
+			main.scripts.ref_activate(String(t.get_meta("mw_sid", "")))
 		return true
 	return false
 

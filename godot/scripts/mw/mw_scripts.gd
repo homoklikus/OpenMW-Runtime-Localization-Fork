@@ -29,7 +29,25 @@ var delta := 0.0
 var _vanity_activate := true       # OpToggleVanityMode::sActivate
 var button_pressed := -1
 var cell_changed := false
-var activated := {}              # sid → true (aktywowany w tej klatce; OnActivate)
+## Flagi aktywacji obiektu (refdata.cpp): przejęcie aktywacji zaczyna się dopiero, gdy skrypt naprawdę wykona OnActivate –
+## samo słowo w skrypcie (za niespełnionym warunkiem) nie wyłącza rozmowy, drzwi ani pojemnika.
+var activated := {}              # sid → true: Flag_OnActivate (trwa do odczytu przez OnActivate)
+var act_suppress := {}           # sid → true: Flag_SuppressActivate (nie zapisywana)
+
+## RefData::activate: true – akcja domyślna, false – aktywację przejmuje skrypt.
+func ref_activate(sid: String) -> bool:
+	if not act_suppress.has(sid):
+		return true
+	activated[sid] = true
+	_buffered()[sid] = true
+	return false
+
+## Flag_ActivationBuffered: raz ustawiona zostaje (także w zapisie).
+func _buffered() -> Dictionary:
+	var sc := _sc()
+	if not sc.get("act") is Dictionary:
+		sc["act"] = {}
+	return sc.act
 var warnings := {}               # ostrzeżenia jak kompilator OpenMW (nieznana nazwa w wyrażeniu = liczba)
 var _inv_counts := {}            # przedmiot ze skryptem u gracza → liczba w poprzedniej klatce (OnPCAdd)
 var _refindex = null
@@ -90,6 +108,8 @@ func _sc() -> Dictionary:
 ## Nowa gra: skrypty startowe – „main” (jak GlobalScripts::addStartup) i rekordy SSCR.
 func start_new_game() -> void:
 	inactive.clear()
+	act_suppress.clear()             # RefData z zapisu: bez Flag_SuppressActivate
+	activated.clear()
 	var sc := _sc()
 	if sc.get("started", false):
 		return
@@ -179,6 +199,12 @@ func _run_timed(c) -> void:
 	run(c)
 	perf_scr[c.scr] = int(perf_scr.get(c.scr, 0)) + Time.get_ticks_usec() - t
 
+## Zakończone pakiety AI: sid → rodzaj. W OpenMW skrypty wykonują się przed mechaniką, więc zawsze widzą koniec pakietu
+## (GetAIPackageDone = 1 i GetCurrentAIPackage), zanim następna aktualizacja AI go wymaże. W porcie AI idzie przed skryptami:
+## gdy między nimi otworzy się okno (rozmowa ze strażnikiem, komunikat), skrypty z „if MenuMode == 1 return” przegapiłyby
+## tę klatkę na zawsze (HR_ArobarKidnap: Nartise doprowadzona do celu bez wpisu). Wpis stoi do pierwszej klatki skryptów bez okna.
+var ai_hold := {}
+
 func tick(dt: float, local_refs: Array) -> void:
 	var pm = game.main if game != null and game.get("main") != null else game
 	_perf_on = pm != null and pm.has_method("perf_enabled") and pm.perf_enabled()
@@ -190,6 +216,8 @@ func tick(dt: float, local_refs: Array) -> void:
 	_in_tick = true
 	_tick_impl(local_refs)
 	_in_tick = false
+	if not ai_hold.is_empty() and not (pm is Node and pm.is_inside_tree() and pm.get_tree().paused):
+		ai_hold.clear()
 
 ## Skrypty lokalne wczytanych obiektów: wpisy [Ctx, klucz inactive, id skryptu, sid, węzeł] zbudowane raz na zmianę listy obiektów
 ## (w miastach Tamriel Rebuilt ponad 400 obiektów ze skryptem co klatkę), wykonuje je MWScriptRunner. Lista bez numeru
@@ -301,7 +329,6 @@ func _tick_impl(local_refs: Array) -> void:
 		_run_timed(c)
 		if c.failed:
 			stop(id)                        # GlobalScripts::run: błąd → mRunning = false
-	activated.clear()
 	cell_changed = false
 	# World::update: „podróż” trwa jedną klatkę skryptów; „więzienie” kończy mw_jail_screen.gd (koniec trybu GM_Jail)
 	state.player.erase("traveling")
@@ -640,9 +667,9 @@ func _ai_function(fname: String, t: Dictionary, args: Array, c: Ctx):
 		put = func(p: Dictionary): m.ai.stack(n, p)
 	match fname:
 		"getaipackagedone":
-			return 1.0 if bool(st.get("done", false)) else 0.0
+			return 1.0 if ai_hold.has(String(t.get("sid", ""))) or bool(st.get("done", false)) else 0.0
 		"getcurrentaipackage":
-			return float(int(st.get("last", -1)))
+			return float(int(ai_hold.get(String(t.get("sid", "")), st.get("last", -1))))
 		"aiwander":
 			var idle := []
 			for i in 8:
@@ -1294,7 +1321,11 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 				state.delete_ref(String(t3.sid))
 			return null
 		"onactivate":
-			return 1.0 if activated.has(c.sid) and ref == null else 0.0
+			var toa := String(_target(ref, c).get("sid", "")) if ref != null else c.sid
+			if toa.is_empty() or toa == "player":
+				return 0.0
+			act_suppress[toa] = true
+			return 1.0 if activated.erase(toa) else 0.0
 		"ondeath", "onmurder":
 			# OpOnDeath/OpOnMurder: flaga aktora (hasDied/hasBeenMurdered) trwa do odczytu i jest nim kasowana
 			var td := _target(ref, c)
@@ -1337,8 +1368,13 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 		"getdeadcount":
 			return float(int(_dlg()._ds().deaths.get(_str(args, 0).to_lower(), 0)))
 		"activate":
+			# OpActivate: tylko po aktywacji przejętej przez skrypt (activateByScript) albo dla pojemnika i postaci
 			var t4 := _target(ref, c)
-			if t4.get("node") != null:
+			var s4 := String(t4.get("sid", ""))
+			act_suppress.erase(s4)
+			activated.erase(s4)
+			if t4.get("node") != null and (_buffered().has(s4) or String((t4.node as Node).get_meta("mw_actor", "")) != ""
+					or String(db.get_object(String((t4.node as Node).get_meta("mw_base", ""))).get("type", "")) == "CONT"):
 				game.activate_default(t4.node)
 			return null
 		"getlocked":
@@ -1386,10 +1422,7 @@ func _call_impl(ref, fname: String, args: Array, c: Ctx):
 			var variants: Array = [item] + (inv.contents(who, rec).map(func(e): return String(e.id)).filter(
 					func(i): return inv.base_id(i) == item and i != item) if not (item.contains("@") or item.contains("#")) else [])
 			if fname == "getitemcount":
-				var total := 0
-				for vid in variants:
-					total += inv.count_of(who, rec, vid)
-				return float(total)
+				return float(inv.count_record(who, rec, item))
 			# OpAddItem / OpRemoveItem: nieznany identyfikator – komunikat w konsoli, bez błędu; ujemna liczba jako uint16
 			if not known_id(item):
 				_console_report("Failed to %s item '%s': unknown ID" % ["add" if fname == "additem" else "remove", item])

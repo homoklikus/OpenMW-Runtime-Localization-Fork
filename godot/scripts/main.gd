@@ -4598,10 +4598,9 @@ func use_item_dragged(id: String) -> void:
 ## inaczej akcja klasy obiektu.
 func activate_standard(r: Node, force_default := false) -> bool:
 	mechanic_ran("activation", "default")
-	# skrypt z OnActivate przejmuje aktywację (domyślna akcja tylko po „Activate” w skrypcie) – jak w Morrowindzie
+	# skrypt, który wykonał OnActivate, przejmuje aktywację (domyślna akcja tylko po „Activate” w skrypcie) – jak w Morrowindzie
 	var scr := String(db.get_object(String(r.get_meta("mw_base", ""))).get("script", ""))
-	if not force_default and scripts != null and not scr.is_empty() and scripts.uses(scr, "onactivate"):
-		scripts.activated[String(r.get_meta("mw_sid", ""))] = true
+	if not force_default and scripts != null and not scr.is_empty() and not scripts.ref_activate(String(r.get_meta("mw_sid", ""))):
 		return true
 	if dialogue != null and dialogue.is_actor_node(r):
 		# Npc/Creature::activate: gracz-wilkołak nie rozmawia ani nie przeszukuje (sWerewolfRefusal, WolfNPC*/WolfCreature*)

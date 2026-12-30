@@ -1481,10 +1481,16 @@ func _apply_effect(f: Dictionary, entry: Dictionary, e: Dictionary, dt: float) -
 				hl["effect_left"] = {}
 			hl.effect_left[str(id)] = float(hl.effect_left.get(str(id), 0.0)) + magnitude
 
+## applyMagicEffect na graczu w trybie boga: Flag_Remove dla wysysania (atrybut, zdrowie, magia, kondycja, umiejętność)
+## i pochłaniania (atrybut, zdrowie, magia, kondycja, umiejętność) – efekt znika bez skutku także dla rzucającego.
+const GOD_REMOVED := [17, 18, 19, 20, 21, 85, 86, 87, 88, 89]
+
 ## shouldRemoveEffect: Lewitacja przy wyłączonej lewitacji (DisableLevitation – sLevitateDisabled), Chodzenie po
 ## wodzie nałożone zbyt głęboko pod wodą (isWaterWalkingCastableOnTarget – sMagicInvalidEffect).
 func _should_remove(f: Dictionary, e: Dictionary) -> bool:
 	var id := int(e.effect)
+	if id in GOD_REMOVED and god(f) and not (bool(e.get("applied", false)) and _flag(effect(id), "applied_once")):
+		return true
 	if id == FX_LEVITATE and not levitation_enabled():
 		if f.kind == "player" and float(e.get("magnitude", 0.0)) >= 0.0:
 			main._toast(_text("sLevitateDisabled", "Levitation is not possible here."), 2.0)
@@ -1693,9 +1699,10 @@ func _caster_of(entry: Dictionary) -> Dictionary:
 func _actor_effect(f: Dictionary, entry: Dictionary, e: Dictionary, amount: float) -> void:
 	var id := int(e.effect)
 	# applyMagicEffect: tryb boga (TGM) – gracz bez obrażeń od efektów uszkadzających (ogień, mróz, prąd, trucizna,
-	# uszkodzenie zdrowia/magii/kondycji/atrybutu/umiejętności); efekty wysysające zostają (różnica opisana)
-	if f.kind == "player" and bool(main.get("god_mode")) and id in [FX_FIRE, FX_SHOCK, FX_FROST, FX_DAMAGE_HEALTH, FX_POISON,
-			FX_DAMAGE_MAGICKA, FX_DAMAGE_FATIGUE, FX_DAMAGE_ATTRIBUTE, FX_DAMAGE_SKILL]:
+	# uszkodzenie zdrowia/magii/kondycji/atrybutu/umiejętności, słońce, rozpad broni i pancerza); wysysanie
+	# i pochłanianie znikają w _apply_effect (GOD_REMOVED)
+	if god(f) and (id in [FX_FIRE, FX_SHOCK, FX_FROST, FX_DAMAGE_HEALTH, FX_POISON, FX_DAMAGE_MAGICKA, FX_DAMAGE_FATIGUE,
+			FX_DAMAGE_ATTRIBUTE, FX_DAMAGE_SKILL, FX_SUN_DAMAGE, FX_DISINTEGRATE_WEAPON, FX_DISINTEGRATE_ARMOR] or id in GOD_REMOVED):
 		return
 	var p := pools(f) if id in [17, 21, 22, 26, 74, 78, 85, 89] else {}
 	match id:
@@ -2372,6 +2379,8 @@ func sync_dynamic(f: Dictionary) -> void:
 		var old := float(h.get(k[1], -1.0))
 		if old > 0.0 and absf(mx - old) > 0.0001 and h.has(k[0]):
 			h[k[0]] = float(h[k[0]]) * mx / old
+		elif h.has(k[1]) and absf(mx - old) > 0.0001 and h.has(k[0]):
+			h[k[0]] = 0.0                      # podstawa ≤ 0 (ModFatigue skryptu Mastriusa): currentToBaseRatio = 0
 		h[k[1]] = mx
 
 const CONSTANT_TICK := [14, 15, 16, 23, 24, 25, 27, 75, 76, 77, 135]

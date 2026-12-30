@@ -295,8 +295,7 @@ func world_pick(screen: Vector2, mods := {}) -> bool:
 	if String(c.get("name", "")).is_empty():
 		return false                                  # hasToolTip
 	var scr: String = String(main.interaction.base_of(node).get("script", ""))
-	if main.get("scripts") != null and main.scripts != null and not scr.is_empty() and main.scripts.uses(scr, "onactivate"):
-		main.scripts.activated[String(c.sid)] = true  # Flag_SuppressActivate: aktywacja przez skrypt
+	if main.get("scripts") != null and main.scripts != null and not scr.is_empty() and not main.scripts.ref_activate(String(c.sid)):    # Flag_SuppressActivate
 		return true
 	if main.get("magic") != null and main.magic != null:
 		main.magic.break_invisibility(main.combat.player_fighter())

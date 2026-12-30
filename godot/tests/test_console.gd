@@ -170,6 +170,20 @@ func _run() -> void:
 	var m0 := float(main.player_stats().get("magicka", 0.0))
 	main.magic.set_magicka(f, m0 - 5.0)
 	check(is_equal_approx(float(main.player_stats().get("magicka", 0.0)), m0), "tgm: brak kosztu magii")
+	# applyMagicEffect w trybie boga: pochłanianie i wysysanie znikają bez skutku (pierścień Vampiric Ring zabijał gracza)
+	var pst: Dictionary = main.player_stats()
+	var str0 := float(pst.attributes[0])
+	for fx in [[86, -1], [88, -1], [18, -1], [85, 0], [17, 0]]:
+		var ent := {"id": "proba", "name": "proba", "kind": "spell", "caster": "", "effects": [{"effect": fx[0], "skill": -1, "attribute": fx[1],
+				"min": 20.0, "max": 20.0, "duration": 5.0, "time_left": 5.0, "magnitude": 0.0, "applied": false, "index": 0}]}
+		var pf: Dictionary = main.combat.player_fighter()
+		main.magic.active(pf).append(ent)
+		main.magic._tick_entry(pf, ent, 0.5)
+		check(is_equal_approx(main.combat.health(f), h0) and float(ent.effects[0].magnitude) == 0.0 and float(ent.effects[0].time_left) <= 0.0,
+				"tgm: efekt %d usunięty bez skutku" % fx[0])
+		main.magic._cleanup(pf)
+	main.magic.invalidate_effects()
+	check(is_equal_approx(float(main.player_stats().attributes[0]), str0), "tgm: atrybut bez zmian")
 	con.execute("togglegodmode")
 	main.combat.set_health(f, h0 - 10.0)
 	check(not main.god_mode and is_equal_approx(main.combat.health(f), h0 - 10.0), "tgm wyłączony: obrażenia")
