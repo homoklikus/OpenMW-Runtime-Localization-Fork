@@ -136,6 +136,32 @@ func _run() -> void:
 	check(mwin._world_tex != null and int(mwin._world_info.get("cell_px", 0)) == 18, "mapa świata z konwertera (18 px na komórkę)")
 	var names: Array = mwin.place_markers.map(func(e): return e[0])
 	check("Synthville" in names, "znacznik odwiedzonego miejsca (%s)" % str(names))
+	# MapWindow::getMarkerSize: przybliżenie ≥ 1 – 12 px na komórkę; < 1 – jeden na miejscowość, × √liczby komórek
+	var pms: Array = mwin.find_children("PlaceMarker*", "", true, false)
+	check(pms.size() == names.size() and pms[0].size == Vector2(12, 12) * UI.ui_scale(), "znacznik 12 px (door_icon)")
+	check(mwin.find_children("Compass", "TextureRect", true, false).any(func(c): return c.size == Vector2(32, 32) * UI.ui_scale()), "gracz: kompas 32 px na mapie świata")
+	var pl := [[0, 0, "Aaa, Port"], [2, 0, "Aaa, Zamek"], [5, 5, "Bbb"]]
+	check(mwin.world_markers(pl, 1.0).size() == 3, "przybliżenie 1 – trzy komórki osobno")
+	var ag: Array = mwin.world_markers(pl, 0.9)
+	check(ag.size() == 2 and ag[0].name == "Aaa" and ag[0].pos == Vector2(1, 0) and is_equal_approx(ag[0].size, 12.0 * 0.9 * sqrt(2.0)), "poniżej 1 – znacznik zbiorczy w środku ciężkości (%s)" % str(ag))
+	# GlobalMap::exploreCell: obraz odwiedzonej komórki na mapie świata, woda zostaje z mapy podstawowej
+	var cp: int = lm.OVERLAY_PX
+	var red := PackedByteArray()
+	for i in cp * cp:
+		red.append_array([200, 100, 50])
+	lm._small["ext|0|-1"] = red                             # segment (0, −1) = komórka (0, 0)
+	lm._store_overlay("ext|0|-1")
+	check(lm.overlay_cell("0,0") == red, "obraz komórki w zapisie")
+	var oi: Image = mwin._overlay_texture().get_image()
+	var bi: Image = mwin._world_tex.get_image()
+	var ox: int = -int(mwin._world_info.min[0]) * cp
+	var oy: int = int(mwin._world_info.max[1]) * cp
+	var ok_ov := true
+	for y in cp:
+		for x in cp:
+			var bc := bi.get_pixel(ox + x, oy + y)
+			ok_ov = ok_ov and oi.get_pixel(ox + x, oy + y).a8 == (0 if bc.b > bc.r else 255)
+	check(ok_ov and oi.get_used_rect().size.x <= cp, "nakładka tylko na lądzie odwiedzonej komórki")
 	var px: Vector2 = mwin._world_px(Vector3(0.5 * 8192, 0.5 * 8192, 0))
 	var mx: Array = mwin._world_info.max
 	check(px.distance_to(Vector2((0.5 - float(mwin._world_info.min[0])) * 18, (float(mx[1]) + 0.5) * 18)) < 0.01, "współrzędne mapy świata (północ u góry)")

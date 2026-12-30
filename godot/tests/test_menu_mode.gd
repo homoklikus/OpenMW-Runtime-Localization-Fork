@@ -131,6 +131,10 @@ func _run() -> void:
 	check(mm.item_ids[0] == "synth_cuirass", "założone przedmioty na początku")
 	report["doll"] = mm._doll != null
 	check(mm._doll_vp != null, "podgląd postaci (SubViewport)")
+	# światło podglądu (Inventory_Directional*) pada od strony kamery – wcześniej postać była czarna
+	var dcam := mm._doll_vp.find_children("*", "Camera3D", false, false)[-1] as Camera3D
+	var dpp: Dictionary = preload("res://scripts/mw/mw_lit.gd").preview_params(func(_k): return "")
+	check(dcam.global_transform.basis.z.dot(dpp.to_light) > 0.9 and is_equal_approx(dcam.fov, 12.3), "podgląd postaci oświetlony od przodu (%s)" % dcam.global_transform.basis.z.dot(dpp.to_light))
 	check(mm._armor_label.text.contains(":") and mm._enc_label.text.contains("/"), "pancerz i obciążenie")
 	# upuszczenie na ziemię (tło)
 	var n0: int = inv.count_of("player", {}, "misc_synth_spoon")

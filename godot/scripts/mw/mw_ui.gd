@@ -152,6 +152,11 @@ static func _frame_box(prefix: String, bg: Color, corner_suffix := "_corner") ->
 	_themes[key] = sb
 	return sb
 
+static func _blit_clip(out: Image, src: Image, at: Vector2i, clip: Rect2i) -> void:
+	var r := Rect2i(at, src.get_size()).intersection(clip)
+	if r.has_area():
+		out.blend_rect(src, Rect2i(r.position - at, r.size), r.position)
+
 static func _build_frame_box(prefix: String, bg: Color, corner_suffix := "_corner") -> StyleBox:
 	var names := {"t": "top", "b": "bottom", "l": "left", "r": "right",
 		"tl": "top_left" + corner_suffix, "tr": "top_right" + corner_suffix,
@@ -181,16 +186,22 @@ static func _build_frame_box(prefix: String, bg: Color, corner_suffix := "_corne
 		var rw: int = im.r.get_width()
 		var th: int = im.t.get_height()
 		var bh: int = im.b.get_height()
+		# Kafelki środka i krawędzi próbkują przy szwie sąsiednie piksele (filtr liniowy). Margines szerszy o 1 px powtarza
+		# wzór krawędzi, więc sąsiadem jest zawsze to samo tło, a nie ramka (wcześniej linie co 512 px w dużych oknach).
+		cw += 1
+		ch += 1
 		var W := cw * 2 + ew
 		var H := ch * 2 + eh
 		var out := Image.create(W, H, false, Image.FORMAT_RGBA8)
 		out.fill(bg)
 		var put := func(src: Image, at: Vector2i) -> void:
 			out.blend_rect(src, Rect2i(Vector2i.ZERO, src.get_size()), at)
-		put.call(im.t, Vector2i(cw, 0))
-		put.call(im.b, Vector2i(cw, H - bh))
-		put.call(im.l, Vector2i(0, ch))
-		put.call(im.r, Vector2i(W - rw, ch))
+		for dx in [-ew, 0, ew]:                      # z zawinięciem o 1 px w obie strony
+			_blit_clip(out, im.t, Vector2i(cw + dx, 0), Rect2i(cw - 1, 0, ew + 2, H))
+			_blit_clip(out, im.b, Vector2i(cw + dx, H - bh), Rect2i(cw - 1, 0, ew + 2, H))
+		for dy in [-eh, 0, eh]:
+			_blit_clip(out, im.l, Vector2i(0, ch + dy), Rect2i(0, ch - 1, W, eh + 2))
+			_blit_clip(out, im.r, Vector2i(W - rw, ch + dy), Rect2i(0, ch - 1, W, eh + 2))
 		put.call(im.tl, Vector2i(0, 0))
 		put.call(im.tr, Vector2i(W - im.tr.get_width(), 0))
 		put.call(im.bl, Vector2i(0, H - im.bl.get_height()))

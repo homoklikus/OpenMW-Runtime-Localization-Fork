@@ -271,18 +271,31 @@ func _build_local() -> void:
 				var ml: Dictionary = lmap.locate((n as Node3D).global_position)
 				var mp2: Vector2 = center + (Vector2(ml.f) - pf) * T
 				detect_markers.append([kind, mp2])
-				var dm := ColorRect.new()
-				dm.color = {"creature": Color(0.9, 0.6, 0.2), "enchantment": Color(0.4, 0.5, 1.0), "key": Color(1.0, 0.9, 0.3)}[kind]
-				dm.size = Vector2(5, 5) * scale_ui
-				dm.position = mp2 - dm.size / 2.0
-				dm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				var dm := _detect_icon({"creature": "detect_animal_icon", "enchantment": "detect_enchantment_icon", "key": "detect_key_icon"}[kind], mp2)
 				_view.add_child(dm)
+	# miejsce zaklęcia Znak w tym samym świecie (textures\\menu_map_smark.dds)
+	var mark = main.state.player.get("mark")
+	if mark is Dictionary and String(mark.get("interior", "")).to_lower() == String(main.interior).to_lower():
+		var mc := String(mark.get("pos", "")).split(",", false)
+		if mc.size() >= 3:
+			var mg: Dictionary = lmap.locate(MWCoords.mw_to_godot(Vector3(float(mc[0]), float(mc[1]), float(mc[2]))))
+			var mi := _detect_icon("menu_map_smark", center + (Vector2(mg.f) - pf) * T)
+			mi.name = "MarkSpot"
+			_view.add_child(mi)
 	_center = center
 	_pf = pf
 	_seg_px = T
 	_build_custom_markers()
-	_player_arrow(center, main.player)
+	var fw := _facing()
+	_view.add_child(_compass(center, lmap.to_q(Vector3(fw.x, 0, fw.z))))
 	player_marker_pos = center
+
+## Znacznik magiczny 8 × 8 (addDetectionMarkers): bez podpowiedzi i bez myszy.
+func _detect_icon(tex_name: String, at: Vector2) -> Control:
+	var m := _marker_widget("textures/" + tex_name, Vector2(8, 8) * scale_ui, Color.WHITE, Color.WHITE, Color(0.9, 0.6, 0.2))
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.position = (at - m.size / 2.0).floor()
+	return m
 
 ## Znacznik mapy (MarkerWidget): obraz z danych albo kwadrat zastępczy; kolor zwykły i pod kursorem.
 func _marker_widget(tex_path: String, sz: Vector2, normal: Color, hover: Color, fallback: Color) -> Control:
@@ -531,18 +544,31 @@ func _dest_name(d: Dictionary) -> String:
 		return String(main.envr.regions.get(reg, {}).get("name", reg)) if main.envr != null else reg
 	return main.loc.plain(MWLocalization.key("CELL", nm, "NAME"), nm) if main.loc != null else nm
 
-## Strzałka gracza: kierunek patrzenia względem góry mapy (północ/NorthMarker).
-func _player_arrow(at: Vector2, player: Node3D) -> void:
-	var cam := player.get_node_or_null("Camera3D") as Node3D
-	var fwd: Vector3 = -(cam.global_transform.basis.z if cam != null else player.global_transform.basis.z)
-	var q: Vector2 = lmap.to_q(Vector3(fwd.x, 0, fwd.z)) if lmap != null else Vector2(fwd.x, fwd.z)
-	var poly := Polygon2D.new()
-	var s := 9.0 * scale_ui
-	poly.polygon = PackedVector2Array([Vector2(0, -s), Vector2(s * 0.6, s * 0.7), Vector2(-s * 0.6, s * 0.7)])
-	poly.color = Color(1.0, 0.85, 0.3)
-	poly.position = at
-	poly.rotation = Vector2(0, -1).angle_to(q.normalized()) if q.length() > 0.001 else 0.0
-	_view.add_child(poly)
+## CompassLocal / CompassGlobal (RotatingSkin, textures\\compass.dds 32 × 32): obrót zgodny z kierunkiem patrzenia.
+func _compass(at: Vector2, dir: Vector2) -> Control:
+	var tex: Texture2D = UI.texture("textures/compass")
+	var c := TextureRect.new()
+	c.name = "Compass"
+	c.texture = tex
+	c.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	c.stretch_mode = TextureRect.STRETCH_SCALE
+	c.size = Vector2(32, 32) * scale_ui
+	c.pivot_offset = c.size / 2.0
+	c.position = at - c.size / 2.0
+	c.rotation = Vector2(0, -1).angle_to(dir.normalized()) if dir.length() > 0.001 else 0.0
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if tex == null:                                        # dane bez tekstury (testy)
+		var poly := Polygon2D.new()
+		var s := 9.0 * scale_ui
+		poly.polygon = PackedVector2Array([Vector2(0, -s), Vector2(s * 0.6, s * 0.7), Vector2(-s * 0.6, s * 0.7)])
+		poly.color = Color(1.0, 0.85, 0.3)
+		poly.position = c.size / 2.0
+		c.add_child(poly)
+	return c
+
+func _facing() -> Vector3:
+	var cam := main.player.get_node_or_null("Camera3D") as Node3D
+	return -(cam.global_transform.basis.z if cam != null else (main.player as Node3D).global_transform.basis.z)
 
 # --- mapa świata ----------------------------------------------------------------------------------------
 
@@ -569,6 +595,83 @@ func known_places() -> Array:
 			out.append(e)
 	return out
 
+## Znaczniki mapy świata (MapWindow::addVisitedLocation, getMarkerSize): od przybliżenia 1 – każda komórka osobno,
+## 12 × przybliżenie; poniżej 1 – jeden na miejscowość (nazwa do przecinka) w środku ciężkości, 12 × przybl. × √liczby.
+func world_markers(places: Array, zoom: float) -> Array:
+	var out := []
+	var groups := {}
+	for e in places:
+		var nm := String(e[2])
+		var disp: String = main.loc.plain(MWLocalization.key("CELL", nm, "NAME"), nm) if main.loc != null else nm
+		var pos := Vector2(float(e[0]), float(e[1]))
+		if zoom >= 1.0:
+			out.append({"name": disp, "pos": pos, "cell": pos, "size": 12.0 * zoom})
+			continue
+		var g: Dictionary = groups.get_or_add(nm.get_slice(",", 0), {"name": disp.get_slice(",", 0), "sum": Vector2.ZERO, "n": 0, "cell": pos})
+		g.sum += pos
+		g.n += 1
+	for k in groups:
+		var g: Dictionary = groups[k]
+		out.append({"name": g.name, "pos": g.sum / float(g.n), "cell": g.cell, "size": 12.0 * zoom * sqrt(float(g.n))})
+	return out
+
+var _ov_tex: ImageTexture = null
+var _ov_img: Image = null
+var _ov_version := -1
+var _ov_done := {}
+
+## Nakładka wielkości mapy świata: obrazy komórek z zapisu; woda (indeks palety poniżej 128: niebieski ponad czerwonym)
+## zostaje z mapy podstawowej (mAlphaTexture).
+func _overlay_texture() -> ImageTexture:
+	if lmap == null or _world_tex == null:
+		return null
+	if _ov_version == lmap.overlay_version and _ov_tex != null:
+		return _ov_tex
+	_ov_version = lmap.overlay_version
+	var saved: Dictionary = main.state.player.get("map_overlay", {})
+	if saved.is_empty():
+		_ov_tex = null
+		_ov_img = null
+		_ov_done = {}
+		return null
+	var base: Image = _world_tex.get_image()
+	base.convert(Image.FORMAT_RGB8)
+	var w := base.get_width()
+	var bd := base.get_data()
+	if _ov_img == null or _ov_done.keys().any(func(k): return not saved.has(k)):
+		_ov_img = Image.create(w, base.get_height(), false, Image.FORMAT_RGBA8)
+		_ov_done = {}
+	var n: int = lmap.OVERLAY_PX
+	if int(_world_info.get("cell_px", n)) != n:
+		return null
+	var mn: Array = _world_info.get("min", [0, 0])
+	var mx: Array = _world_info.get("max", [0, 0])
+	for k in saved:
+		if _ov_done.get(k, "") == saved[k]:
+			continue
+		_ov_done[k] = saved[k]
+		var cx := int(String(k).get_slice(",", 0))
+		var cy := int(String(k).get_slice(",", 1))
+		var d: PackedByteArray = lmap.overlay_cell(k)
+		if d.is_empty() or cx < int(mn[0]) or cx > int(mx[0]) or cy < int(mn[1]) or cy > int(mx[1]):
+			continue
+		var x0 := (cx - int(mn[0])) * n
+		var y0 := (int(mx[1]) - cy) * n
+		var px := PackedByteArray()
+		px.resize(n * n * 4)
+		for y in n:
+			for x in n:
+				var i := (y * n + x) * 3
+				var b := ((y0 + y) * w + x0 + x) * 3
+				var o := (y * n + x) * 4
+				px[o] = d[i]
+				px[o + 1] = d[i + 1]
+				px[o + 2] = d[i + 2]
+				px[o + 3] = 0 if bd[b + 2] > bd[b] else 255
+		_ov_img.blit_rect(Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, px), Rect2i(0, 0, n, n), Vector2i(x0, y0))
+	_ov_tex = ImageTexture.create_from_image(_ov_img)
+	return _ov_tex
+
 func _build_world() -> void:
 	place_markers = []
 	_title.text = _t("sWorld", "World")
@@ -590,20 +693,29 @@ func _build_world() -> void:
 	_world_rect.stretch_mode = TextureRect.STRETCH_SCALE
 	_world_rect.custom_minimum_size = Vector2(_world_tex.get_width(), _world_tex.get_height()) * z
 	_scroll.add_child(_world_rect)
-	for e in known_places():
-		var mwp := Vector3((float(e[0]) + 0.5) * MWCoords.CELL_SIZE, (float(e[1]) + 0.5) * MWCoords.CELL_SIZE, 0)
-		var p := _world_px(mwp) * z
-		var nm := String(e[2])
-		var disp: String = main.loc.plain(MWLocalization.key("CELL", nm, "NAME"), nm) if main.loc != null else nm
-		place_markers.append([disp, int(e[0]), int(e[1])])
-		var m := ColorRect.new()
-		m.color = Color(0.9, 0.75, 0.35)
-		m.size = Vector2(5, 5) * scale_ui
-		m.position = p - m.size / 2.0
+	# GlobalMapOverlay: kolorowe obrazy odwiedzonych komórek (GlobalMap::exploreCell)
+	var ov := _overlay_texture()
+	if ov != null:
+		var o := TextureRect.new()
+		o.name = "GlobalMapOverlay"
+		o.texture = ov
+		o.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		o.stretch_mode = TextureRect.STRETCH_SCALE
+		o.size = _world_rect.custom_minimum_size
+		o.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_world_rect.add_child(o)
+	for e in world_markers(known_places(), _zoom):
+		place_markers.append([e.name, int(e.cell.x), int(e.cell.y)])
+		if int(e.size) < 6:
+			continue                                          # setVisible(getHeight() >= 6)
+		var mwp := Vector3((e.pos.x + 0.5) * MWCoords.CELL_SIZE, (e.pos.y + 0.5) * MWCoords.CELL_SIZE, 0)
+		var m := _marker_widget("textures/door_icon", Vector2.ONE * float(int(e.size)) * scale_ui, UI.color("normal"), UI.color("normal"), Color(0.79, 0.65, 0.38))
+		m.name = "PlaceMarker%d" % place_markers.size()
+		m.position = (_world_px(mwp) * z - m.size / 2.0).floor()
 		# setGlobalMapMarkerTooltip: notatki komórki zewnętrznej w podpowiedzi znacznika miejsca
 		var cmk = main.get("custom_markers")
-		var nts: Array = cmk.notes("ext:%d,%d" % [int(e[0]), int(e[1])]) if cmk != null else []
-		m.set_meta("mw_tip", {"type": "info", "text": disp, "notes": nts})
+		var nts: Array = cmk.notes("ext:%d,%d" % [int(e.pos.x), int(e.pos.y)]) if cmk != null else []
+		m.set_meta("mw_tip", {"type": "info", "text": e.name, "notes": nts})
 		_world_rect.add_child(m)
 	# gracz: we wnętrzu – ostatnia pozycja na zewnątrz
 	var pmw := MWCoords.godot_to_mw(main.player.global_position)
@@ -612,12 +724,8 @@ func _build_world() -> void:
 		pmw = Vector3(float(le[0]), float(le[1]), 0) if le.size() >= 2 else Vector3.ZERO
 	var pp := _world_px(pmw) * z
 	player_marker_pos = pp
-	var arrow := Polygon2D.new()
-	var s := 7.0 * scale_ui
-	arrow.polygon = PackedVector2Array([Vector2(0, -s), Vector2(s * 0.6, s * 0.7), Vector2(-s * 0.6, s * 0.7)])
-	arrow.color = Color(1, 0.2, 0.2)
-	arrow.position = pp
-	_world_rect.add_child(arrow)
+	var fw := _facing()
+	_world_rect.add_child(_compass(pp, Vector2(fw.x, fw.z)))
 	_center_on.call_deferred(pp)
 
 ## MapWindow::centerView: widok na graczu (mapa okolicy – bez przesunięcia, mapa świata – strzałka gracza).

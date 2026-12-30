@@ -175,19 +175,56 @@ func _render(s: Vector2i, k: String, cam_y: float) -> void:
 	_pending.erase(k)
 	if img != null and not img.is_empty():
 		img.convert(Image.FORMAT_RGBA8)
-		var data := img.get_data()
-		for i in range(0, data.size(), 4):
-			data[i] = int(data[i] * MAP_BRIGHTNESS)
-			data[i + 1] = int(data[i + 1] * MAP_BRIGHTNESS)
-			data[i + 2] = int(data[i + 2] * MAP_BRIGHTNESS)
-		img.set_data(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8, data)
+		img.adjust_bcs(MAP_BRIGHTNESS, 1.0, 1.0)
 		_tex[k] = ImageTexture.create_from_image(img)
+		if k.begins_with("ext|"):
+			var small := img.duplicate() as Image
+			small.convert(Image.FORMAT_RGB8)
+			small.resize(OVERLAY_PX, OVERLAY_PX, Image.INTERPOLATE_BILINEAR)
+			_small[k] = small.get_data()
+			if _explore.has(k):
+				_store_overlay(k)
 	else:
 		_tex[k] = null                       # brak renderera – bez obrazu (mgła i znaczniki działają)
 	rendered += 1
 
 func forget_textures() -> void:
 	_tex.clear()
+
+# --- odwiedzone komórki na mapie świata (GlobalMap::exploreCell) --------------------------------------------
+
+const OVERLAY_PX := 18                   # [Map] global map cell size
+var _small := {}                         # klucz segmentu zewnętrznego → obraz 18 × 18 (RGB)
+var _explore := {}                       # komórki, do których wszedł gracz: obraz trafia na mapę świata
+var overlay_version := 0                 # okno mapy składa nakładkę od nowa po zmianie
+
+## Gracz wszedł do komórki zewnętrznej (MapWindow::cellExplored): jej obraz z mapy okolicy na mapę świata, do zapisu.
+func explore(player_pos: Vector3) -> void:
+	var s: Vector2i = locate(player_pos).seg
+	var k := seg_key(s)
+	_explore[k] = true
+	if _small.has(k):
+		_store_overlay(k)
+	else:
+		request(s, player_pos.y + 60.0)
+
+func _store_overlay(k: String) -> void:
+	if main == null or not _small.has(k):
+		return
+	var p := k.split("|")                                  # segment (x, y w dół) → komórka (x, y na północ)
+	var ov: Dictionary = main.state.player.get("map_overlay", {})
+	ov["%d,%d" % [int(p[1]), -int(p[2]) - 1]] = Marshalls.raw_to_base64((_small[k] as PackedByteArray).compress(FileAccess.COMPRESSION_DEFLATE))
+	main.state.player["map_overlay"] = ov
+	overlay_version += 1
+
+## Obraz odwiedzonej komórki (RGB 18 × 18, północ u góry); pusty, gdy brak.
+func overlay_cell(cell_key: String) -> PackedByteArray:
+	var v = (main.state.player.get("map_overlay", {}) as Dictionary).get(cell_key)
+	if not (v is String):
+		return PackedByteArray()
+	var n := OVERLAY_PX * OVERLAY_PX * 3
+	var d := Marshalls.base64_to_raw(v).decompress(n, FileAccess.COMPRESSION_DEFLATE)
+	return d if d.size() == n else PackedByteArray()
 
 # --- mgła wojny ---------------------------------------------------------------------------------------
 
@@ -265,6 +302,8 @@ func fog_texture(s: Vector2i) -> ImageTexture:
 ## Po wczytaniu zapisu: mgła z nowego stanu.
 func reset_fog() -> void:
 	_fog.clear()
+	_explore.clear()
+	overlay_version += 1
 
 func tick(delta: float, player_pos: Vector3) -> void:
 	_t += delta

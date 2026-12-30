@@ -331,7 +331,7 @@ func _ready() -> void:
 	map_window.lmap = local_map
 	map_window.data_root = data
 	add_child(map_window)
-	events.game_loaded.connect(func(_p, _w): local_map.reset_fog())
+	events.game_loaded.connect(func(_p, _w): local_map.reset_fog(); _map_cell = "")
 	audio = preload("res://scripts/mw/mw_audio.gd").new()
 	audio.name = "Audio"
 	audio.setup(data, builder.actors)
@@ -696,7 +696,7 @@ func _no_window_open() -> bool:
 	return not get_tree().paused and not gui.is_gui_mode()
 
 ## Postać gracza do podglądu w ekwipunku: rekord NPC „player” z wyglądem z kreatora i założonymi rzeczami.
-func player_doll(first_person := false) -> Node3D:
+func player_doll(first_person := false, inventory := false) -> Node3D:
 	var av = builder.actors if builder != null else null
 	if av == null or not av.available():
 		return null
@@ -716,6 +716,11 @@ func player_doll(first_person := false) -> Node3D:
 		var it: Dictionary = interaction.inventory.item(String(eq[sl].id))
 		if not it.is_empty():
 			slots[int(sl)] = {"kind": String(it.kind), "rec": it.rec}
+	if inventory and slots.has(16) and String(slots[16].kind) == "weapon":
+		var WA := preload("res://scripts/mw/mw_weapon_anim.gd")
+		var wt := int((slots[16].rec as Dictionary).get("weapon_type", -1))
+		if WA.TYPES.has(wt) and bool(WA.TYPES[wt][3]):
+			slots.erase(17)                       # InventoryPreview::update: showCarriedLeft(false) przy broni dwuręcznej
 	return av.build_npc_rec(npc, "player", 0, "", slots, false, first_person)
 
 ## --swim-compare=żądanie.json --swim-out=wynik.json: scenariusz mw_swim_diag.gd, potem koniec gry.
@@ -5585,6 +5590,8 @@ func _load(key: String, do_respawn := true) -> void:
 ## Poziom wody dla gracza (pływanie): komórka zewnętrzna albo wnętrze z wodą (water_height_m z konwertera).
 ## Etap 10: obszar mapy lokalnej (zewnętrze / wnętrze z NorthMarker), mgła wojny wokół gracza, odwiedzone
 ## nazwane komórki zewnętrzne (znaczniki mapy świata – WindowManager::changeCell → addVisitedLocation).
+var _map_cell := ""                      # komórka zewnętrzna już naniesiona na mapę świata
+
 func _update_map(delta: float) -> void:
 	if local_map == null or player == null or get_tree().paused:
 		return
@@ -5599,6 +5606,9 @@ func _update_map(delta: float) -> void:
 	if interior.is_empty():
 		var g := MWCoords.cell_of(player.global_position)
 		var vk := "%d,%d" % [g.x, g.y]
+		if vk != _map_cell and loaded.has(db.exterior_key(g)):
+			_map_cell = vk
+			local_map.explore(player.global_position)       # MapWindow::cellExplored
 		var visited: Dictionary = state.player.get("map_visited", {})
 		if not visited.has(vk) and not String(db.get_cell(db.exterior_key(g)).get("name", "")).is_empty():
 			visited[vk] = true

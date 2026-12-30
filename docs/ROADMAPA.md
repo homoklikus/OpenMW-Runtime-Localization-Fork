@@ -267,6 +267,10 @@ postaciach z niewczytanych komórek oraz `OnPCEquip` po zdjęciu rzeczy (Keening
 Zadania ciągiem (2026-12-30): gildie, rody, wampiry, wilkołak, Raven Rock obiema stronami i zadania poboczne (`quest_solver.gd`,
 `quest_werewolf.gd`). Naprawione m.in.: `PCSkipEquip`, nazwa komórki zewnętrznej z nazwy regionu, przejmowanie aktywacji przez skrypt.
 
+Interfejs po uwagach użytkownika (2026-12-31): postać w ekwipunku oświetlona od przodu, z kamerą i pozą `InventoryPreview`; mapa
+świata z ikonami `door_icon`, kompasem i kolorowymi odwiedzonymi komórkami (`map_overlay` w zapisie), znaczniki wykrywania i Znaku
+z tekstur gry; okna szersze niż 512 px bez linii na styku kafelków tła; pełne napisy zakładek w opcjach.
+
 ## 2a. Remaster – osobna gra obok Classic (decyzja użytkownika z 2026-12-27, doprecyzowana 2026-12-28) – **nie rozpoczęty**
 
 * **Dwie oddzielne gry**, między którymi gracz wybiera: Classic (stan obecny, zgodny z OpenMW 0.52) i Remaster. Do czasu

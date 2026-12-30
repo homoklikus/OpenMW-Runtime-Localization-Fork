@@ -369,6 +369,12 @@ func _tab_button(text: String, cb: Callable) -> Button:
 	b.toggle_mode = true
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(cb)
+	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:      # MW_Button: napis od ramki 4 px
+		var sb: StyleBox = b.get_theme_stylebox(st) if b.is_inside_tree() else UI.theme(_s).get_stylebox(st, "Button")
+		sb = sb.duplicate()
+		sb.content_margin_left = 4.0 * _s
+		sb.content_margin_right = 4.0 * _s
+		b.add_theme_stylebox_override(st, sb)
 	return b
 
 func _page(name: String, entries: Array, pw: float, ph: float) -> Control:

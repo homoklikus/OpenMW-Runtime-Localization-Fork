@@ -1955,7 +1955,7 @@ func _rebuild_doll() -> void:
 		return
 	for c in _doll_vp.get_children():
 		c.queue_free()
-	_doll = main.player_doll()
+	_doll = main.player_doll(false, true)
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_CLEAR_COLOR
@@ -1968,20 +1968,44 @@ func _rebuild_doll() -> void:
 	light.rotation = Vector3(-0.5, 0.6, 0)
 	_doll_vp.add_child(light)
 	var cam := Camera3D.new()
-	cam.fov = 30.0
-	cam.position = Vector3(0, 1.0, 4.3)
-	cam.look_at_from_position(cam.position, Vector3(0, 0.95, 0))
+	# InventoryPreview: kamera (0, 700, 71) → (0, 0, 71) × wzrost rasy, pole widzenia 12,3° w pionie; postać patrzy na +Y MW
+	cam.fov = 12.3
+	var rs: Vector3 = _doll.get_meta("mw_race_scale", Vector3.ONE) if _doll != null else Vector3.ONE
+	var eye := Vector3(0, 71, 0) / MWCoords.UNITS_PER_METER * rs.y
+	cam.look_at_from_position(eye + Vector3(0, 0, -700) / MWCoords.UNITS_PER_METER * rs.y, eye)
 	_doll_vp.add_child(cam)
 	if _doll != null:
 		_doll.process_mode = Node.PROCESS_MODE_ALWAYS
-		_doll.rotation.y = PI                      # przodem do kamery
+		_doll.scale = rs                           # Npc::adjustScale
 		_doll_vp.add_child(_doll)
+		_doll_pose()
 		# MWLit: światło i otoczenie podglądu (CharacterPreview – Inventory_Directional*), nie świata gry
 		var MWLitS := preload("res://scripts/mw/mw_lit.gd")
 		var pp := MWLitS.preview_params(func(k: String) -> String: return String(main.fallback(k)) if main.has_method("fallback") else "")
 		MWLitS.set_preview_lighting(_doll, pp.to_light, pp.diffuse, pp.ambient)
 		light.look_at_from_position(Vector3.ZERO, -pp.to_light, Vector3.UP if absf(pp.to_light.y) < 0.99 else Vector3.FORWARD)
+		light.light_color = pp.diffuse
 		e.ambient_light_color = pp.ambient
+
+## InventoryPreview::update: nieruchoma poza inventoryhandtohand albo inventory + grupa broni (zastępczo miecz 1- / 2-ręczny).
+func _doll_pose() -> void:
+	var ap := _doll.get_node_or_null("MWAnimations") as AnimationPlayer
+	if ap == null:
+		return
+	var WA := preload("res://scripts/mw/mw_weapon_anim.gd")
+	var g := "inventoryhandtohand"
+	var w: Dictionary = main.combat.weapon(main.combat.player_fighter()) if main.get("combat") != null else {}
+	if not w.is_empty():
+		var t := int((w.rec as Dictionary).get("weapon_type", -1))
+		g = "inventoryweapononehand"
+		if WA.TYPES.has(t):
+			g = "inventory" + String(WA.TYPES[t][1])
+			if not ap.has_animation(g):
+				g = "inventoryweapontwohand" if bool(WA.TYPES[t][3]) and WA.weapon_class(t) == 0 else "inventoryweapononehand"
+	if ap.has_animation(g):
+		ap.play(g, 0.0)
+		ap.seek(0.0, true)
+		ap.pause()
 
 # --- magia ----------------------------------------------------------------------------------------------
 

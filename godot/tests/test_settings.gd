@@ -75,6 +75,18 @@ func _run() -> void:
 	check(w.win.size.is_equal_approx(want) and w.win.position.is_equal_approx(((vp - want) / 2.0).floor()), "okno 0,8 × 0,8 ekranu, wyśrodkowane")
 	check(w.title.text == "Options", "tytuł #{OMWEngine:SettingsWindow}")
 	var tabs: Array = w.tab_buttons.map(func(b): return String(b.text).strip_edges())
+	check((w.tab_buttons + w.video_tab_buttons).all(func(b):
+		var sb: StyleBox = b.get_theme_stylebox("normal")
+		return b.size.x - sb.content_margin_left - sb.content_margin_right >= b.get_theme_font("font").get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x - 1.0),
+		"napisy zakładek mieszczą się w przyciskach")
+	# ramka okna: sąsiedzi środka mają to samo tło, więc kafelki nie zostawiają linii w dużych oknach
+	var wb = UI.window_box()
+	if wb is StyleBoxTexture:
+		var wi: Image = (wb as StyleBoxTexture).texture.get_image()
+		var ml := int(wb.texture_margin_left)
+		var mt := int(wb.texture_margin_top)
+		check(wi.get_pixel(ml - 1, mt) == wi.get_pixel(ml, mt) and wi.get_pixel(ml, mt - 1) == wi.get_pixel(ml, mt)
+			and wi.get_pixel(wi.get_width() - ml, mt) == wi.get_pixel(ml, mt) and wi.get_pixel(ml, wi.get_height() - mt) == wi.get_pixel(ml, mt), "tło okna bez szwów")
 	check(tabs == ["Prefs", "Audio", "Controls", "Video", "Scripts", "Language"], "zakładki (%s)" % [tabs])
 	var vtabs: Array = w.video_tab_buttons.map(func(b): return String(b.text).strip_edges())
 	check(vtabs == ["Video", "Detail Level", "Water", "Lights", "Shadows"], "zakładki wideo (%s)" % [vtabs])
