@@ -1344,7 +1344,7 @@ void fragment() {
 	ALPHA = 1.0;
 	if (MW_MAP_PASS) {                     // Water::Water: druga geometria Mask_SimpleWater tylko dla mapy okolicy
 		vec4 mc = has_tex > 0.5 ? texture(frame_tex, vec2(wpos.x, -wpos.z) * upm / (8192.0 * 150.0 / 900.0)) : vec4(0.12, 0.25, 0.3, 1.0);
-		ALBEDO = mw_display(to_linear(mc.rgb));
+		ALBEDO = mw_display(to_linear(mc.rgb * 0.898652));      // światło mapy (mw_map_lighting) na poziomej powierzchni
 		ALPHA = mc.a * map_alpha;
 	}
 	if (debug_solid) {
@@ -1418,7 +1418,7 @@ void fragment() {
 		ALBEDO = vec3(0.0);
 		vec3 g = c.rgb * clamp(mw_ambient.rgb + mw_sun_diffuse.rgb * nl, 0.0, 1.0);
 		if (MW_MAP_PASS) {
-			g = c.rgb;
+			g = c.rgb * 0.898652;          // światło mapy (mw_map_lighting) na poziomej powierzchni
 			ALPHA = c.a * map_alpha;
 		} else {
 			float fs;

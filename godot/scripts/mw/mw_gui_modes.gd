@@ -161,13 +161,16 @@ func _notify_lua() -> void:
 	if lh != null:
 		lh.on_ui_mode_changed()
 
-## Menu główne (GM_MainMenu) pod trybami ze stosu: ukryte, gdy nad nim jest inny tryb.
+## Menu główne (GM_MainMenu) pod trybami ze stosu: ukryte, gdy nad nim jest inny tryb. Okno opcji nie jest
+## trybem GUI (WindowManager::toggleSettingsWindow) – menu i jego obraz tła zostają pod nim widoczne.
 func _cover_main_menu() -> void:
 	var mm = main.get("main_menu") if main != null else null
 	if mm != null and mm.has_method("set_covered_by"):
-		if stack.size() < mm.base_depth:
-			mm.base_depth = stack.size()
-		mm.set_covered_by(stack.size())
+		var depth := stack.filter(func(e): return String(e.mode) != "settings").size()
+		if depth < mm.base_depth:
+			mm.base_depth = depth
+		mm.set_covered_by(depth)
+		mm.settings_over(contains("settings"))
 
 ## pushGuiMode(GM_MainMenu) nad innym trybem (z Lua: I.UI.addMode) – okna trybu pod spodem ukryte do zamknięcia menu.
 func main_menu_over(on: bool) -> void:

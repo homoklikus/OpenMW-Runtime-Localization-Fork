@@ -577,6 +577,9 @@ func update_minimap() -> void:
 		(holder.get_node("Map") as TextureRect).texture = lmap.texture(sgm2)
 		# HudWindow: LocalMapBase(…, [Map] local map hud fog of war = false) – minimapa bez mgły
 		(holder.get_node("Fog") as TextureRect).texture = lmap.fog_texture(sgm2) if hud_fog_of_war and bool(main.get("fog_of_war") if main.get("fog_of_war") != null else true) else null
+		# drzwi pod mgłą, notatki i kompas nad nią (LocalMapWidgetDepth)
+		(holder.get_node("Fog") as TextureRect).z_index = 1 if hud_fog_of_war else 0
+	compass.z_index = 1 if hud_fog_of_war else 0
 	minimap_tiles.position = center - (L.f as Vector2) * T
 	_update_minimap_markers(lmap, L, T)
 	var cam := main.player.get_node_or_null("Camera3D") as Node3D
@@ -590,9 +593,9 @@ var minimap_door_markers: Array = []  # testy: znaczniki drzwi na minimapie
 var hud_fog_of_war := false          # [Map] local map hud fog of war (OpenMW: domyślnie false)
 
 ## LocalMapBase::updateDoorMarkers na minimapie HUD (HudWindow to LocalMapBase): drzwi z celem z wczytanych komórek
-## (wnętrze – komórka, zewnątrz – komórki wokół gracza), textures\door_icon.dds 8 × 8 w kolorze normal, nad mgłą.
+## (wnętrze – komórka, zewnątrz – komórki wokół gracza), textures\door_icon.dds 8 × 8 w kolorze normal, pod mgłą.
 func _update_minimap_doors(lmap, T: float) -> void:
-	var tex: Texture2D = UI.texture("textures/door_icon")
+	var tex: Texture2D = UI.marker_texture("textures/door_icon")
 	for key in main.loaded:
 		var refs: Node = main.loaded[key].get_node_or_null("Refs")
 		if refs == null:
@@ -665,6 +668,7 @@ func _update_minimap_markers(lmap, L: Dictionary, T: float) -> void:
 			w.modulate = Color(0.6, 0.6, 0.6)
 			w.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			w.set_meta("marker", mk.duplicate())
+			w.z_index = 1 if hud_fog_of_war else 0
 			minimap_tiles.add_child(w)
 			minimap_markers.append(w)
 

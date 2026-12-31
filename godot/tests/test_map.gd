@@ -54,12 +54,58 @@ func _run() -> void:
 	var other := Node3D.new()
 	other.position = Vector3(30, 0, -10)
 	fake.add_child(other)
+	for h in [nm, other]:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.02, 0.02, 0.02)
+		mi.mesh = bm
+		h.add_child(mi)
+	var lamp := OmniLight3D.new()                       # zasięg światła nie powiększa mapy
+	lamp.omni_range = 200.0
+	other.add_child(lamp)
 	await _frames(1)
 	lm.set_area("int:test", fake)
 	var north: Vector3 = nm.global_transform.basis * Vector3(0, 0, -1)
 	var q: Vector2 = lm.to_q(north)
 	check(q.distance_to(Vector2(0, -1)) < 0.01, "wnętrze: północ znacznika = góra mapy (%s)" % q)
 	check(lm.seg_max.x >= 0 and lm.seg_max.y >= 0, "wnętrze: zakres segmentów")
+	# siatka od południowego zachodu (requestInteriorMap), pusty segment z każdej strony (getInteriorGrid)
+	var pad: float = lm.INTERIOR_PADDING / MWCoords.UNITS_PER_METER
+	var south := -INF
+	for n in [nm, other]:
+		south = maxf(south, lm.to_q((n as Node3D).global_position).y)
+	check(absf(lm.origin.y + (lm.seg_max.y + 1) * lm.seg_m - south - pad) < 0.5, "wnętrze: dolny brzeg siatki = południowa granica + 500 jedn. (%s)" % lm.origin)
+	check(lm.grid(Vector3.ZERO) == [lm.seg_min - Vector2i.ONE, lm.seg_max + Vector2i.ONE], "wnętrze: po jednym pustym segmencie z każdej strony")
+	# granice w zapisie: przesunięty obiekt nie przesuwa siatki
+	var o0: Vector2 = lm.origin
+	lm.update_player(other.global_position)
+	other.position = Vector3(12, 0, -4)
+	await _frames(1)
+	lm.set_area("ext")
+	lm.set_area("int:test", fake)
+	check(lm.origin.is_equal_approx(o0) and lm.explored(lm.locate(Vector3(30, 0, -10)).seg, lm.locate(Vector3(30, 0, -10)).uv), "wnętrze: ta sama siatka i mgła po zmianie zawartości")
+	# starszy zapis (kotwica północna, bez granic): mgła przeliczona na nową siatkę
+	(main.state.player["map_bounds"] as Dictionary).erase("int:test")
+	lm._drop_fog()
+	other.position = Vector3(30, 0, -10)
+	await _frames(1)
+	lm.set_area("ext")
+	lm.area = "int:test"
+	lm.angle = nm.global_rotation.y
+	other.remove_child(lamp)
+	lamp.free()
+	var tl: Vector2 = lm.to_q(nm.global_position).min(lm.to_q(other.global_position)) - Vector2(pad + 0.01, pad + 0.01)
+	lm.origin = tl
+	lm.seg_min = Vector2i.ZERO
+	lm.seg_max = Vector2i.ZERO
+	lm.update_player(other.global_position)
+	lm.set_area("int:test", fake)
+	var Lo: Dictionary = lm.locate(other.global_position)
+	check(not lm.origin.is_equal_approx(tl) and lm.explored(Lo.seg, Lo.uv), "starszy zapis: odkryte miejsce zostaje odkryte (%s → %s)" % [tl, lm.origin])
+	var Lf: Dictionary = lm.locate(other.global_position + Vector3(0, 0, 60))
+	check(not lm.explored(Lf.seg, Lf.uv), "starszy zapis: nieodkryte zostaje pod mgłą")
+	lm._drop_fog()
+	(main.state.player["map_bounds"] as Dictionary).erase("int:test")
 	lm.set_area("ext")
 	fake.queue_free()
 	# odwiedzone miejsca
@@ -85,8 +131,38 @@ func _run() -> void:
 			for n in refs.get_children():
 				if not MWTravel.door_destination(n).is_empty():
 					doors += 1
-	var dms: Array = mwin.find_children("DoorMarker", "", true, false)
+	var dms: Array = mwin.find_children("DoorMarker*", "", true, false)
 	check(doors > 0 and dms.size() == doors and mwin.door_markers.size() == doors, "znaczniki wszystkich drzwi z celem (%d / %d)" % [dms.size(), doors])
+	# LocalMapWidgetDepth: mapa, drzwi, mgła, kompas, notatki; MarkerButton: część 8 × 8 obrazu 16 × 16
+	var fog_l: Node = mwin._view.find_child("Doors", false, false)
+	check(fog_l != null and dms.all(func(d): return d.get_parent() == fog_l) and fog_l.get_index() == 1
+		and (mwin._view.get_child(3) as Control).name.begins_with("Compass"), "znaczniki drzwi między mapą a mgłą, kompas nad mgłą")
+	UI._tex["textures/synth_marker.png"] = ImageTexture.create_from_image(Image.create(16, 16, false, Image.FORMAT_RGBA8))
+	var mt: Texture2D = UI.marker_texture("textures/synth_marker")
+	check(mt is AtlasTexture and (mt as AtlasTexture).region == Rect2(0, 0, 8, 8), "znacznik z obrazu 16 × 16: część 8 × 8 (skórka MarkerButton)")
+	# ScrollView: mapa mniejsza od widoku na środku, większa nie wyjeżdża poza brzeg
+	var vs0: Vector2 = mwin._vsize
+	var cv: Vector2 = mwin._canvas
+	mwin.shift_map(Vector2(100000, 0))
+	check(is_equal_approx(mwin._canvas_at.x, 0.0), "przeciąganie kończy się na brzegu mapy (%s)" % mwin._canvas_at)
+	mwin.shift_map(Vector2(-200000, 0))
+	check(is_equal_approx(mwin._canvas_at.x, vs0.x - cv.x), "przeciąganie – drugi brzeg (%s)" % mwin._canvas_at)
+	mwin.center_view()
+	mwin._vsize = cv + Vector2(300, 100)
+	mwin.set_world(false)
+	check(mwin._canvas_at.is_equal_approx(Vector2(150, 50)), "widok większy od mapy okolicy: mapa na środku (%s)" % mwin._canvas_at)
+	mwin.set_world(true)
+	await _frames(3)
+	if mwin._world_tex != null:
+		mwin._vsize = mwin._world_rect.size + Vector2(200, 80)
+		mwin.set_world(true)
+		await _frames(3)
+		check((mwin._world_rect.position - Vector2(100, 40)).length() < 1.5, "widok większy od mapy świata: mapa na środku (%s)" % mwin._world_rect.position)
+	mwin._vsize = vs0
+	mwin.local_offset = Vector2.ZERO
+	mwin.set_world(false)
+	await _frames(2)
+	dms = mwin.find_children("DoorMarker*", "", true, false)
 	var tips_ok := true
 	for dm in dms:
 		var dl: Dictionary = lm.locate(mwin.view_to_world(dm.position + dm.size / 2.0))
@@ -95,13 +171,13 @@ func _run() -> void:
 	check(tips_ok, "podpowiedź znacznika drzwi tylko w odkrytej części mapy")
 	# przeciąganie mapy okolicy (onMouseDrag / shiftMap), środek przy ruchu gracza (setPlayerPos → centerView)
 	var pm0: Vector2 = mwin.player_marker_pos
-	var dm0: Vector2 = dms[0].position
+	var dm0: Vector2 = dms[0].global_position
 	var mv := InputEventMouseMotion.new()
 	mv.relative = Vector2(40, -25)
 	mv.button_mask = MOUSE_BUTTON_MASK_LEFT
 	mwin._view_input(mv)
 	check(mwin.local_offset == Vector2(40, -25) and mwin.player_marker_pos == pm0 + Vector2(40, -25)
-		and (dms[0] as Control).position == dm0 + Vector2(40, -25), "przeciąganie lewym przyciskiem przesuwa mapę okolicy")
+		and (dms[0] as Control).global_position.is_equal_approx(dm0 + Vector2(40, -25)), "przeciąganie lewym przyciskiem przesuwa mapę okolicy")
 	mwin.set_world(false)
 	await _frames(1)
 	check(mwin.local_offset == Vector2(40, -25) and mwin.player_marker_pos.distance_to(pm0 + Vector2(40, -25)) < 0.5, "przesunięcie zostaje po odświeżeniu (gracz stoi)")

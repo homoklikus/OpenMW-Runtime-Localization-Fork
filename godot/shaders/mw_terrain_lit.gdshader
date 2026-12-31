@@ -34,6 +34,8 @@ void vertex() {
 	vec3 sh;
 	vec3 li;
 	mw_vertex_lighting(wpos, normalize(MODEL_NORMAL_MATRIX * NORMAL), COLOR.rgb, COLOR.rgb, vec3(0.0), sh, li);
+	if (MW_MAP_PASS)
+		mw_map_lighting(normalize((VIEW_MATRIX * vec4(MODEL_NORMAL_MATRIX * NORMAL, 0.0)).xyz), COLOR.rgb, COLOR.rgb, vec3(0.0), sh, li);
 	v_shaded = sh;
 	v_lit = li;
 }

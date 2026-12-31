@@ -101,6 +101,14 @@ void mw_vertex_lighting(vec3 wpos, vec3 wnrm, vec3 dcol, vec3 acol, vec3 ecol, o
 	lit = clamp(s + dcol * mw_sun_diffuse.rgb * max(dot(wnrm, normalize(mw_sun_dir.xyz)), 0.0), 0.0, 1.0);
 }
 
+// Mapa okolicy (LocalMapRenderToTexture: configureStateSetSunOverride): zamiast słońca i otoczenia pory dnia stałe
+// światło – otoczenie 0,3, kierunkowe 0,7 z (−0,3, −0,3, 0,7) w przestrzeni widoku kamery mapy; vnrm – normalna w widoku.
+void mw_map_lighting(vec3 vnrm, vec3 dcol, vec3 acol, vec3 ecol, inout vec3 shaded, inout vec3 lit) {
+	if (dcol != vec3(0.0) || acol != vec3(0.0))
+		lit = clamp(acol * 0.3 + ecol + dcol * 0.7 * max(dot(vnrm, normalize(vec3(-0.3, -0.3, 0.7))), 0.0), 0.0, 1.0);
+	shaded = lit;
+}
+
 // CharacterPreview (podgląd postaci w ekwipunku i kreatorze): jedno światło kierunkowe i otoczenie modelu oświetlenia
 // (Inventory_Directional*), bez świateł punktowych i mgły – zamiast zmiennych globalnych świata.
 void mw_preview_lighting(vec3 wnrm, vec3 dcol, vec3 acol, vec3 ecol, vec3 to_light, vec3 diffuse, vec3 ambient,

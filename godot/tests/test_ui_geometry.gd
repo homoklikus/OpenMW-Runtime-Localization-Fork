@@ -139,7 +139,7 @@ func _run() -> void:
 		await _frames(1)
 	# MW_VScroll: 14 px, pola strzałek 14 × 15, krok 36, MoveToClick, suwak ≥ 14 px
 	for sc_s in [1.0, 2.0]:
-		UI.gui_scaling = sc_s / maxf(1.0, DisplayServer.screen_get_scale())
+		UI.gui_scaling = sc_s / UI.display_ratio()
 		root.size = Vector2i(1920, 1080)
 		var holder := Control.new()
 		holder.theme = UI.theme(sc_s)

@@ -33,7 +33,12 @@ static func load_image(p: String) -> Image:
 	return img if e == OK else null
 
 static func ui_scale() -> float:
-	return gui_scaling * maxf(1.0, DisplayServer.screen_get_scale())
+	return gui_scaling * display_ratio()
+
+## SDL_GL_GetDrawableSize / SDL_GetWindowSize: na X11 i Windows okno liczone jest w pikselach – zawsze 1. Skala
+## pulpitu (Godot od 4.8 podaje ją także na X11, np. 1,15 z KDE) nie powiększa tam interfejsu OpenMW.
+static func display_ratio() -> float:
+	return maxf(1.0, DisplayServer.screen_get_scale()) if DisplayServer.get_name() in ["Wayland", "macOS"] else 1.0
 
 ## Warstwa ScalingLayer „JournalBooks” (openmw_layers.xml, Size 600 520): książki i zwoje skalowane tak, żeby obszar
 ## 600 × 520 mieścił się na ekranie – min(szerokość/600, wysokość/520), bez skali GUI.
@@ -113,6 +118,21 @@ static func texture(rel: String) -> Texture2D:
 static func _image(rel: String) -> Image:
 	var t := texture(rel)
 	return t.get_image() if t != null else null
+
+## Znacznik mapy (MarkerButton, addDetectionMarkers – setImageCoord 0 0 8 8): z obrazu 16 × 16 brana jest tylko
+## lewa górna część 8 × 8 (reszta pusta).
+static func marker_texture(rel: String) -> Texture2D:
+	var k := rel + "|marker"
+	if not _tex.has(k):
+		var t := texture(rel)
+		if t != null and (t.get_width() > 8 or t.get_height() > 8):
+			var a := AtlasTexture.new()
+			a.atlas = t
+			a.region = Rect2(0, 0, 8, 8)
+			a.filter_clip = true
+			t = a
+		_tex[k] = t
+	return _tex[k]
 
 ## Ikona przedmiotu/efektu z rekordu (ITEX/„icon”): icons/<ścieżka>.
 static func icon(path: String) -> Texture2D:

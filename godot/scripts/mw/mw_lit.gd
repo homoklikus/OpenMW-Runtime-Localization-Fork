@@ -73,8 +73,11 @@ const VERTEX_LIT := """	vec3 wpos = (mw_model * vec4(VERTEX, 1.0)).xyz;
 			mwi_light_diffuse.rgb, mwi_ambient.rgb, sh, li);
 	else if (groundcover)
 		mw_groundcover_lighting(wpos, wn, normalize(wpos - CAMERA_POSITION_WORLD), sh, li);
-	else
+	else {
 		mw_vertex_lighting(wpos, wn, dcol, acol, vc_mode == 2 ? COLOR.rgb : mat_emission, sh, li);
+		if (MW_MAP_PASS)
+			mw_map_lighting(normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz), dcol, acol, vc_mode == 2 ? COLOR.rgb : mat_emission, sh, li);
+	}
 	v_shaded = sh;
 	v_lit = li;"""
 

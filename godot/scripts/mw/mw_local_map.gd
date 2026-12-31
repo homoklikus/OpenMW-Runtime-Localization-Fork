@@ -6,6 +6,7 @@ extends Node
 ## z łagodnym brzegiem (alfa = min(stara, odl² / r² × 255)) w siatce 3 × 3 – jak LocalMap::updatePlayer;
 ## stan mgły w zapisie (player.map_fog).
 
+const MWGamma := preload("res://scripts/mw/mw_gamma.gd")
 const FOG_RES := 32
 const RES := 256                         # OpenMW „local map resolution”
 var seg_m := MWCoords.CELL_SIZE / MWCoords.UNITS_PER_METER
@@ -24,7 +25,6 @@ var rendered := 0                        # testy
 var top_y := 0.0                         # wnętrze: zMax / zMin geometrii (kamera od zMax + 5 jedn. do zMin)
 var bottom_y := 0.0
 const INTERIOR_PADDING := 500.0          # LocalMap: „Do NOT change padding!”
-const MAP_BRIGHTNESS := 0.9              # podłoga w świetle mapy OpenMW: ambient 0,3 + 0,7 × lambert (−0,3, −0,3, 0,7)
 
 ## Obszar po wejściu do komórki: zewnętrze – bez obrotu; wnętrze – obrót z NorthMarker i zakres z referencji.
 func set_area(new_area: String, refs_root: Node = null) -> void:
@@ -34,45 +34,123 @@ func set_area(new_area: String, refs_root: Node = null) -> void:
 	angle = 0.0
 	origin = Vector2.ZERO
 	if area.begins_with("int:") and refs_root != null:
-		# LocalMap::requestInteriorMap: granice sceny (geometria modeli), obrót wg NorthMarker, margines 500 jedn.
-		var pts: Array = []
-		top_y = -INF
-		bottom_y = INF
+		# LocalMap::requestInteriorMap: prostokąt sceny (geometria modeli), powiększony o swoje rogi obrócone wokół
+		# środka o kąt NorthMarker i o margines 500 jedn.; siatka segmentów od południowego zachodu
+		var box := AABB()
+		var any := false
+		var tight: Array = []                # granice sprzed 2026-12-31 (kotwica północna) – przeliczenie starej mgły
 		for n in refs_root.get_children():
 			if not n is Node3D:
 				continue
 			if String(n.get_meta("mw_base", "")).to_lower() == "northmarker":
 				angle = (n as Node3D).global_rotation.y
-			var box := _node_aabb(n as Node3D)
-			if box.size == Vector3.ZERO:
-				pts.append((n as Node3D).global_position)
-				continue
-			for i in 8:
-				pts.append(box.get_endpoint(i))
-		var lo := Vector2(INF, INF)
-		var hi := Vector2(-INF, -INF)
-		for p in pts:
-			var q := to_q(p)
-			lo = lo.min(q)
-			hi = hi.max(q)
-			top_y = maxf(top_y, p.y)
-			bottom_y = minf(bottom_y, p.y)
-		if pts.is_empty():
-			lo = Vector2.ZERO
-			hi = Vector2.ZERO
-			top_y = 0.0
-			bottom_y = 0.0
+			var ob := _node_aabb(n as Node3D, true)
+			for i in 8 if ob.size != Vector3.ZERO else 0:
+				tight.append(ob.get_endpoint(i))
+			if ob.size == Vector3.ZERO:
+				tight.append((n as Node3D).global_position)
+			var nb := _node_aabb(n as Node3D)
+			if nb.size == Vector3.ZERO:
+				continue                              # ComputeBoundsVisitor: tylko geometria
+			box = box.merge(nb) if any else nb
+			any = true
+		var lo := Vector2.ZERO
+		var hi := Vector2.ZERO
+		top_y = 0.0
+		bottom_y = 0.0
+		if any:
+			var c3 := box.get_center()
+			var c := Vector2(c3.x, c3.z)
+			var half := Vector2(box.size.x, box.size.z) / 2.0
+			var ext := half
+			for sgn in [Vector2(1, 1), Vector2(1, -1)]:
+				ext = ext.max((half * sgn).rotated(angle).abs())
+			lo = c.rotated(angle) - ext
+			hi = c.rotated(angle) + ext
+			top_y = maxf(box.end.y, 0.0)              # expandBy(…, 0)
+			bottom_y = minf(box.position.y, 0.0)
 		var pad := INTERIOR_PADDING / MWCoords.UNITS_PER_METER
-		origin = lo - Vector2(pad, pad)
-		seg_min = Vector2i.ZERO
-		seg_max = Vector2i(floori((hi.x + pad - origin.x) / seg_m), floori((hi.y + pad - origin.y) / seg_m))
+		lo -= Vector2(pad, pad)
+		hi += Vector2(pad, pad)
+		_place_grid(lo, hi, tight, pad)
 
-## Prostokąt otaczający geometrię węzła (siatki wizualne) w układzie świata.
-static func _node_aabb(n: Node3D) -> AABB:
+## Siatka segmentów wnętrza. Granice i kąt z pierwszej wizyty zostają w zapisie (ESM::FogState): przy następnych
+## siatka jest ta sama, najwyżej szersza o całe segmenty – mgła nie przesuwa się, gdy zmieni się zawartość komórki.
+func _place_grid(lo: Vector2, hi: Vector2, tight: Array, pad: float) -> void:
+	var saved: Dictionary = main.state.player.get("map_bounds", {}) if main != null and main.get("state") != null else {}
+	var old = saved.get(area)
+	var legacy := false
+	if old is Dictionary and absf(angle_difference(angle, float(old.a))) < deg_to_rad(5.0):
+		angle = float(old.a)
+		origin = Vector2(old.o[0], old.o[1])
+		lo = lo.min(Vector2(old.b[0], old.b[1]))
+		hi = hi.max(Vector2(old.b[2], old.b[3]))
+	else:
+		if old is Dictionary:
+			_drop_fog()                           # NorthMarker obrócony: stan mgły nieważny
+		else:
+			legacy = true
+		origin = Vector2(lo.x, hi.y - ceilf((hi.y - lo.y) / seg_m) * seg_m)
+	seg_min = Vector2i(floori((lo.x - origin.x) / seg_m + 0.0001), floori((lo.y - origin.y) / seg_m + 0.0001))
+	seg_max = Vector2i(ceili((hi.x - origin.x) / seg_m - 0.0001), ceili((hi.y - origin.y) / seg_m - 0.0001)) - Vector2i.ONE
+	seg_max = seg_max.max(seg_min)
+	if main == null or main.get("state") == null:
+		return
+	if legacy and not tight.is_empty():
+		var tl := Vector2(INF, INF)
+		for p in tight:
+			tl = tl.min(to_q(p))
+		_convert_fog(tl - Vector2(pad, pad))
+	saved[area] = {"o": [origin.x, origin.y], "a": angle, "b": [lo.x, lo.y, hi.x, hi.y]}
+	main.state.player["map_bounds"] = saved
+
+func _saved_fog_keys() -> Array:
+	var f: Dictionary = main.state.player.get("map_fog", {}) if main != null and main.get("state") != null else {}
+	return f.keys().filter(func(k): return String(k).begins_with(area + "|"))
+
+func _drop_fog() -> void:
+	for k in _saved_fog_keys():
+		(main.state.player["map_fog"] as Dictionary).erase(k)
+		_fog.erase(k)
+
+## Mgła wnętrza ze starszego zapisu (siatka od północnego zachodu, początek old_origin) na obecną siatkę.
+func _convert_fog(old_origin: Vector2) -> void:
+	var keys := _saved_fog_keys()
+	if keys.is_empty() or old_origin.is_equal_approx(origin):
+		return
+	var src := {}
+	for k in keys:
+		var p := String(k).trim_prefix(area + "|").split("|")
+		_fog.erase(k)
+		src[Vector2i(int(p[0]), int(p[1]))] = fog(Vector2i(int(p[0]), int(p[1]))).duplicate()
+	_drop_fog()
+	for j in range(seg_min.y, seg_max.y + 1):
+		for i in range(seg_min.x, seg_max.x + 1):
+			var d := PackedByteArray()
+			d.resize(FOG_RES * FOG_RES)
+			d.fill(255)
+			var any := false
+			for tv in FOG_RES:
+				for tu in FOG_RES:
+					var f := (origin + (Vector2(i, j) + Vector2(tu, tv) / (FOG_RES - 1)) * seg_m - old_origin) / seg_m
+					var o := Vector2i(floori(f.x), floori(f.y))
+					if src.has(o):
+						var v: int = src[o][roundi((f.y - o.y) * (FOG_RES - 1)) * FOG_RES + roundi((f.x - o.x) * (FOG_RES - 1))]
+						d[tv * FOG_RES + tu] = v
+						any = any or v < 255
+			if any:
+				_fog[seg_key(Vector2i(i, j))] = d
+				_store(seg_key(Vector2i(i, j)), d)
+
+## Prostokąt otaczający geometrię węzła (siatki wizualne) w układzie świata; zasięg świateł i cząsteczki nie są
+## geometrią (extra = true: jak przed 2026-12-31, ze światłami).
+static func _node_aabb(n: Node3D, extra := false) -> AABB:
 	var box := AABB()
 	var first := true
 	for vi in n.find_children("*", "VisualInstance3D", true, false):
 		var v := vi as VisualInstance3D
+		if not extra and not (v is MeshInstance3D or v is MultiMeshInstance3D):
+			continue
 		if not v.visible:
 			continue
 		var b := v.global_transform * v.get_aabb()
@@ -136,7 +214,10 @@ func _render(s: Vector2i, k: String, cam_y: float) -> void:
 	vp.size = Vector2i(RES, RES)
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	vp.transparent_bg = false
-	# LocalMapRenderToTexture: bez oświetlenia sceny (własne światło mapy OpenMW ≈ stała jasność podłóg 0,9),
+	# tryb gamma: bufor zawiera wartości wyświetlane – obraz bez kodowania sRGB (podgląd UNSHADED pomija tablicę
+	# korekcji środowiska, więc kolory wychodziły ok. 3 × za jasne)
+	vp.use_hdr_2d = MWGamma.active() and RenderingServer.get_current_rendering_method() != "gl_compatibility"
+	# LocalMapRenderToTexture: bez oświetlenia sceny (własne światło mapy – mw_map_lighting w shaderach),
 	# bez mgły; wnętrze – kamera od zMax + 5 jedn. do zMin (near 5, far zMax − zMin + 10)
 	vp.debug_draw = Viewport.DEBUG_DRAW_UNSHADED
 	var cam := Camera3D.new()
@@ -164,6 +245,7 @@ func _render(s: Vector2i, k: String, cam_y: float) -> void:
 	env.fog_enabled = false
 	env.volumetric_fog_enabled = false
 	cam.environment = env
+	cam.compositor = Compositor.new()       # bez efektu mgły sceny (disableFog) – mgła podwodna przyciemniała dno
 	vp.add_child(cam)
 	add_child(vp)
 	cam.global_position = q_to_world(center_q, ztop)
@@ -175,7 +257,6 @@ func _render(s: Vector2i, k: String, cam_y: float) -> void:
 	_pending.erase(k)
 	if img != null and not img.is_empty():
 		img.convert(Image.FORMAT_RGBA8)
-		img.adjust_bcs(MAP_BRIGHTNESS, 1.0, 1.0)
 		_tex[k] = ImageTexture.create_from_image(img)
 		if k.begins_with("ext|"):
 			var small := img.duplicate() as Image
@@ -187,6 +268,14 @@ func _render(s: Vector2i, k: String, cam_y: float) -> void:
 	else:
 		_tex[k] = null                       # brak renderera – bez obrazu (mgła i znaczniki działają)
 	rendered += 1
+
+## Siatka widoku (LocalMapBase::mGrid): zewnętrze – komórki wokół gracza, wnętrze – segmenty i po jednym pustym
+## z każdej strony (LocalMap::getInteriorGrid).
+func grid(player_pos: Vector3) -> Array:
+	if area.begins_with("int:"):
+		return [seg_min - Vector2i.ONE, seg_max + Vector2i.ONE]
+	var s: Vector2i = locate(player_pos).seg
+	return [s - Vector2i.ONE, s + Vector2i.ONE]
 
 func forget_textures() -> void:
 	_tex.clear()

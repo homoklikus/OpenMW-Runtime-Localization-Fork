@@ -93,6 +93,23 @@ func _run() -> void:
 	_esc()
 	await _frames(3)
 	check(main.main_menu.is_open(), "Esc nie zamyka menu bez gry")
+	# okno opcji nie jest trybem GUI (toggleSettingsWindow): menu i jego obraz tła zostają pod nim
+	main.main_menu.buttons["options"].grab_focus()
+	main.main_menu.on_button("options")
+	await _frames(3)
+	check(main.settings_window_open() and main.main_menu.visible and main.main_menu.background_kind() == "image",
+			"opcje bez gry: menu i obraz tła pod oknem opcji (menu %s, tło „%s”)" % [main.main_menu.visible, main.main_menu.background_kind()])
+	check(main.settings_window.layer > main.main_menu.layer, "okno opcji nad menu")
+	check(main.main_menu.buttons["newgame"].focus_mode == Control.FOCUS_NONE, "klawiatura nie wychodzi z okna opcji na menu")
+	_esc()
+	await _frames(3)
+	check(not main.settings_window_open() and main.main_menu.visible, "Esc zamyka tylko okno opcji")
+	check(root.gui_get_focus_owner() == main.main_menu.buttons["options"], "fokus wraca na przycisk Opcje")
+	main.main_menu.on_button("options")
+	await _frames(2)
+	main.main_menu.on_button("options")
+	await _frames(2)
+	check(not main.settings_window_open() and main.main_menu.visible, "drugie „Opcje” w menu zamyka okno opcji")
 	# --- nowa gra ---
 	main.main_menu.on_button("newgame")
 	if have_video:
@@ -129,6 +146,12 @@ func _run() -> void:
 	check(main.main_menu.is_open() and get_root().get_tree().paused, "Esc w grze: menu główne, gra wstrzymana")
 	check(main.main_menu.shown == ["return", "newgame", "savegame", "options", "exitgame"], "menu w grze (%s)" % [main.main_menu.shown])
 	check(main.main_menu.background_kind() == "", "menu w grze bez tła")
+	main.main_menu.on_button("options")
+	await _frames(3)
+	check(main.settings_window_open() and main.main_menu.visible and main.main_menu.background_kind() == "", "opcje w grze: menu widoczne pod oknem, bez obrazu")
+	_esc()
+	await _frames(3)
+	check(not main.settings_window_open() and main.main_menu.is_open() and get_root().get_tree().paused, "Esc w opcjach w grze: zostaje menu i pauza")
 	await _frames(2)
 	check(main.mw_hud.root.visible, "HUD widoczny pod menu w grze (jak OpenMW)")
 	# --- okno zapisu ---

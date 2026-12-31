@@ -177,6 +177,7 @@ func set_pinned_mode(on: bool) -> void:
 		_win.propagate_call("set", ["mouse_filter", Control.MOUSE_FILTER_IGNORE if on else Control.MOUSE_FILTER_STOP])
 
 func set_world(on: bool) -> void:
+	_remember_world_view()
 	world_mode = on
 	_toggle.text = _t("sLocal", "Local") if on else _t("sWorld", "World")
 	for c in _view.get_children():
@@ -187,6 +188,15 @@ func set_world(on: bool) -> void:
 		_build_world()
 	else:
 		_build_local()
+
+var _world_view := Vector2.INF           # środek widoku mapy świata w pikselach obrazu; zostaje przy zmianie rozmiaru okna
+var _world_z := 1.0
+var _world_anchor := Vector3.INF
+
+func _remember_world_view() -> void:
+	if _scroll != null and is_instance_valid(_scroll) and _world_rect != null and is_instance_valid(_world_rect) \
+			and _world_rect.is_inside_tree() and _world_rect.size.x > 1.0:
+		_world_view = (_scroll.size / 2.0 - _world_rect.position) / _world_z
 
 # --- mapa lokalna ---------------------------------------------------------------------------------------
 
@@ -202,14 +212,41 @@ func _build_local() -> void:
 	if not _offset_anchor.is_finite() or pp.distance_to(_offset_anchor) > 0.001:
 		local_offset = Vector2.ZERO
 		_offset_anchor = pp
-	var center: Vector2 = _vsize / 2.0 + local_offset
 	var L: Dictionary = lmap.locate(pp)
 	var pf: Vector2 = L.f
+	var segs: Array = lmap.visible_segments(pp)
+	var grid: Array = lmap.grid(pp)
+	var g0 := Vector2(grid[0])
+	var g1 := Vector2(grid[1])
+	_grid_cells = g1 - g0 + Vector2.ONE
+	_canvas = _grid_cells * T                       # setCanvasSize
+	_canvas_at = _view_offset(_vsize / 2.0 + local_offset - (pf - g0) * T, _canvas)
+	for i in 2:                                      # MyGUI: położenia całkowite
+		_canvas_at[i] = floorf(_canvas_at[i]) if _canvas[i] <= _vsize[i] else roundf(_canvas_at[i])
+	var center: Vector2 = _canvas_at + (pf - g0) * T
+	local_offset = center - _vsize / 2.0 if (center - _vsize / 2.0 - local_offset).length() > 1.0 else local_offset
 	var top_y: float = pp.y + 60.0
 	var layer_tiles := Control.new()
 	layer_tiles.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_view.add_child(layer_tiles)
-	for s in lmap.visible_segments(pp):
+	if bool(main.get("fog_of_war") if main.get("fog_of_war") != null else true):
+		var black := ColorRect.new()                # segmenty bez obrazu: mgła „black”
+		black.color = Color.BLACK
+		black.position = _canvas_at
+		black.size = _canvas
+		black.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer_tiles.add_child(black)
+	# kolejność jak LocalMapWidgetDepth: mapa, drzwi, mgła, kompas, znaczniki magiczne i notatki
+	var layer_doors := Control.new()
+	layer_doors.name = "Doors"
+	layer_doors.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_view.add_child(layer_doors)
+	var layer_fog := Control.new()
+	layer_fog.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_view.add_child(layer_fog)
+	var fw := _facing()
+	_view.add_child(_compass(center.round(), lmap.to_q(Vector3(fw.x, 0, fw.z))))
+	for s in segs:
 		var pos: Vector2 = center + (Vector2(s) - pf) * T
 		var tex: Texture2D = lmap.texture(s)
 		if not lmap.has_render(s):
@@ -239,9 +276,9 @@ func _build_local() -> void:
 		fog.position = pos
 		fog.size = Vector2(T, T)
 		fog.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		layer_tiles.add_child(fog)
-	# drzwi prowadzące gdzie indziej (LocalMapBase::updateDoorMarkers): znaczniki zawsze widoczne (nad mgłą),
-	# podpowiedź tylko w odkrytej części mapy (ToolTips: MarkerUserData::isPositionExplored)
+		layer_fog.add_child(fog)
+	# drzwi prowadzące gdzie indziej (LocalMapBase::updateDoorMarkers): znaczniki pod mgłą, podpowiedź
+	# tylko w odkrytej części mapy (ToolTips: MarkerUserData::isPositionExplored)
 	for key in main.loaded:
 		var refs: Node = main.loaded[key].get_node_or_null("Refs")
 		if refs == null:
@@ -258,11 +295,11 @@ func _build_local() -> void:
 			# createDoorMarker: MarkerButton (textures\door_icon.dds 8 × 8), kolor normal / normal_over;
 			# MapMarker: nazwa celu i notatki komórki docelowej (data->notes)
 			var m := _marker_widget("textures/door_icon", Vector2(8, 8) * scale_ui, UI.color("normal"), UI.color("normal_over"), Color(0.85, 0.15, 0.1))
-			m.name = "DoorMarker"
-			m.position = (mp - m.size / 2.0).floor()
+			m.name = "DoorMarker%d" % door_markers.size()
+			m.position = mp.round() - (m.size / 2.0).floor()
 			if seen:
 				m.set_meta("mw_tip", {"type": "info", "text": name, "notes": notes_for_dest(d)})
-			_view.add_child(m)
+			layer_doors.add_child(m)
 	# MapWindow::updateMagicMarkers: Wykrywanie zwierząt / zaklęć / kluczy (World::listDetectedReferences)
 	detect_markers = []
 	if main.magic != null:
@@ -286,20 +323,30 @@ func _build_local() -> void:
 	_pf = pf
 	_seg_px = T
 	_build_custom_markers()
-	var fw := _facing()
-	_view.add_child(_compass(center, lmap.to_q(Vector3(fw.x, 0, fw.z))))
 	player_marker_pos = center
+
+var _canvas := Vector2.ZERO              # obszar mapy okolicy (setCanvasSize), jego położenie w widoku i liczba segmentów
+var _canvas_at := Vector2.ZERO
+var _grid_cells := Vector2(3, 3)
+
+## MyGUI ScrollView (setViewOffset, updateScrollPosition): mapa większa od widoku nie wyjeżdża poza jego brzegi,
+## mniejsza stoi na środku (CanvasAlign = Center).
+func _view_offset(at: Vector2, canvas: Vector2) -> Vector2:
+	var out := at
+	for i in 2:
+		out[i] = clampf(at[i], _vsize[i] - canvas[i], 0.0) if canvas[i] > _vsize[i] else (_vsize[i] - canvas[i]) / 2.0
+	return out
 
 ## Znacznik magiczny 8 × 8 (addDetectionMarkers): bez podpowiedzi i bez myszy.
 func _detect_icon(tex_name: String, at: Vector2) -> Control:
 	var m := _marker_widget("textures/" + tex_name, Vector2(8, 8) * scale_ui, Color.WHITE, Color.WHITE, Color(0.9, 0.6, 0.2))
 	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	m.position = (at - m.size / 2.0).floor()
+	m.position = at.round() - (m.size / 2.0).floor()
 	return m
 
 ## Znacznik mapy (MarkerWidget): obraz z danych albo kwadrat zastępczy; kolor zwykły i pod kursorem.
 func _marker_widget(tex_path: String, sz: Vector2, normal: Color, hover: Color, fallback: Color) -> Control:
-	var tex: Texture2D = UI.texture(tex_path)
+	var tex: Texture2D = UI.marker_texture(tex_path) if tex_path.begins_with("textures/") else UI.texture(tex_path)
 	var m: Control
 	if tex != null:
 		var tr := TextureRect.new()
@@ -376,7 +423,7 @@ func _build_custom_markers() -> void:
 		for mk in cm.in_cell(ck):
 			var w := _marker_widget("icons/map_marker_red", Vector2(16, 16) * scale_ui, Color(0.6, 0.6, 0.6), Color(1, 1, 1), Color(0.9, 0.1, 0.1))
 			w.name = "CustomMarker"
-			w.position = (world_to_view(float(mk.x), float(mk.y)) - w.size / 2.0).floor()
+			w.position = world_to_view(float(mk.x), float(mk.y)).round() - (w.size / 2.0).floor()
 			w.set_meta("marker", mk.duplicate())
 			w.set_meta("mw_tip", {"type": "layout", "layout": "text_one_line", "description": String(mk.note)})
 			w.gui_input.connect(_custom_marker_input.bind(w))
@@ -396,7 +443,8 @@ func _view_input(e: InputEvent) -> void:
 	if pinned_mode or world_mode:
 		return                               # mapa świata – przeciąganie przez ScrollContainer (_drag_input)
 	_drag_input(e)
-	if e is InputEventMouseButton and e.pressed and e.double_click and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+	if e is InputEventMouseButton and e.pressed and e.double_click and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT \
+			and Rect2(_canvas_at, _canvas).has_point((e as InputEventMouseButton).position):      # EventBoxLocal – tylko mapa
 		new_marker_at((e as InputEventMouseButton).position)
 		_view.accept_event()
 
@@ -413,6 +461,9 @@ func _drag_input(e: InputEvent) -> void:
 			var cur: Vector2 = _view.get_local_mouse_position()
 			zoom_map(mb.button_index == MOUSE_BUTTON_WHEEL_UP, cur)
 			get_viewport().set_input_as_handled()
+	elif e is InputEventMouseButton and (e as InputEventMouseButton).button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN,
+			MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
+		get_viewport().set_input_as_handled()       # bez przybliżania kółko nie przewija mapy
 
 ## MapWindow::shiftMap / onMouseDrag: przesunięcie widoku (dodatnie – treść w prawo/w dół).
 func shift_map(d: Vector2) -> void:
@@ -423,6 +474,13 @@ func shift_map(d: Vector2) -> void:
 			_scroll.scroll_horizontal -= int(round(d.x))
 			_scroll.scroll_vertical -= int(round(d.y))
 		return
+	var at := _view_offset(_canvas_at + d, _canvas)
+	for i in 2:
+		if not is_equal_approx(at[i], _canvas_at[i] + d[i]):
+			d[i] = at[i] - _canvas_at[i]
+	if d.is_zero_approx():
+		return
+	_canvas_at += d
 	local_offset += d
 	_center += d
 	player_marker_pos += d
@@ -437,12 +495,12 @@ func shift_map(d: Vector2) -> void:
 		dm[1] += d
 
 ## MapWindow::onMapZoomed (+ zoomOnCursor): przybliżenie × 1,08 wokół kursora; mapa okolicy – od
-## max(18 × 4 / 512, widok / (512 × 3)) do 4; mapa świata – od
+## max(18 × 4 / 512, widok / (512 × liczba segmentów)) do 4; mapa świata – od
 ## dopasowania do widoku do 4. Na granicy nic się nie dzieje (0.52; do 0.51 zmieniał się rodzaj mapy).
 func zoom_map(zoom_in: bool, cursor: Vector2) -> void:
 	var sd := ZOOM_SPEED if zoom_in else 1.0 / ZOOM_SPEED
 	var vsz: Vector2 = _vsize / scale_ui
-	var min_local := maxf(18.0 * 4.0 / LOCAL_MAP_WIDGET_SIZE, maxf(vsz.x / (LOCAL_MAP_WIDGET_SIZE * 3.0), vsz.y / (LOCAL_MAP_WIDGET_SIZE * 3.0)))
+	var min_local := maxf(18.0 * 4.0 / LOCAL_MAP_WIDGET_SIZE, maxf(vsz.x / (LOCAL_MAP_WIDGET_SIZE * _grid_cells.x), vsz.y / (LOCAL_MAP_WIDGET_SIZE * _grid_cells.y)))
 	if world_mode:
 		var cur_g := _zoom
 		var min_g := 0.0
@@ -684,6 +742,8 @@ func _build_world() -> void:
 	var z := _zoom * scale_ui                 # resizeGlobalMap: obraz mapy świata × mGlobalMapZoom (domyślnie 1)
 	_scroll = ScrollContainer.new()
 	_scroll.gui_input.connect(_drag_input)
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER      # MW_MapView: paski niewidoczne
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_scroll.custom_minimum_size = avail
 	_scroll.size = avail
 	_view.add_child(_scroll)
@@ -692,6 +752,9 @@ func _build_world() -> void:
 	_world_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_world_rect.stretch_mode = TextureRect.STRETCH_SCALE
 	_world_rect.custom_minimum_size = Vector2(_world_tex.get_width(), _world_tex.get_height()) * z
+	_world_rect.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER   # CanvasAlign = Center
+	_world_rect.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
+	_world_z = z
 	_scroll.add_child(_world_rect)
 	# GlobalMapOverlay: kolorowe obrazy odwiedzonych komórek (GlobalMap::exploreCell)
 	var ov := _overlay_texture()
@@ -726,7 +789,13 @@ func _build_world() -> void:
 	player_marker_pos = pp
 	var fw := _facing()
 	_world_rect.add_child(_compass(pp, Vector2(fw.x, fw.z)))
-	_center_on.call_deferred(pp)
+	# centerView przy ruchu gracza; inaczej (zmiana rozmiaru okna, przełączenie map) zostaje środek widoku
+	var at: Vector3 = main.player.global_position
+	if not _world_view.is_finite() or not _world_anchor.is_finite() or at.distance_to(_world_anchor) > 0.001:
+		_world_anchor = at
+		_center_on.call_deferred(pp)
+	else:
+		_center_on.call_deferred(_world_view * z)
 
 ## MapWindow::centerView: widok na graczu (mapa okolicy – bez przesunięcia, mapa świata – strzałka gracza).
 func center_view() -> void:
@@ -755,6 +824,7 @@ func _needs_refresh() -> bool:
 func close() -> void:
 	if not visible:
 		return
+	_remember_world_view()
 	visible = false
 	if _root != null:
 		_root.queue_free()

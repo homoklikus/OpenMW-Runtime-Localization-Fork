@@ -65,6 +65,22 @@ func set_covered(c: bool) -> void:
 	if visible:
 		update_menu()
 
+## toggleSettingsWindow: saveFocus/restoreFocus menu; strzałki i Tab chodzą tylko po oknie opcji.
+var _focus_before: Control = null
+var _settings_on := false
+
+func settings_over(on: bool) -> void:
+	if _settings_on == on:
+		return
+	_settings_on = on
+	if on:
+		var f := get_viewport().gui_get_focus_owner()
+		_focus_before = f if f != null and _box != null and _box.is_ancestor_of(f) else null
+	for b in buttons.values():
+		(b as Control).focus_mode = Control.FOCUS_NONE if on else Control.FOCUS_ALL
+	if not on and visible and _focus_before != null and _focus_before.is_visible_in_tree():
+		_focus_before.grab_focus.call_deferred()
+
 func _scale() -> float:
 	return UI.ui_scale()
 
@@ -182,6 +198,10 @@ func _make_button(id: String) -> Control:
 func on_button(id: String) -> void:
 	if main.audio != null:
 		main.audio.play("Menu Click")
+	if main.settings_window_open():       # onButtonClicked: każdy przycisk zamyka otwarte okno opcji
+		main.close_settings()
+		if id == "options":
+			return
 	match id:
 		"return":
 			main.close_main_menu()

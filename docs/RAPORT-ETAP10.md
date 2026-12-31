@@ -474,7 +474,7 @@ Znalezione i naprawione (wszystkie dotyczyły także Morrowinda):
 
 | Błąd | Przyczyna | Naprawa | Test |
 |---|---|---|---|
-| Mapa lokalna: brak znaczników drzwi w nieodkrytej części (Mournhold: OpenMW 4, port 0) | port pomijał drzwi pod mgłą; w OpenMW (LocalMapBase::updateDoorMarkers) znaczniki są zawsze, a podpowiedź tylko w odkrytej części (ToolTips: isPositionExplored) | znaczniki zawsze, podpowiedź tylko w odkrytej części | test_map |
+| Mapa lokalna: brak znaczników drzwi w nieodkrytej części (Mournhold: OpenMW 4, port 0) | port pomijał drzwi pod mgłą; w OpenMW (LocalMapBase::updateDoorMarkers) znaczniki są zawsze, a podpowiedź tylko w odkrytej części (ToolTips: isPositionExplored) | znaczniki zawsze (od 2026-12-31 rysowane pod mgłą, jak `Local_MarkerLayer`), podpowiedź tylko w odkrytej części | test_map |
 | Mapa lokalna w oknie mapy w skali o połowę za małej (drzwi ±22 zamiast ±40 px od gracza) | segment 256 px; OpenMW: getWidgetSize = zoom 1 × [Map] local map widget size = 512 (HUD: zoom 0,5 = 256) | segment 512 px w oknie mapy | test_map; porównanie: znaczniki w miejscach OpenMW |
 | Minimapa HUD bez znaczników drzwi | brak updateDoorMarkers w HUD (HudWindow to LocalMapBase) | znaczniki door_icon 8 × 8 na minimapie | test_map_notes |
 | Minimapa HUD z mgłą | OpenMW: [Map] local map hud fog of war = false | minimapa bez mgły (ustawienie hud_fog_of_war) | test_map |

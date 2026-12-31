@@ -271,6 +271,20 @@ Interfejs po uwagach użytkownika (2026-12-31): postać w ekwipunku oświetlona 
 świata z ikonami `door_icon`, kompasem i kolorowymi odwiedzonymi komórkami (`map_overlay` w zapisie), znaczniki wykrywania i Znaku
 z tekstur gry; okna szersze niż 512 px bez linii na styku kafelków tła; pełne napisy zakładek w opcjach.
 
+**Tło opcji i mapy, porównanie z OpenMW 0.52 (2026-12-31).** Pomiar na RTX, 3440 × 1384, Seyda Neen, zrzuty F12 z OpenMW:
+- okno opcji nie jest trybem GUI (`toggleSettingsWindow`) – wcześniej chowało menu główne razem z obrazem tła i było
+  widać puste niebo; średnie kolory tła i okna równe z OpenMW;
+- skala interfejsu na X11 zawsze 1 × `gui_scaling_factor` (Godot 4.8 zgłasza tam skalę pulpitu, np. 1,15);
+- znaczniki map: część 8 × 8 obrazu 16 × 16 (skórka `MarkerButton`) – wcześniej cały obraz, znacznik 4 × mniejszy;
+  drzwi pod mgłą wojny, kompas nad nią, notatki i wykrywanie na wierzchu;
+- widok map jak `ScrollView`: mapa mniejsza od okna na środku, większa nie wyjeżdża poza brzeg, zmiana rozmiaru okna
+  zostawia środek widoku, bez pasków przewijania;
+- obraz mapy okolicy (i odwiedzonych komórek na mapie świata): stałe światło mapy (`mw_map_lighting`), bez kodowania sRGB
+  i bez mgły sceny. Mediana różnicy: ląd 1/255, woda 2/255; mapa świata i położenia znaczników co do piksela.
+- mapa wnętrza: siatka od południowego zachodu (`requestInteriorMap`), granice z samej geometrii (bez zasięgu świateł),
+  zapamiętane w zapisie (`map_bounds`), pusty segment z każdej strony; mgła ze starszych zapisów jest przeliczana;
+- nieodwzorowane: przy `allow zooming` razem z odległym terenem OpenMW pokazuje więcej niż 3 × 3 komórki mapy okolicy.
+
 ## 2a. Remaster – osobna gra obok Classic (decyzja użytkownika z 2026-12-27, doprecyzowana 2026-12-28) – **nie rozpoczęty**
 
 * **Dwie oddzielne gry**, między którymi gracz wybiera: Classic (stan obecny, zgodny z OpenMW 0.52) i Remaster. Do czasu
