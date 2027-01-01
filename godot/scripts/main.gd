@@ -2962,7 +2962,7 @@ func save_ingame_settings(changes: Dictionary) -> bool:
 ## atomowy przy każdej zmianie); --window-settings=PLIK wskazuje inny plik; przebiegi testowe (-s) bez pliku
 ## trzymają ustawienia tylko w pamięci. Zgodność: dawne zapisy z kluczami ui_* w postaci – przy pierwszym
 ## wczytaniu, gdy pliku jeszcze nie ma, ustawienia są przejmowane do pliku; klucze usuwane z postaci.
-const WINDOW_KEYS := ["ui_windows", "ui_pins", "ui_hidden", "ui_max", "post_processing"]
+const WINDOW_KEYS := ["ui_windows", "ui_pins", "ui_hidden", "ui_max", "ui_map", "post_processing"]
 var window_settings := {}
 var _window_settings_loaded := false
 

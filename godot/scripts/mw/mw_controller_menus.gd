@@ -1407,7 +1407,7 @@ func _map_button(_w, b: int) -> bool:
 		JOY_BUTTON_B:
 			main.gui.exit_current()
 		JOY_BUTTON_X:
-			mw.set_world(not bool(mw.world_mode))
+			mw.toggle_world()
 			_click_sound()
 		JOY_BUTTON_Y:
 			if mw.has_method("center_view"):

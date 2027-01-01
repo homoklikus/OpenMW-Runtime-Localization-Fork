@@ -423,6 +423,23 @@ func _input(e: InputEvent) -> void:
 		var f := get_viewport().gui_get_focus_owner()
 		if f is LineEdit and String(f.name).begins_with("FilterEdit") and not f.get_global_rect().has_point((e as InputEventMouseButton).position):
 			f.release_focus()
+	if _mouse_closes(e):
+		close()
+		get_viewport().set_input_as_handled()
+
+## MouseManager::mousePressed: przypisanie przycisku myszy (A_Inventory) działa także wtedy, gdy kliknięcie trafiło
+## w okno; playercontrols.lua – tylko tryby Interface i Container. Lewy przycisk obsługuje interfejs.
+func _mouse_closes(e: InputEvent) -> bool:
+	if not visible or is_suspended_gui() or not e is InputEventMouseButton or not (e as InputEventMouseButton).pressed \
+			or (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT or main == null:
+		return false
+	if not (e.is_action_pressed("menu_mode") or e.is_action_pressed("inventory")):
+		return false
+	if main.has_method("lua_owns") and main.lua_owns("player_controls"):
+		return false                                  # z Lua: I.UI.removeMode
+	if main.get("msgbox") != null and is_instance_valid(main.msgbox) and main.msgbox.visible:
+		return false
+	return main.get("gui") == null or String(main.gui.get_mode()) in ["inventory", "container"]
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not visible or is_suspended_gui():

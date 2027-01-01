@@ -219,6 +219,20 @@ func _run() -> void:
 	mm.toggle_pin("map")
 	check(main.mw_hud.bars["health"].visible, "odpięcie przywraca paski HUD")
 	mm.close()
+	# A_Inventory (prawy przycisk) zamyka okna także z kursorem nad oknem (MouseManager::mousePressed)
+	for over in ["inventory", "map"]:
+		mm.open()
+		await _frames(3)
+		var ow: Control = main.map_window._win if over == "map" else mm.windows[over]
+		var rc := InputEventMouseButton.new()
+		rc.button_index = MOUSE_BUTTON_RIGHT
+		rc.pressed = true
+		rc.position = ow.get_global_rect().get_center()
+		rc.global_position = rc.position
+		root.push_input(rc, true)
+		await _frames(2)
+		check(not mm.visible and not main.map_window.visible, "prawy przycisk nad oknem „%s” zamyka tryb menu" % over)
+		mm.close()
 	# openmw_wait_dialog.layout: VBox AutoResize (szerokość z treści, nie początkowe 600 px), data, tekst,
 	# „N sRestMenu2”, pasek 24 pozycji, przyciski
 	var rw = main.rest_window

@@ -20,7 +20,7 @@ var _toggle: Button
 var _world_tex: Texture2D = null
 var _world_info := {}
 var _zoom := 1.0
-var _scroll: ScrollContainer = null
+var _pane: Control = null            # MW_MapView mapy świata (ScrollView)
 var _world_rect: TextureRect = null
 var door_markers: Array = []
 var detect_markers: Array = []           # testy: [[rodzaj wykrycia, pozycja na mapie]]             # testy: [[nazwa celu, pozycja na mapie]]
@@ -110,13 +110,13 @@ func open(rect := Rect2(), menu = null) -> void:
 	_view.clip_contents = true
 	_view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_view.gui_input.connect(_view_input)
-	_vsize = (wsize - Vector2(16, 36) * scale_ui).max(Vector2(64, 64)) if embedded else Vector2(WIN.x - 20, WIN.y - 60) * scale_ui
+	_resize_view((wsize - Vector2(16, 36) * scale_ui).max(Vector2(64, 64)) if embedded else Vector2(WIN.x - 20, WIN.y - 60) * scale_ui)
 	if not embedded:
 		_view.custom_minimum_size = _vsize
 	area.add_child(_view)
 	_toggle = Button.new()
 	_toggle.name = "WorldButton"
-	_toggle.pressed.connect(func(): set_world(not world_mode))
+	_toggle.pressed.connect(toggle_world)
 	_toggle.anchor_left = 1.0
 	_toggle.anchor_right = 1.0
 	_toggle.anchor_top = 1.0
@@ -143,6 +143,8 @@ func open(rect := Rect2(), menu = null) -> void:
 		WR.attach(main, "map", _win, head, scale_ui, func(_end): relayout(), false)
 	visible = true
 	pinned_mode = false
+	if main.has_method("window_store"):
+		world_mode = bool(main.window_store("ui_map").get("global", world_mode))
 	if not embedded:
 		main.gui.push("map", [self])
 	set_world(world_mode)
@@ -162,8 +164,40 @@ func relayout() -> void:
 		return
 	var v := (_win.size - Vector2(16, 36) * scale_ui).max(Vector2(64, 64))
 	if v != _vsize:
-		_vsize = v
+		_resize_view(v)
 		set_world(world_mode)
+
+## MapWindow::onChangeScrollWindowCoord i ScrollView::setSize: środek widoku przesuwa się o połowę zmiany rozmiaru,
+## ograniczony zakresem sprzed zmiany, potem widok dosuwany do brzegów; w kierunku, w którym mapa mieściła się
+## w oknie (była na środku), po zmniejszeniu okna zostaje jej początek. Dotyczy obu map naraz, także ukrytej.
+func _resize_view(v: Vector2) -> void:
+	var old := _vsize
+	_vsize = v
+	if old == Vector2.ZERO or old == v:
+		return
+	var diff := (v / 2.0).floor() - (old / 2.0).floor()
+	if _canvas != Vector2.ZERO:
+		var at := _sv_update(_sv_set(_canvas_at, _canvas_at + diff, _canvas, old), _canvas, v)
+		var mark := _center - _canvas_at                   # gracz na mapie
+		_canvas_at = at
+		local_offset = at + mark - v / 2.0
+	if _world_size != Vector2.ZERO:
+		_world_at = _sv_update(_sv_set(_world_at, _world_at + diff, _world_size, old), _world_size, v)
+
+## MyGUI ScrollView::setViewOffset: tylko w kierunku, w którym mapa nie mieści się w widoku.
+static func _sv_set(cur: Vector2, want: Vector2, canvas: Vector2, view: Vector2) -> Vector2:
+	var out := cur
+	for i in 2:
+		if canvas[i] > view[i]:
+			out[i] = clampf(want[i], view[i] - canvas[i], 0.0)
+	return out
+
+## MyGUI ScrollViewBase::updateScrollPosition (CanvasAlign = Center).
+static func _sv_update(cur: Vector2, canvas: Vector2, view: Vector2) -> Vector2:
+	var out := cur
+	for i in 2:
+		out[i] = clampf(cur[i], view[i] - canvas[i], 0.0) if canvas[i] > view[i] else floorf((view[i] - canvas[i]) / 2.0)
+	return out
 
 func set_window_visible(on: bool) -> void:
 	if _win != null:
@@ -176,27 +210,28 @@ func set_pinned_mode(on: bool) -> void:
 		_win.visible = true
 		_win.propagate_call("set", ["mouse_filter", Control.MOUSE_FILTER_IGNORE if on else Control.MOUSE_FILTER_STOP])
 
+## MapWindow::onWorldButtonClicked: wybór zostaje w ustawieniach ([Map] global).
+func toggle_world() -> void:
+	set_world(not world_mode)
+	if main.has_method("window_store"):
+		main.window_store("ui_map")["global"] = world_mode
+		main.save_window_settings()
+
 func set_world(on: bool) -> void:
-	_remember_world_view()
 	world_mode = on
 	_toggle.text = _t("sLocal", "Local") if on else _t("sWorld", "World")
 	for c in _view.get_children():
 		c.queue_free()
-	_scroll = null
+	_pane = null
 	_world_rect = null
 	if on:
 		_build_world()
 	else:
 		_build_local()
 
-var _world_view := Vector2.INF           # środek widoku mapy świata w pikselach obrazu; zostaje przy zmianie rozmiaru okna
-var _world_z := 1.0
-var _world_anchor := Vector3.INF
-
-func _remember_world_view() -> void:
-	if _scroll != null and is_instance_valid(_scroll) and _world_rect != null and is_instance_valid(_world_rect) \
-			and _world_rect.is_inside_tree() and _world_rect.size.x > 1.0:
-		_world_view = (_scroll.size / 2.0 - _world_rect.position) / _world_z
+var _world_at := Vector2.ZERO            # położenie mapy świata w widoku (ScrollView::getViewOffset) i jej rozmiar
+var _world_size := Vector2.ZERO
+var _world_anchor := Vector3.INF         # pozycja gracza, dla której ustawiono widok (setPlayerPos → centerView)
 
 # --- mapa lokalna ---------------------------------------------------------------------------------------
 
@@ -455,24 +490,30 @@ func _drag_input(e: InputEvent) -> void:
 		return
 	if e is InputEventMouseMotion and ((e as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
 		shift_map((e as InputEventMouseMotion).relative)
-	elif e is InputEventMouseButton and (e as InputEventMouseButton).pressed and bool(main.settings.get("allow_zooming", false)):
+	elif e is InputEventMouseButton and (e as InputEventMouseButton).pressed and not world_mode and bool(main.settings.get("allow_zooming", false)):
 		var mb := e as InputEventMouseButton
 		if mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			var cur: Vector2 = _view.get_local_mouse_position()
 			zoom_map(mb.button_index == MOUSE_BUTTON_WHEEL_UP, cur)
 			get_viewport().set_input_as_handled()
-	elif e is InputEventMouseButton and (e as InputEventMouseButton).button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN,
-			MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
-		get_viewport().set_input_as_handled()       # bez przybliżania kółko nie przewija mapy
+
+## EventBoxGlobal: kółko przybliża (allow zooming) albo nic nie robi.
+func _world_wheel(e: InputEvent) -> void:
+	if not e is InputEventMouseButton or not (e as InputEventMouseButton).button_index in [MOUSE_BUTTON_WHEEL_UP,
+			MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
+		return
+	_world_rect.accept_event()
+	var mb := e as InputEventMouseButton
+	if mb.pressed and not pinned_mode and bool(main.settings.get("allow_zooming", false)) \
+			and mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		zoom_map(mb.button_index == MOUSE_BUTTON_WHEEL_UP, _view.get_local_mouse_position())
 
 ## MapWindow::shiftMap / onMouseDrag: przesunięcie widoku (dodatnie – treść w prawo/w dół).
 func shift_map(d: Vector2) -> void:
 	if d == Vector2.ZERO:
 		return
 	if world_mode:
-		if _scroll != null and is_instance_valid(_scroll):
-			_scroll.scroll_horizontal -= int(round(d.x))
-			_scroll.scroll_vertical -= int(round(d.y))
+		_world_offset(_world_at + d.round())
 		return
 	var at := _view_offset(_canvas_at + d, _canvas)
 	for i in 2:
@@ -530,19 +571,16 @@ func zoom_map(zoom_in: bool, cursor: Vector2) -> void:
 		_offset_anchor = main.player.global_position
 		set_world(false)
 
-func _zoom_global_on(cursor: Vector2, sd: float, rebuild := true) -> void:
-	if _scroll == null or not is_instance_valid(_scroll):
-		return
-	var q := Vector2(_scroll.scroll_horizontal, _scroll.scroll_vertical) + cursor
-	if rebuild:
-		set_world(true)
-	var tgt := q * sd - cursor
-	_apply_scroll.call_deferred(tgt)
+## zoomOnCursor: punkt pod kursorem zostaje na miejscu.
+func _zoom_global_on(cursor: Vector2, sd: float) -> void:
+	var want := ((_world_at - cursor) * sd).round() + cursor
+	set_world(true)
+	_world_offset(want)
 
-func _apply_scroll(p: Vector2) -> void:
-	if _scroll != null and is_instance_valid(_scroll):
-		_scroll.scroll_horizontal = int(round(p.x))
-		_scroll.scroll_vertical = int(round(p.y))
+func _world_offset(want: Vector2) -> void:
+	_world_at = _sv_set(_world_at, want, _world_size, _vsize)
+	if _world_rect != null and is_instance_valid(_world_rect):
+		_world_rect.position = _world_at
 
 ## MapWindow::onMapDoubleClicked: nowa notatka w klikniętym miejscu (bez przycisku usuwania, pusty tekst).
 func new_marker_at(view_pos: Vector2) -> void:
@@ -732,7 +770,7 @@ func _overlay_texture() -> ImageTexture:
 
 func _build_world() -> void:
 	place_markers = []
-	_title.text = _t("sWorld", "World")
+	_title.text = main.display_location()       # setCellName: w obu widokach nazwa miejsca
 	if _world_tex == null:
 		var l := Label.new()
 		l.text = "No world map – click \"Update\" in the launcher."
@@ -740,22 +778,22 @@ func _build_world() -> void:
 		return
 	var avail: Vector2 = _vsize
 	var z := _zoom * scale_ui                 # resizeGlobalMap: obraz mapy świata × mGlobalMapZoom (domyślnie 1)
-	_scroll = ScrollContainer.new()
-	_scroll.gui_input.connect(_drag_input)
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER      # MW_MapView: paski niewidoczne
-	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	_scroll.custom_minimum_size = avail
-	_scroll.size = avail
-	_view.add_child(_scroll)
+	_pane = Control.new()
+	_pane.clip_contents = true
+	_pane.size = avail
+	_pane.gui_input.connect(_drag_input)
+	_view.add_child(_pane)
 	_world_rect = TextureRect.new()
 	_world_rect.texture = _world_tex
+	_world_rect.mouse_filter = Control.MOUSE_FILTER_PASS
+	_world_rect.gui_input.connect(_world_wheel)
 	_world_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_world_rect.stretch_mode = TextureRect.STRETCH_SCALE
-	_world_rect.custom_minimum_size = Vector2(_world_tex.get_width(), _world_tex.get_height()) * z
-	_world_rect.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER   # CanvasAlign = Center
-	_world_rect.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
-	_world_z = z
-	_scroll.add_child(_world_rect)
+	_world_size = (Vector2(_world_tex.get_width(), _world_tex.get_height()) * z).floor()       # setCanvasSize
+	_world_at = _sv_update(_world_at, _world_size, _vsize)
+	_world_rect.size = _world_size
+	_world_rect.position = _world_at
+	_pane.add_child(_world_rect)
 	# GlobalMapOverlay: kolorowe obrazy odwiedzonych komórek (GlobalMap::exploreCell)
 	var ov := _overlay_texture()
 	if ov != null:
@@ -764,7 +802,7 @@ func _build_world() -> void:
 		o.texture = ov
 		o.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		o.stretch_mode = TextureRect.STRETCH_SCALE
-		o.size = _world_rect.custom_minimum_size
+		o.size = _world_size
 		o.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_world_rect.add_child(o)
 	for e in world_markers(known_places(), _zoom):
@@ -789,13 +827,11 @@ func _build_world() -> void:
 	player_marker_pos = pp
 	var fw := _facing()
 	_world_rect.add_child(_compass(pp, Vector2(fw.x, fw.z)))
-	# centerView przy ruchu gracza; inaczej (zmiana rozmiaru okna, przełączenie map) zostaje środek widoku
+	# centerView przy ruchu gracza; inaczej widok zostaje
 	var at: Vector3 = main.player.global_position
-	if not _world_view.is_finite() or not _world_anchor.is_finite() or at.distance_to(_world_anchor) > 0.001:
+	if not _world_anchor.is_finite() or at.distance_to(_world_anchor) > 0.001:
 		_world_anchor = at
-		_center_on.call_deferred(pp)
-	else:
-		_center_on.call_deferred(_world_view * z)
+		_center_on(pp)
 
 ## MapWindow::centerView: widok na graczu (mapa okolicy – bez przesunięcia, mapa świata – strzałka gracza).
 func center_view() -> void:
@@ -805,9 +841,7 @@ func center_view() -> void:
 		shift_map(-local_offset)
 
 func _center_on(p: Vector2) -> void:
-	if _scroll != null and is_instance_valid(_scroll):
-		_scroll.scroll_horizontal = int(p.x - _scroll.size.x / 2.0)
-		_scroll.scroll_vertical = int(p.y - _scroll.size.y / 2.0)
+	_world_offset((_vsize * 0.5 - (p + Vector2(0.01, 0.01)).floor()).floor())
 
 func _process(delta: float) -> void:
 	if not visible or world_mode:
@@ -824,7 +858,6 @@ func _needs_refresh() -> bool:
 func close() -> void:
 	if not visible:
 		return
-	_remember_world_view()
 	visible = false
 	if _root != null:
 		_root.queue_free()

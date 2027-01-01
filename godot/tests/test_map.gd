@@ -117,6 +117,43 @@ func _run() -> void:
 	await _frames(3)
 	check(mwin.visible and get_root().get_tree().paused and main.script_host.menu_mode(), "okno mapy: widoczne, pauza, tryb menu")
 	check(not mwin.world_mode, "domyślnie mapa lokalna")
+	# mapa świata: tytuł – nazwa miejsca, kółko nie przewija, wybór World/Local zapamiętany
+	mwin.toggle_world()
+	await _frames(3)
+	check(mwin._title.text == main.display_location(), "mapa świata: w tytule nazwa miejsca („%s”)" % mwin._title.text)
+	check(bool(main.window_store("ui_map").get("global", false)), "wybór mapy świata w ustawieniach")
+	if mwin._world_rect != null:
+		var vs1: Vector2 = mwin._vsize
+		mwin._vsize = Vector2(40, 40)
+		mwin.set_world(true)
+		await _frames(3)
+		mwin.shift_map(Vector2(5, 5))
+		var sc0 := Vector2(mwin._world_at.x, mwin._world_at.y)
+		for b in [MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_UP]:
+			var we := InputEventMouseButton.new()
+			we.button_index = b
+			we.pressed = true
+			we.factor = 1.0
+			we.position = mwin._pane.get_global_rect().get_center()
+			we.global_position = we.position
+			root.push_input(we, true)
+			await _frames(1)
+			check(Vector2(mwin._world_at.x, mwin._world_at.y) == sc0, "kółko bez przybliżania nie przewija mapy świata")
+		# zmiana rozmiaru okna (onChangeScrollWindowCoord, updateScrollPosition) – kroki zmierzone w OpenMW 0.52
+		var C: Vector2 = mwin._world_size
+		mwin._vsize = C + Vector2(200, 100)
+		mwin.set_world(true)
+		check(mwin._world_at == Vector2(100, 50), "większe okno: mapa świata na środku")
+		mwin._resize_view(C - Vector2(6, 8))
+		check(mwin._world_at == Vector2.ZERO, "po zmniejszeniu okna: początek mapy (%s)" % mwin._world_at)
+		mwin._world_offset(Vector2(-3, -4))
+		check(mwin._world_at == Vector2(-3, -4), "przesunięcie w zakresie")
+		mwin._resize_view(C - Vector2(10, 12))
+		check(mwin._world_at == Vector2(-5, -6), "zmiana rozmiaru: środek widoku zostaje (%s)" % mwin._world_at)
+		mwin._vsize = vs1
+		mwin.set_world(true)
+	mwin.toggle_world()
+	await _frames(2)
 	check(lm.rendered >= 0, "segmenty zlecone do narysowania")
 	check(is_equal_approx(mwin._seg_px, 512.0 * UI.ui_scale()), "okno mapy: segment 512 px ([Map] local map widget size, zoom 1) – %s" % mwin._seg_px)
 	if main.mw_hud != null:
@@ -241,7 +278,7 @@ func _run() -> void:
 	var px: Vector2 = mwin._world_px(Vector3(0.5 * 8192, 0.5 * 8192, 0))
 	var mx: Array = mwin._world_info.max
 	check(px.distance_to(Vector2((0.5 - float(mwin._world_info.min[0])) * 18, (float(mx[1]) + 0.5) * 18)) < 0.01, "współrzędne mapy świata (północ u góry)")
-	check(mwin._world_rect.custom_minimum_size.distance_to(Vector2(mwin._world_tex.get_width(), mwin._world_tex.get_height()) * UI.ui_scale()) < 0.01,
+	check(mwin._world_rect.size.distance_to(Vector2(mwin._world_tex.get_width(), mwin._world_tex.get_height()) * UI.ui_scale()) < 0.01,
 		"mapa świata w skali 1 (resizeGlobalMap, mGlobalMapZoom 1) – nie dopasowana do okna")
 	mwin.close()
 	await _frames(2)

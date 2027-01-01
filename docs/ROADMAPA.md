@@ -283,6 +283,10 @@ z tekstur gry; okna szersze niż 512 px bez linii na styku kafelków tła; pełn
   i bez mgły sceny. Mediana różnicy: ląd 1/255, woda 2/255; mapa świata i położenia znaczników co do piksela.
 - mapa wnętrza: siatka od południowego zachodu (`requestInteriorMap`), granice z samej geometrii (bez zasięgu świateł),
   zapamiętane w zapisie (`map_bounds`), pusty segment z każdej strony; mgła ze starszych zapisów jest przeliczana;
+- zachowanie map (2027-01-01, te same ruchy myszy w obu grach, 12 kroków, położenie mapy co do piksela): zmiana rozmiaru
+  okna jak `onChangeScrollWindowCoord` + `ScrollView`, kółko bez przybliżania nie przewija mapy świata, w tytule mapy świata
+  nazwa miejsca, wybór World/Local zapamiętany (`ui_map` w `window_settings.json`), prawy przycisk (A_Inventory) zamyka
+  okna także z kursorem nad oknem;
 - nieodwzorowane: przy `allow zooming` razem z odległym terenem OpenMW pokazuje więcej niż 3 × 3 komórki mapy okolicy.
 
 ## 2a. Remaster – osobna gra obok Classic (decyzja użytkownika z 2026-12-27, doprecyzowana 2026-12-28) – **nie rozpoczęty**
